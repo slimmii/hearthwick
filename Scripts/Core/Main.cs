@@ -1,0 +1,180 @@
+// The entry scene: sets up input and shader globals, builds the world, the UI, the optional MCP server (--mcp) and the
+// optional browser stream (--stream), then shows the title screen.
+// Flags (after "--"):
+//   --new                skip the title and the creator: a new game with a random look (--look-seed=N)
+//   --continue           load the save and play
+//   --creator            open the character creator for a new game
+//   --save=<file|memory> another save file / never write one
+//   --hour=H             time of day       --freeze-time     stop the clock
+//   --pos=x,z            start position    --yaw=deg         camera / facing
+//   --screenshot=<png> [--screenshot-delay=s] [--quit]   save one screenshot then (with --quit) exit
+//   --disable=a,b        turn features off (FeatureCatalog ids)
+//   --mcp[=port] [--mcp-token=t]                             the MCP server (docs/mcp.md)
+//   --stream[=port] [--stream-bind=addr] [--stream-token=t]  the browser stream (docs/streaming.md)
+using System;
+using Godot;
+using Hearthwick.Art;
+using Hearthwick.Characters;
+using Hearthwick.UI;
+
+namespace Hearthwick.Core
+{
+    public sealed partial class Main : Node
+    {
+        public static Main Instance { get; private set; }
+        public GameWorld World { get; private set; }
+        public UiRoot Ui { get; private set; }
+        double autosave = 120;
+        Appearance creatorBackup;
+
+        public override void _Ready()
+        {
+            Instance = this;
+            GD.Print($"[main] {GameInfo.Title} {GameInfo.Version} (Godot {Engine.GetVersionInfo()["string"]})");
+            GameInput.Setup();
+            Mat.RegisterGlobals();
+            GetTree().Root.CallDeferred(Node.MethodName.AddChild, new InputTracker { Name = "InputTracker" });
+
+            World = new GameWorld { Name = "World" };
+            AddChild(World);
+            World.Generate();
+            Ui = new UiRoot { Name = "UI" };
+            AddChild(Ui);
+
+            Mcp.McpHost.StartOnLaunch(GetTree(), Args.All);
+            Stream.StreamHost.StartOnLaunch(GetTree(), Args.All);
+
+            CallDeferred(MethodName.StartFlow);
+        }
+
+        void StartFlow()
+        {
+            if (Args.Has("hour")) World.Time.SetHour(Args.GetFloat("hour", 9));
+            if (Args.Has("freeze-time")) World.Time.Frozen = true;
+
+            if (Args.Has("continue") && SaveSystem.Exists) ContinueGame();
+            else if (Args.Has("new"))
+            {
+                int seed = (int)Args.GetFloat("look-seed", System.Environment.TickCount);
+                var a = Appearance.Random(new Random(seed));
+                StartNewGame(a);
+            }
+            else if (Args.Has("creator")) OpenCreator(editing: false);
+            else ShowTitle();
+
+            if (Args.Has("hour")) World.Time.SetHour(Args.GetFloat("hour", 9));
+            if (Args.Get("pos") is { } pos)
+            {
+                var parts = pos.Split(',');
+                if (parts.Length == 2 && float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
+                    && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+                    World.Player.Teleport(World.Terrain.OnGround(x, z) + Vector3.Up * 0.2f);
+            }
+            if (Args.Has("yaw")) { float y = Mathf.DegToRad(Args.GetFloat("yaw", 0)); World.Player.Facing = y; World.Cam.Yaw = y; World.Cam.Snap(); }
+
+            if (Args.Get("screenshot") is { Length: > 0 } shot)
+            {
+                float delay = Args.GetFloat("screenshot-delay", 3f);
+                GetTree().CreateTimer(delay).Timeout += () =>
+                {
+                    Screenshot(shot);
+                    if (Args.Has("quit")) GetTree().Quit();
+                };
+            }
+        }
+
+        // ---- flow
+
+        public void ShowTitle()
+        {
+            GetTree().Paused = false;
+            Ui.Creator.Close();
+            World.SetMode(GameMode.Title);
+            Ui.Title.Open();
+        }
+
+        public void OpenCreator(bool editing)
+        {
+            Ui.Title.Close();
+            creatorBackup = World.Player.Appearance.Clone();
+            var start = editing ? World.Player.Appearance : Appearance.Random(new Random());
+            if (!editing)
+            {
+                World.Player.Teleport(World.SpawnPoint(), 0f);
+                World.Player.SetAppearance(start);
+            }
+            World.Player.Facing = 0f;
+            World.SetMode(GameMode.Creator);
+            Ui.Creator.Open(start, editing);
+        }
+
+        public void CloseCreator(Appearance a, bool editing)
+        {
+            Ui.Creator.Close();
+            if (editing)
+            {
+                World.Player.SetAppearance(a);
+                World.SetMode(GameMode.Play);
+                SaveSystem.Save(World);
+            }
+            else StartNewGame(a);
+        }
+
+        public void StartNewGame(Appearance a)
+        {
+            Ui.Title.Close();
+            World.NewGame(a);
+            World.SetMode(GameMode.Play);
+            Ui.Hud.ShowBanner("Welcome to Hearthwick");
+            World.Toast($"Welcome, {a.Name}! Walk up to an empty lot's sign and press E to build.");
+            SaveSystem.Save(World);
+        }
+
+        public void ContinueGame()
+        {
+            var s = SaveSystem.Load();
+            if (s == null) { OpenCreator(false); return; }
+            Ui.Title.Close();
+            World.LoadState(s);
+            World.SetMode(GameMode.Play);
+            World.Toast($"Welcome back, {World.Player.Appearance.Name}!");
+        }
+
+        public override void _Process(double delta)
+        {
+            if (World.Mode == GameMode.Play && !GetTree().Paused)
+            {
+                autosave -= delta;
+                if (autosave <= 0) { autosave = 120; SaveSystem.Save(World); }
+            }
+            if (Input.IsActionJustPressed(GameInput.Screenshot))
+            {
+                var dir = ProjectSettings.GlobalizePath("user://screenshots");
+                System.IO.Directory.CreateDirectory(dir);
+                var p = System.IO.Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
+                Screenshot(p);
+                World.Toast("Screenshot saved");
+            }
+        }
+
+        public override void _Notification(int what)
+        {
+            if (what == NotificationWMCloseRequest && World?.Mode is GameMode.Play or GameMode.Build) SaveSystem.Save(World);
+        }
+
+        public Image Screenshot(string path = null)
+        {
+            var img = GetViewport().GetTexture().GetImage();
+            if (img.IsCompressed()) img.Decompress();
+            img.Convert(Image.Format.Rgb8);
+            if (!string.IsNullOrEmpty(path))
+            {
+                var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                img.SavePng(path);
+                GD.Print($"[main] screenshot {path}");
+            }
+            return img;
+        }
+    }
+}

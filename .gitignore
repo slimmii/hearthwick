@@ -1,0 +1,9 @@
+.godot/
+.mono/
+bin/
+obj/
+*.user
+/dist/
+/tools/ffmpeg/
+.stream-token
+__pycache__/

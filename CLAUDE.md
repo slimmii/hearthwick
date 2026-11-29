@@ -1,0 +1,36 @@
+# Hearthwick: notes for Claude
+
+A cozy medieval village builder (think MySims, but medieval and more open world). It is its own git repository,
+nested inside the dungeon-alchemist checkout but unrelated to it. Never use Dungeon Alchemist assets, data or
+(decompiled) code here, and never brand it as slopchemist. All art is procedural (`Scripts/Art/MeshBuilder.cs`).
+README.md has the overview, controls and the extension points.
+
+## Conventions
+- **Coordinates:** world metres, x east, z south (north is -z), y up. Characters, horses and props face -Z at yaw 0.
+  A yaw of y faces `(-sin y, 0, -cos y)`.
+- **Building grid:** a tile is 1.5 m. Lot-local tiles have z = 0 at the lot's front edge, toward the road. Edge ids
+  look like `H0:3,3` / `V0:3,4` (`Building/Model/LotModel.cs`). The model is engine-free: no Godot types in `Model/`.
+- **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
+  that when writing a shader.
+- **New systems** are features (`[GameFeature]`) and **new content** goes in registries. Don't grow GameWorld or Main
+  for a feature.
+- **Godot winding:** front faces are clockwise. `MeshBuilder.Tri` fixes the winding from the normals.
+
+## Testing
+- `tools/ci.sh` runs the build and `Tests/ModelTest`. `tools/ci.sh --render` adds a screenshot and
+  `tools/mcp_smoke.py`, an MCP play session.
+- `tools/dev.sh start|stop` runs a test session with MCP on 8768 (the stream session, which someone may be playing, uses 8767: never drive that one for tests). Drive it with `tools/mcp_call.py <tool> '<json>'
+  --out shot.png`, then Read the PNG. Kill sessions by PID (`dev.sh stop`), never with a `pkill -f` pattern: it can
+  match your own shell.
+- `tools/run.sh -- --new --save=memory --screenshot=<png> --screenshot-delay=5 --quit` takes a one-off screenshot.
+  `--prop-gallery[=ids]` lays out every prop; `--character-gallery[=hair|hats|outfits|eyes|random:n|poses...]` lines up
+  characters. `--disable=clouds,ambient,...` turns features off; `--plan-debug` prints decor the world plan dropped.
+- MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
+  instances share the GPU, so plain fps is noisy), `sky_debug`, `ambient_list`.
+- **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an
+  RTX 2060 running Forward+.
+
+## Playing over the LAN
+`tools/stream.sh start` streams to https://<LAN address>:8790/?token=… (`.stream-token`, gitignored). It binds to
+the LAN address, uses a self-signed certificate made at each start, and is not published through Traefik: the user
+wants LAN only.

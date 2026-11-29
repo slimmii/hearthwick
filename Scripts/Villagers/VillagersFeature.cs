@@ -1,0 +1,242 @@
+// Villagers: a dozen neighbours with their own looks who stroll between the plaza and the houses by day, chat when you
+// press E (a speech bubble, a wave) and go home in the evening. They walk on the roads' waypoints (no path finding).
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Godot;
+using Hearthwick.Art;
+using Hearthwick.Building;
+using Hearthwick.Characters;
+using Hearthwick.Core;
+using Hearthwick.Mcp;
+using Hearthwick.Player;
+using Hearthwick.World;
+using S = Hearthwick.Mcp.McpSchema;
+
+namespace Hearthwick.Villagers
+{
+    public sealed partial class Villager : Node3D, IInteractable
+    {
+        public Appearance Look;
+        public CharacterRig Rig { get; private set; }
+        public Vector3 Home;
+        public Vector3 Target;
+        public float Yaw;
+        public bool AtHome;
+        Label3D bubble;
+        double bubbleT, waitT, talkT;
+        readonly Random rnd;
+        float speed;
+
+        public Villager(Appearance look, int seed) { Look = look; rnd = new Random(seed); }
+        public Villager() : this(new Appearance(), 0) { }
+
+        public override void _Ready()
+        {
+            Rig = new CharacterRig { Name = "Rig" };
+            AddChild(Rig);
+            Rig.Build(Look);
+            bubble = new Label3D
+            {
+                Position = new Vector3(0, 2.15f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40,
+                OutlineSize = 12, Modulate = Palette.Hex("#4a2f20"), OutlineModulate = Palette.Hex("#fff8ea"), Visible = false,
+                Width = 520, AutowrapMode = TextServer.AutowrapMode.WordSmart, NoDepthTest = true, RenderPriority = 5,
+            };
+            AddChild(bubble);
+            var name = new Label3D
+            {
+                Text = Look.Name, Position = new Vector3(0, 1.75f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.004f, FontSize = 32,
+                OutlineSize = 8, Modulate = Colors.White, OutlineModulate = new Color(0.2f, 0.12f, 0.06f, 0.9f), VisibilityRangeEnd = 9f,
+            };
+            AddChild(name);
+            AddToGroup("door_openers");
+        }
+
+        public void Say(string text, double seconds = 4)
+        {
+            bubble.Text = text;
+            bubble.Visible = true;
+            bubbleT = seconds;
+        }
+
+        public void Step(double delta, GameWorld w)
+        {
+            float dt = (float)delta;
+            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Visible = false; }
+            if (talkT > 0)
+            {
+                talkT -= delta;
+                // face the player while chatting
+                var to = w.Player.GlobalPosition - GlobalPosition;
+                Yaw = Mathf.LerpAngle(Yaw, Mathf.Atan2(-to.X, -to.Z), 1f - Mathf.Exp(-dt * 8f));
+                speed = 0;
+                if (talkT <= 0) Rig.Pose = RigPose.Normal;
+            }
+            else if (waitT > 0) { waitT -= delta; speed = Mathf.MoveToward(speed, 0, dt * 6f); }
+            else
+            {
+                var to = Target - GlobalPosition; to.Y = 0;
+                float d = to.Length();
+                if (d < 0.6f) { speed = 0; waitT = 2 + rnd.NextDouble() * 6; Arrived?.Invoke(this); }
+                else
+                {
+                    float want = Mathf.Atan2(-to.X, -to.Z);
+                    Yaw = Mathf.LerpAngle(Yaw, want, 1f - Mathf.Exp(-dt * 6f));
+                    speed = Mathf.MoveToward(speed, 2.0f, dt * 4f);
+                    var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
+                    // keep a little distance from the player instead of walking through them
+                    var pp = w.Player.GlobalPosition - GlobalPosition; pp.Y = 0;
+                    if (pp.Length() < 1.0f && pp.Normalized().Dot(fwd) > 0.5f) { speed = 0; waitT = 0.6; }
+                    GlobalPosition += fwd * speed * dt;
+                }
+            }
+            var p = GlobalPosition;
+            p.Y = Mathf.Lerp(p.Y, w.Terrain.HeightAt(p) + GroundOffset(w, p), 1f - Mathf.Exp(-dt * 15f));
+            GlobalPosition = p;
+            Rig.Rotation = new Vector3(0, Yaw, 0);
+            Rig.Speed = speed;
+        }
+
+        static float GroundOffset(GameWorld w, Vector3 p) => 0f;
+
+        public event Action<Villager> Arrived;
+
+        // ---- talking
+
+        static readonly string[] Lines =
+        {
+            "Lovely weather for a stroll!", "Have you tried the bread at Miller's Row? Still warm in the mornings.",
+            "I heard there's an empty lot by the brook. Someone ought to build something cozy there.",
+            "My hens laid three eggs today. Three!", "The lake is so pretty at sunset.", "Mind the horses at Clover Ranch, they love apples.",
+            "Hello neighbour!", "If you build a tavern, I'll be your first guest.", "I'm thinking of painting my shutters blue.",
+            "The blacksmith says the forge has never burned brighter.", "Have you seen the waterfall... I mean, the spring pond up north?",
+            "Whistle and your horse will come running, you know.", "Every house needs a window box full of flowers.",
+            "Good to see a new face in Hearthwick!", "I could watch the river all day.", "Do you know where my cat went?",
+        };
+
+        public Vector3 InteractPoint => GlobalPosition + Vector3.Up;
+        public float InteractRadius => 2.3f;
+        public string InteractPrompt => $"Talk to {Look.Name}";
+        public bool CanInteract(PlayerCharacter p) => Visible && !AtHome;
+
+        public void Interact(PlayerCharacter p)
+        {
+            talkT = 4.5;
+            Rig.Pose = RigPose.Wave;
+            var line = Lines[rnd.Next(Lines.Length)];
+            if (rnd.NextDouble() < 0.25) line = $"Oh, hello {p.Appearance.Name}! " + line;
+            Say(line, 4.5);
+            GetTree().CreateTimer(1.2).Timeout += () => { if (Rig.Pose == RigPose.Wave) Rig.Pose = RigPose.Normal; };
+        }
+    }
+
+    [GameFeature("villagers", 210)]
+    public sealed partial class VillagersFeature : Node3D, IGameFeature, IMcpState
+    {
+        public readonly List<Villager> All = new();
+        readonly List<Vector3> waypoints = new();
+        GameWorld world;
+        readonly Random rnd = new(7);
+
+        public void Init(GameWorld w)
+        {
+            world = w;
+            // waypoints: around the plaza, the lots' fronts, along the village roads
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * Mathf.Tau / 8f;
+                waypoints.Add(w.Terrain.OnGround(Mathf.Cos(a) * 7f, Mathf.Sin(a) * 7f));
+            }
+            foreach (var lot in WorldLayout.Lots.Where(l => l.Region == "Hearthwick"))
+                waypoints.Add(FrontOf(lot, 2.5f));
+            foreach (var road in WorldLayout.Roads.Take(3))
+            {
+                float len = WorldLayout.PolyLength(road.Points);
+                for (float s = 0; s < len; s += 18f)
+                {
+                    var p = WorldLayout.PolyAt(road.Points, s);
+                    if (p.Length < 110f) waypoints.Add(w.Terrain.OnGround(p.X, p.Z));
+                }
+            }
+            for (int i = 0; i < 12; i++)
+            {
+                var look = Appearance.Random(new Random(1000 + i));
+                var v = new Villager(look, 500 + i) { Name = "Villager_" + look.Name };
+                AddChild(v);
+                var home = WorldLayout.Lots.Where(l => l.Region == "Hearthwick").ElementAt(i % 11);
+                v.Home = FrontOf(home, 1.2f);
+                var start = waypoints[rnd.Next(waypoints.Count)];
+                v.GlobalPosition = start + new Vector3((float)rnd.NextDouble() * 2, 0, (float)rnd.NextDouble() * 2);
+                v.Target = waypoints[rnd.Next(waypoints.Count)];
+                v.Arrived += OnArrived;
+                All.Add(v);
+                w.Interactables.Add(v);
+            }
+        }
+
+        Vector3 FrontOf(LotSite lot, float off)
+        {
+            var f = WorldLayout.FrontDir(lot.Turns);
+            var (ex, ez) = WorldLayout.LotExtent(lot);
+            float d = ((lot.Turns & 1) == 0 ? ez : ex) * 0.5f + off;
+            return world.Terrain.OnGround(lot.Center.X + f.X * d, lot.Center.Z + f.Z * d);
+        }
+
+        bool Evening => world.Time.Hour >= 20.5f || world.Time.Hour < 6.5f;
+
+        void OnArrived(Villager v)
+        {
+            if (Evening)
+            {
+                if (v.GlobalPosition.DistanceTo(v.Home) < 1.5f) { v.AtHome = true; v.Visible = false; }
+                else v.Target = v.Home;
+                return;
+            }
+            v.Target = NextWaypoint(v.GlobalPosition);
+            if (rnd.NextDouble() < 0.15) v.Say(new[] { "La la la~", "What a day!", "Hmm, hmm...", "Ah, flowers!" }[rnd.Next(4)], 2.5);
+        }
+
+        /// <summary>One of the few waypoints nearest to p (short hops along the roads, not across the houses).</summary>
+        Vector3 NextWaypoint(Vector3 p)
+        {
+            var near = waypoints.Where(w => w.DistanceTo(p) > 3f).OrderBy(w => w.DistanceTo(p)).Take(4).ToList();
+            return near.Count == 0 ? waypoints[rnd.Next(waypoints.Count)] : near[rnd.Next(near.Count)];
+        }
+
+        public void Tick(double dt)
+        {
+            bool evening = Evening;
+            foreach (var v in All)
+            {
+                if (v.AtHome)
+                {
+                    if (!evening) { v.AtHome = false; v.Visible = true; v.Target = waypoints[rnd.Next(waypoints.Count)]; }
+                    continue;
+                }
+                if (evening && v.Target != v.Home && rnd.NextDouble() < dt * 0.2) v.Target = v.Home;
+                // far from the player: no need to animate every frame (they keep walking)
+                v.Step(dt, world);
+            }
+        }
+
+        public string StateKey => "villagers";
+        public JsonNode McpState() => new JsonObject
+        {
+            ["count"] = All.Count,
+            ["out_and_about"] = All.Count(v => !v.AtHome),
+            ["nearest"] = All.Where(v => !v.AtHome).OrderBy(v => v.GlobalPosition.DistanceTo(world.Player.GlobalPosition)).Select(v => v.Look.Name).FirstOrDefault(),
+        };
+
+        public void RegisterMcp(McpRegistry r)
+        {
+            r.AddSync("villager_list", "The villagers: name, position, at home, distance to the player.", S.Object(), (c, a) =>
+            {
+                var arr = new JsonArray();
+                foreach (var v in All)
+                    arr.Add(new JsonObject { ["name"] = v.Look.Name, ["position"] = McpCtx.V3(v.GlobalPosition), ["at_home"] = v.AtHome, ["distance"] = Math.Round(v.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1) });
+                return McpToolResult.Json(new JsonObject { ["villagers"] = arr });
+            });
+        }
+    }
+}

@@ -1,0 +1,129 @@
+// Room types: their default look and what the furnisher puts in them. Engine-free. Colours are palette indices
+// (Palette.WallPaint for walls / floors). Add a type with RoomTypes.Add(new RoomType { ... }).
+using System.Collections.Generic;
+using Hearthwick.Core;
+
+namespace Hearthwick.Building.Model
+{
+    public enum FurnishMode { Wall, Corner, Center, NextTo, Anywhere }
+
+    public sealed record FurnishItem(string Prop, int Min, int Max, FurnishMode Mode, string NextTo = null);
+
+    public sealed class RoomType : IHasId
+    {
+        public string Id { get; init; }
+        public string Name { get; init; }
+        public string WallStyle { get; init; } = "timber";
+        public int WallColor { get; init; }
+        public int InteriorColor { get; init; } = 1;
+        public string FloorStyle { get; init; } = "boards";
+        public int FloorColor { get; init; } = 10;
+        public List<FurnishItem> Recipe { get; init; } = new();
+    }
+
+    public static class Styles
+    {
+        /// <summary>Outside wall looks: (id, name, pattern texture, timber framing).</summary>
+        public static readonly (string Id, string Name, string Pattern, bool Timber)[] Walls =
+        {
+            ("timber", "Timber & Plaster", "plaster", true),
+            ("plaster", "Plaster", "plaster", false),
+            ("stone", "Stone", "stone", false),
+            ("brick", "Brick", "brick", false),
+            ("planks", "Wood Planks", "planks", false),
+            ("stone_timber", "Stone & Timber", "stone", true),
+        };
+
+        public static readonly (string Id, string Name, string Pattern)[] Floors =
+        {
+            ("boards", "Floorboards", "boards"),
+            ("stone", "Flagstones", "stone"),
+            ("cobble", "Cobbles", "cobble"),
+            ("brick", "Brick Tiles", "brick"),
+            ("carpet", "Carpet", "plaster"),
+            ("straw", "Straw", "thatch"),
+        };
+
+        public static readonly (string Id, string Name)[] RoofShapes = { ("gable", "Gable"), ("hip", "Hipped"), ("flat", "Flat") };
+        public static readonly (string Id, string Name)[] RoofMaterials = { ("rooftiles", "Clay Tiles"), ("thatch", "Thatch"), ("slate", "Slate"), ("shingles", "Shingles") };
+
+        public static string WallPattern(string id) { foreach (var w in Walls) if (w.Id == id) return w.Pattern; return "plaster"; }
+        public static bool WallTimber(string id) { foreach (var w in Walls) if (w.Id == id) return w.Timber; return false; }
+        public static string FloorPattern(string id) { foreach (var f in Floors) if (f.Id == id) return f.Pattern; return "boards"; }
+    }
+
+    public static class RoomTypes
+    {
+        public static readonly Registry<RoomType> All = new();
+        public static RoomType GetOrDefault(string id) => All.Get(id) ?? All.Get("living");
+        public static void Add(RoomType t) => All.Add(t);
+
+        static RoomTypes()
+        {
+            Add(new RoomType
+            {
+                Id = "living", Name = "Living Room", InteriorColor = 0, FloorStyle = "boards", FloorColor = 10,
+                Recipe = { new("fireplace", 1, 1, FurnishMode.Wall), new("rug", 1, 1, FurnishMode.Center), new("table_round", 1, 1, FurnishMode.Center),
+                           new("chair", 2, 3, FurnishMode.NextTo, "table_round"), new("bookshelf", 1, 2, FurnishMode.Wall), new("potted_plant", 1, 2, FurnishMode.Corner),
+                           new("chest", 0, 1, FurnishMode.Wall), new("spinning_wheel", 0, 1, FurnishMode.Anywhere) },
+            });
+            Add(new RoomType
+            {
+                Id = "bedroom", Name = "Bedroom", InteriorColor = 6, FloorStyle = "boards", FloorColor = 11,
+                Recipe = { new("bed", 1, 1, FurnishMode.Wall), new("chest", 1, 1, FurnishMode.Wall), new("wardrobe", 1, 1, FurnishMode.Wall),
+                           new("rug_small", 1, 1, FurnishMode.Center), new("lantern_stand", 1, 1, FurnishMode.Corner), new("desk", 0, 1, FurnishMode.Wall),
+                           new("potted_plant", 0, 1, FurnishMode.Corner) },
+            });
+            Add(new RoomType
+            {
+                Id = "kitchen", Name = "Kitchen", InteriorColor = 2, FloorStyle = "brick", FloorColor = 8,
+                Recipe = { new("stove", 1, 1, FurnishMode.Wall), new("cupboard", 1, 2, FurnishMode.Wall), new("table", 1, 1, FurnishMode.Center),
+                           new("stool", 2, 3, FurnishMode.NextTo, "table"), new("barrel", 1, 2, FurnishMode.Corner), new("sacks", 0, 1, FurnishMode.Corner),
+                           new("cauldron", 0, 1, FurnishMode.Anywhere) },
+            });
+            Add(new RoomType
+            {
+                Id = "tavern", Name = "Tavern Hall", InteriorColor = 2, FloorStyle = "boards", FloorColor = 10,
+                Recipe = { new("counter", 1, 1, FurnishMode.Wall), new("barrel", 2, 4, FurnishMode.Corner), new("fireplace", 1, 1, FurnishMode.Wall),
+                           new("table_round", 2, 3, FurnishMode.Center), new("stool", 3, 6, FurnishMode.NextTo, "table_round"),
+                           new("lantern_stand", 1, 2, FurnishMode.Corner), new("shelf_goods", 0, 1, FurnishMode.Wall) },
+            });
+            Add(new RoomType
+            {
+                Id = "bakery", Name = "Bakery", InteriorColor = 2, FloorStyle = "stone", FloorColor = 0,
+                Recipe = { new("bread_oven", 1, 1, FurnishMode.Wall), new("counter", 1, 1, FurnishMode.Center), new("shelf_goods", 1, 2, FurnishMode.Wall),
+                           new("sacks", 1, 3, FurnishMode.Corner), new("table", 0, 1, FurnishMode.Center), new("barrel", 0, 1, FurnishMode.Corner) },
+            });
+            Add(new RoomType
+            {
+                Id = "smithy", Name = "Smithy", WallStyle = "stone_timber", InteriorColor = 9, FloorStyle = "cobble", FloorColor = 9,
+                Recipe = { new("forge", 1, 1, FurnishMode.Wall), new("anvil", 1, 1, FurnishMode.Center), new("workbench", 1, 1, FurnishMode.Wall),
+                           new("weapon_rack", 1, 2, FurnishMode.Wall), new("barrel", 1, 2, FurnishMode.Corner), new("crate", 0, 2, FurnishMode.Corner) },
+            });
+            Add(new RoomType
+            {
+                Id = "shop", Name = "Shop", InteriorColor = 5, FloorStyle = "boards", FloorColor = 10,
+                Recipe = { new("counter", 1, 1, FurnishMode.Center), new("shelf_goods", 2, 3, FurnishMode.Wall), new("crate", 1, 2, FurnishMode.Corner),
+                           new("barrel", 0, 2, FurnishMode.Corner), new("potted_plant", 0, 1, FurnishMode.Corner) },
+            });
+            Add(new RoomType
+            {
+                Id = "storage", Name = "Storeroom", InteriorColor = 10, FloorStyle = "stone", FloorColor = 9,
+                Recipe = { new("crate", 2, 4, FurnishMode.Wall), new("barrel", 2, 4, FurnishMode.Corner), new("sacks", 1, 3, FurnishMode.Anywhere),
+                           new("chest", 0, 1, FurnishMode.Wall) },
+            });
+            Add(new RoomType
+            {
+                Id = "stable", Name = "Stable", WallStyle = "planks", WallColor = 10, InteriorColor = 10, FloorStyle = "straw", FloorColor = 7,
+                Recipe = { new("hay_bale", 2, 4, FurnishMode.Wall), new("trough", 1, 2, FurnishMode.Wall), new("barrel", 0, 1, FurnishMode.Corner),
+                           new("lantern_stand", 0, 1, FurnishMode.Corner) },
+            });
+            Add(new RoomType
+            {
+                Id = "study", Name = "Study", InteriorColor = 3, FloorStyle = "carpet", FloorColor = 6,
+                Recipe = { new("bookshelf", 2, 3, FurnishMode.Wall), new("desk", 1, 1, FurnishMode.Wall), new("chair", 1, 1, FurnishMode.NextTo, "desk"),
+                           new("rug", 0, 1, FurnishMode.Center), new("lantern_stand", 1, 1, FurnishMode.Corner), new("potted_plant", 0, 1, FurnishMode.Corner) },
+            });
+        }
+    }
+}

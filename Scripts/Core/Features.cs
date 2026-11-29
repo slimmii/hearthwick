@@ -1,0 +1,106 @@
+// The extension point of the game. A feature is a class marked [GameFeature] that implements IGameFeature: the world
+// finds it by reflection, creates it once per world and calls it at the right moments (init, every frame, new game,
+// save / load, MCP tools). Adding a feature means adding one file; nothing else needs to change. When the class is a
+// Node it is added to the world's tree, so it can own nodes, timers and _Process.
+//
+// Order (lower first) decides the init order: 0..99 world dressing (sky, vegetation), 100..199 places (lots, building),
+// 200..299 creatures (horses, villagers), 300+ systems that use the others.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json.Nodes;
+using Godot;
+
+namespace Hearthwick.Core
+{
+    [AttributeUsage(AttributeTargets.Class)]
+    public sealed class GameFeatureAttribute : Attribute
+    {
+        public readonly string Id;
+        public readonly int Order;
+        public GameFeatureAttribute(string id, int order = 500) { Id = id; Order = order; }
+    }
+
+    public interface IGameFeature
+    {
+        /// <summary>The world exists (terrain, player); create nodes and register interactables.</summary>
+        void Init(GameWorld world);
+        /// <summary>A fresh game (no save): set up the starting state.</summary>
+        void NewGame() { }
+        /// <summary>This feature's part of the save file (null: nothing to save).</summary>
+        JsonNode Save() => null;
+        /// <summary>Restore what Save returned (called after Init, instead of NewGame).</summary>
+        void Load(JsonNode data) { }
+        /// <summary>Every frame while playing (also in build mode; not while paused).</summary>
+        void Tick(double dt) { }
+        /// <summary>Add MCP tools for this feature (the server's tool list is built from every feature).</summary>
+        void RegisterMcp(Mcp.McpRegistry registry) { }
+    }
+
+    public static class FeatureCatalog
+    {
+        public sealed record Entry(string Id, int Order, Type Type);
+
+        static List<Entry> entries;
+
+        /// <summary>Every [GameFeature] class of the assembly, in init order.</summary>
+        public static IReadOnlyList<Entry> All
+        {
+            get
+            {
+                if (entries != null) return entries;
+                entries = new List<Entry>();
+                foreach (var t in Assembly.GetExecutingAssembly().GetTypes())
+                {
+                    var a = t.GetCustomAttribute<GameFeatureAttribute>();
+                    if (a == null || t.IsAbstract || !typeof(IGameFeature).IsAssignableFrom(t)) continue;
+                    entries.Add(new Entry(a.Id, a.Order, t));
+                }
+                entries = entries.OrderBy(e => e.Order).ThenBy(e => e.Id).ToList();
+                return entries;
+            }
+        }
+
+        /// <summary>Feature ids turned off with --disable=a,b (for testing one thing at a time).</summary>
+        public static HashSet<string> Disabled => new((Args.Get("disable", "") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>A tiny publish / subscribe hub so features can react to each other without references.</summary>
+    public static class Events
+    {
+        static readonly Dictionary<string, List<Action<object>>> subs = new();
+
+        public static void On(string name, Action<object> handler)
+        {
+            if (!subs.TryGetValue(name, out var l)) subs[name] = l = new List<Action<object>>();
+            l.Add(handler);
+        }
+
+        public static void Off(string name, Action<object> handler)
+        {
+            if (subs.TryGetValue(name, out var l)) l.Remove(handler);
+        }
+
+        public static void Emit(string name, object payload = null)
+        {
+            if (!subs.TryGetValue(name, out var l)) return;
+            foreach (var h in l.ToArray())
+            {
+                try { h(payload); }
+                catch (Exception e) { GD.PrintErr($"[events] {name}: {e}"); }
+            }
+        }
+
+        public static void Clear() => subs.Clear();
+
+        // well-known event names
+        public const string ModeChanged = "mode_changed";          // GameMode
+        public const string LotChanged = "lot_changed";            // Building.Lot
+        public const string Mounted = "mounted";                   // Horses.Horse
+        public const string Dismounted = "dismounted";             // Horses.Horse
+        public const string AppearanceChanged = "appearance_changed";
+        public const string HourChanged = "hour_changed";          // int hour
+        public const string Toast = "toast";                       // string message
+    }
+}

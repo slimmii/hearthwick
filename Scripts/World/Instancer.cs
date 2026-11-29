@@ -1,0 +1,170 @@
+// Shared plumbing for things placed by the thousand (plants, crops, fences, clutter): transforms collected per chunk and
+// kind and drawn as one MultiMesh each (visibility ranges are measured to a chunk's centre, so small things use small
+// chunks), plus static collision shapes added straight to the physics server (no nodes). Also the foliage materials.
+using System;
+using System.Collections.Generic;
+using Godot;
+using Hearthwick.Art;
+
+namespace Hearthwick.World
+{
+    /// <summary>One kind of instanced thing: its mesh and how it is drawn.</summary>
+    public sealed class InstKind
+    {
+        public string Id;
+        public Mesh Mesh;
+        public float VisibleTo = 900f;
+        /// <summary>Hidden closer than this (the far, low-detail stand-in of something).</summary>
+        public float VisibleFrom;
+        public bool Shadow = true;
+        /// <summary>Chunk size in metres: visibility ranges are measured to a chunk's centre, so small things need small chunks.</summary>
+        public float Chunk = 128f;
+        public Material Override;
+        /// <summary>Instances carry a colour (MultiMesh custom data) that the foliage shader tints the mesh's marked parts
+        /// with (vertex colours with alpha below 0.75): one mesh, many colours, one draw call.</summary>
+        public bool Tinted;
+    }
+
+    public sealed class Instancer
+    {
+        readonly Dictionary<(int, int, InstKind), List<(Transform3D T, Color C)>> placed = new();
+        public int Count { get; private set; }
+
+        public void Add(InstKind k, Transform3D t, Color tint = default)
+        {
+            var key = ((int)Mathf.Floor((t.Origin.X + WorldLayout.HalfSize) / k.Chunk), (int)Mathf.Floor((t.Origin.Z + WorldLayout.HalfSize) / k.Chunk), k);
+            if (!placed.TryGetValue(key, out var list)) placed[key] = list = new List<(Transform3D, Color)>();
+            list.Add((t, tint));
+            Count++;
+        }
+
+        /// <summary>A transform standing on the ground at (x, y, z) turned by yaw (radians), scaled, optionally tilted to a normal.</summary>
+        public static Transform3D Stand(float x, float y, float z, float yaw, float scale = 1f, Vector3? normal = null)
+        {
+            var basis = new Basis(Vector3.Up, yaw);
+            if (normal is Vector3 n && n.Y < 0.9999f) basis = new Basis(new Quaternion(Vector3.Up, n.Normalized())) * basis;
+            return new Transform3D(basis.Scaled(Vector3.One * scale), new Vector3(x, y, z));
+        }
+
+        /// <summary>Creates the MultiMesh nodes under parent (and forgets the transforms).</summary>
+        public int Build(Node parent, string prefix = "")
+        {
+            int nodes = 0;
+            foreach (var ((cx, cz, k), list) in placed)
+            {
+                int stride = k.Tinted ? 16 : 12;
+                var buf = new float[list.Count * stride];
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var (t, c) = list[i]; var b = t.Basis; int o = i * stride;
+                    buf[o + 0] = b.Row0.X; buf[o + 1] = b.Row0.Y; buf[o + 2] = b.Row0.Z; buf[o + 3] = t.Origin.X;
+                    buf[o + 4] = b.Row1.X; buf[o + 5] = b.Row1.Y; buf[o + 6] = b.Row1.Z; buf[o + 7] = t.Origin.Y;
+                    buf[o + 8] = b.Row2.X; buf[o + 9] = b.Row2.Y; buf[o + 10] = b.Row2.Z; buf[o + 11] = t.Origin.Z;
+                    if (k.Tinted) { buf[o + 12] = c.R; buf[o + 13] = c.G; buf[o + 14] = c.B; buf[o + 15] = c.A; }
+                }
+                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = k.Tinted, Mesh = k.Mesh, InstanceCount = list.Count };
+                mm.Buffer = buf;
+                var mi = new MultiMeshInstance3D
+                {
+                    Multimesh = mm, Name = $"{prefix}{k.Id}_{cx}_{cz}",
+                    CastShadow = k.Shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
+                    VisibilityRangeEnd = k.VisibleTo, VisibilityRangeEndMargin = k.VisibleTo * 0.1f,
+                    VisibilityRangeBegin = k.VisibleFrom, VisibilityRangeBeginMargin = k.VisibleFrom * 0.1f,
+                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
+                };
+                if (k.Override != null) mi.MaterialOverride = k.Override;
+                parent.AddChild(mi);
+                nodes++;
+            }
+            placed.Clear();
+            return nodes;
+        }
+    }
+
+    /// <summary>Static collision shapes on physics-server bodies (thousands of shapes without nodes). Shapes go to one body
+    /// per 64 m cell: adding a shape to a body redoes work over all its shapes, so one huge body gets slow to build.</summary>
+    public sealed class StaticShapes
+    {
+        const float Cell = 64f;
+        readonly Dictionary<(int, int), Rid> bodies = new();
+        readonly List<Rid> shapes = new();
+        readonly Rid space;
+        public int Count => shapes.Count;
+
+        public StaticShapes(World3D world) { space = world.Space; }
+
+        Rid BodyAt(Vector3 p)
+        {
+            var key = ((int)Mathf.Floor(p.X / Cell), (int)Mathf.Floor(p.Z / Cell));
+            if (bodies.TryGetValue(key, out var body)) return body;
+            body = PhysicsServer3D.BodyCreate();
+            PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
+            PhysicsServer3D.BodySetSpace(body, space);
+            PhysicsServer3D.BodySetCollisionLayer(body, Terrain.LayerWorld);
+            PhysicsServer3D.BodySetCollisionMask(body, 0);
+            bodies[key] = body;
+            return body;
+        }
+
+        /// <summary>A box of size centred at xf.</summary>
+        public void Box(Transform3D xf, Vector3 size)
+        {
+            var s = PhysicsServer3D.BoxShapeCreate();
+            PhysicsServer3D.ShapeSetData(s, size * 0.5f);
+            shapes.Add(s);
+            PhysicsServer3D.BodyAddShape(BodyAt(xf.Origin), s, xf);
+        }
+
+        /// <summary>An upright cylinder standing on the ground at (x, y, z).</summary>
+        public void Cylinder(float x, float y, float z, float radius, float height)
+        {
+            var s = PhysicsServer3D.CylinderShapeCreate();
+            PhysicsServer3D.ShapeSetData(s, new Godot.Collections.Dictionary { ["radius"] = radius, ["height"] = height });
+            shapes.Add(s);
+            var c = new Vector3(x, y + height * 0.5f, z);
+            PhysicsServer3D.BodyAddShape(BodyAt(c), s, new Transform3D(Basis.Identity, c));
+        }
+
+        public void Free()
+        {
+            foreach (var b in bodies.Values) PhysicsServer3D.FreeRid(b);
+            foreach (var s in shapes) PhysicsServer3D.FreeRid(s);
+            shapes.Clear();
+            bodies.Clear();
+        }
+    }
+
+    /// <summary>The materials plants use: the toon look with wind sway (Shaders/foliage.gdshader).</summary>
+    public static class Foliage
+    {
+        static Shader shader;
+        static readonly Dictionary<string, ShaderMaterial> cache = new();
+
+        /// <summary>A swaying toon material: a vertex `height` metres above `start` moves about `amount` metres.</summary>
+        public static ShaderMaterial Sway(float amount, float start = 0f, float height = 1f, float speed = 1.6f)
+        {
+            string key = $"{amount}:{start}:{height}:{speed}";
+            if (cache.TryGetValue(key, out var m)) return m;
+            shader ??= GD.Load<Shader>("res://Shaders/foliage.gdshader");
+            m = new ShaderMaterial { Shader = shader };
+            m.SetShaderParameter("sway", amount);
+            m.SetShaderParameter("sway_start", start);
+            m.SetShaderParameter("sway_height", height);
+            m.SetShaderParameter("sway_speed", speed);
+            cache[key] = m;
+            return m;
+        }
+
+        // grasses and flowers bend from the ground; tree crowns sway a little above the trunk
+        public static ShaderMaterial Grass => Sway(0.07f, 0f, 0.5f, 1.9f);
+        public static ShaderMaterial Tall => Sway(0.12f, 0f, 1.0f, 1.5f);
+        public static ShaderMaterial Shrub => Sway(0.035f, 0.2f, 1.0f, 1.2f);
+        public static ShaderMaterial Tree => Sway(0.09f, 1.8f, 3.5f, 0.9f);
+        public static ShaderMaterial Pine => Sway(0.06f, 2.0f, 4.5f, 0.8f);
+        /// <summary>The foliage look without the sway (far trees: still tinted per instance).</summary>
+        public static ShaderMaterial Still => Sway(0f, 0f, 1f, 0f);
+
+        /// <summary>A vertex colour marked for the per-instance tint (alpha 0.5): build tinted parts white or light.</summary>
+        public static Color Tint(Color c) => new(c.R, c.G, c.B, 0.5f);
+    }
+}

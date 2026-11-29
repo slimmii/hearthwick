@@ -1,0 +1,139 @@
+// What a character looks like: plain data (style ids and palette indices), saved as JSON. The style ids refer to the
+// part registries in CharacterParts, so new hair / outfits / hats are added there and show up in the creator at once.
+using System;
+using System.Text.Json.Nodes;
+using Hearthwick.Art;
+
+namespace Hearthwick.Characters
+{
+    public sealed class Appearance
+    {
+        public string Name = "Wren";
+        public int Skin = 1;
+        public string Hair = "bob";
+        public int HairColor = 2;
+        public string Eyes = "ovals";
+        public int EyeColor = 0;
+        public string Brows = "soft";
+        public string Mouth = "smile";
+        public string Nose = "none";
+        public bool Blush = true;
+        public string Outfit = "tunic";
+        public int OutfitColor = 3;
+        public int OutfitColor2 = 10;
+        public int PantsColor = 13;
+        public int ShoeColor = 13;
+        public string Hat = "none";
+        public int HatColor = 0;
+        public string Extra = "none";
+        public int ExtraColor = 0;
+        public float Height = 1f;   // 0.9 .. 1.1
+        public float Build = 1f;    // 0.85 .. 1.2
+        public float HeadSize = 1f; // 0.9 .. 1.15
+
+        public Appearance Clone() => FromJson(ToJson());
+
+        public JsonObject ToJson() => new()
+        {
+            ["name"] = Name, ["skin"] = Skin, ["hair"] = Hair, ["hair_color"] = HairColor, ["eyes"] = Eyes, ["eye_color"] = EyeColor,
+            ["brows"] = Brows, ["mouth"] = Mouth, ["nose"] = Nose, ["blush"] = Blush, ["outfit"] = Outfit, ["outfit_color"] = OutfitColor,
+            ["outfit_color2"] = OutfitColor2, ["pants_color"] = PantsColor, ["shoe_color"] = ShoeColor, ["hat"] = Hat,
+            ["hat_color"] = HatColor, ["extra"] = Extra, ["extra_color"] = ExtraColor, ["height"] = Height, ["build"] = Build,
+            ["head_size"] = HeadSize,
+        };
+
+        public static Appearance FromJson(JsonNode n)
+        {
+            var a = new Appearance();
+            if (n is not JsonObject o) return a;
+            string S(string k, string d) => o[k] is JsonValue v && v.TryGetValue(out string s) ? s : d;
+            int I(string k, int d) => o[k] is JsonValue v && v.TryGetValue(out double x) ? (int)x : d;
+            float F(string k, float d) => o[k] is JsonValue v && v.TryGetValue(out double x) ? (float)x : d;
+            bool B(string k, bool d) => o[k] is JsonValue v && v.TryGetValue(out bool x) ? x : d;
+            a.Name = S("name", a.Name); a.Skin = I("skin", a.Skin); a.Hair = S("hair", a.Hair); a.HairColor = I("hair_color", a.HairColor);
+            a.Eyes = S("eyes", a.Eyes); a.EyeColor = I("eye_color", a.EyeColor); a.Brows = S("brows", a.Brows); a.Mouth = S("mouth", a.Mouth);
+            a.Nose = S("nose", a.Nose); a.Blush = B("blush", a.Blush); a.Outfit = S("outfit", a.Outfit); a.OutfitColor = I("outfit_color", a.OutfitColor);
+            a.OutfitColor2 = I("outfit_color2", a.OutfitColor2); a.PantsColor = I("pants_color", a.PantsColor); a.ShoeColor = I("shoe_color", a.ShoeColor);
+            a.Hat = S("hat", a.Hat); a.HatColor = I("hat_color", a.HatColor); a.Extra = S("extra", a.Extra); a.ExtraColor = I("extra_color", a.ExtraColor);
+            a.Height = F("height", a.Height); a.Build = F("build", a.Build); a.HeadSize = F("head_size", a.HeadSize);
+            return a;
+        }
+
+        static readonly string[] FirstNames =
+        {
+            "Wren", "Bramble", "Elsie", "Tobin", "Maple", "Rowan", "Hazel", "Pip", "Clover", "Alder", "Juniper", "Basil", "Fern",
+            "Oswin", "Marigold", "Thistle", "Edda", "Godric", "Nettle", "Willa", "Barnaby", "Poppy", "Cedric", "Linnea", "Hob",
+        };
+
+        // Palette.Fabric indices: 0 red, 1 orange, 2 yellow, 3 lime, 4 green, 5 teal, 6 blue, 7 purple, 8 pink, 9 rose,
+        // 10 cream, 11 white, 12 brown, 13 dark brown, 14 slate, 15 navy
+        static readonly int[] Mains = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 14, 15 };
+        static readonly int[] Neutrals = { 10, 11, 12, 13 };
+        static readonly int[][] Friends =
+        {
+            new[] { 2, 10, 15, 4 }, new[] { 5, 10, 13, 15 }, new[] { 0, 6, 4, 13 }, new[] { 2, 13, 8, 5 }, new[] { 2, 0, 10, 9 },
+            new[] { 1, 2, 9, 10 }, new[] { 2, 0, 10, 9 }, new[] { 2, 9, 3, 10 }, new[] { 5, 6, 3, 10 }, new[] { 6, 5, 7, 11 },
+            new[] { 6, 0, 4 }, new[] { 6, 0, 4 }, new[] { 2, 4, 0, 10 }, new[] { 2, 0, 10 }, new[] { 0, 6, 2, 10 }, new[] { 2, 0, 10, 9 },
+        };
+        static readonly int[] Trousers = { 12, 13, 13, 14, 15, 10 };
+
+        /// <summary>A pleasant random villager: colours that go together (a main colour, an accent from neutrals or a
+        /// friendly hue, earthy trousers and shoes) and the friendlier face styles more often.</summary>
+        public static Appearance Random(Random r)
+        {
+            T Pick<T>(T[] arr) => arr[r.Next(arr.Length)];
+            string Weighted(string[] ids, Func<string, double> w)
+            {
+                double total = 0;
+                foreach (var id in ids) total += w(id);
+                double x = r.NextDouble() * total;
+                foreach (var id in ids) { x -= w(id); if (x <= 0) return id; }
+                return ids[^1];
+            }
+            int main = Pick(Mains);
+            int accent = r.NextDouble() < 0.5 ? Pick(Neutrals) : Pick(Friends[main]);
+            if (accent == main) accent = 10;
+            int pants = Pick(Trousers);
+            if (pants == main) pants = 13;
+            int hatC = r.NextDouble() switch { < 0.45 => accent, < 0.75 => main, _ => Pick(Neutrals) };
+            var a = new Appearance
+            {
+                Name = Pick(FirstNames),
+                Skin = r.Next(Palette.Skin.Length - 1),
+                Hair = Pick(CharacterParts.Hair.Ids),
+                HairColor = r.Next(r.NextDouble() < 0.82 ? 9 : Palette.Hair.Length),
+                Eyes = Weighted(CharacterParts.Eyes.Ids, id => id switch { "ovals" => 3, "lashes" => 2, "round" => 2, "dots" => 2, "happy" => 0.6, "wink" => 0.4, _ => 1 }),
+                EyeColor = r.NextDouble() < 0.6 ? 0 : r.Next(Palette.Eyes.Length),
+                Brows = Weighted(CharacterParts.Brows.Ids, id => id == "none" ? 0.3 : id == "soft" ? 2 : 1),
+                Mouth = Weighted(CharacterParts.Mouths.Ids, id => id switch { "smile" => 3, "grin" => 1.2, "o" => 0.4, "beard" => 0.8, "moustache" => 0.6, "cheeky" => 0.6, _ => 1 }),
+                Nose = r.NextDouble() < 0.7 ? "none" : Pick(CharacterParts.Noses.Ids),
+                Blush = r.NextDouble() < 0.6,
+                Outfit = Pick(CharacterParts.Outfits.Ids),
+                OutfitColor = main,
+                OutfitColor2 = accent,
+                PantsColor = pants,
+                ShoeColor = r.NextDouble() < 0.6 ? 13 : r.NextDouble() < 0.7 ? 12 : 15,
+                Hat = r.NextDouble() < 0.5 ? "none" : Weighted(CharacterParts.Hats.Ids, id => id == "none" ? 0 : id == "crown" ? 0.3 : id == "helmet" ? 0.5 : 1),
+                HatColor = hatC,
+                Extra = r.NextDouble() < 0.6 ? "none" : Pick(CharacterParts.Extras.Ids),
+                ExtraColor = Pick(Friends[main]),
+                Height = 0.92f + (float)r.NextDouble() * 0.16f,
+                Build = 0.9f + (float)r.NextDouble() * 0.25f,
+                HeadSize = 0.95f + (float)r.NextDouble() * 0.15f,
+            };
+            return a;
+        }
+
+        // palette lookups (indices wrap so old saves never break)
+        public Godot.Color SkinC => Palette.Skin[Mod(Skin, Palette.Skin.Length)];
+        public Godot.Color HairC => Palette.Hair[Mod(HairColor, Palette.Hair.Length)];
+        public Godot.Color EyeC => Palette.Eyes[Mod(EyeColor, Palette.Eyes.Length)];
+        public Godot.Color OutfitC => Palette.Fabric[Mod(OutfitColor, Palette.Fabric.Length)];
+        public Godot.Color Outfit2C => Palette.Fabric[Mod(OutfitColor2, Palette.Fabric.Length)];
+        public Godot.Color PantsC => Palette.Fabric[Mod(PantsColor, Palette.Fabric.Length)];
+        public Godot.Color ShoeC => Palette.Fabric[Mod(ShoeColor, Palette.Fabric.Length)];
+        public Godot.Color HatC => Palette.Fabric[Mod(HatColor, Palette.Fabric.Length)];
+        public Godot.Color ExtraC => Palette.Fabric[Mod(ExtraColor, Palette.Fabric.Length)];
+        static int Mod(int i, int n) => ((i % n) + n) % n;
+    }
+}

@@ -1,0 +1,235 @@
+<!doctype html>
+<!-- (docs/streaming.md): the stream viewer, served by Hearthwick.Stream.StreamServer. Decodes the app's H.264 frames
+     with WebCodecs, draws them on a canvas, sends the mouse and keyboard back. First person / horde mode: the browser's
+     pointer lock while the app locks its cursor (raw movement as "rel"), and the app's sound (PCM chunks, Web Audio). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthwick</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; font: 13px/1.4 system-ui, sans-serif; color: #ddd; }
+  #screen { position: absolute; display: block; outline: none; cursor: default; image-rendering: auto; background: #000; }
+  /* bottom centre, faint until hovered: the app's own buttons are in the corners and along the top */
+  #bar { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; z-index: 2;
+         opacity: .25; transition: opacity .2s; }
+  #bar:hover { opacity: .9; }
+  #stats:empty { display: none; }
+  #bar button { background: #222c; color: #ddd; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  #stats { background: #000a; padding: 3px 8px; border-radius: 4px; font-variant-numeric: tabular-nums; white-space: pre; }
+  #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="screen" tabindex="0"></canvas>
+<div id="msg">Connecting…</div>
+<div id="bar"><span id="stats"></span><button id="toggle" title="Show / hide the stats (F9)">stats</button><button id="sound" title="The app's sound">sound on</button><button id="fs" title="Full screen with keyboard lock">full screen</button></div>
+<script>
+"use strict";
+const canvas = document.getElementById("screen"), ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+const msgEl = document.getElementById("msg"), statsEl = document.getElementById("stats");
+let ws, decoder, configured = false, streamW = 16, streamH = 9, seq = 0, offset = null, bestRtt = 1e9, rtt = 0;
+let frames = 0, bytes = 0, latSum = 0, latN = 0, decodeErrors = 0, lastStats = performance.now(), showStats = false;
+const captureTimes = new Map();
+
+function say(text) { msgEl.textContent = text; msgEl.style.display = text ? "flex" : "none"; }
+
+if (!("VideoDecoder" in window)) {
+  say(window.isSecureContext ? "This browser has no WebCodecs (use Chrome, Edge or a recent Firefox / Safari)."
+                             : "Video decoding needs a secure page: open the stream over https (or on localhost).");
+} else connect();
+
+function connect() {
+  const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" + location.search;
+  ws = new WebSocket(url);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => { say("Waiting for the first frame…"); ping(); };
+  ws.onclose = () => { say("Disconnected, reconnecting…"); configured = false; setTimeout(connect, 1000); };
+  ws.onmessage = e => typeof e.data === "string" ? onText(JSON.parse(e.data)) : (new Uint8Array(e.data, 0, 1)[0] & 0x80) ? onAudio(e.data) : onFrame(e.data);
+}
+
+function onText(m) {
+  if (m.type === "hello") configure(m);
+  else if (m.type === "pointer") setWantLock(m.lock);
+  else if (m.type === "pong") {
+    const now = performance.now(), r = now - m.c;
+    rtt = r;
+    if (r <= bestRtt * 1.2 || offset === null) { bestRtt = Math.min(bestRtt, r); offset = m.s - (m.c + r / 2); }
+  }
+}
+
+function configure(m) {
+  streamW = m.width; streamH = m.height;
+  canvas.width = streamW; canvas.height = streamH;
+  layout();
+  if (decoder && decoder.state !== "closed") decoder.close();
+  decoder = new VideoDecoder({
+    output: f => {
+      ctx.drawImage(f, 0, 0, streamW, streamH);
+      const t = captureTimes.get(f.timestamp);
+      captureTimes.delete(f.timestamp);
+      if (t !== undefined && t >= 0 && offset !== null) { latSum += performance.now() + offset - t; latN++; }
+      f.close();
+      frames++;
+      if (msgEl.style.display !== "none") say("");
+    },
+    error: e => { decodeErrors++; console.warn(e); configured = false; },
+  });
+  const desc = Uint8Array.from(atob(m.description), c => c.charCodeAt(0));
+  decoder.configure({ codec: m.codec, description: desc, optimizeForLatency: true, hardwareAcceleration: "no-preference" });
+  configured = true;
+  waitKey = true;
+}
+
+let waitKey = true;
+function onFrame(buf) {
+  bytes += buf.byteLength;
+  if (!configured || decoder.state !== "configured") return;
+  const view = new DataView(buf), key = (view.getUint8(0) & 1) === 1, capture = view.getFloat64(1, true);
+  if (waitKey && !key) return;
+  waitKey = false;
+  const ts = seq++ * 16667;
+  captureTimes.set(ts, capture);
+  if (decoder.decodeQueueSize > 4 && !key) return;   // far behind: skip until the decoder catches up
+  decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: ts, data: new Uint8Array(buf, 9) }));
+}
+
+function ping() {
+  if (ws.readyState === 1) ws.send(JSON.stringify({ t: "ping", c: performance.now() }));
+}
+setInterval(ping, 1000);
+
+setInterval(() => {
+  const now = performance.now(), dt = (now - lastStats) / 1000;
+  const fps = frames / dt, kbps = bytes * 8 / 1000 / dt, lat = latN ? latSum / latN : NaN;
+  statsEl.textContent = showStats ? `${streamW}×${streamH}  ${fps.toFixed(0)} fps  ${(kbps / 1000).toFixed(1)} Mbit/s  latency ${isNaN(lat) ? "–" : lat.toFixed(0) + " ms"}  rtt ${rtt.toFixed(0)} ms` : "";
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "stats", fps: +fps.toFixed(1), kbps: Math.round(kbps), latency: isNaN(lat) ? null : +lat.toFixed(1), rtt: +rtt.toFixed(1), decodeErrors }));
+  frames = 0; bytes = 0; latSum = 0; latN = 0; lastStats = now;
+}, 2000);
+
+// ---- layout: the picture fitted in the window, its aspect kept ----
+function layout() {
+  const s = Math.min(innerWidth / streamW, innerHeight / streamH);
+  const w = Math.floor(streamW * s), h = Math.floor(streamH * s);
+  Object.assign(canvas.style, { width: w + "px", height: h + "px", left: ((innerWidth - w) >> 1) + "px", top: ((innerHeight - h) >> 1) + "px" });
+}
+addEventListener("resize", layout);
+layout();
+
+// ---- sound: mono int16 chunks [0x80][rate u32][samples], scheduled back to back with a small jitter buffer ----
+let audio = null, audioNext = 0, soundOn = true;
+const soundBtn = document.getElementById("sound");
+function startAudio() {   // browsers start audio only from a click or a key
+  if (!audio) { try { audio = new AudioContext({ latencyHint: "interactive" }); } catch (err) { console.warn(err); return; } }
+  if (audio.state === "suspended") audio.resume();
+}
+function onAudio(buf) {
+  if (!audio || !soundOn || audio.state !== "running") return;
+  const rate = new DataView(buf).getUint32(1, true), n = (buf.byteLength - 5) >> 1;
+  if (n <= 0) return;
+  const pcm = new Int16Array(buf.slice(5, 5 + n * 2)), ab = audio.createBuffer(1, n, rate), ch = ab.getChannelData(0);
+  for (let i = 0; i < n; i++) ch[i] = pcm[i] / 32768;
+  const now = audio.currentTime;
+  if (audioNext < now + 0.02 || audioNext > now + 0.35) audioNext = now + 0.08;   // underrun or drift: re-buffer 80 ms
+  const src = audio.createBufferSource();
+  src.buffer = ab;
+  src.connect(audio.destination);
+  src.start(audioNext);
+  audioNext += n / rate;
+}
+soundBtn.onclick = () => { soundOn = !soundOn; soundBtn.textContent = soundOn ? "sound on" : "sound off"; if (soundOn) startAudio(); canvas.focus(); };
+
+// ---- pointer lock: while the app has its cursor locked (first person, horde mode) ----
+let wantLock = false, relX = 0, relY = 0, escTimer = 0;
+const locked = () => document.pointerLockElement === canvas;
+function setWantLock(on) {
+  wantLock = on;
+  if (!on && locked()) document.exitPointerLock();
+  if (on && !locked()) say("Click to capture the mouse"); else if (msgEl.textContent === "Click to capture the mouse") say("");
+}
+function lockPointer() {
+  const p = canvas.requestPointerLock({ unadjustedMovement: true });
+  if (p && p.catch) p.catch(() => canvas.requestPointerLock());
+}
+function tapEscape() {
+  send({ t: "key", d: true, code: "Escape", key: "Escape", s: false, c: false, a: false, m: false });
+  send({ t: "key", d: false, code: "Escape", key: "Escape", s: false, c: false, a: false, m: false });
+}
+document.addEventListener("pointerlockchange", () => {
+  if (locked()) { if (msgEl.textContent === "Click to capture the mouse") say(""); return; }
+  // the browser let go (its Escape): the app gets the Escape (pause / leave), the next click locks again
+  if (wantLock) { clearTimeout(escTimer); escTimer = 0; tapEscape(); say("Click to capture the mouse"); }
+});
+(function flushRel() {
+  if (relX || relY) { send({ t: "rel", dx: relX, dy: relY }); relX = relY = 0; }
+  requestAnimationFrame(flushRel);
+})();
+
+// ---- input ----
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function norm(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+}
+let pendingMove = null;
+canvas.addEventListener("pointermove", e => {
+  if (locked()) { relX += e.movementX; relY += e.movementY; return; }
+  pendingMove = { t: "move", ...norm(e), b: e.buttons };
+});
+(function flushMoves() {
+  if (pendingMove) { send(pendingMove); pendingMove = null; }
+  requestAnimationFrame(flushMoves);
+})();
+const centre = () => ({ x: 0.5, y: 0.5 });
+canvas.addEventListener("pointerdown", e => {
+  canvas.focus();
+  startAudio();
+  if (wantLock && !locked()) { lockPointer(); e.preventDefault(); return; }   // this click only captures the mouse
+  if (locked()) { send({ t: "btn", ...centre(), b: e.button, d: true }); e.preventDefault(); return; }
+  canvas.setPointerCapture(e.pointerId);
+  if (pendingMove) { send(pendingMove); pendingMove = null; }
+  send({ t: "btn", ...norm(e), b: e.button, d: true, dbl: e.detail === 2 });
+  e.preventDefault();
+});
+canvas.addEventListener("pointerup", e => {
+  if (locked()) { send({ t: "btn", ...centre(), b: e.button, d: false }); e.preventDefault(); return; }
+  if (pendingMove) { send(pendingMove); pendingMove = null; }
+  send({ t: "btn", ...norm(e), b: e.button, d: false });
+  e.preventDefault();
+});
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+canvas.addEventListener("auxclick", e => e.preventDefault());
+canvas.addEventListener("wheel", e => {
+  const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 100 : 1;
+  send({ t: "wheel", ...(locked() ? centre() : norm(e)), dx: e.deltaX * k, dy: e.deltaY * k });
+  e.preventDefault();
+}, { passive: false });
+function key(e, down) {
+  if (e.code === "F9" && down) { showStats = !showStats; e.preventDefault(); return; }
+  if (e.code === "F11" || e.code === "F12" || (e.code === "KeyR" && e.ctrlKey && e.shiftKey)) return;   // the browser's own
+  if (down) startAudio();
+  // Escape with the pointer locked: the browser usually drops the lock (pointerlockchange sends the app's Escape); with
+  // the full screen keyboard lock it keeps it and only the key arrives, sent here unless the lock went in the meantime
+  if (e.code === "Escape" && locked()) {
+    if (down && !e.repeat) { clearTimeout(escTimer); escTimer = setTimeout(() => { escTimer = 0; if (locked()) tapEscape(); }, 150); }
+    e.preventDefault();
+    return;
+  }
+  send({ t: "key", d: down, r: e.repeat, code: e.code, key: e.key, s: e.shiftKey, c: e.ctrlKey, a: e.altKey, m: e.metaKey });
+  e.preventDefault();
+}
+addEventListener("keydown", e => key(e, true));
+addEventListener("keyup", e => key(e, false));
+addEventListener("blur", () => send({ t: "release" }));
+document.getElementById("toggle").onclick = () => { showStats = !showStats; canvas.focus(); };
+document.getElementById("fs").onclick = async () => {
+  try {
+    await document.documentElement.requestFullscreen();
+    if (navigator.keyboard && navigator.keyboard.lock) await navigator.keyboard.lock();
+  } catch (err) { console.warn(err); }
+  canvas.focus();
+};
+</script>
+</body>
+</html>

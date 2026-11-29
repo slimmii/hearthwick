@@ -1,0 +1,284 @@
+// Horses in the base game: a herd at Clover Ranch (a fenced paddock west of the village) and your own horse waiting by
+// the plaza. Walk up and press E to ride; E again to get off; H whistles for the horse you rode last.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using Godot;
+using Hearthwick.Art;
+using Hearthwick.Core;
+using Hearthwick.Mcp;
+using Hearthwick.Player;
+using Hearthwick.World;
+using S = Hearthwick.Mcp.McpSchema;
+
+namespace Hearthwick.Horses
+{
+    [GameFeature("horses", 200)]
+    public sealed partial class HorsesFeature : Node3D, IGameFeature, IMcpState
+    {
+        public readonly List<Horse> Horses = new();
+        GameWorld world;
+        public Horse LastRidden;
+        double whistleCooldown;
+
+        public void Init(GameWorld w)
+        {
+            world = w;
+            BuildPaddock();
+        }
+
+        // ---- the paddock fence (a ring of posts and rails with a gate toward the stable)
+
+        void BuildPaddock()
+        {
+            var c = WorldLayout.RanchCenter;
+            float r = WorldLayout.RanchRadius;
+            var b = new MeshBuilder();
+            var body = new StaticBody3D { Name = "PaddockFence", CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
+            AddChild(body);
+            int n = 44;
+            Vector3 P(int i)
+            {
+                float a = i * Mathf.Tau / n;
+                float x = c.X + Mathf.Cos(a) * r, z = c.Z + Mathf.Sin(a) * r;
+                return new Vector3(x, world.Terrain.HeightAt(x, z), z);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                var p = P(i); var q = P(i + 1);
+                var mid = (p + q) * 0.5f;
+                // the gate: the segments facing the stable (north, -z)
+                bool gate = (mid - new Vector3(c.X, 0, c.Z)).Normalized().Z < -0.97f;
+                b.Cylinder(p + Vector3.Down * 0.3f, p + Vector3.Up * 1.2f, 0.1f, 0.09f, Palette.Wood, 8);
+                b.Sphere(p + Vector3.Up * 1.22f, 0.1f, Palette.Wood, 4, 8);
+                if (gate) continue;
+                b.Beam(p + Vector3.Up * 0.5f, q + Vector3.Up * 0.5f, 0.08f, 0.12f, Palette.WoodLight);
+                b.Beam(p + Vector3.Up * 0.95f, q + Vector3.Up * 0.95f, 0.08f, 0.12f, Palette.WoodLight);
+                var d = q - p;
+                var shape = new CollisionShape3D
+                {
+                    Shape = new BoxShape3D { Size = new Vector3(0.2f, 1.6f, d.Length()) },
+                    Transform = new Transform3D(Basis.LookingAt(d.Normalized(), Vector3.Up), mid + Vector3.Up * 0.6f),
+                };
+                body.AddChild(shape);
+            }
+            AddChild(b.ToInstance("PaddockMesh"));
+        }
+
+        // ---- spawning
+
+        Horse Spawn(string id, HorseLook look, Vector3 pos, float yaw, Vector3 home, float radius, bool owned)
+        {
+            var h = new Horse { Id = id, Name = "Horse_" + id, Home = home, HomeRadius = radius, Yaw = yaw, Owned = owned };
+            h.SetLook(look);
+            AddChild(h);
+            h.GlobalPosition = pos + Vector3.Up * 0.2f;
+            Horses.Add(h);
+            world.Interactables.Add(h);
+            return h;
+        }
+
+        void Clear()
+        {
+            foreach (var h in Horses) { world.Interactables.Remove(h); h.QueueFree(); }
+            Horses.Clear();
+            LastRidden = null;
+        }
+
+        public void NewGame()
+        {
+            if (world.Player.Riding != null) Dismount();
+            Clear();
+            var rnd = new Random(42);
+            var c = WorldLayout.RanchCenter;
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * 1.1f, r = 8f + i * 3f;
+                var p = world.Terrain.OnGround(c.X + Mathf.Cos(a) * r, c.Z + Mathf.Sin(a) * r);
+                Spawn("ranch" + i, HorseLook.Random(rnd), p, (float)rnd.NextDouble() * Mathf.Tau, world.Terrain.OnGround(c.X, c.Z), WorldLayout.RanchRadius - 6f, false);
+            }
+            // your own horse, waiting at the plaza with a saddle
+            var mine = new HorseLook { Name = "Clover", Coat = 1, Mane = 2, Pattern = "blaze", Saddle = 0, Tack = true };
+            var spot = world.Terrain.OnGround(WorldLayout.Spawn.X + 6f, WorldLayout.Spawn.Z + 2f);
+            var h = Spawn("clover", mine, spot, 0.6f, spot, 6f, true);
+            LastRidden = h;
+        }
+
+        public JsonNode Save() => new JsonObject
+        {
+            ["horses"] = new JsonArray(Horses.Select(h => (JsonNode)h.ToJson()).ToArray()),
+            ["last"] = LastRidden?.Id,
+            ["riding"] = (world.Player.Riding as Horse)?.Id,
+        };
+
+        public void Load(JsonNode data)
+        {
+            if (world.Player.Riding != null) Dismount();
+            Clear();
+            if (data?["horses"] is not JsonArray arr) { NewGame(); return; }
+            foreach (var n in arr)
+            {
+                var pos = V(n["pos"]); var home = V(n["home"]);
+                float g = world.Terrain.HeightAt(pos);
+                if (pos.Y < g) pos.Y = g;
+                Spawn((string)n["id"], HorseLook.FromJson(n["look"]), pos, (float?)n["yaw"] ?? 0, home, (float?)n["radius"] ?? 20f, (bool?)n["owned"] ?? false);
+            }
+            LastRidden = Horses.FirstOrDefault(h => h.Id == (string)data["last"]);
+            var riding = Horses.FirstOrDefault(h => h.Id == (string)data["riding"]);
+            if (riding != null) CallDeferred(MethodName.MountDeferred, riding.Id);
+        }
+
+        void MountDeferred(string id) { var h = Horses.FirstOrDefault(x => x.Id == id); if (h != null) Mount(h); }
+
+        static Vector3 V(JsonNode n) => n is JsonArray a && a.Count == 3 ? new Vector3((float)a[0], (float)a[1], (float)a[2]) : Vector3.Zero;
+
+        // ---- riding
+
+        public void Mount(Horse h)
+        {
+            var p = world.Player;
+            if (p.Riding != null || h.Rider != null) return;
+            p.Riding = h;
+            p.CollisionLayer = 0;
+            p.CollisionMask = 0;
+            p.Velocity = Vector3.Zero;
+            p.Rig.Pose = Characters.RigPose.Ride;
+            p.Rig.Speed = 0;
+            p.Rig.Grounded = true;
+            h.SetRider(p);
+            h.Owned = true;
+            LastRidden = h;
+            world.SetMode(GameMode.Play);   // the camera follows the horse
+            world.Cam.Target = h;
+            world.Cam.TargetHeight = 2.0f;
+            world.Cam.Distance = 8.5f;
+            world.Cam.Yaw = h.Yaw;
+            Events.Emit(Events.Mounted, h);
+            world.Toast($"Riding {h.Look.Name}! W to go, Shift to gallop, E to get off.");
+        }
+
+        public void Dismount()
+        {
+            var p = world.Player;
+            if (p.Riding is not Horse h) return;
+            h.SetRider(null);
+            h.Home = h.GlobalPosition;
+            h.HomeRadius = h.Id.StartsWith("ranch") ? h.HomeRadius : 5f;
+            p.Riding = null;
+            p.Rig.Pose = Characters.RigPose.Normal;
+            p.Rig.RideBounce = 0;
+            p.CollisionLayer = Terrain.LayerPlayer;
+            p.CollisionMask = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerCreature | Terrain.LayerProp | Terrain.LayerHidden;
+            // step off to the left side
+            var left = new Vector3(-Mathf.Cos(h.Yaw), 0, Mathf.Sin(h.Yaw));
+            var spot = h.GlobalPosition + left * 1.3f;
+            spot.Y = Math.Max(world.Terrain.HeightAt(spot), h.GlobalPosition.Y) + 0.1f;
+            p.Teleport(spot, h.Yaw);
+            world.Cam.Target = p;
+            world.Cam.TargetHeight = 1.25f;
+            world.Cam.Distance = 6.5f;
+            Events.Emit(Events.Dismounted, h);
+        }
+
+        public void Tick(double dt)
+        {
+            whistleCooldown -= dt;
+            if (world.Mode != GameMode.Play) return;
+            var p = world.Player;
+            if (p.Riding != null)
+            {
+                if (Input.IsActionJustPressed(GameInput.Interact) && world.Focus == null) Dismount();
+                return;
+            }
+            if (Input.IsActionJustPressed(GameInput.Whistle) && whistleCooldown <= 0) Whistle();
+            if (Input.IsActionJustPressed(GameInput.Emote)) Wave();
+        }
+
+        public void Whistle()
+        {
+            whistleCooldown = 1.5;
+            var h = LastRidden ?? Horses.FirstOrDefault(x => x.Owned);
+            if (h == null) { world.Toast("You don't have a horse yet. Visit Clover Ranch!"); return; }
+            var p = world.Player;
+            if (h.GlobalPosition.DistanceTo(p.GlobalPosition) > 160f)
+            {
+                // too far to hear: it arrives from just out of sight
+                var behind = p.GlobalPosition - p.FacingDir * 40f;
+                h.GlobalPosition = world.Terrain.OnGround(behind.X, behind.Z) + Vector3.Up * 0.3f;
+            }
+            h.CallTo(p.GlobalPosition);
+            p.Rig.Pose = Characters.RigPose.Wave;
+            GetTree().CreateTimer(1.0).Timeout += () => { if (p.Rig.Pose == Characters.RigPose.Wave) p.Rig.Pose = Characters.RigPose.Normal; };
+            world.Toast($"*whistle* {h.Look.Name} is coming!");
+        }
+
+        void Wave()
+        {
+            var p = world.Player;
+            p.Rig.Pose = Characters.RigPose.Wave;
+            GetTree().CreateTimer(1.6).Timeout += () => { if (p.Rig.Pose == Characters.RigPose.Wave) p.Rig.Pose = Characters.RigPose.Normal; };
+        }
+
+        // ---- MCP
+
+        public string StateKey => "horses";
+        public JsonNode McpState() => new JsonObject
+        {
+            ["count"] = Horses.Count,
+            ["riding"] = (world.Player.Riding as Horse)?.Look.Name,
+            ["last_ridden"] = LastRidden?.Look.Name,
+        };
+
+        public void RegisterMcp(McpRegistry r)
+        {
+            r.AddSync("horse_list", "Every horse: id, name, position, state, speed, distance to the player.", S.Object(), (c, a) =>
+            {
+                var arr = new JsonArray();
+                foreach (var h in Horses)
+                    arr.Add(new JsonObject
+                    {
+                        ["id"] = h.Id, ["name"] = h.Look.Name, ["position"] = McpCtx.V3(h.GlobalPosition), ["state"] = h.State.ToString(),
+                        ["speed"] = Math.Round(h.Speed, 2), ["owned"] = h.Owned, ["distance"] = Math.Round(h.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1),
+                        ["look"] = h.Look.ToJson(),
+                    });
+                return McpToolResult.Json(new JsonObject { ["horses"] = arr });
+            });
+            r.Add("horse_mount", "Gets on a horse (id; it is brought next to the player first) or off (dismount=true).", S.Object(
+                ("id", S.Str("Horse id (horse_list).")), ("dismount", S.Bool("Get off."))), async (c, a) =>
+                {
+                    if (a.Bool("dismount", false)) Dismount();
+                    else
+                    {
+                        var h = Horses.FirstOrDefault(x => x.Id == a.Str("id")) ?? LastRidden ?? throw new McpToolException("which horse? (horse_list)");
+                        if (world.Player.Riding != null) Dismount();
+                        if (h.GlobalPosition.DistanceTo(world.Player.GlobalPosition) > 3f)
+                        {
+                            var p = world.Player.GlobalPosition + world.Player.FacingDir * 2f;
+                            h.GlobalPosition = world.Terrain.OnGround(p.X, p.Z) + Vector3.Up * 0.2f;
+                            h.Yaw = world.Player.Facing;
+                        }
+                        Mount(h);
+                    }
+                    await c.Frames(5);
+                    return McpToolResult.Json(new JsonObject { ["riding"] = (world.Player.Riding as Horse)?.Id });
+                }, mutates: true);
+            r.Add("horse_whistle", "Whistles for the last ridden horse (it comes to the player).", S.Object(), async (c, a) =>
+            {
+                Whistle();
+                await c.Frames(2);
+                return McpToolResult.Json(new JsonObject { ["horse"] = LastRidden?.Id });
+            }, mutates: true);
+            r.AddSync("horse_look", "Changes a horse's look: name, coat (0..7), mane (0..5), pattern (solid/socks/blaze/pinto/dapple), saddle (fabric colour), tack.", S.Object(
+                ("id", S.Str("Horse id.")), ("set", S.Any("Fields to change."))), (c, a) =>
+                {
+                    var h = Horses.FirstOrDefault(x => x.Id == a.Str("id")) ?? throw new McpToolException("unknown horse");
+                    var j = h.Look.ToJson();
+                    if (a.Obj("set") is JsonObject set) foreach (var kv in set) j[kv.Key] = kv.Value?.DeepClone();
+                    h.SetLook(HorseLook.FromJson(j));
+                    return McpToolResult.Json(h.Look.ToJson());
+                }, mutates: true);
+        }
+    }
+}

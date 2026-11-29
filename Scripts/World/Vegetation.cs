@@ -1,0 +1,441 @@
+// Trees, bushes, flowers, rocks, grass, ferns, reeds and the rest of the wild growth scattered over the world
+// (deterministic), drawn as MultiMeshes per chunk and kind (Instancer.cs: far chunks are culled and small things fade out
+// with distance; trees switch to a low-detail version far away), with trunk / rock / log collision added straight to the
+// physics server (thousands of shapes, no nodes). Grass, flowers and leaves sway in the wind (Shaders/foliage.gdshader).
+//
+// Kept away from roads, lots, the plaza, water, the paddock, steep slopes and everything the world plan put down
+// (WorldPlan: props, fence runs, fields, set pieces). Forests grow where a noise says so, with ferns, mushrooms, stumps
+// and fallen logs under the trees; meadows of tall grass and wildflowers elsewhere; flowers line the road verges; reeds,
+// cattails and lily pads grow at the water's edge. The candidates are tested in parallel (rows with their own seeds).
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+using Hearthwick.Art;
+using Hearthwick.Core;
+
+namespace Hearthwick.World
+{
+    [GameFeature("vegetation", 10)]
+    public sealed partial class Vegetation : Node3D, IGameFeature
+    {
+        sealed class Kind
+        {
+            public string Id;
+            public InstKind Near, Far;
+            public float MinScale = 0.8f, MaxScale = 1.25f;
+            public float CollideRadius;   // 0: none
+            public float CollideHeight = 3f;
+            public bool AlignToSlope;
+            /// <summary>Sits on the water surface instead of the ground.</summary>
+            public bool OnWater;
+            /// <summary>The colours its instances are tinted with (a tinted mesh), or null.</summary>
+            public Color[] Tints;
+        }
+
+        readonly struct Spot
+        {
+            public readonly Kind K; public readonly float X, Z, Scale, Yaw; public readonly Color Tint;
+            public Spot(Kind k, float x, float z, float scale, float yaw, Color tint) { K = k; X = x; Z = z; Scale = scale; Yaw = yaw; Tint = tint; }
+        }
+
+        readonly Dictionary<string, Kind> kinds = new();
+        readonly Instancer inst = new();
+        StaticShapes shapes;
+        GameWorld world;
+        WorldPlan plan;
+        public int Count { get; private set; }
+        readonly Dictionary<string, int> counts = new();
+
+        public void Init(GameWorld w)
+        {
+            world = w;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            plan = WorldPlan.Get(w.HF);
+            long tPlan = sw.ElapsedMilliseconds;
+            MakeKinds();
+            long tMesh = sw.ElapsedMilliseconds;
+            shapes = new StaticShapes(GetWorld3D());
+            Scatter();
+            long tScatter = sw.ElapsedMilliseconds;
+            int nodes = inst.Build(this);
+            var top = new List<string>();
+            foreach (var (k, n) in counts) top.Add($"{k} {n}");
+            top.Sort();
+            GD.Print($"[vegetation] {Count} things ({nodes} multimeshes, {shapes.Count} shapes) in {sw.ElapsedMilliseconds} ms (plan {tPlan}, meshes {tMesh - tPlan}, scatter {tScatter - tMesh}: tests {tTest.ElapsedMilliseconds} place {tPlace.ElapsedMilliseconds}; build {sw.ElapsedMilliseconds - tScatter}): {string.Join(", ", top)}");
+        }
+
+        public override void _ExitTree() => shapes?.Free();
+
+        // ---- the kinds
+
+        Kind Add(string id, Mesh mesh, float visibleTo, float chunk, bool shadow = true, InstKind far = null, Color[] tints = null)
+        {
+            var k = new Kind { Id = id, Far = far, Tints = tints, Near = new InstKind { Id = id, Mesh = mesh, VisibleTo = visibleTo, Chunk = chunk, Shadow = shadow, Tinted = tints != null } };
+            kinds[id] = k;
+            return k;
+        }
+
+        static Color[] Hexes(params string[] h) { var c = new Color[h.Length]; for (int i = 0; i < h.Length; i++) c[i] = Palette.Hex(h[i]); return c; }
+        static Color[] Lit(Color[] c, float f) { var r = new Color[c.Length]; for (int i = 0; i < c.Length; i++) r[i] = c[i].Lightened(f); return r; }
+
+        // tint palettes (the tinted meshes are grey or white where tinted)
+        static readonly Color[] TreeTints = Lit(Hexes("#5fb04a", "#79c255", "#4c9a45", "#5fb04a", "#79c255", "#f5b3c8", "#ec9a3e"), 0.1f);
+        static readonly Color[] PineTints = Lit(Hexes("#3f8a4e", "#4f9a52"), 0.12f);
+        static readonly Color BirchTint = Palette.Hex("#b4d468");
+        static readonly Color[] BushTints = Hexes("#5aa844", "#6fb84c", "#4f9a45", "#62ad4c", "#77b850");
+        static readonly Color[] GrassTints = Hexes("#78c255", "#93cf60", "#62b04c", "#86c45a");
+        static readonly Color[] TallTints = Hexes("#86c25a", "#9ccb62", "#b2c868");
+        static readonly Color[] FernTints = Hexes("#5cae52", "#4c9a48", "#6ab85a");
+
+        void MakeKinds()
+        {
+            // trees: a detailed near version (wind, shadows) and one shared, simple far version per shape that is always
+            // drawn (in big chunks; it sits just inside the near one, so up close it is hidden)
+            var treeFar = new InstKind { Id = "tree_far", Mesh = NatureMeshes.TintedRoundTree(1, true), VisibleTo = 950f, Chunk = 256f, Shadow = false, Tinted = true };
+            var pineFar = new InstKind { Id = "pine_far", Mesh = NatureMeshes.TintedPine(true), VisibleTo = 950f, Chunk = 256f, Shadow = false, Tinted = true };
+            const float near = 140f;
+            Add("tree", NatureMeshes.TintedRoundTree(1, false), near, 64f, true, treeFar, TreeTints).CollideRadius = 0.35f;
+            Add("tree_apple", NatureMeshes.RoundTree(Palette.Hex("#62b34c"), 6, fruit: true), near, 64f, true, treeFar).CollideRadius = 0.35f;
+            {
+                var k = Add("pine", NatureMeshes.TintedPine(false), near, 64f, true, pineFar, PineTints);
+                k.CollideRadius = 0.32f; k.MinScale = 0.85f; k.MaxScale = 1.5f;
+            }
+            {
+                var k = Add("birch", NatureMeshes.BirchTree(1), near, 64f, true, treeFar);
+                k.CollideRadius = 0.22f; k.MinScale = 0.85f; k.MaxScale = 1.3f;
+            }
+            // bushes
+            var leafGrey = Foliage.Tint(new Color(0.9f, 0.9f, 0.9f));
+            foreach (var (id, mesh) in new[]
+            {
+                ("bush", NatureMeshes.Bush(leafGrey, 1)),
+                ("bush_berry", NatureMeshes.Bush(leafGrey, 3, Palette.Hex("#d9334a"))),
+                ("bush_flower", NatureMeshes.Bush(leafGrey, 5, Palette.Hex("#f3a6b8"))),
+            })
+            {
+                var k = Add(id, mesh, 280f, 128f, true, null, BushTints);
+                k.MinScale = 0.65f; k.MaxScale = 1.3f;
+            }
+            Add("bush_tall", NatureMeshes.TallBush(leafGrey), 300f, 128f, true, null, BushTints).MinScale = 0.8f;
+            Add("sapling", NatureMeshes.Sapling(leafGrey, 1), 220f, 128f, true, null, BushTints);
+            // flowers
+            var white = Foliage.Tint(Palette.White);
+            Add("flowers", NatureMeshes.FlowerPatch(white, 3), 115f, 64f, false, null, Hexes("#f3a6b8", "#fbf7ee", "#f2c14e", "#7aa6e8", "#f08cb4"));
+            Add("wild_round", NatureMeshes.Wildflowers(0, 7, white), 105f, 64f, false, null, Hexes("#fbf7ee", "#fbf7ee", "#f08cb4", "#6f9be8", "#b98ae0"));
+            Add("wild_spike", NatureMeshes.Wildflowers(1, 8, white), 105f, 64f, false, null, Hexes("#9a7fd6", "#a88ae0", "#e58fc0", "#fbf7ee"));
+            Add("wild_cup", NatureMeshes.Wildflowers(2, 9, white), 105f, 64f, false, null, Hexes("#f6d743", "#f6d743", "#e8483a", "#f0a040", "#fbf7ee"));
+            // stones and dead wood
+            foreach (var (id, seed) in new[] { ("rock_a", 1), ("rock_b", 2) })
+            {
+                var k = Add(id, RockMesh(seed), 350f, 128f);
+                k.CollideRadius = 0.6f; k.CollideHeight = 0.8f; k.MinScale = 0.6f; k.MaxScale = 1.8f; k.AlignToSlope = true;
+            }
+            {
+                var k = Add("rock_moss", NatureMeshes.MossyRock(3), 320f, 128f);
+                k.CollideRadius = 0.6f; k.CollideHeight = 0.7f; k.MinScale = 0.6f; k.MaxScale = 1.4f; k.AlignToSlope = true;
+            }
+            {
+                var k = Add("log", NatureMeshes.FallenLog(1), 220f, 128f);
+                k.CollideRadius = 0.5f; k.CollideHeight = 0.6f; k.MinScale = 0.85f; k.MaxScale = 1.15f; k.AlignToSlope = true;
+            }
+            {
+                var k = Add("stump", NatureMeshes.Stump(1), 200f, 128f);
+                k.CollideRadius = 0.38f; k.CollideHeight = 0.5f; k.MinScale = 0.8f; k.MaxScale = 1.25f;
+            }
+            // ground cover
+            var grassGrey = Foliage.Tint(new Color(0.92f, 0.92f, 0.92f));
+            {
+                var k = Add("grass", NatureMeshes.GrassPatch(9, grassGrey), 95f, 64f, false, null, GrassTints);
+                k.MinScale = 0.8f; k.MaxScale = 1.3f; k.AlignToSlope = true;
+            }
+            Add("grass_tall", NatureMeshes.TallGrass(1, grassGrey), 120f, 64f, false, null, TallTints).AlignToSlope = true;
+            Add("clover", NatureMeshes.Clover(1), 70f, 64f, false).AlignToSlope = true;
+            Add("fern", NatureMeshes.Fern(1, grassGrey), 110f, 64f, false, null, FernTints).AlignToSlope = true;
+            Add("mushroom", MushroomMesh(), 80f, 64f, false);
+            // the water's edge
+            Add("reeds", NatureMeshes.Reeds(2, true), 150f, 64f, false).MaxScale = 1.2f;
+            Add("lilypads", NatureMeshes.LilyPads(1), 140f, 64f, false).OnWater = true;
+        }
+
+        static Mesh RockMesh(int seed)
+        {
+            var b = new MeshBuilder();
+            var rnd = new Random(seed);
+            var c = Palette.Stone;
+            b.RoundBox(new Vector3(0, 0.3f, 0), new Vector3(1.3f, 0.9f, 1.1f), 0.35f, c, 2);
+            b.RoundBox(new Vector3(0.6f, 0.2f, 0.4f), new Vector3(0.7f, 0.5f, 0.6f), 0.2f, c.Darkened(0.08f), 1);
+            if (rnd.NextDouble() < 0.6) b.Ellipsoid(new Vector3(-0.1f, 0.72f, 0.1f), new Vector3(0.5f, 0.12f, 0.45f), Palette.Hex("#7fb05a"), 5, 8);
+            return b.ToMesh();
+        }
+
+        static Mesh MushroomMesh()
+        {
+            var b = new MeshBuilder();
+            b.Cylinder(Vector3.Zero, new Vector3(0, 0.22f, 0), 0.06f, 0.05f, Palette.White, 6);
+            b.Ellipsoid(new Vector3(0, 0.24f, 0), new Vector3(0.16f, 0.1f, 0.16f), Palette.Hex("#e8483a"), 5, 10, cut: 0f);
+            b.Sphere(new Vector3(0.06f, 0.31f, 0.03f), 0.025f, Palette.White, 3, 6);
+            b.Sphere(new Vector3(-0.05f, 0.3f, -0.05f), 0.02f, Palette.White, 3, 6);
+            b.Cylinder(new Vector3(0.25f, 0, 0.1f), new Vector3(0.25f, 0.14f, 0.1f), 0.04f, 0.035f, Palette.White, 6);
+            b.Ellipsoid(new Vector3(0.25f, 0.15f, 0.1f), new Vector3(0.1f, 0.06f, 0.1f), Palette.Hex("#e8483a"), 4, 8, cut: 0f);
+            b.Cylinder(new Vector3(-0.2f, 0, 0.15f), new Vector3(-0.2f, 0.1f, 0.15f), 0.03f, 0.03f, Palette.White, 6);
+            b.Ellipsoid(new Vector3(-0.2f, 0.1f, 0.15f), new Vector3(0.08f, 0.05f, 0.08f), Palette.Hex("#c98b4a"), 4, 8, cut: 0f);
+            return b.ToMesh();
+        }
+
+        // ---- where things grow
+
+        /// <summary>May something grow at (x, z) with this much room around it?</summary>
+        bool Blocked(float x, float z, float margin)
+        {
+            var p = new P2(x, z);
+            if (Math.Abs(x) > 495 || Math.Abs(z) > 495) return true;
+            if (p.Length < WorldLayout.PlazaRadius + 8f + margin) return true;
+            foreach (var r in WorldLayout.Roads)
+                if (WorldLayout.PolyDist(p, r.Points, out _) < r.Width * 0.5f + 1.5f + margin) return true;
+            foreach (var lot in WorldLayout.Lots)
+                if (WorldLayout.LotDist(p, lot) < 3f + margin) return true;
+            if (WorldLayout.PolyDist(p, WorldLayout.River, out _) < WorldLayout.RiverHalfWidth + 2.5f + margin * 0.5f) return true;
+            var rc = p - WorldLayout.RanchCenter;
+            if (Math.Abs(rc.Length - WorldLayout.RanchRadius) < 2.5f + margin || rc.Length < WorldLayout.RanchRadius - 2f && margin > 0.5f) return true;
+            if (!float.IsNaN(world.HF.WaterAt(x, z))) return true;
+            if (world.HF.Slope(x, z) > 0.42f) return true;
+            if (world.HF.Height(x, z) > 70f) return true;
+            if (plan.Blocks(x, z, margin)) return true;
+            return false;
+        }
+
+        static float Forest(float x, float z)
+        {
+            float n = Noise.Fbm(x / 170f, z / 170f, 404, 4) * 0.5f + 0.5f;
+            float villageClear = Noise.Smooth(70f, 140f, new P2(x, z).Length);
+            return Noise.Smooth(0.5f, 0.68f, n) * villageClear;
+        }
+
+        /// <summary>0..1: open meadows (tall grass, wildflowers).</summary>
+        static float Meadow(float x, float z) => Noise.Smooth(0.52f, 0.72f, Noise.Fbm(x / 60f, z / 60f, 31, 3) * 0.5f + 0.5f);
+
+        float RoadDist(P2 p, out Road nearest)
+        {
+            float best = float.MaxValue; nearest = null;
+            foreach (var r in WorldLayout.Roads)
+            {
+                float d = WorldLayout.PolyDist(p, r.Points, out _) - r.Width * 0.5f;
+                if (d < best) { best = d; nearest = r; }
+            }
+            return best;
+        }
+
+        Spot S(string kind, float x, float z, Random rnd, Color? tint = null)
+        {
+            var k = kinds[kind];
+            var c = tint ?? (k.Tints != null ? k.Tints[rnd.Next(k.Tints.Length)] : default);
+            return new Spot(k, x, z, k.MinScale + (float)rnd.NextDouble() * (k.MaxScale - k.MinScale), (float)rnd.NextDouble() * Mathf.Tau, c);
+        }
+
+        /// <summary>One scatter pass: a jittered grid over [x0, x1) x [z0, z1), rows tested in parallel (each with its own
+        /// seeded Random), the spots added in row order.</summary>
+        readonly System.Diagnostics.Stopwatch tTest = new(), tPlace = new();
+
+        void Pass(int salt, float cell, float x0, float x1, float z0, float z1, Action<float, float, Random, List<Spot>> visit)
+        {
+            tTest.Start();
+            int rows = (int)MathF.Ceiling((z1 - z0) / cell);
+            var results = new List<Spot>[rows];
+            Parallel.For(0, rows, row =>
+            {
+                var rnd = new Random(WorldGen.Seed * 977 + salt * 7919 + row * 104729);
+                var list = new List<Spot>();
+                float gz = z0 + row * cell;
+                for (float gx = x0; gx < x1; gx += cell)
+                {
+                    float x = gx + (float)rnd.NextDouble() * cell, z = gz + (float)rnd.NextDouble() * cell;
+                    visit(x, z, rnd, list);
+                }
+                results[row] = list;
+            });
+            tTest.Stop(); tPlace.Start();
+            foreach (var list in results)
+                foreach (var s in list) Place(s);
+            tPlace.Stop();
+        }
+
+        void Place(Spot s)
+        {
+            var k = s.K;
+            float y;
+            if (k.OnWater)
+            {
+                float w = world.HF.WaterAt(s.X, s.Z);
+                if (float.IsNaN(w)) return;
+                y = w + 0.02f;
+            }
+            else y = world.HF.Height(s.X, s.Z) - 0.05f;
+            Vector3? n = k.AlignToSlope ? world.Terrain.NormalAt(s.X, s.Z) : null;
+            var t = Instancer.Stand(s.X, y, s.Z, s.Yaw, s.Scale, n);
+            var tint = new Color(s.Tint.R, s.Tint.G, s.Tint.B, 1f);
+            inst.Add(k.Near, t, tint);
+            if (k.Far != null)
+            {
+                // the shared far tree takes the near one's colour
+                var farTint = k.Tints != null ? tint : k.Id == "birch" ? BirchTint : TreeTints[0];
+                inst.Add(k.Far, t, new Color(farTint.R, farTint.G, farTint.B, 1f));
+            }
+            Count++;
+            counts[k.Id] = counts.TryGetValue(k.Id, out int c) ? c + 1 : 1;
+            if (k.CollideRadius > 0)
+                shapes.Cylinder(s.X, y, s.Z, k.CollideRadius * s.Scale, k.CollideHeight * s.Scale);
+        }
+
+        void Scatter()
+        {
+            float half = WorldLayout.HalfSize;
+            string[] bushes = { "bush", "bush", "bush", "bush_berry", "bush_flower" };
+            string[] flowerKinds = { "flowers", "wild_round", "wild_spike", "wild_cup" };
+
+            // trees: a jittered grid, denser in forests (a second, finer grid fills the forests in); birches in groves
+            void TreeAt(float x, float z, Random rnd, List<Spot> o, float f)
+            {
+                if (Blocked(x, z, 2.5f)) return;
+                float h = world.HF.Height(x, z);
+                bool high = h > 28f || Noise.Fbm(x / 90f, z / 90f, 99, 2) > 0.25f;
+                bool grove = Noise.Fbm(x / 70f, z / 70f, 123, 2) > 0.3f;
+                string kind = high ? "pine" : grove && rnd.NextDouble() < 0.6 ? "birch" : "tree";
+                o.Add(S(kind, x, z, rnd));
+                // the forest floor around it
+                if (f > 0.35f)
+                {
+                    for (int i = 0; i < 4; i++)
+                    {
+                        double roll = rnd.NextDouble();
+                        float a = (float)rnd.NextDouble() * 6.28f, d = 1.4f + (float)rnd.NextDouble() * 2.8f;
+                        float mx = x + Mathf.Cos(a) * d, mz = z + Mathf.Sin(a) * d;
+                        string under = roll < 0.5 ? "fern" : roll < 0.62 ? "mushroom" : roll < 0.74 ? bushes[rnd.Next(bushes.Length)] : null;
+                        if (under != null && !Blocked(mx, mz, 0.3f)) o.Add(S(under, mx, mz, rnd));
+                    }
+                }
+            }
+            Pass(1, 9f, -half, half, -half, half, (x, z, rnd, o) =>
+            {
+                float f = Forest(x, z);
+                if (rnd.NextDouble() > 0.035f + f * 0.75f) return;
+                TreeAt(x, z, rnd, o, f);
+            });
+            Pass(2, 7f, -half, half, -half, half, (x, z, rnd, o) =>
+            {
+                float f = Forest(x, z);
+                if (f < 0.45f || rnd.NextDouble() > (f - 0.45f) * 0.9f) return;
+                TreeAt(x, z, rnd, o, f);
+            });
+            // a little orchard behind the Old Orchard lot
+            {
+                var rnd = new Random(WorldGen.Seed + 77);
+                for (int i = 0; i < 14; i++)
+                {
+                    float x = 50 + (i % 5) * 7f + (float)rnd.NextDouble() * 2f, z = -42 - (i / 5) * 7f + (float)rnd.NextDouble() * 2f;
+                    if (!Blocked(x, z, 1.5f)) Place(S("tree_apple", x, z, rnd));
+                }
+            }
+            // bushes, saplings, rocks, dead wood: more at the forests' edges
+            Pass(3, 9f, -half, half, -half, half, (x, z, rnd, o) =>
+            {
+                float f = Forest(x, z);
+                float edge = 1f - MathF.Abs(f - 0.4f) * 2.5f;
+                double roll = rnd.NextDouble();
+                float bushChance = 0.14f + MathF.Max(0, edge) * 0.3f;
+                bool hill = world.HF.Height(x, z) > 25f;
+                if (roll < bushChance) { if (!Blocked(x, z, 1f)) o.Add(S(rnd.NextDouble() < 0.12 ? "bush_tall" : rnd.NextDouble() < 0.1 ? "sapling" : bushes[rnd.Next(bushes.Length)], x, z, rnd)); }
+                else if (roll < bushChance + 0.05 + (hill ? 0.15 : 0)) { if (!Blocked(x, z, 1f)) o.Add(S(f > 0.4f || rnd.NextDouble() < 0.3 ? "rock_moss" : rnd.NextDouble() < 0.5 ? "rock_a" : "rock_b", x, z, rnd)); }
+                else if (roll < bushChance + 0.09 + f * 0.08) { if (!Blocked(x, z, 1.8f)) o.Add(S(rnd.NextDouble() < 0.45 ? "log" : "stump", x, z, rnd)); }
+            });
+            // wildflowers: meadow patches (one kind and colour per patch, from noise), and flowers along the road verges
+            Pass(4, 3.6f, -half, half, -half, half, (x, z, rnd, o) =>
+            {
+                var p = new P2(x, z);
+                float meadow = Meadow(x, z);
+                float verge = RoadDist(p, out _);
+                bool nearRoad = verge > 2.0f && verge < 6.5f;
+                float chance = meadow * 0.8f + (nearRoad ? 0.4f : 0f) + Forest(x, z) * 0.05f + 0.03f;
+                if (rnd.NextDouble() > chance) return;
+                if (Blocked(x, z, 0.2f)) return;
+                float pick = Noise.Fbm(x / 22f, z / 22f, 5, 2) * 0.5f + 0.5f;
+                float hue = Noise.Fbm(x / 17f, z / 17f, 6, 2) * 0.5f + 0.5f;
+                var k = kinds[flowerKinds[(int)(pick * 3.99f) % 4]];
+                var tint = k.Tints[Math.Clamp((int)(hue * k.Tints.Length), 0, k.Tints.Length - 1)];
+                if (rnd.NextDouble() < 0.2) tint = k.Tints[rnd.Next(k.Tints.Length)];
+                o.Add(S(k.Id, x, z, rnd, tint));
+            });
+            // ground cover everywhere: grass patches (tall grass in the meadows), clover, ferns in the woods
+            Pass(5, 1.9f, -half, half, -half, half, (x, z, rnd, o) =>
+            {
+                float meadow = Meadow(x, z);
+                float f = Forest(x, z);
+                double roll = rnd.NextDouble();
+                string kind;
+                if (roll < 0.62) kind = meadow > 0.3f && rnd.NextDouble() < meadow * 0.8f ? "grass_tall" : "grass";
+                else if (roll < 0.68) kind = "clover";
+                else if (roll < 0.68 + f * 0.25f) kind = "fern";
+                else return;
+                if (Blocked(x, z, 0f)) return;
+                // grass colour drifts in big patches
+                Color? tint = null;
+                if (kind == "grass")
+                {
+                    float n = Noise.Fbm(x / 40f, z / 40f, 9, 2) * 0.5f + 0.5f;
+                    tint = GrassTints[Math.Clamp((int)(n * 4f + (float)rnd.NextDouble() * 0.8f - 0.4f), 0, 3)];
+                }
+                o.Add(S(kind, x, z, rnd, tint));
+            });
+            // around the village: single trees and shrubs in the gaps (kept off the villagers' walking lines)
+            Pass(7, 6f, -140, 140, -140, 140, (x, z, rnd, o) =>
+            {
+                float r = new P2(x, z).Length;
+                if (r < 22f || r > 135f) return;
+                float n = Noise.Fbm(x / 35f, z / 35f, 71, 2) * 0.5f + 0.5f;
+                double roll = rnd.NextDouble();
+                if (roll > 0.05f + n * 0.12f) return;
+                bool tree = roll < 0.05f;
+                if (Blocked(x, z, tree ? 2.5f : 1.2f) || plan.InCorridor(x, z, tree ? 1.5f : 0.8f)) return;
+                if (tree) o.Add(S(rnd.NextDouble() < 0.12 ? "birch" : "tree", x, z, rnd, rnd.NextDouble() < 0.45 ? TreeTints[5 + rnd.Next(2)] : null));
+                else o.Add(S(rnd.NextDouble() < 0.15 ? "bush_tall" : bushes[rnd.Next(bushes.Length)], x, z, rnd));
+                // flowers at their feet
+                for (int i = 0; i < 2; i++)
+                {
+                    float a = (float)rnd.NextDouble() * Mathf.Tau, d = 1.6f + (float)rnd.NextDouble() * 1.5f;
+                    float fx = x + Mathf.Cos(a) * d, fz = z + Mathf.Sin(a) * d;
+                    if (!Blocked(fx, fz, 0.2f) && !plan.InCorridor(fx, fz, 0f)) o.Add(S(flowerKinds[rnd.Next(4)], fx, fz, rnd));
+                }
+            });
+            // the water's edge: reeds and cattails on the banks, lily pads on still, shallow water
+            float lake = world.HF.LakeLevel;
+            Pass(6, 2.2f, -half, half, -half, half, (x, z, rnd, o) =>
+            {
+                var p = new P2(x, z);
+                float ground = world.HF.Height(x, z);
+                float rd = WorldLayout.PolyDist(p, WorldLayout.River, out float along);
+                bool nearLake = ground < lake + 1.2f && ground > lake - 2.2f;
+                bool nearRiver = rd < WorldLayout.RiverHalfWidth + 4f;
+                bool nearSpring = (p - WorldLayout.SpringPond).Length < WorldLayout.SpringPondRadius + 5f;
+                if (!nearLake && !nearRiver && !nearSpring) return;
+                if (Math.Abs(x) > 490 || Math.Abs(z) > 490) return;
+                foreach (var r in WorldLayout.Roads) if (WorldLayout.PolyDist(p, r.Points, out _) < r.Width * 0.5f + 2.5f) return;
+                foreach (var lot in WorldLayout.Lots) if (WorldLayout.LotDist(p, lot) < 3f) return;
+                if (plan.Blocks(x, z, 0.5f)) return;
+                float water = world.HF.WaterAt(x, z);
+                if (float.IsNaN(water))
+                {
+                    // dry bank: reeds only right at the edge
+                    float level = nearRiver && !nearLake ? world.HF.RiverLevelAt(along) : nearSpring ? world.HF.RiverLevel[0] : lake;
+                    if (ground - level > 0.55f || world.HF.Slope(x, z) > 0.45f) return;
+                    if (rnd.NextDouble() < 0.55) o.Add(S("reeds", x, z, rnd));
+                }
+                else
+                {
+                    float depth = water - ground;
+                    if (depth < 0.35f && rnd.NextDouble() < 0.45) o.Add(S("reeds", x, z, rnd));
+                    else if (depth > 0.3f && depth < 2.6f && (nearLake || nearSpring) && rnd.NextDouble() < 0.12) o.Add(S("lilypads", x, z, rnd));
+                }
+            });
+        }
+    }
+}

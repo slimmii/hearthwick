@@ -1,0 +1,244 @@
+// The time of day and everything it drives: the sun / moon light, the sky colours (sky.gdshader), the ambient light,
+// the fog and the global hw_night (windows and lanterns glow). One in-game hour lasts MinutesPerHour real minutes. Nights
+// stay bright and blue enough to keep playing. Also the wind that drifts the sky's cloud layer and the 3D clouds
+// (Clouds.cs), and the sky colours they read.
+using System;
+using Godot;
+using Hearthwick.Art;
+
+namespace Hearthwick.World
+{
+    public sealed partial class DayNight : Node3D
+    {
+        public float Hour = 9f;
+        public float MinutesPerHour = 1f;
+        public bool Frozen;
+        public int Day = 1;
+
+        public DirectionalLight3D Sun { get; private set; }
+        public WorldEnvironment Env { get; private set; }
+        ShaderMaterial skyMat;
+        int lastHour = -1;
+
+        // the current sky, for the 3D clouds (sRGB colours, directions toward the sun / moon / the light of the moment)
+        public Color SkyTop { get; private set; }
+        public Color SkyHorizon { get; private set; }
+        public Color SkyGround { get; private set; }
+        public Color SkyGlow { get; private set; }
+        public float SkyGlowAmount { get; private set; }
+        public Color CloudLit { get; private set; }
+        public Color CloudShade { get; private set; }
+        public Color CloudRim { get; private set; }
+        public Vector3 SunDir { get; private set; } = Vector3.Up;
+        public Vector3 MoonDir { get; private set; } = Vector3.Down;
+        /// <summary>What lights the clouds: the sun, or the moon once the sun is well below the horizon.</summary>
+        public Vector3 LightDir { get; private set; } = Vector3.Up;
+
+        /// <summary>The wind (m/s, x east / y south) that drifts the clouds.</summary>
+        public Vector2 Wind = new(4.2f, -1.6f);
+        /// <summary>How cloudy the sky's cloud layer is (0 clear .. 1 overcast), drifting slowly from day to day.</summary>
+        public float Cloudiness { get; private set; } = 0.5f;
+        /// <summary>The sky layer's clouds sit ~this many metres up: its drift is the wind divided by it.</summary>
+        const double LayerMetres = 1500.0;
+        double driftX, driftZ, skyClock;
+        /// <summary>Every change to the sky material marks the sky's radiance map for an update (it only tints the fog), so
+        /// the sky uniforms are pushed ten times a second; the clouds drift a fraction of a pixel between two pushes.</summary>
+        const double SkyPushInterval = 0.1;
+        double sinceSkyPush = double.MaxValue;
+
+        // keyframes over the day: hour, sky top, horizon, the glow around the sun (colour, amount), light colour and energy,
+        // ambient colour and energy, cloud colours (lit, shaded)
+        readonly record struct Key(float H, Color Top, Color Hor, Color Glow, float GlowAmt, Color Light, float Energy,
+            Color Amb, float AmbE, Color CloudLit, Color CloudShade);
+
+        static readonly Key[] Keys =
+        {
+            K(0f,    "#141b42", "#2f3b72", "#3a4580", 0f,    "#8fa6e8", 0.28f, "#5d6fb0", 0.42f, "#56628f", "#252c55"),
+            K(5f,    "#1c2655", "#4b4f88", "#6a5a90", 0.1f,  "#9aa8e0", 0.25f, "#6672b0", 0.42f, "#646a9a", "#2e3463"),
+            K(6.5f,  "#7090d0", "#ffbf94", "#ff9a62", 0.95f, "#ffb27a", 0.6f,  "#c9a4a8", 0.5f,  "#ffdcc0", "#a88db8"),
+            K(8f,    "#5a9ae2", "#d2e9f7", "#fff1d6", 0.35f, "#ffe8c4", 0.9f,  "#bcd2e8", 0.55f, "#fffaf0", "#b6c3e0"),
+            K(12f,   "#4a8fe6", "#c9e5fa", "#fffbea", 0.25f, "#fff6e6", 0.92f, "#c6dcf0", 0.58f, "#ffffff", "#b7c8e6"),
+            K(16f,   "#5394de", "#d3e7f4", "#fff0d2", 0.35f, "#ffeccc", 0.95f, "#c6d6e8", 0.56f, "#fffaf0", "#b9c4e0"),
+            K(18.5f, "#6680c6", "#ffb27e", "#ff8c52", 1f,    "#ffa060", 0.7f,  "#d0a0a0", 0.5f,  "#ffd2a6", "#9a80b2"),
+            K(20f,   "#343f80", "#b07a92", "#e8806e", 0.6f,  "#c08ab0", 0.32f, "#7a74b0", 0.4f,  "#c690a8", "#5a5890"),
+            K(21.5f, "#151d44", "#2f3d72", "#3a4580", 0f,    "#8fa6e8", 0.28f, "#5d6fb0", 0.42f, "#56628f", "#252c55"),
+            K(24f,   "#141b42", "#2f3b72", "#3a4580", 0f,    "#8fa6e8", 0.28f, "#5d6fb0", 0.42f, "#56628f", "#252c55"),
+        };
+
+        static Key K(float h, string top, string hor, string glow, float glowAmt, string light, float energy, string amb, float ambE,
+            string cloudLit, string cloudShade) =>
+            new(h, C(top), C(hor), C(glow), glowAmt, C(light), energy, C(amb), ambE, C(cloudLit), C(cloudShade));
+
+        static Color C(string h) => Color.FromHtml(h);
+
+        public override void _Ready()
+        {
+            skyMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/sky.gdshader") };
+            var env = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Sky,
+                // the radiance map only colours the fog (aerial perspective), so a small one is plenty
+                Sky = new Sky { SkyMaterial = skyMat, ProcessMode = Sky.ProcessModeEnum.Automatic, RadianceSize = Sky.RadianceSizeEnum.Size64 },
+                AmbientLightSource = Godot.Environment.AmbientSource.Color,
+                ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
+                TonemapMode = Godot.Environment.ToneMapper.Filmic,
+                TonemapExposure = 1.0f,
+                SsaoEnabled = true,
+                SsaoRadius = 1.2f,
+                SsaoIntensity = 1.6f,
+                SsaoPower = 1.4f,
+                GlowEnabled = true,
+                GlowIntensity = 0.5f,
+                GlowBloom = 0.04f,
+                GlowHdrThreshold = 1.3f,
+                FogEnabled = true,
+                FogDensity = 0.0006f,
+                FogSkyAffect = 0.0f,
+                // the far terrain takes the colour of the sky behind it, so the mountains melt into the horizon
+                FogAerialPerspective = 0.6f,
+                AdjustmentEnabled = true,
+                AdjustmentSaturation = 1.04f,
+                AdjustmentContrast = 1.03f,
+            };
+            Env = new WorldEnvironment { Environment = env, Name = "Environment" };
+            AddChild(Env);
+            // smooth sky gradients: dither the 8-bit output
+            GetViewport().UseDebanding = true;
+            Sun = new DirectionalLight3D
+            {
+                Name = "Sun",
+                ShadowEnabled = true,
+                DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits,
+                DirectionalShadowMaxDistance = 110f,
+                ShadowBias = 0.04f,
+                ShadowNormalBias = 2.0f,
+                ShadowBlur = 1.5f,
+                LightAngularDistance = 1.5f,
+            };
+            AddChild(Sun);
+            Apply();
+        }
+
+        public override void _Process(double delta)
+        {
+            if (!GetTree().Paused)
+            {
+                if (!Frozen)
+                {
+                    Hour += (float)(delta / (60.0 * MinutesPerHour));
+                    if (Hour >= 24f) { Hour -= 24f; Day++; }
+                }
+                // the clouds drift even when the clock is stopped; wrapped far away (the noise is huge, a jump there is unseen)
+                driftX = (driftX + Wind.X * delta / LayerMetres) % 4096.0;
+                driftZ = (driftZ + Wind.Y * delta / LayerMetres) % 4096.0;
+                skyClock = (skyClock + delta) % 3600.0;
+            }
+            sinceSkyPush += delta;
+            Apply();
+        }
+
+        public void SetHour(float h)
+        {
+            Hour = ((h % 24f) + 24f) % 24f;
+            sinceSkyPush = double.MaxValue;
+            Apply();
+        }
+
+        /// <summary>0 by day .. 1 at night.</summary>
+        public float Night { get; private set; }
+
+        void Apply()
+        {
+            int i = 0;
+            while (i < Keys.Length - 2 && Hour >= Keys[i + 1].H) i++;
+            var a = Keys[i]; var b = Keys[i + 1];
+            float t = Mathf.Clamp((Hour - a.H) / (b.H - a.H), 0f, 1f);
+            t = t * t * (3 - 2 * t);
+            var top = a.Top.Lerp(b.Top, t);
+            var hor = a.Hor.Lerp(b.Hor, t);
+            var light = a.Light.Lerp(b.Light, t);
+            float energy = Mathf.Lerp(a.Energy, b.Energy, t);
+            var amb = a.Amb.Lerp(b.Amb, t);
+            float ambE = Mathf.Lerp(a.AmbE, b.AmbE, t);
+
+            // sun path: rises in the east (+x) at 6, highest at 13, sets in the west at 20; the moon opposite
+            float dayT = (Hour - 6f) / 14f;               // 0..1 over the day
+            float sunEl = Mathf.Sin(Mathf.Clamp(dayT, -0.2f, 1.2f) * Mathf.Pi) * 62f;
+            float sunAz = Mathf.Lerp(-100f, 100f, Mathf.Clamp(dayT, -0.2f, 1.2f));
+            bool day = Hour >= 5.6f && Hour <= 20.4f;
+            Night = day ? Mathf.Clamp(1f - Mathf.Min(Hour - 5.6f, 20.4f - Hour) / 1.2f, 0f, 1f) : 1f;
+            float nightT = Hour >= 20f ? (Hour - 20f) / 10f : (Hour + 4f) / 10f;
+            float moonEl = Mathf.Sin(Mathf.Clamp(nightT, 0f, 1f) * Mathf.Pi) * 50f + 10f;
+            float moonAz = Mathf.Lerp(-80f, 80f, nightT);
+            var sunDir = DirFrom(sunAz, sunEl);
+            var moonDir = DirFrom(moonAz, moonEl);
+            var lightDir = Night > 0.5f ? moonDir : sunDir;
+            // keep the light a little above the horizon so long shadows never cover everything
+            var ld = lightDir;
+            if (ld.Y < 0.22f) ld = new Vector3(ld.X, 0.22f, ld.Z).Normalized();
+            Sun.LookAtFromPosition(Vector3.Zero, -ld, Mathf.Abs(ld.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+            Sun.LightColor = light;
+            Sun.LightEnergy = energy;
+            Sun.ShadowOpacity = Mathf.Lerp(0.75f, 0.45f, Night);
+
+            SkyTop = top;
+            SkyHorizon = hor;
+            SkyGround = hor.Darkened(0.1f);   // only seen past the world's edge, but it tints the fog (aerial perspective)
+            SkyGlow = a.Glow.Lerp(b.Glow, t);
+            SkyGlowAmount = Mathf.Lerp(a.GlowAmt, b.GlowAmt, t);
+            CloudLit = a.CloudLit.Lerp(b.CloudLit, t);
+            CloudShade = a.CloudShade.Lerp(b.CloudShade, t);
+            // rims glow in the colour of the light: warm from the sun, silvery from the moon
+            CloudRim = light.Lightened(0.2f) * Mathf.Clamp(energy * 1.1f, 0.6f, 1f);
+            SunDir = sunDir; MoonDir = moonDir;
+            // the clouds keep the sun's light until it is well below the horizon (pink undersides at dusk), then turn
+            // smoothly (through overhead) to the moon's
+            float toMoon = Mathf.SmoothStep(-0.03f, -0.13f, sunDir.Y);
+            var cl = sunDir * (1f - toMoon) + moonDir * toMoon;
+            LightDir = cl.LengthSquared() > 1e-4f ? cl.Normalized() : Vector3.Up;
+            float tDays = Day + Hour / 24f;
+            Cloudiness = 0.5f + 0.1f * Mathf.Sin(tDays * 2.3f) + 0.05f * Mathf.Sin(tDays * 0.9f + 1f);
+
+            var env = Env.Environment;
+            env.AmbientLightColor = amb;
+            env.AmbientLightEnergy = ambE;
+            env.FogLightColor = hor.Lerp(top, 0.12f);
+            env.FogLightEnergy = Mathf.Lerp(1f, 0.6f, Night);
+            if (sinceSkyPush >= SkyPushInterval) { sinceSkyPush = 0; PushSky(top, hor, light.Lightened(0.3f)); }
+            RenderingServer.GlobalShaderParameterSet("hw_night", Night);
+            RenderingServer.GlobalShaderParameterSet("hw_time", (float)Time.GetTicksMsec() / 1000f);
+
+            int hr = (int)Hour;
+            if (hr != lastHour) { lastHour = hr; Core.Events.Emit(Core.Events.HourChanged, hr); }
+        }
+
+        void PushSky(Color top, Color hor, Color sunColor)
+        {
+            skyMat.SetShaderParameter("top_color", top);
+            skyMat.SetShaderParameter("horizon_color", hor);
+            skyMat.SetShaderParameter("ground_color", SkyGround);
+            skyMat.SetShaderParameter("sun_color", sunColor);
+            skyMat.SetShaderParameter("glow_color", SkyGlow);
+            skyMat.SetShaderParameter("glow_amount", SkyGlowAmount);
+            skyMat.SetShaderParameter("cloud_lit", CloudLit);
+            skyMat.SetShaderParameter("cloud_shade", CloudShade);
+            skyMat.SetShaderParameter("cloud_rim", CloudRim);
+            skyMat.SetShaderParameter("cloudiness", Cloudiness);
+            skyMat.SetShaderParameter("night", Night);
+            skyMat.SetShaderParameter("sun_dir", SunDir);
+            skyMat.SetShaderParameter("moon_dir", MoonDir);
+            skyMat.SetShaderParameter("light_dir", LightDir);
+            skyMat.SetShaderParameter("cloud_offset", new Vector2((float)driftX, (float)driftZ));
+            skyMat.SetShaderParameter("sky_clock", (float)skyClock);
+        }
+
+        static Vector3 DirFrom(float azDeg, float elDeg)
+        {
+            float az = Mathf.DegToRad(azDeg), el = Mathf.DegToRad(elDeg);
+            // azimuth 0 = south (+z), -90 = east (+x)... east is +x: rises there
+            return new Vector3(-Mathf.Sin(az) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Cos(az) * Mathf.Cos(el) * 0.6f + 0.3f).Normalized();
+        }
+
+        public string Clock => $"{(int)Hour:00}:{(int)((Hour % 1f) * 60f):00}";
+    }
+}

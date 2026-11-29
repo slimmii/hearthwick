@@ -1,0 +1,163 @@
+// Automatic furnishing of a room from its type's recipe (engine-free): wall pieces with their backs to solid wall,
+// corner pieces in corners, centre pieces in the middle, seats next to tables facing them; the tiles inside doors stay
+// free and the room never fills up past about 60 %. Deterministic for a seed.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Hearthwick.Building.Model
+{
+    public static class Furnisher
+    {
+        public static int Furnish(LotModel m, int roomId, int seed)
+        {
+            if (!m.Rooms.TryGetValue(roomId, out var room)) return 0;
+            int level = m.LevelOf(roomId);
+            if (level < 0) return 0;
+            var tiles = m.TilesOf(roomId, level).ToHashSet();
+            // clear what was there (stairs stay)
+            m.Props.RemoveAll(p => p.Level == level && PropInfos.Get(p.Id)?.Stairs != true && m.FootprintTiles(p).Any(tiles.Contains));
+            var rt = RoomTypes.GetOrDefault(room.Type);
+            var rnd = new Random(seed * 7919 + roomId * 104729);
+
+            // tiles kept free: inside every door of the room, and the stairwell above / stairs here
+            var reserved = new HashSet<(int, int)>();
+            foreach (var e in m.WallsOfRoom(roomId))
+            {
+                if (!m.Openings.TryGetValue(e, out var o) || o.Kind != "door") continue;
+                var t = tiles.Contains(e.A) ? e.A : e.B;
+                reserved.Add(t);
+                // and the tile beyond it, into the room
+                var (dx, dz) = (t.X - (t == e.A ? e.B.X : e.A.X), t.Z - (t == e.A ? e.B.Z : e.A.Z));
+                var t2 = (t.X + dx, t.Z + dz);
+                if (tiles.Contains(t2) && tiles.Count > 6) reserved.Add(t2);
+            }
+            foreach (var t in m.StairHoles(level + 1)) reserved.Add(t);
+            foreach (var p in m.Props.Where(p => p.Level == level && PropInfos.Get(p.Id)?.Stairs == true))
+                foreach (var t in m.FootprintTiles(p))
+                {
+                    reserved.Add(t);
+                    // the landing in front of the stairs
+                    var (fx, fz) = LotModel.PropFront(p);
+                    reserved.Add((t.X + fx, t.Z + fz));
+                }
+            // the tiles below the stairwell above
+            foreach (var t in m.StairHoles(level)) reserved.Add(t);
+
+            int placed = 0;
+            int budget = Math.Max(2, (int)(tiles.Count * 0.6f));
+            int used() => m.Props.Where(p => p.Level == level && PropInfos.Get(p.Id) is { Flat: false, Stairs: false }).SelectMany(m.FootprintTiles).Count(tiles.Contains);
+
+            foreach (var item in rt.Recipe)
+            {
+                var info = PropInfos.Get(item.Prop);
+                if (info == null) continue;
+                int want = item.Min + (item.Max > item.Min ? rnd.Next(item.Max - item.Min + 1) : 0);
+                // small rooms get less
+                if (tiles.Count < 9 && item.Min == 0) want = 0;
+                for (int k = 0; k < want; k++)
+                {
+                    if (!info.Flat && used() + info.W * info.D > budget) break;
+                    var cand = Candidates(m, roomId, level, tiles, reserved, info, item).ToList();
+                    if (cand.Count == 0) break;
+                    // best scores first, a little randomness among the good ones
+                    cand = cand.OrderBy(c => c.Score + rnd.NextDouble() * 0.8).ToList();
+                    var (x, z, rot, _) = cand[0];
+                    var p = m.AddProp(item.Prop, level, x, z, rot);
+                    if (p != null) placed++;
+                }
+            }
+            return placed;
+        }
+
+        static IEnumerable<(int X, int Z, int Rot, double Score)> Candidates(LotModel m, int roomId, int level, HashSet<(int X, int Z)> tiles,
+            HashSet<(int, int)> reserved, PropInfo info, FurnishItem item)
+        {
+            var b = m.Bounds(roomId).Value;
+            float cx = b.X + b.W * 0.5f, cz = b.Z + b.D * 0.5f;
+            Prop anchor = null;
+            if (item.Mode == FurnishMode.NextTo)
+                anchor = m.Props.Where(p => p.Level == level && p.Id == item.NextTo && m.FootprintTiles(p).Any(tiles.Contains)).LastOrDefault();
+            if (item.Mode == FurnishMode.NextTo && anchor == null) yield break;
+            var anchorTiles = anchor != null ? m.FootprintTiles(anchor).ToHashSet() : null;
+
+            for (int rot = 0; rot < 4; rot++)
+            {
+                var (w, d) = LotModel.Footprint(info, rot);
+                for (int z = b.Z; z <= b.Z + b.D - d; z++)
+                    for (int x = b.X; x <= b.X + b.W - w; x++)
+                    {
+                        var p = new Prop { Uid = -99, Id = info.Id, Level = level, X = x, Z = z, Rot = rot };
+                        var fp = m.FootprintTiles(p).ToList();
+                        if (fp.Any(t => !tiles.Contains(t))) continue;
+                        if (!info.Flat && fp.Any(t => reserved.Contains(t))) continue;
+                        if (!m.PropFits(p)) continue;
+                        var (fx, fz) = LotModel.PropFront(p);
+                        // the back side: every footprint tile on the back must touch solid wall (no opening; tall things avoid windows)
+                        bool backOnWall = true;
+                        foreach (var t in fp)
+                        {
+                            var back = (t.X - fx, t.Z - fz);
+                            if (fp.Contains(back)) continue;
+                            var e = EdgeBetween(level, t, back);
+                            if (!m.IsWall(e) || (m.Openings.TryGetValue(e, out var o) && (o.Kind == "door" || info.Tall))) { backOnWall = false; break; }
+                        }
+                        // the front must not face straight into a wall for wall pieces (it would be backwards)
+                        double distC = Math.Abs(x + w * 0.5 - cx) + Math.Abs(z + d * 0.5 - cz);
+                        switch (item.Mode)
+                        {
+                            case FurnishMode.Wall:
+                                if (!backOnWall) continue;
+                                yield return (x, z, rot, -distC * 0.1 + (IsCorner(m, roomId, level, fp) ? 0.6 : 0));
+                                break;
+                            case FurnishMode.Corner:
+                                if (!IsCorner(m, roomId, level, fp)) continue;
+                                yield return (x, z, rot, info.Place == PropPlace.Wall && !backOnWall ? 5 : 0);
+                                break;
+                            case FurnishMode.Center:
+                                if (info.Place == PropPlace.Wall && !backOnWall) continue;
+                                // keep a walkway along the walls when the room is big enough
+                                int margin = Math.Min(x - b.X, Math.Min(z - b.Z, Math.Min(b.X + b.W - (x + w), b.Z + b.D - (z + d))));
+                                yield return (x, z, rot, distC + (margin == 0 && b.W > 3 && b.D > 3 ? 3 : 0) + (rot % 2 != (b.W >= b.D ? 0 : 1) ? 0.5 : 0));
+                                break;
+                            case FurnishMode.NextTo:
+                                // adjacent to the anchor and facing it
+                                bool faces = fp.Any(t => anchorTiles.Contains((t.X + fx, t.Z + fz)));
+                                if (!faces) continue;
+                                yield return (x, z, rot, 0);
+                                break;
+                            default:
+                                yield return (x, z, rot, backOnWall ? 0 : 1);
+                                break;
+                        }
+                    }
+            }
+        }
+
+        static Edge EdgeBetween(int level, (int X, int Z) a, (int X, int Z) b)
+        {
+            if (a.X != b.X) return new Edge(level, Math.Max(a.X, b.X), a.Z, true);
+            return new Edge(level, a.X, Math.Max(a.Z, b.Z), false);
+        }
+
+        static bool IsCorner(LotModel m, int roomId, int level, List<(int X, int Z)> fp)
+        {
+            foreach (var t in fp)
+            {
+                int walls = 0;
+                bool wx = m.RoomAt(level, t.X - 1, t.Z) != roomId || m.RoomAt(level, t.X + 1, t.Z) != roomId;
+                bool wz = m.RoomAt(level, t.X, t.Z - 1) != roomId || m.RoomAt(level, t.X, t.Z + 1) != roomId;
+                if (wx) walls++;
+                if (wz) walls++;
+                if (walls == 2) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Furnishes every room of the lot.</summary>
+        public static void FurnishAll(LotModel m, int seed)
+        {
+            foreach (var id in m.Rooms.Keys.ToList()) Furnish(m, id, seed);
+        }
+    }
+}

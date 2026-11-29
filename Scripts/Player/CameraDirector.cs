@@ -1,0 +1,194 @@
+// The one camera of the world and its modes:
+//   Follow  - third person behind a target (the player or a ridden horse): right-drag / mouse-look orbits, the wheel
+//             zooms, Q / Z turn; it pulls in front of walls and drifts back behind the target while it moves;
+//   Orbit   - around a point (build mode, the title screen's slow turn);
+//   Creator - a close framing of the player for the character creator;
+//   Fixed   - wherever a script / MCP put it.
+// Yaw is the camera's angle around the target: 0 puts the camera south (+z) of the target looking north (-z).
+using System;
+using Godot;
+using Hearthwick.Core;
+
+namespace Hearthwick.Player
+{
+    public enum CamMode { Follow, Orbit, Creator, Fixed }
+
+    public sealed partial class CameraDirector : Node3D
+    {
+        public Camera3D Camera { get; private set; }
+        public CamMode Mode = CamMode.Follow;
+        public Node3D Target;
+        public float TargetHeight = 1.25f;
+        public float Yaw, Pitch = 0.32f, Distance = 6.5f;
+        public float MinDistance = 2.2f, MaxDistance = 16f;
+        public Vector3 OrbitCenter;
+        public float OrbitSpin;          // rad/s for the title screen
+        public bool MouseLook;           // captured-pointer mouse look (else right-drag)
+        public float Sensitivity = 0.005f;
+        public bool AutoAlign = true;
+        public Vector2 OrbitPanLimit = new(1e6f, 1e6f);
+        public float OrbitMinPitch = 0.25f, OrbitMaxPitch = 1.45f;
+
+        Vector3 smoothPivot;
+        float smoothDist;
+        double lastManual = -10;
+        bool dragging;
+        bool snap = true;
+
+        public override void _Ready()
+        {
+            Camera = new Camera3D { Name = "Camera", Fov = 60f, Far = 1400f, Near = 0.08f, Current = true };
+            AddChild(Camera);
+        }
+
+        public void Snap() => snap = true;
+
+        public Vector3 Forward => new(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
+        public Vector3 Right => new(Mathf.Cos(Yaw), 0, -Mathf.Sin(Yaw));
+
+        static Vector3 Offset(float yaw, float pitch) => new(Mathf.Sin(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Cos(yaw) * Mathf.Cos(pitch));
+
+        public override void _UnhandledInput(InputEvent e)
+        {
+            if (Mode == CamMode.Fixed || Mode == CamMode.Creator) return;
+            if (e is InputEventMouseButton mb)
+            {
+                if (mb.ButtonIndex == MouseButton.Right || (Mode == CamMode.Orbit && mb.ButtonIndex == MouseButton.Middle))
+                {
+                    dragging = mb.Pressed;
+                    if (!MouseLook) GameInput.SetPointerLock(false);
+                }
+                if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelUp) Zoom(-1f * Math.Max(mb.Factor, 0.2f));
+                if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelDown) Zoom(1f * Math.Max(mb.Factor, 0.2f));
+            }
+            else if (e is InputEventMouseMotion mm && (dragging || (MouseLook && Mode == CamMode.Follow)))
+            {
+                Yaw -= mm.Relative.X * Sensitivity;
+                Pitch = Mathf.Clamp(Pitch + mm.Relative.Y * Sensitivity, Mode == CamMode.Orbit ? OrbitMinPitch : -0.35f, Mode == CamMode.Orbit ? OrbitMaxPitch : 1.2f);
+                lastManual = Time.GetTicksMsec() / 1000.0;
+            }
+        }
+
+        void Zoom(float steps)
+        {
+            Distance = Mathf.Clamp(Distance * (1f + 0.12f * steps), MinDistance, MaxDistance);
+            lastManual = Time.GetTicksMsec() / 1000.0;
+        }
+
+        public override void _Process(double delta)
+        {
+            float dt = (float)Math.Min(delta, 0.05);
+            if (Mode == CamMode.Fixed) return;
+            if (Mode == CamMode.Follow || Mode == CamMode.Orbit)
+            {
+                float turn = (Input.IsActionPressed(GameInput.CamRight) ? 1 : 0) - (Input.IsActionPressed(GameInput.CamLeft) ? 1 : 0);
+                if (turn != 0) { Yaw -= turn * dt * 2.0f; lastManual = Time.GetTicksMsec() / 1000.0; }
+            }
+            switch (Mode)
+            {
+                case CamMode.Follow: Follow(dt); break;
+                case CamMode.Orbit: Orbit(dt); break;
+                case CamMode.Creator: CreatorView(dt); break;
+            }
+            snap = false;
+        }
+
+        void Follow(float dt)
+        {
+            if (Target == null || !IsInstanceValid(Target)) return;
+            var pivot = Target.GlobalPosition + Vector3.Up * TargetHeight;
+            // drift behind the target's heading while it moves and nobody touched the camera lately
+            if (AutoAlign && Target is IHeading h && h.MoveSpeed > 1.0f && Time.GetTicksMsec() / 1000.0 - lastManual > 2.5)
+            {
+                float want = h.Heading;   // yaw that puts the camera behind
+                Yaw = Mathf.LerpAngle(Yaw, want, 1f - Mathf.Exp(-dt * 0.9f * Mathf.Clamp(h.MoveSpeed / 6f, 0.3f, 1.5f)));
+            }
+            float k = snap ? 1f : 1f - Mathf.Exp(-dt * 12f);
+            smoothPivot = smoothPivot.Lerp(pivot, k);
+            if (snap) smoothDist = Distance;
+            var dir = Offset(Yaw, Pitch);
+            float dist = Distance;
+            // pull in front of walls and hills
+            var space = GetWorld3D().DirectSpaceState;
+            var q = PhysicsRayQueryParameters3D.Create(smoothPivot, smoothPivot + dir * (Distance + 0.3f), World.Terrain.LayerWorld | World.Terrain.LayerBuilding);
+            var hit = space.IntersectRay(q);
+            if (hit.Count > 0)
+            {
+                float d = ((Vector3)hit["position"]).DistanceTo(smoothPivot) - 0.35f;
+                dist = Mathf.Clamp(d, 0.6f, Distance);
+            }
+            smoothDist = dist < smoothDist ? dist : Mathf.Lerp(smoothDist, dist, 1f - Mathf.Exp(-dt * 4f));
+            var pos = smoothPivot + dir * smoothDist;
+            // never below the ground
+            if (GameWorld.Current?.Terrain != null)
+            {
+                float g = GameWorld.Current.Terrain.HeightAt(pos) + 0.4f;
+                if (pos.Y < g) pos.Y = g;
+            }
+            Camera.GlobalPosition = pos;
+            Camera.LookAt(smoothPivot, Vector3.Up);
+        }
+
+        void Orbit(float dt)
+        {
+            Yaw += OrbitSpin * dt;
+            if (Mode == CamMode.Orbit && OrbitPanLimit.X < 1e5f)
+            {
+                var move = Vector2.Zero;
+                if (Input.IsActionPressed(GameInput.Forward)) move.Y -= 1;
+                if (Input.IsActionPressed(GameInput.Back)) move.Y += 1;
+                if (Input.IsActionPressed(GameInput.Left)) move.X -= 1;
+                if (Input.IsActionPressed(GameInput.Right)) move.X += 1;
+                if (move != Vector2.Zero)
+                {
+                    var m = (Forward * -move.Y + Right * move.X) * dt * Distance * 0.8f;
+                    OrbitPan += new Vector2(m.X, m.Z);
+                    OrbitPan = new Vector2(Mathf.Clamp(OrbitPan.X, -OrbitPanLimit.X, OrbitPanLimit.X), Mathf.Clamp(OrbitPan.Y, -OrbitPanLimit.Y, OrbitPanLimit.Y));
+                }
+            }
+            var c = OrbitCenter + new Vector3(OrbitPan.X, 0, OrbitPan.Y);
+            float k = snap ? 1f : 1f - Mathf.Exp(-dt * 10f);
+            smoothPivot = smoothPivot.Lerp(c, k);
+            if (snap) smoothDist = Distance;
+            smoothDist = Mathf.Lerp(smoothDist, Distance, k);
+            Camera.GlobalPosition = smoothPivot + Offset(Yaw, Pitch) * smoothDist;
+            Camera.LookAt(smoothPivot, Vector3.Up);
+        }
+
+        public Vector2 OrbitPan;
+
+        void CreatorView(float dt)
+        {
+            if (Target == null) return;
+            var t = Target.GlobalTransform;
+            // in front of the character, a little to its left so the UI fits on the other side
+            var fwd = -t.Basis.Z.Normalized();
+            var right = t.Basis.X.Normalized();
+            var look = t.Origin + Vector3.Up * 0.78f + right * 0.42f;
+            var pos = t.Origin + fwd * 3.0f + Vector3.Up * 1.05f + right * 0.45f;
+            float k = snap ? 1f : 1f - Mathf.Exp(-dt * 6f);
+            Camera.GlobalPosition = Camera.GlobalPosition.Lerp(pos, k);
+            smoothPivot = smoothPivot.Lerp(look, k);
+            Camera.LookAt(smoothPivot, Vector3.Up);
+        }
+
+        /// <summary>Puts the camera at a position looking at a point (Fixed mode).</summary>
+        public void Shot(Vector3 from, Vector3 to)
+        {
+            Mode = CamMode.Fixed;
+            Camera.GlobalPosition = from;
+            Camera.LookAt(to, Vector3.Up);
+        }
+
+        /// <summary>A ray from the camera through a viewport pixel.</summary>
+        public (Vector3 Origin, Vector3 Dir) Ray(Vector2 pixel) => (Camera.ProjectRayOrigin(pixel), Camera.ProjectRayNormal(pixel));
+    }
+
+    /// <summary>Something the follow camera can drift behind.</summary>
+    public interface IHeading
+    {
+        /// <summary>The camera yaw that sits behind it.</summary>
+        float Heading { get; }
+        float MoveSpeed { get; }
+    }
+}

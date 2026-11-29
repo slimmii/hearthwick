@@ -1,0 +1,422 @@
+// Small flying life, each kind one MultiMesh updated on the CPU every frame (a few dozen instances): butterflies
+// fluttering over the meadows around the player by day, fireflies blinking at night, bees buzzing around the beehives,
+// flocks of birds circling over the village, the fields and the lake, and little birds hopping on the plaza and by the
+// fields that fly up when the player comes close and settle again elsewhere. Wings flap in Shaders/critter.gdshader.
+using System;
+using System.Collections.Generic;
+using Godot;
+using Hearthwick.Art;
+using Hearthwick.Core;
+using Hearthwick.World;
+using Noise = Hearthwick.World.Noise;
+
+namespace Hearthwick.Ambient
+{
+    /// <summary>A MultiMesh of critters whose transforms, colours and custom data are rewritten every frame.</summary>
+    public sealed class Swarm
+    {
+        public readonly MultiMeshInstance3D Node;
+        readonly MultiMesh mm;
+        readonly float[] buf;
+        readonly int count;
+        const int Stride = 20;   // transform 12 + colour 4 + custom 4
+
+        public Swarm(string name, Mesh mesh, Material mat, int count, bool shadows = false)
+        {
+            this.count = count;
+            mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh, InstanceCount = count };
+            buf = new float[count * Stride];
+            Node = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat, CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
+            // instances move all over the place: never cull the node by its (stale) bounds
+            Node.CustomAabb = new Aabb(new Vector3(-600, -100, -600), new Vector3(1200, 400, 1200));
+        }
+
+        public void Set(int i, Transform3D t, Color c, Color custom)
+        {
+            var b = t.Basis; int o = i * Stride;
+            buf[o + 0] = b.Row0.X; buf[o + 1] = b.Row0.Y; buf[o + 2] = b.Row0.Z; buf[o + 3] = t.Origin.X;
+            buf[o + 4] = b.Row1.X; buf[o + 5] = b.Row1.Y; buf[o + 6] = b.Row1.Z; buf[o + 7] = t.Origin.Y;
+            buf[o + 8] = b.Row2.X; buf[o + 9] = b.Row2.Y; buf[o + 10] = b.Row2.Z; buf[o + 11] = t.Origin.Z;
+            buf[o + 12] = c.R; buf[o + 13] = c.G; buf[o + 14] = c.B; buf[o + 15] = c.A;
+            buf[o + 16] = custom.R; buf[o + 17] = custom.G; buf[o + 18] = custom.B; buf[o + 19] = custom.A;
+        }
+
+        /// <summary>Hides instance i (scaled to nothing).</summary>
+        public void Hide(int i) => Set(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.0001f), new Vector3(0, -500, 0)), default, default);
+
+        public void Commit() => mm.Buffer = buf;
+    }
+
+    public sealed class Flyers
+    {
+        readonly GameWorld world;
+        readonly WorldPlan plan;
+        readonly Random rnd = new(424242);
+        float time;
+
+        // ---- butterflies
+        sealed class Fly { public Vector3 Anchor, Pos, Vel; public Color Col; public float Phase, Rest, Wander; public bool Alive; }
+        readonly Swarm butterflySwarm;
+        readonly Fly[] butterflies = new Fly[36];
+        static readonly Color[] Wings = { Palette.Hex("#f6f2e6"), Palette.Hex("#f2c14e"), Palette.Hex("#e98a3a"), Palette.Hex("#7aa6e8"), Palette.Hex("#f3a6b8"), Palette.Hex("#b98ae0") };
+
+        // ---- fireflies
+        readonly Swarm fireflySwarm;
+        readonly Fly[] fireflies = new Fly[90];
+
+        // ---- bees
+        readonly Swarm beeSwarm;
+        readonly List<Vector3> hives = new();
+        const int BeesPerHive = 4, MaxBees = 32;
+
+        // ---- birds
+        sealed class Bird
+        {
+            public int Flock = -1;            // >= 0: circling in a flock
+            public float Angle, Radius, Height, Speed, FlapT;
+            public int Spot;                  // ground birds: their spot
+            public Vector3 Pos, Vel, Target;
+            public float Yaw, HopT, PeckT, AwayT;
+            public bool Flying;
+            public Color Col;
+        }
+        readonly Swarm birdSwarm;
+        readonly List<Bird> birds = new();
+        readonly List<(Vector3 C, float R)> flocks = new();
+        readonly List<(P2 C, float R)> spots = new();
+
+        public Flyers(Node3D parent, GameWorld w, WorldPlan p)
+        {
+            world = w; plan = p;
+            butterflySwarm = new Swarm("Butterflies", ButterflyMesh(), CritterMat(0.014f, 34f, 1.0f, 0.25f), butterflies.Length);
+            fireflySwarm = new Swarm("Fireflies", new QuadMesh { Size = new Vector2(0.32f, 0.32f) }, new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/firefly.gdshader") }, fireflies.Length);
+            beeSwarm = new Swarm("Bees", BeeMesh(), CritterMat(0.02f, 70f, 0.5f, 0.3f), MaxBees);
+            birdSwarm = new Swarm("Birds", BirdMesh(), CritterMat(0.075f, 20f, 0.85f, 0.1f), 60, shadows: true);
+            parent.AddChild(butterflySwarm.Node);
+            parent.AddChild(fireflySwarm.Node);
+            parent.AddChild(beeSwarm.Node);
+            parent.AddChild(birdSwarm.Node);
+            for (int i = 0; i < butterflies.Length; i++) butterflies[i] = new Fly { Col = Wings[rnd.Next(Wings.Length)], Phase = (float)rnd.NextDouble() };
+            for (int i = 0; i < fireflies.Length; i++) fireflies[i] = new Fly { Phase = (float)rnd.NextDouble() };
+            foreach (var pp in plan.Props) if (pp.Id == "beehive") hives.Add(new Vector3(pp.X, world.HF.Height(pp.X, pp.Z) + 0.6f, pp.Z));
+            MakeBirds();
+        }
+
+        static ShaderMaterial CritterMat(float bodyHalf, float flapSpeed, float flapAngle, float rest)
+        {
+            var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/critter.gdshader") };
+            m.SetShaderParameter("body_half", bodyHalf);
+            m.SetShaderParameter("flap_speed", flapSpeed);
+            m.SetShaderParameter("flap_angle", flapAngle);
+            m.SetShaderParameter("rest_angle", rest);
+            return m;
+        }
+
+        // ------------------------------------------------------------------ meshes (wings: |x| beyond the body)
+
+        static Mesh ButterflyMesh()
+        {
+            var b = new MeshBuilder();
+            var white = Palette.White;
+            b.Ellipsoid(Vector3.Zero, new Vector3(0.011f, 0.011f, 0.06f), Palette.Hex("#3a3236"), 3, 6);
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                b.Ellipsoid(new Vector3(sx * 0.062f, 0, -0.022f), new Vector3(0.05f, 0.004f, 0.042f), white, 2, 8);
+                b.Ellipsoid(new Vector3(sx * 0.048f, 0, 0.03f), new Vector3(0.036f, 0.004f, 0.03f), white.Darkened(0.12f), 2, 8);
+                b.Sphere(new Vector3(sx * 0.07f, 0.005f, -0.03f), 0.012f, Palette.Hex("#3a3236"), 2, 4);
+                b.Cylinder(new Vector3(sx * 0.004f, 0.005f, -0.055f), new Vector3(sx * 0.012f, 0.02f, -0.085f), 0.002f, 0.002f, Palette.Ink, 3, false, false);
+            }
+            return b.ToMesh();
+        }
+
+        static Mesh BeeMesh()
+        {
+            var b = new MeshBuilder();
+            b.Ellipsoid(Vector3.Zero, new Vector3(0.018f, 0.018f, 0.03f), Palette.Gold, 3, 6);
+            b.Cylinder(new Vector3(0, 0, -0.004f), new Vector3(0, 0, 0.006f), 0.0185f, 0.0185f, Palette.Ink, 6);
+            foreach (float sx in new[] { -1f, 1f })
+                b.Ellipsoid(new Vector3(sx * 0.035f, 0.012f, 0), new Vector3(0.016f, 0.003f, 0.01f), Palette.White, 2, 5);
+            return b.ToMesh();
+        }
+
+        static Mesh BirdMesh()
+        {
+            var b = new MeshBuilder();
+            var c = Palette.White;   // tinted by the instance colour
+            b.Ellipsoid(Vector3.Zero, new Vector3(0.07f, 0.065f, 0.12f), c, 5, 8);
+            b.Sphere(new Vector3(0, 0.055f, -0.1f), 0.05f, c, 5, 8);
+            b.Cylinder(new Vector3(0, 0.05f, -0.145f), new Vector3(0, 0.045f, -0.19f), 0.016f, 0.0f, Palette.Hex("#f2a23a"), 5);
+            foreach (float sx in new[] { -1f, 1f }) b.Sphere(new Vector3(sx * 0.032f, 0.07f, -0.13f), 0.009f, Palette.Ink, 2, 4);
+            using (b.PushXf(new Transform3D(new Basis(Vector3.Right, 0.25f), new Vector3(0, 0.01f, 0.13f))))
+                b.Box(Vector3.Zero, new Vector3(0.07f, 0.012f, 0.1f), c.Darkened(0.15f));
+            foreach (float sx in new[] { -1f, 1f })
+                b.Ellipsoid(new Vector3(sx * 0.17f, 0.01f, 0.01f), new Vector3(0.095f, 0.008f, 0.055f), c.Darkened(0.12f), 2, 7);
+            return b.ToMesh();
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        /// <summary>Somewhere a critter may hang about: dry, not on a road, a lot or the plaza.</summary>
+        bool Open(float x, float z)
+        {
+            var p = new P2(x, z);
+            if (!float.IsNaN(world.HF.WaterAt(x, z))) return false;
+            if (p.Length < WorldLayout.PlazaRadius + 2f) return false;
+            foreach (var lot in WorldLayout.Lots) if (WorldLayout.LotDist(p, lot) < 1f) return false;
+            return true;
+        }
+
+        Vector3 Around(Vector3 c, float rMin, float rMax)
+        {
+            float a = (float)rnd.NextDouble() * Mathf.Tau, d = rMin + (float)rnd.NextDouble() * (rMax - rMin);
+            return new Vector3(c.X + Mathf.Cos(a) * d, 0, c.Z + Mathf.Sin(a) * d);
+        }
+
+        static float Meadow(float x, float z) => Noise.Smooth(0.45f, 0.72f, Noise.Fbm(x / 60f, z / 60f, 31, 3) * 0.5f + 0.5f);
+
+        static Transform3D Facing(Vector3 pos, Vector3 dir, float scale, float roll = 0f, float pitch = 0f)
+        {
+            float yaw = Mathf.Atan2(-dir.X, -dir.Z);
+            var basis = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, pitch) * new Basis(Vector3.Back, roll);
+            return new Transform3D(basis.Scaled(Vector3.One * scale), pos);
+        }
+
+        // ------------------------------------------------------------------ birds
+
+        void MakeBirds()
+        {
+            float H(float x, float z) => world.HF.Height(x, z);
+            flocks.Add((new Vector3(0, H(0, 0) + 26f, 0), 34f));
+            flocks.Add((new Vector3(60, H(60, 80) + 20f, 80), 26f));
+            flocks.Add((new Vector3(205, 18f, 250), 40f));
+            flocks.Add((new Vector3(-150, H(-150, 160) + 30f, 160), 30f));
+            var flockCols = new[] { Palette.Hex("#3a3236"), Palette.Hex("#5a5f6e"), Palette.Hex("#fbf7ee"), Palette.Hex("#3a3236") };
+            for (int f = 0; f < flocks.Count; f++)
+                for (int i = 0; i < 7; i++)
+                    birds.Add(new Bird
+                    {
+                        Flock = f, Angle = i * 0.35f + (float)rnd.NextDouble() * 0.2f, Radius = flocks[f].R + (float)rnd.NextDouble() * 6f - 3f,
+                        Height = (float)rnd.NextDouble() * 4f, Speed = 0.22f + (float)rnd.NextDouble() * 0.03f, FlapT = (float)rnd.NextDouble() * 4f,
+                        Col = flockCols[f].Lightened((float)rnd.NextDouble() * 0.15f), Flying = true,
+                    });
+            // little birds on the ground: the plaza, the back gardens, the fields' gates, the ranch yard, the windmill
+            spots.Add((new P2(0, 0), 11f));
+            spots.Add((new P2(-23, -42), 5f));
+            spots.Add((new P2(56, 44), 6f));
+            spots.Add((new P2(-140, 28), 6f));
+            spots.Add((new P2(26, -128), 5f));
+            spots.Add((new P2(-30, 44), 5f));
+            var groundCols = new[] { Palette.Hex("#a77a52"), Palette.Hex("#8a8d96"), Palette.Hex("#c98b4a"), Palette.Hex("#6b7a8f") };
+            for (int s = 0; s < spots.Count; s++)
+                for (int i = 0; i < 5; i++)
+                {
+                    var b = new Bird { Spot = s, Col = groundCols[rnd.Next(groundCols.Length)], Yaw = (float)rnd.NextDouble() * Mathf.Tau };
+                    b.Pos = GroundSpot(s);
+                    b.Target = b.Pos;
+                    birds.Add(b);
+                }
+        }
+
+        Vector3 GroundSpot(int s)
+        {
+            var (c, r) = spots[s];
+            for (int k = 0; k < 10; k++)
+            {
+                float a = (float)rnd.NextDouble() * Mathf.Tau, d = s == 0 ? 7.6f + (float)rnd.NextDouble() * 3f : Mathf.Sqrt((float)rnd.NextDouble()) * r;
+                float x = c.X + Mathf.Cos(a) * d, z = c.Z + Mathf.Sin(a) * d;
+                if (!float.IsNaN(world.HF.WaterAt(x, z))) continue;
+                if (plan.Blocks(x, z, 0.2f, fields: false) && s != 0) continue;
+                return new Vector3(x, world.HF.Height(x, z), z);
+            }
+            return new Vector3(c.X, world.HF.Height(c.X, c.Z), c.Z);
+        }
+
+        void UpdateBirds(float dt, Vector3 player, bool day)
+        {
+            for (int i = 0; i < birds.Count; i++)
+            {
+                var b = birds[i];
+                if (!day) { birdSwarm.Hide(i); continue; }
+                if (b.Flock >= 0)
+                {
+                    var (c, r) = flocks[b.Flock];
+                    b.Angle += b.Speed * dt * (14f / Mathf.Max(r, 1f)) * 2.2f;
+                    b.FlapT += dt;
+                    float wob = Mathf.Sin(time * 0.3f + b.Flock) * 4f;
+                    var pos = new Vector3(c.X + Mathf.Cos(b.Angle) * (b.Radius + wob), c.Y + b.Height + Mathf.Sin(time * 0.7f + i) * 1.2f, c.Z + Mathf.Sin(b.Angle) * (b.Radius + wob));
+                    var dir = new Vector3(-Mathf.Sin(b.Angle), 0, Mathf.Cos(b.Angle));
+                    bool flapping = (b.FlapT % 5f) < 2.2f;
+                    birdSwarm.Set(i, Facing(pos, dir, 1.6f, -0.25f), b.Col, new Color(flapping ? 1f : 0.08f, (i * 0.37f) % 1f, 0.5f, 1f));
+                    continue;
+                }
+                // ground birds: hop and peck; when the player comes close, fly up and away, then land somewhere else
+                float pd = new Vector2(player.X - b.Pos.X, player.Z - b.Pos.Z).Length();
+                if (pd > 140f) { birdSwarm.Hide(i); continue; }
+                if (!b.Flying && pd < 4.5f)
+                {
+                    b.Flying = true;
+                    var away = new Vector3(b.Pos.X - player.X, 0, b.Pos.Z - player.Z).Normalized();
+                    b.Vel = away * 5.5f + Vector3.Up * 4.5f + new Vector3((float)rnd.NextDouble() - 0.5f, 0, (float)rnd.NextDouble() - 0.5f) * 2f;
+                    b.AwayT = 2.5f + (float)rnd.NextDouble() * 2f;
+                    b.Target = GroundSpot(b.Spot);
+                }
+                if (b.Flying)
+                {
+                    b.AwayT -= dt;
+                    if (b.AwayT > 0) b.Vel += Vector3.Up * dt * 0.5f;
+                    else
+                    {
+                        // come back down to the new spot (unless the player stands on it)
+                        if (new Vector2(player.X - b.Target.X, player.Z - b.Target.Z).Length() < 6f) b.Target = GroundSpot(b.Spot);
+                        var to = b.Target + Vector3.Up * 0.02f - b.Pos;
+                        float dl = to.Length();
+                        var want = to / Mathf.Max(dl, 0.01f) * Mathf.Min(6f, dl * 1.5f + 1f);
+                        b.Vel = b.Vel.Lerp(want, dt * 2.2f);
+                        if (dl < 0.25f) { b.Flying = false; b.Pos = b.Target; b.Vel = Vector3.Zero; }
+                    }
+                    b.Pos += b.Vel * dt;
+                    var hv = new Vector3(b.Vel.X, 0, b.Vel.Z);
+                    if (hv.LengthSquared() > 0.01f) b.Yaw = Mathf.Atan2(-hv.X, -hv.Z);
+                    var basis = new Basis(Vector3.Up, b.Yaw).Scaled(Vector3.One * 1.1f);
+                    birdSwarm.Set(i, new Transform3D(basis, b.Pos), b.Col, new Color(1f, (i * 0.37f) % 1f, 1.2f, 1f));
+                    continue;
+                }
+                // on the ground
+                b.HopT -= dt;
+                b.PeckT -= dt;
+                if (b.HopT <= 0)
+                {
+                    b.HopT = 0.8f + (float)rnd.NextDouble() * 2.2f;
+                    var t = b.Pos + new Vector3((float)rnd.NextDouble() - 0.5f, 0, (float)rnd.NextDouble() - 0.5f) * 1.2f;
+                    var (sc, sr) = spots[b.Spot];
+                    var rel = new P2(t.X, t.Z) - sc;
+                    bool ok = b.Spot == 0 ? rel.Length > 7.3f && rel.Length < 11f : rel.Length < sr;
+                    if (ok && float.IsNaN(world.HF.WaterAt(t.X, t.Z)))
+                    {
+                        t.Y = world.HF.Height(t.X, t.Z);
+                        b.Yaw = Mathf.Atan2(-(t.X - b.Pos.X), -(t.Z - b.Pos.Z));
+                        b.Target = t;
+                    }
+                    if (rnd.NextDouble() < 0.4) b.PeckT = 0.6f;
+                }
+                var step = b.Target - b.Pos;
+                float hop = 0;
+                if (step.Length() > 0.02f)
+                {
+                    b.Pos += step.Normalized() * Mathf.Min(step.Length(), dt * 1.6f);
+                    hop = Mathf.Abs(Mathf.Sin(time * 18f + i)) * 0.06f;
+                }
+                float pitch = b.PeckT > 0 ? -Mathf.Max(0, Mathf.Sin(b.PeckT * 16f)) * 0.7f : 0;
+                var gb = new Basis(Vector3.Up, b.Yaw) * new Basis(Vector3.Right, pitch);
+                birdSwarm.Set(i, new Transform3D(gb.Scaled(Vector3.One * 0.9f), b.Pos + new Vector3(0, 0.07f + hop, 0)), b.Col, new Color(0f, 0f, 0f, 0f));
+            }
+        }
+
+        // ------------------------------------------------------------------ per frame
+
+        public void Tick(float dt, Vector3 player)
+        {
+            time += dt;
+            float night = world.Time.Night;
+            float hour = world.Time.Hour;
+            bool day = night < 0.4f && hour > 6.5f && hour < 20f;
+            UpdateButterflies(dt, player, day && hour > 7.5f && hour < 19.2f);
+            UpdateFireflies(dt, player, night);
+            UpdateBees(dt, player, day);
+            UpdateBirds(dt, player, day);
+            butterflySwarm.Commit();
+            fireflySwarm.Commit();
+            beeSwarm.Commit();
+            birdSwarm.Commit();
+        }
+
+        void UpdateButterflies(float dt, Vector3 player, bool on)
+        {
+            for (int i = 0; i < butterflies.Length; i++)
+            {
+                var f = butterflies[i];
+                if (!on) { f.Alive = false; butterflySwarm.Hide(i); continue; }
+                if (!f.Alive || new Vector2(f.Anchor.X - player.X, f.Anchor.Z - player.Z).Length() > 42f)
+                {
+                    // a new home near the player, preferring meadows
+                    Vector3 best = default; float bestScore = -1;
+                    for (int k = 0; k < 6; k++)
+                    {
+                        var c = Around(player, 5f, 32f);
+                        if (!Open(c.X, c.Z)) continue;
+                        float score = Meadow(c.X, c.Z) + (float)rnd.NextDouble() * 0.5f;
+                        if (score > bestScore) { bestScore = score; best = c; }
+                    }
+                    if (bestScore < 0) { butterflySwarm.Hide(i); continue; }
+                    best.Y = world.HF.Height(best.X, best.Z);
+                    f.Anchor = best;
+                    f.Pos = best + new Vector3(0, 0.8f, 0);
+                    f.Vel = Vector3.Zero;
+                    f.Alive = true;
+                }
+                // flutter: a wandering steer around the anchor, bobbing, now and then a rest on a flower
+                if (f.Rest > 0)
+                {
+                    f.Rest -= dt;
+                    butterflySwarm.Set(i, Facing(f.Pos, f.Vel.LengthSquared() > 0.0001f ? f.Vel : Vector3.Forward, 1.5f), f.Col, new Color(0.25f, f.Phase, 0.3f, 1f));
+                    continue;
+                }
+                f.Wander += ((float)rnd.NextDouble() - 0.5f) * dt * 8f;
+                var steer = new Vector3(Mathf.Cos(f.Wander), 0, Mathf.Sin(f.Wander)) * 1.2f;
+                var home = f.Anchor - f.Pos; home.Y = 0;
+                if (home.Length() > 2.5f) steer += home.Normalized() * 1.5f;
+                float ground = world.HF.Height(f.Pos.X, f.Pos.Z);
+                float h = f.Pos.Y - ground;
+                steer.Y = (0.9f + Mathf.Sin(time * 1.3f + i) * 0.5f - h) * 2f + Mathf.Sin(time * 9f + i * 3f) * 1.5f;
+                f.Vel = f.Vel.Lerp(steer, dt * 2.5f);
+                f.Pos += f.Vel * dt;
+                if (f.Pos.Y < ground + 0.25f) f.Pos.Y = ground + 0.25f;
+                if (h < 0.45f && rnd.NextDouble() < dt * 0.15) f.Rest = 1.5f + (float)rnd.NextDouble() * 2.5f;
+                butterflySwarm.Set(i, Facing(f.Pos, f.Vel, 1.5f, Mathf.Sin(time * 3f + i) * 0.2f), f.Col, new Color(1f, f.Phase, 0.5f + f.Phase, 1f));
+            }
+        }
+
+        void UpdateFireflies(float dt, Vector3 player, float night)
+        {
+            float fade = Noise.Smooth(0.5f, 0.9f, night);
+            for (int i = 0; i < fireflies.Length; i++)
+            {
+                var f = fireflies[i];
+                if (fade <= 0.01f) { f.Alive = false; fireflySwarm.Hide(i); continue; }
+                if (!f.Alive || new Vector2(f.Anchor.X - player.X, f.Anchor.Z - player.Z).Length() > 34f)
+                {
+                    var c = Around(player, 3f, 28f);
+                    if (!Open(c.X, c.Z)) { fireflySwarm.Hide(i); continue; }
+                    c.Y = world.HF.Height(c.X, c.Z) + 0.4f + (float)rnd.NextDouble() * 1.8f;
+                    f.Anchor = c; f.Pos = c; f.Alive = true;
+                    f.Wander = (float)rnd.NextDouble() * Mathf.Tau;
+                }
+                f.Wander += ((float)rnd.NextDouble() - 0.5f) * dt * 3f;
+                var drift = new Vector3(Mathf.Cos(f.Wander), Mathf.Sin(time * 0.7f + i) * 0.4f, Mathf.Sin(f.Wander)) * 0.35f;
+                var back = f.Anchor - f.Pos;
+                if (back.Length() > 2f) drift += back.Normalized() * 0.3f;
+                f.Pos += drift * dt;
+                fireflySwarm.Set(i, new Transform3D(Basis.Identity, f.Pos), Colors.White, new Color(f.Phase, fade, 0, 1));
+            }
+        }
+
+        void UpdateBees(float dt, Vector3 player, bool day)
+        {
+            int n = 0;
+            if (day)
+                foreach (var h in hives)
+                {
+                    if (new Vector2(h.X - player.X, h.Z - player.Z).Length() > 35f) continue;
+                    for (int k = 0; k < BeesPerHive && n < MaxBees; k++, n++)
+                    {
+                        float a = time * (1.6f + k * 0.35f) + k * 1.7f + h.X;
+                        float r = 0.5f + 0.5f * Mathf.Sin(time * 0.9f + k * 2.1f) + 0.4f;
+                        var pos = h + new Vector3(Mathf.Cos(a) * r, Mathf.Sin(time * 2.3f + k) * 0.35f + 0.2f, Mathf.Sin(a * 1.3f) * r);
+                        var dir = new Vector3(-Mathf.Sin(a), 0, Mathf.Cos(a));
+                        beeSwarm.Set(n, Facing(pos, dir, 1.6f), Colors.White, new Color(1f, k * 0.25f, 0.5f, 1f));
+                    }
+                }
+            for (; n < MaxBees; n++) beeSwarm.Hide(n);
+        }
+    }
+}

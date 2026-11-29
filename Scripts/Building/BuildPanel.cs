@@ -1,0 +1,273 @@
+// The build mode UI: a header (lot name, floor up / down, roof and cut-away toggles, undo / redo, done), a toolbar along
+// the bottom and an options panel for the current tool (room types, the furniture catalogue, wall / floor / roof
+// styles and colours, templates). Lists come from the registries, so new content shows up here by itself.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearthwick.Art;
+using Hearthwick.Building.Model;
+using Hearthwick.Core;
+using Hearthwick.UI;
+
+namespace Hearthwick.Building
+{
+    public sealed partial class BuildPanel : Control
+    {
+        readonly BuildController c;
+        Label title, levelLabel, hint;
+        HBoxContainer tools;
+        VBoxContainer options;
+        PanelContainer optionsPanel, header, toolbar;
+        Button undoB, redoB, roofB, cutB;
+        string propCategory = "Furniture";
+
+        static readonly (BuildTool Tool, string Label, string Hint)[] ToolDefs =
+        {
+            (BuildTool.Templates, "Houses", "Pick a ready-made building (it replaces what is on the lot)"),
+            (BuildTool.Room, "Rooms", "Drag on the grid to draw a room. Walls, a door and windows come by themselves"),
+            (BuildTool.Erase, "Erase", "Drag to remove floor tiles and walls"),
+            (BuildTool.Door, "Door", "Click a wall to put a door in it"),
+            (BuildTool.Window, "Window", "Click an outside wall to put a window in it"),
+            (BuildTool.Prop, "Furniture", "Click to place, R to rotate"),
+            (BuildTool.Remove, "Remove", "Click furniture, a door or a window to remove it"),
+            (BuildTool.PaintWall, "Walls", "Pick a style and colour, then click a room"),
+            (BuildTool.PaintFloor, "Floors", "Pick a floor and colour, then click a room"),
+            (BuildTool.Furnish, "Furnish", "Click a room to furnish it to suit its type"),
+            (BuildTool.Roof, "Roof", "The roof's shape, material and colour"),
+        };
+
+        public BuildPanel(BuildController controller) { c = controller; }
+
+        public override void _Ready()
+        {
+            MouseFilter = MouseFilterEnum.Ignore;
+            // header
+            var hb = UiTheme.HBox(10);
+            title = UiTheme.Label("", 24);
+            hb.AddChild(title);
+            hb.AddChild(new Control { CustomMinimumSize = new Vector2(16, 0) });
+            hb.AddChild(UiTheme.Button(" - ", () => c.SetLevel(c.Level - 1), 20, new Vector2(44, 40)));
+            levelLabel = UiTheme.Label("Ground floor", 19);
+            levelLabel.CustomMinimumSize = new Vector2(130, 0);
+            levelLabel.HorizontalAlignment = HorizontalAlignment.Center;
+            hb.AddChild(levelLabel);
+            hb.AddChild(UiTheme.Button(" + ", () => c.SetLevel(c.Level + 1), 20, new Vector2(44, 40)));
+            roofB = UiTheme.Button("Roof: off", () => { c.Lot.ShowRoof = !c.Lot.ShowRoof; c.Lot.ApplyView(); Refresh(); }, 17);
+            cutB = UiTheme.Button("Walls: up", () => { c.Lot.Cutaway = !c.Lot.Cutaway; c.Lot.ApplyView(); Refresh(); }, 17);
+            undoB = UiTheme.Button("Undo", () => c.Undo(c.Lot), 17);
+            redoB = UiTheme.Button("Redo", () => c.Redo(c.Lot), 17);
+            hb.AddChild(roofB); hb.AddChild(cutB); hb.AddChild(undoB); hb.AddChild(redoB);
+            hb.AddChild(UiTheme.Button("Done", () => c.Exit(), 19, new Vector2(100, 40)));
+            header = UiTheme.Panel(hb, UiTheme.Box(new Color(UiTheme.Cream, 0.96f), UiTheme.Brown, 3, 16, 14, 5));
+            AddChild(UiTheme.CenterStrip(header, top: true, 12));
+
+            // toolbar
+            var tb = UiTheme.VBox(6);
+            hint = UiTheme.Label("", 16, UiTheme.Brown);
+            hint.HorizontalAlignment = HorizontalAlignment.Center;
+            tb.AddChild(hint);
+            tools = UiTheme.HBox(6);
+            tb.AddChild(tools);
+            toolbar = UiTheme.Panel(tb, UiTheme.Box(new Color(UiTheme.Cream, 0.96f), UiTheme.Brown, 3, 16, 12, 5));
+            AddChild(UiTheme.CenterStrip(toolbar, top: false, 12));
+
+            // options (left)
+            var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(300, 0) };
+            options = UiTheme.VBox(8);
+            options.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            scroll.AddChild(options);
+            optionsPanel = UiTheme.Panel(scroll, UiTheme.Box(new Color(UiTheme.Cream, 0.96f), UiTheme.Brown, 3, 16, 14, 5));
+            optionsPanel.SetAnchorsPreset(LayoutPreset.LeftWide);
+            optionsPanel.OffsetLeft = 12; optionsPanel.OffsetRight = 340; optionsPanel.OffsetTop = 90; optionsPanel.OffsetBottom = -150;
+            AddChild(optionsPanel);
+        }
+
+        public void Open()
+        {
+            if (GetParent() == null) UiRoot.Instance?.AddScreen(this);
+            Visible = true;
+            UiTheme.Clear(tools);
+            foreach (var (tool, label, _) in ToolDefs)
+            {
+                var t = tool;
+                var b = UiTheme.Button(label, () => c.SetTool(t), 17, new Vector2(0, 44));
+                b.Name = "Tool_" + t;
+                tools.AddChild(b);
+            }
+            Refresh();
+        }
+
+        /// <summary>Is the pointer over one of the panels (so clicks there are not building actions)?</summary>
+        public bool PointerOverUi()
+        {
+            if (!Visible) return false;
+            var p = GameInput.Pointer;
+            foreach (var ctrl in new Control[] { header, toolbar, optionsPanel })
+                if (ctrl != null && ctrl.Visible && ctrl.GetGlobalRect().HasPoint(p)) return true;
+            return false;
+        }
+
+        public void Refresh()
+        {
+            if (c.Lot == null) return;
+            title.Text = c.Lot.Site.Name;
+            levelLabel.Text = c.Level == 0 ? "Ground floor" : $"Floor {c.Level + 1}";
+            roofB.Text = c.Lot.ShowRoof ? "Roof: on" : "Roof: off";
+            cutB.Text = c.Lot.Cutaway ? "Walls: down" : "Walls: up";
+            undoB.Disabled = !c.CanUndo;
+            redoB.Disabled = !c.CanRedo;
+            foreach (var ch in tools.GetChildren())
+                if (ch is Button b)
+                {
+                    bool sel = b.Name == "Tool_" + c.Tool;
+                    if (sel) b.AddThemeStyleboxOverride("normal", UiTheme.Box(UiTheme.Cream, UiTheme.Accent, 3, 10, 10, 0));
+                    else b.RemoveThemeStyleboxOverride("normal");
+                }
+            hint.Text = ToolDefs.First(t => t.Tool == c.Tool).Hint;
+        }
+
+        public void ShowOptions()
+        {
+            UiTheme.Clear(options);
+            optionsPanel.Visible = true;
+            switch (c.Tool)
+            {
+                case BuildTool.Room:
+                    Heading("Room type");
+                    foreach (var rt in RoomTypes.All.All)
+                    {
+                        var id = rt.Id;
+                        Choice(rt.Name, id == c.RoomType, () => { c.RoomType = id; ShowOptions(); });
+                    }
+                    Note("Tip: draw upper floors on top of rooms with + at the top. Rooms next to each other get doors between them.");
+                    break;
+                case BuildTool.Prop:
+                {
+                    Heading("Furniture");
+                    var cats = PropInfos.All.All.Select(p => p.Category).Distinct().ToList();
+                    var grid = new GridContainer { Columns = 3 };
+                    grid.AddThemeConstantOverride("h_separation", 4);
+                    grid.AddThemeConstantOverride("v_separation", 4);
+                    foreach (var cat in cats)
+                    {
+                        var cc = cat;
+                        var b = UiTheme.Button(cat, () => { propCategory = cc; ShowOptions(); }, 14);
+                        b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                        if (cat == propCategory) b.AddThemeStyleboxOverride("normal", UiTheme.Box(UiTheme.Cream, UiTheme.Accent, 2, 8, 6, 0));
+                        grid.AddChild(b);
+                    }
+                    options.AddChild(grid);
+                    foreach (var p in PropInfos.All.All.Where(p => p.Category == propCategory))
+                    {
+                        var id = p.Id;
+                        string where = p.Place == PropPlace.Outdoor ? "outside" : p.Place == PropPlace.Wall ? "against a wall" : p.Place == PropPlace.Any ? "anywhere" : "inside";
+                        Choice($"{p.Name}  ({p.W}x{p.D}, {where})", id == c.PropId, () => { c.PropId = id; ShowOptions(); });
+                    }
+                    Heading("Colour");
+                    Swatches(Palette.Fabric, c.PropColor, i => { c.PropColor = i; ShowOptions(); }, allowDefault: true);
+                    Note("R rotates.");
+                    break;
+                }
+                case BuildTool.PaintWall:
+                    Heading("Outside walls");
+                    foreach (var w in Styles.Walls)
+                    {
+                        var id = w.Id;
+                        Choice(w.Name, id == c.WallStyle, () => { c.WallStyle = id; ShowOptions(); });
+                    }
+                    Heading("Outside colour");
+                    Swatches(Palette.WallPaint, c.WallColor, i => { c.WallColor = i; ShowOptions(); });
+                    Heading("Inside colour");
+                    Swatches(Palette.WallPaint, c.InteriorColor, i => { c.InteriorColor = i; ShowOptions(); }, allowDefault: true);
+                    break;
+                case BuildTool.PaintFloor:
+                    Heading("Floor");
+                    foreach (var f in Styles.Floors)
+                    {
+                        var id = f.Id;
+                        Choice(f.Name, id == c.FloorStyle, () => { c.FloorStyle = id; ShowOptions(); });
+                    }
+                    Heading("Colour");
+                    Swatches(Palette.WallPaint, c.FloorColor, i => { c.FloorColor = i; ShowOptions(); });
+                    break;
+                case BuildTool.Door:
+                case BuildTool.Window:
+                    Heading(c.Tool == BuildTool.Door ? "Door colour" : "Shutter colour");
+                    Swatches(Palette.Fabric, c.OpeningColor, i => { c.OpeningColor = i; ShowOptions(); }, allowDefault: true);
+                    break;
+                case BuildTool.Roof:
+                {
+                    var m = c.Lot.Model;
+                    Heading("Shape");
+                    foreach (var s in Styles.RoofShapes) { var id = s.Id; Choice(s.Name, m.RoofShape == id, () => { c.Apply(mm => { mm.RoofShape = id; return true; }); RoofOn(); ShowOptions(); }); }
+                    Heading("Material");
+                    foreach (var s in Styles.RoofMaterials) { var id = s.Id; Choice(s.Name, m.RoofMaterial == id, () => { c.Apply(mm => { mm.RoofMaterial = id; return true; }); RoofOn(); ShowOptions(); }); }
+                    Heading("Colour");
+                    Swatches(Palette.RoofPaint, m.RoofColor, i => { c.Apply(mm => { mm.RoofColor = i; return true; }); RoofOn(); ShowOptions(); });
+                    break;
+                }
+                case BuildTool.Templates:
+                    Heading("Ready-made buildings");
+                    foreach (var t in Templates.All.All)
+                    {
+                        var id = t.Id;
+                        Choice(t.Name, false, () =>
+                        {
+                            c.Apply(mm => Templates.Apply(mm, id, System.Environment.TickCount & 0xffff));
+                            RoofOn();
+                            GameWorld.Current.Toast($"Built a {t.Name}! Change anything you like.");
+                        });
+                    }
+                    Choice("Empty the lot", false, () => c.Apply(mm => { mm.Clear(); return true; }));
+                    Note("Templates replace everything on the lot. Undo brings it back.");
+                    break;
+                default:
+                    optionsPanel.Visible = false;
+                    break;
+            }
+            Refresh();
+        }
+
+        void RoofOn() { if (c.Lot != null && !c.Lot.ShowRoof) { c.Lot.ShowRoof = true; c.Lot.ApplyView(); Refresh(); } }
+
+        void Heading(string t) => options.AddChild(UiTheme.Label(t, 19, UiTheme.Brown));
+
+        void Note(string t)
+        {
+            var l = UiTheme.Label(t, 14, UiTheme.Brown);
+            l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            l.CustomMinimumSize = new Vector2(280, 0);
+            options.AddChild(l);
+        }
+
+        void Choice(string text, bool selected, Action press)
+        {
+            var b = UiTheme.Button(text, press, 16);
+            b.Alignment = HorizontalAlignment.Left;
+            b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            b.ClipText = true;
+            if (selected) b.AddThemeStyleboxOverride("normal", UiTheme.Box(Color.FromHtml("#fff2cf"), UiTheme.Accent, 3, 10, 10, 0));
+            options.AddChild(b);
+        }
+
+        void Swatches(Color[] pal, int selected, Action<int> pick, bool allowDefault = false)
+        {
+            var grid = new GridContainer { Columns = 7 };
+            grid.AddThemeConstantOverride("h_separation", 5);
+            grid.AddThemeConstantOverride("v_separation", 5);
+            if (allowDefault)
+            {
+                var d = UiTheme.Button("-", () => pick(-1), 14, new Vector2(32, 32));
+                d.TooltipText = "Default";
+                grid.AddChild(d);
+            }
+            for (int i = 0; i < pal.Length; i++)
+            {
+                int idx = i;
+                grid.AddChild(UiTheme.Swatch(pal[i], () => pick(idx), selected == i, 32));
+            }
+            options.AddChild(grid);
+        }
+    }
+}
