@@ -1,6 +1,6 @@
 // The running world: terrain, time of day, camera, player, the features (found by reflection, Features.cs) and the
 // things the player can interact with. Modes: Title (the camera turns over the village), Creator (the character
-// creator), Play (walking / riding) and Build (a lot's build mode).
+// creator), Play (walking / riding), Build (a lot's build mode) and Plot (marking out a new plot from above).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,7 +12,7 @@ using Hearthwick.World;
 
 namespace Hearthwick.Core
 {
-    public enum GameMode { Title, Creator, Play, Build }
+    public enum GameMode { Title, Creator, Play, Build, Plot }
 
     /// <summary>Something the player can use with the interact key when close: a lot sign, a horse, a villager...</summary>
     public interface IInteractable
@@ -24,6 +24,12 @@ namespace Hearthwick.Core
         void Interact(PlayerCharacter p);
         /// <summary>Usable while riding (e.g. dismount spots); most things are not.</summary>
         bool WhileRiding => false;
+    }
+
+    /// <summary>Something the player rides (Player.Riding) that tells the HUD which keys do what.</summary>
+    public interface IRideHelp
+    {
+        string RideHelp { get; }
     }
 
     public sealed partial class GameWorld : Node3D
@@ -124,6 +130,7 @@ namespace Hearthwick.Core
                     GameInput.SetPointerLock(Cam.MouseLook);
                     break;
                 case GameMode.Build:
+                case GameMode.Plot:
                     Cam.Mode = CamMode.Orbit;
                     Cam.OrbitSpin = 0;
                     GameInput.SetPointerLock(false);
@@ -203,6 +210,7 @@ namespace Hearthwick.Core
             {
                 ["version"] = 1,
                 ["game"] = GameInfo.Title,
+                ["world_seed"] = WorldLayout.Seed,
                 ["saved_at"] = DateTime.Now.ToString("s"),
                 ["player"] = new JsonObject
                 {
@@ -217,6 +225,8 @@ namespace Hearthwick.Core
 
         public void LoadState(JsonObject s)
         {
+            if ((int?)s["world_seed"] is int ws && ws != WorldLayout.Seed)
+                GD.PrintErr($"[world] this save was made in world {ws}, this is world {WorldLayout.Seed} (start with --world-seed={ws}); unknown lots are left out");
             var p = s["player"] as JsonObject;
             if (p != null)
             {

@@ -161,8 +161,8 @@ namespace Hearthwick.Ambient
         {
             var p = new P2(x, z);
             if (!float.IsNaN(world.HF.WaterAt(x, z))) return false;
-            if (p.Length < WorldLayout.PlazaRadius + 2f) return false;
-            foreach (var lot in WorldLayout.Lots) if (WorldLayout.LotDist(p, lot) < 1f) return false;
+            if (WorldLayout.PlazaEdgeDist(p, out _) < 2f) return false;
+            if (WorldLayout.NearLot(p, 1f)) return false;
             return true;
         }
 

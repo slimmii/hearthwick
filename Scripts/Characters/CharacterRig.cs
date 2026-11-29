@@ -1,6 +1,8 @@
 // A character's body built from an Appearance (big rounded head, small tapered body, mitten hands, stubby legs in chunky
 // shoes) as a set of pivots, animated procedurally: walk / run cycles from the movement speed, idle breathing and
-// glances, blinking, jumping, riding, sitting and a few emotes. Faces -Z (Godot's forward).
+// glances, blinking, jumping, riding, sitting and a few emotes. Faces -Z (Godot's forward). Walking, each foot follows a
+// step path (flat on the floor while it carries the body, lifted on the way forward) reached by two-bone IK, and the lower
+// sole is kept on the floor, so the feet never hover.
 //
 // Pivots: Body (hips) > Torso mesh, Skirt (long skirts, lifted when riding / sitting), Back (capes, flow with speed),
 // Head (at the neck) > Eyes (Open / Closed / Happy), ArmL/R (shoulders) > Elbow, LegL/R (hips) > Knee > Ankle.
@@ -35,9 +37,12 @@ namespace Hearthwick.Characters
         public double LastBuildMs { get; private set; }
 
         Node3D body, head, eyes, eyesOpen, eyesClosed, eyesHappy, armL, armR, elbowL, elbowR, legL, legR, kneeL, kneeR, ankleL, ankleR, skirt, back;
-        float phase, time, blinkIn = 2f, blinkT, glanceIn = 3f, glanceYaw, glanceT;
+        float cycle, time, blinkIn = 2f, blinkT, glanceIn = 3f, glanceYaw, glanceT;
         float gait;          // 0 standing .. 1 walking / running (eased, so steps never snap on or off)
+        float plant = 1f;    // 1 while a foot is kept on the floor (standing, walking), 0 in the air / riding / sitting
+        float freeY = HipY;  // the hip height the poses ask for, before planting the feet
         float lastYaw, turnLean;
+        readonly Vector3[] gaitWas = new Vector3[11];
         readonly Random rnd = new();
         float tw, legX;
         const float HeadLift = 0.016f;
@@ -51,6 +56,8 @@ namespace Hearthwick.Characters
             int verts = 0;
             Appearance = a.Clone();
             foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
+            Array.Clear(gaitWas);
+            freeY = HipY;
             tw = TorsoW * Mathf.Clamp(a.Build, 0.8f, 1.3f);
             float td = TorsoD * Mathf.Lerp(1f, a.Build, 0.5f);
             legX = 0.085f * Mathf.Clamp(a.Build, 0.8f, 1.3f);
@@ -205,48 +212,59 @@ namespace Hearthwick.Characters
             if (!Animate || body == null) return;
             float dt = (float)Math.Min(delta, 0.05);
             time += dt;
-            // light smoothing: the gait itself is already smooth, this only eases pose changes (jump, ride, wave)
+            // smoothing for pose changes (jump, ride, wave); the gait itself is followed exactly (see Drive)
             float k = 1f - Mathf.Exp(-dt * 22f);
 
-            // ---- the gait: cadence follows the speed (short chibi legs take quick little steps), walk blends into run
+            // ---- the gait: each foot steps along a path (flat on the floor while it carries the body, lifted on the way
+            // forward) and the legs reach it by IK; the stride grows with the speed as far as the short legs allow, the
+            // cadence (cycles per second) does the rest
             bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit;
             float want = canWalk ? Mathf.Clamp(Speed / 0.6f, 0f, 1f) : 0f;
             gait = Mathf.MoveToward(gait, want, dt * (want > gait ? 7f : 5f));
             float run = Mathf.Clamp((Speed - 2.6f) / (RunSpeed - 2.6f), 0f, 1.25f);
-            float cadence = 1.55f + Mathf.Clamp(Speed, 0f, 9f) * 0.21f;          // steps cycles per second
-            if (gait > 0.001f) phase = (phase + dt * Mathf.Tau * cadence) % Mathf.Tau;
-            else phase = 0f;
-            float s = Mathf.Sin(phase), c = Mathf.Cos(phase);
             float run1 = Mathf.Min(run, 1f);
-            float thighAmp = Mathf.Lerp(0.42f, 0.8f, run1) * gait;
-            float kneeAmp = Mathf.Lerp(0.55f, 1.35f, run1) * gait;
+            float cadence = 1.8f + Mathf.Clamp(Speed, 0f, 9f) * 0.3f;
+            if (gait > 0.001f) cycle = (cycle + dt * cadence) % 1f;
+            else cycle = 0f;
+            var st = Stride.For(Speed / Mathf.Max(Scale.Y, 0.01f), run1, cadence, gait);
+            var footL = st.Foot(cycle);
+            var footR = st.Foot((cycle + 0.5f) % 1f);
+            float sw = st.S > 1e-4f ? (footR.Z - footL.Z) / (2f * st.S) : 0f;     // +1 with the left foot ahead
             float armAmp = Mathf.Lerp(0.32f, 0.95f, run1) * gait;
 
-            // per leg: forward swing = positive; the knee folds while the leg swings forward (cos > 0)
-            float lL = s * thighAmp, lR = -s * thighAmp;
-            float kL = -(Mathf.Max(0f, c) * kneeAmp + 0.08f * gait), kR = -(Mathf.Max(0f, -c) * kneeAmp + 0.08f * gait);
-            float aL = -s * armAmp, aR = s * armAmp;
-            float aLz = -0.1f - 0.12f * run * gait, aRz = 0.1f + 0.12f * run * gait, lLz = 0, lRz = 0;
-            float kLz = 0f, kRz = 0f, fLz = 0f, fRz = 0f;   // knees and ankles bend sideways only when straddling a horse
-            // elbows: relaxed at rest, bent more when running and on the forward swing
-            float eBase = 0.16f + 0.14f * gait + 0.95f * run1 * gait;
-            float eL = eBase + 0.35f * Mathf.Max(0f, aL), eR = eBase + 0.35f * Mathf.Max(0f, aR), eLz = 0f, eRz = 0f;
-            // two soft bounces per stride (high as a leg passes under the body), no sharp dips
-            float bob = (0.5f + 0.5f * Mathf.Cos(2f * phase)) * Mathf.Lerp(0.022f, 0.05f, run1) * gait;
-            float idle = (1f - gait) * Mathf.Sin(time * 2.2f) * 0.004f;
-            float bodyY = HipY + bob + idle;
             float bodyPitch = -Mathf.Lerp(0.03f, 0.15f, run1) * gait;
             // lean into turns (from how fast the rig's facing changes)
             float yaw = Rotation.Y;
             float yawRate = Mathf.Wrap(yaw - lastYaw, -Mathf.Pi, Mathf.Pi) / Math.Max(dt, 1e-4f);
             lastYaw = yaw;
             turnLean = Mathf.Lerp(turnLean, Mathf.Clamp(-yawRate * 0.035f * gait * Mathf.Clamp(Speed / 4f, 0f, 1.5f), -0.22f, 0.22f), 1f - Mathf.Exp(-dt * 8f));
-            float bodyRoll = s * 0.035f * gait + turnLean;
-            float bodyYaw = s * 0.1f * gait;                 // hips and shoulders twist with the stride
+            float bodyRoll = sw * 0.035f * gait + turnLean;
+            float bodyYaw = sw * 0.1f * gait;                // hips and shoulders twist with the stride
+            // the hips ride as high as the legs reach the feet (lowest as a foot lands, highest over the carrying foot)
+            float hip = st.HipHeight(cycle, footL, footR);
+            var (lL, kL, fL) = LegIk(-1, footL, hip, bodyPitch, bodyYaw, bodyRoll);
+            var (lR, kR, fR) = LegIk(1, footR, hip, bodyPitch, bodyYaw, bodyRoll);
+            // breathing while standing only ever dips, so the soles stay on the floor
+            float idle = (1f - gait) * (Mathf.Sin(time * 2.2f) - 1f) * 0.002f;
+            float bodyY = hip - 0.02f + idle;
+            // the arms swing against the legs
+            float aL = armAmp * (st.S > 1e-4f ? footL.Z / st.S : 0f), aR = armAmp * (st.S > 1e-4f ? footR.Z / st.S : 0f);
+            float aLz = -0.1f - 0.12f * run * gait, aRz = 0.1f + 0.12f * run * gait, lLz = 0, lRz = 0;
+            float kLz = 0f, kRz = 0f, fLz = 0f, fRz = 0f;   // knees and ankles bend sideways only when straddling a horse
+            // elbows: relaxed at rest, bent more when running and on the forward swing
+            float eBase = 0.16f + 0.14f * gait + 0.95f * run1 * gait;
+            float eL = eBase + 0.35f * Mathf.Max(0f, aL), eR = eBase + 0.35f * Mathf.Max(0f, aR), eLz = 0f, eRz = 0f;
+            // the gait alone, before the poses below override it (Drive follows it without smoothing)
+            var gLegL = new Vector3(lL, 0, 0); var gLegR = new Vector3(lR, 0, 0);
+            var gKneeL = new Vector3(kL, 0, 0); var gKneeR = new Vector3(kR, 0, 0);
+            var gAnkleL = new Vector3(fL, 0, 0); var gAnkleR = new Vector3(fR, 0, 0);
+            var gArmL = new Vector3(aL, 0, aLz); var gArmR = new Vector3(aR, 0, aRz);
+            var gElbowL = new Vector3(eL, 0, 0); var gElbowR = new Vector3(eR, 0, 0);
+            var gBody = new Vector3(bodyPitch, bodyYaw, bodyRoll);
             float headPitch = -bodyPitch * 0.6f, headYaw = -bodyYaw * 0.8f;
             // long skirts swish against the stride and trail a little at speed; capes stream back
             float skX = -0.04f * run1 * gait, skZ = -bodyRoll * 0.6f, skSY = 1f, skSXZ = 1f, skSX = 1f;
-            float capeX = -0.06f - (0.25f + 0.35f * run1) * gait - 0.04f * gait * Mathf.Cos(2f * phase);
+            float capeX = -0.06f - (0.25f + 0.35f * run1) * gait - 0.04f * gait * Mathf.Cos(Mathf.Tau * 2f * cycle);
             bool happy = false;
 
             if (!Grounded && Pose == RigPose.Normal)
@@ -254,8 +272,10 @@ namespace Hearthwick.Characters
                 float up = Mathf.Clamp(VerticalSpeed / 5f, -1f, 1f);
                 aL = -0.6f; aR = -0.6f; aLz = -0.9f - up * 0.3f; aRz = 0.9f + up * 0.3f;
                 lL = 0.55f; lR = -0.2f; kL = -0.9f; kR = -0.3f;
+                fL = -(lL + kL) * 0.85f; fR = -(lR + kR) * 0.85f;
                 eL = 0.45f; eR = 0.45f;
                 bodyPitch = -0.05f; bodyRoll = 0f; bodyYaw = 0f;
+                bodyY = HipY;
                 capeX = -0.35f + up * 0.25f;
             }
 
@@ -265,6 +285,7 @@ namespace Hearthwick.Characters
                     // astride the saddle: sitting on top of it (the horse's seat height is its back), thighs out over the
                     // horse's round back, shins hanging down its sides, feet in the stirrups
                     lL = 0.5f; lR = 0.5f; lLz = -1.0f; lRz = 1.0f; kL = -0.45f; kR = -0.45f; kLz = 0.75f; kRz = -0.75f; fLz = 0.3f; fRz = -0.3f;
+                    fL = -(lL + kL) * 0.85f; fR = -(lR + kR) * 0.85f;
                     bodyRoll = 0f; bodyYaw = 0f; headYaw = 0f;
                     // holding the reins: upper arms forward, forearms bent so the hands meet over the horse's neck
                     aL = 0.55f + Mathf.Sin(time * 9f) * 0.05f * RideBounce; aR = aL; aLz = 0.08f; aRz = -0.08f;
@@ -276,6 +297,7 @@ namespace Hearthwick.Characters
                     break;
                 case RigPose.Sit:
                     lL = 1.5f; lR = 1.5f; kL = -1.5f; kR = -1.5f; aL = 0.35f; aR = 0.35f; eL = 0.75f; eR = 0.75f;
+                    fL = -(lL + kL) * 0.85f; fR = -(lR + kR) * 0.85f;
                     bodyY = HipY;
                     // the skirt drapes forward over the lap
                     skSY = 0.6f; skSXZ = 1.25f; skSX = 1.25f; skX = 0.45f; skZ = 0f;
@@ -309,19 +331,23 @@ namespace Hearthwick.Characters
                 if (glanceT > 0) { glanceT -= dt; headYaw = glanceYaw * Mathf.Sin(Mathf.Clamp(glanceT / 1.4f, 0, 1) * Mathf.Pi); }
             }
 
-            Lerp(legL, lL, 0, lLz, k); Lerp(legR, lR, 0, lRz, k);
-            Lerp(kneeL, kL, 0, kLz, k); Lerp(kneeR, kR, 0, kRz, k);
-            // the feet stay roughly level with the ground (a little toe-off behind the body)
-            Lerp(ankleL, -(lL + kL) * 0.85f - Mathf.Max(0f, -s) * 0.25f * gait, 0, fLz, k);
-            Lerp(ankleR, -(lR + kR) * 0.85f - Mathf.Max(0f, s) * 0.25f * gait, 0, fRz, k);
-            Lerp(armL, aL, 0, aLz, k); Lerp(armR, aR, 0, aRz, k);
-            Lerp(elbowL, eL, 0, eLz, k); Lerp(elbowR, eR, 0, eRz, k);
+            Drive(0, legL, gLegL, new Vector3(lL, 0, lLz), k); Drive(1, legR, gLegR, new Vector3(lR, 0, lRz), k);
+            Drive(2, kneeL, gKneeL, new Vector3(kL, 0, kLz), k); Drive(3, kneeR, gKneeR, new Vector3(kR, 0, kRz), k);
+            Drive(4, ankleL, gAnkleL, new Vector3(fL, 0, fLz), k); Drive(5, ankleR, gAnkleR, new Vector3(fR, 0, fRz), k);
+            Drive(6, armL, gArmL, new Vector3(aL, 0, aLz), k); Drive(7, armR, gArmR, new Vector3(aR, 0, aRz), k);
+            Drive(8, elbowL, gElbowL, new Vector3(eL, 0, eLz), k); Drive(9, elbowR, gElbowR, new Vector3(eR, 0, eRz), k);
+            Drive(10, body, gBody, new Vector3(bodyPitch, bodyYaw, bodyRoll), k);
             Lerp(head, headPitch, headYaw, 0, k);
             Lerp(skirt, skX, 0, skZ, k);
             skirt.Scale = skirt.Scale.Lerp(new Vector3(skSX, skSY, skSXZ), k);
             Lerp(back, capeX, 0, -bodyRoll * 0.5f, 1f - Mathf.Exp(-dt * 9f));
-            body.Position = body.Position.Lerp(new Vector3(0, bodyY, 0), k);
-            body.Rotation = body.Rotation.Lerp(new Vector3(bodyPitch, bodyYaw, bodyRoll), k);
+            // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
+            // a wave mid-stride); in the air, riding or sitting the pose places the hips
+            bool planted = Grounded && Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer;
+            plant = Mathf.MoveToward(plant, planted ? 1f : 0f, dt * 8f);
+            freeY = Mathf.Lerp(freeY, bodyY, k);
+            float y = plant > 0f ? Mathf.Lerp(freeY, -LowestSole() + idle, plant) : freeY;
+            body.Position = new Vector3(0, y, 0);
 
             // blink (closed lids), happy eyes while waving or cheering
             if (!Still)
@@ -336,6 +362,122 @@ namespace Hearthwick.Characters
             eyesHappy.Visible = happy;
         }
 
+        /// <summary>Eases a joint toward its target without lagging the gait: the gait's own change this frame is applied
+        /// first, so a plain walk is followed exactly and only pose changes (jumping, riding, waving) blend in.</summary>
+        void Drive(int i, Node3D n, Vector3 gaitRot, Vector3 target, float k)
+        {
+            n.Rotation = (n.Rotation + gaitRot - gaitWas[i]).Lerp(target, k);
+            gaitWas[i] = gaitRot;
+        }
+
         static void Lerp(Node3D n, float x, float y, float z, float k) => n.Rotation = n.Rotation.Lerp(new Vector3(x, y, z), k);
+
+        // ---- feet and legs
+
+        const float LegReach = ThighLen + ShinLen, HipPivot = HipY + 0.02f;
+        /// <summary>Points along the bottom of the sole (y, z under the ankle pivot): heel, heel pad, ball, toe.</summary>
+        static readonly Vector3[] SolePts = { new(0, SoleY + 0.003f, 0.07f), new(0, SoleY, 0.05f), new(0, SoleY, -0.12f), new(0, SoleY + 0.0024f, -0.145f) };
+
+        /// <summary>How high the ankle is when the foot, pitched by f (toe up positive), rests its lowest point on the floor.</summary>
+        static float SoleContact(float f)
+        {
+            float c = Mathf.Cos(f), s = Mathf.Sin(f), h = 0f;
+            foreach (var p in SolePts) h = Math.Max(h, -(p.Y * c - p.Z * s));
+            return h;
+        }
+
+        static float Smooth(float x) { x = Mathf.Clamp(x, 0f, 1f); return x * x * (3f - 2f * x); }
+
+        /// <summary>Where a foot is (relative to the hips, rig units, -z ahead) at a point of its step cycle.</summary>
+        struct FootPose { public float Z, Y, Pitch, Stance; }
+
+        /// <summary>One gait: the stride and how the feet move along it. Phase 0 is the heel strike in front; the foot then
+        /// carries the body (flat, sliding back under the hips) for Beta of the cycle, rolls onto its toe and swings forward.</summary>
+        struct Stride
+        {
+            public float S, Beta, Lift, Heel, Toe, KickZ, KickY, Reach, Crouch, G;
+
+            public static Stride For(float speed, float run1, float cadence, float g)
+            {
+                float beta = Mathf.Lerp(0.6f, 0.55f, run1);
+                // the foot travels 2S while it is down: S matches the ground speed until the legs run out of reach
+                float s = Math.Min(speed * beta / (2f * cadence), Mathf.Lerp(0.12f, 0.15f, run1));
+                return new Stride
+                {
+                    S = s * g, Beta = beta, G = g,
+                    Lift = Mathf.Lerp(0.04f, 0.07f, run1) * g,
+                    Heel = 0.12f * g, Toe = Mathf.Lerp(0.3f, 0.45f, run1) * g,
+                    KickZ = 0.12f * run1 * g, KickY = 0.05f * run1 * g,
+                    // a slightly bent knee under the body (more when running)
+                    Reach = Mathf.Lerp(LegReach, Mathf.Lerp(0.306f, 0.297f, run1), g),
+                    Crouch = 0.012f * run1 * g,
+                };
+            }
+
+            public FootPose Foot(float u)
+            {
+                if (u < Beta)
+                {
+                    float t = u / Beta;
+                    float pitch = Heel * (1f - Smooth(t / 0.25f)) - Toe * Smooth((t - 0.55f) / 0.45f);
+                    return new FootPose { Z = -S + 2f * S * t, Pitch = pitch, Y = SoleContact(pitch), Stance = 1f };
+                }
+                else
+                {
+                    float t = (u - Beta) / (1f - Beta), e = Smooth(t), arc = Mathf.Sin(Mathf.Pi * t);
+                    float pitch = -Toe + (Heel + Toe) * e - 0.15f * G * arc;
+                    return new FootPose
+                    {
+                        // a running heel kicks up behind before the foot swings through
+                        Z = S - 2f * S * e + KickZ * arc * (1f - t),
+                        Y = SoleContact(pitch) + Lift * Mathf.Pow(arc, 0.8f) + KickY * Mathf.Sin(Mathf.Pi * Math.Min(t * 1.6f, 1f)),
+                        Pitch = pitch,
+                        Stance = Math.Max(1f - Smooth(t / 0.3f), Smooth((t - 0.7f) / 0.3f)),
+                    };
+                }
+            }
+
+            /// <summary>The hip pivot's height: a smooth bounce, low as a foot lands and high over the carrying foot,
+            /// never above what the legs reach.</summary>
+            public float HipHeight(float u, FootPose l, FootPose r)
+            {
+                float top = Math.Min(HipPivot - Crouch, SoleContact(0f) + Reach);
+                float low = Math.Min(top, SoleContact(Heel) + Mathf.Sqrt(Math.Max(Reach * Reach - S * S, 1e-6f)));
+                float h = low + (top - low) * (1f - Mathf.Cos(Mathf.Tau * 2f * u)) * 0.5f;
+                return Math.Min(h, Math.Min(Reaches(l), Reaches(r)));
+            }
+
+            float Reaches(FootPose f)
+            {
+                float len = Mathf.Lerp(LegReach, Reach, f.Stance);
+                return f.Y + Mathf.Sqrt(Math.Max(len * len - f.Z * f.Z, 1e-6f));
+            }
+        }
+
+        /// <summary>Two-bone IK in the leg's plane: the hip, knee and ankle angles (local) that put the ankle at the foot
+        /// and pitch the foot as asked, with the body pitched / twisted / rolled as given.</summary>
+        (float Hip, float Knee, float Ankle) LegIk(int side, FootPose f, float hip, float pitch, float yaw, float roll)
+        {
+            float dz = f.Z + side * legX * Mathf.Sin(yaw);
+            float dy = f.Y - (hip + side * legX * Mathf.Sin(roll));
+            float d = Mathf.Clamp(Mathf.Sqrt(dz * dz + dy * dy), 0.08f, LegReach - 1e-4f);
+            float knee = Mathf.Pi - Mathf.Acos(Mathf.Clamp((ThighLen * ThighLen + ShinLen * ShinLen - d * d) / (2f * ThighLen * ShinLen), -1f, 1f));
+            float open = Mathf.Acos(Mathf.Clamp((ThighLen * ThighLen + d * d - ShinLen * ShinLen) / (2f * ThighLen * d), -1f, 1f));
+            float thigh = Mathf.Atan2(-dz, -dy) + open;     // world pitch of the thigh (the knee bends backward, so it sits ahead of the line)
+            return (thigh - pitch, -knee, f.Pitch - (thigh - knee));
+        }
+
+        /// <summary>The lowest point of either sole, relative to the hips, with the legs as they are posed now.</summary>
+        float LowestSole()
+        {
+            var b = new Transform3D(body.Basis, Vector3.Zero);
+            return Math.Min(Lowest(b * legL.Transform * kneeL.Transform * ankleL.Transform), Lowest(b * legR.Transform * kneeR.Transform * ankleR.Transform));
+            static float Lowest(Transform3D t)
+            {
+                float low = float.MaxValue;
+                foreach (var p in SolePts) low = Math.Min(low, (t * p).Y);
+                return low;
+            }
+        }
     }
 }

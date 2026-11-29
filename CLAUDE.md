@@ -5,6 +5,22 @@ nested inside the dungeon-alchemist checkout but unrelated to it. Never use Dung
 (decompiled) code here, and never brand it as slopchemist. All art is procedural (`Scripts/Art/MeshBuilder.cs`).
 README.md has the overview, controls and the extension points.
 
+## The world
+- 2048 m across (`WorldLayout.HalfSize` 1024). The sea is in the south, mountains on the other edges. Hearthwick sits in the
+  middle, authored in `WorldLayout.cs`; `WorldPlan.Places.cs` dresses it by hand. Everything else comes from the seed
+  (`WorldLayout.Gen.cs`, default 1207, `--world-seed=N`): towns, rivers, roads, the railway loop, stations, farms, harbour.
+- `WorldLayout.Build(seed)` is explicit (`Ensure()` builds the default), not a static constructor: generation runs
+  `Parallel.For`, and threads touching a type that is still initialising would deadlock.
+- Ask the spatial index (`RoadEdgeDist`, `RiverDist`, `RailSide`, `NearestLot`, `FieldAt`, `PlazaEdgeDist`...) instead
+  of looping over `Roads` / `Lots` per sample. Polyline queries only see 48 m (rivers 96 m) and return
+  `float.MaxValue` beyond that.
+- Player plots (`Plots.cs`, `Building/PlotsFeature.cs`) are lots added at runtime (`WorldLayout.AddLot`, `LotSite.Custom`).
+  Their pads are stamped into the heights from `Heightfield.Pristine`, `Terrain.Refresh` redraws only the touched chunks,
+  and `Events.GroundChanged` (a `GroundChange`) tells features to lift, lower or hide what they put on the ground
+  (`Instancer.Adjust`, `StaticShapes.Adjust`). Anything new standing on the ground should listen to it.
+- Look at a seed without the game: `cd Tests/ModelTest && dotnet run -c Release -- --world-only --seed=N --map=x.png`
+  (`--sites` lists towns, set pieces, roads and bridges).
+
 ## Conventions
 - **Coordinates:** world metres, x east, z south (north is -z), y up. Characters, horses and props face -Z at yaw 0.
   A yaw of y faces `(-sin y, 0, -cos y)`.
@@ -26,7 +42,9 @@ README.md has the overview, controls and the extension points.
   `--prop-gallery[=ids]` lays out every prop; `--character-gallery[=hair|hats|outfits|eyes|random:n|poses...]` lines up
   characters. `--disable=clouds,ambient,...` turns features off; `--plan-debug` prints decor the world plan dropped.
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
-  instances share the GPU, so plain fps is noisy), `sky_debug`, `ambient_list`.
+  instances share the GPU, so plain fps is noisy), `sky_debug`, `ambient_list`. Railway: `railway_info`, `train_board`
+  (`{"station": "<name>"}` teleports there and boards), `train_skip`, `train_alight`. The train waits about 25 s of real
+  time at each stop, so chain board / skip / alight in one `--script`.
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an
   RTX 2060 running Forward+.
 

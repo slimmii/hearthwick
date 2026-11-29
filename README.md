@@ -1,8 +1,14 @@
 # Hearthwick
 
 A cozy medieval village builder in Godot 4.7 (C#). Make a chunky, big-headed villager, roam a big open valley, ride
-horses, chat with the neighbours, and build homes on the village's lots: draw rooms and get walls, doors, windows,
-furniture and roofs, or start from a ready-made house and change anything.
+horses and a little steam train between the towns, chat with the neighbours, and build homes on the towns' lots (or on
+plots you mark out yourself): draw rooms and get walls, doors, windows, furniture and roofs, or start from a ready-made
+house and change anything.
+
+The world is 2 km across: Hearthwick, the hand-made home village, sits in the middle. Around it the game generates (from a
+seed) four more towns, among them a port on the coast with a harbour and a lighthouse. It also generates rivers running
+from ponds in the northern hills down to the sea, roads between the towns with bridges over the rivers, farms with
+pastures for sheep and cows and pig pens, and a railway loop with a station in every town.
 
 Everything you see is generated in code (no imported models or textures): characters, horses, houses, furniture,
 trees and the terrain are built from rounded shapes with a soft toon shader.
@@ -13,15 +19,22 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump |
-| E | interact: build at a lot's sign, ride a horse, talk |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off |
+| P | mark out a new plot |
 | H | whistle for your horse |
 | G | wave |
 | C | change your look |
+| M | world map |
 | Right-drag, Q / Z, wheel | camera |
 | Esc | pause menu (camera mode, save, quit) |
 | F1 | controls help |
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off.
+
+**The train** runs round the loop and waits about 25 seconds at every station. Walk up to it on the platform and press E
+to board: you sit in an open carriage and the camera follows the train. At a stop, E gets you off. T skips ahead to the
+next stop (the clock moves on). If the train isn't there, press E at the station house to wait for it: time passes and
+it pulls in.
 
 **Build mode** (press E at a lot's sign):
 - **Houses** places a ready-made building.
@@ -34,6 +47,14 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 - **+ / -** (or PgUp / PgDn) switch floors. Upper floors go on top of rooms; stairs open the floor above.
 - Ctrl+Z / Ctrl+Y undo and redo, and Esc leaves build mode.
 
+**Marking out a plot** (P, or *Mark out a new plot* in the pause menu): the camera looks down over the land around you
+(WASD moves it, right-drag turns, the wheel zooms). Drag over open ground to mark out a rectangle of tiles (6 to 24 a
+side): it shows green where a plot can go and red, with the reason, where it can't (water, roads, the railway, plazas,
+fields, set pieces, other lots, steep ground). Its front faces the nearest road (R turns it). Name it and press Enter
+or *Claim plot*: the ground is levelled, what grew there is cleared, and the plot gets its sign and corner stakes like
+any other lot. *Build on it* takes you straight to build mode; clicking one of your plots later lets you build on it
+or remove it (once it is empty) and the land goes back as it was.
+
 The game autosaves every two minutes and when you leave build mode (`user://save.json`).
 
 ## Running
@@ -41,6 +62,7 @@ The game autosaves every two minutes and when you leave build mode (`user://save
 ```bash
 tools/run.sh                          # the game (finds the desktop display, also over SSH)
 tools/run.sh -- --new --hour=19       # straight into a new game at sunset (flags: Scripts/Core/Main.cs)
+tools/run.sh -- --world-seed=42       # another generated world (default 1207; saves remember theirs)
 tools/stream.sh start                 # remote play in a browser (below)
 tools/dev.sh start                    # a local test session with the MCP server (port 8768)
 tools/ci.sh [--render]                # build + tests [+ an in-game screenshot and MCP play session]
@@ -87,10 +109,13 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | room types and what furnishes them | `Scripts/Building/Model/RoomTypes.cs` |
 | wall / floor / roof styles | `Styles` in `RoomTypes.cs`, patterns in `Scripts/Art/ProcTex.cs` |
 | ready-made houses | `Scripts/Building/Model/Templates.cs` |
-| lots, roads, river, lake, fields and set-piece sites | `Scripts/World/WorldLayout.cs` |
-| village clutter, fences, crops, set pieces (windmill, barn, docks...) | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing) |
+| Hearthwick's lots, lanes, river, lake, fields and set pieces | `Scripts/World/WorldLayout.cs` (authored) |
+| where the player's plots may go, their facing and levelled pads | `Scripts/World/Plots.cs` (plot mode: `Scripts/Building/PlotController.cs`) |
+| the generated towns, rivers, roads, railway, stations, farms, harbour, pastures and pig pens | `Scripts/World/WorldLayout.Gen.cs` (from the seed) |
+| the train, the track, stations, rail bridges, level crossings | `Scripts/Railway/` (`TrainMeshes.cs` for the looks) |
+| village clutter, fences, crops, set pieces (windmill, barn, docks...), what is in the pens and pastures | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing) |
 | plants and nature | `Scripts/World/Vegetation.cs`, meshes in `NatureMeshes.cs` |
-| animals and flying critters | `Scripts/Ambient/` |
+| animals and flying critters | `Scripts/Ambient/` (an animal class in `Animals.cs`, spawned per yard kind in `AmbientFeature.cs`; yards come from `WorldPlan*.cs`) |
 | MCP tools | a feature's `RegisterMcp`, or `Scripts/Mcp/CoreTools.cs` |
 
 ## Layout
@@ -99,14 +124,15 @@ Content lives in **registries**, so menus pick new entries up automatically:
 |---|---|
 | `Scripts/Core` | entry (`Main`), world, features, input, save |
 | `Scripts/Art` | `MeshBuilder` (all geometry), materials, procedural textures, palette |
-| `Scripts/World` | layout, terrain generation, terrain meshes and water, sky, clouds and day / night, vegetation, village dressing and decor |
-| `Scripts/Ambient` | chickens, ducks, sheep, cows, butterflies, fireflies, bees, birds |
+| `Scripts/World` | layout (authored + generated, with a spatial index: `GeoIndex.cs`), terrain generation, terrain meshes and water, sky, clouds and day / night, vegetation, town dressing and decor |
+| `Scripts/Railway` | the railway feature, the train and its meshes |
+| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, butterflies, fireflies, bees, birds |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
 | `Scripts/Player` | player controller, camera |
-| `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, props |
+| `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, the player's plots and plot mode, props |
 | `Scripts/Horses`, `Scripts/Villagers` | creatures |
-| `Scripts/UI` | theme, HUD, title, creator, pause |
+| `Scripts/UI` | theme, HUD, title, creator, pause, the world map |
 | `Scripts/Mcp`, `Scripts/Stream` | the MCP server and the browser stream |
 | `Shaders` | toon, terrain, water, sky and clouds, foliage (wind sway), critters |
-| `Tests/ModelTest` | engine-free tests (building model, furnisher, templates, world generation) |
+| `Tests/ModelTest` | engine-free tests (building model, furnisher, templates, world generation: towns, rivers, railway); `dotnet run -c Release -- --world-only --seed=N --map=out.png` draws a seed's map |
 | `tools` | run / stream / dev / ci scripts, MCP client and smoke test |

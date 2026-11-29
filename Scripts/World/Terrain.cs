@@ -1,6 +1,7 @@
-// The ground's meshes (16 x 16 chunks of 64 m, painted with vertex colours: meadow greens, sand at the water, rock on
-// steep slopes, snow on the peaks, dirt roads, a cobbled plaza), its collision (one HeightMapShape3D) and the water
-// (a sheet at the lake level and a ribbon along the river).
+// The ground's meshes (32 x 32 chunks of 64 m, painted with vertex colours: meadow greens, sand at the water and along
+// the beaches, rock on steep slopes and cliffs, snow on the peaks, dirt roads, cobbled plazas and streets, the railway's
+// gravel bed and paved platforms), its collision (one HeightMapShape3D) and the water (a sheet at sea level that runs on
+// to the horizon, and a ribbon along every river).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -17,6 +18,9 @@ namespace Hearthwick.World
 
         public Heightfield HF { get; private set; }
         ShaderMaterial groundMat, waterMat;
+        readonly Dictionary<(int, int), (MeshInstance3D Near, MeshInstance3D Far)> chunkNodes = new();
+        HeightMapShape3D heightShape;
+        float[] heightData;
 
         public void Build(Heightfield hf)
         {
@@ -27,13 +31,98 @@ namespace Hearthwick.World
             int chunks = (hf.N - 1) / ChunkCells;
             // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread
             var data = new ChunkData[chunks * chunks];
-            System.Threading.Tasks.Parallel.For(0, chunks * chunks, i => data[i] = ChunkArrays(i % chunks, i / chunks));
-            for (int i = 0; i < data.Length; i++) AddChild(ChunkMesh(data[i]));
+            var far = new ChunkData[chunks * chunks];
+            System.Threading.Tasks.Parallel.For(0, chunks * chunks, i => { data[i] = ChunkArrays(i % chunks, i / chunks); far[i] = FarArrays(data[i]); });
+            for (int i = 0; i < data.Length; i++)
+            {
+                var near = ChunkMesh(data[i]);
+                near.VisibilityRangeEnd = FarFrom; near.VisibilityRangeEndMargin = 24f;
+                AddChild(near);
+                var lo = ChunkMesh(far[i]);
+                lo.Name += "_far";
+                lo.VisibilityRangeBegin = FarFrom; lo.VisibilityRangeBeginMargin = 24f;
+                lo.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                AddChild(lo);
+                chunkNodes[(data[i].Cx, data[i].Cz)] = (near, lo);
+            }
             BuildCollision();
             BuildWater();
         }
 
+        /// <summary>Redraws the ground over a range of heightfield samples (inclusive) after their heights changed: the chunks
+        /// that hold them or their neighbours (normals look one sample further), and the collision (with collision=false
+        /// only once CommitCollision is called).</summary>
+        public void Refresh((int X0, int Z0, int X1, int Z1) r, bool collision = true)
+        {
+            int chunks = (HF.N - 1) / ChunkCells;
+            int cx0 = Math.Max(0, (r.X0 - 2) / ChunkCells), cx1 = Math.Min(chunks - 1, (r.X1 + 1) / ChunkCells);
+            int cz0 = Math.Max(0, (r.Z0 - 2) / ChunkCells), cz1 = Math.Min(chunks - 1, (r.Z1 + 1) / ChunkCells);
+            for (int cz = cz0; cz <= cz1; cz++)
+                for (int cx = cx0; cx <= cx1; cx++)
+                {
+                    if (!chunkNodes.TryGetValue((cx, cz), out var nodes)) continue;
+                    var d = ChunkArrays(cx, cz);
+                    nodes.Near.Mesh = ChunkArrayMesh(d);
+                    nodes.Far.Mesh = ChunkArrayMesh(FarArrays(d));
+                }
+            if (heightShape == null) return;
+            int n = HF.N;
+            for (int iz = r.Z0; iz <= r.Z1; iz++)
+                for (int ix = r.X0; ix <= r.X1; ix++) heightData[iz * n + ix] = HF.H[iz * n + ix] * 0.5f;
+            if (collision) CommitCollision();
+        }
+
+        /// <summary>Hands the heights Refresh copied to the physics (the whole shape is rebuilt: ~0.1 s, so batch it).</summary>
+        public void CommitCollision()
+        {
+            if (heightShape == null) return;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            heightShape.MapData = heightData;
+            if (sw.ElapsedMilliseconds > 20) GD.Print($"[terrain] collision updated in {sw.ElapsedMilliseconds} ms");
+        }
+
         sealed class ChunkData { public int Cx, Cz; public Vector3[] V, N; public Color[] C; public int[] I; }
+
+        /// <summary>Past this distance a chunk is drawn from a mesh with a quarter of the vertices per side.</summary>
+        static readonly float FarFrom = Core.Args.Has("no-terrain-lod") ? 1e6f : 420f;
+        const int FarStep = 4;
+
+        /// <summary>The low-detail version of a chunk: every FarStep-th vertex, and a skirt hanging down from its rim so no
+        /// gap shows where it meets a detailed neighbour.</summary>
+        static ChunkData FarArrays(ChunkData d)
+        {
+            int n = ChunkCells + 1, m = ChunkCells / FarStep + 1;
+            var v = new List<Vector3>(m * m + 4 * m); var nr = new List<Vector3>(); var c = new List<Color>(); var idx = new List<int>();
+            for (int j = 0; j < m; j++)
+                for (int i = 0; i < m; i++)
+                {
+                    int k = (j * FarStep) * n + i * FarStep;
+                    v.Add(d.V[k]); nr.Add(d.N[k]); c.Add(d.C[k]);
+                }
+            for (int j = 0; j + 1 < m; j++)
+                for (int i = 0; i + 1 < m; i++)
+                {
+                    int a = j * m + i, b = a + 1, cc = a + m, dd = cc + 1;
+                    idx.Add(a); idx.Add(b); idx.Add(dd);
+                    idx.Add(a); idx.Add(dd); idx.Add(cc);
+                }
+            // the skirt: the rim walked round, each vertex copied 4 m lower
+            var rim = new List<int>();
+            for (int i = 0; i < m - 1; i++) rim.Add(i);
+            for (int j = 0; j < m - 1; j++) rim.Add(j * m + m - 1);
+            for (int i = m - 1; i > 0; i--) rim.Add((m - 1) * m + i);
+            for (int j = m - 1; j > 0; j--) rim.Add(j * m);
+            int start = v.Count;
+            foreach (int r in rim) { v.Add(v[r] + Vector3.Down * 4f); nr.Add(nr[r]); c.Add(c[r]); }
+            for (int k = 0; k < rim.Count; k++)
+            {
+                int a = rim[k], b = rim[(k + 1) % rim.Count], al = start + k, bl = start + (k + 1) % rim.Count;
+                // both windings: the skirt is seen from outside the chunk
+                idx.Add(a); idx.Add(bl); idx.Add(b); idx.Add(a); idx.Add(al); idx.Add(bl);
+                idx.Add(a); idx.Add(b); idx.Add(bl); idx.Add(a); idx.Add(bl); idx.Add(al);
+            }
+            return new ChunkData { Cx = d.Cx, Cz = d.Cz, V = v.ToArray(), N = nr.ToArray(), C = c.ToArray(), I = idx.ToArray() };
+        }
 
         ChunkData ChunkArrays(int cx, int cz)
         {
@@ -65,7 +154,9 @@ namespace Hearthwick.World
             return new ChunkData { Cx = cx, Cz = cz, V = verts, N = norms, C = cols, I = idx.ToArray() };
         }
 
-        MeshInstance3D ChunkMesh(ChunkData d)
+        MeshInstance3D ChunkMesh(ChunkData d) => new() { Mesh = ChunkArrayMesh(d), Name = $"Chunk_{d.Cx}_{d.Cz}" };
+
+        ArrayMesh ChunkArrayMesh(ChunkData d)
         {
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
@@ -76,7 +167,7 @@ namespace Hearthwick.World
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             mesh.SurfaceSetMaterial(0, groundMat);
-            return new MeshInstance3D { Mesh = mesh, Name = $"Chunk_{d.Cx}_{d.Cz}" };
+            return mesh;
         }
 
         static Color C(string h) => Color.FromHtml(h);
@@ -85,6 +176,7 @@ namespace Hearthwick.World
         static readonly Color Dirt = C("#cfa86d"), Cobble = C("#cbbfa8"), LotGround = C("#8fca62");
         static readonly Color GrassDeep = C("#5ea547"), GrassSun = C("#a8d06a"), ForestFloor = C("#5b9446");
         static readonly Color FieldSoil = C("#a37a50"), FieldSoilDark = C("#8a6442"), FieldGrain = C("#d8b866"), Trodden = C("#b9a06a");
+        static readonly Color Ballast = C("#a89c8a"), BallastDark = C("#8e8476"), Paving = C("#c9bea9");
 
         /// <summary>The painted colour of the ground at a point; alpha &lt; 1 = cobbles.</summary>
         public Color GroundColor(float x, float z, float h, float slope)
@@ -104,33 +196,32 @@ namespace Hearthwick.World
             c = c.Lerp(ForestFloor, wood * 0.45f);
             float alpha = 1f;
 
-            // roads and the plaza
-            float road = 0;
-            foreach (var r in WorldLayout.Roads)
+            // roads and the plazas (town streets are cobbled)
+            float road = 0, cobble = 0;
+            float rd = WorldLayout.RoadEdgeDist(p, out var nearRoad);
+            if (nearRoad != null && rd < 1.5f)
             {
-                float d = WorldLayout.PolyDist(p, r.Points, out _);
                 float wob = Noise.Fbm(x / 7f, z / 7f, 5, 2) * 0.6f;
-                road = Math.Max(road, Noise.Smooth(r.Width * 0.5f + 0.9f, r.Width * 0.5f - 0.3f, d + wob));
+                road = Noise.Smooth(0.9f, -0.3f, rd + wob);
+                if (nearRoad.Cobbled) cobble = Noise.Smooth(0.3f, -0.5f, rd);
             }
             c = c.Lerp(Dirt, road);
-            float pd = p.Length;
-            float plaza = Noise.Smooth(WorldLayout.PlazaRadius + 0.6f, WorldLayout.PlazaRadius - 0.6f, pd);
-            if (plaza > 0) { c = c.Lerp(Cobble, plaza); alpha = 1f - plaza; }
+            float pd = WorldLayout.PlazaEdgeDist(p, out _);
+            float plaza = Noise.Smooth(0.6f, -0.6f, pd);
+            cobble = MathF.Max(cobble, plaza);
+            if (cobble > 0) { c = c.Lerp(Cobble, cobble); alpha = 1f - cobble; }
 
             // lots: a tidier lawn
-            foreach (var lot in WorldLayout.Lots)
-            {
-                float ld = WorldLayout.LotDist(p, lot);
-                if (ld < 3f) c = c.Lerp(LotGround, Noise.Smooth(3f, 0f, ld) * 0.6f * (1f - road));
-            }
+            var lot = WorldLayout.NearestLot(p, out float ld);
+            if (lot != null && ld < 3f) c = c.Lerp(LotGround, Noise.Smooth(3f, 0f, ld) * 0.6f * (1f - road));
 
             // farm fields: tilled earth (grain fields a golden stubble), soft at the edges; trodden earth on the set
-            // pieces' yards (the windmill, the camp, the shepherd's hut)
-            foreach (var f in WorldLayout.Fields)
+            // pieces' yards (the windmill, the camp, the shepherd's hut, the harbour, the lighthouse)
+            var f = WorldLayout.FieldAt(p, 1.2f);
+            if (f != null)
             {
                 var l = WorldLayout.FieldLocal(p, f);
                 float inside = MathF.Min(f.W * 0.5f + 1.2f - MathF.Abs(l.X), f.D * 0.5f + 1.2f - MathF.Abs(l.Z));
-                if (inside <= 0) continue;
                 bool grain = f.Crop is "wheat" or "barley";
                 var soil = grain ? FieldGrain.Lerp(FieldSoil, 0.25f + n2 * 0.3f) : FieldSoil.Lerp(FieldSoilDark, n2);
                 // furrows along the field's width (wide enough for the 2 m terrain vertices to show)
@@ -138,18 +229,36 @@ namespace Hearthwick.World
                 soil = soil.Lerp(grain ? FieldGrain.Darkened(0.12f) : FieldSoilDark.Darkened(0.1f), furrow * 0.35f);
                 c = c.Lerp(soil, Noise.Smooth(0f, 2.2f, inside) * 0.9f * (1f - road));
             }
-            foreach (var s in WorldLayout.Sites)
+            var site = WorldLayout.SiteAt(p, 0f);
+            if (site != null && site.Kind is not ("pasture" or "cow_pasture" or "picnic" or "dock" or "duck_pond" or "harbour"))
             {
-                if (s.Id is "pasture" or "cow_pasture" or "picnic" or "dock" or "duck_pond") continue;
-                float d = (p - s.Center).Length + (n2 - 0.5f) * 3f;
-                if (d < s.Radius) c = c.Lerp(Trodden, Noise.Smooth(s.Radius, s.Radius * 0.45f, d) * 0.7f);
+                float d = (p - site.Center).Length + (n2 - 0.5f) * 3f;
+                if (d < site.Radius) c = c.Lerp(Trodden, Noise.Smooth(site.Radius, site.Radius * 0.45f, d) * 0.7f);
             }
 
-            // water edges
+            // the railway: a gravel bed under the sleepers, paving on the station platforms
+            if (WorldLayout.RailSide(p, out float raild, out float along, out int side) && raild < Railway.BedHalfWidth + 1.4f + StationSite.PlatformWidth + 1f)
+            {
+                var st = WorldGen.StationAt(along, WorldLayout.Rail);
+                if (st != null && side == st.Side && raild > StationSite.EdgeOffset - 0.2f && raild < StationSite.EdgeOffset + StationSite.PlatformWidth + 0.3f)
+                {
+                    c = c.Lerp(Paving, 0.95f);
+                    alpha = MathF.Min(alpha, 0.15f);
+                }
+                else if (!HF.OnRailBridge(along))
+                {
+                    float bed = Noise.Smooth(Railway.BedHalfWidth + 1.2f, Railway.BedHalfWidth - 0.2f, raild + (n2 - 0.5f) * 0.6f);
+                    c = c.Lerp(Ballast.Lerp(BallastDark, n1), bed * 0.9f);
+                }
+            }
+
+            // water edges: sand at the lake and the rivers, a wide beach along the sea
             float water = HF.WaterAt(x, z);
             float wl = float.IsNaN(water) ? Math.Max(WorldLayout.WaterLevel, NearRiverLevel(p)) : water;
             float above = h - wl;
             if (above < 1.2f) c = c.Lerp(Sand, Noise.Smooth(1.2f, 0.3f, above));
+            float coast = WorldLayout.CoastDist(x, z);
+            if (coast < 55f && slope < 0.3f) c = c.Lerp(Sand, Noise.Smooth(2.4f + n1 * 1.2f, 1.0f, h) * Noise.Smooth(55f, 20f, coast));
             if (above < -0.2f) c = c.Lerp(Bed, Noise.Smooth(-0.2f, -1.5f, above));
 
             // rock and snow
@@ -163,8 +272,8 @@ namespace Hearthwick.World
 
         float NearRiverLevel(P2 p)
         {
-            float d = WorldLayout.PolyDist(p, WorldLayout.River, out float along);
-            return d < WorldLayout.RiverHalfWidth + 6f ? HF.RiverLevelAt(along) : -100f;
+            float d = WorldLayout.RiverDist(p, out var river, out float along);
+            return river != null && d < river.HalfWidthAt(along) + 6f ? HF.RiverLevelAt(river, along) : -100f;
         }
 
         void BuildCollision()
@@ -174,6 +283,8 @@ namespace Hearthwick.World
             // uniform scale 2 (a heightmap shape's cells are 1 unit): heights halved
             for (int i = 0; i < data.Length; i++) data[i] = HF.H[i] * 0.5f;
             var shape = new HeightMapShape3D { MapWidth = n, MapDepth = n, MapData = data };
+            heightShape = shape;
+            heightData = data;
             var body = new StaticBody3D { Name = "TerrainBody", CollisionLayer = LayerWorld, CollisionMask = 0 };
             var cs = new CollisionShape3D { Shape = shape, Scale = new Vector3(WorldLayout.Cell, WorldLayout.Cell, WorldLayout.Cell) };
             body.AddChild(cs);
@@ -184,43 +295,51 @@ namespace Hearthwick.World
         {
             waterMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/water.gdshader") };
             waterMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
-            // the lake / low ground sheet: one big subdivided plane at the water level
-            var plane = new PlaneMesh { Size = new Vector2(WorldLayout.HalfSize * 2.2f, WorldLayout.HalfSize * 2.2f), SubdivideWidth = 96, SubdivideDepth = 96 };
+            // the sea / lake / low ground sheet: a subdivided plane over the world at the water level, and a coarse one far
+            // past the edges so the sea runs on to the horizon
+            var plane = new PlaneMesh { Size = new Vector2(WorldLayout.HalfSize * 2.1f, WorldLayout.HalfSize * 2.1f), SubdivideWidth = 128, SubdivideDepth = 128 };
             var sheet = new MeshInstance3D { Mesh = plane, MaterialOverride = waterMat, Name = "WaterSheet", Position = new Vector3(0, HF.LakeLevel, 0) };
             sheet.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             AddChild(sheet);
+            // the far sea: a frame around the sheet (not under it, so the two never fight over the same pixels)
+            var ob = new MeshBuilder(waterMat);
+            float a = WorldLayout.HalfSize * 1.05f, o = 5000f, y0 = HF.LakeLevel;
+            var noUv = new[] { Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero };
+            void Q(float x0, float z0, float x1, float z1) =>
+                ob.Quad(new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), new Vector3(x1, y0, z1), new Vector3(x0, y0, z1), Colors.White, Vector3.Up, noUv);
+            Q(-o, -o, o, -a); Q(-o, a, o, o); Q(-o, -a, -a, a); Q(a, -a, o, a);
+            AddChild(ob.ToInstance("Ocean", shadows: false));
 
-            // the river ribbon: quads every RiverStep metres at the river's level
+            // the rivers: ribbons at their water level (where it is above the lake / sea, which the sheet already covers)
             var b = new MeshBuilder(waterMat);
-            float len = WorldLayout.PolyLength(WorldLayout.River);
-            float hw = WorldLayout.RiverHalfWidth + 2.5f;
-            Vector3 prevL = default, prevR = default;
-            bool has = false;
-            for (float s = 0; s <= len; s += 2f)
+            foreach (var r in WorldLayout.Rivers)
             {
-                var p = WorldLayout.PolyAt(WorldLayout.River, s);
-                var q = WorldLayout.PolyAt(WorldLayout.River, Math.Min(len, s + 2f));
-                var dir = q - p;
-                if (dir.Length < 1e-3f) dir = p - WorldLayout.PolyAt(WorldLayout.River, s - 2f);
-                float dl = dir.Length;
-                var side = new P2(-dir.Z / dl, dir.X / dl);
-                float y = HF.RiverLevelAt(s);
-                if (y <= HF.LakeLevel + 0.02f) { has = false; continue; }
-                var L = new Vector3(p.X + side.X * hw, y, p.Z + side.Z * hw);
-                var R = new Vector3(p.X - side.X * hw, y, p.Z - side.Z * hw);
-                if (has) b.Quad(prevL, L, R, prevR, Colors.White, Vector3.Up, new[] { Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero });
-                prevL = L; prevR = R; has = true;
+                float len = r.Length;
+                Vector3 prevL = default, prevR = default;
+                bool has = false;
+                for (float s = 0; s <= len; s += 2f)
+                {
+                    var p = WorldLayout.PolyAt(r.Points, s);
+                    var dir = WorldLayout.PolyDir(r.Points, s);
+                    var side = dir.Right;
+                    float hw = r.HalfWidthAt(s) + 2.5f;
+                    float y = HF.RiverLevelAt(r, s);
+                    if (y <= HF.LakeLevel + 0.02f) { has = false; continue; }
+                    var L = new Vector3(p.X - side.X * hw, y, p.Z - side.Z * hw);
+                    var R = new Vector3(p.X + side.X * hw, y, p.Z + side.Z * hw);
+                    if (has) b.Quad(prevL, L, R, prevR, Colors.White, Vector3.Up, new[] { Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero });
+                    prevL = L; prevR = R; has = true;
+                }
+                // the spring pond
+                if (r.SpringRadius > 0)
+                    AddChild(new MeshInstance3D
+                    {
+                        Name = "SpringPond_" + r.Index, MaterialOverride = waterMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                        Mesh = new CylinderMesh { TopRadius = r.SpringRadius + 2.5f, BottomRadius = r.SpringRadius + 2.5f, Height = 0.02f, RadialSegments = 32, Rings = 1 },
+                        Position = new Vector3(r.Spring.X, HF.SpringLevel(r), r.Spring.Z),
+                    });
             }
-            var river = b.ToInstance("River", shadows: false);
-            AddChild(river);
-            // the spring pond
-            var pond = new MeshInstance3D
-            {
-                Name = "SpringPond", MaterialOverride = waterMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                Mesh = new CylinderMesh { TopRadius = WorldLayout.SpringPondRadius + 2.5f, BottomRadius = WorldLayout.SpringPondRadius + 2.5f, Height = 0.02f, RadialSegments = 32, Rings = 1 },
-                Position = new Vector3(WorldLayout.SpringPond.X, HF.RiverLevel[0], WorldLayout.SpringPond.Z),
-            };
-            AddChild(pond);
+            AddChild(b.ToInstance("Rivers", shadows: false));
         }
 
         // ---- queries

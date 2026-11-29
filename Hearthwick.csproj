@@ -7,6 +7,8 @@
     <RootNamespace>Hearthwick</RootNamespace>
     <!-- not every member is read from C#: MCP tools and features are found by reflection -->
     <NoWarn>$(NoWarn);CS0649;CS0414</NoWarn>
+    <!-- the world is generated in C# at every start (heights, layout, vegetation): optimised code even in Debug -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease' Or '$(Configuration)' == 'ExportDebug'">
     <PublishReadyToRun>true</PublishReadyToRun>

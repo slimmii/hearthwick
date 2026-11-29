@@ -168,6 +168,9 @@ namespace Hearthwick.Building
             return true;
         }
 
+        /// <summary>Drops a lot's undo history (the lot is gone; a later one may reuse its id).</summary>
+        public void Forget(string lotId) => history.Remove(lotId);
+
         public bool CanUndo => Lot != null && Hist(Lot).Undo.Count > 0;
         public bool CanRedo => Lot != null && Hist(Lot).Redo.Count > 0;
 

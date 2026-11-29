@@ -13,7 +13,7 @@ namespace Hearthwick.Core
         public const string CamLeft = "cam_left", CamRight = "cam_right", CamZoomIn = "cam_zoom_in", CamZoomOut = "cam_zoom_out";
         public const string Whistle = "whistle", Rotate = "rotate", Customize = "customize", ToggleHud = "toggle_hud";
         public const string Undo = "undo", Redo = "redo", Screenshot = "screenshot", Emote = "emote", Map = "map";
-        public const string LevelUp = "level_up", LevelDown = "level_down";
+        public const string LevelUp = "level_up", LevelDown = "level_down", Skip = "skip", Plot = "plot", Accept = "accept";
 
         /// <summary>The pointer in viewport pixels (real or injected).</summary>
         public static Vector2 Pointer;
@@ -42,6 +42,9 @@ namespace Hearthwick.Core
             Define(Screenshot, Key.F12);
             Define(Emote, Key.G);
             Define(Map, Key.M);
+            Define(Skip, Key.T);
+            Define(Plot, Key.P);
+            Define(Accept, Key.Enter, Key.KpEnter);
             Define(LevelUp, Key.Pageup);
             Define(LevelDown, Key.Pagedown);
             if (!InputMap.HasAction(CamZoomIn))

@@ -9,6 +9,7 @@
 //   --pos=x,z            start position    --yaw=deg         camera / facing
 //   --screenshot=<png> [--screenshot-delay=s] [--quit]   save one screenshot then (with --quit) exit
 //   --disable=a,b        turn features off (FeatureCatalog ids)
+//   --world-seed=N       another generated world (towns, rivers, railway; default 1207)
 //   --mcp[=port] [--mcp-token=t]                             the MCP server (docs/mcp.md)
 //   --stream[=port] [--stream-bind=addr] [--stream-token=t]  the browser stream (docs/streaming.md)
 using System;
@@ -35,6 +36,8 @@ namespace Hearthwick.Core
             Mat.RegisterGlobals();
             GetTree().Root.CallDeferred(Node.MethodName.AddChild, new InputTracker { Name = "InputTracker" });
 
+            Hearthwick.World.WorldLayout.Build(Args.Has("world-seed") ? (int)Args.GetFloat("world-seed", Hearthwick.World.WorldLayout.DefaultSeed) : Hearthwick.World.WorldLayout.DefaultSeed);
+            GD.Print($"[main] world seed {Hearthwick.World.WorldLayout.Seed}: {Hearthwick.World.WorldLayout.BuildReport}");
             World = new GameWorld { Name = "World" };
             AddChild(World);
             World.Generate();
@@ -159,7 +162,7 @@ namespace Hearthwick.Core
 
         public override void _Notification(int what)
         {
-            if (what == NotificationWMCloseRequest && World?.Mode is GameMode.Play or GameMode.Build) SaveSystem.Save(World);
+            if (what == NotificationWMCloseRequest && World?.Mode is GameMode.Play or GameMode.Build or GameMode.Plot) SaveSystem.Save(World);
         }
 
         public Image Screenshot(string path = null)

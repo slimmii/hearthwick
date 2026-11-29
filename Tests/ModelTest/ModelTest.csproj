@@ -11,7 +11,9 @@
     <Compile Include="*.cs" />
     <Compile Include="../../Scripts/Building/Model/*.cs" />
     <Compile Include="../../Scripts/Core/Registry.cs" />
-    <Compile Include="../../Scripts/World/WorldLayout.cs" />
+    <Compile Include="../../Scripts/World/WorldLayout*.cs" />
+    <Compile Include="../../Scripts/World/GeoIndex.cs" />
     <Compile Include="../../Scripts/World/WorldGen.cs" />
+    <Compile Include="../../Scripts/World/Plots.cs" />
   </ItemGroup>
 </Project>

@@ -26,7 +26,6 @@ namespace Hearthwick.Building
         readonly List<(Node3D Hinge, DoorLeaf Leaf, float Angle)> doors = new();
         readonly List<(OmniLight3D Light, int Level)> lights = new();
         MeshInstance3D grid, signMesh;
-        Label3D signLabel;
 
         // view
         public int ViewLevel = LotModel.MaxLevels - 1;
@@ -204,28 +203,93 @@ namespace Hearthwick.Building
         // at the front, a little left of the middle (where you walk up to the lot)
         Vector3 SignLocal => new(Site.Width * Tile * 0.5f - 2.6f, 0, -0.75f);
 
+        // The sign: a framed board on a post (the post behind it, so nothing crosses the lettering) with the lot's name
+        // painted on it, sized to fit, and while the lot is empty its size under the name and a red plank hanging below
+        // that says it is free.
+        const float BoardY = 1.42f, BoardH = 0.46f, TextZ = -0.052f;
+        const int TitlePx = 96, SmallPx = 50;
+        const float LetterSize = 0.0018f;
+        static readonly Color Ink = Palette.Hex("#3a2213"), InkSoft = Palette.Hex("#6b4a30"), Cream = Palette.Hex("#fbefd5"), RiderRed = Palette.Hex("#c4513a");
+        Label3D titleLabel, sizeLabel, riderLabel;
+        MeshInstance3D rider;
+
+        static Font signFont, riderFont;
+
+        /// <summary>A bold serif for the lettering (the first of these system fonts there is, else the default font).</summary>
+        static Font SignFont => signFont ??= new SystemFont
+        {
+            FontNames = new[] { "Georgia", "C059", "Century Schoolbook L", "DejaVu Serif", "Liberation Serif", "FreeSerif", "serif" },
+            FontWeight = 700, MultichannelSignedDistanceField = true, MsdfPixelRange = 12, AllowSystemFallback = true,
+        };
+
+        /// <summary>The same face spaced out for the small capitals on the plank.</summary>
+        static Font RiderFont => riderFont ??= new FontVariation { BaseFont = SignFont, SpacingGlyph = 6 };
+
+        Label3D Lettering(Font font, int px, Color c) => new()
+        {
+            Font = font, FontSize = px, PixelSize = LetterSize, Modulate = c, OutlineSize = 0, Shaded = true, DoubleSided = false,
+            AlphaCut = Label3D.AlphaCutMode.OpaquePrepass, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            RotationDegrees = new Vector3(0, 180, 0), TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+        };
+
         void BuildSign()
         {
+            // the name: as big as fits on a board up to 1.8 m wide (smaller for long names, two lines at most)
+            const float maxText = 1.5f;
+            int titlePx = TitlePx;
+            float textW = SignFont.GetStringSize(Site.Name, HorizontalAlignment.Left, -1, titlePx).X * LetterSize;
+            if (textW > maxText)
+            {
+                titlePx = Math.Max(64, (int)(TitlePx * maxText / textW));
+                textW = SignFont.GetStringSize(Site.Name, HorizontalAlignment.Left, -1, titlePx).X * LetterSize;
+            }
+            float boardW = Mathf.Clamp(Mathf.Min(textW, maxText) + 0.3f, 1.0f, maxText + 0.3f);
+
             var b = new MeshBuilder();
-            b.Cylinder(new Vector3(0, 0, 0), new Vector3(0, 1.5f, 0), 0.07f, 0.06f, Palette.WoodDark, 8);
-            b.RoundBox(new Vector3(0, 1.35f, -0.02f), new Vector3(1.1f, 0.5f, 0.08f), 0.06f, Palette.WoodLight);
-            b.RoundBox(new Vector3(0, 1.35f, 0.0f), new Vector3(1.18f, 0.58f, 0.05f), 0.08f, Palette.Wood);
-            b.Sphere(new Vector3(0, 1.62f, 0), 0.08f, Palette.Hex("#d9553f"), 5, 8);
+            b.Cylinder(new Vector3(0, -0.5f, 0.075f), new Vector3(0, BoardY + 0.36f, 0.075f), 0.065f, 0.058f, Palette.WoodDark, 8);
+            b.Sphere(new Vector3(0, BoardY + 0.39f, 0.075f), 0.075f, Palette.Hex("#d9553f"), 5, 8);
+            b.RoundBox(new Vector3(0, BoardY, 0f), new Vector3(boardW + 0.1f, BoardH + 0.1f, 0.06f), 0.05f, Palette.Wood);
+            b.RoundBox(new Vector3(0, BoardY, -0.02f), new Vector3(boardW, BoardH, 0.05f), 0.04f, Palette.WoodLight);
             signMesh = b.ToInstance("Sign");
             signMesh.Position = SignLocal;
             AddChild(signMesh);
-            signLabel = new Label3D
-            {
-                Text = Site.Name, PixelSize = 0.0045f, FontSize = 44, OutlineSize = 10, Modulate = Palette.Hex("#4a2f20"),
-                OutlineModulate = Palette.Hex("#f6e7c8"), Position = SignLocal + new Vector3(0, 1.36f, -0.08f), RotationDegrees = new Vector3(0, 180, 0),
-                Width = 260, AutowrapMode = TextServer.AutowrapMode.WordSmart, HorizontalAlignment = HorizontalAlignment.Center, DoubleSided = true,
-            };
-            AddChild(signLabel);
+
+            // the plank for an empty lot, on two little iron hooks under the board
+            var r = new MeshBuilder();
+            float hang = BoardY - BoardH * 0.5f - 0.05f;
+            foreach (float x in new[] { -0.3f, 0.3f })
+                r.Cylinder(new Vector3(x, hang + 0.02f, -0.005f), new Vector3(x, hang - 0.11f, -0.005f), 0.012f, 0.012f, Palette.Hex("#4a4038"), 5);
+            r.RoundBox(new Vector3(0, hang - 0.22f, -0.005f), new Vector3(0.84f, 0.22f, 0.04f), 0.03f, RiderRed);
+            rider = r.ToInstance("SignRider");
+            rider.Position = SignLocal;
+            AddChild(rider);
+
+            titleLabel = Lettering(SignFont, titlePx, Ink);
+            titleLabel.Text = Site.Name;
+            titleLabel.Width = maxText / LetterSize;
+            titleLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            titleLabel.LineSpacing = -14;
+            AddChild(titleLabel);
+            sizeLabel = Lettering(SignFont, SmallPx, InkSoft);
+            sizeLabel.Text = $"{Site.Width} × {Site.Depth} tiles";
+            sizeLabel.Position = SignLocal + new Vector3(0, BoardY - 0.135f, TextZ);
+            AddChild(sizeLabel);
+            riderLabel = Lettering(RiderFont, SmallPx, Cream);
+            riderLabel.Text = "FREE PLOT";
+            riderLabel.Position = SignLocal + new Vector3(0, hang - 0.22f, -0.03f);
+            AddChild(riderLabel);
+            UpdateSign();
         }
 
         void UpdateSign()
         {
-            if (signLabel != null) signLabel.Text = Site.Name + (Model.IsEmpty ? "\n(empty lot)" : "");
+            if (titleLabel == null) return;
+            bool empty = Model.IsEmpty;
+            // one line of name: in the middle of the board, or above the size while the lot is free
+            bool twoLines = titleLabel.Font.GetStringSize(Site.Name, HorizontalAlignment.Left, -1, titleLabel.FontSize).X * LetterSize > titleLabel.Width * LetterSize;
+            titleLabel.Position = SignLocal + new Vector3(0, BoardY + (empty && !twoLines ? 0.05f : 0f), TextZ);
+            sizeLabel.Visible = empty && !twoLines;
+            rider.Visible = riderLabel.Visible = empty;
         }
 
         void BuildStakes()

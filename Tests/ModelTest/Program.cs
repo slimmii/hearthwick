@@ -1,6 +1,10 @@
 // Engine-free checks: the lot model (rooms, walls, openings, props, roofs, save round trip), the furnisher, every
-// template on every lot size of the world, and the world generator (flat lots above water, a river that only flows
-// downhill). `dotnet run -c Release` in this folder; tools/ci.sh runs it. Exit code 1 on any failure.
+// template on every lot size of the world, and the world generator (flat lots above water, rivers that only flow
+// downhill, towns with houses, a railway that is gentle, level at its stations and only crosses water on bridges, pig
+// pens and pastures on dry, gentle ground clear of everything else).
+// `dotnet run -c Release` in this folder; tools/ci.sh runs it. Exit code 1 on any failure.
+//   --seed=N         another world        --map=out.png   also draws the generated map (WorldMap.cs)
+//   --world-only     only the world checks       --sites   lists the towns, set pieces and roads
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,8 +21,36 @@ static class Program
         else { failed++; Console.WriteLine("FAIL: " + what); }
     }
 
-    static int Main()
+    static int Main(string[] args)
     {
+        foreach (var a in args)
+        {
+            if (a.StartsWith("--seed=")) seed = int.Parse(a[7..]);
+            if (a.StartsWith("--map=")) mapPath = a[6..];
+        }
+        WorldLayout.Build(seed);
+        if (args.Contains("--sites"))
+        {
+            foreach (var st in WorldLayout.Sites) Console.WriteLine($"site {st.Id} {st.Kind} ({st.Center.X:0}, {st.Center.Z:0}) r {st.Radius}");
+            foreach (var t in WorldLayout.Towns) Console.WriteLine($"town {t.Name} ({t.Center.X:0}, {t.Center.Z:0}) lots {t.Lots.Count} station ({t.Station?.Center.X:0}, {t.Station?.Center.Z:0})");
+            foreach (var r in WorldLayout.Roads) Console.WriteLine($"road {r.Name} {r.Points.Count} pts from ({r.Points[0].X:0}, {r.Points[0].Z:0}) to ({r.Points[^1].X:0}, {r.Points[^1].Z:0})");
+            foreach (var r in WorldLayout.Roads)
+            {
+                float len = WorldLayout.PolyLength(r.Points);
+                bool wet = false;
+                for (float s = 0; s < len; s += 1f)
+                {
+                    var p = WorldLayout.PolyAt(r.Points, s);
+                    bool now = WorldLayout.RiverEdgeDist(p) < 0;
+                    if (now && !wet) Console.WriteLine($"bridge {r.Name} over {(WorldLayout.RiverDist(p, out var rv, out _) < 99 ? rv.Name : "?")} at ({p.X:0}, {p.Z:0})");
+                    wet = now;
+                }
+            }
+            var hf2 = WorldGen.Generate();
+            foreach (var (a, b) in hf2.RailBridges) { var p = WorldLayout.Rail.At((a + b) / 2); Console.WriteLine($"rail bridge {a:0}..{b:0} m at ({p.X:0}, {p.Z:0})"); }
+            return 0;
+        }
+        if (args.Contains("--world-only")) { World(); Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed"); return failed == 0 ? 0 : 1; }
         Rooms();
         Openings();
         UpperFloors();
@@ -157,7 +189,16 @@ static class Program
 
     static void World()
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        long tLayout = sw.ElapsedMilliseconds;
+        Console.WriteLine("layout: " + WorldLayout.BuildReport);
         var hf = WorldGen.Generate();
+        Console.WriteLine($"world {seed}: layout {tLayout} ms, heights {sw.ElapsedMilliseconds - tLayout} ms; {WorldLayout.Towns.Count} towns, " +
+            $"{WorldLayout.Lots.Count} lots, {WorldLayout.Roads.Count} roads, {WorldLayout.Rivers.Count} rivers, {WorldLayout.Fields.Count} fields, " +
+            $"railway {WorldLayout.Rail.Length:0} m with {WorldLayout.Rail.Stations.Count} stations, {hf.RailBridges.Count} rail bridges");
+        foreach (var t in WorldLayout.Towns)
+            Console.WriteLine($"  {t.Name}{(t.Port ? " (port)" : "")} at ({t.Center.X:0}, {t.Center.Z:0}) r {t.Radius:0}: {t.Lots.Count} lots, station {(t.Station != null ? $"at {t.Station.Along:0} m" : "NONE")}");
+        foreach (var r in WorldLayout.Rivers) Console.WriteLine($"  river {r.Name}: {r.Length:0} m");
         foreach (var lot in WorldLayout.Lots)
         {
             var (ex, ez) = WorldLayout.LotExtent(lot);
@@ -172,10 +213,28 @@ static class Program
             Check(float.IsNaN(hf.WaterAt(lot.Center.X, lot.Center.Z)), $"lot {lot.Id} is dry");
         }
         Check(float.IsNaN(hf.WaterAt(WorldLayout.Spawn.X, WorldLayout.Spawn.Z)), "the spawn point is dry");
-        bool downhill = true;
-        for (int i = 1; i < hf.RiverLevel.Count; i++) if (hf.RiverLevel[i] > hf.RiverLevel[i - 1] + 1e-4f) downhill = false;
-        Check(downhill, "the river only flows downhill");
+        for (int r = 0; r < hf.RiverLevels.Count; r++)
+        {
+            var lv = hf.RiverLevels[r];
+            bool downhill = true;
+            for (int i = 1; i < lv.Length; i++) if (lv[i] > lv[i - 1] + 1e-4f) downhill = false;
+            Check(downhill, $"river {WorldLayout.Rivers[r].Name} only flows downhill");
+            Check(lv[^1] <= WorldLayout.WaterLevel + 0.01f, $"river {WorldLayout.Rivers[r].Name} reaches the lake or the sea");
+        }
         Check(!float.IsNaN(hf.WaterAt(WorldLayout.LakeCenter.X, WorldLayout.LakeCenter.Z)), "the lake has water");
+        Check(!float.IsNaN(hf.WaterAt(0, 960)), "there is a sea in the south");
+        Check(WorldLayout.Rivers.Count >= 3, "there are several rivers");
+        // towns
+        var gen = WorldLayout.Towns.Where(t => !t.Authored).ToList();
+        Check(gen.Count >= 4, $"at least four generated towns (got {gen.Count})");
+        Check(gen.Any(t => t.Port), "one of them is a port");
+        Check(WorldLayout.Towns.Select(t => t.Name).Distinct().Count() == WorldLayout.Towns.Count, "town names are unique");
+        foreach (var t in gen)
+        {
+            Check(t.Lots.Count >= 6, $"{t.Name} has houses ({t.Lots.Count} lots)");
+            Check(t.Lots.Any(l => l.Template == null), $"{t.Name} has an empty lot to build on");
+            Check(t.Lots.Any(l => l.Template == "tavern"), $"{t.Name} has a tavern");
+        }
         // lots do not overlap each other or the roads
         var lots = WorldLayout.Lots;
         for (int i = 0; i < lots.Count; i++)
@@ -190,5 +249,153 @@ static class Program
                 Check(!hit, $"road {r.Name} stays out of lot {lots[i].Id}");
             }
         }
+        // the railway
+        var rail = WorldLayout.Rail;
+        Check(rail.Points.Count > 100, "there is a railway");
+        Check(WorldLayout.Towns.All(t => t.Station != null), "every town has a station");
+        float worstGrade = 0, minRadius = float.MaxValue, minLot = float.MaxValue;
+        string nearLot = null, sharpAt = null;
+        int wetTrack = 0;
+        for (int i = 0; i < rail.Points.Count; i++)
+        {
+            float s = i * rail.StepLen;
+            float g = Math.Abs(hf.RailAt(s + rail.StepLen) - hf.RailAt(s)) / rail.StepLen;
+            worstGrade = Math.Max(worstGrade, g);
+            if (i % 5 == 0)
+            {
+                // curve radius from three points 20 m apart
+                var a = rail.At(s - 20); var b = rail.At(s); var c = rail.At(s + 20);
+                float ab = (b - a).Length, bc = (c - b).Length, ca = (a - c).Length;
+                float area2 = Math.Abs((b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X));
+                if (area2 > 1e-3f && ab * bc * ca / (2 * area2) < minRadius) { minRadius = ab * bc * ca / (2 * area2); sharpAt = $"({b.X:0}, {b.Z:0}) at {s:0} m"; }
+                var p = rail.Points[i];
+                foreach (var l in lots) if (WorldLayout.LotDist(p, l) < minLot) { minLot = WorldLayout.LotDist(p, l); nearLot = l.Id; }
+                if (!hf.OnRailBridge(s) && !float.IsNaN(hf.WaterAt(p.X, p.Z))) wetTrack++;
+            }
+        }
+        Console.WriteLine($"  railway: worst grade {worstGrade * 100:0.0}%, tightest curve {minRadius:0} m {sharpAt}, nearest lot {minLot:0.0} m ({nearLot})");
+        Check(worstGrade <= WorldGen.RailGrade + 0.002f, $"the railway is never steep (worst {worstGrade * 100:0.0}%)");
+        Check(minRadius > 28f, $"the railway has no sharp curves (tightest {minRadius:0} m)");
+        Check(minLot > 6f, $"the railway keeps clear of the lots (nearest {minLot:0.0} m)");
+        Check(wetTrack == 0, $"the railway only crosses water on bridges ({wetTrack} wet points)");
+        foreach (var st in rail.Stations)
+        {
+            float a = hf.RailAt(st.Along - StationSite.PlatformLength / 2), b = hf.RailAt(st.Along + StationSite.PlatformLength / 2);
+            Check(Math.Abs(a - b) < 0.05f, $"{st.Name} station is level");
+            Check(!hf.OnRailBridge(st.Along), $"{st.Name} station is on solid ground");
+        }
+        // pig pens and pastures (Livestock in WorldLayout.Gen.cs): enough of them, on dry, gentle ground clear of the rest
+        var stock = WorldLayout.Sites.Where(s => s.Kind is "pig_pen" or "pasture" or "cow_pasture" && s.Id != s.Kind).ToList();
+        int pens = stock.Count(s => s.Kind == "pig_pen");
+        Check(pens >= 4, $"there are pig pens ({pens})");
+        Check(stock.Count - pens >= 6, $"there are pastures for the sheep and the cows ({stock.Count - pens})");
+        foreach (var s in stock)
+        {
+            var c = s.Center;
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (int i = 0; i < 16; i++)
+            {
+                var p = c + new P2(MathF.Cos(i * MathF.Tau / 16), MathF.Sin(i * MathF.Tau / 16)) * s.Radius * (i % 2 == 0 ? 1f : 0.5f);
+                float h = hf.Height(p.X, p.Z);
+                lo = Math.Min(lo, h); hi = Math.Max(hi, h);
+            }
+            Check(float.IsNaN(hf.WaterAt(c.X, c.Z)) && WorldLayout.RiverEdgeDist(c) > s.Radius, $"{s.Id} is dry");
+            Check(hi - lo < s.Radius * 0.3f + 0.5f, $"{s.Id} is on gentle ground (spread {hi - lo:0.0} m)");
+            Check(WorldLayout.RoadEdgeDist(c) > s.Radius && WorldLayout.RailDist(c) > s.Radius + 4f, $"{s.Id} is off the roads and the railway");
+            Check(lots.All(l => WorldLayout.LotDist(c, l) > s.Radius + 2f), $"{s.Id} is clear of the houses");
+            Check(WorldLayout.Fields.All(f =>
+            {
+                var l = WorldLayout.FieldLocal(c, f);
+                float dx = Math.Max(0, Math.Abs(l.X) - f.W * 0.5f), dz = Math.Max(0, Math.Abs(l.Z) - f.D * 0.5f);
+                return dx * dx + dz * dz > s.Radius * s.Radius;
+            }), $"{s.Id} is clear of the fields");
+            Check(WorldLayout.Sites.All(o => o == s || (o.Center - c).Length > o.Radius + s.Radius), $"{s.Id} is clear of the other set pieces");
+        }
+        if (mapPath != null) WorldMap.Save(hf, mapPath);
+        PlayerPlots(hf);
     }
+
+    /// <summary>Plots the player marks out (World/Plots.cs): where they may go, which way they face, and the pad they get
+    /// (level, blended in, gone again without a trace when the plot is removed). Leaves the world as it found it.</summary>
+    static void PlayerPlots(Heightfield hf)
+    {
+        const float T = WorldLayout.Tile;
+        LotSite Over(float x0, float z0, float x1, float z1, int turns = 0) =>
+            Plots.Make((int)MathF.Floor(x0 / T), (int)MathF.Floor(z0 / T), (int)MathF.Floor(x1 / T) - 1, (int)MathF.Floor(z1 / T) - 1, turns);
+
+        var a = Plots.Make(0, 0, 9, 7, 1);
+        Check(a.Width == 8 && a.Depth == 10 && a.Center == new P2(7.5f, 6f), $"a plot turned sideways swaps its sides (got {a.Width} x {a.Depth} at {a.Center.X}, {a.Center.Z})");
+        Check(Plots.Problem(Plots.Make(0, 0, 3, 3, 0), hf, out _)?.StartsWith("Too small") == true, "a 4 x 4 plot is too small");
+        Check(Plots.Problem(Plots.Make(0, 0, 30, 10, 0), hf, out _)?.StartsWith("Too big") == true, "a 31 tiles long plot is too big");
+        var home = WorldLayout.Hearthwick.Lots[0];
+        var (hx0, hz0, hx1, hz1) = Plots.Bounds(home);
+        Check(Plots.Problem(Over(hx0 + 3, hz0 + 3, hx0 + 18, hz0 + 15), hf, out _)?.Contains(home.Name) == true, $"a plot over {home.Name} is refused");
+        Check(Plots.Problem(Over(-8, -8, 8, 8), hf, out _) != null, "no plot on the plaza");
+        var road = WorldLayout.Roads[0];
+        var rp = WorldLayout.PolyAt(road.Points, 60f);
+        var onRoad = Plots.Problem(Over(rp.X - 8, rp.Z - 8, rp.X + 8, rp.Z + 8), hf, out _);
+        Check(onRoad != null && onRoad.Contains(road.Name), $"a plot across {road.Name} is refused (got '{onRoad}')");
+        var lake = Plots.Problem(Over(WorldLayout.LakeCenter.X - 8, WorldLayout.LakeCenter.Z - 8, WorldLayout.LakeCenter.X + 8, WorldLayout.LakeCenter.Z + 8), hf, out _);
+        Check(lake != null, "no plot in the lake");
+        // the front faces the road it sits beside: King's Road runs west - east, somewhere along it no other road is near
+        var near = new HashSet<int>();
+        P2 kp = default;
+        for (float s = 20; s < WorldLayout.PolyLength(road.Points) - 20; s += 10)
+        {
+            near.Clear();
+            kp = WorldLayout.PolyAt(road.Points, s);
+            WorldLayout.RoadsNear(kp, WorldLayout.Reach, near);
+            if (near.Count == 1) break;
+        }
+        Check(Plots.FacingRoad(kp.X - 7, kp.Z - 20, kp.X + 7, kp.Z - 6, new P2(kp.X, kp.Z - 100)) == 2, $"a plot north of King's Road faces south, onto it (at {kp.X:0}, {kp.Z:0})");
+        Check(Plots.FacingRoad(kp.X - 7, kp.Z + 6, kp.X + 7, kp.Z + 20, new P2(kp.X, kp.Z + 100)) == 0, "a plot south of King's Road faces north");
+        Check(Plots.FacingRoad(-600, -900, -585, -885, new P2(-600, -800)) == 2, "with no road near, a plot faces the way it is told");
+
+        // somewhere around Hearthwick a 10 x 10 plot fits
+        LotSite free = null; float pad = 0;
+        for (float z = -160; z <= 160 && free == null; z += 6)
+            for (float x = -160; x <= 160 && free == null; x += 6)
+            {
+                var s = Over(x, z, x + 15, z + 15);
+                if (Plots.Problem(s, hf, out pad) == null) free = s;
+            }
+        Check(free != null, "there is room for a new plot near Hearthwick");
+        if (free == null) return;
+        free.Id = "test_plot"; free.Name = "Test Plot";
+        var range = Plots.SampleRange(hf, free);
+        var before = (float[])hf.H.Clone();
+        hf.LotHeight[free.Id] = pad;
+        WorldLayout.AddLot(free);
+        Plots.Stamp(hf, new[] { free }, range);
+        var (x0, z0, x1, z1) = Plots.Bounds(free);
+        float lo = float.MaxValue, hi = float.MinValue;
+        for (float z = z0; z <= z1; z += 0.5f)
+            for (float x = x0; x <= x1; x += 0.5f) { float h = hf.Height(x, z); lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); }
+        Check(hi - lo < 0.05f && MathF.Abs(lo - pad) < 0.05f, $"the plot's ground is level at its pad (spread {hi - lo:0.000} m, pad {pad:0.00}, ground {lo:0.00})");
+        bool farSame = true, roadSame = true;
+        int n = hf.N;
+        for (int iz = 0; iz < n; iz++)
+            for (int ix = 0; ix < n; ix++)
+            {
+                int i = iz * n + ix;
+                if (hf.H[i] == before[i]) continue;
+                var p = new P2(Heightfield.ToWorld(ix), Heightfield.ToWorld(iz));
+                if (WorldLayout.LotDist(p, free) > Plots.Blend) farSame = false;
+                if (WorldLayout.RoadEdgeDist(p) < 1f) roadSame = false;
+            }
+        Check(farSame, "a pad changes nothing farther than its blend");
+        Check(roadSame, "a pad leaves the roads as they were");
+        Check(Plots.Covers(free.Center, 0f) && !Plots.Covers(free.Center + new P2(0, 60), 0f), "the plot covers its own ground only");
+        Check(Plots.Problem(Over(x0 + 3, z0 + 3, x0 + 15, z0 + 15), hf, out _)?.Contains("Test Plot") == true, "a second plot cannot overlap the first");
+        WorldLayout.RemoveLot(free);
+        Plots.Stamp(hf, Array.Empty<LotSite>(), range);
+        hf.LotHeight.Remove(free.Id);
+        bool restored = true;
+        for (int i = 0; i < hf.H.Length && restored; i++) if (hf.H[i] != before[i]) restored = false;
+        Check(restored, "removing the plot gives the ground back exactly");
+        Check(!Plots.Covers(free.Center, 0f), "and the land is open again");
+    }
+
+    static int seed = WorldLayout.DefaultSeed;
+    static string mapPath;
 }

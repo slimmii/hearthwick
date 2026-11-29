@@ -128,6 +128,7 @@ namespace Hearthwick.UI
             var l = UiTheme.Label(msg, 18);
             var p = UiTheme.Panel(l, UiTheme.Box(new Color(UiTheme.Cream, 0.95f), UiTheme.Brown, 2, 12, 12, 3));
             p.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+            p.MouseFilter = MouseFilterEnum.Ignore;   // never in the way of a click on the world or a panel
             toasts.AddChild(p);
             var tw = CreateTween();
             tw.TweenInterval(3.0);
@@ -140,7 +141,7 @@ namespace Hearthwick.UI
         {
             var w = GameWorld.Current;
             bool play = w != null && w.Mode == GameMode.Play;
-            bool show = ShowHud && w != null && (w.Mode == GameMode.Play || w.Mode == GameMode.Build);
+            bool show = ShowHud && w != null && w.Mode is GameMode.Play or GameMode.Build or GameMode.Plot;
             clockPanel.Visible = show;
             region.Visible = play;
             help.Visible = play && helpT > 0;
@@ -163,9 +164,9 @@ namespace Hearthwick.UI
                 if (r != lastRegion) { if (lastRegion != null) ShowBanner(r); lastRegion = r; }
                 helpT -= delta;
                 bool riding = w.Player.Riding != null;
-                help.Text = riding
+                help.Text = w.Player.Riding is IRideHelp rh ? rh.RideHelp : riding
                     ? "W/S speed up / slow down    A/D steer    Shift gallop    Space jump    E dismount    Right-drag camera    F1 help"
-                    : "WASD move    Shift sprint    Space jump    E interact    H call horse    C change look    Right-drag camera    Esc menu    F1 help";
+                    : "WASD move    Shift sprint    Space jump    E interact    P new plot    H call horse    M map    C change look    Right-drag camera    Esc menu    F1 help";
             }
             bannerT -= delta;
             float a = bannerT > 3.4 ? (float)((4.0 - bannerT) / 0.6) : bannerT > 0.8 ? 1f : (float)Math.Max(0, bannerT / 0.8);
@@ -175,15 +176,7 @@ namespace Hearthwick.UI
         static string RegionName(GameWorld w)
         {
             var p = w.Player.GlobalPosition;
-            var pt = new World.P2(p.X, p.Z);
-            if (pt.Length < 95f) return "Hearthwick Village";
-            if (new World.P2(p.X - World.WorldLayout.RanchCenter.X, p.Z - World.WorldLayout.RanchCenter.Z).Length < 80f) return "Clover Ranch";
-            if (new World.P2(p.X - World.WorldLayout.LakeCenter.X, p.Z - World.WorldLayout.LakeCenter.Z).Length < World.WorldLayout.LakeRadius + 50f) return "Mirror Lake";
-            foreach (var lot in World.WorldLayout.Lots)
-                if (lot.Region != "Hearthwick" && World.WorldLayout.LotDist(pt, lot) < 40f) return lot.Region;
-            if (World.WorldLayout.PolyDist(pt, World.WorldLayout.River, out _) < 25f) return "Willow River";
-            if (Math.Max(Math.Abs(p.X), Math.Abs(p.Z)) > 380f) return "The Highlands";
-            return "Countryside";
+            return World.WorldLayout.RegionAt(new World.P2(p.X, p.Z));
         }
     }
 }

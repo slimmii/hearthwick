@@ -3,10 +3,10 @@
 // anything is drawn, so the vegetation can keep clear of it. WorldDecor (WorldDecor.cs) draws the plan; the ambient
 // creatures (Scripts/Ambient) find their yards and ponds in it.
 //
-// Rules for everything placed: off the roads, out of the lots and their 3 m margin, off the plaza walkway, out of the
+// Rules for everything placed: off the roads, out of the lots and their 3 m margin, off the plazas' walkways, out of the
 // villagers' walking lines (the straight lines between their waypoints, VillagersFeature), out of the water and the
-// river banks, off the paddock fence (and out of the paddock unless asked), off steep slopes, out of the fields unless
-// it belongs there, and not on top of anything already planned. Composed groups (a cart with barrels and sacks next to
+// river banks, off the railway and its stations, off the paddock fence (and out of the paddock unless asked), off steep
+// slopes, out of the fields unless it belongs there, and not on top of anything already planned. Composed groups (a cart with barrels and sacks next to
 // it) are authored in WorldPlan.Places.cs; items of a group that break a rule are left out.
 using System;
 using System.Collections.Generic;
@@ -37,13 +37,16 @@ namespace Hearthwick.World
         public float X, Z, Yaw;
     }
 
-    /// <summary>A place where creatures live: chickens around a coop, ducks on a pond, sheep or cows on a pasture.</summary>
+    /// <summary>A place where creatures live: chickens around a coop, ducks on a pond, sheep or cows on a pasture, pigs in
+    /// their pen.</summary>
     public sealed class PlanYard
     {
         public string Kind;
         public P2 Center;
         public float Radius;
         public int Count;
+        /// <summary>A favourite spot in the yard (the pigs' mud wallow), if it has one.</summary>
+        public P2? Spot;
     }
 
     [Flags]
@@ -90,7 +93,7 @@ namespace Hearthwick.World
         static readonly bool Debug = Hearthwick.Core.Args.Has("plan-debug");
 
         readonly Heightfield hf;
-        readonly List<(P2 A, P2 B)> corridors = new();
+        readonly Dictionary<Town, List<(P2 A, P2 B)>> corridors = new();
         // footprints: circles in an 8 m grid (big ones in a list)
         const float GridCell = 8f;
         readonly Dictionary<(int, int), List<(float X, float Z, float R)>> grid = new();
@@ -120,11 +123,15 @@ namespace Hearthwick.World
         public bool InCorridor(float x, float z, float r)
         {
             var p = new P2(x, z);
-            if (p.Length > 135f) return false;
-            foreach (var (a, b) in corridors)
+            var t = WorldLayout.TownAt(p, 40f);
+            if (t == null || !corridors.TryGetValue(t, out var lines)) return false;
+            foreach (var (a, b) in lines)
                 if (WorldLayout.SegDist(p, a, b, out _) < 1.5f + r) return true;
             return false;
         }
+
+        /// <summary>Is (x, z) (grown by r) on a planned prop or fence piece? (The animals keep off them.)</summary>
+        public bool OnProp(float x, float z, float r) => Overlaps(x, z, r);
 
         bool Overlaps(float x, float z, float r)
         {
@@ -159,20 +166,20 @@ namespace Hearthwick.World
         /// <summary>Which rule keeps something of radius r from standing at p (null: none).</summary>
         public string Why(P2 p, float r, PlanRules rules = PlanRules.None)
         {
-            if (MathF.Abs(p.X) > 488 || MathF.Abs(p.Z) > 488) return "edge";
-            foreach (var lot in WorldLayout.Lots)
-                if (WorldLayout.LotDist(p, lot) < 3f + r) return "lot " + lot.Id;
+            float edge = WorldLayout.HalfSize - 36f;
+            if (MathF.Abs(p.X) > edge || MathF.Abs(p.Z) > edge) return "edge";
+            var lot = WorldLayout.NearestLot(p, out float ld);
+            if (lot != null && ld < 3f + r) return "lot " + lot.Id;
             float roadGap = (rules & PlanRules.Roadside) != 0 ? 0.6f : 1.1f;
-            foreach (var road in WorldLayout.Roads)
-                if (WorldLayout.PolyDist(p, road.Points, out _) < road.Width * 0.5f + roadGap + r) return "road " + road.Name;
-            float pd = p.Length;
-            if ((rules & PlanRules.Plaza) == 0) { if (pd < WorldLayout.PlazaRadius + 0.6f + r) return "plaza"; }
-            else if (pd < 9.2f + r) return "plaza walk";
-            if ((rules & PlanRules.Corridors) == 0)
-                foreach (var (a, b) in corridors)
-                    if (WorldLayout.SegDist(p, a, b, out _) < 1.5f + r) return "corridor";
+            float rd = WorldLayout.RoadEdgeDist(p, out var road);
+            if (road != null && rd < roadGap + r) return "road " + road.Name;
+            float pd = WorldLayout.PlazaEdgeDist(p, out _);
+            if ((rules & PlanRules.Plaza) == 0) { if (pd < 0.6f + r) return "plaza"; }
+            else if (pd < -2.8f + r) return "plaza walk";
+            if ((rules & PlanRules.Corridors) == 0 && InCorridor(p.X, p.Z, r)) return "corridor";
             float riverGap = (rules & PlanRules.Shore) != 0 ? 1.0f : 3.0f;
-            if (WorldLayout.PolyDist(p, WorldLayout.River, out _) < WorldLayout.RiverHalfWidth + riverGap + r) return "river";
+            if (WorldLayout.RiverEdgeDist(p) < riverGap + r) return "river";
+            if (RailBlocks(p, r)) return "railway";
             var rc = p - WorldLayout.RanchCenter;
             float rl = rc.Length;
             if (MathF.Abs(rl - WorldLayout.RanchRadius) < 2f + r) return "paddock fence";
@@ -189,40 +196,59 @@ namespace Hearthwick.World
             return null;
         }
 
+        /// <summary>Is p (grown by r) on the railway's bed, or on a station (its platform, the station house and its yard)?</summary>
+        public static bool RailBlocks(P2 p, float r)
+        {
+            if (!WorldLayout.RailSide(p, out float d, out float along, out int side)) return false;
+            if (d < Railway.BedHalfWidth + 1.6f + r) return true;
+            var st = WorldGen.StationAt(along, WorldLayout.Rail);
+            return st != null && side == st.Side && d < StationSite.EdgeOffset + StationSite.PlatformWidth + 11f + r;
+        }
+
         bool Dry(float x, float z) => float.IsNaN(hf.WaterAt(x, z)) && hf.Height(x, z) > hf.LakeLevel + 0.25f;
 
-        // ---- the villagers' walking lines (mirrors VillagersFeature's waypoints: each one to its four nearest)
+        // ---- the villagers' walking lines (VillagersFeature walks the same waypoints: each one to its four nearest)
 
-        void Corridors()
+        /// <summary>Where a town's villagers stroll: around its plaza, in front of its houses, along its streets.</summary>
+        public static List<P2> Waypoints(Town t)
         {
             var wps = new List<P2>();
+            float ring = t.Authored ? 7f : MathF.Max(5f, t.PlazaRadius - 5f);
             for (int i = 0; i < 8; i++)
             {
                 float a = i * MathF.Tau / 8f;
-                wps.Add(new P2(MathF.Cos(a) * 7f, MathF.Sin(a) * 7f));
+                wps.Add(t.Center + new P2(MathF.Cos(a) * ring, MathF.Sin(a) * ring));
             }
-            foreach (var lot in WorldLayout.Lots)
-                if (lot.Region == "Hearthwick") wps.Add(FrontOf(lot, 2.5f));
-            for (int k = 0; k < 3; k++)
+            foreach (var lot in t.Lots) wps.Add(FrontOf(lot, 2.5f));
+            foreach (var road in t.Streets)
             {
-                var road = WorldLayout.Roads[k];
                 float len = WorldLayout.PolyLength(road.Points);
                 for (float s = 0; s < len; s += 18f)
                 {
                     var p = WorldLayout.PolyAt(road.Points, s);
-                    if (p.Length < 110f) wps.Add(p);
+                    if ((p - t.Center).Length < (t.Authored ? 110f : t.Radius)) wps.Add(p);
                 }
             }
-            var seen = new HashSet<(int, int)>();
-            for (int i = 0; i < wps.Count; i++)
+            return wps;
+        }
+
+        void Corridors()
+        {
+            foreach (var t in WorldLayout.Towns)
             {
-                var order = new List<int>();
-                for (int j = 0; j < wps.Count; j++) if (j != i && (wps[j] - wps[i]).Length > 3f) order.Add(j);
-                order.Sort((a, b) => (wps[a] - wps[i]).Length.CompareTo((wps[b] - wps[i]).Length));
-                for (int n = 0; n < Math.Min(4, order.Count); n++)
+                var wps = Waypoints(t);
+                var lines = corridors[t] = new List<(P2, P2)>();
+                var seen = new HashSet<(int, int)>();
+                for (int i = 0; i < wps.Count; i++)
                 {
-                    int j = order[n];
-                    if (seen.Add((Math.Min(i, j), Math.Max(i, j)))) corridors.Add((wps[i], wps[j]));
+                    var order = new List<int>();
+                    for (int j = 0; j < wps.Count; j++) if (j != i && (wps[j] - wps[i]).Length > 3f) order.Add(j);
+                    order.Sort((a, b) => (wps[a] - wps[i]).Length.CompareTo((wps[b] - wps[i]).Length));
+                    for (int n = 0; n < Math.Min(4, order.Count); n++)
+                    {
+                        int j = order[n];
+                        if (seen.Add((Math.Min(i, j), Math.Max(i, j)))) lines.Add((wps[i], wps[j]));
+                    }
                 }
             }
         }
@@ -240,7 +266,7 @@ namespace Hearthwick.World
         void Existing()
         {
             foreach (var p in WorldDressing.LampSpots()) Reserve(p.X, p.Z, 0.6f);
-            foreach (var p in WorldDressing.SignSpots) Reserve(p.X, p.Z, 0.7f);
+            foreach (var (p, _, _) in WorldDressing.SignSpots()) Reserve(p.X, p.Z, 0.7f);
             Reserve(0, -16.5f, 1.2f);   // the statue
         }
 
@@ -260,6 +286,7 @@ namespace Hearthwick.World
             "tent" => 2.0f,
             "camp_tent" => 1.6f,
             "veggie_patch" => 1.6f,
+            "mud_wallow" => 0.3f,   // the pigs walk onto it
             _ => PropInfos.Get(id) is PropInfo pi ? MathF.Max(pi.W, pi.D) * 1.5f * 0.45f : 0.6f,
         };
 
@@ -357,7 +384,11 @@ namespace Hearthwick.World
             return n;
         }
 
-        public void Yard(string kind, P2 center, float radius, int count) =>
-            Yards.Add(new PlanYard { Kind = kind, Center = center, Radius = radius, Count = count });
+        public PlanYard Yard(string kind, P2 center, float radius, int count)
+        {
+            var y = new PlanYard { Kind = kind, Center = center, Radius = radius, Count = count };
+            Yards.Add(y);
+            return y;
+        }
     }
 }

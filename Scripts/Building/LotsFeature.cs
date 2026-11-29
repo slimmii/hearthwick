@@ -1,5 +1,6 @@
-// The building lots of the world (WorldLayout.Lots): creates a LotNode for each, gives the village its starting houses
-// on a new game, saves / loads what is built, owns build mode (BuildController) and the MCP building tools.
+// The building lots of the world (WorldLayout.Lots): creates a LotNode for each (and for the plots the player marks out
+// later, PlotsFeature), gives the village its starting houses on a new game, saves / loads what is built, owns build
+// mode (BuildController) and the MCP building tools.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,16 +27,31 @@ namespace Hearthwick.Building
         public void Init(GameWorld w)
         {
             world = w;
-            foreach (var site in WorldLayout.Lots)
-            {
-                var lot = new LotNode();
-                AddChild(lot);
-                lot.Setup(site, w.HF.LotHeight[site.Id]);
-                Lots.Add(lot);
-                w.Interactables.Add(lot);
-            }
+            foreach (var site in WorldLayout.Lots) AddLot(site, rebuild: false);
             Build = new BuildController { Name = "BuildController" };
             AddChild(Build);
+        }
+
+        /// <summary>Puts a lot in the world (its pad height in HF.LotHeight), empty.</summary>
+        public LotNode AddLot(LotSite site, bool rebuild = true)
+        {
+            var lot = new LotNode();
+            AddChild(lot);
+            lot.Setup(site, world.HF.LotHeight[site.Id]);
+            if (rebuild) lot.Rebuild();
+            Lots.Add(lot);
+            world.Interactables.Add(lot);
+            return lot;
+        }
+
+        /// <summary>Takes a lot (a player's plot) out of the world again.</summary>
+        public void RemoveLot(LotNode lot)
+        {
+            if (Build.Lot == lot) Build.Exit(save: false);
+            Build.Forget(lot.Site.Id);
+            Lots.Remove(lot);
+            world.Interactables.Remove(lot);
+            lot.QueueFree();
         }
 
         public void NewGame()
@@ -58,14 +74,21 @@ namespace Hearthwick.Building
 
         public void Load(JsonNode data)
         {
+            int seed = 1;
             foreach (var lot in Lots)
             {
+                seed++;
                 if (data?[lot.Site.Id] is JsonObject lo)
                 {
                     try { lot.Model = LotModel.FromJson(lo); }
                     catch (Exception e) { GD.PrintErr($"[lots] {lot.Site.Id}: bad save data: {e.Message}"); lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth); }
                 }
-                else lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth);
+                else
+                {
+                    // a lot the save does not know (a town that came after it was written): its ready-made house
+                    lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth);
+                    if (lot.Site.Template != null) Templates.Apply(lot.Model, lot.Site.Template, seed);
+                }
                 lot.Rebuild();
             }
         }
@@ -136,7 +159,7 @@ namespace Hearthwick.Building
         public void RegisterMcp(McpRegistry r)
         {
             r.AddSync("lot_list", "Every building lot: id, name, region, world centre, size in tiles (1 tile = 1.5 m), which way its front faces, " +
-                "and what is built. Lot coordinates: tiles (x, z) with z = 0 the front edge at the road.", S.Object(), (c, a) =>
+                "what is built, and custom=true for plots the player marked out. Lot coordinates: tiles (x, z) with z = 0 the front edge at the road.", S.Object(), (c, a) =>
             {
                 var arr = new JsonArray();
                 foreach (var lot in Lots)
@@ -144,7 +167,7 @@ namespace Hearthwick.Building
                     var s = lot.Site;
                     var f = WorldLayout.FrontDir(s.Turns);
                     var o = Summary(lot);
-                    o["region"] = s.Region; o["center"] = McpCtx.V3(lot.CenterWorld); o["front_faces"] = new JsonArray(f.X, f.Z); o["template"] = s.Template;
+                    o["region"] = s.Region; o["center"] = McpCtx.V3(lot.CenterWorld); o["front_faces"] = new JsonArray(f.X, f.Z); o["template"] = s.Template; o["custom"] = s.Custom;
                     arr.Add(o);
                 }
                 return McpToolResult.Json(new JsonObject { ["lots"] = arr });
@@ -375,7 +398,12 @@ namespace Hearthwick.Building
                         dist = (float)a.Num("distance", Math.Max(lot.Site.Width, lot.Site.Depth) * WorldLayout.Tile * 1.25f);
                     }
                     float yaw = yaw0 + Mathf.DegToRad((float)a.Num("yaw_deg", 0)), pitch = Mathf.DegToRad((float)a.Num("pitch_deg", 35));
-                    if (world.Mode == GameMode.Build)
+                    if (world.Mode == GameMode.Plot)
+                    {
+                        world.Cam.OrbitCenter = center; world.Cam.OrbitPan = Vector2.Zero;
+                        world.Cam.Yaw = yaw; world.Cam.Pitch = pitch; world.Cam.Distance = dist; world.Cam.Snap();
+                    }
+                    else if (world.Mode == GameMode.Build)
                     {
                         world.Cam.Yaw = yaw; world.Cam.Pitch = pitch; world.Cam.Distance = dist; world.Cam.Snap();
                     }

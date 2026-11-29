@@ -20,8 +20,13 @@ namespace Hearthwick.World
         StaticShapes shapes;
         readonly Instancer inst = new();
         readonly List<OmniLight3D> lights = new();
+        /// <summary>Lights of props a plot covers (they stay off).</summary>
+        readonly HashSet<OmniLight3D> darkLights = new();
+        bool lit;
         Node3D sails, boat;
         Vector3 boatRest;
+        readonly List<(Node3D Node, Vector3 RestAt, float Yaw, float Phase)> boats = new();
+        readonly List<Node3D> beams = new();
         float time;
         public int CropCount { get; private set; }
         public int PropCount { get; private set; }
@@ -40,8 +45,14 @@ namespace Hearthwick.World
             Barn();
             Dock();
             DuckPond();
-            Bunting();
+            foreach (var t in WorldLayout.Towns) Bunting(t.Center, t.PlazaRadius - 0.1f, t.Authored ? 0 : t.Seed);
+            foreach (var site in WorldLayout.Sites)
+            {
+                if (site.Kind == "harbour") Harbour(site);
+                if (site.Kind == "lighthouse") Lighthouse(site);
+            }
             int nodes = inst.Build(this, "decor_");
+            Events.On(Events.GroundChanged, o => { if (o is GroundChange ch) OnGroundChanged(ch); });
             GD.Print($"[decor] {PropCount} props, {plan.Segments.Count} fence pieces, {CropCount} crops, {shapes.Count} shapes, {lights.Count} lights, {nodes} multimeshes in {sw.ElapsedMilliseconds} ms");
         }
 
@@ -82,26 +93,32 @@ namespace Hearthwick.World
             ["camp_tent"] = (new(2.1f, 1.4f, 2.5f), Vector3.Zero),
             ["washtub"] = (new(0.8f, 0.55f, 0.8f), Vector3.Zero),
             ["lantern_stand"] = (new(0.3f, 1.6f, 0.3f), Vector3.Zero),
+            ["pig_sty"] = (new(2.65f, 1.45f, 2.15f), Vector3.Zero),
+            ["feed_trough"] = (new(0.5f, 0.4f, 1.3f), Vector3.Zero),
         };
 
         /// <summary>How far a prop is drawn: small things fade first (their chunks are smaller too).</summary>
         /// <summary>Two classes per 64 m chunk (every surface material is a draw call per chunk, so few, big chunks win): small
         /// things are drawn nearer and cast no shadow, big ones farther, with shadows.</summary>
         static bool Small(string id) => id is "flower_pot" or "basket" or "fishing_gear" or "milestone" or "stool" or "chopping_block" or "washtub"
-            or "flowerbed" or "crate" or "barrel" or "sacks" or "planter_box" or "pumpkin_pile" or "wheelbarrow" or "beehive" or "lantern_stand" or "fence";
+            or "flowerbed" or "crate" or "barrel" or "sacks" or "planter_box" or "pumpkin_pile" or "wheelbarrow" or "beehive" or "lantern_stand" or "fence"
+            or "feed_trough" or "mud_wallow";
+
+        const float PropChunk = 64f;
+        /// <summary>Props on a player's plot (or this close to it) are left out.</summary>
+        const float PropClear = 0.4f;
+        readonly Dictionary<(int, int, bool), List<PlanProp>> propChunks = new();
+        readonly Dictionary<(int, int, bool), MeshInstance3D> propNodes = new();
 
         void Props()
         {
-            var builders = new Dictionary<(int, int, bool), MeshBuilder>();
-            const float chunk = 64f;
             foreach (var p in plan.Props)
             {
-                var key = ((int)Mathf.Floor((p.X + WorldLayout.HalfSize) / chunk), (int)Mathf.Floor((p.Z + WorldLayout.HalfSize) / chunk), Small(p.Id));
-                if (!builders.TryGetValue(key, out var b)) builders[key] = b = new MeshBuilder();
-                float y = world.HF.Height(p.X, p.Z) + p.Lift - 0.02f;
-                var xf = new Transform3D(new Basis(Vector3.Up, p.Yaw).Scaled(Vector3.One * p.Scale), new Vector3(p.X, y, p.Z));
-                using (b.PushXf(xf)) PropMeshes.Build(b, p.Id, p.Color, p.Seed);
+                var key = ((int)Mathf.Floor((p.X + WorldLayout.HalfSize) / PropChunk), (int)Mathf.Floor((p.Z + WorldLayout.HalfSize) / PropChunk), Small(p.Id));
+                if (!propChunks.TryGetValue(key, out var list)) propChunks[key] = list = new List<PlanProp>();
+                list.Add(p);
                 PropCount++;
+                var xf = PropXf(p);
                 if (Solid.TryGetValue(p.Id, out var sol))
                 {
                     var size = sol.Size * p.Scale;
@@ -111,13 +128,51 @@ namespace Hearthwick.World
                 var light = PropMeshes.Light(p.Id);
                 if (light != null) AddLight(xf * light.Offset, light);
             }
-            foreach (var (key, b) in builders)
+            foreach (var key in propChunks.Keys) BuildPropChunk(key);
+        }
+
+        Transform3D PropXf(PlanProp p) =>
+            new(new Basis(Vector3.Up, p.Yaw).Scaled(Vector3.One * p.Scale), new Vector3(p.X, world.HF.Height(p.X, p.Z) + p.Lift - 0.02f, p.Z));
+
+        /// <summary>(Re)builds one chunk's merged prop mesh from the plan, standing on the ground as it is now.</summary>
+        void BuildPropChunk((int, int, bool) key)
+        {
+            var b = new MeshBuilder();
+            int count = 0;
+            foreach (var p in propChunks[key])
             {
-                bool small = key.Item3;
-                var mi = b.ToInstance($"props_{(small ? "small" : "big")}_{key.Item1}_{key.Item2}", shadows: !small);
-                float r = small ? 110f : 180f;
-                mi.VisibilityRangeEnd = r; mi.VisibilityRangeEndMargin = r * 0.1f;
-                AddChild(mi);
+                if (Plots.Covers(new P2(p.X, p.Z), PropClear)) continue;
+                using (b.PushXf(PropXf(p))) PropMeshes.Build(b, p.Id, p.Color, p.Seed);
+                count++;
+            }
+            if (propNodes.Remove(key, out var old)) old.QueueFree();
+            if (count == 0) return;
+            bool small = key.Item3;
+            var mi = b.ToInstance($"props_{(small ? "small" : "big")}_{key.Item1}_{key.Item2}", shadows: !small);
+            float r = small ? 110f : 180f;
+            mi.VisibilityRangeEnd = r; mi.VisibilityRangeEndMargin = r * 0.1f;
+            AddChild(mi);
+            propNodes[key] = mi;
+        }
+
+        /// <summary>A player's plot came or went: the props, fences, crops, their collision and lights follow the ground,
+        /// and what is on the plot goes.</summary>
+        void OnGroundChanged(GroundChange ch)
+        {
+            foreach (var key in propChunks.Keys)
+            {
+                float x0 = key.Item1 * PropChunk - WorldLayout.HalfSize, z0 = key.Item2 * PropChunk - WorldLayout.HalfSize;
+                if (ch.Overlaps(x0, z0, x0 + PropChunk, z0 + PropChunk)) BuildPropChunk(key);
+            }
+            inst.Adjust(ch, PropClear);
+            shapes.Adjust(ch, PropClear);
+            foreach (var l in lights)
+            {
+                var at = l.Position;
+                if (!ch.Contains(at.X, at.Z)) continue;
+                l.Position = at + Vector3.Up * ch.Delta(at.X, at.Z);
+                if (ch.Cleared(at.X, at.Z, PropClear)) darkLights.Add(l); else darkLights.Remove(l);
+                l.Visible = lit && !darkLights.Contains(l);
             }
         }
 
@@ -553,29 +608,29 @@ namespace Hearthwick.World
 
         // ------------------------------------------------------------------ bunting over the plaza
 
-        void Bunting()
+        void Bunting(P2 c, float r, int seed)
         {
             var b = new MeshBuilder();
             float poleH = 5.0f;
             var poles = new List<Vector3>();
             for (int i = 0; i < 4; i++)
             {
-                float a = Mathf.Pi * 0.25f + i * Mathf.Pi * 0.5f;
-                float x = Mathf.Cos(a) * 11.9f, z = Mathf.Sin(a) * 11.9f;
+                float a = Mathf.Pi * 0.25f + i * Mathf.Pi * 0.5f + (seed != 0 ? 0.18f : 0f);
+                float x = c.X + Mathf.Cos(a) * r, z = c.Z + Mathf.Sin(a) * r;
                 float y = world.HF.Height(x, z);
                 b.RoundBox(new Vector3(x, y + 0.12f, z), new Vector3(0.4f, 0.24f, 0.4f), 0.05f, Palette.Stone, 2);
                 b.Cylinder(new Vector3(x, y, z), new Vector3(x, y + poleH, z), 0.07f, 0.055f, Palette.WoodDark, 8);
                 b.Sphere(new Vector3(x, y + poleH + 0.05f, z), 0.1f, Palette.Gold, 5, 8);
                 // a pennant at the top
                 using (b.PushXf(new Transform3D(new Basis(Vector3.Up, a + 0.3f), new Vector3(x, y + poleH - 0.15f, z))))
-                    b.Triangle(new Vector3(0, 0, 0), new Vector3(0, -0.4f, 0), new Vector3(0.9f, -0.2f, 0), Palette.Fabric[i * 2 % Palette.Fabric.Length], Vector3.Forward);
+                    b.Triangle(new Vector3(0, 0, 0), new Vector3(0, -0.4f, 0), new Vector3(0.9f, -0.2f, 0), Palette.Fabric[(i * 2 + seed) % Palette.Fabric.Length], Vector3.Forward);
                 using (b.PushXf(new Transform3D(new Basis(Vector3.Up, a + 0.3f), new Vector3(x, y + poleH - 0.15f, z))))
-                    b.Triangle(new Vector3(0, 0, 0), new Vector3(0, -0.4f, 0), new Vector3(0.9f, -0.2f, 0), Palette.Fabric[i * 2 % Palette.Fabric.Length].Darkened(0.15f), Vector3.Back);
+                    b.Triangle(new Vector3(0, 0, 0), new Vector3(0, -0.4f, 0), new Vector3(0.9f, -0.2f, 0), Palette.Fabric[(i * 2 + seed) % Palette.Fabric.Length].Darkened(0.15f), Vector3.Back);
                 poles.Add(new Vector3(x, y + poleH - 0.3f, z));
                 shapes.Cylinder(x, y, z, 0.12f, poleH);
             }
             // garlands from pole to pole around the plaza (high over the road openings, clear of the camera)
-            for (int i = 0; i < 4; i++) Garland(b, poles[i], poles[(i + 1) % 4], 0.8f, i);
+            for (int i = 0; i < 4; i++) Garland(b, poles[i], poles[(i + 1) % 4], 0.8f, i + seed);
             var mi = b.ToInstance("Bunting", shadows: false);
             mi.VisibilityRangeEnd = 220f;
             AddChild(mi);
@@ -601,13 +656,203 @@ namespace Hearthwick.World
                 var p = a.Lerp(c, t) + Vector3.Down * (sag * 4f * t * (1f - t));
                 var along = (c - a).Normalized();
                 var side = along * 0.11f;
-                var col = FlagCols[(i + seed) % FlagCols.Length];
+                var col = FlagCols[((i + seed) % FlagCols.Length + FlagCols.Length) % FlagCols.Length];
                 var tip = p + Vector3.Down * 0.26f;
                 var nrm = along.Cross(Vector3.Up).Normalized();
                 b.Triangle(p - side, p + side, tip, col, nrm);
                 b.Triangle(p - side, p + side, tip, col.Darkened(0.12f), -nrm);
             }
         }
+
+        // ------------------------------------------------------------------ the port's harbour
+
+        /// <summary>A stone quay along the shore and a wooden pier out over the sea (walkable), mooring posts, lanterns, a
+        /// couple of little sailboats bobbing alongside.</summary>
+        void Harbour(SceneSite site)
+        {
+            var c = site.Center;
+            float yaw = site.Yaw;   // local -Z points out to sea
+            var basis = new Basis(Vector3.Up, yaw);
+            var outDir = basis * Vector3.Forward;
+            // find the water's edge straight out from the site
+            float shore = 0f;
+            for (float t = 0; t < 60f; t += 0.5f)
+            {
+                var p = new P2(c.X + outDir.X * t, c.Z + outDir.Z * t);
+                if (!float.IsNaN(world.HF.WaterAt(p.X, p.Z))) { shore = t; break; }
+            }
+            float sea = world.HF.LakeLevel;
+            float deck = sea + 1.0f;
+            var b = new MeshBuilder();
+            var origin = new Vector3(c.X, 0, c.Z);
+            using (b.PushXf(new Transform3D(basis, origin)))
+            {
+                // the quay: a stone wall along the shore with a paved top
+                float qz = -shore + 1.5f;
+                b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");
+                b.Box(new Vector3(0, deck - 1.6f, qz), new Vector3(30f, 3.4f, 3.2f), Palette.Stone);
+                b.Use(Mat.Pattern("cobble")); b.UvScale = ProcTex.Metres("cobble");
+                b.Box(new Vector3(0, deck + 0.12f, qz), new Vector3(30f, 0.1f, 3.2f), Palette.Hex("#cfc4ae"));
+                b.Use(Mat.Toon); b.UvScale = 1f;
+                foreach (float x in new[] { -13f, -6f, 6f, 13f })
+                {
+                    b.Cylinder(new Vector3(x, deck + 0.15f, qz - 1.3f), new Vector3(x, deck + 0.55f, qz - 1.3f), 0.16f, 0.13f, Palette.Iron, 10);
+                    b.Sphere(new Vector3(x, deck + 0.58f, qz - 1.3f), 0.17f, Palette.Iron, 5, 10);
+                }
+                // the pier: boards on posts, out over the water
+                float len = 26f, w = 2.6f;
+                float z0 = qz - 1.6f, z1 = z0 - len;
+                b.Use(Mat.Pattern("boards")); b.UvScale = ProcTex.Metres("boards");
+                b.Box(new Vector3(0, deck, (z0 + z1) * 0.5f), new Vector3(w, 0.16f, len), Palette.WoodLight);
+                b.Box(new Vector3(0, deck, z1 + 3f), new Vector3(w * 2.6f, 0.16f, 6f), Palette.WoodLight);
+                b.Use(Mat.Toon); b.UvScale = 1f;
+                for (float z = z0 - 0.4f; z > z1; z -= 2.6f)
+                    foreach (float sx in new[] { -1f, 1f })
+                    {
+                        float half = z < z1 + 6f ? w * 1.3f : w * 0.5f;
+                        b.Cylinder(new Vector3(sx * (half - 0.1f), sea - 4f, z), new Vector3(sx * (half - 0.1f), deck + 0.45f, z), 0.13f, 0.12f, Palette.WoodDark, 8);
+                    }
+                foreach (float sx in new[] { -1f, 1f })
+                {
+                    b.Beam(new Vector3(sx * (w * 0.5f), deck + 0.42f, z0), new Vector3(sx * (w * 0.5f), deck + 0.42f, z1 + 6f), 0.08f, 0.08f, Palette.Wood);
+                    b.Box(new Vector3(sx * w * 1.3f, deck + 0.42f, z1 + 3f), new Vector3(0.08f, 0.08f, 6f), Palette.Wood);
+                }
+                b.Box(new Vector3(0, deck + 0.42f, z1 + 0.05f), new Vector3(w * 2.6f, 0.08f, 0.08f), Palette.Wood);
+                // a lantern at the end, a coil of rope, crates
+                using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(w * 1.1f, deck + 0.08f, z1 + 0.6f)))) PropMeshes.Build(b, "lantern_stand", -1, 4);
+                using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(-w * 1.0f, deck + 0.08f, z1 + 1.2f)))) PropMeshes.Build(b, "crate", -1, 7);
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, 0.6f), new Vector3(-w * 0.9f, deck + 0.08f, z1 + 2.3f)))) PropMeshes.Build(b, "barrel", -1, 8);
+                b.Use(Mat.Toon); b.UvScale = 1f;
+                b.Cylinder(new Vector3(0.6f, deck + 0.08f, z0 - 8f), new Vector3(0.6f, deck + 0.2f, z0 - 8f), 0.35f, 0.35f, Palette.Hex("#b08a5a"), 12);
+                // collision: the quay top and the pier deck
+                var xq = new Transform3D(basis, origin + basis * new Vector3(0, deck - 1.6f, qz));
+                shapes.Box(xq, new Vector3(30f, 3.4f + 0.44f, 3.2f));
+                shapes.Box(new Transform3D(basis, origin + basis * new Vector3(0, deck, (z0 + z1) * 0.5f)), new Vector3(w, 0.16f, len));
+                shapes.Box(new Transform3D(basis, origin + basis * new Vector3(0, deck, z1 + 3f)), new Vector3(w * 2.6f, 0.16f, 6f));
+                AddLight(origin + basis * new Vector3(w * 1.1f, deck + 1.6f, z1 + 0.6f), PropMeshes.Light("lantern_stand"));
+                // boats moored either side of the pier
+                foreach (var (bx, bz, sail) in new[] { (-3.6f, z0 - 9f, true), (3.8f, z0 - 16f, true), (-3.4f, z0 - 20f, false) })
+                {
+                    var p = origin + basis * new Vector3(bx, sea - 0.15f, bz);
+                    var node = new Node3D { Name = "Boat", Position = p, Rotation = new Vector3(0, yaw + (bx < 0 ? 0.08f : -0.1f), 0) };
+                    node.AddChild((sail ? SailBoat(boats.Count) : RowBoatMesh()).ToInstance("BoatMesh"));
+                    AddChild(node);
+                    boats.Add((node, p, yaw, boats.Count * 1.7f));
+                }
+            }
+            var mi = b.ToInstance("Harbour");
+            mi.VisibilityRangeEnd = 600f;
+            AddChild(mi);
+        }
+
+        static MeshBuilder RowBoatMesh()
+        {
+            var b = new MeshBuilder();
+            PropMeshes.Build(b, "rowboat", -1, 31);
+            return b;
+        }
+
+        static MeshBuilder SailBoat(int seed)
+        {
+            var b = new MeshBuilder();
+            var hull = Palette.Fabric[(seed * 5 + 2) % Palette.Fabric.Length];
+            // the hull: a stretched, cut ellipsoid with a rim, a mast and a triangle sail
+            b.Ellipsoid(new Vector3(0, 0.25f, 0), new Vector3(1.1f, 0.75f, 2.6f), hull, 8, 16, cut: 0f);
+            using (b.PushXf(new Transform3D(Basis.Identity.Scaled(new Vector3(1f, -1f, 1f)), new Vector3(0, 0.3f, 0))))
+                b.Ellipsoid(Vector3.Zero, new Vector3(1.1f, 0.6f, 2.6f), Palette.White, 6, 16, cut: 0f);
+            b.Box(new Vector3(0, 0.32f, 0), new Vector3(1.9f, 0.06f, 4.4f), Palette.WoodLight);
+            b.Cylinder(new Vector3(0, 0.3f, -0.3f), new Vector3(0, 5.2f, -0.3f), 0.07f, 0.05f, Palette.WoodDark, 8);
+            b.Beam(new Vector3(0, 1.1f, -0.3f), new Vector3(0, 1.1f, 2.0f), 0.06f, 0.06f, Palette.WoodDark);
+            var sail = Palette.Hex("#fbf4e4");
+            b.Triangle(new Vector3(0.02f, 5.0f, -0.25f), new Vector3(0.02f, 1.2f, -0.25f), new Vector3(0.02f, 1.2f, 1.95f), sail, Vector3.Right);
+            b.Triangle(new Vector3(-0.02f, 5.0f, -0.25f), new Vector3(-0.02f, 1.2f, -0.25f), new Vector3(-0.02f, 1.2f, 1.95f), sail.Darkened(0.08f), Vector3.Left);
+            b.Triangle(new Vector3(0.02f, 4.6f, -0.4f), new Vector3(0.02f, 1.3f, -2.3f), new Vector3(0.02f, 1.3f, -0.4f), sail, Vector3.Right);
+            b.Triangle(new Vector3(-0.02f, 4.6f, -0.4f), new Vector3(-0.02f, 1.3f, -2.3f), new Vector3(-0.02f, 1.3f, -0.4f), sail.Darkened(0.08f), Vector3.Left);
+            return b;
+        }
+
+        // ------------------------------------------------------------------ the lighthouse
+
+        void Lighthouse(SceneSite site)
+        {
+            var c = site.Center;
+            float y0 = world.HF.Height(c.X, c.Z);
+            var b = new MeshBuilder();
+            var red = Palette.Hex("#c8463a");
+            float h = 15f, r0 = 2.3f, r1 = 1.5f;
+            using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(c.X, y0, c.Z))))
+            {
+                b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");
+                b.Cylinder(new Vector3(0, -1.5f, 0), new Vector3(0, 0.6f, 0), r0 + 0.5f, r0 + 0.4f, Palette.Stone, 16);
+                b.Use(Mat.Pattern("plaster")); b.UvScale = ProcTex.Metres("plaster");
+                // white and red bands
+                int bands = 5;
+                for (int i = 0; i < bands; i++)
+                {
+                    float ya = 0.6f + h * i / bands, yb = 0.6f + h * (i + 1) / bands;
+                    float ra = Mathf.Lerp(r0, r1, (float)i / bands), rb = Mathf.Lerp(r0, r1, (float)(i + 1) / bands);
+                    b.Cylinder(new Vector3(0, ya, 0), new Vector3(0, yb, 0), ra, rb, i % 2 == 0 ? Palette.White : red, 16, false, false);
+                }
+                b.Use(Mat.Toon); b.UvScale = 1f;
+                float top = 0.6f + h;
+                // the gallery and its railing, the lantern room, the cap
+                b.Cylinder(new Vector3(0, top, 0), new Vector3(0, top + 0.25f, 0), r1 + 0.7f, r1 + 0.7f, TrainColor, 18);
+                for (int i = 0; i < 18; i++)
+                {
+                    float a = i * Mathf.Tau / 18;
+                    var p = new Vector3(Mathf.Cos(a) * (r1 + 0.6f), top + 0.25f, Mathf.Sin(a) * (r1 + 0.6f));
+                    b.Cylinder(p, p + Vector3.Up * 0.9f, 0.03f, 0.03f, TrainColor, 5);
+                }
+                var ring = new List<Vector3>();
+                for (int i = 0; i <= 24; i++) { float a = i * Mathf.Tau / 24; ring.Add(new Vector3(Mathf.Cos(a) * (r1 + 0.6f), top + 1.15f, Mathf.Sin(a) * (r1 + 0.6f))); }
+                b.Tube(ring, 0.04f, TrainColor, 5, false);
+                b.Cylinder(new Vector3(0, top + 0.25f, 0), new Vector3(0, top + 0.6f, 0), r1 * 0.85f, r1 * 0.85f, TrainColor, 16);
+                b.Use(Mat.NightGlow);
+                b.Cylinder(new Vector3(0, top + 0.6f, 0), new Vector3(0, top + 2.1f, 0), r1 * 0.78f, r1 * 0.78f, Palette.Glass, 16);
+                b.Use(Mat.Toon);
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = i * Mathf.Tau / 8;
+                    var p = new Vector3(Mathf.Cos(a) * r1 * 0.8f, top + 0.6f, Mathf.Sin(a) * r1 * 0.8f);
+                    b.Cylinder(p, p + Vector3.Up * 1.5f, 0.04f, 0.04f, TrainColor, 5);
+                }
+                b.Cylinder(new Vector3(0, top + 2.1f, 0), new Vector3(0, top + 2.9f, 0), r1 * 0.95f, 0.15f, red, 16);
+                b.Sphere(new Vector3(0, top + 3.0f, 0), 0.2f, Palette.Gold, 5, 8);
+                // a door and little windows up the tower
+                b.RoundBox(new Vector3(0, 1.5f, -r0 - 0.02f), new Vector3(1.0f, 1.9f, 0.16f), 0.04f, TrainColor, 2);
+                foreach (float wy in new[] { 5f, 9f, 13f })
+                {
+                    float rr = Mathf.Lerp(r0, r1, (wy - 0.6f) / h);
+                    b.Use(Mat.NightGlow);
+                    b.Box(new Vector3(0, wy, -rr - 0.02f), new Vector3(0.45f, 0.65f, 0.1f), Palette.Glass);
+                    b.Use(Mat.Toon);
+                }
+            }
+            var mi = b.ToInstance("Lighthouse");
+            mi.VisibilityRangeEnd = 1400f;
+            AddChild(mi);
+            shapes.Cylinder(c.X, y0 - 1.5f, c.Z, r0 + 0.4f, h + 4f);
+            // the turning beam: two soft light cones that show at night
+            var beam = new Node3D { Name = "LighthouseBeam", Position = new Vector3(c.X, y0 + 0.6f + h + 1.35f, c.Z), Visible = false };
+            var cone = new MeshBuilder(BeamMat);
+            foreach (float dir in new[] { -1f, 1f })
+                cone.Cylinder(Vector3.Zero, new Vector3(dir * 40f, -2.5f, 0), 0.25f, 3.8f, Colors.White, 14, false, false);
+            beam.AddChild(cone.ToInstance("Cone", shadows: false));
+            AddChild(beam);
+            beams.Add(beam);
+            var lamp = new OmniLight3D { Position = new Vector3(c.X, y0 + 0.6f + h + 1.35f, c.Z), LightColor = new Color(1f, 0.9f, 0.6f), LightEnergy = 3f, OmniRange = 18f, Visible = false, ShadowEnabled = false };
+            AddChild(lamp);
+            lights.Add(lamp);
+        }
+
+        static readonly Color TrainColor = Palette.Hex("#2b2f38");
+        static Material beamMat;
+        static Material BeamMat => beamMat ??= new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(1f, 0.9f, 0.62f, 0.07f), BlendMode = BaseMaterial3D.BlendModeEnum.Add, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            DisableReceiveShadows = true, DisableFog = false,
+        };
 
         // ------------------------------------------------------------------ every frame
 
@@ -621,9 +866,22 @@ namespace Hearthwick.World
                 var r = boat.Rotation;
                 boat.Rotation = new Vector3(Mathf.Sin(time * 0.9f) * 0.03f, r.Y, Mathf.Sin(time * 1.1f + 1f) * 0.04f);
             }
+            foreach (var (node, rest, yaw, phase) in boats)
+            {
+                node.Position = rest + new Vector3(0, Mathf.Sin(time * 1.1f + phase) * 0.07f, 0);
+                node.Rotation = new Vector3(Mathf.Sin(time * 0.8f + phase) * 0.035f, node.Rotation.Y, Mathf.Sin(time * 1.0f + phase + 1f) * 0.05f);
+            }
             bool night = world.Time.Night > 0.35f;
-            if (lights.Count > 0 && lights[0].Visible != night)
-                foreach (var l in lights) l.Visible = night;
+            foreach (var bm in beams)
+            {
+                bm.Visible = night;
+                if (night) bm.Rotation = new Vector3(0, time * 0.7f, 0);
+            }
+            if (lit != night)
+            {
+                lit = night;
+                foreach (var l in lights) l.Visible = night && !darkLights.Contains(l);
+            }
         }
     }
 }

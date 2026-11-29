@@ -1,7 +1,8 @@
 // The authored part of the world plan: composed groups of props and where they go (the village's side yards, alleys,
 // back gardens and plaza corners; the ranch, Riverbend, the lake; every field's dressing and border; fence runs and
-// hedgerows along the roads; wayside shrines and milestones; the creatures' yards). Positions are world metres; a
-// group's yaw turns its front (local -Z) toward a road or a house. See WorldPlan.cs for the rules every item obeys.
+// hedgerows along the roads; wayside shrines and milestones; the pig pens and the generated pastures; the creatures'
+// yards). Positions are world metres; a group's yaw turns its front (local -Z) toward a road or a house. See WorldPlan.cs
+// for the rules every item obeys.
 using System;
 using System.Collections.Generic;
 
@@ -46,8 +47,10 @@ namespace Hearthwick.World
             Ranch();
             Riverbend();
             Lakeside();
+            GeneratedTowns();
             Fields();
             Countryside();
+            Livestock();
             Roadsides();
         }
 
@@ -302,12 +305,13 @@ namespace Hearthwick.World
 
             // somewhere to fish on the river, near the bridge
             {
-                float len = WorldLayout.PolyLength(WorldLayout.River);
+                var willow = WorldLayout.Rivers[0].Points;
+                float len = WorldLayout.PolyLength(willow);
                 for (float s = 0; s < len; s += 3f)
                 {
-                    var p = WorldLayout.PolyAt(WorldLayout.River, s);
+                    var p = WorldLayout.PolyAt(willow, s);
                     if ((p - new P2(-100, -14)).Length > 3f) continue;
-                    var q = WorldLayout.PolyAt(WorldLayout.River, s + 1f);
+                    var q = WorldLayout.PolyAt(willow, s + 1f);
                     var d = q - p; var n = new P2(d.Z, -d.X) * (1f / d.Length);
                     var spot = p + n * (WorldLayout.RiverHalfWidth + 2.6f);
                     Group("fishing", spot, YawToward(spot, p), PlanRules.Shore);
@@ -323,6 +327,71 @@ namespace Hearthwick.World
             Put("signpost", new P2(8.5f, 128f), 90, PlanRules.Roadside);
         }
 
+        // ------------------------------------------------------------------ livestock: the pig pens and the generated pastures
+
+        /// <summary>Fences and fills the pig pens and the pastures that WorldLayout.Gen.cs (Livestock) set out (the authored
+        /// pasture and cow pasture are dressed in Countryside).</summary>
+        void Livestock()
+        {
+            foreach (var s in WorldLayout.Sites)
+            {
+                if (s.Kind == "pig_pen") PigPen(s);
+                else if (s.Kind == "pasture" && s.Id != "pasture") Pasture(s, sheep: true);
+                else if (s.Kind == "cow_pasture" && s.Id != "cow_pasture") Pasture(s, sheep: false);
+            }
+        }
+
+        /// <summary>A pig pen: a picket fence round a 9 x 7.5 m yard with a gate toward the road, the sty in a back corner, a
+        /// mud wallow, a feeding trough, feed by the gate; a sow and her piglets live in it.</summary>
+        void PigPen(SceneSite s)
+        {
+            var c = s.Center;
+            float yaw = s.Yaw * 180f / MathF.PI;
+            var rnd = new Random(WorldGen.Seed * 7 + (int)(c.X * 13f) + (int)(c.Z * 7f));
+            const float hx = 4.5f, hz = 3.75f;   // whole fence pieces (1.5 m) on every side
+            P2 L(float x, float z) => Local(c, yaw, x, z);
+            // the fence first, one run from the gate (a piece left out of the front) all the way round; then what is inside
+            Line(LineKind.Fence, new[] { L(0, -hz), L(-hx, -hz), L(-hx, hz), L(hx, hz), L(hx, -hz), L(1.5f, -hz) }, PlanRules.Site);
+            float side = rnd.NextDouble() < 0.5 ? -1f : 1f;
+            Put("pig_sty", L(side * (hx - 1.6f), hz - 1.35f), yaw, PlanRules.Site, force: true);
+            var mud = L(-side * 1.7f, 1.0f);
+            Put("mud_wallow", mud, rnd.Next(360), PlanRules.Site, force: true);
+            Put("feed_trough", L(side * 2.4f, -hz + 0.9f), yaw + 90f, PlanRules.Site, force: true);
+            Put("sacks", L(-1.4f, -hz - 1.6f), yaw + 15f, PlanRules.Site);
+            if (rnd.NextDouble() < 0.6) Put("hay_bale", L(3.0f, -hz - 1.75f), yaw + 80f, PlanRules.Site);
+            Yard("pigs", c, 2.9f, 3 + rnd.Next(3)).Spot = mud;
+        }
+
+        /// <summary>A generated pasture: a ring of stone wall (sheep, mostly) or fence with a gate toward the road, a water
+        /// trough and hay inside, and the flock or the herd (sized to the pasture).</summary>
+        void Pasture(SceneSite s, bool sheep)
+        {
+            var c = s.Center;
+            float R = s.Radius;
+            var rnd = new Random(WorldGen.Seed * 11 + (int)(c.X * 13f) + (int)(c.Z * 7f));
+            var kind = sheep && rnd.NextDouble() < 0.6 ? LineKind.Wall : LineKind.Fence;
+            // the gate is where the site faces (its yaw: toward the road); a piece about every 1.5 m of the ring
+            float gateAng = MathF.Atan2(-MathF.Cos(s.Yaw), -MathF.Sin(s.Yaw));
+            float ring = R - 0.6f, gap = 2.4f / ring;
+            int n = Math.Max(8, (int)MathF.Round((MathF.Tau - 2f * gap) * ring / 1.5f));
+            var pts = new List<P2>();
+            for (int k = 0; k <= n; k++)
+            {
+                float a = gateAng + gap + k * (MathF.Tau - 2f * gap) / n;
+                pts.Add(c + new P2(MathF.Cos(a), MathF.Sin(a)) * ring);
+            }
+            Line(kind, pts, PlanRules.Site);
+            // a trough on one side of the gate, hay on the other
+            float off = (rnd.NextDouble() < 0.5 ? 1f : -1f) * (0.45f + (float)rnd.NextDouble() * 0.5f);
+            var tp = c + new P2(MathF.Cos(gateAng + off), MathF.Sin(gateAng + off)) * (R - 3.2f);
+            Put("trough", tp, YawToward(tp, c), PlanRules.Site, force: true);
+            var hp = c + new P2(MathF.Cos(gateAng - off), MathF.Sin(gateAng - off)) * (R - 3.6f);
+            if (sheep) { Put("hay_bale", hp, YawToward(hp, c) + 10f, PlanRules.Site, force: true); Put("hay_bale", hp + (c - hp).Normalized * 1.3f, YawToward(hp, c) - 25f, PlanRules.Site, force: true); }
+            else Put("haystack", hp, rnd.Next(360), PlanRules.Site, force: true);
+            if (sheep) Yard("sheep", c, R - 4f, Math.Clamp((int)(R * 0.45f), 6, 10));
+            else Yard("cows", c, R - 3.5f, Math.Clamp((int)(R * 0.3f), 3, 6));
+        }
+
         // ------------------------------------------------------------------ fences and hedgerows along the roads, milestones
 
         void Roadsides()
@@ -333,14 +402,27 @@ namespace Hearthwick.World
             RoadLines(WorldLayout.Roads[2], 92f, 13);     // Meadow Lane
             RoadLines(WorldLayout.Roads[3], 0f, 17);      // Lakeside Path
             // milestones along the King's Road
-            float len = WorldLayout.PolyLength(king.Points);
-            for (float s = 40f; s < len; s += 95f)
+            Milestones(king, 40f, 95f, 100f);
+            // the country roads between the towns: hedgerows and fences, milestones
+            int salt = 30;
+            foreach (var road in WorldLayout.Roads)
             {
-                var p = WorldLayout.PolyAt(king.Points, s);
-                if (MathF.Abs(p.X) < 100f) continue;
-                var q = WorldLayout.PolyAt(king.Points, s + 1f);
-                var d = q - p; var n = new P2(-d.Z, d.X) * (1f / d.Length);
-                var at = p + n * (king.Width * 0.5f + 1.5f);
+                if (road.Street || WorldLayout.Roads.IndexOf(road) < 5 || road.Name.EndsWith("Station Road")) continue;
+                RoadLines(road, 0f, salt++);
+                Milestones(road, 60f, 140f, 0f);
+            }
+        }
+
+        void Milestones(Road road, float first, float every, float clearOfHome)
+        {
+            float len = WorldLayout.PolyLength(road.Points);
+            for (float s = first; s < len - 20f; s += every)
+            {
+                var p = WorldLayout.PolyAt(road.Points, s);
+                if (p.Length < clearOfHome || WorldLayout.TownAt(p, 20f) != null) continue;
+                var d = WorldLayout.PolyDir(road.Points, s);
+                var n = new P2(d.Z, -d.X);
+                var at = p + n * (road.Width * 0.5f + 1.5f);
                 Put("milestone", at, YawToward(at, p), PlanRules.Roadside);
             }
         }
@@ -370,7 +452,7 @@ namespace Hearthwick.World
                             var d = q - p; float dl = d.Length; if (dl < 1e-3f) continue;
                             var n = new P2(-d.Z / dl, d.X / dl) * side;
                             var at = p + n * off;
-                            if (at.Length < from) { if (pts.Count > 1) Line(k, pts); pts.Clear(); continue; }
+                            if (at.Length < from || WorldLayout.TownAt(at, 12f) is Town tn && !(tn.Authored && from > 0)) { if (pts.Count > 1) Line(k, pts); pts.Clear(); continue; }
                             pts.Add(at);
                         }
                         if (pts.Count > 1) Line(k, pts);
@@ -378,6 +460,86 @@ namespace Hearthwick.World
                     s += run + 5f + (float)rnd.NextDouble() * 14f;
                 }
             }
+        }
+    
+        // ------------------------------------------------------------------ the generated towns
+
+        static readonly string[] SideGroups = { "woodshed", "supplies", "barrels", "flowers", "laundry", "cart_stop", "pots", "pumpkins" };
+        static readonly string[] BackGroups = { "garden", "coop", "laundry", "hay", "bees", "woodshed", "stooks", "garden" };
+        static readonly string[] PlazaGroups = { "pots", "supplies", "barrels", "flowers" };
+
+        void GeneratedTowns()
+        {
+            foreach (var t in WorldLayout.Towns)
+            {
+                if (t.Authored) continue;
+                var rnd = new Random(t.Seed + 77);
+                // the plaza's corners (between the streets), a notice board
+                for (int k = 0; k < 4; k++)
+                {
+                    float a = MathF.PI * 0.25f + k * MathF.PI * 0.5f;
+                    var at = t.Center + new P2(MathF.Cos(a), MathF.Sin(a)) * (t.PlazaRadius + 1.8f);
+                    Group(PlazaGroups[(k + rnd.Next(4)) % 4], at, YawToward(at, t.Center), PlanRules.Plaza);
+                }
+                {
+                    float a = MathF.PI * 0.25f + rnd.Next(4) * MathF.PI * 0.5f + 0.35f;
+                    var at = t.Center + new P2(MathF.Cos(a), MathF.Sin(a)) * (t.PlazaRadius + 0.6f);
+                    Put("notice_board", at, YawToward(at, t.Center), PlanRules.Plaza);
+                }
+                foreach (var lot in t.Lots)
+                {
+                    var front = WorldLayout.FrontDir(lot.Turns);
+                    var (ex, ez) = WorldLayout.LotExtent(lot);
+                    float depth = (lot.Turns & 1) == 0 ? ez : ex, width = (lot.Turns & 1) == 0 ? ex : ez;
+                    var along = front.Right;
+                    float faceStreet = YawToward(lot.Center, lot.Center + front);
+                    // a side yard next to the lot (facing the street), every other lot
+                    if (rnd.NextDouble() < 0.6)
+                    {
+                        int sideSign = rnd.NextDouble() < 0.5 ? 1 : -1;
+                        var at = lot.Center + along * (sideSign * (width * 0.5f + 2.4f)) + front * (depth * 0.15f);
+                        Group(SideGroups[rnd.Next(SideGroups.Length)], at, faceStreet + 90f * sideSign);
+                    }
+                    // the back garden
+                    var back = lot.Center - front * (depth * 0.5f + 3.6f) + along * (((float)rnd.NextDouble() - 0.5f) * width * 0.4f);
+                    string g = BackGroups[rnd.Next(BackGroups.Length)];
+                    if (Group(g, back, faceStreet + 180f) > 0 && g == "coop") Yard("chickens", back - front * 3.5f, 5f, 3 + rnd.Next(3));
+                    // a picket fence along the back
+                    if (rnd.NextDouble() < 0.7)
+                    {
+                        var b0 = lot.Center - front * (depth * 0.5f + 1.6f) - along * (width * 0.5f);
+                        var b1 = lot.Center - front * (depth * 0.5f + 1.6f) + along * (width * 0.5f);
+                        Line(LineKind.Fence, new[] { b0, b1 });
+                    }
+                }
+                // a bench and a cart where the streets leave town
+                foreach (var gate in t.Gates)
+                {
+                    var dir = (gate - t.Center).Normalized;
+                    var side = dir.Right * (rnd.NextDouble() < 0.5 ? 1f : -1f);
+                    var at = gate - dir * 6f + side * 4.6f;
+                    Group(rnd.NextDouble() < 0.5 ? "bench" : "cart_stop", at, YawToward(at, at - side));
+                }
+                if (t.Port) PortDressing(t, rnd);
+            }
+        }
+
+        void PortDressing(Town t, Random rnd)
+        {
+            var harbour = WorldLayout.Sites.Find(s => s.Kind == "harbour" && s.Id.EndsWith(t.Id));
+            if (harbour == null) return;
+            var c = harbour.Center;
+            // things on the quay either side of the pier (inland of the water)
+            foreach (int sx in new[] { -1, 1 })
+            {
+                var at = c + new P2(sx * 7.5f, -4.5f);
+                Group(rnd.NextDouble() < 0.5 ? "barrels" : "supplies", at, 0, PlanRules.Site | PlanRules.Shore);
+                Group("fishing", c + new P2(sx * 11.5f, -1.5f), 180, PlanRules.Site | PlanRules.Shore);
+            }
+            Put("rowboat", c + new P2(-14f, -0.5f), 100, PlanRules.Site | PlanRules.Shore);
+            Put("rowboat", c + new P2(15f, 0.5f), 70, PlanRules.Site | PlanRules.Shore);
+            Put("lantern_stand", c + new P2(-3.2f, -6.5f), 0, PlanRules.Site);
+            Put("lantern_stand", c + new P2(3.2f, -6.5f), 0, PlanRules.Site);
         }
     }
 }

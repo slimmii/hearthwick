@@ -79,7 +79,9 @@ namespace Hearthwick.Player
         {
             float dt = (float)Math.Min(delta, 0.05);
             if (Mode == CamMode.Fixed) return;
-            if (Mode == CamMode.Follow || Mode == CamMode.Orbit)
+            // keys typed into a text field are not for the camera
+            bool typing = GetViewport().GuiGetFocusOwner() is LineEdit;
+            if ((Mode == CamMode.Follow || Mode == CamMode.Orbit) && !typing)
             {
                 float turn = (Input.IsActionPressed(GameInput.CamRight) ? 1 : 0) - (Input.IsActionPressed(GameInput.CamLeft) ? 1 : 0);
                 if (turn != 0) { Yaw -= turn * dt * 2.0f; lastManual = Time.GetTicksMsec() / 1000.0; }
@@ -132,7 +134,7 @@ namespace Hearthwick.Player
         void Orbit(float dt)
         {
             Yaw += OrbitSpin * dt;
-            if (Mode == CamMode.Orbit && OrbitPanLimit.X < 1e5f)
+            if (Mode == CamMode.Orbit && OrbitPanLimit.X < 1e5f && GetViewport().GuiGetFocusOwner() is not LineEdit)
             {
                 var move = Vector2.Zero;
                 if (Input.IsActionPressed(GameInput.Forward)) move.Y -= 1;

@@ -21,7 +21,8 @@ namespace Hearthwick.Player
 
         public float WalkSpeed = 2.6f, RunSpeed = 5.6f, SprintSpeed = 8.2f, SwimSpeed = 2.4f;
         public float JumpSpeed = 6.2f, Gravity = 18f;
-        float moveSpeed;
+        float moveSpeed, rigDrop;
+        const uint FloorMask = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerProp | Terrain.LayerHidden;
 
         public float Heading => Facing;
         public float MoveSpeed => moveSpeed;
@@ -119,8 +120,17 @@ namespace Hearthwick.Player
             Rig.Grounded = IsOnFloor() || Swimming;
             Rig.VerticalSpeed = Velocity.Y;
             Rig.RunSpeed = RunSpeed;
-            // swimming: sink the rig so the water reaches the shoulders
-            Rig.Position = new Vector3(0, Swimming ? -0.0f : 0f, 0);
+            // the body rides SafeMargin above the floor while it moves, and higher on slopes (the capsule's round bottom
+            // touches uphill of its centre): set the rig down on the floor right under the character
+            float drop = 0f;
+            if (IsOnFloor() && !Swimming)
+            {
+                var from = GlobalPosition + Vector3.Up * 0.3f;
+                var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, GlobalPosition + Vector3.Down * 0.2f, FloorMask));
+                if (hit.Count > 0) drop = Mathf.Clamp(hit["position"].AsVector3().Y - GlobalPosition.Y, -0.15f, 0.03f);
+            }
+            rigDrop = Mathf.Lerp(rigDrop, drop, 1f - Mathf.Exp(-dt * 25f));
+            Rig.Position = new Vector3(0, rigDrop, 0);
         }
 
         public Vector3 FacingDir => new(-Mathf.Sin(Facing), 0, -Mathf.Cos(Facing));

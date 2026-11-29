@@ -1,7 +1,8 @@
-// Ambient life: the animals of the farms and ponds (Animals.cs: chickens, ducks with ducklings, sheep, cows, living in
-// the yards the world plan set out) and the small flying things (Flyers.cs: butterflies by day, fireflies at night,
-// bees at the hives, flocks of birds and little ground birds that fly up when you come close). Only what is near the
-// player is animated; the rest waits, hidden. Chickens go to roost at night.
+// Ambient life: the animals of the farms and ponds (Animals.cs: chickens, ducks with ducklings, sheep, cows, pigs with
+// their piglets, living in the yards the world plan set out) and the small flying things (Flyers.cs: butterflies by day,
+// fireflies at night, bees at the hives, flocks of birds and little ground birds that fly up when you come close). Only
+// what is near the player is animated; the rest waits, hidden. Chickens go to roost at night; a player's new plot moves
+// the animals standing on it aside.
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
@@ -20,6 +21,8 @@ namespace Hearthwick.Ambient
         WorldPlan plan;
         Flyers flyers;
         public readonly List<Animal> Animals = new();
+        /// <summary>Animals cast shadows within this many metres of the player.</summary>
+        const float ShadowRange = 40f;
 
         public void Init(GameWorld w)
         {
@@ -39,6 +42,15 @@ namespace Hearthwick.Ambient
                     case "cows":
                         for (int i = 0; i < y.Count; i++) Spawn(new Cow(), y, rnd.Next());
                         break;
+                    case "pigs":
+                        {
+                            // a sow (two in a bigger pen) and her piglets, of her breed
+                            int look = rnd.Next(Pig.Looks), adults = y.Count >= 5 ? 2 : 1;
+                            var sow = Spawn(new Pig { Look = look, Spot = y.Spot }, y, rnd.Next());
+                            for (int i = 1; i < adults; i++) Spawn(new Pig { Spot = y.Spot }, y, rnd.Next());
+                            for (int i = adults; i < y.Count; i++) Spawn(new Pig { Look = look, Piglet = true, Leader = sow, Spot = y.Spot }, y, rnd.Next());
+                            break;
+                        }
                     case "pondducks":
                         {
                             var mother = Spawn(new Duck { PondLevel = WorldDecor.PondLevel(w.HF) }, y, rnd.Next());
@@ -74,6 +86,11 @@ namespace Hearthwick.Ambient
                 }
             }
             flyers = new Flyers(this, w, plan);
+            Events.On(Events.GroundChanged, o =>
+            {
+                if (o is not GroundChange ch) return;
+                foreach (var a in Animals) if (a.Away || ch.Contains(a.Position.X, a.Position.Z)) a.Regrounded();
+            });
             GD.Print($"[ambient] {Animals.Count} animals in {plan.Yards.Count} yards");
         }
 
@@ -94,21 +111,26 @@ namespace Hearthwick.Ambient
             foreach (var a in Animals)
             {
                 float d = new Vector2(a.Position.X - player.X, a.Position.Z - player.Z).Length();
-                bool show = d < a.ShowRange && !(night && a is Chicken);
+                bool show = d < a.ShowRange && !(night && a is Chicken) && !a.Away;
                 if (a.Visible != show) a.Visible = show;
-                if (show) a.Step(dt, player);
+                if (!show) continue;
+                a.SetShadows(d < ShadowRange);
+                a.Step(dt, player);
             }
             flyers.Tick(dt, player);
         }
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("ambient_list", "The ambient animals (chickens, ducks, sheep, cows): kind, position, state and distance to the player, nearest first " +
-                "(limit, default 12), and how many of each there are.", S.Object(("limit", S.Int("How many to list.", 1, 200))), (c, a) =>
+            r.AddSync("ambient_list", "The ambient animals (chickens, ducks, sheep, cows, pigs): kind, position, state (Idle, Walk, Graze, " +
+                "Flee, Follow, Rest) and distance to the player, nearest first (limit, default 12); how many of each there are, and the " +
+                "yards they live in by kind (chickens, ducks, sheep, cows, pigs...).", S.Object(("limit", S.Int("How many to list.", 1, 200))), (c, a) =>
                 {
                     var p = world.Player.GlobalPosition;
                     var counts = new JsonObject();
                     foreach (var an in Animals) { string k = an.GetType().Name; counts[k] = ((int?)counts[k] ?? 0) + 1; }
+                    var yards = new JsonObject();
+                    foreach (var y in plan.Yards) yards[y.Kind] = ((int?)yards[y.Kind] ?? 0) + 1;
                     var sorted = new List<Animal>(Animals);
                     sorted.Sort((x, y) => x.Position.DistanceTo(p).CompareTo(y.Position.DistanceTo(p)));
                     var arr = new JsonArray();
@@ -116,9 +138,12 @@ namespace Hearthwick.Ambient
                     foreach (var an in sorted)
                     {
                         if (arr.Count >= limit) break;
-                        arr.Add(new JsonObject { ["kind"] = an.GetType().Name, ["position"] = McpCtx.V3(an.Position), ["state"] = an.State.ToString(), ["distance"] = Math.Round(an.Position.DistanceTo(p), 1) });
+                        var o = new JsonObject { ["kind"] = an.GetType().Name, ["position"] = McpCtx.V3(an.Position), ["state"] = an.State.ToString(), ["distance"] = Math.Round(an.Position.DistanceTo(p), 1) };
+                        if (an is Pig pig && pig.Piglet) o["piglet"] = true;
+                        if (an.Away) o["away"] = true;
+                        arr.Add(o);
                     }
-                    return McpToolResult.Json(new JsonObject { ["counts"] = counts, ["nearest"] = arr });
+                    return McpToolResult.Json(new JsonObject { ["counts"] = counts, ["yards"] = yards, ["nearest"] = arr });
                 });
         }
     }

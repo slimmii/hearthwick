@@ -1,5 +1,6 @@
-// The village's public places: the plaza (a well, benches, flower planters, market stalls, lamp posts), lamp posts along
-// the village roads (lit at night), signposts at the junctions, and a wooden bridge where the King's Road crosses the river.
+// The towns' public places: every plaza (a well, benches, flower planters, market stalls, lamp posts; Hearthwick's statue),
+// lamp posts along the town streets (lit at night), signposts at the junctions and where the roads leave town, and a
+// wooden bridge wherever a road crosses a river.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -24,9 +25,10 @@ namespace Hearthwick.World
             AddChild(body);
             props = new MeshBuilder();
             Plaza();
+            foreach (var t in WorldLayout.Towns) if (!t.Authored) TownPlaza(t);
             RoadLamps();
             Signposts();
-            Bridge();
+            Bridges();
             AddChild(props.ToInstance("Props"));
         }
 
@@ -77,51 +79,124 @@ namespace Hearthwick.World
             Prop("statue", 0, -16.5f, 0, 1f, new Vector3(1.2f, 2f, 1.2f));
         }
 
+        /// <summary>A generated town's plaza: a well in the middle, lamps on the diagonals (clear of the streets), benches,
+        /// flower beds, a market stall or two and a banner.</summary>
+        void TownPlaza(Town t)
+        {
+            var rnd = new Random(t.Seed);
+            var c = t.Center;
+            float R = t.PlazaRadius;
+            Prop("well", c.X, c.Z, (float)rnd.NextDouble() * 90f, 1.6f, new Vector3(1.4f, 1.2f, 1.4f));
+            for (int k = 0; k < 4; k++)
+            {
+                float a = Mathf.Pi * 0.25f + k * Mathf.Pi * 0.5f;
+                var d = new P2(Mathf.Cos(a), Mathf.Sin(a));
+                var lamp = c + d * (R - 1.4f);
+                Prop("lamp_post", lamp.X, lamp.Z, 0, 1.05f, new Vector3(0.3f, 2.5f, 0.3f));
+                var inner = c + d * (R - 4.6f);
+                float face = Mathf.RadToDeg(Mathf.Atan2(d.X, d.Z));
+                switch ((k + rnd.Next(3)) % 4)
+                {
+                    case 0: Prop("bench", inner.X, inner.Z, face, 1f, new Vector3(2.6f, 0.6f, 1f)); break;
+                    case 1: Prop("flowerbed", inner.X, inner.Z, face + 90f, 1.2f); break;
+                    case 2: Prop("market_stall", inner.X, inner.Z, face, 1f, new Vector3(2.8f, 2.2f, 1.4f)); break;
+                    default: Prop("bench", inner.X, inner.Z, face, 1f, new Vector3(2.6f, 0.6f, 1f)); break;
+                }
+            }
+            var banner = c + new P2(R - 2.4f, -1.6f);
+            Prop("banner_pole", banner.X, banner.Z, -90, 1f);
+            Prop("flowerbed", c.X + 3.4f, c.Z + 3.4f, 45, 1.1f);
+            Prop("flowerbed", c.X - 3.4f, c.Z - 3.4f, 45, 1.1f);
+        }
+
         void RoadLamps()
         {
             foreach (var at in LampSpots()) Prop("lamp_post", at.X, at.Z, 0, 1f, new Vector3(0.3f, 2.5f, 0.3f));
         }
 
-        /// <summary>Where the road lamps stand: along the roads near the village (and the whole Lakeside Path and Ranch
-        /// Track), alternating sides, every ~26 m. (A pure function of the layout: the world plan keeps clear of them.)</summary>
+        /// <summary>Where the road lamps stand: along Hearthwick's roads near the village (and the whole Lakeside Path and
+        /// Ranch Track), along every other town's streets and every station road, alternating sides, every ~26 m. (A pure
+        /// function of the layout: the world plan keeps clear of them.)</summary>
         public static List<P2> LampSpots()
         {
             var spots = new List<P2>();
-            foreach (var road in WorldLayout.Roads)
+            for (int ri = 0; ri < WorldLayout.Roads.Count; ri++)
             {
+                var road = WorldLayout.Roads[ri];
+                bool home = ri < 5, station = road.Name.EndsWith("Station Road");
+                if (!home && !station && !road.Street) continue;
                 float len = WorldLayout.PolyLength(road.Points);
                 int side = 1;
-                for (float s = 22f; s < len; s += 26f)
+                for (float s = station ? 8f : 22f; s < len; s += station ? 18f : 26f)
                 {
                     var p = WorldLayout.PolyAt(road.Points, s);
-                    var q = WorldLayout.PolyAt(road.Points, Math.Min(len, s + 1f));
-                    var d = q - p; float l = d.Length; if (l < 1e-3f) continue;
-                    var n = new P2(-d.Z / l, d.X / l);
+                    var n = WorldLayout.PolyDir(road.Points, s).Right;
                     var at = p + n * (road.Width * 0.5f + 1.1f) * side;
                     side = -side;
-                    if (at.Length > 120f && road.Name != "Lakeside Path" && road.Name != "Ranch Track") continue;
-                    bool nearLot = false;
-                    foreach (var lot in WorldLayout.Lots) if (WorldLayout.LotDist(at, lot) < 1.5f) nearLot = true;
-                    if (nearLot || at.Length < WorldLayout.PlazaRadius + 2f) continue;
-                    if (WorldLayout.PolyDist(at, WorldLayout.River, out _) < WorldLayout.RiverHalfWidth + 6f) continue;
+                    if (home && at.Length > 120f && road.Name != "Lakeside Path" && road.Name != "Ranch Track") continue;
+                    if (!home && !station && WorldLayout.TownAt(at) == null) continue;
+                    if (WorldLayout.NearLot(at, 1.5f) || WorldLayout.PlazaEdgeDist(at, out _) < 2f) continue;
+                    if (WorldLayout.RiverEdgeDist(at) < 6f) continue;
+                    if (WorldLayout.RailDist(at) < Railway.BedHalfWidth + 2.5f) continue;
                     spots.Add(at);
                 }
             }
             return spots;
         }
 
-        /// <summary>The signposts at the junctions.</summary>
-        public static readonly P2[] SignSpots = { new(4.5f, -WorldLayout.PlazaRadius - 2f), new(-WorldLayout.PlazaRadius - 2f, 3.5f), new(-188f, 6f), new(154f, 6f) };
+        /// <summary>The signposts: Hearthwick's junctions, where the country roads leave a town (naming where they go), and
+        /// every generated town's gates (with its name). (position, yaw in degrees, label or null)</summary>
+        public static List<(P2 At, float Yaw, string Label)> SignSpots()
+        {
+            var o = new List<(P2, float, string)>
+            {
+                (new P2(4.5f, -WorldLayout.PlazaRadius - 2f), 0, "Mill Lane  ^\nKing's Road  < >"),
+                (new P2(-WorldLayout.PlazaRadius - 2f, 3.5f), 90, null),
+                (new P2(-188f, 6f), 180, "Clover Ranch"),
+                (new P2(154f, 6f), 0, "Lakeside"),
+            };
+            for (int ri = 5; ri < WorldLayout.Roads.Count; ri++)
+            {
+                var road = WorldLayout.Roads[ri];
+                if (road.Street || road.Points.Count < 3) continue;
+                bool station = road.Name.EndsWith("Station Road");
+                // at both ends, beside the road, facing along it
+                foreach (bool start in new[] { true, false })
+                {
+                    if (station && start) continue;
+                    var pts = road.Points;
+                    float len = WorldLayout.PolyLength(pts);
+                    float s = start ? 7f : len - 7f;
+                    var p = WorldLayout.PolyAt(pts, s);
+                    var d = WorldLayout.PolyDir(pts, s);
+                    var at = p + d.Right * (road.Width * 0.5f + 1.3f);
+                    if (WorldLayout.NearLot(at, 1f) || WorldLayout.RailDist(at) < 4f) continue;
+                    string label = station ? $"{WorldLayout.TownAt(pts[^1], 40f)?.Name ?? ""} Station  >" : road.Name;
+                    float yaw = Mathf.RadToDeg(Mathf.Atan2(-d.X, -d.Z)) + (start ? 0f : 180f);
+                    o.Add((at, yaw, label));
+                }
+            }
+            foreach (var t in WorldLayout.Towns)
+            {
+                if (t.Authored) continue;
+                foreach (var g in t.Gates)
+                {
+                    var d = (g - t.Center).Normalized;
+                    var at = g - d * 3f + d.Right * 3.8f;
+                    if (WorldLayout.NearLot(at, 1f) || WorldLayout.RailDist(at) < 4f) continue;
+                    o.Add((at, Mathf.RadToDeg(Mathf.Atan2(d.X, d.Z)), "Welcome to\n" + t.Name));
+                }
+            }
+            return o;
+        }
 
         void Signposts()
         {
-            Prop("signpost", 4.5f, -WorldLayout.PlazaRadius - 2f, 0);
-            Prop("signpost", -WorldLayout.PlazaRadius - 2f, 3.5f, 90);
-            Prop("signpost", -188f, 6f, 180);
-            Prop("signpost", 154f, 6f, 0);
-            AddLabel(new Vector3(4.5f, 0, -WorldLayout.PlazaRadius - 2f), "Mill Lane  ^\nKing's Road  < >");
-            AddLabel(new Vector3(-188f, 0, 6f), "Clover Ranch");
-            AddLabel(new Vector3(154f, 0, 6f), "Lakeside");
+            foreach (var (at, yaw, label) in SignSpots())
+            {
+                Prop("signpost", at.X, at.Z, yaw);
+                if (label != null) AddLabel(new Vector3(at.X, 0, at.Z), label);
+            }
         }
 
         void AddLabel(Vector3 at, string text)
@@ -135,34 +210,51 @@ namespace Hearthwick.World
             });
         }
 
-        // ---- the bridge over the river on the King's Road
+        // ---- bridges wherever a road crosses a river
 
-        void Bridge()
+        public int BridgeCount { get; private set; }
+
+        void Bridges()
         {
-            var road = WorldLayout.Roads[0];
-            P2? cross = null; P2 dir = default;
-            for (int i = 0; i + 1 < road.Points.Count && cross == null; i++)
-                for (int j = 0; j + 1 < WorldLayout.River.Count; j++)
-                    if (Intersect(road.Points[i], road.Points[i + 1], WorldLayout.River[j], WorldLayout.River[j + 1], out var pt))
-                    {
-                        cross = pt;
-                        var d = road.Points[i + 1] - road.Points[i];
-                        dir = d * (1f / d.Length);
-                        break;
-                    }
-            if (cross == null) return;
-            var c = cross.Value;
-            float half = WorldLayout.RiverHalfWidth + 6f;
-            var a = c - dir * half; var b = c + dir * half;
+            foreach (var road in WorldLayout.Roads)
+                foreach (var river in WorldLayout.Rivers)
+                    for (int i = 0; i + 1 < road.Points.Count; i++)
+                        for (int j = 0; j + 1 < river.Points.Count; j++)
+                            if (Intersect(road.Points[i], road.Points[i + 1], river.Points[j], river.Points[j + 1], out var pt))
+                            {
+                                var d = road.Points[i + 1] - road.Points[i];
+                                Bridge(road, river, pt, d.Normalized);
+                            }
+        }
+
+        void Bridge(Road road, RiverPath river, P2 c, P2 dir)
+        {
+            var hf = world.HF;
+            WorldLayout.RiverDist(c, out _, out float along);
+            float lvl = hf.RiverLevelAt(river, along);
+            // each end: out along the road until the ground is well above the water and clear of the bank
+            P2 End(float sign)
+            {
+                for (float t = 2f; t < 48f; t += 0.5f)
+                {
+                    var p = c + dir * (t * sign);
+                    if (WorldLayout.RiverEdgeDist(p) > 2.5f && hf.Height(p.X, p.Z) > lvl + 1.1f) return c + dir * ((t + 1.5f) * sign);
+                }
+                return c + dir * (48f * sign);
+            }
+            var a = End(-1f); var b = End(1f);
             float ha = world.Terrain.HeightAt(a.X, a.Z), hb = world.Terrain.HeightAt(b.X, b.Z);
             float width = road.Width;
+            float span = (b - a).Length;
+            float arch = Mathf.Clamp(span * 0.06f, 0.6f, 1.6f);
             var side = new Vector3(-dir.Z, 0, dir.X);
-            int n = 12;
+            int n = Mathf.Clamp((int)(span / 2.2f), 8, 24);
             var mb = new MeshBuilder();
             Vector3 Deck(float t)
             {
                 var p = a + (b - a) * t;
-                float y = Mathf.Lerp(ha, hb, t) + Mathf.Sin(t * Mathf.Pi) * 1.1f + 0.12f;
+                float y = Mathf.Lerp(ha, hb, t) + Mathf.Sin(t * Mathf.Pi) * arch + 0.12f;
+                y = Mathf.Max(y, lvl + 0.9f + Mathf.Sin(t * Mathf.Pi) * 0.4f);
                 return new Vector3(p.X, y, p.Z);
             }
             for (int i = 0; i < n; i++)
@@ -191,6 +283,14 @@ namespace Hearthwick.World
                     var rmid = (r0 + r1) * 0.5f + Vector3.Up * 0.6f;
                     body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.2f, 1.2f, seg) }, Transform = new Transform3D(basis, rmid) });
                 }
+                // trestle legs down to the river bed every few metres
+                if (i % 3 == 1 && i < n - 1)
+                    foreach (int s in new[] { -1, 1 })
+                    {
+                        var top = mid + side * s * (width * 0.5f + 0.1f) + Vector3.Down * 0.3f;
+                        float ground = world.Terrain.HeightAt(top.X, top.Z) - 0.4f;
+                        if (top.Y - ground > 0.6f) mb.Cylinder(new Vector3(top.X, ground, top.Z), top, 0.16f, 0.14f, Palette.WoodDark, 8);
+                    }
             }
             var pEnd = Deck(1f);
             foreach (int s in new[] { -1, 1 })
@@ -209,7 +309,9 @@ namespace Hearthwick.World
                     mb.Use(Mat.Toon); mb.UvScale = 1f;
                 }
             }
-            AddChild(mb.ToInstance("Bridge"));
+            var mi = mb.ToInstance("Bridge_" + BridgeCount++);
+            mi.VisibilityRangeEnd = 600f;
+            AddChild(mi);
         }
 
         static bool Intersect(P2 a, P2 b, P2 c, P2 d, out P2 p)

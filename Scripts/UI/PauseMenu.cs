@@ -1,4 +1,4 @@
-// Esc while playing: pauses the world. Resume, change your look, camera options, save, controls, quit.
+// Esc while playing: pauses the world. Resume, change your look, mark out a plot, camera options, save, controls, quit.
 using Godot;
 using Hearthwick.Core;
 
@@ -38,6 +38,8 @@ namespace Hearthwick.UI
             var w = GameWorld.Current;
             col.AddChild(UiTheme.Button("Resume", Close, 21, size));
             col.AddChild(UiTheme.Button("Change my look", () => { Close(); Main.Instance.OpenCreator(true); }, 21, size));
+            if (w.Feature<Building.PlotsFeature>() is { } plots && w.Player.Riding == null)
+                col.AddChild(UiTheme.Button("Mark out a new plot", () => { Close(); plots.Mode.Enter(); }, 21, size));
             col.AddChild(UiTheme.Button(w.Cam.MouseLook ? "Camera: mouse look" : "Camera: right-drag", () => { w.Cam.MouseLook = !w.Cam.MouseLook; Open(); }, 21, size));
             col.AddChild(UiTheme.Button("Save game", () => { SaveSystem.Save(w); w.Toast("Game saved"); }, 21, size));
             col.AddChild(UiTheme.Button("Quit to title", () => { Close(); SaveSystem.Save(w); Main.Instance.ShowTitle(); }, 21, size));
@@ -47,8 +49,11 @@ namespace Hearthwick.UI
                 "WASD / arrows   move\n" +
                 "Shift   sprint     Ctrl   walk\n" +
                 "Space   jump\n" +
-                "E   interact (build, ride, talk)\n" +
+                "E   interact (build, ride, talk, board the train)\n" +
+                "P   mark out a new plot\n" +
                 "H   whistle for your horse\n" +
+                "M   world map\n" +
+                "T   on the train: skip to the next stop\n" +
                 "G   wave\n" +
                 "C   change your look\n" +
                 "Right-drag / Q, Z   turn the camera\n" +
@@ -59,7 +64,11 @@ namespace Hearthwick.UI
                 "Right-drag   turn,  WASD   move\n" +
                 "R   rotate,  PgUp / PgDn   floor\n" +
                 "Ctrl+Z / Ctrl+Y   undo / redo\n" +
-                "Esc   leave build mode";
+                "Esc   leave build mode\n\n" +
+                "Plot mode\n" +
+                "Drag on the ground   mark out a plot\n" +
+                "R   turn its front,  Enter   claim it\n" +
+                "Click your plot   build on it or remove it";
             Visible = true;
             GameInput.SetPointerLock(false);
             GetTree().Paused = true;

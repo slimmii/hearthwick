@@ -1,8 +1,12 @@
-// The terrain heights: gentle hills (flatter around the village), a ring of mountains at the edge of the world, a river
-// carved down to a water level that only falls downstream, a lake, and flat pads for the plaza and every lot.
-// Engine-free and deterministic (own noise), so tests can check it and every machine gets the same world.
+// The terrain heights: gentle hills (flatter around Hearthwick), broad uplands farther out, mountains along the west,
+// north and east edges of the world, the sea along the south (sandy beaches and rocky cliffs), rivers carved down to a
+// water level that only falls downstream (in soft valleys), the lake, flat pads for every plaza and lot, and the railway's
+// bed (embankments and cuttings at a gentle grade, raised platforms at the stations; left alone where it crosses water or
+// a deep dip, which get bridges). Engine-free and deterministic (own noise), so tests can check it and every machine gets
+// the same world.
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Hearthwick.World
 {
@@ -62,13 +66,29 @@ namespace Hearthwick.World
         public readonly int N = WorldLayout.Samples;
         public readonly float[] H;
         public readonly Dictionary<string, float> LotHeight = new();
-        public float PlazaHeight;
-        /// <summary>The river's water level every RiverStep metres along it.</summary>
-        public readonly List<float> RiverLevel = new();
+        /// <summary>Each town's plaza height (by town id).</summary>
+        public readonly Dictionary<string, float> PlazaHeights = new();
+        public float PlazaHeight => PlazaHeights.TryGetValue("hearthwick", out var h) ? h : 2f;
+        /// <summary>Every river's water level every RiverStep metres along it (WorldLayout.Rivers order).</summary>
+        public readonly List<float[]> RiverLevels = new();
         public const float RiverStep = 4f;
         public float LakeLevel = WorldLayout.WaterLevel;
+        /// <summary>The top of the rails at every railway point (WorldLayout.Rail.Points).</summary>
+        public float[] RailTop = Array.Empty<float>();
+        /// <summary>Stretches of the railway on bridges (along from, along to): over water or a deep dip.</summary>
+        public readonly List<(float From, float To)> RailBridges = new();
+        /// <summary>The ground under the sleepers lies this far below the top of the rails.</summary>
+        public const float RailBedDrop = 0.45f;
+        /// <summary>A station platform's top above the top of the rails.</summary>
+        public const float PlatformRise = 0.12f;
+
+        /// <summary>The generated height of every sample something changed later (the player's plots), by sample index.</summary>
+        public readonly Dictionary<int, float> Pristine = new();
 
         public Heightfield() { H = new float[N * N]; }
+
+        /// <summary>The index of the sample at or before world coordinate v (clamped).</summary>
+        public int SampleIndex(float v) => Math.Clamp((int)MathF.Floor((v + WorldLayout.HalfSize) / WorldLayout.Cell), 0, N - 1);
 
         public static float ToWorld(int i) => -WorldLayout.HalfSize + i * WorldLayout.Cell;
 
@@ -99,84 +119,138 @@ namespace Hearthwick.World
         /// <summary>Slope 0 (flat) .. 1 (vertical).</summary>
         public float Slope(float x, float z) => 1f - Normal(x, z).Y;
 
-        public float RiverLevelAt(float along)
+        public float RiverLevelAt(RiverPath r, float along)
         {
-            if (RiverLevel.Count == 0) return LakeLevel;
+            if (r == null || r.Index >= RiverLevels.Count) return LakeLevel;
+            var lv = RiverLevels[r.Index];
             float f = along / RiverStep;
-            int i = Math.Clamp((int)f, 0, RiverLevel.Count - 1);
-            int j = Math.Min(i + 1, RiverLevel.Count - 1);
-            return RiverLevel[i] + (RiverLevel[j] - RiverLevel[i]) * Math.Clamp(f - i, 0, 1);
+            int i = Math.Clamp((int)f, 0, lv.Length - 1);
+            int j = Math.Min(i + 1, lv.Length - 1);
+            return lv[i] + (lv[j] - lv[i]) * Math.Clamp(f - i, 0, 1);
         }
 
-        /// <summary>The water surface height at a point, or float.NaN when there is no water (lake, river, low ground).</summary>
+        /// <summary>A river's spring pond level (its first water level).</summary>
+        public float SpringLevel(RiverPath r) => r.Index < RiverLevels.Count ? RiverLevels[r.Index][0] : LakeLevel;
+
+        /// <summary>The water surface height at a point, or float.NaN when there is no water (sea, lake, river, pond).</summary>
         public float WaterAt(float x, float z)
         {
             var p = new P2(x, z);
             float ground = Height(x, z);
-            float d = WorldLayout.PolyDist(p, WorldLayout.River, out float along);
-            if (d < WorldLayout.RiverHalfWidth + 1.5f)
+            float d = WorldLayout.RiverDist(p, out var river, out float along);
+            if (river != null && d < river.HalfWidthAt(along) + 1.5f)
             {
-                float lvl = RiverLevelAt(along);
+                float lvl = RiverLevelAt(river, along);
                 if (lvl > ground) return lvl;
             }
-            if ((p - WorldLayout.SpringPond).Length < WorldLayout.SpringPondRadius + 1f && RiverLevel.Count > 0 && RiverLevel[0] > ground) return RiverLevel[0];
+            foreach (var r in WorldLayout.Rivers)
+                if (r.SpringRadius > 0 && (p - r.Spring).Length < r.SpringRadius + 1f && SpringLevel(r) > ground) return SpringLevel(r);
             if (ground < LakeLevel) return LakeLevel;
             return float.NaN;
+        }
+
+        /// <summary>The top of the rails at a distance along the railway.</summary>
+        public float RailAt(float along)
+        {
+            var rail = WorldLayout.Rail;
+            if (RailTop.Length == 0) return 0f;
+            float f = rail.Wrap(along) / rail.StepLen;
+            int i = (int)f % RailTop.Length, j = (i + 1) % RailTop.Length;
+            return RailTop[i] + (RailTop[j] - RailTop[i]) * (f - (int)f);
+        }
+
+        /// <summary>Is this stretch of the railway on a bridge?</summary>
+        public bool OnRailBridge(float along)
+        {
+            foreach (var (a, b) in RailBridges) if (along >= a && along <= b) return true;
+            return false;
         }
     }
 
     public static class WorldGen
     {
-        public const int Seed = 1207;
+        public static int Seed => WorldLayout.Seed;
 
-        /// <summary>The terrain before the river, the lake and the flat pads.</summary>
-        public static float BaseHeight(float x, float z)
+        /// <summary>The terrain before the roads, rivers, the lake and the flat pads (the coast included).</summary>
+        public static float BaseHeight(float x, float z) => Coast(x, z, Inland(x, z));
+
+        static float Inland(float x, float z)
         {
             float r = MathF.Sqrt(x * x + z * z);
             float scale = 0.28f + 0.72f * Noise.Smooth(50, 280, r);
             float h = 5f;
             h += Noise.Fbm(x / 300f, z / 300f, Seed, 5) * 17f * scale;
             h += Noise.Fbm(x / 70f, z / 70f, Seed + 5, 3) * 2.8f * scale;
-            // the edge of the world: mountains (ridged), so nobody walks off the map
-            float edge = Noise.Smooth(360, 490, MathF.Max(MathF.Abs(x), MathF.Abs(z)));
-            h += MathF.Pow(edge, 1.4f) * (55f + 55f * Noise.Ridge(x / 160f, z / 160f, Seed + 9));
+            // broad uplands and lowlands farther out
+            h += Noise.Fbm(x / 700f, z / 700f, Seed + 3, 3) * 14f * Noise.Smooth(220, 520, r);
+            // the edge of the world: mountains (ridged) to the west, north and east, so nobody walks off the map
+            float edge = Noise.Smooth(790, 990, MathF.Max(MathF.Abs(x), -z));
+            if (edge > 0) h += MathF.Pow(edge, 1.4f) * (55f + 55f * Noise.Ridge(x / 160f, z / 160f, Seed + 9));
             // a few hills inside, the Windy Ridge east of the village
             float ridgeD = new P2(x - 270, z + 70).Length;
             h += Noise.Smooth(120, 20, ridgeD) * 14f;
+            // no stray lakes inland: low ground eases toward 2 m above the sea instead of dipping under it
+            if (h < 4f) h = 2f + 2f * MathF.Exp((h - 4f) * 0.5f);
             return h;
+        }
+
+        /// <summary>Shapes the ground toward the sea: a beach sloping into the water, or (where a noise says so) a cliff.</summary>
+        static float Coast(float x, float z, float h)
+        {
+            float dc = WorldLayout.CoastDist(x, z);
+            if (dc > 150f) return h;
+            float cliff = Noise.Smooth(0.08f, 0.38f, Noise.Fbm(x / 240f, 7.5f, Seed + 21, 2));
+            float beach = dc >= 0 ? 0.25f + dc * 0.05f : dc * 0.09f;
+            float top = MathF.Max(h, 7f + 7f * cliff);
+            float cliffP = dc >= 7f ? top : dc >= 0 ? -2.5f + (top + 2.5f) * Noise.Smooth(0f, 7f, dc) : -2.5f + dc * 0.12f;
+            float shore = beach + (cliffP - beach) * cliff;
+            shore = MathF.Max(shore, -16f + Noise.Fbm(x / 60f, z / 60f, Seed + 23, 2) * 2f);
+            if (dc <= 0) return shore;
+            return shore + (h - shore) * Noise.Smooth(30f, 150f, dc);
         }
 
         public static Heightfield Generate()
         {
+            WorldLayout.Ensure();
             var hf = new Heightfield();
             int n = hf.N;
-            System.Threading.Tasks.Parallel.For(0, n, iz =>
+            Parallel.For(0, n, iz =>
             {
                 for (int ix = 0; ix < n; ix++)
                     hf.H[iz * n + ix] = BaseHeight(Heightfield.ToWorld(ix), Heightfield.ToWorld(iz));
             });
+            // the roads follow a smoothed ground (a box blur of 16 m) so they do not climb every bump
+            var blur = Blur(hf.H, n, 4);
 
             // flat pads: their heights from the base terrain
-            hf.PlazaHeight = MathF.Max(1.8f, BaseHeight(WorldLayout.Plaza.X, WorldLayout.Plaza.Z));
+            foreach (var t in WorldLayout.Towns) hf.PlazaHeights[t.Id] = MathF.Max(1.8f, BaseHeight(t.Center.X, t.Center.Z));
             foreach (var lot in WorldLayout.Lots)
                 hf.LotHeight[lot.Id] = MathF.Max(1.6f, BaseHeight(lot.Center.X, lot.Center.Z));
 
-            // the river's water level: the base terrain along it minus a bank, never rising downstream, reaching the lake
-            float len = WorldLayout.PolyLength(WorldLayout.River);
-            float level = float.MaxValue;
-            for (float s = 0; s <= len + Heightfield.RiverStep; s += Heightfield.RiverStep)
+            // every river's water level: the base terrain along it minus a bank, never rising downstream, reaching the
+            // lake or the sea at sea level (the lake's outlet stays at sea level all the way)
+            foreach (var river in WorldLayout.Rivers)
             {
-                var p = WorldLayout.PolyAt(WorldLayout.River, s);
-                float b = BaseHeight(p.X, p.Z) - 1.6f;
-                // where the river passes the village, keep it below the pads near it
-                level = MathF.Min(level, b);
-                float toLake = len - s;
-                float lv = MathF.Max(level, WorldLayout.WaterLevel);
-                if (toLake < 80f) lv = WorldLayout.WaterLevel + (lv - WorldLayout.WaterLevel) * Noise.Smooth(0, 80, toLake);
-                hf.RiverLevel.Add(lv);
+                float len = river.Length;
+                var lv = new List<float>();
+                float level = float.MaxValue;
+                for (float s = 0; s <= len + Heightfield.RiverStep; s += Heightfield.RiverStep)
+                {
+                    var p = WorldLayout.PolyAt(river.Points, s);
+                    level = MathF.Min(level, BaseHeight(p.X, p.Z) - 1.6f);
+                    float toEnd = len - s;
+                    float l = MathF.Max(level, WorldLayout.WaterLevel);
+                    if (toEnd < 80f) l = WorldLayout.WaterLevel + (l - WorldLayout.WaterLevel) * Noise.Smooth(0, 80, toEnd);
+                    if (river.Flat) l = WorldLayout.WaterLevel;
+                    lv.Add(l);
+                }
+                hf.RiverLevels.Add(lv.ToArray());
             }
 
-            System.Threading.Tasks.Parallel.For(0, n, iz =>
+            RailProfile(hf, blur);
+
+            // everything but the railway: roads, pads, rivers, ponds, the lake
+            Parallel.For(0, n, iz =>
             {
                 for (int ix = 0; ix < n; ix++)
                 {
@@ -184,69 +258,289 @@ namespace Hearthwick.World
                     var p = new P2(x, z);
                     float h = hf.H[iz * n + ix];
 
-                    // roads: pull toward a smoothed height so they do not climb steep bumps (a mild cut / fill)
-                    foreach (var road in WorldLayout.Roads)
+                    // roads: pull toward the smoothed ground (a mild cut / fill)
+                    float rd = WorldLayout.RoadEdgeDist(p, out var road);
+                    if (road != null && rd < road.Width * 0.5f + 6f)
                     {
-                        float rd = WorldLayout.PolyDist(p, road.Points, out _);
-                        if (rd > road.Width + 6f) continue;
-                        float avg = 0;
-                        for (int k = -2; k <= 2; k++) for (int l = -2; l <= 2; l++) avg += BaseHeight(x + k * 4f, z + l * 4f);
-                        avg /= 25f;
-                        float m = Noise.Smooth(road.Width + 6f, road.Width * 0.5f, rd) * 0.6f;
-                        h += (avg - h) * m;
+                        float m = Noise.Smooth(road.Width + 6f, road.Width * 0.5f, rd + road.Width * 0.5f) * 0.6f;
+                        h += (blur[iz * n + ix] - h) * m;
                     }
 
-                    // the plaza, then the lots (lot pads win near the plaza; the river and lake cut into everything)
-                    float pd = p.Length;
-                    if (pd < WorldLayout.PlazaRadius + 18f)
-                        h += (hf.PlazaHeight - h) * Noise.Smooth(WorldLayout.PlazaRadius + 18f, WorldLayout.PlazaRadius + 2f, pd);
-                    // flat pads (after the roads)
-                    foreach (var lot in WorldLayout.Lots)
+                    // the rivers' soft valleys (before the pads, so houses near a river stay level)
+                    float rdist = WorldLayout.RiverDist(p, out var river, out float along);
+                    if (river != null)
                     {
-                        float d = WorldLayout.LotDist(p, lot);
-                        if (d > 16f) continue;
-                        float m = Noise.Smooth(16f, 2f, d);
-                        h += (hf.LotHeight[lot.Id] - h) * m;
-                    }
-                    // the river
-                    float rdist = WorldLayout.PolyDist(p, WorldLayout.River, out float along);
-                    const float bank = 14f;
-                    if (rdist < WorldLayout.RiverHalfWidth + bank)
-                    {
-                        float lvl = hf.RiverLevelAt(along);
-                        float hw = WorldLayout.RiverHalfWidth;
-                        float target = rdist < hw
-                            ? lvl - WorldLayout.RiverDepth * (1f - (rdist / hw) * (rdist / hw)) - 0.15f
-                            : lvl - 0.15f + (rdist - hw) * 0.45f;
-                        if (h > target) h = target;
+                        float hw = river.HalfWidthAt(along);
+                        float valley = hf.RiverLevelAt(river, along) + 1.5f + MathF.Max(0f, rdist - hw) * 0.1f;
+                        if (h > valley) h += (valley - h) * Noise.Smooth(92f, 58f, rdist);
                     }
 
-                    // the spring pond at the river's source
-                    float sp = (p - WorldLayout.SpringPond).Length;
-                    float spr = WorldLayout.SpringPondRadius;
-                    if (sp < spr + 20f)
+                    // the lake (a wobbly circle; before the pads, so the Lakeside lot stays level)
+                    var lp = p - WorldLayout.LakeCenter;
+                    float lpl = lp.Length;
+                    if (lpl < WorldLayout.LakeRadius * 1.25f + 40f)
                     {
-                        float lvl = hf.RiverLevel[0];
+                        float ang = MathF.Atan2(lp.Z, lp.X);
+                        float rr = WorldLayout.LakeRadius * (1f + 0.14f * MathF.Sin(ang * 3f + 1.3f) + 0.07f * MathF.Sin(ang * 7f));
+                        if (lpl < rr + 40f)
+                        {
+                            float target = lpl < rr
+                                ? hf.LakeLevel - 0.3f - 4.5f * (1f - (lpl / rr) * (lpl / rr))
+                                : hf.LakeLevel - 0.3f + (lpl - rr) * 0.12f;
+                            if (h > target) h = target;
+                        }
+                    }
+                    // the plazas, then the lots (lot pads win near a plaza; the river banks cut into everything)
+                    float pd = WorldLayout.PlazaEdgeDist(p, out var town);
+                    if (town != null && pd < 18f)
+                        h += (hf.PlazaHeights[town.Id] - h) * Noise.Smooth(18f, 2f, pd);
+                    var lot = WorldLayout.NearestLot(p, out float ld);
+                    if (lot != null && ld < 16f)
+                        h += (hf.LotHeight[lot.Id] - h) * Noise.Smooth(16f, 2f, ld);
+
+                    // the rivers: steep banks, the channel
+                    if (river != null)
+                    {
+                        float lvl = hf.RiverLevelAt(river, along);
+                        float hw = river.HalfWidthAt(along);
+                        const float bank = 14f;
+                        if (rdist < hw + bank)
+                        {
+                            float target = rdist < hw
+                                ? lvl - river.Depth * (1f - (rdist / hw) * (rdist / hw)) - 0.15f
+                                : lvl - 0.15f + (rdist - hw) * 0.45f;
+                            if (h > target) h = target;
+                        }
+                    }
+
+                    // the spring ponds
+                    foreach (var r in WorldLayout.Rivers)
+                    {
+                        if (r.SpringRadius <= 0) continue;
+                        float sp = (p - r.Spring).Length, spr = r.SpringRadius;
+                        if (sp > spr + 20f) continue;
+                        float lvl = hf.SpringLevel(r);
                         float target = sp < spr ? lvl - 0.15f - 2.2f * (1f - (sp / spr) * (sp / spr)) : lvl - 0.15f + (sp - spr) * 0.3f;
                         if (h > target) h = target;
                     }
 
-                    // the lake (a wobbly circle)
-                    var lp = p - WorldLayout.LakeCenter;
-                    float ld = lp.Length;
-                    float ang = MathF.Atan2(lp.Z, lp.X);
-                    float rr = WorldLayout.LakeRadius * (1f + 0.14f * MathF.Sin(ang * 3f + 1.3f) + 0.07f * MathF.Sin(ang * 7f));
-                    if (ld < rr + 40f)
-                    {
-                        float target = ld < rr
-                            ? hf.LakeLevel - 0.3f - 4.5f * (1f - (ld / rr) * (ld / rr))
-                            : hf.LakeLevel - 0.3f + (ld - rr) * 0.12f;
-                        if (h > target) h = target;
-                    }
                     hf.H[iz * n + ix] = h;
                 }
             });
+
+            RailBridges(hf);
+
+            // the railway's bed: embankments and cuttings, the platforms (not on the bridges: the ground stays there)
+            var rail = WorldLayout.Rail;
+            if (hf.RailTop.Length > 0)
+            {
+                var src = (float[])hf.H.Clone();
+                Parallel.For(0, n, iz =>
+                {
+                    for (int ix = 0; ix < n; ix++)
+                    {
+                        float x = Heightfield.ToWorld(ix), z = Heightfield.ToWorld(iz);
+                        var p = new P2(x, z);
+                        if (!WorldLayout.RailSide(p, out float d, out float along, out int side)) continue;
+                        if (d > 34f || hf.OnRailBridge(along)) continue;
+                        float h = src[iz * n + ix];
+                        float top = hf.RailAt(along);
+                        float bed = top - Heightfield.RailBedDrop;
+                        float edge = Railway.BedHalfWidth + 0.6f;
+                        // a platform raises the ground on its side
+                        var st = StationAt(along, rail);
+                        if (st != null && side == st.Side && d > StationSite.EdgeOffset - 0.3f)
+                        {
+                            // the platform and, behind it, a level yard for the station house
+                            float pt = top + Heightfield.PlatformRise - 0.08f;
+                            float w = StationSite.EdgeOffset + StationSite.PlatformWidth + 6.8f;
+                            if (d <= w) h = pt;
+                            else h = Math.Clamp(h, pt - (d - w) * 0.6f, pt + (d - w) * 0.6f);
+                        }
+                        else
+                        {
+                            h = d <= edge ? bed : Math.Clamp(h, bed - (d - edge) * 0.65f, bed + (d - edge) * 0.65f);
+                            // a road crossing the line rises to the top of the rails (a level crossing)
+                            float re = WorldLayout.RoadEdgeDist(p, out var road);
+                            if (road != null && re < 1.6f && d < 16f)
+                                h += (top - 0.07f - h) * Noise.Smooth(16f, edge + 1.2f, d) * Noise.Smooth(1.6f, 0.2f, re);
+                        }
+                        hf.H[iz * n + ix] = h;
+                    }
+                });
+            }
             return hf;
+        }
+
+        /// <summary>The station whose platform covers this distance along the railway, or null.</summary>
+        public static StationSite StationAt(float along, Railway rail)
+        {
+            foreach (var st in rail.Stations)
+            {
+                float d = MathF.Abs(rail.Wrap(along - st.Along + rail.Length * 0.5f) - rail.Length * 0.5f);
+                if (d <= StationSite.PlatformLength * 0.5f + 1f) return st;
+            }
+            return null;
+        }
+
+        static float[] Blur(float[] src, int n, int r)
+        {
+            var tmp = new float[src.Length];
+            var dst = new float[src.Length];
+            Parallel.For(0, n, z =>
+            {
+                float acc = 0; int cnt = 0;
+                for (int x = -r; x <= r; x++) if (x >= 0 && x < n) { acc += src[z * n + x]; cnt++; }
+                for (int x = 0; x < n; x++)
+                {
+                    tmp[z * n + x] = acc / cnt;
+                    int add = x + r + 1, rem = x - r;
+                    if (add < n) { acc += src[z * n + add]; cnt++; }
+                    if (rem >= 0) { acc -= src[z * n + rem]; cnt--; }
+                }
+            });
+            Parallel.For(0, n, x =>
+            {
+                float acc = 0; int cnt = 0;
+                for (int z = -r; z <= r; z++) if (z >= 0 && z < n) { acc += tmp[z * n + x]; cnt++; }
+                for (int z = 0; z < n; z++)
+                {
+                    dst[z * n + x] = acc / cnt;
+                    int add = z + r + 1, rem = z - r;
+                    if (add < n) { acc += tmp[add * n + x]; cnt++; }
+                    if (rem >= 0) { acc -= tmp[rem * n + x]; cnt--; }
+                }
+            });
+            return dst;
+        }
+
+        static float SampleGrid(float[] g, int n, float x, float z)
+        {
+            float fx = Math.Clamp((x + WorldLayout.HalfSize) / WorldLayout.Cell, 0, n - 1.001f), fz = Math.Clamp((z + WorldLayout.HalfSize) / WorldLayout.Cell, 0, n - 1.001f);
+            int ix = (int)fx, iz = (int)fz;
+            float tx = fx - ix, tz = fz - iz;
+            float a = g[iz * n + ix], b = g[iz * n + ix + 1], c = g[(iz + 1) * n + ix], d = g[(iz + 1) * n + ix + 1];
+            return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
+        }
+
+        // ------------------------------------------------------------------ the railway's height profile
+
+        /// <summary>The maximum grade of the railway (rise per metre).</summary>
+        public const float RailGrade = 0.028f;
+
+        /// <summary>The top of the rails along the loop: the smoothed ground, kept above water (well above rivers),
+        /// level along every platform, never steeper than RailGrade.</summary>
+        static void RailProfile(Heightfield hf, float[] blur)
+        {
+            var rail = WorldLayout.Rail;
+            int m = rail.Points.Count;
+            if (m < 8) return;
+            int n = hf.N;
+            float step = rail.StepLen;
+            var raw = new float[m];
+            var floor = new float[m];
+            var pinned = new bool[m];
+            for (int i = 0; i < m; i++)
+            {
+                var p = rail.Points[i];
+                raw[i] = SampleGrid(blur, n, p.X, p.Z) + 0.6f;
+                floor[i] = WorldLayout.WaterLevel + 1.6f;
+                float rd = WorldLayout.RiverDist(p, out var river, out float along);
+                if (river != null && rd < river.HalfWidthAt(along) + 6f) floor[i] = MathF.Max(floor[i], hf.RiverLevelAt(river, along) + 3.4f);
+            }
+            float[] Smooth(float[] a, int w)
+            {
+                var o = new float[m];
+                float acc = 0;
+                for (int k = -w; k <= w; k++) acc += a[(k + m) % m];
+                for (int i = 0; i < m; i++)
+                {
+                    o[i] = acc / (2 * w + 1);
+                    acc += a[(i + w + 1) % m] - a[(i - w + m) % m];
+                }
+                return o;
+            }
+            var h = Smooth(Smooth(Smooth(raw, 20), 20), 12);
+            // level platforms (and a little beyond)
+            foreach (var st in rail.Stations)
+            {
+                int c = (int)MathF.Round(st.Along / step);
+                int half = (int)((StationSite.PlatformLength * 0.5f + 14f) / step);
+                float avg = 0;
+                for (int k = -half; k <= half; k++) avg += h[((c + k) % m + m) % m];
+                avg /= 2 * half + 1;
+                for (int k = -half; k <= half; k++) { int i = ((c + k) % m + m) % m; h[i] = MathF.Max(avg, floor[i]); pinned[i] = true; }
+            }
+            for (int i = 0; i < m; i++) if (!pinned[i]) h[i] = MathF.Max(h[i], floor[i]);
+            float g = RailGrade * step;
+            for (int it = 0; it < 6; it++)
+            {
+                for (int i = 0; i < 2 * m; i++)
+                {
+                    int k = i % m, pk = (k + m - 1) % m;
+                    if (!pinned[k]) h[k] = Math.Clamp(h[k], h[pk] - g, h[pk] + g);
+                }
+                for (int i = 2 * m; i > 0; i--)
+                {
+                    int k = i % m, nk = (k + 1) % m;
+                    if (!pinned[k]) h[k] = Math.Clamp(h[k], h[nk] - g, h[nk] + g);
+                }
+                // floors win: raise, then ease the ramps up to them
+                for (int i = 0; i < m; i++) if (!pinned[i]) h[i] = MathF.Max(h[i], floor[i]);
+                for (int i = 0; i < 2 * m; i++) { int k = i % m, pk = (k + m - 1) % m; if (!pinned[k]) h[k] = MathF.Max(h[k], h[pk] - g); }
+                for (int i = 2 * m; i > 0; i--) { int k = i % m, nk = (k + 1) % m; if (!pinned[k]) h[k] = MathF.Max(h[k], h[nk] - g); }
+            }
+            hf.RailTop = h;
+        }
+
+        /// <summary>Where the railway needs bridges: over water, or where the ground (after rivers and the lake) lies more
+        /// than a few metres under its bed.</summary>
+        static void RailBridges(Heightfield hf)
+        {
+            var rail = WorldLayout.Rail;
+            int m = hf.RailTop.Length;
+            if (m == 0) return;
+            var on = new bool[m];
+            for (int i = 0; i < m; i++)
+            {
+                var p = rail.Points[i];
+                float ground = hf.Height(p.X, p.Z);
+                float bed = hf.RailTop[i] - Heightfield.RailBedDrop;
+                bool wet = WorldLayout.RiverEdgeDist(p) < 3f || ground < hf.LakeLevel + 0.4f;
+                // a station's platform always stands on an embankment, never a bridge
+                on[i] = wet || (bed - ground > 3.6f && StationAt(i * rail.StepLen, rail) == null);
+            }
+            // close small gaps, grow every span a little (abutments on solid ground), drop specks
+            int gap = (int)(12f / rail.StepLen), grow = (int)(4f / rail.StepLen);
+            var grown = new bool[m];
+            for (int i = 0; i < m; i++)
+            {
+                if (!on[i]) continue;
+                for (int k = -grow; k <= grow; k++) grown[((i + k) % m + m) % m] = true;
+            }
+            for (int i = 0; i < m; i++)
+            {
+                if (grown[i] || !grown[(i + m - 1) % m]) continue;
+                int j = 1;
+                while (j <= gap && !grown[(i + j) % m]) j++;
+                if (j <= gap) for (int k = 0; k < j; k++) grown[(i + k) % m] = true;
+            }
+            // runs (the loop may start in the middle of one: rotate to a dry point first)
+            int start = Array.IndexOf(grown, false);
+            if (start < 0) { hf.RailBridges.Add((0, rail.Length)); return; }
+            int run = -1;
+            for (int c = 1; c <= m; c++)
+            {
+                int i = (start + c) % m;
+                if (grown[i] && run < 0) run = i;
+                if (!grown[i] && run >= 0)
+                {
+                    float a = run * rail.StepLen, b = ((i + m - 1) % m) * rail.StepLen;
+                    if (b < a) { hf.RailBridges.Add((a, rail.Length)); hf.RailBridges.Add((0, b)); }
+                    else hf.RailBridges.Add((a, b));
+                    run = -1;
+                }
+            }
         }
     }
 }

@@ -1,0 +1,195 @@
+// The world map (M): the whole valley painted from the heights (water, hills, roads, fields, the houses), the railway with
+// its stations, the town names, where the train is and where you are. Painted the first time it opens (again after a
+// plot came or went).
+using System;
+using System.Collections.Generic;
+using Godot;
+using Hearthwick.Core;
+using Hearthwick.World;
+
+namespace Hearthwick.UI
+{
+    [GameFeature("map", 330)]
+    public sealed partial class MapFeature : Node, IGameFeature
+    {
+        GameWorld world;
+        MapScreen screen;
+
+        public void Init(GameWorld w)
+        {
+            world = w;
+            // a plot came or went: paint the map again next time it opens
+            Events.On(Events.GroundChanged, _ => screen?.Invalidate());
+        }
+
+        public void Tick(double dt)
+        {
+            if (UiRoot.Instance == null) return;
+            if (screen == null)
+            {
+                screen = new MapScreen { Name = "Map", Visible = false, World = world };
+                UiRoot.Instance.AddScreen(screen);
+            }
+            if (Input.IsActionJustPressed(GameInput.Map) && (world.Mode == GameMode.Play || screen.Visible))
+                screen.Toggle();
+            if (screen.Visible && world.Mode != GameMode.Play) screen.Visible = false;
+        }
+    }
+
+    public sealed partial class MapScreen : Control
+    {
+        public GameWorld World;
+        ImageTexture tex;
+        const int Px = 512;
+        MapCanvas canvas;
+
+        public void Invalidate() => tex = null;
+
+        public void Toggle()
+        {
+            if (!Visible && tex == null) Paint();
+            Visible = !Visible;
+        }
+
+        public override void _Ready()
+        {
+            MouseFilter = MouseFilterEnum.Ignore;
+            var dim = new ColorRect { Color = new Color(0.1f, 0.08f, 0.05f, 0.45f), MouseFilter = MouseFilterEnum.Ignore };
+            dim.SetAnchorsPreset(LayoutPreset.FullRect);
+            AddChild(dim);
+            canvas = new MapCanvas { Screen = this, MouseFilter = MouseFilterEnum.Ignore };
+            canvas.SetAnchorsPreset(LayoutPreset.FullRect);
+            AddChild(canvas);
+        }
+
+        public override void _UnhandledInput(InputEvent e)
+        {
+            if (Visible && e.IsActionPressed(GameInput.Cancel) && !e.IsEcho()) { Visible = false; GetViewport().SetInputAsHandled(); }
+        }
+
+        public override void _Process(double delta) { if (Visible) canvas.QueueRedraw(); }
+
+        public Texture2D Texture => tex;
+
+        void Paint()
+        {
+            var hf = World.HF;
+            var img = Image.CreateEmpty(Px, Px, false, Image.Format.Rgb8);
+            var px = new byte[Px * Px * 3];
+            float scale = 2 * WorldLayout.HalfSize / Px;
+            System.Threading.Tasks.Parallel.For(0, Px, y =>
+            {
+                for (int x = 0; x < Px; x++)
+                {
+                    float wx = -WorldLayout.HalfSize + (x + 0.5f) * scale, wz = -WorldLayout.HalfSize + (y + 0.5f) * scale;
+                    float h = hf.Height(wx, wz);
+                    var p = new P2(wx, wz);
+                    Color c;
+                    float water = hf.WaterAt(wx, wz);
+                    if (!float.IsNaN(water)) c = new Color("#7cc7d9").Lerp(new Color("#3f86b8"), Mathf.Clamp((water - h) / 6f, 0f, 1f));
+                    else
+                    {
+                        float t = Mathf.Clamp(h / 70f, 0f, 1f);
+                        c = new Color("#a8d47a").Lerp(new Color("#7fb35a"), Mathf.Clamp(t * 2f, 0f, 1f)).Lerp(new Color("#c9c0a8"), Mathf.Clamp((t - 0.45f) * 2.2f, 0f, 1f));
+                        if (h > 70f) c = c.Lerp(new Color("#f4f2ea"), Mathf.Clamp((h - 70f) / 15f, 0f, 1f));
+                        if (h < 2.2f && WorldLayout.CoastDist(wx, wz) < 50f) c = new Color("#eedfae");
+                        var n = hf.Normal(wx, wz);
+                        float shade = 0.82f + 0.5f * (-n.X * 0.55f + n.Y * 0.35f - n.Z * 0.55f);
+                        c = new Color(c.R * shade, c.G * shade, c.B * shade);
+                        if (WorldLayout.FieldAt(p, 0) != null) c = new Color("#e2c66e");
+                        if (WorldLayout.RoadEdgeDist(p) < 0.8f) c = new Color("#b98a55");
+                        if (WorldLayout.PlazaEdgeDist(p, out _) < 0) c = new Color("#d9d2c2");
+                        if (WorldLayout.NearLot(p, 0.01f)) c = new Color("#c0573f");
+                    }
+                    int o = (y * Px + x) * 3;
+                    px[o] = (byte)(Mathf.Clamp(c.R, 0, 1) * 255); px[o + 1] = (byte)(Mathf.Clamp(c.G, 0, 1) * 255); px[o + 2] = (byte)(Mathf.Clamp(c.B, 0, 1) * 255);
+                }
+            });
+            img.SetData(Px, Px, false, Image.Format.Rgb8, px);
+            tex = ImageTexture.CreateFromImage(img);
+        }
+    }
+
+    public sealed partial class MapCanvas : Control
+    {
+        public MapScreen Screen;
+
+        public override void _Draw()
+        {
+            var tex = Screen.Texture;
+            if (tex == null) return;
+            var vp = GetViewportRect().Size;
+            float side = Mathf.Min(vp.X, vp.Y) - 90f;
+            var origin = new Vector2((vp.X - side) * 0.5f, (vp.Y - side) * 0.5f + 10f);
+            Vector2 ToMap(float x, float z) => origin + new Vector2((x + WorldLayout.HalfSize) / (2 * WorldLayout.HalfSize), (z + WorldLayout.HalfSize) / (2 * WorldLayout.HalfSize)) * side;
+            // a frame, the painted world
+            DrawRect(new Rect2(origin - new Vector2(10, 10), new Vector2(side + 20, side + 20)), UiTheme.Cream);
+            DrawRect(new Rect2(origin - new Vector2(10, 10), new Vector2(side + 20, side + 20)), UiTheme.Brown, false, 3f);
+            DrawTextureRect(tex, new Rect2(origin, new Vector2(side, side)), false);
+            var font = GetThemeDefaultFont();
+            // the railway (sleepers and rails), its stations
+            var rail = WorldLayout.Rail;
+            var hf = Screen.World.HF;
+            if (rail.Points.Count > 2)
+            {
+                var pts = new List<Vector2>();
+                for (float s = 0; s <= rail.Length; s += 6f) { var p = rail.At(s); pts.Add(ToMap(p.X, p.Z)); }
+                pts.Add(pts[0]);
+                DrawPolyline(pts.ToArray(), new Color("#3b3330"), 4f, true);
+                DrawPolyline(pts.ToArray(), new Color("#f4eee0"), 1.4f, true);
+                foreach (var (a, b) in hf.RailBridges)
+                {
+                    var bp = new List<Vector2>();
+                    for (float s = a; s <= b; s += 3f) { var p = rail.At(s); bp.Add(ToMap(p.X, p.Z)); }
+                    if (bp.Count > 1) DrawPolyline(bp.ToArray(), new Color("#8a7f73"), 6f, true);
+                }
+                foreach (var st in rail.Stations)
+                {
+                    var m = ToMap(st.Center.X, st.Center.Z);
+                    DrawRect(new Rect2(m - new Vector2(6, 6), new Vector2(12, 12)), Colors.White);
+                    DrawRect(new Rect2(m - new Vector2(6, 6), new Vector2(12, 12)), new Color("#3b3330"), false, 2f);
+                }
+            }
+            // town names
+            foreach (var t in WorldLayout.Towns)
+            {
+                var m = ToMap(t.Center.X, t.Center.Z) + new Vector2(0, -t.Radius / (2 * WorldLayout.HalfSize) * side - 8f);
+                string name = t.Name + (t.Port ? " (port)" : "");
+                int size = t.Authored ? 22 : 19;
+                var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, size);
+                DrawStringOutline(font, m - new Vector2(sz.X * 0.5f, 0), name, HorizontalAlignment.Left, -1, size, 6, new Color("#fbf3e0"));
+                DrawString(font, m - new Vector2(sz.X * 0.5f, 0), name, HorizontalAlignment.Left, -1, size, UiTheme.Ink);
+            }
+            // the coast and the sea's name
+            {
+                var m = ToMap(0, WorldLayout.CoastBase + 230f);
+                string name = WorldLayout.CoastName;
+                var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 18);
+                DrawString(font, m - new Vector2(sz.X * 0.5f, 0), name, HorizontalAlignment.Left, -1, 18, new Color("#eaf6fb"));
+            }
+            // the train, and you (an arrow the way you face)
+            var train = Screen.World.Feature<Trains.RailwayFeature>()?.Train;
+            if (train != null)
+            {
+                var tp = train.Cars[0].GlobalPosition;
+                var m = ToMap(tp.X, tp.Z);
+                DrawCircle(m, 7f, new Color("#3b3330"));
+                DrawCircle(m, 5f, new Color("#d9553f"));
+            }
+            var pl = Screen.World.Player;
+            var pp = (pl.Riding ?? (Node3D)pl).GlobalPosition;
+            var pm = ToMap(pp.X, pp.Z);
+            float yaw = pl.Facing;
+            var fwd = new Vector2(-Mathf.Sin(yaw), -Mathf.Cos(yaw));
+            var right = new Vector2(-fwd.Y, fwd.X);
+            var arrow = new[] { pm + fwd * 13f, pm - fwd * 8f + right * 8f, pm - fwd * 4f, pm - fwd * 8f - right * 8f };
+            DrawColoredPolygon(arrow, Colors.White);
+            DrawPolyline(new[] { arrow[0], arrow[1], arrow[2], arrow[3], arrow[0] }, UiTheme.Ink, 2f, true);
+            // a legend
+            string legend = "M / Esc close      You: arrow      Train: red dot      Stations: white squares";
+            var ls = font.GetStringSize(legend, HorizontalAlignment.Left, -1, 16);
+            DrawStringOutline(font, new Vector2(vp.X * 0.5f - ls.X * 0.5f, origin.Y + side - 14f), legend, HorizontalAlignment.Left, -1, 16, 6, UiTheme.Ink);
+            DrawString(font, new Vector2(vp.X * 0.5f - ls.X * 0.5f, origin.Y + side - 14f), legend, HorizontalAlignment.Left, -1, 16, UiTheme.Cream);
+        }
+    }
+}

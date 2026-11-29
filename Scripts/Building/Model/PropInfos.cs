@@ -135,6 +135,10 @@ namespace Hearthwick.Building.Model
             Add(new PropInfo { Id = "milestone", Name = "Milestone", Place = PropPlace.Outdoor, Height = 0.7f, Category = "Village" });
             Add(new PropInfo { Id = "rowboat", Name = "Rowboat", D = 2, Place = PropPlace.Outdoor, Height = 0.6f, Category = "Village" });
             Add(new PropInfo { Id = "fishing_gear", Name = "Fishing Gear", Place = PropPlace.Any, Height = 0.5f, Solid = false, Category = "Decor" });
+            // the pig pens (Scripts/World/WorldPlan.Places.cs)
+            Add(new PropInfo { Id = "pig_sty", Name = "Pig Sty", W = 2, D = 2, Place = PropPlace.Outdoor, Height = 1.5f, Category = "Farm" });
+            Add(new PropInfo { Id = "feed_trough", Name = "Feeding Trough", Place = PropPlace.Outdoor, Height = 0.4f, Category = "Farm" });
+            Add(new PropInfo { Id = "mud_wallow", Name = "Mud Wallow", W = 2, D = 2, Place = PropPlace.Outdoor, Flat = true, Solid = false, Height = 0.05f, Category = "Farm" });
         }
     }
 }

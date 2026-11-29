@@ -59,6 +59,8 @@ namespace Hearthwick.World
             Scatter();
             long tScatter = sw.ElapsedMilliseconds;
             int nodes = inst.Build(this);
+            // a player's plot: what grows on it (and a little around it) goes, the rest follows the new ground
+            Events.On(Events.GroundChanged, o => { if (o is GroundChange ch) { inst.Adjust(ch, 2f); shapes.Adjust(ch, 2f); } });
             var top = new List<string>();
             foreach (var (k, n) in counts) top.Add($"{k} {n}");
             top.Sort();
@@ -189,13 +191,17 @@ namespace Hearthwick.World
         bool Blocked(float x, float z, float margin)
         {
             var p = new P2(x, z);
-            if (Math.Abs(x) > 495 || Math.Abs(z) > 495) return true;
-            if (p.Length < WorldLayout.PlazaRadius + 8f + margin) return true;
-            foreach (var r in WorldLayout.Roads)
-                if (WorldLayout.PolyDist(p, r.Points, out _) < r.Width * 0.5f + 1.5f + margin) return true;
-            foreach (var lot in WorldLayout.Lots)
-                if (WorldLayout.LotDist(p, lot) < 3f + margin) return true;
-            if (WorldLayout.PolyDist(p, WorldLayout.River, out _) < WorldLayout.RiverHalfWidth + 2.5f + margin * 0.5f) return true;
+            float edge = WorldLayout.HalfSize - 29f;
+            if (Math.Abs(x) > edge || Math.Abs(z) > edge) return true;
+            float gh = world.HF.Height(x, z);
+            if (gh < WorldLayout.WaterLevel - 0.2f) return true;
+            // bare sand on the beaches
+            if (gh < 1.9f && WorldLayout.CoastDist(x, z) < 50f) return true;
+            if (WorldLayout.PlazaEdgeDist(p, out _) < 8f + margin) return true;
+            if (WorldLayout.RoadEdgeDist(p) < 1.5f + margin) return true;
+            if (WorldLayout.NearLot(p, 3f + margin)) return true;
+            if (WorldLayout.RiverEdgeDist(p) < 2.5f + margin * 0.5f) return true;
+            if (WorldPlan.RailBlocks(p, margin)) return true;
             var rc = p - WorldLayout.RanchCenter;
             if (Math.Abs(rc.Length - WorldLayout.RanchRadius) < 2.5f + margin || rc.Length < WorldLayout.RanchRadius - 2f && margin > 0.5f) return true;
             if (!float.IsNaN(world.HF.WaterAt(x, z))) return true;
@@ -208,23 +214,19 @@ namespace Hearthwick.World
         static float Forest(float x, float z)
         {
             float n = Noise.Fbm(x / 170f, z / 170f, 404, 4) * 0.5f + 0.5f;
-            float villageClear = Noise.Smooth(70f, 140f, new P2(x, z).Length);
-            return Noise.Smooth(0.5f, 0.68f, n) * villageClear;
+            var p = new P2(x, z);
+            float clear = 1f;
+            foreach (var t in WorldLayout.Towns)
+                clear = MathF.Min(clear, Noise.Smooth(t.Authored ? 70f : t.Radius * 0.6f, t.Authored ? 140f : t.Radius + 50f, (p - t.Center).Length));
+            // the sea air: fewer trees right behind the beaches
+            clear *= Noise.Smooth(30f, 110f, WorldLayout.CoastDist(x, z));
+            return Noise.Smooth(0.5f, 0.68f, n) * clear;
         }
 
         /// <summary>0..1: open meadows (tall grass, wildflowers).</summary>
         static float Meadow(float x, float z) => Noise.Smooth(0.52f, 0.72f, Noise.Fbm(x / 60f, z / 60f, 31, 3) * 0.5f + 0.5f);
 
-        float RoadDist(P2 p, out Road nearest)
-        {
-            float best = float.MaxValue; nearest = null;
-            foreach (var r in WorldLayout.Roads)
-            {
-                float d = WorldLayout.PolyDist(p, r.Points, out _) - r.Width * 0.5f;
-                if (d < best) { best = d; nearest = r; }
-            }
-            return best;
-        }
+        static float RoadDist(P2 p, out Road nearest) => WorldLayout.RoadEdgeDist(p, out nearest);
 
         Spot S(string kind, float x, float z, Random rnd, Color? tint = null)
         {
@@ -386,46 +388,53 @@ namespace Hearthwick.World
                 }
                 o.Add(S(kind, x, z, rnd, tint));
             });
-            // around the village: single trees and shrubs in the gaps (kept off the villagers' walking lines)
-            Pass(7, 6f, -140, 140, -140, 140, (x, z, rnd, o) =>
+            // around the towns: single trees and shrubs in the gaps (kept off the villagers' walking lines)
+            int salt = 7;
+            foreach (var town in WorldLayout.Towns)
             {
-                float r = new P2(x, z).Length;
-                if (r < 22f || r > 135f) return;
-                float n = Noise.Fbm(x / 35f, z / 35f, 71, 2) * 0.5f + 0.5f;
-                double roll = rnd.NextDouble();
-                if (roll > 0.05f + n * 0.12f) return;
-                bool tree = roll < 0.05f;
-                if (Blocked(x, z, tree ? 2.5f : 1.2f) || plan.InCorridor(x, z, tree ? 1.5f : 0.8f)) return;
-                if (tree) o.Add(S(rnd.NextDouble() < 0.12 ? "birch" : "tree", x, z, rnd, rnd.NextDouble() < 0.45 ? TreeTints[5 + rnd.Next(2)] : null));
-                else o.Add(S(rnd.NextDouble() < 0.15 ? "bush_tall" : bushes[rnd.Next(bushes.Length)], x, z, rnd));
-                // flowers at their feet
-                for (int i = 0; i < 2; i++)
+                var tc = town.Center;
+                float inner = town.Authored ? 22f : town.PlazaRadius + 9f, outer = town.Authored ? 135f : town.Radius + 25f;
+                Pass(salt == 7 ? 7 : 100 + salt, 6f, tc.X - outer, tc.X + outer, tc.Z - outer, tc.Z + outer, (x, z, rnd, o) =>
                 {
-                    float a = (float)rnd.NextDouble() * Mathf.Tau, d = 1.6f + (float)rnd.NextDouble() * 1.5f;
-                    float fx = x + Mathf.Cos(a) * d, fz = z + Mathf.Sin(a) * d;
-                    if (!Blocked(fx, fz, 0.2f) && !plan.InCorridor(fx, fz, 0f)) o.Add(S(flowerKinds[rnd.Next(4)], fx, fz, rnd));
-                }
-            });
-            // the water's edge: reeds and cattails on the banks, lily pads on still, shallow water
+                    float r = (new P2(x, z) - tc).Length;
+                    if (r < inner || r > outer) return;
+                    float n = Noise.Fbm(x / 35f, z / 35f, 71, 2) * 0.5f + 0.5f;
+                    double roll = rnd.NextDouble();
+                    if (roll > 0.05f + n * 0.12f) return;
+                    bool tree = roll < 0.05f;
+                    if (Blocked(x, z, tree ? 2.5f : 1.2f) || plan.InCorridor(x, z, tree ? 1.5f : 0.8f)) return;
+                    if (tree) o.Add(S(rnd.NextDouble() < 0.12 ? "birch" : "tree", x, z, rnd, rnd.NextDouble() < 0.45 ? TreeTints[5 + rnd.Next(2)] : null));
+                    else o.Add(S(rnd.NextDouble() < 0.15 ? "bush_tall" : bushes[rnd.Next(bushes.Length)], x, z, rnd));
+                    // flowers at their feet
+                    for (int i = 0; i < 2; i++)
+                    {
+                        float a = (float)rnd.NextDouble() * Mathf.Tau, d = 1.6f + (float)rnd.NextDouble() * 1.5f;
+                        float fx = x + Mathf.Cos(a) * d, fz = z + Mathf.Sin(a) * d;
+                        if (!Blocked(fx, fz, 0.2f) && !plan.InCorridor(fx, fz, 0f)) o.Add(S(flowerKinds[rnd.Next(4)], fx, fz, rnd));
+                    }
+                });
+                salt++;
+            }
+            // the water's edge: reeds and cattails on the banks, lily pads on still, shallow water (not along the sea)
             float lake = world.HF.LakeLevel;
             Pass(6, 2.2f, -half, half, -half, half, (x, z, rnd, o) =>
             {
                 var p = new P2(x, z);
                 float ground = world.HF.Height(x, z);
-                float rd = WorldLayout.PolyDist(p, WorldLayout.River, out float along);
-                bool nearLake = ground < lake + 1.2f && ground > lake - 2.2f;
-                bool nearRiver = rd < WorldLayout.RiverHalfWidth + 4f;
-                bool nearSpring = (p - WorldLayout.SpringPond).Length < WorldLayout.SpringPondRadius + 5f;
-                if (!nearLake && !nearRiver && !nearSpring) return;
-                if (Math.Abs(x) > 490 || Math.Abs(z) > 490) return;
-                foreach (var r in WorldLayout.Roads) if (WorldLayout.PolyDist(p, r.Points, out _) < r.Width * 0.5f + 2.5f) return;
-                foreach (var lot in WorldLayout.Lots) if (WorldLayout.LotDist(p, lot) < 3f) return;
+                float rd = WorldLayout.RiverDist(p, out var river, out float along);
+                bool nearLake = ground < lake + 1.2f && ground > lake - 2.2f && WorldLayout.CoastDist(x, z) > 90f;
+                bool nearRiver = river != null && rd < river.HalfWidthAt(along) + 4f && WorldLayout.CoastDist(x, z) > 40f;
+                RiverPath spring = null;
+                foreach (var r in WorldLayout.Rivers) if (r.SpringRadius > 0 && (p - r.Spring).Length < r.SpringRadius + 5f) spring = r;
+                if (!nearLake && !nearRiver && spring == null) return;
+                if (Math.Abs(x) > WorldLayout.HalfSize - 34f || Math.Abs(z) > WorldLayout.HalfSize - 34f) return;
+                if (WorldLayout.RoadEdgeDist(p) < 2.5f || WorldLayout.NearLot(p, 3f) || WorldPlan.RailBlocks(p, 0.5f)) return;
                 if (plan.Blocks(x, z, 0.5f)) return;
                 float water = world.HF.WaterAt(x, z);
                 if (float.IsNaN(water))
                 {
                     // dry bank: reeds only right at the edge
-                    float level = nearRiver && !nearLake ? world.HF.RiverLevelAt(along) : nearSpring ? world.HF.RiverLevel[0] : lake;
+                    float level = nearRiver && !nearLake ? world.HF.RiverLevelAt(river, along) : spring != null ? world.HF.SpringLevel(spring) : lake;
                     if (ground - level > 0.55f || world.HF.Slope(x, z) > 0.45f) return;
                     if (rnd.NextDouble() < 0.55) o.Add(S("reeds", x, z, rnd));
                 }
@@ -433,7 +442,7 @@ namespace Hearthwick.World
                 {
                     float depth = water - ground;
                     if (depth < 0.35f && rnd.NextDouble() < 0.45) o.Add(S("reeds", x, z, rnd));
-                    else if (depth > 0.3f && depth < 2.6f && (nearLake || nearSpring) && rnd.NextDouble() < 0.12) o.Add(S("lilypads", x, z, rnd));
+                    else if (depth > 0.3f && depth < 2.6f && (nearLake || spring != null) && rnd.NextDouble() < 0.12) o.Add(S("lilypads", x, z, rnd));
                 }
             });
         }

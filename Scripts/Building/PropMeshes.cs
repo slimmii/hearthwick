@@ -136,6 +136,9 @@ namespace Hearthwick.Building
             ["milestone"] = Milestone,
             ["rowboat"] = Rowboat,
             ["fishing_gear"] = FishingGear,
+            ["pig_sty"] = PigSty,
+            ["feed_trough"] = FeedTrough,
+            ["mud_wallow"] = MudWallow,
         };
 
         static readonly Dictionary<string, PropLight> lights = new()
@@ -2591,6 +2594,116 @@ namespace Hearthwick.Building
             }
             // a bedroll peeking out
             b.Cylinder(V(-0.3f, 0.12f, -half + 0.2f), V(0.3f, 0.12f, -half + 0.2f), 0.11f, 0.11f, Palette.Fabric[rnd.Next(Palette.Fabric.Length)], 10);
+        }
+
+        // ------------------------------------------------------------------ the pig pen
+
+        /// <summary>A lean-to for the pigs: plank walls on three sides, a thatched roof sloping down to the back, straw
+        /// inside, open at the front (-z).</summary>
+        static void PigSty(MeshBuilder b, int color, int seed)
+        {
+            var wood = Pick(color, Palette.Wood);
+            float hw = 1.25f, hd = 1.0f, hFront = 1.45f, hBack = 1.05f;
+            foreach (float sx in new[] { -1f, 1f })
+                foreach (float sz in new[] { -1f, 1f })
+                {
+                    float h = sz < 0 ? hFront : hBack;
+                    b.RoundBox(V(sx * hw, h * 0.5f, sz * hd), V(0.14f, h, 0.14f), 0.03f, Palette.WoodDark, 1);
+                }
+            Pat(b, "planks", 0.5f);
+            b.Box(V(0, hBack * 0.5f, hd), V(hw * 2f, hBack, 0.08f), wood);
+            Plain(b);
+            // the sides, their tops along the roof (a polygon in the side's plane: x here is -z there)
+            foreach (float sx in new[] { -1f, 1f })
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, Mathf.Pi * 0.5f), V(sx * hw, 0, 0))))
+                {
+                    Extrude(b, new[] { new Vector2(-hd, 0.02f), new Vector2(hd, 0.02f), new Vector2(hd, hFront - 0.06f), new Vector2(-hd, hBack - 0.06f) }, 0.08f, wood.Darkened(0.06f));
+                    foreach (float y in new[] { 0.35f, 0.8f })
+                        b.Box(V(0, y, sx * 0.05f), V(hd * 2f, 0.07f, 0.03f), Palette.WoodDark);
+                }
+            // a low board across half of the opening, a little name board over it
+            b.RoundBox(V(-hw * 0.5f, 0.17f, -hd), V(hw, 0.3f, 0.06f), 0.02f, wood.Darkened(0.12f), 1);
+            b.RoundBox(V(0.15f, hFront - 0.2f, -hd - 0.07f), V(0.55f, 0.18f, 0.04f), 0.02f, Palette.WoodLight, 1);
+            // the thatched roof, sloping from the front down to the back with an overhang
+            float ang = Mathf.Atan2(hFront - hBack, hd * 2f);
+            Pat(b, "thatch", 0.45f);
+            using (b.PushXf(new Transform3D(new Basis(Vector3.Right, ang), V(0, (hFront + hBack) * 0.5f + 0.08f, 0))))
+                b.RoundBox(Vector3.Zero, V(hw * 2f + 0.45f, 0.18f, (hd * 2f + 0.55f) / Mathf.Cos(ang)), 0.07f, Palette.Straw.Darkened(0.08f), 2);
+            // straw bedding
+            b.Ellipsoid(V(0.1f, 0, 0.2f), V(hw * 0.85f, 0.11f, hd * 0.7f), Palette.Straw, 3, 10, 0f);
+            Plain(b);
+        }
+
+        /// <summary>A low wooden trough in a V, full of mash with apples, carrots and a turnip on top.</summary>
+        static void FeedTrough(MeshBuilder b, int color, int seed)
+        {
+            var wood = Pick(color, Palette.WoodLight.Darkened(0.12f));
+            var rnd = Rng(seed, 61);
+            const float hl = 0.62f;
+            foreach (float sx in new[] { -1f, 1f })
+                using (b.PushXf(Rot(Vector3.Forward, sx * 28f, V(sx * 0.14f, 0.21f, 0))))
+                    b.RoundBox(Vector3.Zero, V(0.05f, 0.3f, hl * 2f), 0.015f, wood, 1);
+            foreach (float sz in new[] { -1f, 1f })
+                using (b.PushXf(V(0, 0, sz * hl)))
+                    Extrude(b, new[] { new Vector2(-0.1f, 0.05f), new Vector2(0.1f, 0.05f), new Vector2(0.24f, 0.36f), new Vector2(-0.24f, 0.36f) }, 0.05f, wood.Darkened(0.1f));
+            foreach (float z in new[] { -0.42f, 0.42f })
+                b.Box(V(0, 0.04f, z), V(0.52f, 0.08f, 0.08f), Palette.WoodDark);
+            b.Ellipsoid(V(0, 0.27f, 0), V(0.18f, 0.06f, hl - 0.04f), Palette.Hex("#c9a465"), 3, 10);
+            for (int i = 0; i < 6; i++)
+            {
+                var p = V(Rf(rnd, -0.09f, 0.09f), 0.33f, -0.48f + i * 0.19f + Rf(rnd, -0.04f, 0.04f));
+                switch (i % 3)
+                {
+                    case 0: b.Sphere(p, 0.05f, Apple, 4, 7); break;
+                    case 1:
+                        using (b.PushXf(new Transform3D(new Basis(Vector3.Up, Rf(rnd, 0f, Mathf.Pi)), p)))
+                            b.Cylinder(V(-0.09f, 0, 0), V(0.08f, 0, 0), 0.03f, 0.005f, Pumpkin, 6);
+                        break;
+                    default:
+                        b.Sphere(p, 0.045f, Palette.Hex("#efe3ee"), 4, 7);
+                        b.Sphere(p + V(0, 0.02f, 0), 0.036f, Palette.Hex("#a05aa0"), 3, 6);
+                        b.Cylinder(p + V(0, 0.04f, 0), p + V(0, 0.1f, 0), 0.008f, 0.004f, Palette.Leaf, 4, false, false);
+                        break;
+                }
+            }
+        }
+
+        /// <summary>A patch of churned mud for the pigs to roll in, with wet puddles shining on it (flat, lies on the ground).</summary>
+        static void MudWallow(MeshBuilder b, int color, int seed)
+        {
+            var rnd = Rng(seed, 62);
+            var mud = Pick(color, Palette.Hex("#7d5a3c"));
+            var wet = Palette.Hex("#57402c");
+            // an irregular outline (star-shaped round its middle) extruded down into the ground
+            Vector2[] Blob(float r, int n, float wobble)
+            {
+                var pts = new Vector2[n];
+                float ph = Rf(rnd, 0f, Mathf.Tau);
+                for (int i = 0; i < n; i++)
+                {
+                    float a = Mathf.Tau * i / n;
+                    float rr = r * (1f + wobble * (0.6f * Mathf.Sin(a * 3f + ph) + 0.4f * Mathf.Sin(a * 5f + ph * 1.7f)) + Rf(rnd, -0.04f, 0.04f));
+                    pts[i] = new Vector2(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr * 0.85f);
+                }
+                return pts;
+            }
+            using (b.PushXf(Rot(Vector3.Right, -90f, V(0, 0.03f - 0.1f, 0))))
+                Extrude(b, Blob(1.2f, 22, 0.12f), 0.2f, mud);
+            for (int k = 0; k < 3; k++)
+            {
+                var at = V(Rf(rnd, -0.45f, 0.45f), 0.045f - 0.01f, Rf(rnd, -0.35f, 0.35f));
+                using (b.PushXf(Rot(Vector3.Right, -90f, at)))
+                    Extrude(b, Blob(Rf(rnd, 0.28f, 0.45f), 12, 0.18f), 0.02f, wet);
+                b.Ellipsoid(at + V(Rf(rnd, -0.08f, 0.08f), 0.012f, Rf(rnd, -0.08f, 0.08f)), V(0.1f, 0.004f, 0.045f), Palette.Hex("#86735f"), 3, 10);
+            }
+            // lumps of churned mud round the rim
+            for (int i = 0; i < 12; i++)
+            {
+                float a = Mathf.Tau * i / 12 + Rf(rnd, -0.2f, 0.2f), d = Rf(rnd, 1.0f, 1.2f);
+                var p = V(Mathf.Cos(a) * d, 0.02f, Mathf.Sin(a) * d * 0.85f);
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, -a), p)))
+                    b.Ellipsoid(Vector3.Zero, V(Rf(rnd, 0.1f, 0.16f), Rf(rnd, 0.07f, 0.1f), Rf(rnd, 0.12f, 0.19f)), mud.Darkened(Rf(rnd, 0.03f, 0.12f)), 4, 9);
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
-// Villagers: a dozen neighbours with their own looks who stroll between the plaza and the houses by day, chat when you
-// press E (a speech bubble, a wave) and go home in the evening. They walk on the roads' waypoints (no path finding).
+// Villagers: a dozen neighbours in Hearthwick and a handful in every other town, each with their own look, who stroll
+// between their plaza and the houses by day, chat when you press E (a speech bubble, a wave) and go home in the evening.
+// They walk on their town's waypoints (WorldPlan.Waypoints; no path finding). Far from the player they stop animating.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,6 +29,9 @@ namespace Hearthwick.Villagers
         double bubbleT, waitT, talkT;
         readonly Random rnd;
         float speed;
+
+        public Town Town;
+        public List<Vector3> Waypoints;
 
         public Villager(Appearance look, int seed) { Look = look; rnd = new Random(seed); }
         public Villager() : this(new Appearance(), 0) { }
@@ -115,16 +119,33 @@ namespace Hearthwick.Villagers
             "Good to see a new face in Hearthwick!", "I could watch the river all day.", "Do you know where my cat went?",
         };
 
+        string TownLine()
+        {
+            var others = WorldLayout.Towns.FindAll(t => t != Town);
+            var other = others.Count > 0 ? others[rnd.Next(others.Count)] : Town;
+            string[] lines =
+            {
+                $"Welcome to {Town.Name}! Mind the cobbles.", $"The train stops here every few minutes. I take it to {other.Name} on market days.",
+                $"Have you been to {other.Name}? My cousin lives there.", $"There's an empty lot in {Town.Name}, if you fancy building.",
+                Town.Port ? "Smell that sea air! The fishing boats come in at dawn." : $"Hearthwick? That's a lovely little village. Just a train ride away.",
+                Town.Port ? "Watch the lighthouse at night, it's ever so pretty." : "I love hearing the train whistle across the fields.",
+                $"Our tavern does the best stew this side of {other.Name}.", "If you follow the river, you'll reach the sea eventually.",
+            };
+            return lines[rnd.Next(lines.Length)];
+        }
+
         public Vector3 InteractPoint => GlobalPosition + Vector3.Up;
         public float InteractRadius => 2.3f;
         public string InteractPrompt => $"Talk to {Look.Name}";
-        public bool CanInteract(PlayerCharacter p) => Visible && !AtHome;
+        public bool CanInteract(PlayerCharacter p) => Visible && !AtHome && p.Riding == null;
 
         public void Interact(PlayerCharacter p)
         {
             talkT = 4.5;
             Rig.Pose = RigPose.Wave;
-            var line = Lines[rnd.Next(Lines.Length)];
+            string line;
+            if (Town != null && !Town.Authored && rnd.NextDouble() < 0.6) line = TownLine();
+            else line = Lines[rnd.Next(Lines.Length)];
             if (rnd.NextDouble() < 0.25) line = $"Oh, hello {p.Appearance.Name}! " + line;
             Say(line, 4.5);
             GetTree().CreateTimer(1.2).Timeout += () => { if (Rig.Pose == RigPose.Wave) Rig.Pose = RigPose.Normal; };
@@ -142,36 +163,31 @@ namespace Hearthwick.Villagers
         public void Init(GameWorld w)
         {
             world = w;
-            // waypoints: around the plaza, the lots' fronts, along the village roads
-            for (int i = 0; i < 8; i++)
+            int n = 0;
+            foreach (var town in WorldLayout.Towns)
             {
-                float a = i * Mathf.Tau / 8f;
-                waypoints.Add(w.Terrain.OnGround(Mathf.Cos(a) * 7f, Mathf.Sin(a) * 7f));
-            }
-            foreach (var lot in WorldLayout.Lots.Where(l => l.Region == "Hearthwick"))
-                waypoints.Add(FrontOf(lot, 2.5f));
-            foreach (var road in WorldLayout.Roads.Take(3))
-            {
-                float len = WorldLayout.PolyLength(road.Points);
-                for (float s = 0; s < len; s += 18f)
+                // waypoints: around the plaza, the lots' fronts, along the streets
+                var wps = new List<Vector3>();
+                foreach (var p in WorldPlan.Waypoints(town)) wps.Add(w.Terrain.OnGround(p.X, p.Z));
+                waypoints.AddRange(wps);
+                var homes = town.Lots.Where(l => l.Template != null).ToList();
+                if (homes.Count == 0 || wps.Count == 0) continue;
+                int count = town.Authored ? 12 : Math.Min(6, homes.Count + 1);
+                for (int i = 0; i < count; i++)
                 {
-                    var p = WorldLayout.PolyAt(road.Points, s);
-                    if (p.Length < 110f) waypoints.Add(w.Terrain.OnGround(p.X, p.Z));
+                    int seed = town.Authored ? 1000 + i : town.Seed * 31 + i;
+                    var look = Appearance.Random(new Random(seed));
+                    var v = new Villager(look, 500 + n++) { Name = "Villager_" + look.Name, Town = town, Waypoints = wps };
+                    AddChild(v);
+                    var home = town.Authored ? WorldLayout.Lots.Where(l => l.Region == "Hearthwick").ElementAt(i % 11) : homes[i % homes.Count];
+                    v.Home = FrontOf(home, 1.2f);
+                    var start = wps[rnd.Next(wps.Count)];
+                    v.GlobalPosition = start + new Vector3((float)rnd.NextDouble() * 2, 0, (float)rnd.NextDouble() * 2);
+                    v.Target = wps[rnd.Next(wps.Count)];
+                    v.Arrived += OnArrived;
+                    All.Add(v);
+                    w.Interactables.Add(v);
                 }
-            }
-            for (int i = 0; i < 12; i++)
-            {
-                var look = Appearance.Random(new Random(1000 + i));
-                var v = new Villager(look, 500 + i) { Name = "Villager_" + look.Name };
-                AddChild(v);
-                var home = WorldLayout.Lots.Where(l => l.Region == "Hearthwick").ElementAt(i % 11);
-                v.Home = FrontOf(home, 1.2f);
-                var start = waypoints[rnd.Next(waypoints.Count)];
-                v.GlobalPosition = start + new Vector3((float)rnd.NextDouble() * 2, 0, (float)rnd.NextDouble() * 2);
-                v.Target = waypoints[rnd.Next(waypoints.Count)];
-                v.Arrived += OnArrived;
-                All.Add(v);
-                w.Interactables.Add(v);
             }
         }
 
@@ -193,27 +209,34 @@ namespace Hearthwick.Villagers
                 else v.Target = v.Home;
                 return;
             }
-            v.Target = NextWaypoint(v.GlobalPosition);
+            v.Target = NextWaypoint(v, v.GlobalPosition);
             if (rnd.NextDouble() < 0.15) v.Say(new[] { "La la la~", "What a day!", "Hmm, hmm...", "Ah, flowers!" }[rnd.Next(4)], 2.5);
         }
 
         /// <summary>One of the few waypoints nearest to p (short hops along the roads, not across the houses).</summary>
-        Vector3 NextWaypoint(Vector3 p)
+        Vector3 NextWaypoint(Villager v, Vector3 p)
         {
-            var near = waypoints.Where(w => w.DistanceTo(p) > 3f).OrderBy(w => w.DistanceTo(p)).Take(4).ToList();
-            return near.Count == 0 ? waypoints[rnd.Next(waypoints.Count)] : near[rnd.Next(near.Count)];
+            var wps = v.Waypoints;
+            var near = wps.Where(w => w.DistanceTo(p) > 3f).OrderBy(w => w.DistanceTo(p)).Take(4).ToList();
+            return near.Count == 0 ? wps[rnd.Next(wps.Count)] : near[rnd.Next(near.Count)];
         }
 
         public void Tick(double dt)
         {
             bool evening = Evening;
+            var pp = world.Player.GlobalPosition;
             foreach (var v in All)
             {
                 if (v.AtHome)
                 {
-                    if (!evening) { v.AtHome = false; v.Visible = true; v.Target = waypoints[rnd.Next(waypoints.Count)]; }
+                    if (!evening) { v.AtHome = false; v.Visible = true; v.Target = v.Waypoints[rnd.Next(v.Waypoints.Count)]; }
                     continue;
                 }
+                // far away: hidden, not animated (they keep walking)
+                float d = v.GlobalPosition.DistanceTo(pp);
+                bool near = d < 230f;
+                if (v.Visible != near) v.Visible = near;
+                if (v.Rig != null) v.Rig.Animate = d < 120f;
                 if (evening && v.Target != v.Home && rnd.NextDouble() < dt * 0.2) v.Target = v.Home;
                 // far from the player: no need to animate every frame (they keep walking)
                 v.Step(dt, world);

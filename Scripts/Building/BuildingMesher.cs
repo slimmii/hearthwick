@@ -261,6 +261,10 @@ namespace Hearthwick.Building
             return b.IsEmpty ? null : b.ToMesh();
         }
 
+        /// <summary>How far frames, sills and lintels reach past the edges of the hole in the wall, so none of their faces lies
+        /// in the plane of the wall's own faces there (two faces in one plane flicker as the camera moves).</summary>
+        const float Lap = 0.02f;
+
         static void Opening(MeshBuilder b, LotModel m, Edge e, Opening op, float y0, float y1, int outsideSide, Room roomA, Room roomB, BuildingMeshes r, bool cut)
         {
             UseToon(b);
@@ -270,9 +274,10 @@ namespace Hearthwick.Building
             {
                 float a = (T - DoorW) * 0.5f, d = T - a;
                 float top = Math.Min(y1, y0 + DoorH);
-                EdgeBox(b, e, a - 0.1f, a, y0, top, -h - 0.04f, h + 0.04f, frame);
-                EdgeBox(b, e, d, d + 0.1f, y0, top, -h - 0.04f, h + 0.04f, frame);
-                if (!cut) EdgeBox(b, e, a - 0.12f, d + 0.12f, y0 + DoorH, y0 + DoorH + 0.14f, -h - 0.05f, h + 0.05f, frame);
+                EdgeBox(b, e, a - 0.1f, a + Lap, y0, top, -h - 0.04f, h + 0.04f, frame);
+                EdgeBox(b, e, d - Lap, d + 0.1f, y0, top, -h - 0.04f, h + 0.04f, frame);
+                // (it stands a little proud of the timber posts, whose faces are 0.05 m out)
+                if (!cut) EdgeBox(b, e, a - 0.12f, d + 0.12f, y0 + DoorH - Lap, y0 + DoorH + 0.14f, -h - 0.065f, h + 0.065f, frame);
                 // threshold
                 EdgeBox(b, e, a, d, y0 - 0.02f, y0 + 0.03f, -h, h, Palette.WoodDark);
                 if (r != null)
@@ -327,10 +332,11 @@ namespace Hearthwick.Building
                 float sill = y0 + WindowSill, top = y0 + WindowTop;
                 if (y1 <= sill + 0.05f) return;
                 float vt = Math.Min(top, y1);
-                EdgeBox(b, e, a - 0.08f, a, sill, vt, -h - 0.03f, h + 0.03f, frame);
-                EdgeBox(b, e, d, d + 0.08f, sill, vt, -h - 0.03f, h + 0.03f, frame);
-                EdgeBox(b, e, a - 0.12f, d + 0.12f, sill - 0.08f, sill, -h - 0.1f, h + 0.1f, frame);
-                if (vt >= top) EdgeBox(b, e, a - 0.1f, d + 0.1f, top, top + 0.1f, -h - 0.04f, h + 0.04f, frame);
+                EdgeBox(b, e, a - 0.08f, a + Lap, sill, vt, -h - 0.03f, h + 0.03f, frame);
+                EdgeBox(b, e, d - Lap, d + 0.08f, sill, vt, -h - 0.03f, h + 0.03f, frame);
+                // (a hair wider than the timber posts beside the window, which end 0.12 m out)
+                EdgeBox(b, e, a - 0.13f, d + 0.13f, sill - 0.08f, sill + Lap, -h - 0.1f, h + 0.1f, frame);
+                if (vt >= top) EdgeBox(b, e, a - 0.1f, d + 0.1f, top - Lap, top + 0.1f, -h - 0.04f, h + 0.04f, frame);
                 // glass and the cross
                 b.Use(Mat.NightGlow);
                 EdgeBox(b, e, a, d, sill, vt, -0.02f, 0.02f, Palette.Hex("#bfe3f0"));
@@ -343,8 +349,8 @@ namespace Hearthwick.Building
                     var sc = op.Color >= 0 ? Fabric(op.Color) : Palette.Hex("#3fa7b8");
                     float o0 = outsideSide > 0 ? h + 0.02f : -h - 0.07f, o1 = outsideSide > 0 ? h + 0.07f : -h - 0.02f;
                     float sw = WindowW * 0.5f;
-                    EdgeBox(b, e, a - 0.1f - sw, a - 0.1f, sill + 0.02f, vt - 0.02f, o0, o1, sc);
-                    EdgeBox(b, e, d + 0.1f, d + 0.1f + sw, sill + 0.02f, vt - 0.02f, o0, o1, sc);
+                    EdgeBox(b, e, a - 0.1f - sw, a - 0.1f, sill + Lap + 0.02f, vt - 0.02f, o0, o1, sc);
+                    EdgeBox(b, e, d + 0.1f, d + 0.1f + sw, sill + Lap + 0.02f, vt - 0.02f, o0, o1, sc);
                     float f0 = outsideSide > 0 ? h + 0.02f : -h - 0.3f, f1 = outsideSide > 0 ? h + 0.3f : -h - 0.02f;
                     EdgeBox(b, e, a - 0.05f, d + 0.05f, sill - 0.3f, sill - 0.08f, f0, f1, Palette.Wood);
                     var (p0, u, n) = Frame(e);

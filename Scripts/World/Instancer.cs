@@ -1,6 +1,8 @@
 // Shared plumbing for things placed by the thousand (plants, crops, fences, clutter): transforms collected per chunk and
 // kind and drawn as one MultiMesh each (visibility ranges are measured to a chunk's centre, so small things use small
-// chunks), plus static collision shapes added straight to the physics server (no nodes). Also the foliage materials.
+// chunks), plus static collision shapes added straight to the physics server (no nodes). Both follow the ground when it
+// changes (a player's plot: Adjust lifts or lowers what stands there and hides what is on the plot). Also the foliage
+// materials.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -28,6 +30,10 @@ namespace Hearthwick.World
     public sealed class Instancer
     {
         readonly Dictionary<(int, int, InstKind), List<(Transform3D T, Color C)>> placed = new();
+        /// <summary>The MultiMeshes Build made and the square their instances stand in (min x, min z, size).</summary>
+        readonly List<(MultiMesh Mm, float X, float Z, float Size)> built = new();
+        /// <summary>The instances hidden by Adjust (a zero basis) and the basis they had, per MultiMesh.</summary>
+        readonly Dictionary<MultiMesh, Dictionary<int, Basis>> hidden = new();
         public int Count { get; private set; }
 
         public void Add(InstKind k, Transform3D t, Color tint = default)
@@ -74,10 +80,52 @@ namespace Hearthwick.World
                 };
                 if (k.Override != null) mi.MaterialOverride = k.Override;
                 parent.AddChild(mi);
+                built.Add((mm, cx * k.Chunk - WorldLayout.HalfSize, cz * k.Chunk - WorldLayout.HalfSize, k.Chunk));
                 nodes++;
             }
             placed.Clear();
             return nodes;
+        }
+
+        /// <summary>The ground changed: moves the instances standing in the changed area up or down with it, hides the ones
+        /// within clearMargin of a plot and brings back the ones a plot no longer covers.</summary>
+        public void Adjust(GroundChange ch, float clearMargin)
+        {
+            foreach (var (mm, x0, z0, size) in built)
+            {
+                if (!ch.Overlaps(x0, z0, x0 + size, z0 + size)) continue;
+                int stride = 12 + (mm.UseColors ? 4 : 0) + (mm.UseCustomData ? 4 : 0);
+                var buf = mm.Buffer;
+                hidden.TryGetValue(mm, out var hid);
+                bool changed = false;
+                for (int i = 0, n = mm.InstanceCount; i < n; i++)
+                {
+                    int o = i * stride;
+                    float x = buf[o + 3], z = buf[o + 11];
+                    if (!ch.Contains(x, z)) continue;
+                    float d = ch.Delta(x, z);
+                    if (MathF.Abs(d) > 1e-4f) { buf[o + 7] += d; changed = true; }
+                    bool clear = ch.Cleared(x, z, clearMargin);
+                    bool was = hid != null && hid.ContainsKey(i);
+                    if (clear == was) continue;
+                    changed = true;
+                    if (clear)
+                    {
+                        if (hid == null) hidden[mm] = hid = new Dictionary<int, Basis>();
+                        hid[i] = new Basis(new Vector3(buf[o], buf[o + 4], buf[o + 8]), new Vector3(buf[o + 1], buf[o + 5], buf[o + 9]), new Vector3(buf[o + 2], buf[o + 6], buf[o + 10]));
+                        buf[o] = buf[o + 1] = buf[o + 2] = buf[o + 4] = buf[o + 5] = buf[o + 6] = buf[o + 8] = buf[o + 9] = buf[o + 10] = 0f;
+                    }
+                    else
+                    {
+                        var b = hid[i];
+                        hid.Remove(i);
+                        buf[o] = b.Row0.X; buf[o + 1] = b.Row0.Y; buf[o + 2] = b.Row0.Z;
+                        buf[o + 4] = b.Row1.X; buf[o + 5] = b.Row1.Y; buf[o + 6] = b.Row1.Z;
+                        buf[o + 8] = b.Row2.X; buf[o + 9] = b.Row2.Y; buf[o + 10] = b.Row2.Z;
+                    }
+                }
+                if (changed) mm.Buffer = buf;
+            }
         }
     }
 
@@ -88,6 +136,7 @@ namespace Hearthwick.World
         const float Cell = 64f;
         readonly Dictionary<(int, int), Rid> bodies = new();
         readonly List<Rid> shapes = new();
+        readonly HashSet<(Rid, int)> disabled = new();
         readonly Rid space;
         public int Count => shapes.Count;
 
@@ -123,6 +172,28 @@ namespace Hearthwick.World
             shapes.Add(s);
             var c = new Vector3(x, y + height * 0.5f, z);
             PhysicsServer3D.BodyAddShape(BodyAt(c), s, new Transform3D(Basis.Identity, c));
+        }
+
+        /// <summary>The ground changed: moves the shapes whose centre is in the changed area with it, turns off the ones within
+        /// clearMargin of a plot and back on the ones a plot no longer covers.</summary>
+        public void Adjust(GroundChange ch, float clearMargin)
+        {
+            const float slack = 4f;
+            foreach (var ((cx, cz), body) in bodies)
+            {
+                if (!ch.Overlaps(cx * Cell - slack, cz * Cell - slack, (cx + 1) * Cell + slack, (cz + 1) * Cell + slack)) continue;
+                for (int i = 0, n = PhysicsServer3D.BodyGetShapeCount(body); i < n; i++)
+                {
+                    var t = PhysicsServer3D.BodyGetShapeTransform(body, i);
+                    if (!ch.Contains(t.Origin.X, t.Origin.Z)) continue;
+                    float d = ch.Delta(t.Origin.X, t.Origin.Z);
+                    if (MathF.Abs(d) > 1e-3f) { t.Origin += Vector3.Up * d; PhysicsServer3D.BodySetShapeTransform(body, i, t); }
+                    bool clear = ch.Cleared(t.Origin.X, t.Origin.Z, clearMargin);
+                    if (clear == disabled.Contains((body, i))) continue;
+                    PhysicsServer3D.BodySetShapeDisabled(body, i, clear);
+                    if (clear) disabled.Add((body, i)); else disabled.Remove((body, i));
+                }
+            }
         }
 
         public void Free()
