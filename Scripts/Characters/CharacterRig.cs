@@ -1,8 +1,8 @@
 // A character's body built from an Appearance (big rounded head, small tapered body, mitten hands, stubby legs in chunky
 // shoes) as a set of pivots, animated procedurally: walk / run cycles from the movement speed, idle breathing and
-// glances, blinking, jumping, riding, sitting and a few emotes. Faces -Z (Godot's forward). Walking, each foot follows a
-// step path (flat on the floor while it carries the body, lifted on the way forward) reached by two-bone IK, and the lower
-// sole is kept on the floor, so the feet never hover.
+// glances, blinking, jumping, riding, sitting, swimming and a few emotes. Faces -Z (Godot's forward). Walking, each foot
+// follows a step path (flat on the floor while it carries the body, lifted on the way forward) reached by two-bone IK, and
+// the lower sole is kept on the floor, so the feet never hover. The swim strokes are in CharacterRig.Swim.cs.
 //
 // Pivots: Body (hips) > Torso mesh, Skirt (long skirts, lifted when riding / sitting), Back (capes, flow with speed),
 // Head (at the neck) > Eyes (Open / Closed / Happy), ArmL/R (shoulders) > Elbow, LegL/R (hips) > Knee > Ankle.
@@ -41,6 +41,7 @@ namespace Hearthwick.Characters
         float gait;          // 0 standing .. 1 walking / running (eased, so steps never snap on or off)
         float plant = 1f;    // 1 while a foot is kept on the floor (standing, walking), 0 in the air / riding / sitting
         float freeY = HipY;  // the hip height the poses ask for, before planting the feet
+        float freeZ;         // and how far behind the origin (a swimmer lying flat is centred over it)
         float lastYaw, turnLean;
         readonly Vector3[] gaitWas = new Vector3[11];
         readonly Random rnd = new();
@@ -57,7 +58,7 @@ namespace Hearthwick.Characters
             Appearance = a.Clone();
             foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
             Array.Clear(gaitWas);
-            freeY = HipY;
+            freeY = HipY; freeZ = 0f;
             tw = TorsoW * Mathf.Clamp(a.Build, 0.8f, 1.3f);
             float td = TorsoD * Mathf.Lerp(1f, a.Build, 0.5f);
             legX = 0.085f * Mathf.Clamp(a.Build, 0.8f, 1.3f);
@@ -74,7 +75,8 @@ namespace Hearthwick.Characters
                 return mi;
             }
 
-            body = new Node3D { Name = "Body", Position = new Vector3(0, HipY, 0) };
+            // roll, then pitch, then twist about its own length: lying flat to swim, it still rolls about its length
+            body = new Node3D { Name = "Body", Position = new Vector3(0, HipY, 0), RotationOrder = EulerOrder.Zxy };
             AddChild(body);
             // HW_RIG_PROFILE=1 prints where the build time goes
             var prof = Profile ? new System.Text.StringBuilder() : null;
@@ -215,10 +217,19 @@ namespace Hearthwick.Characters
             // smoothing for pose changes (jump, ride, wave); the gait itself is followed exactly (see Drive)
             float k = 1f - Mathf.Exp(-dt * 22f);
 
+            // ---- in the water: the swim strokes blend in over the land pose; wading deep (knee to chest) lifts the arms
+            // out of the water and the knees higher
+            float line = float.IsNaN(WaterLine) ? 0f : WaterLine / Mathf.Max(Scale.Y, 0.01f);
+            swimW = Mathf.MoveToward(swimW, Swimming ? 1f : 0f, dt * 2.4f);
+            wadeW = Mathf.MoveToward(wadeW, Swimming || float.IsNaN(WaterLine) ? 0f : Smooth((line - 0.3f) / 0.4f), dt * 3f);
+            climbW = Mathf.MoveToward(climbW, Climb > 0f ? 1f : 0f, dt * 8f);
+            if (Climb > 0f) lastClimb = Climb;
+            if (swimW <= 0f) { SwimStyle = -1; SwimSurge = 1f; swimMove = 0f; }
+
             // ---- the gait: each foot steps along a path (flat on the floor while it carries the body, lifted on the way
             // forward) and the legs reach it by IK; the stride grows with the speed as far as the short legs allow, the
             // cadence (cycles per second) does the rest
-            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit;
+            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && !Swimming && Climb <= 0f;
             float want = canWalk ? Mathf.Clamp(Speed / 0.6f, 0f, 1f) : 0f;
             gait = Mathf.MoveToward(gait, want, dt * (want > gait ? 7f : 5f));
             float run = Mathf.Clamp((Speed - 2.6f) / (RunSpeed - 2.6f), 0f, 1.25f);
@@ -227,10 +238,11 @@ namespace Hearthwick.Characters
             if (gait > 0.001f) cycle = (cycle + dt * cadence) % 1f;
             else cycle = 0f;
             var st = Stride.For(Speed / Mathf.Max(Scale.Y, 0.01f), run1, cadence, gait);
+            st.Lift += 0.06f * wadeW * gait;                 // high steps through the water
             var footL = st.Foot(cycle);
             var footR = st.Foot((cycle + 0.5f) % 1f);
             float sw = st.S > 1e-4f ? (footR.Z - footL.Z) / (2f * st.S) : 0f;     // +1 with the left foot ahead
-            float armAmp = Mathf.Lerp(0.32f, 0.95f, run1) * gait;
+            float armAmp = Mathf.Lerp(0.32f, 0.95f, run1) * gait * (1f - 0.5f * wadeW);
 
             float bodyPitch = -Mathf.Lerp(0.03f, 0.15f, run1) * gait;
             // lean into turns (from how fast the rig's facing changes)
@@ -251,9 +263,12 @@ namespace Hearthwick.Characters
             float aL = armAmp * (st.S > 1e-4f ? footL.Z / st.S : 0f), aR = armAmp * (st.S > 1e-4f ? footR.Z / st.S : 0f);
             float aLz = -0.1f - 0.12f * run * gait, aRz = 0.1f + 0.12f * run * gait, lLz = 0, lRz = 0;
             float kLz = 0f, kRz = 0f, fLz = 0f, fRz = 0f;   // knees and ankles bend sideways only when straddling a horse
+            // wading deep: the arms come up out of the water, forward and out
+            aL += 0.35f * wadeW; aR += 0.35f * wadeW; aLz -= 0.5f * wadeW; aRz += 0.5f * wadeW;
             // elbows: relaxed at rest, bent more when running and on the forward swing
-            float eBase = 0.16f + 0.14f * gait + 0.95f * run1 * gait;
+            float eBase = 0.16f + 0.14f * gait + 0.95f * run1 * gait + 0.6f * wadeW;
             float eL = eBase + 0.35f * Mathf.Max(0f, aL), eR = eBase + 0.35f * Mathf.Max(0f, aR), eLz = 0f, eRz = 0f;
+            float aLy = 0f, aRy = 0f, bodyZ = 0f;           // arms turned in or out (sculling), hips behind the origin
             // the gait alone, before the poses below override it (Drive follows it without smoothing)
             var gLegL = new Vector3(lL, 0, 0); var gLegR = new Vector3(lR, 0, 0);
             var gKneeL = new Vector3(kL, 0, 0); var gKneeR = new Vector3(kR, 0, 0);
@@ -277,6 +292,32 @@ namespace Hearthwick.Characters
                 bodyPitch = -0.05f; bodyRoll = 0f; bodyYaw = 0f;
                 bodyY = HipY;
                 capeX = -0.35f + up * 0.25f;
+            }
+
+            // swimming and climbing out of the water lay their own pose over all of that
+            if (swimW > 0f || climbW > 0f)
+            {
+                var f = new Frame
+                {
+                    LegL = new(lL, 0, lLz), LegR = new(lR, 0, lRz), KneeL = new(kL, 0, kLz), KneeR = new(kR, 0, kRz),
+                    AnkleL = new(fL, 0, fLz), AnkleR = new(fR, 0, fRz), ArmL = new(aL, aLy, aLz), ArmR = new(aR, aRy, aRz),
+                    ElbowL = new(eL, 0, eLz), ElbowR = new(eR, 0, eRz), Body = new(bodyPitch, bodyYaw, bodyRoll), Head = new(headPitch, headYaw, 0),
+                    HipY = bodyY, HipZ = bodyZ, Cape = capeX,
+                };
+                if (swimW > 0f) f = Frame.Mix(f, SwimFrame(dt, line, yawRate), Smooth(swimW));
+                if (climbW > 0f) f = Frame.Mix(f, ClimbFrame(lastClimb), Smooth(climbW));
+                (lL, lLz, lR, lRz) = (f.LegL.X, f.LegL.Z, f.LegR.X, f.LegR.Z);
+                (kL, kLz, kR, kRz) = (f.KneeL.X, f.KneeL.Z, f.KneeR.X, f.KneeR.Z);
+                (fL, fLz, fR, fRz) = (f.AnkleL.X, f.AnkleL.Z, f.AnkleR.X, f.AnkleR.Z);
+                (aL, aLy, aLz, aR, aRy, aRz) = (f.ArmL.X, f.ArmL.Y, f.ArmL.Z, f.ArmR.X, f.ArmR.Y, f.ArmR.Z);
+                (eL, eLz, eR, eRz) = (f.ElbowL.X, f.ElbowL.Z, f.ElbowR.X, f.ElbowR.Z);
+                (bodyPitch, bodyYaw, bodyRoll) = (f.Body.X, f.Body.Y, f.Body.Z);
+                (headPitch, headYaw) = (f.Head.X, f.Head.Y);
+                (bodyY, bodyZ, capeX) = (f.HipY, f.HipZ, f.Cape);
+                // a long skirt floats out round the legs in the water
+                float sk = Smooth(swimW);
+                skX *= 1f - sk; skZ *= 1f - sk;
+                skSY = Mathf.Lerp(skSY, 0.85f, sk); skSX = Mathf.Lerp(skSX, 1.15f, sk); skSXZ = Mathf.Lerp(skSXZ, 1.15f, sk);
             }
 
             switch (Pose)
@@ -311,7 +352,7 @@ namespace Hearthwick.Characters
                 case RigPose.Cheer:
                     aRz = 2.6f; aLz = -2.6f; aR = 0.1f; aL = 0.1f;
                     eR = 0.1f; eL = 0.1f; eRz = 0.3f + Mathf.Abs(Mathf.Sin(time * 8f)) * 0.3f; eLz = -eRz;
-                    bodyY = HipY + Mathf.Abs(Mathf.Sin(time * 8f)) * 0.08f;
+                    bodyY = (swimW > 0f ? bodyY : HipY) + Mathf.Abs(Mathf.Sin(time * 8f)) * 0.08f;
                     happy = true;
                     break;
                 case RigPose.Hammer:
@@ -324,7 +365,7 @@ namespace Hearthwick.Characters
             }
 
             // idle glances
-            if (gait < 0.05f && Pose == RigPose.Normal && !Still)
+            if (gait < 0.05f && Pose == RigPose.Normal && !Still && swimMove < 0.3f && climbW <= 0f)
             {
                 glanceIn -= dt;
                 if (glanceIn <= 0) { glanceIn = 2.5f + (float)rnd.NextDouble() * 4f; glanceYaw = ((float)rnd.NextDouble() - 0.5f) * 1.0f; glanceT = 1.4f; }
@@ -334,7 +375,7 @@ namespace Hearthwick.Characters
             Drive(0, legL, gLegL, new Vector3(lL, 0, lLz), k); Drive(1, legR, gLegR, new Vector3(lR, 0, lRz), k);
             Drive(2, kneeL, gKneeL, new Vector3(kL, 0, kLz), k); Drive(3, kneeR, gKneeR, new Vector3(kR, 0, kRz), k);
             Drive(4, ankleL, gAnkleL, new Vector3(fL, 0, fLz), k); Drive(5, ankleR, gAnkleR, new Vector3(fR, 0, fRz), k);
-            Drive(6, armL, gArmL, new Vector3(aL, 0, aLz), k); Drive(7, armR, gArmR, new Vector3(aR, 0, aRz), k);
+            Drive(6, armL, gArmL, new Vector3(aL, aLy, aLz), k); Drive(7, armR, gArmR, new Vector3(aR, aRy, aRz), k);
             Drive(8, elbowL, gElbowL, new Vector3(eL, 0, eLz), k); Drive(9, elbowR, gElbowR, new Vector3(eR, 0, eRz), k);
             Drive(10, body, gBody, new Vector3(bodyPitch, bodyYaw, bodyRoll), k);
             Lerp(head, headPitch, headYaw, 0, k);
@@ -343,11 +384,13 @@ namespace Hearthwick.Characters
             Lerp(back, capeX, 0, -bodyRoll * 0.5f, 1f - Mathf.Exp(-dt * 9f));
             // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
             // a wave mid-stride); in the air, riding or sitting the pose places the hips
-            bool planted = Grounded && Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer;
+            // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
+            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer) && swimW <= 0.02f && climbW <= 0.02f;
             plant = Mathf.MoveToward(plant, planted ? 1f : 0f, dt * 8f);
             freeY = Mathf.Lerp(freeY, bodyY, k);
+            freeZ = Mathf.Lerp(freeZ, bodyZ, k);
             float y = plant > 0f ? Mathf.Lerp(freeY, -LowestSole() + idle, plant) : freeY;
-            body.Position = new Vector3(0, y, 0);
+            body.Position = new Vector3(0, y, freeZ);
 
             // blink (closed lids), happy eyes while waving or cheering
             if (!Still)
@@ -366,7 +409,9 @@ namespace Hearthwick.Characters
         /// first, so a plain walk is followed exactly and only pose changes (jumping, riding, waving) blend in.</summary>
         void Drive(int i, Node3D n, Vector3 gaitRot, Vector3 target, float k)
         {
-            n.Rotation = (n.Rotation + gaitRot - gaitWas[i]).Lerp(target, k);
+            // (the shortest way round, kept within a turn: the crawl's arms go right round)
+            var r = Ang(n.Rotation + gaitRot - gaitWas[i], target, k);
+            n.Rotation = new Vector3(Mathf.Wrap(r.X, -Mathf.Pi, Mathf.Pi), Mathf.Wrap(r.Y, -Mathf.Pi, Mathf.Pi), Mathf.Wrap(r.Z, -Mathf.Pi, Mathf.Pi));
             gaitWas[i] = gaitRot;
         }
 

@@ -1,6 +1,12 @@
 // The player: a CharacterBody3D with the customisable rig. Moves relative to the camera (WASD / arrows), runs by default
 // (Ctrl walks, Shift sprints), jumps, wades through shallow water and swims in deep water. While riding (Riding set by
 // the horses feature) the body is carried by the horse and only the rig animates.
+//
+// Swimming starts where the water is deeper than SwimIn over the ground and stops where it gets shallower than SwimOut
+// (the gap keeps it from flickering at the shore). Afloat, a damped spring holds the body FloatDepth under the surface,
+// so jumping in plunges and bobs back up. The swimmer turns toward the stick and swims along its facing (gliding round in
+// arcs, slow to start, long glides), Shift for the crawl, Ctrl to paddle slowly. Space climbs out onto a ledge in reach
+// (a dock, a quay, a steep bank: Ledge), or hops up out of the water. Landing in water emits Events.Splash.
 using System;
 using Godot;
 using Hearthwick.Characters;
@@ -9,6 +15,9 @@ using Hearthwick.World;
 
 namespace Hearthwick.Player
 {
+    /// <summary>Something hit the water (Events.Splash): where (on the surface) and how hard (0.2 a hop .. 1 a long fall).</summary>
+    public readonly record struct WaterSplash(Vector3 At, float Strength);
+
     public sealed partial class PlayerCharacter : CharacterBody3D, IHeading
     {
         public CharacterRig Rig { get; private set; }
@@ -18,11 +27,26 @@ namespace Hearthwick.Player
         public Node3D Riding;
         public float Facing;          // yaw of the character (0 = facing -z)
         public bool Swimming { get; private set; }
+        /// <summary>How deep the feet are under the water surface in metres (0 out of the water).</summary>
+        public float Immersion { get; private set; }
+        /// <summary>Where the player would stand after climbing out of the water (Space), when a ledge is in reach.</summary>
+        public Vector3? Ledge { get; private set; }
+        public bool Climbing => climbT >= 0f;
 
-        public float WalkSpeed = 2.6f, RunSpeed = 5.6f, SprintSpeed = 8.2f, SwimSpeed = 2.4f;
+        public float WalkSpeed = 2.6f, RunSpeed = 5.6f, SprintSpeed = 8.2f;
+        public float SwimSpeed = 2.4f, SwimSprintSpeed = 3.8f, SwimSlowSpeed = 1.2f;
         public float JumpSpeed = 6.2f, Gravity = 18f;
+        /// <summary>How far under the surface the body's origin floats (the head and shoulders stay above it).</summary>
+        public const float FloatDepth = 0.9f;
+        // water depth over the ground (scaled by the character's height) where swimming starts / stops
+        const float SwimIn = 1.0f, SwimOut = 0.82f;
+        const float HopSpeed = 4.6f, ClimbTime = 0.8f, LedgeMax = 1.5f;
         float moveSpeed, rigDrop;
+        float hopLock, ledgeIn, climbT = -1f;
+        bool hopped;                  // in the air after hopping out of the water
+        Vector3 climbFrom, climbTo;
         const uint FloorMask = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerProp | Terrain.LayerHidden;
+        readonly CapsuleShape3D capsule = new() { Radius = 0.3f, Height = 1.35f };
 
         public float Heading => Facing;
         public float MoveSpeed => moveSpeed;
@@ -31,7 +55,7 @@ namespace Hearthwick.Player
         {
             CollisionLayer = Terrain.LayerPlayer;
             CollisionMask = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerCreature | Terrain.LayerProp | Terrain.LayerHidden;
-            var shape = new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.35f }, Position = new Vector3(0, 0.675f, 0) };
+            var shape = new CollisionShape3D { Shape = capsule, Position = new Vector3(0, 0.675f, 0) };
             AddChild(shape);
             FloorMaxAngle = Mathf.DegToRad(48f);
             FloorSnapLength = 0.4f;
@@ -52,55 +76,54 @@ namespace Hearthwick.Player
         {
             GlobalPosition = p;
             Velocity = Vector3.Zero;
+            climbT = -1f; Rig.Climb = 0f; hopped = false;
             if (facing.HasValue) { Facing = facing.Value; Rig.Rotation = new Vector3(0, Facing, 0); }
         }
 
         public override void _PhysicsProcess(double delta)
         {
-            if (Riding != null) return;
+            if (Riding != null)
+            {
+                Swimming = false; Immersion = 0f; Ledge = null;
+                Rig.Swimming = false; Rig.WaterLine = float.NaN;
+                return;
+            }
             float dt = (float)delta;
             var w = GameWorld.Current;
+            if (climbT >= 0f) { ClimbStep(dt); return; }
             var cam = w?.Cam;
             Vector2 input = ControlsEnabled ? Input.GetVector(GameInput.Left, GameInput.Right, GameInput.Forward, GameInput.Back) : Vector2.Zero;
             Vector3 wish = Vector3.Zero;
             if (cam != null && input != Vector2.Zero)
                 wish = (cam.Forward * -input.Y + cam.Right * input.X);
             if (wish.LengthSquared() > 1f) wish = wish.Normalized();
+            bool jump = ControlsEnabled && Input.IsActionJustPressed(GameInput.Jump);
+            bool sprint = ControlsEnabled && Input.IsActionPressed(GameInput.Sprint);
+            bool slow = ControlsEnabled && Input.IsActionPressed(GameInput.Walk);
 
-            // water
+            // ---- water: how deep it is here, how deep we are in it
             float water = w != null ? w.Terrain.WaterAt(GlobalPosition.X, GlobalPosition.Z) : float.NaN;
-            float depth = float.IsNaN(water) ? 0f : water - GlobalPosition.Y;
-            Swimming = depth > 1.05f;
-
-            float speed = RunSpeed;
-            if (ControlsEnabled && Input.IsActionPressed(GameInput.Sprint)) speed = SprintSpeed;
-            if (ControlsEnabled && Input.IsActionPressed(GameInput.Walk)) speed = WalkSpeed;
-            if (depth > 0.45f && !Swimming) speed *= 0.6f;
-            if (Swimming) speed = SwimSpeed;
-
-            var v = Velocity;
-            var target = wish * speed;
-            float accel = IsOnFloor() || Swimming ? 14f : 4f;
-            var hv = new Vector3(v.X, 0, v.Z).Lerp(target, 1f - Mathf.Exp(-accel * dt));
-            v.X = hv.X; v.Z = hv.Z;
-
-            if (Swimming)
+            bool wet = !float.IsNaN(water);
+            float size = Rig.Scale.Y;
+            Immersion = wet ? Math.Max(0f, water - GlobalPosition.Y) : 0f;
+            float bottom = wet ? water - w.Terrain.HeightAt(GlobalPosition) : 0f;
+            hopLock -= dt;
+            bool was = Swimming;
+            Swimming = Swimming
+                ? wet && bottom > SwimOut * size && Immersion > 0.35f * size
+                : wet && hopLock <= 0f && bottom > SwimIn * size && Immersion > 0.75f * size;
+            if (Swimming && !was)
             {
-                // float with the head above the surface
-                float want = water - 0.95f;
-                v.Y = Mathf.Lerp(v.Y, (want - GlobalPosition.Y) * 4f, 1f - Mathf.Exp(-6f * dt));
+                // landing in the water: a splash, and the water takes most of the fall
+                if (Velocity.Y < -2f) Events.Emit(Events.Splash, new WaterSplash(new Vector3(GlobalPosition.X, water, GlobalPosition.Z), Mathf.Clamp(-Velocity.Y / 9f, 0.2f, 1.2f)));
+                Velocity = new Vector3(Velocity.X, Math.Max(Velocity.Y, -3.5f), Velocity.Z);
+                hopped = false;
             }
-            else
-            {
-                if (IsOnFloor())
-                {
-                    if (ControlsEnabled && Input.IsActionJustPressed(GameInput.Jump)) v.Y = JumpSpeed;
-                    else v.Y = Math.Min(v.Y, 0);
-                }
-                v.Y -= Gravity * dt;
-            }
-            Velocity = v;
-            MoveAndSlide();
+
+            // (afloat near the bottom, don't get pulled down onto it)
+            FloorSnapLength = Swimming ? 0f : 0.4f;
+            if (Swimming) Swim(dt, wish, water, jump, sprint, slow);
+            else Walk(dt, wish, jump, sprint, slow, wet ? Immersion / size : 0f);
 
             // never fall through the world
             if (w != null)
@@ -110,16 +133,15 @@ namespace Hearthwick.Player
             }
 
             moveSpeed = new Vector2(Velocity.X, Velocity.Z).Length();
-            if (wish.LengthSquared() > 0.01f)
-            {
-                float want = Mathf.Atan2(-wish.X, -wish.Z);
-                Facing = Mathf.LerpAngle(Facing, want, 1f - Mathf.Exp(-dt * 14f));
-            }
             Rig.Rotation = new Vector3(0, Facing, 0);
             Rig.Speed = moveSpeed;
             Rig.Grounded = IsOnFloor() || Swimming;
             Rig.VerticalSpeed = Velocity.Y;
             Rig.RunSpeed = RunSpeed;
+            Rig.SwimSpeed = SwimSpeed;
+            Rig.Swimming = Swimming;
+            // afloat, the rig is told the depth the body rests at (not the depth now), so plunges and bobs show
+            Rig.WaterLine = Swimming ? FloatDepth : wet ? water - GlobalPosition.Y : float.NaN;
             // the body rides SafeMargin above the floor while it moves, and higher on slopes (the capsule's round bottom
             // touches uphill of its centre): set the rig down on the floor right under the character
             float drop = 0f;
@@ -131,6 +153,130 @@ namespace Hearthwick.Player
             }
             rigDrop = Mathf.Lerp(rigDrop, drop, 1f - Mathf.Exp(-dt * 25f));
             Rig.Position = new Vector3(0, rigDrop, 0);
+        }
+
+        /// <summary>On land (and wading): runs toward the stick, jumps; deeper water slows it down.</summary>
+        void Walk(float dt, Vector3 wish, bool jump, bool sprint, bool slow, float wade)
+        {
+            Ledge = null;
+            float speed = RunSpeed;
+            if (sprint) speed = SprintSpeed;
+            if (slow) speed = WalkSpeed;
+            // knee deep and more: wading slows down to half
+            speed *= Mathf.Lerp(1f, 0.5f, Mathf.SmoothStep(0.25f, 0.85f, wade));
+            // hopping out of the water is no quicker than swimming
+            if (hopped) speed = Math.Min(speed, SwimSprintSpeed);
+
+            var v = Velocity;
+            var target = wish * speed;
+            float accel = IsOnFloor() ? 14f : 4f;
+            var hv = new Vector3(v.X, 0, v.Z).Lerp(target, 1f - Mathf.Exp(-accel * dt));
+            v.X = hv.X; v.Z = hv.Z;
+            if (IsOnFloor())
+            {
+                hopped = false;
+                if (jump) v.Y = JumpSpeed;
+                else v.Y = Math.Min(v.Y, 0);
+            }
+            v.Y -= Gravity * dt;
+            Velocity = v;
+            MoveAndSlide();
+            if (wish.LengthSquared() > 0.01f)
+                Facing = Mathf.LerpAngle(Facing, Mathf.Atan2(-wish.X, -wish.Z), 1f - Mathf.Exp(-dt * 14f));
+        }
+
+        /// <summary>Afloat: turns toward the stick and swims along its facing, the strokes' surge in the speed; Space climbs
+        /// out onto a ledge or hops.</summary>
+        void Swim(float dt, Vector3 wish, float water, bool jump, bool sprint, bool slow)
+        {
+            ledgeIn -= dt;
+            if (ledgeIn <= 0f) { ledgeIn = 0.1f; Ledge = FindLedge(water); }
+            if (jump && Ledge is Vector3 to) { StartClimb(to, water); return; }
+
+            float speed = sprint ? SwimSprintSpeed : slow ? SwimSlowSpeed : SwimSpeed;
+            float amount = wish.Length();
+            float along = 0f;
+            if (amount > 0.01f)
+            {
+                Facing = Mathf.LerpAngle(Facing, Mathf.Atan2(-wish.X, -wish.Z), 1f - Mathf.Exp(-dt * 4.5f));
+                // swim on once facing roughly the way the stick points (a sharp turn slows to turn round first)
+                along = Mathf.Clamp(FacingDir.Dot(wish / amount), 0f, 1f);
+            }
+            var target = FacingDir * speed * amount * along * Rig.SwimSurge;
+            var v = Velocity;
+            var hv = new Vector3(v.X, 0, v.Z);
+            // slow to get going, long glides
+            float accel = target.LengthSquared() > hv.LengthSquared() ? 3f : 1.2f;
+            hv = hv.Lerp(target, 1f - Mathf.Exp(-accel * dt));
+            v.X = hv.X; v.Z = hv.Z;
+            // float: a damped spring toward the resting depth
+            v.Y += ((water - FloatDepth - GlobalPosition.Y) * 28f - v.Y * 7f) * dt;
+            if (jump)
+            {
+                // a hop up out of the water (and back in with a splash)
+                v.Y = HopSpeed;
+                Swimming = false; hopped = true; hopLock = 0.3f; Ledge = null;
+                Events.Emit(Events.Splash, new WaterSplash(new Vector3(GlobalPosition.X, water, GlobalPosition.Z), 0.25f));
+            }
+            Velocity = v;
+            MoveAndSlide();
+        }
+
+        /// <summary>A ledge in front to climb out onto: a walkable top up to LedgeMax above the water within arm's reach,
+        /// nothing overhead or in the way over the edge, and room to stand on it. Where the player would stand, or null.</summary>
+        Vector3? FindLedge(float water)
+        {
+            var space = GetWorld3D().DirectSpaceState;
+            var p = GlobalPosition;
+            var fwd = FacingDir;
+            Godot.Collections.Dictionary Ray(Vector3 a, Vector3 b) => space.IntersectRay(PhysicsRayQueryParameters3D.Create(a, b, FloorMask));
+            // under a pier: nothing to climb onto from here
+            if (Ray(new Vector3(p.X, water + 0.2f, p.Z), new Vector3(p.X, water + LedgeMax + 0.4f, p.Z)).Count > 0) return null;
+            for (float reach = 0.55f; reach <= 0.96f; reach += 0.2f)
+            {
+                var at = p + fwd * reach;
+                var hit = Ray(new Vector3(at.X, water + LedgeMax + 0.3f, at.Z), new Vector3(at.X, water - 0.3f, at.Z));
+                if (hit.Count == 0) continue;
+                var top = hit["position"].AsVector3();
+                if (hit["normal"].AsVector3().Y < 0.7f || top.Y - water < 0.1f || top.Y - water > LedgeMax) continue;
+                // the way up and over the edge is clear
+                if (Ray(new Vector3(p.X, top.Y + 0.6f, p.Z), new Vector3(at.X, top.Y + 0.6f, at.Z)).Count > 0) continue;
+                var stand = new Vector3(at.X, top.Y + 0.05f, at.Z);
+                var q = new PhysicsShapeQueryParameters3D
+                {
+                    Shape = capsule, Transform = new Transform3D(Basis.Identity, stand + Vector3.Up * 0.675f), CollisionMask = CollisionMask, Margin = 0.02f,
+                };
+                if (space.IntersectShape(q, 1).Count > 0) continue;
+                return stand;
+            }
+            return null;
+        }
+
+        void StartClimb(Vector3 to, float water)
+        {
+            climbFrom = GlobalPosition; climbTo = to; climbT = 0f;
+            Swimming = false; Ledge = null; Velocity = Vector3.Zero;
+            var d = to - climbFrom;
+            Facing = Mathf.Atan2(-d.X, -d.Z);
+            Events.Emit(Events.Splash, new WaterSplash(new Vector3(climbFrom.X, water, climbFrom.Z), 0.3f));
+        }
+
+        /// <summary>Carries the body up out of the water and over the edge onto the ledge (the rig plays the scramble).</summary>
+        void ClimbStep(float dt)
+        {
+            climbT += dt / ClimbTime;
+            float t = Math.Min(climbT, 1f);
+            float rise = Mathf.SmoothStep(0f, 0.6f, t), over = Mathf.SmoothStep(0.3f, 1f, t);
+            GlobalPosition = new Vector3(Mathf.Lerp(climbFrom.X, climbTo.X, over), Mathf.Lerp(climbFrom.Y, climbTo.Y, rise), Mathf.Lerp(climbFrom.Z, climbTo.Z, over));
+            Velocity = Vector3.Zero;
+            moveSpeed = 0f;
+            Immersion = 0f;
+            Rig.Climb = Math.Max(t, 1e-3f);
+            Rig.Swimming = false; Rig.WaterLine = float.NaN;
+            Rig.Speed = 0f; Rig.Grounded = true; Rig.VerticalSpeed = 0f;
+            Rig.Rotation = new Vector3(0, Facing, 0);
+            rigDrop = 0f; Rig.Position = Vector3.Zero;
+            if (t >= 1f) { climbT = -1f; Rig.Climb = 0f; }
         }
 
         public Vector3 FacingDir => new(-Mathf.Sin(Facing), 0, -Mathf.Cos(Facing));

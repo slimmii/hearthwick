@@ -121,10 +121,12 @@ namespace Hearthwick.Player
             }
             smoothDist = dist < smoothDist ? dist : Mathf.Lerp(smoothDist, dist, 1f - Mathf.Exp(-dt * 4f));
             var pos = smoothPivot + dir * smoothDist;
-            // never below the ground
-            if (GameWorld.Current?.Terrain != null)
+            // never below the ground, nor under the water (looking up at a swimmer)
+            if (GameWorld.Current?.Terrain is World.Terrain terrain)
             {
-                float g = GameWorld.Current.Terrain.HeightAt(pos) + 0.4f;
+                float g = terrain.HeightAt(pos) + 0.4f;
+                float water = terrain.WaterAt(pos.X, pos.Z);
+                if (!float.IsNaN(water)) g = Math.Max(g, water + 0.35f);
                 if (pos.Y < g) pos.Y = g;
             }
             Camera.GlobalPosition = pos;

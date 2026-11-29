@@ -149,10 +149,12 @@ namespace Hearthwick.UI
             clock.Text = $"Day {w.Time.Day}   {w.Time.Clock}";
 
             var f = play ? w.Focus : null;
-            promptPanel.Visible = f != null;
-            if (f != null)
+            // in the water by a ledge: how to climb out
+            bool ledge = play && f == null && w.Player.Ledge != null;
+            promptPanel.Visible = f != null || ledge;
+            if (f != null || ledge)
             {
-                prompt.Text = $"[{GameInput.KeyName(GameInput.Interact)}]  {f.InteractPrompt}";
+                prompt.Text = f != null ? $"[{GameInput.KeyName(GameInput.Interact)}]  {f.InteractPrompt}" : $"[{GameInput.KeyName(GameInput.Jump)}]  Climb out";
                 promptPanel.ResetSize();
                 promptPanel.Position = new Vector2(GetViewportRect().Size.X * 0.5f - promptPanel.Size.X * 0.5f, GetViewportRect().Size.Y - 120);
             }
@@ -166,6 +168,8 @@ namespace Hearthwick.UI
                 bool riding = w.Player.Riding != null;
                 help.Text = w.Player.Riding is IRideHelp rh ? rh.RideHelp : riding
                     ? "W/S speed up / slow down    A/D steer    Shift gallop    Space jump    E dismount    Right-drag camera    F1 help"
+                    : w.Player.Swimming
+                    ? "WASD swim    Shift crawl    Ctrl paddle slowly    Space climb out / hop    G wave    Right-drag camera    Esc menu    F1 help"
                     : "WASD move    Shift sprint    Space jump    E interact    P new plot    H call horse    M map    C change look    Right-drag camera    Esc menu    F1 help";
             }
             bannerT -= delta;

@@ -3,7 +3,8 @@
 // the camera held on them for a few seconds (then free for MCP camera_set).
 //   filter: all (default: a bit of everything), hair, hats (each over a different hairstyle), outfits, eyes, brows,
 //           mouths, noses, extras, skin, random[:count], poses (rigs walking / running in place, jumping, emotes, sitting,
-//           riding); add ":id+id" for a few (e.g. hair:bob+long, poses:walk+ride_armor)
+//           riding, swimming in a pool of water, climbing out); add ":id+id" for a few (e.g. hair:bob+long,
+//           poses:walk+ride_armor, poses:tread+swim+crawl)
 //   --character-gallery-views=front,34,side,back   (default front,34)
 //   --character-gallery-cols=N                       (looks per row, default 5; 9 with one view)
 //   --character-gallery-zoom=k, -focus=y, -pan=x   (close-ups: 1/k of the width, aimed y m above the stage)
@@ -26,7 +27,8 @@ namespace Hearthwick.Characters
         bool active;
         Vector3 camFrom, camTo;
 
-        sealed record Item(string Label, Appearance Look, Action<CharacterRig> Setup = null);
+        /// <summary>A look to line up; Water puts it in a pool with the surface that high above the stage (swim poses).</summary>
+        sealed record Item(string Label, Appearance Look, Action<CharacterRig> Setup = null, float Water = 0f);
 
         static Appearance Base(int i = 0)
         {
@@ -106,13 +108,17 @@ namespace Hearthwick.Characters
                         ("wave", "tunic", "pigtails", "none", r => r.Pose = RigPose.Wave), ("cheer", "apron", "braid", "none", r => r.Pose = RigPose.Cheer),
                         ("hammer", "smith", "short", "none", r => r.Pose = RigPose.Hammer), ("sit", "dress", "bob", "none", r => r.Pose = RigPose.Sit),
                         ("ride", "apron", "ponytail", "cape", r => { r.Pose = RigPose.Ride; r.RideBounce = 0.5f; }), ("ride armor", "armor", "short", "none", r => r.Pose = RigPose.Ride),
+                        ("tread", "tunic", "bob", "none", r => Swim(r, 0f)), ("swim", "dress", "long", "cape", r => Swim(r, 2.4f)),
+                        ("crawl", "vest", "ponytail", "none", r => Swim(r, 3.8f)), ("climb out", "farmer", "short", "none", r => r.Climb = 0.3f),
                     };
+                    static void Swim(CharacterRig r, float speed) { r.Swimming = true; r.WaterLine = Player.PlayerCharacter.FloatDepth; r.Speed = speed; }
                     foreach (var p in poses)
                         if (Pick(p.name.Replace(' ', '_')))
                         {
                             var a = Base(i++);
                             a.Outfit = p.outfit; a.Hair = p.hair; a.Extra = p.extra;
-                            l.Add(new Item(p.name, a, p.setup));
+                            bool swim = p.name is "tread" or "swim" or "crawl";
+                            l.Add(new Item(p.name, a, p.setup, swim ? Player.PlayerCharacter.FloatDepth : 0f));
                         }
                     break;
                 }
@@ -176,6 +182,15 @@ namespace Hearthwick.Characters
                         maxV = Math.Max(maxV, rig.LastVertexCount); maxMs = Math.Max(maxMs, best);
                         GD.Print($"[character_gallery] {items[i].Label}: {rig.LastVertexCount} vertices, {best:F1} ms");
                     }
+                }
+                if (items[i].Water > 0f)
+                {
+                    // a pool of water round the look's views
+                    var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/water.gdshader") };
+                    mat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
+                    var pool = new MeshInstance3D { Name = $"Pool{i}", Mesh = new PlaneMesh { Size = new Vector2(nv * dv + 0.3f, 1.8f) }, MaterialOverride = mat };
+                    AddChild(pool);
+                    pool.GlobalPosition = new Vector3(cx, y + items[i].Water, origin.Y + row * dz);
                 }
                 var label = new Label3D
                 {

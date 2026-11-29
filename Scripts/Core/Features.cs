@@ -103,5 +103,6 @@ namespace Hearthwick.Core
         public const string HourChanged = "hour_changed";          // int hour
         public const string Toast = "toast";                       // string message
         public const string GroundChanged = "ground_changed";      // World.GroundChange (a plot's pad came or went)
+        public const string Splash = "splash";                     // Player.WaterSplash (the player landed in / hopped out of water)
     }
 }

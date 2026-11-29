@@ -18,7 +18,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | | |
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
-| Space | jump |
+| Space | jump (in the water: climb out onto a dock or bank, or hop) |
 | E | interact: build at a lot's sign, ride a horse, talk, board the train / get off |
 | P | mark out a new plot |
 | H | whistle for your horse |
@@ -30,6 +30,11 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | F1 | controls help |
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off.
+
+**Swimming:** walk into water deeper than you are tall and you swim (the lake, the rivers, the sea). Standing still you
+tread water; WASD swims breaststroke, Shift sprints into a front crawl and Ctrl paddles slowly. You turn round in arcs and
+glide on when you let go. By a dock, a quay or a steep bank the HUD shows *[Space] Climb out*; anywhere else Space hops
+up out of the water. Jumping in makes a splash; wading slows you down and you hold your arms up out of the water.
 
 **The train** runs round the loop and waits about 25 seconds at every station. Walk up to it on the platform and press E
 to board: you sit in an open carriage and the camera follows the train. At a stop, E gets you off. T skips ahead to the
@@ -115,6 +120,8 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the train, the track, stations, rail bridges, level crossings | `Scripts/Railway/` (`TrainMeshes.cs` for the looks) |
 | village clutter, fences, crops, set pieces (windmill, barn, docks...), what is in the pens and pastures | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing) |
 | plants and nature | `Scripts/World/Vegetation.cs`, meshes in `NatureMeshes.cs` |
+| swim strokes (treading water, breaststroke, crawl, climbing out) | `Scripts/Characters/CharacterRig.Swim.cs` (keyframe tracks per stroke); the swimming itself in `Scripts/Player/PlayerCharacter.cs` |
+| ripples and splashes | `Scripts/Player/WaterFx.cs` (`water_fx`; reacts to `Events.Splash`) |
 | animals and flying critters | `Scripts/Ambient/` (an animal class in `Animals.cs`, spawned per yard kind in `AmbientFeature.cs`; yards come from `WorldPlan*.cs`) |
 | MCP tools | a feature's `RegisterMcp`, or `Scripts/Mcp/CoreTools.cs` |
 
@@ -128,7 +135,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Railway` | the railway feature, the train and its meshes |
 | `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, butterflies, fireflies, bees, birds |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
-| `Scripts/Player` | player controller, camera |
+| `Scripts/Player` | player controller (walking, wading, swimming, climbing out), camera, ripples and splashes |
 | `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, the player's plots and plot mode, props |
 | `Scripts/Horses`, `Scripts/Villagers` | creatures |
 | `Scripts/UI` | theme, HUD, title, creator, pause, the world map |
