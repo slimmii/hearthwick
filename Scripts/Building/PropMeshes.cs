@@ -684,7 +684,7 @@ namespace Hearthwick.Building
             var rnd = Rng(seed, 3);
             var pot = Pick(color, Terracotta);
             Pot(b, Vector3.Zero, 0.23f, 0.46f, pot);
-            b.Sphere(V(0, 0.52f, 0), 0.17f, Palette.LeafDark, 6, 10);
+            b.Lump(V(0, 0.52f, 0), 0.18f, Palette.LeafDark, seed + 1, 0, 0.15f);
             int n = 8;
             for (int i = 0; i < n; i++)
             {
@@ -1440,49 +1440,45 @@ namespace Hearthwick.Building
         {
             var g = Pick(color, Palette.Leaf);
             var rnd = Rng(seed, 15);
-            int lat = fine ? 7 : 4, lon = fine ? 12 : 7;
+            int li = 0;
             foreach (float x in new[] { -0.5f, 0f, 0.5f })
             {
                 float h = Rf(rnd, 0.55f, 0.65f);
-                b.Ellipsoid(V(x + Rf(rnd, -0.04f, 0.04f), h - 0.07f, Rf(rnd, -0.03f, 0.03f)), V(Rf(rnd, 0.42f, 0.48f), h, Rf(rnd, 0.36f, 0.42f)),
-                    g.Lightened(Rf(rnd, -0.04f, 0.04f)), lat, lon);
+                b.Lump(V(x + Rf(rnd, -0.04f, 0.04f), h - 0.07f, Rf(rnd, -0.03f, 0.03f)), V(Rf(rnd, 0.44f, 0.5f), h, Rf(rnd, 0.37f, 0.43f)),
+                    Tone(g, Rf(rnd, -0.04f, 0.04f)), seed * 16 + li++, 1, 0.14f);
             }
-            int tl = fine ? 5 : 3, tn = fine ? 8 : 5;
+            int td = fine ? 1 : 0;
             for (int i = 0; i < (fine ? 4 : 3); i++)   // on top, in the light
-                b.Sphere(V(Rf(rnd, -0.62f, 0.62f), Rf(rnd, 0.92f, 1.08f), Rf(rnd, -0.14f, 0.14f)), Rf(rnd, 0.17f, 0.24f), g.Lightened(Rf(rnd, 0.05f, 0.13f)), tl, tn);
+                b.Lump(V(Rf(rnd, -0.62f, 0.62f), Rf(rnd, 0.95f, 1.1f), Rf(rnd, -0.14f, 0.14f)), Rf(rnd, 0.18f, 0.25f), g.Lightened(Rf(rnd, 0.05f, 0.13f)), seed * 16 + li++, td, 0.2f);
             foreach (float sz in new[] { -1f, 1f })    // low on the sides, in the shade
                 for (int i = 0; i < 2; i++)
-                    b.Sphere(V(Rf(rnd, -0.6f, 0.6f), Rf(rnd, 0.3f, 0.72f), sz * Rf(rnd, 0.24f, 0.31f)), Rf(rnd, 0.16f, 0.22f), g.Darkened(Rf(rnd, 0.02f, 0.09f)), tl, tn);
+                    b.Lump(V(Rf(rnd, -0.6f, 0.6f), Rf(rnd, 0.3f, 0.72f), sz * Rf(rnd, 0.25f, 0.32f)), Rf(rnd, 0.17f, 0.23f), g.Darkened(Rf(rnd, 0.02f, 0.09f)), seed * 16 + li++, td, 0.2f);
             if (fine && rnd.Next(2) == 0)
                 for (int i = 0; i < 6; i++)
                 {
                     float sz = rnd.Next(2) == 0 ? -1f : 1f;
-                    b.Sphere(V(Rf(rnd, -0.6f, 0.6f), Rf(rnd, 0.45f, 0.8f), sz * 0.4f), 0.035f, i % 2 == 0 ? Palette.White : Palette.Fabric[9], 3, 6);
+                    b.Lump(V(Rf(rnd, -0.6f, 0.6f), Rf(rnd, 0.45f, 0.8f), sz * 0.42f), 0.045f, i % 2 == 0 ? Palette.White : Palette.Fabric[9], seed * 16 + li++, 0, 0.1f);
                 }
         }
+
+        static Color Tone(Color c, float v) => v >= 0 ? c.Lightened(v) : c.Darkened(-v);
 
         /// <summary>The mound where two runs of hedge meet at a corner.</summary>
         public static void HedgeCorner(MeshBuilder b, int color, int seed)
         {
             var g = Pick(color, Palette.Leaf);
             var rnd = Rng(seed, 16);
-            b.Ellipsoid(V(0, 0.52f, 0), V(0.44f, 0.6f, 0.44f), g.Lightened(Rf(rnd, -0.03f, 0.04f)), 7, 12);
-            b.Sphere(V(Rf(rnd, -0.1f, 0.1f), 1.0f, Rf(rnd, -0.1f, 0.1f)), 0.2f, g.Lightened(0.1f), 5, 8);
+            b.Lump(V(0, 0.52f, 0), V(0.46f, 0.6f, 0.46f), Tone(g, Rf(rnd, -0.03f, 0.04f)), seed * 3 + 1, 1, 0.14f);
+            b.Lump(V(Rf(rnd, -0.1f, 0.1f), 1.02f, Rf(rnd, -0.1f, 0.1f)), 0.21f, g.Lightened(0.1f), seed * 3 + 2, 1, 0.2f);
         }
 
         static void Hedge(MeshBuilder b, int color, int seed) => HedgeRun(b, color, seed);
 
         static void Flower(MeshBuilder b, Vector3 p, float h, Color c)
         {
-            b.Cylinder(p, p + V(0, h, 0), 0.016f, 0.012f, Palette.LeafDark, 5, false, false);
-            b.Ellipsoid(p + V(0.04f, h * 0.4f, 0), V(0.05f, 0.015f, 0.03f), Palette.Leaf, 3, 6);
-            var top = p + V(0, h, 0);
-            for (int i = 0; i < 5; i++)
-            {
-                float a = Mathf.Tau * i / 5;
-                b.Sphere(top + V(Mathf.Cos(a) * 0.045f, 0, Mathf.Sin(a) * 0.045f), 0.04f, c, 3, 6);
-            }
-            b.Sphere(top + V(0, 0.02f, 0), 0.03f, Palette.Gold, 3, 6);
+            b.Limb(p, p + V(0, h, 0), 0.018f, 0.013f, Palette.LeafDark, 4);
+            b.Blade(p + V(0, h * 0.15f, 0), p + V(0.1f, h * 0.55f, 0.03f), 0.03f, Palette.Leaf, 0.15f, 1, null, 0f);
+            b.Petals(p + V(0, h, 0), 0.085f, 5, c, Palette.Gold, 0.4f, p.X * 7f + p.Z * 3f, 0.95f);
         }
 
         static void Flowerbed(MeshBuilder b, int color, int seed)
@@ -1499,7 +1495,7 @@ namespace Hearthwick.Building
                 {
                     var p = V((i - 1) * 0.3f + Rf(rnd, -0.05f, 0.05f), 0.15f, (k - 1) * 0.3f + Rf(rnd, -0.05f, 0.05f));
                     var c = color >= 0 ? Pick(color, Palette.Fabric[0]) : FlowerCols[rnd.Next(FlowerCols.Length)];
-                    b.Sphere(p + V(0, 0.03f, 0), 0.1f, (i + k) % 2 == 0 ? Palette.Leaf : Palette.LeafDark, 4, 8);
+                    b.Lump(p + V(0, 0.03f, 0), 0.11f, (i + k) % 2 == 0 ? Palette.Leaf : Palette.LeafDark, seed * 9 + i * 3 + k, 0, 0.2f);
                     Flower(b, p, Rf(rnd, 0.18f, 0.3f), c);
                 }
         }
@@ -1508,22 +1504,20 @@ namespace Hearthwick.Building
         {
             var rnd = Rng(seed, 17);
             var g = Palette.Leaf;
-            b.Sphere(V(0, 0.45f, 0), 0.45f, g, 8, 12);
-            b.Sphere(V(-0.32f, 0.33f, 0.1f), 0.32f, Palette.LeafDark, 7, 10);
-            b.Sphere(V(0.32f, 0.34f, -0.05f), 0.34f, g.Darkened(0.05f), 7, 10);
-            b.Sphere(V(0.05f, 0.72f, -0.05f), 0.3f, g.Lightened(0.1f), 7, 10);
-            var dot = color >= 0 ? Pick(color, Apple) : (seed % 2 == 0 ? Palette.Hex("#d9334a") : Palette.Fabric[9]);
-            for (int i = 0; i < 9; i++)
+            var balls = new[]
             {
-                float a = Rf(rnd, 0, Mathf.Tau), el = Rf(rnd, -0.1f, 0.9f);
-                var dir = V(Mathf.Cos(a) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(a) * Mathf.Cos(el));
-                b.Sphere(V(0, 0.45f, 0) + dir * 0.46f, 0.045f, dot, 3, 6);
-            }
+                (V(0, 0.45f, 0), 0.46f, g), (V(-0.32f, 0.33f, 0.1f), 0.33f, Palette.LeafDark), (V(0.32f, 0.34f, -0.05f), 0.35f, g.Darkened(0.05f)),
+                (V(0.05f, 0.72f, -0.05f), 0.31f, g.Lightened(0.1f)), (V(-0.02f, 0.32f, -0.32f), 0.3f, g.Darkened(0.02f)),
+            };
+            Foliage(b, balls, seed * 5 + 1);
+            var dot = color >= 0 ? Pick(color, Apple) : (seed % 2 == 0 ? Palette.Hex("#d9334a") : Palette.Fabric[9]);
+            for (int i = 0; i < 9; i++) b.Lump(OnBalls(balls, rnd, 0.2f), 0.05f, dot, seed * 5 + 20 + i, 0, 0.08f);
         }
 
-        static void Foliage(MeshBuilder b, (Vector3 c, float r, Color col)[] balls)
+        /// <summary>A crown of leafy lumps (Faceted.Lump), one per ball.</summary>
+        static void Foliage(MeshBuilder b, (Vector3 c, float r, Color col)[] balls, int seed = 1)
         {
-            foreach (var (c, r, col) in balls) b.Sphere(c, r, col, 9, 14);
+            for (int i = 0; i < balls.Length; i++) b.Lump(balls[i].c, V(balls[i].r, balls[i].r * 0.86f, balls[i].r), balls[i].col, seed * 31 + i, 1, 0.17f);
         }
 
         /// <summary>A random point on the outside of a set of balls (for fruit and blossoms).</summary>
@@ -1533,27 +1527,33 @@ namespace Hearthwick.Building
             {
                 var (c, r, _) = balls[rnd.Next(balls.Length)];
                 float a = Rf(rnd, 0, Mathf.Tau), el = Rf(rnd, -0.5f, 1.0f);
-                var p = c + V(Mathf.Cos(a) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(a) * Mathf.Cos(el)) * (r + 0.01f);
+                var p = c + V(Mathf.Cos(a) * Mathf.Cos(el), Mathf.Sin(el) * 0.86f, Mathf.Sin(a) * Mathf.Cos(el)) * (r * 0.97f);
                 if (p.Y < minY) continue;
                 bool inside = false;
                 foreach (var (c2, r2, _) in balls)
                     if (c2 != c && p.DistanceTo(c2) < r2 - 0.02f) { inside = true; break; }
                 if (!inside) return p;
             }
-            return balls[0].c + Vector3.Up * balls[0].r;
+            return balls[0].c + Vector3.Up * balls[0].r * 0.86f;
         }
 
+        /// <summary>A kinked trunk with roots spreading at its foot.</summary>
         static void Trunk(MeshBuilder b, float h, float r0, float r1)
         {
-            b.Cylinder(V(0, 0, 0), V(0, h, 0), r0, r1, Bark, 10);
-            b.Cylinder(V(0, 0, 0), V(0, 0.22f, 0), r0 * 1.5f, r0, Bark, 10, false, false);
+            b.Limb(new[] { V(0, 0, 0), V(0.03f, h * 0.45f, 0.01f), V(-0.02f, h, 0) }, new[] { r0 * 1.15f, (r0 + r1) * 0.5f, r1 }, Bark, 7, seed: 3);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = Mathf.Tau * i / 4 + 0.4f;
+                var d = V(Mathf.Cos(a), 0, Mathf.Sin(a));
+                b.Limb(new[] { d * r0 * 0.4f + V(0, 0.34f, 0), d * (r0 + 0.14f) + V(0, 0.1f, 0), d * (r0 + 0.36f) + V(0, -0.04f, 0) }, new[] { r0 * 0.45f, r0 * 0.32f, 0.02f }, Bark.Darkened(0.05f), 5, seed: 4 + i);
+            }
         }
 
         static void TreeFruit(MeshBuilder b, int color, int seed)
         {
             var rnd = Rng(seed, 18);
             Trunk(b, 1.6f, 0.19f, 0.13f);
-            b.Beam(V(0, 1.2f, 0), V(0.35f, 1.6f, 0.05f), 0.08f, 0.08f, Bark);
+            b.Limb(V(0, 1.15f, 0), V(0.4f, 1.65f, 0.06f), 0.07f, 0.045f, Bark, 5);
             var g = Palette.Leaf;
             var balls = new[]
             {
@@ -1562,12 +1562,12 @@ namespace Hearthwick.Building
                 (V(-0.52f, 2.0f, -0.12f), 0.6f, g.Lightened(0.05f)),
                 (V(0.08f, 2.72f, -0.08f), 0.55f, g.Lightened(0.12f)),
             };
-            Foliage(b, balls);
+            Foliage(b, balls, 2);
             var fruit = Pick(color, Apple);
             for (int i = 0; i < 15; i++)
             {
                 var p = OnBalls(balls, rnd, 1.45f);
-                b.Sphere(p, 0.09f, fruit, 5, 8);
+                b.Lump(p, 0.095f, fruit, 60 + i, 0, 0.06f);
                 b.Cylinder(p + V(0, 0.07f, 0), p + V(0.01f, 0.12f, 0), 0.01f, 0.01f, Palette.WoodDark, 4, false, false);
             }
         }
@@ -1584,9 +1584,9 @@ namespace Hearthwick.Building
                 (V(-0.34f, 1.7f, 0.14f), 0.42f, g.Darkened(0.03f)),
                 (V(-0.05f, 2.38f, 0.02f), 0.38f, g.Lightened(0.1f)),
             };
-            Foliage(b, balls);
+            Foliage(b, balls, 3);
             for (int i = 0; i < 6; i++)
-                b.Sphere(OnBalls(balls, rnd, 1.4f), 0.05f, g.Lightened(0.3f), 3, 6);
+                b.Lump(OnBalls(balls, rnd, 1.4f), 0.06f, g.Lightened(0.3f), 80 + i, 0, 0.1f);
         }
 
         static void VeggiePatch(MeshBuilder b, int color, int seed)
@@ -2192,12 +2192,12 @@ namespace Hearthwick.Building
             {
                 // a little clipped box tree
                 b.Cylinder(V(0, 0.38f, 0), V(0, 0.62f, 0), 0.05f, 0.04f, Palette.WoodDark, 6);
-                b.Sphere(V(0, 0.8f, 0), 0.24f, Palette.LeafDark.Lightened(0.08f), 7, 10);
+                b.Lump(V(0, 0.8f, 0), 0.25f, Palette.LeafDark.Lightened(0.08f), seed + 1, 1, 0.12f);
                 return;
             }
-            b.Sphere(V(0, 0.48f, 0), 0.2f, Palette.Leaf, 6, 10);
-            b.Sphere(V(0.12f, 0.45f, 0.08f), 0.14f, Palette.LeafDark, 5, 8);
-            b.Sphere(V(-0.11f, 0.46f, -0.06f), 0.13f, Palette.Leaf.Lightened(0.06f), 5, 8);
+            b.Lump(V(0, 0.48f, 0), 0.21f, Palette.Leaf, seed + 1, 1, 0.16f);
+            b.Lump(V(0.12f, 0.45f, 0.08f), 0.15f, Palette.LeafDark, seed + 2, 0, 0.16f);
+            b.Lump(V(-0.11f, 0.46f, -0.06f), 0.14f, Palette.Leaf.Lightened(0.06f), seed + 3, 0, 0.16f);
             var fc = color >= 0 ? Pick(color, Palette.Fabric[0]) : FlowerCols[rnd.Next(FlowerCols.Length)];
             for (int i = 0; i < 8; i++)
             {
@@ -2224,7 +2224,7 @@ namespace Hearthwick.Building
             for (int i = 0; i < 6; i++)
             {
                 var p = V(-0.5f + i * 0.2f + Rf(rnd, -0.03f, 0.03f), 0.43f, Rf(rnd, -0.06f, 0.06f));
-                b.Sphere(p + V(0, 0.05f, 0), 0.11f, i % 2 == 0 ? Palette.Leaf : Palette.LeafDark, 4, 8);
+                b.Lump(p + V(0, 0.05f, 0), 0.12f, i % 2 == 0 ? Palette.Leaf : Palette.LeafDark, seed * 7 + i, 0, 0.2f);
                 Flower(b, p, Rf(rnd, 0.16f, 0.26f), i % 2 == 0 ? fc : fc2);
             }
         }

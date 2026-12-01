@@ -87,7 +87,9 @@ namespace Hearthwick.World
         // tint palettes (the tinted meshes are grey or white where tinted)
         static readonly Color[] TreeTints = Lit(Hexes("#5fb04a", "#79c255", "#4c9a45", "#5fb04a", "#79c255", "#f5b3c8", "#ec9a3e"), 0.1f);
         static readonly Color[] PineTints = Lit(Hexes("#3f8a4e", "#4f9a52"), 0.12f);
-        static readonly Color BirchTint = Palette.Hex("#b4d468");
+        static readonly Color[] GreenTints = Lit(Hexes("#5fb04a", "#79c255", "#4c9a45", "#6cba50"), 0.1f);
+        static readonly Color[] BirchTints = Lit(Hexes("#b4d468", "#a6cc5c", "#c3d96e", "#e8c95a"), 0.08f);
+        static readonly Color AppleLeaf = Palette.Hex("#62b34c");
         static readonly Color[] BushTints = Hexes("#55994b", "#68a653", "#4b8c49", "#5c9d4f", "#70a857");
         static readonly Color[] GrassTints = Hexes("#78c255", "#93cf60", "#62b04c", "#86c45a");
         static readonly Color[] TallTints = Hexes("#86c25a", "#9ccb62", "#b2c868");
@@ -95,21 +97,24 @@ namespace Hearthwick.World
 
         void MakeKinds()
         {
-            // trees: a detailed near version (wind, shadows) and one shared, simple far version per shape that is always
+            // trees: a detailed near version (wind, shadows) and a simple far version of the same shape that is always
             // drawn (in big chunks; it sits just inside the near one, so up close it is hidden)
-            var treeFar = new InstKind { Id = "tree_far", Mesh = NatureMeshes.TintedRoundTree(1, true), VisibleTo = 950f, Chunk = 256f, Shadow = false, Tinted = true };
-            var pineFar = new InstKind { Id = "pine_far", Mesh = NatureMeshes.TintedPine(true), VisibleTo = 950f, Chunk = 256f, Shadow = false, Tinted = true };
             const float near = 140f;
-            Add("tree", NatureMeshes.TintedRoundTree(1, false), near, 64f, true, treeFar, TreeTints).CollideRadius = 0.35f;
-            Add("tree_apple", NatureMeshes.RoundTree(Palette.Hex("#62b34c"), 6, fruit: true), near, 64f, true, treeFar).CollideRadius = 0.35f;
+            Kind Tree(string id, NatureMeshes.TreeShape shape, Color[] tints, float radius, float minScale = 0.8f, float maxScale = 1.25f, InstKind far = null, Color? fruit = null)
             {
-                var k = Add("pine", NatureMeshes.TintedPine(false), near, 64f, true, pineFar, PineTints);
-                k.CollideRadius = 0.32f; k.MinScale = 0.85f; k.MaxScale = 1.5f;
+                far ??= new InstKind { Id = id + "_far", Mesh = NatureMeshes.Tree(shape, NatureMeshes.TintLeaf, true), VisibleTo = 950f, Chunk = 256f, Shadow = false, Tinted = true };
+                var mesh = fruit is Color fc ? NatureMeshes.Tree(shape, NatureMeshes.Leaves(AppleLeaf), false, fc) : NatureMeshes.Tree(shape, NatureMeshes.TintLeaf);
+                var k = Add(id, mesh, near, 64f, true, far, tints);
+                k.CollideRadius = radius; k.MinScale = minScale; k.MaxScale = maxScale;
+                return k;
             }
-            {
-                var k = Add("birch", NatureMeshes.BirchTree(1), near, 64f, true, treeFar);
-                k.CollideRadius = 0.22f; k.MinScale = 0.85f; k.MaxScale = 1.3f;
-            }
+            var oak = Tree("tree", NatureMeshes.TreeShape.Oak, TreeTints, 0.35f);
+            Tree("tree_apple", NatureMeshes.TreeShape.Oak, null, 0.35f, far: oak.Far, fruit: Palette.Hex("#e8483a"));
+            Tree("tree_poplar", NatureMeshes.TreeShape.Poplar, GreenTints, 0.27f, 0.8f, 1.2f);
+            Tree("tree_umbrella", NatureMeshes.TreeShape.Umbrella, TreeTints, 0.32f, 0.85f, 1.3f);
+            Tree("birch", NatureMeshes.TreeShape.Birch, BirchTints, 0.22f, 0.85f, 1.3f);
+            Tree("pine", NatureMeshes.TreeShape.Fir, PineTints, 0.32f, 0.85f, 1.5f);
+            Tree("pine_tall", NatureMeshes.TreeShape.TallPine, PineTints, 0.28f, 0.8f, 1.25f);
             // bushes
             var leafGrey = Foliage.Tint(new Color(0.9f, 0.9f, 0.9f));
             foreach (var (id, mesh) in new[]
@@ -137,11 +142,11 @@ namespace Hearthwick.World
             // stones and dead wood
             foreach (var (id, seed) in new[] { ("rock_a", 1), ("rock_b", 2) })
             {
-                var k = Add(id, RockMesh(seed), 350f, 128f);
+                var k = Add(id, NatureMeshes.Rock(seed), 350f, 128f);
                 k.CollideRadius = 0.6f; k.CollideHeight = 0.8f; k.MinScale = 0.6f; k.MaxScale = 1.8f; k.AlignToSlope = true;
             }
             {
-                var k = Add("rock_moss", NatureMeshes.MossyRock(3), 320f, 128f);
+                var k = Add("rock_moss", NatureMeshes.Rock(3, moss: true), 320f, 128f);
                 k.CollideRadius = 0.6f; k.CollideHeight = 0.7f; k.MinScale = 0.6f; k.MaxScale = 1.4f; k.AlignToSlope = true;
             }
             {
@@ -161,35 +166,25 @@ namespace Hearthwick.World
             Add("grass_tall", NatureMeshes.TallGrass(1, grassGrey), 120f, 64f, false, null, TallTints).AlignToSlope = true;
             Add("clover", NatureMeshes.Clover(1), 70f, 64f, false).AlignToSlope = true;
             Add("fern", NatureMeshes.Fern(1, grassGrey), 110f, 64f, false, null, FernTints).AlignToSlope = true;
-            Add("mushroom", MushroomMesh(), 80f, 64f, false);
+            Add("mushroom", NatureMeshes.Mushrooms(), 80f, 64f, false);
             // the water's edge
             Add("reeds", NatureMeshes.Reeds(2, true), 150f, 64f, false).MaxScale = 1.2f;
             Add("lilypads", NatureMeshes.LilyPads(1), 140f, 64f, false).OnWater = true;
         }
 
-        static Mesh RockMesh(int seed)
+        /// <summary>Every kind's id, mesh and first tint, far versions included (the nature gallery).</summary>
+        public static List<(string Id, Mesh Mesh, Color? Tint)> GalleryKinds()
         {
-            var b = new MeshBuilder();
-            var rnd = new Random(seed);
-            var c = Palette.Stone;
-            b.RoundBox(new Vector3(0, 0.3f, 0), new Vector3(1.3f, 0.9f, 1.1f), 0.35f, c, 2);
-            b.RoundBox(new Vector3(0.6f, 0.2f, 0.4f), new Vector3(0.7f, 0.5f, 0.6f), 0.2f, c.Darkened(0.08f), 1);
-            if (rnd.NextDouble() < 0.6) b.Ellipsoid(new Vector3(-0.1f, 0.72f, 0.1f), new Vector3(0.5f, 0.12f, 0.45f), Palette.Hex("#7fb05a"), 5, 8);
-            return b.ToMesh();
-        }
-
-        static Mesh MushroomMesh()
-        {
-            var b = new MeshBuilder();
-            b.Cylinder(Vector3.Zero, new Vector3(0, 0.22f, 0), 0.06f, 0.05f, Palette.White, 6);
-            b.Ellipsoid(new Vector3(0, 0.24f, 0), new Vector3(0.16f, 0.1f, 0.16f), Palette.Hex("#e8483a"), 5, 10, cut: 0f);
-            b.Sphere(new Vector3(0.06f, 0.31f, 0.03f), 0.025f, Palette.White, 3, 6);
-            b.Sphere(new Vector3(-0.05f, 0.3f, -0.05f), 0.02f, Palette.White, 3, 6);
-            b.Cylinder(new Vector3(0.25f, 0, 0.1f), new Vector3(0.25f, 0.14f, 0.1f), 0.04f, 0.035f, Palette.White, 6);
-            b.Ellipsoid(new Vector3(0.25f, 0.15f, 0.1f), new Vector3(0.1f, 0.06f, 0.1f), Palette.Hex("#e8483a"), 4, 8, cut: 0f);
-            b.Cylinder(new Vector3(-0.2f, 0, 0.15f), new Vector3(-0.2f, 0.1f, 0.15f), 0.03f, 0.03f, Palette.White, 6);
-            b.Ellipsoid(new Vector3(-0.2f, 0.1f, 0.15f), new Vector3(0.08f, 0.05f, 0.08f), Palette.Hex("#c98b4a"), 4, 8, cut: 0f);
-            return b.ToMesh();
+            var v = new Vegetation();
+            v.MakeKinds();
+            var list = new List<(string, Mesh, Color?)>();
+            foreach (var k in v.kinds.Values)
+            {
+                list.Add((k.Id, k.Near.Mesh, k.Tints?[0]));
+                if (k.Far != null && k.Id != "tree_apple") list.Add((k.Far.Id, k.Far.Mesh, k.Tints?[0]));
+            }
+            v.Free();
+            return list;
         }
 
         // ---- where things grow
@@ -287,7 +282,7 @@ namespace Hearthwick.World
             if (k.Far != null)
             {
                 // the shared far tree takes the near one's colour
-                var farTint = k.Tints != null ? tint : k.Id == "birch" ? BirchTint : TreeTints[0];
+                var farTint = k.Tints != null ? tint : NatureMeshes.Leaves(AppleLeaf)(1f);
                 inst.Add(k.Far, t, new Color(farTint.R, farTint.G, farTint.B, 1f));
             }
             Count++;
@@ -314,7 +309,10 @@ namespace Hearthwick.World
                 float h = world.HF.Height(x, z);
                 bool high = h > 28f || Noise.Fbm(x / 90f, z / 90f, 99, 2) > 0.25f;
                 bool grove = Noise.Fbm(x / 70f, z / 70f, 123, 2) > 0.3f;
-                string kind = high ? "pine" : grove && rnd.NextDouble() < 0.6 ? "birch" : "tree";
+                double pick = rnd.NextDouble();
+                string kind = high ? (pick < 0.24 ? "pine_tall" : "pine")
+                    : grove && pick < 0.6 ? "birch"
+                    : pick < 0.62 ? "tree" : pick < 0.82 ? "tree_umbrella" : "tree_poplar";
                 o.Add(S(kind, x, z, rnd));
                 // the forest floor around it
                 if (f > 0.35f)
@@ -415,7 +413,13 @@ namespace Hearthwick.World
                     if (roll > 0.05f + n * 0.12f) return;
                     bool tree = roll < 0.05f;
                     if (Blocked(x, z, tree ? 2.5f : 1.2f) || plan.InCorridor(x, z, tree ? 1.5f : 0.8f)) return;
-                    if (tree) o.Add(S(rnd.NextDouble() < 0.12 ? "birch" : "tree", x, z, rnd, rnd.NextDouble() < 0.45 ? TreeTints[5 + rnd.Next(2)] : null));
+                    if (tree)
+                    {
+                        double pick = rnd.NextDouble();
+                        if (pick < 0.12) o.Add(S("birch", x, z, rnd));
+                        else if (pick < 0.24) o.Add(S("tree_poplar", x, z, rnd));
+                        else o.Add(S(pick < 0.4 ? "tree_umbrella" : "tree", x, z, rnd, rnd.NextDouble() < 0.45 ? TreeTints[5 + rnd.Next(2)] : null));
+                    }
                     else o.Add(S(rnd.NextDouble() < 0.15 ? "bush_tall" : bushes[rnd.Next(bushes.Length)], x, z, rnd));
                     // flowers at their feet
                     for (int i = 0; i < 2; i++)

@@ -84,6 +84,13 @@ namespace Hearthwick.Art
             cur.I.Add(a); cur.I.Add(b); cur.I.Add(c);
         }
 
+        /// <summary>Replaces the normals of vertices already added (local to the current transform), after Tri fixed the
+        /// winding from the true ones: grass blades lit like the ground they stand on.</summary>
+        public void SetNormal(int a, Vector3 na, int b, Vector3 nb, int c, Vector3 nc)
+        {
+            cur.N[a] = (normalBasis * na).Normalized(); cur.N[b] = (normalBasis * nb).Normalized(); cur.N[c] = (normalBasis * nc).Normalized();
+        }
+
         /// <summary>A flat quad p0..p3 (in order around it) facing along normal (computed when zero).</summary>
         public void Quad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Color c, Vector3 normal = default, Vector2[] uv = null)
         {
