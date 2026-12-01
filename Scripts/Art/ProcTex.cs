@@ -13,14 +13,14 @@ namespace Hearthwick.Art
         static readonly Dictionary<string, Texture2D> cache = new();
 
         public static readonly string[] Names = { "stone", "brick", "planks", "boards", "rooftiles", "thatch", "slate", "shingles", "cobble", "noise", "plaster",
-            "chainmail", "weave", "quilt" };
+            "chainmail", "weave", "quilt", "grass" };
 
         /// <summary>How many metres one repeat of the pattern covers (the UvScale to build with).</summary>
         public static float Metres(string name) => name switch
         {
             "stone" => 2.4f, "brick" => 1.6f, "planks" => 2.0f, "boards" => 2.0f, "rooftiles" => 1.6f, "thatch" => 2.0f,
             "slate" => 1.6f, "shingles" => 1.6f, "cobble" => 2.5f, "noise" => 8f, "plaster" => 3f,
-            "chainmail" => 0.12f, "weave" => 0.16f, "quilt" => 0.16f, _ => 2f,
+            "chainmail" => 0.12f, "weave" => 0.16f, "quilt" => 0.16f, "grass" => 4f, _ => 2f,
         };
 
         public static Texture2D Get(string name)
@@ -44,6 +44,7 @@ namespace Hearthwick.Art
                 case "chainmail": Chainmail(px); break;
                 case "weave": Weave(px, rnd); break;
                 case "quilt": Quilt(px); break;
+                case "grass": Grass(px, rnd); break;
                 default: Noise(px, rnd, 0.85f, 0.15f, 4); break;
             }
             for (int y = 0; y < Size; y++)
@@ -233,6 +234,69 @@ namespace Hearthwick.Art
                     if (gap < 0.12f) v = 0.55f;
                     v += (Fbm(p.X, p.Y, seed, 8, 3) - 0.5f) * 0.06f;
                     px[y * Size + x] = v;
+                }
+        }
+
+        /// <summary>The ground's grass marks: clover-like triples of dots, short dashes and a few pale dots and soft pale
+        /// blotches scattered over a softly mottled 0.9 (the terrain shader divides by it, so marks darken and pale
+        /// ones lighten the painted colour). Tiles.</summary>
+        static void Grass(float[] px, Random rnd)
+        {
+            int seed = rnd.Next(1000);
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                    px[y * Size + x] = 0.9f + (Fbm((float)x / Size, (float)y / Size, seed, 6, 3) - 0.5f) * 0.07f;
+            // a soft stroke a..b (tile units) of half width w, blended towards tone (edge: where the falloff starts)
+            void Stroke(Vector2 a, Vector2 b, float w, float tone, float edge = 0.55f)
+            {
+                int x0 = Mathf.FloorToInt((Mathf.Min(a.X, b.X) - w) * Size), x1 = Mathf.CeilToInt((Mathf.Max(a.X, b.X) + w) * Size);
+                int y0 = Mathf.FloorToInt((Mathf.Min(a.Y, b.Y) - w) * Size), y1 = Mathf.CeilToInt((Mathf.Max(a.Y, b.Y) + w) * Size);
+                var ab = b - a;
+                float l2 = Mathf.Max(ab.LengthSquared(), 1e-9f);
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        var q = new Vector2((x + 0.5f) / Size, (y + 0.5f) / Size);
+                        float t = Mathf.Clamp((q - a).Dot(ab) / l2, 0f, 1f);
+                        float d = q.DistanceTo(a + ab * t) / w;
+                        if (d >= 1f) continue;
+                        int i = ((y % Size) + Size) % Size * Size + ((x % Size) + Size) % Size;
+                        px[i] = Mathf.Lerp(px[i], tone, Mathf.SmoothStep(1f, edge, d));
+                    }
+            }
+            void Dot(Vector2 c, float r, float tone, float edge = 0.55f) => Stroke(c, c + new Vector2(0.001f, 0), r, tone, edge);
+            // jittered grid: evenly spread, never in rows
+            const int n = 7;
+            for (int gy = 0; gy < n; gy++)
+                for (int gx = 0; gx < n; gx++)
+                {
+                    var c = new Vector2((gx + 0.15f + (float)rnd.NextDouble() * 0.7f) / n, (gy + 0.15f + (float)rnd.NextDouble() * 0.7f) / n);
+                    float size = 0.8f + (float)rnd.NextDouble() * 0.45f, turn = (float)rnd.NextDouble() * Mathf.Tau;
+                    float tone = 0.75f + (float)rnd.NextDouble() * 0.05f;
+                    switch (rnd.Next(8))
+                    {
+                        case 0: case 1: case 2:   // clover: three leaves
+                            for (int k = 0; k < 3; k++)
+                                Dot(c + new Vector2(Mathf.Cos(turn + k * 2.094f), Mathf.Sin(turn + k * 2.094f)) * 0.0135f * size, 0.0125f * size, tone);
+                            break;
+                        case 3: case 4:           // a dash, a little off level
+                        {
+                            float a = ((float)rnd.NextDouble() - 0.5f) * 0.9f;
+                            var h = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.02f * size;
+                            Stroke(c - h, c + h, 0.0085f, tone + 0.02f);
+                            break;
+                        }
+                        case 5:                   // a pale dot or two (a daisy, a sunlit blade)
+                            Dot(c, 0.011f, 1f);
+                            if (rnd.Next(2) == 0) Dot(c + new Vector2(0.03f, 0.018f), 0.008f, 1f);
+                            break;
+                        case 6:                   // a soft pale blotch
+                            Dot(c, 0.055f * size, 0.96f, 0f);
+                            break;
+                        default:                  // a soft dark blotch
+                            Dot(c, 0.05f * size, 0.84f, 0f);
+                            break;
+                    }
                 }
         }
 

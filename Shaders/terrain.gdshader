@@ -1,10 +1,17 @@
-// The ground: painted vertex colours, a soft world-space variation, cobbles where the vertex alpha says so (plaza),
-// and the same soft toon light as everything else.
+// The ground: painted vertex colours, a soft world-space variation, stamped grass marks where UV.x says grass, cobbles
+// where the vertex alpha says so (plaza), drifting cloud shadows, and the same soft toon light as everything else.
 shader_type spatial;
 render_mode specular_disabled;
 
+global uniform float hw_night;
+global uniform float hw_time;
+
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D cobble_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+// grass marks around 0.9 (darker blades, paler dots): ProcTex "grass"
+uniform sampler2D grass_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float grass_marks = 1.0;
+uniform float cloud_shadow = 0.1;
 uniform float wrap = 0.3;
 uniform float softness = 0.6;
 
@@ -22,12 +29,24 @@ void fragment() {
 	vec3 c = srgb_to_linear(COLOR.rgb);
 	float n1 = texture(noise_tex, world_pos.xz / 23.0).r;
 	float n2 = texture(noise_tex, world_pos.xz / 5.0 + vec2(0.37, 0.11)).r;
-	c *= 0.9 + 0.12 * n1 + 0.08 * (n2 - 0.85);
+	c *= 0.86 + 0.2 * n1 + 0.1 * (n2 - 0.85);
+	// grass: the stamped marks near the camera, and a broader mottling that carries further
+	float grass = UV.x * grass_marks;
+	if (grass > 0.01) {
+		float dist = length(VERTEX);
+		float fine = texture(grass_tex, world_pos.xz / 4.0).r / 0.9;
+		float m = mix(1.0, fine, 1.0 - smoothstep(35.0, 80.0, dist));
+		m *= 1.0 + 0.3 * (texture(noise_tex, world_pos.zx / 9.0 + vec2(0.63, 0.21)).r - 0.85);
+		c *= mix(1.0, m, grass);
+	}
 	float cob = 1.0 - COLOR.a;
 	if (cob > 0.01) {
 		float p = texture(cobble_tex, world_pos.xz / 2.6).r;
 		c = mix(c, c * p * 1.08, cob);
 	}
+	// cloud shadows drifting east (none at night)
+	float cl = texture(noise_tex, world_pos.xz / 310.0 + vec2(hw_time * 0.004, hw_time * 0.0015)).r;
+	c *= 1.0 - cloud_shadow * (1.0 - hw_night) * smoothstep(0.78, 0.9, cl) * 1.0;
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

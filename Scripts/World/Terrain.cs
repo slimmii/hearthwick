@@ -28,6 +28,8 @@ namespace Hearthwick.World
             groundMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/terrain.gdshader") };
             groundMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
             groundMat.SetShaderParameter("cobble_tex", ProcTex.Get("cobble"));
+            groundMat.SetShaderParameter("grass_tex", ProcTex.Get("grass"));
+            if (Core.Args.Has("no-cloud-shadows")) groundMat.SetShaderParameter("cloud_shadow", 0f);
             int chunks = (hf.N - 1) / ChunkCells;
             // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread
             var data = new ChunkData[chunks * chunks];
@@ -81,7 +83,7 @@ namespace Hearthwick.World
             if (sw.ElapsedMilliseconds > 20) GD.Print($"[terrain] collision updated in {sw.ElapsedMilliseconds} ms");
         }
 
-        sealed class ChunkData { public int Cx, Cz; public Vector3[] V, N; public Color[] C; public int[] I; }
+        sealed class ChunkData { public int Cx, Cz; public Vector3[] V, N; public Color[] C; public Vector2[] UV; public int[] I; }
 
         /// <summary>Past this distance a chunk is drawn from a mesh with a quarter of the vertices per side.</summary>
         static readonly float FarFrom = Core.Args.Has("no-terrain-lod") ? 1e6f : 420f;
@@ -92,12 +94,12 @@ namespace Hearthwick.World
         static ChunkData FarArrays(ChunkData d)
         {
             int n = ChunkCells + 1, m = ChunkCells / FarStep + 1;
-            var v = new List<Vector3>(m * m + 4 * m); var nr = new List<Vector3>(); var c = new List<Color>(); var idx = new List<int>();
+            var v = new List<Vector3>(m * m + 4 * m); var nr = new List<Vector3>(); var c = new List<Color>(); var uv = new List<Vector2>(); var idx = new List<int>();
             for (int j = 0; j < m; j++)
                 for (int i = 0; i < m; i++)
                 {
                     int k = (j * FarStep) * n + i * FarStep;
-                    v.Add(d.V[k]); nr.Add(d.N[k]); c.Add(d.C[k]);
+                    v.Add(d.V[k]); nr.Add(d.N[k]); c.Add(d.C[k]); uv.Add(d.UV[k]);
                 }
             for (int j = 0; j + 1 < m; j++)
                 for (int i = 0; i + 1 < m; i++)
@@ -113,7 +115,7 @@ namespace Hearthwick.World
             for (int i = m - 1; i > 0; i--) rim.Add((m - 1) * m + i);
             for (int j = m - 1; j > 0; j--) rim.Add(j * m);
             int start = v.Count;
-            foreach (int r in rim) { v.Add(v[r] + Vector3.Down * 4f); nr.Add(nr[r]); c.Add(c[r]); }
+            foreach (int r in rim) { v.Add(v[r] + Vector3.Down * 4f); nr.Add(nr[r]); c.Add(c[r]); uv.Add(uv[r]); }
             for (int k = 0; k < rim.Count; k++)
             {
                 int a = rim[k], b = rim[(k + 1) % rim.Count], al = start + k, bl = start + (k + 1) % rim.Count;
@@ -121,7 +123,7 @@ namespace Hearthwick.World
                 idx.Add(a); idx.Add(bl); idx.Add(b); idx.Add(a); idx.Add(al); idx.Add(bl);
                 idx.Add(a); idx.Add(b); idx.Add(bl); idx.Add(a); idx.Add(bl); idx.Add(al);
             }
-            return new ChunkData { Cx = d.Cx, Cz = d.Cz, V = v.ToArray(), N = nr.ToArray(), C = c.ToArray(), I = idx.ToArray() };
+            return new ChunkData { Cx = d.Cx, Cz = d.Cz, V = v.ToArray(), N = nr.ToArray(), C = c.ToArray(), UV = uv.ToArray(), I = idx.ToArray() };
         }
 
         ChunkData ChunkArrays(int cx, int cz)
@@ -130,6 +132,7 @@ namespace Hearthwick.World
             var verts = new Vector3[n * n];
             var norms = new Vector3[n * n];
             var cols = new Color[n * n];
+            var uvs = new Vector2[n * n];
             for (int j = 0; j < n; j++)
                 for (int i = 0; i < n; i++)
                 {
@@ -140,7 +143,8 @@ namespace Hearthwick.World
                     float hx = HF.Sample(ix + 1, iz) - HF.Sample(ix - 1, iz), hz = HF.Sample(ix, iz + 1) - HF.Sample(ix, iz - 1);
                     var nrm = new Vector3(-hx, 2 * WorldLayout.Cell, -hz).Normalized();
                     norms[j * n + i] = nrm;
-                    cols[j * n + i] = GroundColor(x, z, h, 1f - nrm.Y);
+                    cols[j * n + i] = GroundColor(x, z, h, 1f - nrm.Y, out float grass);
+                    uvs[j * n + i] = new Vector2(grass, 0f);
                 }
             var idx = new List<int>(ChunkCells * ChunkCells * 6);
             for (int j = 0; j < ChunkCells; j++)
@@ -151,7 +155,7 @@ namespace Hearthwick.World
                     idx.Add(a); idx.Add(b); idx.Add(d);
                     idx.Add(a); idx.Add(d); idx.Add(c);
                 }
-            return new ChunkData { Cx = cx, Cz = cz, V = verts, N = norms, C = cols, I = idx.ToArray() };
+            return new ChunkData { Cx = cx, Cz = cz, V = verts, N = norms, C = cols, UV = uvs, I = idx.ToArray() };
         }
 
         MeshInstance3D ChunkMesh(ChunkData d) => new() { Mesh = ChunkArrayMesh(d), Name = $"Chunk_{d.Cx}_{d.Cz}" };
@@ -163,6 +167,7 @@ namespace Hearthwick.World
             arrays[(int)Mesh.ArrayType.Vertex] = d.V;
             arrays[(int)Mesh.ArrayType.Normal] = d.N;
             arrays[(int)Mesh.ArrayType.Color] = d.C;
+            arrays[(int)Mesh.ArrayType.TexUV] = d.UV;
             arrays[(int)Mesh.ArrayType.Index] = d.I;
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
@@ -171,34 +176,60 @@ namespace Hearthwick.World
         }
 
         static Color C(string h) => Color.FromHtml(h);
-        static readonly Color GrassA = C("#74bb55"), GrassB = C("#8fc659"), Meadow = C("#a9c964"), Forest = C("#5a9f4a");
+        static readonly Color GrassA = C("#6da35b"), GrassB = C("#85b165"), Meadow = C("#a7b96d"), Forest = C("#4c8a51");
         static readonly Color Sand = C("#e9d9a2"), Bed = C("#b7a77e"), Rock = C("#a29d93"), RockDark = C("#86817a"), Snow = C("#f6f6f1");
-        static readonly Color Dirt = C("#cfa86d"), Cobble = C("#cbbfa8"), LotGround = C("#8fca62");
-        static readonly Color GrassDeep = C("#5ea547"), GrassSun = C("#a8d06a"), ForestFloor = C("#5b9446");
+        static readonly Color Dirt = C("#cfa86d"), Cobble = C("#cbbfa8"), LotGround = C("#80b366");
+        static readonly Color GrassDeep = C("#45875a"), GrassSun = C("#a9c06f"), ForestFloor = C("#42784a");
+        static readonly Color Clover = C("#3c8160"), DryGrass = C("#c0b47c"), Lush = C("#4c8d4f"), Worn = C("#b39a69");
+        static readonly Color Olive = C("#8e9f58"), Teal = C("#5a9a7c"), Heath = C("#9c9a86");
         static readonly Color FieldSoil = C("#a37a50"), FieldSoilDark = C("#8a6442"), FieldGrain = C("#d8b866"), Trodden = C("#b9a06a");
         static readonly Color Ballast = C("#a89c8a"), BallastDark = C("#8e8476"), Paving = C("#c9bea9");
 
         /// <summary>The painted colour of the ground at a point; alpha &lt; 1 = cobbles.</summary>
-        public Color GroundColor(float x, float z, float h, float slope)
+        public Color GroundColor(float x, float z, float h, float slope) => GroundColor(x, z, h, slope, out _);
+
+        /// <summary>The same, with how much of the point is grass (1: lawn or meadow .. 0: road, cobbles, soil, sand, rock,
+        /// snow): the ground shader stamps its grass pattern by it.</summary>
+        public Color GroundColor(float x, float z, float h, float slope, out float grass)
         {
             var p = new P2(x, z);
+            grass = 1f;
             float n1 = Noise.Fbm(x / 90f, z / 90f, 77, 3) * 0.5f + 0.5f;
             float n2 = Noise.Fbm(x / 26f, z / 26f, 78, 2) * 0.5f + 0.5f;
             var c = GrassA.Lerp(GrassB, n1);
             c = c.Lerp(Meadow, Noise.Smooth(0.62f, 0.8f, n2) * 0.7f);
             c = c.Lerp(Forest, Noise.Smooth(0.55f, 0.75f, Noise.Fbm(x / 140f, z / 140f, 12, 3) * 0.5f + 0.5f) * 0.6f);
-            // softer grass patches (darker and sunnier blotches) so open ground is not one flat green, and a deeper
-            // floor under the forests (the vegetation's forest noise)
+            // grass patches so open ground is not one flat green: cooler deep blotches and warmer sunny ones, rounded
+            // beds of clover, straw-dry grass on the slopes and in drifts; a mossy floor under the forests (the
+            // vegetation's forest noise)
             float n3 = Noise.Fbm(x / 13f, z / 13f, 79, 2) * 0.5f + 0.5f;
-            c = c.Lerp(GrassDeep, Noise.Smooth(0.56f, 0.78f, n3) * 0.38f);
-            c = c.Lerp(GrassSun, Noise.Smooth(0.6f, 0.8f, 1f - n3) * 0.3f);
+            c = c.Lerp(GrassDeep, Noise.Smooth(0.54f, 0.72f, n3) * 0.7f);
+            c = c.Lerp(GrassSun, Noise.Smooth(0.58f, 0.76f, 1f - n3) * 0.6f);
+            float n4 = Noise.Fbm(x / 19f, z / 19f, 81, 2) * 0.5f + 0.5f;
+            c = c.Lerp(Clover, Noise.Smooth(0.64f, 0.7f, n4) * 0.75f);
+            c = c.Lerp(Olive, Noise.Smooth(0.62f, 0.72f, 1f - n4) * 0.65f);
+            float n5 = Noise.Fbm(x / 34f, z / 34f, 83, 3) * 0.5f + 0.5f;
+            c = c.Lerp(DryGrass, MathF.Max(Noise.Smooth(0.62f, 0.76f, n5) * 0.68f, Noise.Smooth(0.07f, 0.2f, slope) * Noise.Smooth(0.35f, 0.6f, n5) * 0.6f));
+            // broad drifts of blue-green and of grey heath, and here and there a bare patch of earth
+            float n6 = Noise.Fbm(x / 55f, z / 55f, 85, 3) * 0.5f + 0.5f;
+            c = c.Lerp(Teal, Noise.Smooth(0.6f, 0.74f, n6) * 0.6f);
+            c = c.Lerp(Heath, Noise.Smooth(0.62f, 0.76f, 1f - n6) * 0.45f);
+            float bare = Noise.Smooth(0.7f, 0.76f, Noise.Fbm(x / 11f, z / 11f, 87, 2) * 0.5f + 0.5f) * Noise.Smooth(0.5f, 0.62f, n5) * 0.6f;
+            c = c.Lerp(Worn, bare);
+            grass *= 1f - bare;
             float wood = Noise.Smooth(0.5f, 0.68f, Noise.Fbm(x / 170f, z / 170f, 404, 4) * 0.5f + 0.5f) * Noise.Smooth(70f, 140f, p.Length);
-            c = c.Lerp(ForestFloor, wood * 0.45f);
+            c = c.Lerp(ForestFloor, wood * 0.6f);
             float alpha = 1f;
 
             // roads and the plazas (town streets are cobbled)
             float road = 0, cobble = 0;
             float rd = WorldLayout.RoadEdgeDist(p, out var nearRoad);
+            if (nearRoad != null && rd < 9f)
+            {
+                // a lush darker verge along the road, and patches of worn earth beside it
+                c = c.Lerp(Lush, Noise.Smooth(5.5f, 2.2f, rd) * 0.5f);
+                c = c.Lerp(Worn, Noise.Smooth(0.6f, 0.76f, n3) * Noise.Smooth(7f, 2f, rd) * 0.55f);
+            }
             if (nearRoad != null && rd < 1.5f)
             {
                 float wob = Noise.Fbm(x / 7f, z / 7f, 5, 2) * 0.6f;
@@ -206,10 +237,12 @@ namespace Hearthwick.World
                 if (nearRoad.Cobbled) cobble = Noise.Smooth(0.3f, -0.5f, rd);
             }
             c = c.Lerp(Dirt, road);
+            grass *= 1f - road;
             float pd = WorldLayout.PlazaEdgeDist(p, out _);
+            if (pd < 6f) c = c.Lerp(Lush, Noise.Smooth(5f, 1.5f, pd) * 0.5f);
             float plaza = Noise.Smooth(0.6f, -0.6f, pd);
             cobble = MathF.Max(cobble, plaza);
-            if (cobble > 0) { c = c.Lerp(Cobble, cobble); alpha = 1f - cobble; }
+            if (cobble > 0) { c = c.Lerp(Cobble, cobble); alpha = 1f - cobble; grass *= 1f - cobble; }
 
             // lots: a tidier lawn
             var lot = WorldLayout.NearestLot(p, out float ld);
@@ -217,7 +250,7 @@ namespace Hearthwick.World
 
             // farm fields: tilled earth (grain fields a golden stubble), soft at the edges; trodden earth on the set
             // pieces' yards (the windmill, the camp, the shepherd's hut, the harbour, the lighthouse)
-            var f = WorldLayout.FieldAt(p, 1.2f);
+            var f = WorldLayout.FieldAt(p, 4f);
             if (f != null)
             {
                 var l = WorldLayout.FieldLocal(p, f);
@@ -227,13 +260,22 @@ namespace Hearthwick.World
                 // furrows along the field's width (wide enough for the 2 m terrain vertices to show)
                 float furrow = 0.5f + 0.5f * MathF.Cos(l.Z / 6f * MathF.Tau);
                 soil = soil.Lerp(grain ? FieldGrain.Darkened(0.12f) : FieldSoilDark.Darkened(0.1f), furrow * 0.35f);
-                c = c.Lerp(soil, Noise.Smooth(0f, 2.2f, inside) * 0.9f * (1f - road));
+                // (inside < 0: the lush headland round the field)
+                c = c.Lerp(Lush, Noise.Smooth(-2.8f, -0.6f, inside) * Noise.Smooth(1.2f, 0f, inside) * 0.5f * (1f - road));
+                float sw = Noise.Smooth(0f, 2.2f, inside) * 0.9f * (1f - road);
+                c = c.Lerp(soil, sw);
+                grass *= 1f - sw;
             }
             var site = WorldLayout.SiteAt(p, 0f);
             if (site != null && site.Kind is not ("pasture" or "cow_pasture" or "picnic" or "dock" or "duck_pond" or "harbour"))
             {
                 float d = (p - site.Center).Length + (n2 - 0.5f) * 3f;
-                if (d < site.Radius) c = c.Lerp(Trodden, Noise.Smooth(site.Radius, site.Radius * 0.45f, d) * 0.7f);
+                if (d < site.Radius)
+                {
+                    float tw = Noise.Smooth(site.Radius, site.Radius * 0.45f, d) * 0.7f;
+                    c = c.Lerp(Trodden, tw);
+                    grass *= 1f - tw;
+                }
             }
 
             // the railway: a gravel bed under the sleepers, paving on the station platforms
@@ -243,12 +285,14 @@ namespace Hearthwick.World
                 if (st != null && side == st.Side && raild > StationSite.EdgeOffset - 0.2f && raild < StationSite.EdgeOffset + StationSite.PlatformWidth + 0.3f)
                 {
                     c = c.Lerp(Paving, 0.95f);
+                    grass = 0f;
                     alpha = MathF.Min(alpha, 0.15f);
                 }
                 else if (!HF.OnRailBridge(along))
                 {
                     float bed = Noise.Smooth(Railway.BedHalfWidth + 1.2f, Railway.BedHalfWidth - 0.2f, raild + (n2 - 0.5f) * 0.6f);
                     c = c.Lerp(Ballast.Lerp(BallastDark, n1), bed * 0.9f);
+                    grass *= 1f - bed;
                 }
             }
 
@@ -256,15 +300,18 @@ namespace Hearthwick.World
             float water = HF.WaterAt(x, z);
             float wl = float.IsNaN(water) ? Math.Max(WorldLayout.WaterLevel, NearRiverLevel(p)) : water;
             float above = h - wl;
-            if (above < 1.2f) c = c.Lerp(Sand, Noise.Smooth(1.2f, 0.3f, above));
+            // (lush grass just above the sand)
+            if (above < 3.2f) c = c.Lerp(Lush, Noise.Smooth(3.2f, 1.6f, above) * 0.5f);
+            if (above < 1.2f) { float w = Noise.Smooth(1.2f, 0.3f, above); c = c.Lerp(Sand, w); grass *= 1f - w; }
             float coast = WorldLayout.CoastDist(x, z);
-            if (coast < 55f && slope < 0.3f) c = c.Lerp(Sand, Noise.Smooth(2.4f + n1 * 1.2f, 1.0f, h) * Noise.Smooth(55f, 20f, coast));
+            if (coast < 55f && slope < 0.3f) { float w = Noise.Smooth(2.4f + n1 * 1.2f, 1.0f, h) * Noise.Smooth(55f, 20f, coast); c = c.Lerp(Sand, w); grass *= 1f - w; }
             if (above < -0.2f) c = c.Lerp(Bed, Noise.Smooth(-0.2f, -1.5f, above));
 
             // rock and snow
             float rock = Noise.Smooth(0.26f, 0.42f, slope + (n2 - 0.5f) * 0.08f);
             c = c.Lerp(Rock.Lerp(RockDark, n2), rock);
-            if (h > 48f) c = c.Lerp(Rock.Lerp(RockDark, n1), Noise.Smooth(48f, 62f, h + n2 * 6f));
+            grass *= 1f - rock;
+            if (h > 48f) { float w = Noise.Smooth(48f, 62f, h + n2 * 6f); c = c.Lerp(Rock.Lerp(RockDark, n1), w); grass *= 1f - w; }
             if (h > 72f) c = c.Lerp(Snow, Noise.Smooth(72f, 80f, h + n1 * 8f) * (1f - rock * 0.6f));
             c.A = alpha;
             return c;

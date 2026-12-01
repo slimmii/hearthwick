@@ -13,7 +13,7 @@ using Hearthwick.World;
 
 namespace Hearthwick.Ambient
 {
-    public enum AnimalState { Idle, Walk, Graze, Flee, Follow, Rest }
+    public enum AnimalState { Idle, Walk, Graze, Flee, Follow, Rest, Led }
 
     public abstract partial class Animal : Node3D
     {
@@ -29,6 +29,20 @@ namespace Hearthwick.Ambient
         public P2? Spot;
         /// <summary>Away for now: its whole yard is under a player's plot.</summary>
         public bool Away;
+        /// <summary>The player took this one somewhere (HerdingFeature): where it may stand now, instead of the rules of its
+        /// old yard, and which steps a fence or a wall stops. It is used to people and no longer runs from them.</summary>
+        public Func<P2, bool> Walkable;
+        public Func<P2, P2, bool> Blocked;
+        /// <summary>On a rope (State Led): the spot behind the player it walks to.</summary>
+        public Vector3 LeadTo;
+        /// <summary>Can the player put a rope on it and lead it away?</summary>
+        public virtual bool Leadable => false;
+        /// <summary>What the prompts call it.</summary>
+        public virtual string Kind => GetType().Name.ToLowerInvariant();
+        /// <summary>Where a rope goes round its neck.</summary>
+        public Vector3 NeckPoint => head.GlobalTransform * new Vector3(0, 0.02f, 0.06f);
+        /// <summary>How fast it trots along on a rope.</summary>
+        protected virtual float LeadSpeed => 6.2f;
         protected GameWorld world;
         protected WorldPlan plan;
         protected Random rnd;
@@ -72,6 +86,7 @@ namespace Hearthwick.Ambient
         /// away while there is none).</summary>
         public void Regrounded()
         {
+            if (Walkable != null) { Position = new Vector3(Position.X, GroundY(Position.X, Position.Z), Position.Z); return; }
             if (!Away && !WorldLayout.NearLot(new P2(Position.X, Position.Z), 0.3f)) return;
             P2? t = null;
             for (int i = 0; i < 6 && t == null; i++) t = PickTarget(Home, i < 4 ? Radius : Radius * 1.5f);
@@ -124,9 +139,21 @@ namespace Hearthwick.Ambient
             {
                 float a = (float)rnd.NextDouble() * Mathf.Tau, d = Mathf.Sqrt((float)rnd.NextDouble()) * r;
                 var p = c + new P2(Mathf.Cos(a) * d, Mathf.Sin(a) * d);
-                if (OkAt(p)) return p;
+                if (Ok(p)) return p;
             }
             return null;
+        }
+
+        /// <summary>May it stand here? (An animal the player moved follows Walkable, the others their yard's rules.)</summary>
+        protected bool Ok(P2 p) => Walkable != null ? Walkable(p) : OkAt(p);
+
+        /// <summary>On the rope, or off it again (it stands where it is for a moment).</summary>
+        public void SetLed(bool led)
+        {
+            State = led ? AnimalState.Led : AnimalState.Idle;
+            stateT = led ? 0f : 1.5f;
+            LeadTo = Position;
+            target = Position;
         }
 
         protected virtual bool OkAt(P2 p)
@@ -150,7 +177,7 @@ namespace Hearthwick.Ambient
             var toPlayer = new Vector2(player.X - pos.X, player.Z - pos.Z);
             float pd = toPlayer.Length();
             // a resting animal lets you come closer before it gets up
-            if (State != AnimalState.Follow && pd < (State == AnimalState.Rest ? FleeRadius * 0.55f : FleeRadius) && State != AnimalState.Flee)
+            if (Walkable == null && State != AnimalState.Led && State != AnimalState.Follow && pd < (State == AnimalState.Rest ? FleeRadius * 0.55f : FleeRadius) && State != AnimalState.Flee)
             {
                 State = AnimalState.Flee;
                 stateT = 1.2f + (float)rnd.NextDouble();
@@ -159,7 +186,7 @@ namespace Hearthwick.Ambient
                 var dest = new P2(pos.X, pos.Z) + away * (4f / al);
                 var hc = dest - Home;
                 if (hc.Length > RoamLimit) dest = Home + hc * (RoamLimit / hc.Length);
-                if (OkAt(dest)) target = new Vector3(dest.X, 0, dest.Z);
+                if (Ok(dest)) target = new Vector3(dest.X, 0, dest.Z);
                 else State = AnimalState.Idle;
             }
             float want = 0;
@@ -181,6 +208,14 @@ namespace Hearthwick.Ambient
                         want = State == AnimalState.Flee ? RunSpeed : WalkSpeed * pace;
                         break;
                     }
+                case AnimalState.Led:
+                    {
+                        // keeps up with the rope: an amble when it is slack, a trot when the player runs
+                        var d = new Vector2(LeadTo.X - pos.X, LeadTo.Z - pos.Z);
+                        float dl = d.Length();
+                        if (dl > 0.3f) { TurnToward(d, dt * 2.5f); want = Mathf.Clamp(dl * 2.4f, WalkSpeed, LeadSpeed); }
+                        break;
+                    }
                 case AnimalState.Follow:
                     if (Leader != null)
                     {
@@ -190,13 +225,21 @@ namespace Hearthwick.Ambient
                     }
                     break;
             }
-            speed = Mathf.MoveToward(speed, want, dt * 4f);
+            speed = Mathf.MoveToward(speed, want, dt * (State == AnimalState.Led ? 12f : 4f));
             var fwd = Forward();
-            pos += fwd * speed * dt;
+            var next = pos + fwd * speed * dt;
+            if (Blocked != null && speed > 0f && Blocked(new P2(pos.X, pos.Z), new P2(next.X, next.Z)))
+            {
+                // a fence in the way: stop, and think of somewhere else to go
+                next = pos;
+                speed = 0f;
+                if (State is AnimalState.Walk or AnimalState.Flee) NextState();
+            }
+            pos = next;
             pos.Y = GroundY(pos.X, pos.Z);
             Position = pos;
             Rotation = new Vector3(0, Yaw, 0);
-            phase += speed * dt * StrideRate;
+            phase += Mathf.Min(speed, RunSpeed * 1.25f) * dt * StrideRate;
             Animate(dt);
         }
 
@@ -390,6 +433,7 @@ namespace Hearthwick.Ambient
 
     public sealed partial class Sheep : Animal
     {
+        public override bool Leadable => true;
         static (Mesh Body, Mesh Head, Mesh Leg) mesh;
         static bool built;
         protected override float WalkSpeed => 0.55f;
@@ -480,6 +524,7 @@ namespace Hearthwick.Ambient
 
     public sealed partial class Cow : Animal
     {
+        public override bool Leadable => true;
         public override float ShowRange => 130f;
         static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail)> looks = new();
         protected override float WalkSpeed => 0.5f;
@@ -576,6 +621,8 @@ namespace Hearthwick.Ambient
 
     public sealed partial class Pig : Animal
     {
+        public override bool Leadable => true;
+        public override string Kind => Piglet ? "piglet" : "pig";
         public override float ShowRange => 90f;
         /// <summary>Breeds: 0 pink, 1 pink with dark spots, 2 ginger, 3 black with a pink saddle.</summary>
         public const int Looks = 4;
@@ -680,7 +727,7 @@ namespace Hearthwick.Ambient
             {
                 float a = (float)rnd.NextDouble() * Mathf.Tau, d = (float)rnd.NextDouble() * jitter;
                 var q = p + new P2(Mathf.Cos(a) * d, Mathf.Sin(a) * d);
-                if ((q - Home).Length > RoamLimit || !OkAt(q)) continue;
+                if ((q - Home).Length > RoamLimit || !Ok(q)) continue;
                 target = new Vector3(q.X, 0, q.Z);
                 State = AnimalState.Walk;
                 stateT = 0;

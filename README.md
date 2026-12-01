@@ -1,7 +1,8 @@
 # Hearthwick
 
 A cozy medieval village builder in Godot 4.7 (C#). Make a chunky, big-headed villager, roam a big open valley, ride
-horses and a little steam train between the towns, chat with the neighbours, and build homes on the towns' lots (or on
+horses and a little steam train between the towns, chat with the neighbours, fence in a pen and lead sheep, cows
+and pigs into it on a rope, and build homes on the towns' lots (or on
 plots you mark out yourself): draw rooms and get walls, doors, windows, furniture and roofs, or start from a ready-made
 house and change anything.
 
@@ -19,7 +20,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump (in the water: climb out onto a dock or bank, or hop) |
-| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, open a gate, put a rope on an animal |
 | P | mark out a new plot |
 | H | whistle for your horse |
 | G | wave |
@@ -46,11 +47,21 @@ it pulls in.
 - **Rooms** drags out rooms: the walls, a front door, connecting doors and windows appear by themselves.
 - **Erase**, **Door**, **Window** and **Remove** edit what you built.
 - **Furniture** places props from the catalogue (R rotates).
+- **Fence** (a picket fence or a hedge) draws a pen like a room: drag a rectangle of open ground, and one drawn next to or over another pen joins
+  it (Erase cuts a piece out again; a click puts up, or takes away, one piece on a grid line);
+  **Gate** turns a fence piece into a gate.
 - **Walls** and **Floors** paint styles and colours.
 - **Furnish** fills a room to suit its type.
 - **Roof** sets its shape, material and colour.
 - **+ / -** (or PgUp / PgDn) switch floors. Upper floors go on top of rooms; stairs open the floor above.
 - Ctrl+Z / Ctrl+Y undo and redo, and Esc leaves build mode.
+
+**Pens and herding:** open ground closed in all round by fences, hedges, gates and house walls is a pen. Out in the game, E at a
+gate opens and shuts it (also from the saddle). Walk up to a sheep, a cow or a pig and press E to put a rope on it (up to
+three at once): it follows the way you walk, so it comes through the gate behind you. E next to it takes the rope off
+again: inside a pen the animal settles there and stays inside the fence, anywhere else it grazes where you left it. Get
+too far ahead and the rope slips off. Take a fence away and its animals are loose; fence them in again and they are
+penned again.
 
 **Marking out a plot** (P, or *Mark out a new plot* in the pause menu): the camera looks down over the land around you
 (WASD moves it, right-drag turns, the wheel zooms). Drag over open ground to mark out a rectangle of tiles (6 to 24 a
@@ -75,13 +86,19 @@ tools/ci.sh [--render]                # build + tests [+ an in-game screenshot a
 
 Needs Godot 4.7.2 mono (`godot-mono`) and the .NET 8 SDK (`~/.dotnet`).
 
-## Playing over the local network (browser stream)
+## Playing in a browser: local network and remote
 
 `tools/stream.sh start` runs the game on this machine's display and streams its window to a web page that takes your
 mouse and keyboard: **https://192.168.129.18:8790/?token=…** (`tools/stream.sh url` prints it; it uses this
-machine's LAN address). It is only on the LAN, not published anywhere.
+machine's LAN address).
 
-- **Certificate:** the page is HTTPS with a self-signed certificate made at each start, because browsers only decode
+For testing from elsewhere it is also at **https://fungeon.slimmii.be/?token=…** while the stream runs: Cloudflare Access
+login, then the Cloudflare tunnel, then Traefik (`~/Git/traefik/dynamic/fungeon.yml`, which points at the LAN address above).
+The token is still needed behind the login. Traefik's container needs one firewall rule to reach the game:
+`sudo ufw allow from 172.23.0.0/16 to 192.168.129.18 port 8790 proto tcp`. On a slow upload, lower the bitrate (8000 kbps
+by default): `tools/stream.sh restart --stream-kbps=4000`.
+
+- **Certificate (LAN):** the page is HTTPS with a self-signed certificate made at each start, because browsers only decode
   the video on secure pages. The first visit after a start shows a warning: choose Advanced > Proceed.
 - **Using it:** click the picture to give it the keyboard; full screen also locks Escape for the game.
 - **Other commands:** `stop`, `restart`, `status`, `log`.
@@ -94,8 +111,8 @@ machine's LAN address). It is only on the LAN, not published anywhere.
 
 With `--mcp` (on by default in `stream.sh` and `dev.sh`), the game runs an MCP server on `127.0.0.1:8767`.
 `.mcp.json` registers it as `hearthwick`, so Claude Code can look (`get_screenshot`), move (`input_hold`,
-`player_teleport`), ride (`horse_mount`), build (`build_room`, `build_template`, `build_pointer` with the real
-tools, …), change the time and click any UI button (`ui_list` / `ui_click`). `tools/mcp_call.py` calls the same
+`player_teleport`), ride (`horse_mount`), build (`build_room`, `build_template`, `build_fence`, `build_pointer` with the real
+tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), change the time and click any UI button (`ui_list` / `ui_click`). `tools/mcp_call.py` calls the same
 tools from a shell.
 
 ## Extending
@@ -122,6 +139,8 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | plants and nature | `Scripts/World/Vegetation.cs`, meshes in `NatureMeshes.cs` |
 | swim strokes (treading water, breaststroke, crawl, climbing out) | `Scripts/Characters/CharacterRig.Swim.cs` (keyframe tracks per stroke); the swimming itself in `Scripts/Player/PlayerCharacter.cs` |
 | ripples and splashes | `Scripts/Player/WaterFx.cs` (`water_fx`; reacts to `Events.Splash`) |
+| fences, gates and pens on lots | `Scripts/Building/Model/LotModel.Fences.cs` (model), `BuildingMesher.Fences.cs` (looks), gates in `LotNode.cs` |
+| leading animals on a rope, keeping them in pens | `Scripts/Ambient/HerdingFeature.cs` (`herding`; which animals: `Animal.Leadable`) |
 | animals and flying critters | `Scripts/Ambient/` (an animal class in `Animals.cs`, spawned per yard kind in `AmbientFeature.cs`; yards come from `WorldPlan*.cs`) |
 | MCP tools | a feature's `RegisterMcp`, or `Scripts/Mcp/CoreTools.cs` |
 
@@ -133,7 +152,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Art` | `MeshBuilder` (all geometry), materials, procedural textures, palette |
 | `Scripts/World` | layout (authored + generated, with a spatial index: `GeoIndex.cs`), terrain generation, terrain meshes and water, sky, clouds and day / night, vegetation, town dressing and decor |
 | `Scripts/Railway` | the railway feature, the train and its meshes |
-| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, butterflies, fireflies, bees, birds |
+| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, butterflies, fireflies, bees, birds; leading animals on a rope into pens |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
 | `Scripts/Player` | player controller (walking, wading, swimming, climbing out), camera, ripples and splashes |
 | `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, the player's plots and plot mode, props |

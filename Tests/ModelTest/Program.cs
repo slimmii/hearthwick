@@ -56,6 +56,7 @@ static class Program
         UpperFloors();
         Props();
         Roofs();
+        Fences();
         Furnishing();
         TemplatesOnEveryLot();
         World();
@@ -124,13 +125,88 @@ static class Program
         Check(m.AddProp("table", 0, 4, 4, 0) == null, "not on top of another");
         Check(m.AddProp("rug", 0, 4, 4, 0) != null, "a rug can lie under it");
         Check(m.AddProp("table", 0, 0, 0, 0) == null, "indoor furniture not outside");
-        Check(m.AddProp("fence", 0, 0, 0, 0) != null, "a fence outside");
-        Check(m.AddProp("fence", 0, 4, 5, 0) == null, "not a fence inside");
+        Check(m.AddProp("bush", 0, 0, 0, 0) != null, "a bush outside");
+        Check(m.AddProp("bush", 0, 4, 5, 0) == null, "not a bush inside");
+        Check(m.AddProp("hedge", 0, 2, 0, 1, check: false) != null && LotModel.FromJson(m.ToJson()).Fences.TryGetValue(new Edge(0, 2, 0, true), out var oh) && oh.Style == "hedge",
+            "a hedge prop of an old save becomes a piece of hedge on its tile's edge");
+        m.Props.RemoveAll(p => p.Id == "hedge");
+        Check(m.AddProp("fence", 0, 1, 0, 0, check: false) != null && LotModel.FromJson(m.ToJson()) is var old && old.Props.All(p => p.Id != "fence")
+            && old.Fences.ContainsKey(new Edge(0, 1, 0, false)), "a fence prop of an old save becomes a fence piece on its tile's front edge");
+        m.Props.RemoveAll(p => p.Id == "fence");
         Check(m.AddProp("bed", 0, 7, 3, 1) == null, "a 2-tile bed sticking out of the room does not fit");
         var p = m.AddProp("bed", 0, 6, 5, 1);
         Check(p != null && m.FootprintTiles(p).Count() == 2, "rotated bed: footprint 2x1");
         m.EraseTiles(0, new Rect(6, 5, 2, 1));
         Check(!m.Props.Contains(p), "furniture goes with its floor");
+    }
+
+    static void Fences()
+    {
+        var m = new LotModel(12, 10);
+        Check(m.FenceRect(new Rect(1, 1, 4, 3)) == 14, "a 4x3 pen takes 14 fence pieces");
+        var pens = m.Pens();
+        Check(pens.Count == 1 && pens[0].Tiles.Count == 12, "the fenced rectangle is one pen of 12 tiles");
+        Check(m.PenAt(2, 2) != null && m.PenAt(6, 2) == null, "tiles inside the fence are in the pen, the ones outside are not");
+        var gate = new Edge(0, 2, 1, false);
+        Check(m.SetFence(gate, gate: true) && m.Pens()[0].Gates.Count == 1, "a fence piece becomes the pen's gate");
+        Check(m.Barrier(gate), "a shut gate stops an animal");
+        m.Fences[gate].Open = true;
+        Check(!m.Barrier(gate) && m.Pens().Count == 1, "an open gate lets it through, and the pen is still a pen");
+        Check(LotModel.FromJson(m.ToJson()).Fences[gate] is { Gate: true, Open: true }, "gates are saved, open or shut");
+        m.RemoveFence(new Edge(0, 1, 2, true));
+        Check(m.Pens().Count == 0, "a gap in the fence: no pen");
+        m.SetFence(new Edge(0, 1, 2, true));
+        // a pen against the house: the wall closes it
+        int room = m.AddRoom(0, new Rect(6, 1, 4, 3), "living");
+        Check(!m.SetFence(new Edge(0, 7, 2, true)), "no fence inside a room");
+        Check(!m.SetFence(new Edge(0, 6, 1, true)), "no fence where a wall is");
+        var w = new LotModel(12, 10);
+        w.AddRoom(0, new Rect(0, 0, 4, 4), "living");
+        w.FenceRect(new Rect(4, 0, 3, 4));
+        Check(w.Pens().Count == 1 && w.Pens()[0].Tiles.Count == 12 && !w.Fences.ContainsKey(new Edge(0, 4, 1, true)), "a house wall closes one side of a pen");
+        // on the lot's outline, and a room drawn over a fence
+        var o = new LotModel(6, 6);
+        Check(o.FenceRect(new Rect(0, 0, 6, 6)) == 24 && o.Pens().Count == 1 && o.Pens()[0].Tiles.Count == 36, "the whole lot can be one pen");
+        Check(!o.SetFence(new Edge(0, 6, 0, false)) && !o.SetFence(new Edge(1, 0, 0, false)), "no fence off the grid or upstairs");
+        o.AddRoom(0, new Rect(0, 0, 2, 2), "living");
+        Check(o.Fences.Keys.All(o.CanFence) && !o.Fences.ContainsKey(new Edge(0, 0, 0, false)), "a room drawn over a fence takes its place");
+        o.EraseTiles(0, new Rect(3, 3, 3, 3));
+        Check(!o.Fences.ContainsKey(new Edge(0, 5, 6, false)) && o.Fences.ContainsKey(new Edge(0, 2, 6, false)), "erasing takes the fences round the erased tiles");
+        o.Clear();
+        Check(o.IsEmpty, "an emptied lot has no fences");
+        // pens drawn like rooms: one next to (or over) another joins it, erasing cuts a piece out
+        var j = new LotModel(14, 12);
+        j.FenceRect(new Rect(1, 1, 5, 5));
+        j.FenceRect(new Rect(6, 2, 2, 2));
+        Check(j.Pens().Count == 1 && j.Pens()[0].Tiles.Count == 29, $"a small pen drawn next to a big one joins it ({j.Pens().Count} pens)");
+        Check(!j.Fences.ContainsKey(new Edge(0, 6, 2, true)) && j.Fences.ContainsKey(new Edge(0, 6, 1, true)), "only the fence between them goes");
+        j.FenceRect(new Rect(4, 4, 4, 4));
+        Check(j.Pens().Count == 1 && j.Pens()[0].Tiles.Count == 29 + 16 - 4, "one drawn over a corner of it joins it too");
+        j.FenceRect(new Rect(10, 8, 2, 2));
+        Check(j.Pens().Count == 2, "a pen drawn apart stays a pen of its own");
+        j.EraseTiles(0, new Rect(1, 1, 2, 5));
+        Check(j.Pens().Count == 2 && j.Pens().Max(p => p.Tiles.Count) == 41 - 10, "erasing a strip cuts it out of the pen, and the rest is closed again");
+        var inn = new LotModel(12, 12);
+        inn.FenceRect(new Rect(1, 1, 8, 8));
+        Check(inn.FenceRect(new Rect(3, 3, 2, 2)) == 8 && inn.Pens().Count == 2 && inn.PenAt(3, 3).Tiles.Count == 4, "a pen drawn inside a pen divides it");
+        Check(inn.FenceRect(new Rect(1, 1, 3, 8)) > 0 && inn.Pens().Count == 3 && inn.PenAt(1, 1).Tiles.Count == 24, "a strip drawn along the inside splits the pen (and the small pen it runs over)");
+        inn.FenceRect(new Rect(8, 4, 3, 2));
+        Check(inn.PenAt(10, 4) == inn.PenAt(8, 8) || inn.PenAt(10, 4).Tiles.Count == inn.PenAt(8, 8).Tiles.Count, "one drawn over the edge still joins");
+        var er = new LotModel(10, 10);
+        er.AddRoom(0, new Rect(1, 1, 3, 3), "living");
+        er.AddProp("bush", 0, 6, 6, 0);
+        er.AddProp("bush", 0, 8, 8, 0);
+        er.EraseTiles(0, new Rect(5, 5, 3, 3));
+        Check(er.Props.Count == 1 && er.Props[0].X == 8 && er.Rooms.Count == 1, "erasing takes the garden furniture in the rectangle, and only that");
+        var hd = new LotModel(8, 8);
+        hd.FenceRect(new Rect(1, 1, 3, 3), -1, "hedge");
+        hd.SetFence(new Edge(0, 2, 1, false), gate: true);
+        Check(hd.Pens().Count == 1 && hd.Pens()[0].Gates.Count == 1 && hd.Fences.Values.All(x => x.Style == "hedge"), "a hedge closes a pen like a fence, gate and all");
+        Check(LotModel.FromJson(hd.ToJson()).Fences.Values.All(x => x.Style == "hedge"), "hedges are saved as hedges");
+        var f = new LotModel(6, 6);
+        f.SetFence(new Edge(0, 2, 2, false));
+        Check(!f.IsEmpty && f.Pens().Count == 0, "one fence piece: the lot is not empty, and there is no pen");
+        Check(room != 0, "the room was drawn");
     }
 
     static void Roofs()

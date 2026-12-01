@@ -15,7 +15,7 @@ using static Hearthwick.Building.BuildingDims;
 
 namespace Hearthwick.Building
 {
-    public enum BuildTool { Room, Erase, Door, Window, Prop, Remove, PaintWall, PaintFloor, Furnish, Roof, Templates }
+    public enum BuildTool { Room, Erase, Door, Window, Prop, Remove, PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate }
 
     public sealed partial class BuildController : Node3D
     {
@@ -32,13 +32,16 @@ namespace Hearthwick.Building
         public string FloorStyle = "boards";
         public int FloorColor = 10;
         public int OpeningColor = -1;
+        public int FenceColor = -1;
+        public string FenceStyle = "fence";
 
         BuildPanel panel;
         MeshInstance3D rectPreview, edgePreview, ghost;
         string ghostId; int ghostRot = -1;
         (int X, int Z)? dragStart;
         (int X, int Z) hoverTile;
-        Edge? hoverEdge;
+        Edge? hoverEdge, pressEdge;
+        Vector3 pressLocal;
         bool hoverValid;
         readonly Dictionary<string, (List<JsonObject> Undo, List<JsonObject> Redo)> history = new();
 
@@ -110,6 +113,8 @@ namespace Hearthwick.Building
 
         public void SetTool(BuildTool t)
         {
+            // fences stand on the ground
+            if (t is BuildTool.Fence or BuildTool.Gate && Level != 0) SetLevel(0);
             Tool = t;
             dragStart = null;
             HidePreviews();
@@ -121,6 +126,7 @@ namespace Hearthwick.Building
             if (Lot == null) return;
             int max = Math.Min(LotModel.MaxLevels - 1, Lot.Model.TopLevel + 1);
             Level = Math.Clamp(level, 0, Math.Max(0, max));
+            if (Level != 0 && Tool is BuildTool.Fence or BuildTool.Gate) { Tool = BuildTool.Room; panel.ShowOptions(); }
             Lot.ViewLevel = Level;
             Lot.SetGridLevel(Level);
             Lot.ApplyView();
@@ -251,11 +257,35 @@ namespace Hearthwick.Building
                     rectPreview.Visible = false; ghost.Visible = false;
                     break;
                 }
+                case BuildTool.Fence:
+                {
+                    if (FenceDrag(p) is Rect fr)
+                    {
+                        ShowRect(fr, new Color(0.95f, 0.8f, 0.45f, 0.45f));
+                        edgePreview.Visible = false; ghost.Visible = false;
+                        break;
+                    }
+                    hoverEdge = NearestEdge(p, 0, 0.5f);
+                    bool there = hoverEdge is Edge fe && m.Fences.ContainsKey(fe);
+                    hoverValid = there || (hoverEdge is Edge fe2 && m.CanFence(fe2));
+                    ShowEdge(hoverEdge, there ? new Color(1f, 0.6f, 0.4f, 0.7f) : hoverValid ? new Color(0.5f, 1f, 0.5f, 0.7f) : new Color(1f, 0.5f, 0.45f, 0.6f), 1.2f);
+                    rectPreview.Visible = false; ghost.Visible = false;
+                    break;
+                }
+                case BuildTool.Gate:
+                {
+                    hoverEdge = NearestEdge(p, 0, 0.5f);
+                    hoverValid = hoverEdge is Edge ge && m.CanFence(ge);
+                    ShowEdge(hoverEdge, hoverValid ? new Color(0.5f, 1f, 0.5f, 0.7f) : new Color(1f, 0.5f, 0.45f, 0.6f), 1.2f);
+                    rectPreview.Visible = false; ghost.Visible = false;
+                    break;
+                }
                 case BuildTool.Remove:
                 {
                     hoverEdge = NearestEdge(p, Level, 0.25f);
                     var prop = m.PropAt(Level, hoverTile.X, hoverTile.Z);
                     if (hoverEdge is Edge e && m.Openings.ContainsKey(e)) { ShowEdge(e, new Color(1f, 0.45f, 0.4f, 0.8f)); rectPreview.Visible = false; }
+                    else if (Level == 0 && hoverEdge is Edge fe && m.Fences.ContainsKey(fe)) { ShowEdge(fe, new Color(1f, 0.45f, 0.4f, 0.8f), 1.2f); rectPreview.Visible = false; }
                     else if (prop != null)
                     {
                         var info = PropInfos.Get(prop.Id);
@@ -339,6 +369,20 @@ namespace Hearthwick.Building
                 case BuildTool.Erase:
                     dragStart = tile;
                     break;
+                case BuildTool.Fence:
+                    dragStart = tile;
+                    pressEdge = NearestEdge(p, 0, 0.5f);
+                    pressLocal = p;
+                    break;
+                case BuildTool.Gate:
+                {
+                    // a fence piece becomes a gate (and a gate a fence piece again); on open ground a gate goes up by itself
+                    if (NearestEdge(p, 0, 0.5f) is not Edge e) return;
+                    int col = FenceColor;
+                    string st = FenceStyle;
+                    Apply(mm => mm.Fences.TryGetValue(e, out var f) ? mm.SetFence(e, !f.Gate, f.Color) : mm.SetFence(e, true, col, st), "Gates go on open ground, in a fence or a hedge");
+                    break;
+                }
                 case BuildTool.Door:
                 case BuildTool.Window:
                 {
@@ -352,6 +396,7 @@ namespace Hearthwick.Building
                 {
                     var e = NearestEdge(p, Level, 0.25f);
                     if (e is Edge ed && m.Openings.ContainsKey(ed)) { Apply(mm => mm.RemoveOpening(ed)); break; }
+                    if (Level == 0 && e is Edge fd && m.Fences.ContainsKey(fd)) { Apply(mm => mm.RemoveFence(fd)); break; }
                     var prop = m.PropAt(Level, tile.X, tile.Z);
                     if (prop != null) Apply(mm => mm.RemoveProp(prop.Uid));
                     break;
@@ -398,8 +443,26 @@ namespace Hearthwick.Building
         void OnRelease(Vector3 p, (int X, int Z) tile)
         {
             if (dragStart == null) return;
+            var fenceRect = Tool == BuildTool.Fence ? FenceDrag(p) : null;
             var r = Clip(Rect.FromCorners(dragStart.Value.X, dragStart.Value.Z, tile.X, tile.Z));
             dragStart = null;
+            if (Tool == BuildTool.Fence)
+            {
+                int col = FenceColor;
+                string st = FenceStyle;
+                if (fenceRect is Rect fr) r = fr;
+                else
+                {
+                    // a click: one piece on the nearest grid line, or away with the piece that stands there
+                    if (pressEdge is not Edge e || new Vector2(p.X - pressLocal.X, p.Z - pressLocal.Z).Length() >= Tile * 0.4f) return;
+                    Apply(mm => mm.Fences.ContainsKey(e) ? mm.RemoveFence(e) : mm.SetFence(e, false, col, st), "Fences and hedges go on open ground");
+                    return;
+                }
+                if (r.Area == 0) return;
+                if (Apply(mm => mm.FenceRect(r, col, st) > 0, "Fences and hedges go on open ground") && Lot.Model.PenAt(r.X, r.Z) is Pen pen && pen.Gates.Count == 0)
+                    GameWorld.Current.Toast("A pen! Give it a way in with the Gate tool.");
+                return;
+            }
             if (r.Area == 0) return;
             if (Tool == BuildTool.Room)
             {
@@ -417,6 +480,20 @@ namespace Hearthwick.Building
                 int lvl = Level;
                 Apply(mm => { mm.EraseTiles(lvl, r); return true; });
             }
+        }
+
+        /// <summary>The pen being dragged out with the Fence tool: it starts at the grid line that was lit up when the button
+        /// went down (the fence piece shown there is its first side) and reaches to the tile under the pointer. Null until
+        /// the pointer has moved: a click is one fence piece.</summary>
+        Rect? FenceDrag(Vector3 p)
+        {
+            if (dragStart == null || pressEdge is not Edge e) return null;
+            if (new Vector2(p.X - pressLocal.X, p.Z - pressLocal.Z).Length() < Tile * 0.4f) return null;
+            int tx = (int)Mathf.Floor(p.X / Tile), tz = (int)Mathf.Floor(p.Z / Tile);
+            // the first tile lies against that line, on the side the pointer went to
+            var first = e.Vertical ? (X: p.X >= e.X * Tile ? e.X : e.X - 1, Z: e.Z) : (X: e.X, Z: p.Z >= e.Z * Tile ? e.Z : e.Z - 1);
+            var r = Clip(Rect.FromCorners(first.X, first.Z, tx, tz));
+            return r.Area == 0 ? null : r;
         }
 
         // ---- previews
@@ -452,15 +529,15 @@ namespace Hearthwick.Building
             rectPreview.Visible = true;
         }
 
-        void ShowEdge(Edge? e, Color c)
+        void ShowEdge(Edge? e, Color c, float height = 2.4f)
         {
             if (e == null) { edgePreview.Visible = false; return; }
             var ed = e.Value;
             var b = new MeshBuilder(Mat.Overlay(c.A, noDepth: true));
             var cc = new Color(c.R, c.G, c.B);
             float y = PreviewY;
-            var center = ed.Vertical ? new Vector3(ed.X * Tile, y + 1.2f, (ed.Z + 0.5f) * Tile) : new Vector3((ed.X + 0.5f) * Tile, y + 1.2f, ed.Z * Tile);
-            var size = ed.Vertical ? new Vector3(0.34f, 2.4f, Tile) : new Vector3(Tile, 2.4f, 0.34f);
+            var center = ed.Vertical ? new Vector3(ed.X * Tile, y + height * 0.5f, (ed.Z + 0.5f) * Tile) : new Vector3((ed.X + 0.5f) * Tile, y + height * 0.5f, ed.Z * Tile);
+            var size = ed.Vertical ? new Vector3(0.34f, height, Tile) : new Vector3(Tile, height, 0.34f);
             b.Box(center, size, cc);
             edgePreview.Mesh = b.ToMesh();
             edgePreview.GlobalTransform = Lot.GlobalTransform;

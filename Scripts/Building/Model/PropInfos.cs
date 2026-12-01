@@ -89,8 +89,7 @@ namespace Hearthwick.Building.Model
             Add(new PropInfo { Id = "trough", Name = "Water Trough", W = 2, D = 1, Height = 0.6f, Category = "Farm", Place = PropPlace.Any });
 
             // garden / village (outside)
-            Add(new PropInfo { Id = "fence", Name = "Fence", Place = PropPlace.Outdoor, Height = 1.0f, Category = "Garden" });
-            Add(new PropInfo { Id = "hedge", Name = "Hedge", Place = PropPlace.Outdoor, Height = 1.2f, Category = "Garden" });
+            // (the garden fence and the hedge are not props: they are built with the Fence tool, on the grid lines: LotModel.Fences)
             Add(new PropInfo { Id = "flowerbed", Name = "Flower Bed", Place = PropPlace.Outdoor, Height = 0.4f, Solid = false, Category = "Garden" });
             Add(new PropInfo { Id = "bush", Name = "Bush", Place = PropPlace.Outdoor, Height = 1.0f, Category = "Garden" });
             Add(new PropInfo { Id = "tree_fruit", Name = "Apple Tree", Place = PropPlace.Outdoor, Height = 3f, Category = "Garden" });

@@ -53,9 +53,12 @@ namespace Hearthwick.Building
         public readonly List<BoxShapeSpec> Boxes = new();
         public readonly List<DoorLeaf> Doors = new();
         public readonly List<LightSpec> Lights = new();
+        /// <summary>What the fences block (on the prop layer: the camera looks over them).</summary>
+        public readonly List<BoxShapeSpec> FenceBoxes = new();
+        public readonly List<GateLeaf> Gates = new();
     }
 
-    public static class BuildingMesher
+    public static partial class BuildingMesher
     {
         const float T = Tile;
         const float E = 0.004f;   // skin offset
@@ -70,7 +73,7 @@ namespace Hearthwick.Building
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = new LevelMeshes();
-                if (m.HasAnyRoom(l) || m.Props.Any(p => p.Level == l))
+                if (m.HasAnyRoom(l) || m.Props.Any(p => p.Level == l) || (l == 0 && m.Fences.Count > 0))
                 {
                     lm.Walls = Walls(m, l, cut: false, r);
                     lm.WallsCut = Walls(m, l, cut: true, null);
@@ -164,8 +167,11 @@ namespace Hearthwick.Building
                 int vx0 = e.X, vz0 = e.Z, vx1 = e.Vertical ? e.X : e.X + 1, vz1 = e.Vertical ? e.Z + 1 : e.Z;
                 bool perp0 = PerpWallAt(m, level, vx0, vz0, e.Vertical), perp1 = PerpWallAt(m, level, vx1, vz1, e.Vertical);
                 float h = WallT * 0.5f;
-                float s0 = e.Vertical ? (perp0 ? h : 0) : (perp0 ? -h : 0);
-                float s1 = e.Vertical ? (perp1 ? T - h : T) : (perp1 ? T + h : T);
+                // (a horizontal wall only grows into a corner: where the next piece of the same wall carries on, the two meet
+                // at the grid line. Both growing would put them into each other, faces in one plane, and those flicker.)
+                bool on0 = !e.Vertical && m.IsWall(new Edge(level, e.X - 1, e.Z, false)), on1 = !e.Vertical && m.IsWall(new Edge(level, e.X + 1, e.Z, false));
+                float s0 = e.Vertical ? (perp0 ? h : 0) : (perp0 && !on0 ? -h : 0);
+                float s1 = e.Vertical ? (perp1 ? T - h : T) : (perp1 && !on1 ? T + h : T);
 
                 // the core colour
                 string pattern = "plaster";
@@ -477,6 +483,7 @@ namespace Hearthwick.Building
                 if (light != null)
                     r.Lights.Add(new LightSpec { Position = xf * light.Offset, Color = light.Color, Energy = light.Energy, Range = light.Range, Level = level });
             }
+            if (level == 0) Fences(b, m, r);
             return b.IsEmpty ? null : b.ToMesh();
         }
 

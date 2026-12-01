@@ -175,7 +175,7 @@ namespace Hearthwick.Building.Model
             for (int x = 0; x < m.W; x++)
             {
                 if (Math.Abs(x - doorX) <= 0) { m.AddProp("garden_path", 0, x, 0, 0); continue; }
-                m.AddProp("fence", 0, x, 0, 0);
+                m.SetFence(new Edge(0, x, 0, false));
             }
             for (int z = 1; z < houseZ; z++) m.AddProp("garden_path", 0, doorX, z, 0);
             for (int x = hx; x < hx + hw; x++)

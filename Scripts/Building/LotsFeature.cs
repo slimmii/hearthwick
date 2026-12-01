@@ -152,7 +152,7 @@ namespace Hearthwick.Building
             {
                 ["id"] = lot.Site.Id, ["name"] = lot.Site.Name, ["w"] = m.W, ["d"] = m.D, ["rooms"] = rooms,
                 ["doors"] = m.Openings.Count(o => o.Value.Kind == "door"), ["windows"] = m.Openings.Count(o => o.Value.Kind == "window"),
-                ["props"] = m.Props.Count, ["roof"] = $"{m.RoofShape} {m.RoofMaterial} {m.RoofColor}", ["top_level"] = m.TopLevel,
+                ["props"] = m.Props.Count, ["fences"] = m.Fences.Count, ["gates"] = m.Fences.Count(f => f.Value.Gate), ["pens"] = m.Pens().Count, ["roof"] = $"{m.RoofShape} {m.RoofMaterial} {m.RoofColor}", ["top_level"] = m.TopLevel,
             };
         }
 
@@ -179,6 +179,12 @@ namespace Hearthwick.Building
                 var lot = Lot(a);
                 var o = Summary(lot);
                 o["openings"] = new JsonArray(lot.Model.Openings.Select(kv => (JsonNode)new JsonObject { ["edge"] = kv.Key.ToString(), ["kind"] = kv.Value.Kind }).ToArray());
+                o["fence_list"] = new JsonArray(lot.Model.Fences.Select(kv => (JsonNode)new JsonObject { ["edge"] = kv.Key.ToString(), ["gate"] = kv.Value.Gate, ["open"] = kv.Value.Open, ["style"] = kv.Value.Style }).ToArray());
+                o["pen_list"] = new JsonArray(lot.Model.Pens().Select(pn => (JsonNode)new JsonObject
+                {
+                    ["tiles"] = pn.Tiles.Count, ["a_tile"] = new JsonArray(pn.Tiles.Min().X, pn.Tiles.Min().Z),
+                    ["gates"] = new JsonArray(pn.Gates.Select(g => (JsonNode)g.ToString()).ToArray()),
+                }).ToArray());
                 o["prop_list"] = new JsonArray(lot.Model.Props.Select(p => (JsonNode)new JsonObject { ["uid"] = p.Uid, ["id"] = p.Id, ["level"] = p.Level, ["x"] = p.X, ["z"] = p.Z, ["rot"] = p.Rot }).ToArray());
                 return McpToolResult.Json(o);
             });
@@ -275,6 +281,38 @@ namespace Hearthwick.Building
                     });
                 }, mutates: true);
 
+            r.AddSync("build_fence", "Fences and hedges on a lot's ground (style): rect {x, z, w, d} puts a fence round those tiles (a pen: open ground closed in by " +
+                "fences, gates and house walls); or one edge {x, z, vertical} as in build_opening, with kind fence | gate | remove (a gate replaces " +
+                "the fence piece there). Animals led into a pen stay in it (animal_lead).", S.Object(
+                    ("lot", S.Str("Lot id.")), ("rect", RectSchema("Tiles to fence in.")), ("x", S.Int("Edge x.")), ("z", S.Int("Edge z.")), ("vertical", S.Bool("Vertical edge.")),
+                    ("kind", S.Str("fence | gate | remove", "fence", "gate", "remove")), ("style", S.Str("fence (pickets, the default) | hedge", "fence", "hedge")),
+                    ("color", S.Int("Paint (Palette.Fabric), -1 natural wood / leaf green."))), (c, a) =>
+                {
+                    var lot = Lot(a);
+                    int color = a.Int("color", -1);
+                    string style = a.Str("style", "fence") == "hedge" ? "hedge" : "fence";
+                    return Edit(lot, m =>
+                    {
+                        if (a.Has("rect")) return m.FenceRect(RectArg(a), color, style) > 0 ? $"{m.Fences.Count} pieces, {m.Pens().Count} pens" : throw new McpToolException("no fence could go there (open ground only)");
+                        var e = new Edge(0, a.ReqInt("x"), a.ReqInt("z"), a.Bool("vertical", false));
+                        string kind = a.Str("kind", "fence");
+                        if (kind == "remove") return m.RemoveFence(e) ? "removed" : throw new McpToolException("no fence there");
+                        if (!m.SetFence(e, kind == "gate", color, m.Fences.ContainsKey(e) ? null : style)) throw new McpToolException($"{e} is not open ground on the lot's grid");
+                        return e.ToString();
+                    });
+                }, mutates: true);
+
+            r.Add("gate_set", "Opens or shuts a gate in a lot's fence (as pressing E next to it): the gate's edge {x, z, vertical}; open omitted flips it.", S.Object(
+                ("lot", S.Str("Lot id.")), ("x", S.Int("Edge x.")), ("z", S.Int("Edge z.")), ("vertical", S.Bool("Vertical edge.")), ("open", S.Bool("Open (true) or shut."))), async (c, a) =>
+                {
+                    var lot = Lot(a);
+                    var e = new Edge(0, a.ReqInt("x"), a.ReqInt("z"), a.Bool("vertical", false));
+                    if (!lot.Model.Fences.TryGetValue(e, out var f) || !f.Gate) throw new McpToolException($"no gate at {e} (lot_get fence_list)");
+                    bool open = lot.SetGate(e, a.OptBool("open"), world.Player.GlobalPosition);
+                    await c.Frames(30);
+                    return McpToolResult.Json(new JsonObject { ["edge"] = e.ToString(), ["open"] = open, ["at"] = McpCtx.V3(lot.Gates.First(g => g.Edge == e).InteractPoint) });
+                }, mutates: true);
+
             r.AddSync("build_prop", "Places a prop (build_catalog) with its footprint's corner on tile (x, z), rotation in quarter turns (0: its " +
                 "front faces the lot front, 1: faces -x / left, 2: the back, 3: +x).", S.Object(
                     ("lot", S.Str("Lot id.")), ("id", S.Str("Prop id.")), ("x", S.Int("x.")), ("z", S.Int("z.")), ("level", S.Int("Floor.", 0, 2)),
@@ -364,13 +402,14 @@ namespace Hearthwick.Building
                 }, mutates: true);
 
             r.AddSync("build_tool", "Picks the build tool and its option as the build panel would: tool (Room, Erase, Door, Window, Prop, Remove, " +
-                "PaintWall, PaintFloor, Furnish, Roof, Templates), room_type, prop (+ rot), wall_style / wall_color, floor_style / floor_color, level.", S.Object(
-                    ("tool", S.Str("Tool.")), ("room_type", S.Str("Room type.")), ("prop", S.Str("Prop id.")), ("rot", S.Int("Prop rotation.", 0, 3)),
+                "PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate), fence_style (fence | hedge), room_type, prop (+ rot), wall_style / wall_color, floor_style / floor_color, level.", S.Object(
+                    ("tool", S.Str("Tool.")), ("fence_style", S.Str("fence | hedge")), ("room_type", S.Str("Room type.")), ("prop", S.Str("Prop id.")), ("rot", S.Int("Prop rotation.", 0, 3)),
                     ("wall_style", S.Str("Wall style.")), ("wall_color", S.Int("Colour.")), ("floor_style", S.Str("Floor style.")), ("floor_color", S.Int("Colour.")),
                     ("level", S.Int("Floor.", 0, 2))), (c, a) =>
                 {
                     if (Build.Lot == null) throw new McpToolException("not in build mode (build_enter)");
                     if (a.Str("room_type") is string rt) Build.RoomType = rt;
+                    if (a.Str("fence_style") is string fst) Build.FenceStyle = fst == "hedge" ? "hedge" : "fence";
                     if (a.Str("prop") is string pid) Build.PropId = pid;
                     if (a.OptInt("rot") is int rot) Build.PropRot = rot;
                     if (a.Str("wall_style") is string ws) Build.WallStyle = ws;

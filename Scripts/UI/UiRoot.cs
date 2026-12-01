@@ -133,8 +133,10 @@ namespace Hearthwick.UI
             var tw = CreateTween();
             tw.TweenInterval(3.0);
             tw.TweenProperty(p, "modulate:a", 0.0, 0.6);
-            tw.TweenCallback(Callable.From(() => p.QueueFree()));
-            while (toasts.GetChildCount() > 4) toasts.GetChild(0).QueueFree();
+            tw.TweenCallback(Callable.From(() => { if (IsInstanceValid(p)) p.QueueFree(); }));
+            // (taken out of the tree at once: QueueFree alone leaves the child counted until the frame ends, and this loop
+            // would never finish)
+            while (toasts.GetChildCount() > 4) { var old = toasts.GetChild(0); toasts.RemoveChild(old); old.QueueFree(); }
         }
 
         public override void _Process(double delta)

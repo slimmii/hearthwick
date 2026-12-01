@@ -212,9 +212,11 @@ namespace Hearthwick.World
         static readonly Dictionary<string, ShaderMaterial> cache = new();
 
         /// <summary>A swaying toon material: a vertex `height` metres above `start` moves about `amount` metres.</summary>
-        public static ShaderMaterial Sway(float amount, float start = 0f, float height = 1f, float speed = 1.6f)
+        /// <summary>push: how far (metres) the plant moves aside for a body walking through it (FoliagePush), 0 = not at
+        /// all; pushHeight: its height (the base stays rooted).</summary>
+        public static ShaderMaterial Sway(float amount, float start = 0f, float height = 1f, float speed = 1.6f, float push = 0f, float pushHeight = 0.8f, bool clumps = false)
         {
-            string key = $"{amount}:{start}:{height}:{speed}";
+            string key = $"{amount}:{start}:{height}:{speed}:{push}:{pushHeight}:{clumps}";
             if (cache.TryGetValue(key, out var m)) return m;
             shader ??= GD.Load<Shader>("res://Shaders/foliage.gdshader");
             m = new ShaderMaterial { Shader = shader };
@@ -222,14 +224,19 @@ namespace Hearthwick.World
             m.SetShaderParameter("sway_start", start);
             m.SetShaderParameter("sway_height", height);
             m.SetShaderParameter("sway_speed", speed);
+            m.SetShaderParameter("push", push);
+            m.SetShaderParameter("push_height", pushHeight);
+            m.SetShaderParameter("push_clumps", clumps);
             cache[key] = m;
             return m;
         }
 
         // grasses and flowers bend from the ground; tree crowns sway a little above the trunk
-        public static ShaderMaterial Grass => Sway(0.07f, 0f, 0.5f, 1.9f);
-        public static ShaderMaterial Tall => Sway(0.12f, 0f, 1.0f, 1.5f);
+        public static ShaderMaterial Grass => Sway(0.07f, 0f, 0.5f, 1.9f, 0.16f, 0.4f);
+        public static ShaderMaterial Tall => Sway(0.12f, 0f, 1.0f, 1.5f, 0.26f, 0.8f);
         public static ShaderMaterial Shrub => Sway(0.035f, 0.2f, 1.0f, 1.2f);
+        /// <summary>Bushes you can walk through: the leaves part round you.</summary>
+        public static ShaderMaterial Bush => Sway(0.035f, 0.2f, 1.0f, 1.2f, 0.34f, 0.7f, true);
         public static ShaderMaterial Tree => Sway(0.09f, 1.8f, 3.5f, 0.9f);
         public static ShaderMaterial Pine => Sway(0.06f, 2.0f, 4.5f, 0.8f);
         /// <summary>The foliage look without the sway (far trees: still tinted per instance).</summary>

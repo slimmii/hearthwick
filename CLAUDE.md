@@ -45,10 +45,16 @@ README.md has the overview, controls and the extension points.
   instances share the GPU, so plain fps is noisy), `sky_debug`, `ambient_list`. Railway: `railway_info`, `train_board`
   (`{"station": "<name>"}` teleports there and boards), `train_skip`, `train_alight`. The train waits about 25 s of real
   time at each stop, so chain board / skip / alight in one `--script`.
+  Pens and herding: `build_fence` (a rect makes a pen; an edge with `kind: gate`), `gate_set`, `animal_lead`
+  (`fetch: true` brings the animal to the player; `release: true`), `herd_state`.
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an
   RTX 2060 running Forward+.
 
-## Playing over the LAN
+## Playing over the LAN, and remotely
 `tools/stream.sh start` streams to https://<LAN address>:8790/?token=… (`.stream-token`, gitignored). It binds to
-the LAN address, uses a self-signed certificate made at each start, and is not published through Traefik: the user
-wants LAN only.
+the LAN address and uses a self-signed certificate made at each start.
+
+For remote testing it is also published at https://fungeon.slimmii.be/?token=…: Cloudflare Access login -> Cloudflare
+tunnel (`*.slimmii.be`) -> Traefik (`~/Git/traefik/dynamic/fungeon.yml`, outside this repository) -> the LAN address.
+Keep both locks, the Access login and the token, and keep the MCP ports (8767, 8768) on loopback. Never use
+172.23.0.1:8790 for this game: it is slopchemist's slot.

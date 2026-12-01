@@ -98,20 +98,42 @@ namespace Hearthwick.World
             return Done(b);
         }
 
+        /// <summary>A low, loose bush to walk through: leafy clumps on a ring round a shallower middle, with smaller tufts on
+        /// top, its crown below a villager's chin. Each clump carries its centre in the UVs, so Foliage.Bush leans whole
+        /// clumps aside round a body (branches pushed apart) rather than warping the leaves. dots: berries or blossom.</summary>
         public static Mesh Bush(Color c, int seed, Color? dots = null)
         {
-            var b = new MeshBuilder(Foliage.Shrub);
+            var b = new MeshBuilder(Foliage.Bush);
             var rnd = new Random(seed);
-            b.Sphere(V(0, 0.45f, 0), 0.7f, c, 6, 10);
-            b.Sphere(V(0.55f, 0.35f, 0.2f), 0.5f, c.Darkened(0.06f), 5, 8);
-            b.Sphere(V(-0.5f, 0.38f, -0.15f), 0.52f, c.Lightened(0.06f), 5, 8);
-            if (dots is Color d)
-                for (int i = 0; i < 14; i++)
-                {
-                    float a = Rf(rnd, 0, Mathf.Tau), el = Rf(rnd, -0.1f, 1.0f);
-                    var dir = V(Mathf.Cos(a) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(a) * Mathf.Cos(el));
-                    b.Sphere(V(0, 0.45f, 0) + dir * 0.71f, 0.065f, d.Lightened(Rf(rnd, -0.05f, 0.1f)), 2, 4);
-                }
+            var clumps = new System.Collections.Generic.List<(Vector3 C, Vector3 R)>();
+            const int n = 6;
+            for (int i = 0; i < n; i++)
+            {
+                float a = Mathf.Tau * i / n + Rf(rnd, -0.2f, 0.2f), d = Rf(rnd, 0.38f, 0.48f);
+                float r = Rf(rnd, 0.3f, 0.37f);
+                clumps.Add((V(Mathf.Cos(a) * d, r * 0.75f, Mathf.Sin(a) * d), V(r, r * 0.98f, r)));
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                float a = Mathf.Tau * i / 3 + Rf(rnd, 0.2f, 0.7f), d = Rf(rnd, 0.14f, 0.2f);
+                float r = Rf(rnd, 0.25f, 0.3f);
+                clumps.Add((V(Mathf.Cos(a) * d, 0.5f + Rf(rnd, -0.03f, 0.04f), Mathf.Sin(a) * d), V(r, r * 0.9f, r)));
+            }
+            for (int i = 0; i < clumps.Count; i++)
+            {
+                var (cc, rr) = clumps[i];
+                var col = i >= n ? c.Lightened(0.03f + 0.03f * (i - n)) : i % 2 == 0 ? c.Darkened(0.07f) : c.Darkened(0.01f);
+                b.UvOverride = new Vector2(cc.X, cc.Z);
+                b.Ellipsoid(cc, rr, col, 6, 10);
+                if (dots is Color dc)
+                    for (int k = 0; k < 2; k++)
+                    {
+                        float a = Rf(rnd, 0, Mathf.Tau), el = Rf(rnd, 0.1f, 1.1f);
+                        var dir = V(Mathf.Cos(a) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(a) * Mathf.Cos(el));
+                        b.Sphere(cc + dir * rr * 1.01f, 0.06f, dc.Lightened(Rf(rnd, -0.05f, 0.1f)), 2, 4);
+                    }
+            }
+            b.UvOverride = null;
             return Done(b);
         }
 
@@ -428,14 +450,7 @@ namespace Hearthwick.World
         public static Mesh HedgeRun(int seed)
         {
             var b = new MeshBuilder(Foliage.Shrub);
-            var rnd = new Random(seed);
-            var g = Palette.Leaf;
-            b.RoundBox(V(0, 0.58f, 0), V(1.6f, 1.12f, 0.82f), 0.25f, g, 1);
-            foreach (float x in new[] { -0.4f, 0.35f })
-                b.Sphere(V(x + Rf(rnd, -0.05f, 0.05f), 1.08f, Rf(rnd, -0.08f, 0.08f)), Rf(rnd, 0.27f, 0.33f), g.Lightened(Rf(rnd, 0.03f, 0.09f)), 3, 6);
-            b.Sphere(V(Rf(rnd, -0.4f, 0.4f), 0.55f, -0.36f), 0.24f, g.Darkened(0.05f), 3, 6);
-            for (int i = 0; i < 4; i++)
-                b.Sphere(V(Rf(rnd, -0.65f, 0.65f), Rf(rnd, 0.3f, 1.0f), -0.42f), 0.04f, i % 2 == 0 ? White : C("#f3a6b8"), 2, 4);
+            Building.PropMeshes.HedgeRun(b, -1, seed, fine: false);
             return Done(b);
         }
 

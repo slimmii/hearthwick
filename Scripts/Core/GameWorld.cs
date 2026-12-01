@@ -44,6 +44,9 @@ namespace Hearthwick.Core
         public readonly List<IGameFeature> Features = new();
         public readonly List<IInteractable> Interactables = new();
         public IInteractable Focus { get; private set; }
+        /// <summary>A feature's Tick already acted on this frame's interact key press (getting off a horse): it must not also
+        /// use whatever comes into focus as a result (the horse, to get straight back on).</summary>
+        public bool InteractUsed;
         public GameMode Mode { get; private set; } = GameMode.Title;
         public bool Ready { get; private set; }
 
@@ -143,13 +146,14 @@ namespace Hearthwick.Core
         {
             if (!Ready) return;
             float dt = (float)delta;
+            InteractUsed = false;
             foreach (var f in Features)
             {
                 try { f.Tick(dt); }
                 catch (Exception ex) { GD.PrintErr($"[world] {f.GetType().Name}.Tick: {ex.Message}"); }
             }
             UpdateFocus();
-            if (Mode == GameMode.Play && Focus != null && Input.IsActionJustPressed(GameInput.Interact)) Interact(Focus);
+            if (Mode == GameMode.Play && Focus != null && !InteractUsed && Input.IsActionJustPressed(GameInput.Interact)) Interact(Focus);
         }
 
         void UpdateFocus()

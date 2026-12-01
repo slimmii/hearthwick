@@ -5,6 +5,11 @@ shader_type spatial;
 render_mode specular_disabled;
 
 global uniform float hw_night;
+// bodies passing through (World/FoliagePush.cs): xyz = the feet in world space, w = the radius (0: unused)
+global uniform vec4 hw_push0;
+global uniform vec4 hw_push1;
+global uniform vec4 hw_push2;
+global uniform vec4 hw_push3;
 
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform float rim = 0.22;
@@ -16,9 +21,47 @@ uniform float sway = 0.08;
 uniform float sway_start = 0.0;
 uniform float sway_height = 1.0;
 uniform float sway_speed = 1.6;
+// parting: how far (metres) the leaves move aside for a body, 0 = not at all; push_height = the plant's height
+// (the base stays rooted, the top moves most)
+uniform float push = 0.0;
+uniform float push_height = 0.8;
+// a bush of clumps: each leans aside as one piece (its centre is in UV), where thin plants bend vertex by vertex
+uniform bool push_clumps = false;
 
 vec3 srgb_to_linear(vec3 c) {
 	return mix(c / 12.92, pow((c + vec3(0.055)) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
+// How a body at p (w: radius) moves a vertex at world position wp, y above the plant's foot: away from it and a
+// little down, most at its centre, nothing at its radius or far above / below it (thin plants: grass blades).
+vec3 part(vec4 p, vec3 wp, float y) {
+	if (p.w <= 0.0) return vec3(0.0);
+	vec2 d = wp.xz - p.xz;
+	float dist = length(d);
+	if (dist >= p.w) return vec3(0.0);
+	float f = 1.0 - dist / p.w;
+	f = f * f * (3.0 - 2.0 * f);
+	f *= 1.0 - smoothstep(1.2, 2.0, abs(wp.y - (p.y + 0.7)));
+	float root = clamp(y / push_height, 0.0, 1.0);
+	vec2 dir = dist > 0.001 ? d / dist : vec2(1.0, 0.0);
+	float move = min(push * f * root, p.w - dist);
+	return vec3(dir.x * move, -0.3 * push * f * root, dir.y * move);
+}
+
+// The same for a bush made of clumps (push_clumps): a whole clump (centre cw in world space, outward: the way it
+// hangs out from the bush's stem) leans away as one piece, like a branch pushed aside, and dips a little. xyz: the
+// lean per unit of height (xz) and the dip (y).
+vec3 lean(vec4 p, vec3 cw, vec2 outward) {
+	if (p.w <= 0.0) return vec3(0.0);
+	vec2 d = cw.xz - p.xz;
+	float dist = length(d);
+	float reach = p.w + 0.25;
+	if (dist >= reach) return vec3(0.0);
+	float f = 1.0 - dist / reach;
+	f = f * f * (3.0 - 2.0 * f);
+	f *= 1.0 - smoothstep(1.2, 2.0, abs(cw.y - (p.y + 0.5)));
+	vec2 dir = normalize(d + outward * 0.35 + vec2(0.0001, 0.0));
+	return vec3(dir.x * f, f, dir.y * f);
 }
 
 void vertex() {
@@ -33,7 +76,25 @@ void vertex() {
 	float gust = 0.55 + 0.45 * sin(TIME * 0.31 + origin.x * 0.011 + origin.z * 0.013);
 	vec2 off = vec2(sin(t) + 0.35 * sin(t * 2.3 + 1.7) + 0.6, cos(t * 0.8 + 0.6) * 0.5 + 0.3) * k * gust;
 	// the offset is in world space: bring it into the instance's local space
-	VERTEX += transpose(MODEL_NORMAL_MATRIX) * vec3(off.x, 0.0, off.y);
+	vec3 woff = vec3(off.x, 0.0, off.y);
+	if (push > 0.0 && push_clumps) {
+		// UV: the clump's centre (local x, z)
+		vec3 cl = vec3(UV.x, 0.3, UV.y);
+		vec3 cw = (MODEL_MATRIX * vec4(cl, 1.0)).xyz;
+		vec2 outw = (MODEL_MATRIX * vec4(UV.x, 0.0, UV.y, 0.0)).xz;
+		vec3 l = lean(hw_push0, cw, outw) + lean(hw_push1, cw, outw) + lean(hw_push2, cw, outw) + lean(hw_push3, cw, outw);
+		float amt = min(l.y, 1.0);
+		float root = clamp(VERTEX.y / push_height, 0.0, 1.3);
+		// the lean grows with height (the foot stays put); the clump sinks a little as it tips over
+		woff.xz += l.xz / max(l.y, 0.001) * amt * push * root;
+		VERTEX.y *= 1.0 - 0.22 * amt;
+		// leaves shiver while held aside
+		woff.xz += vec2(sin(TIME * 13.0 + cw.x * 7.0), cos(TIME * 11.0 + cw.z * 6.0)) * 0.008 * amt * root;
+	} else if (push > 0.0) {
+		vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		woff += part(hw_push0, wp, VERTEX.y) + part(hw_push1, wp, VERTEX.y) + part(hw_push2, wp, VERTEX.y) + part(hw_push3, wp, VERTEX.y);
+	}
+	VERTEX += transpose(MODEL_NORMAL_MATRIX) * woff;
 }
 
 void fragment() {

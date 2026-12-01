@@ -45,6 +45,8 @@ namespace Hearthwick.World
         GameWorld world;
         WorldPlan plan;
         public int Count { get; private set; }
+        /// <summary>--veg-debug: prints where the nearest of each kind to the village centre stands (to go and look at it).</summary>
+        readonly Dictionary<string, (float D, float X, float Z, float Scale)> debugNearest = Args.Has("veg-debug") ? new() : null;
         readonly Dictionary<string, int> counts = new();
 
         public void Init(GameWorld w)
@@ -65,6 +67,7 @@ namespace Hearthwick.World
             foreach (var (k, n) in counts) top.Add($"{k} {n}");
             top.Sort();
             GD.Print($"[vegetation] {Count} things ({nodes} multimeshes, {shapes.Count} shapes) in {sw.ElapsedMilliseconds} ms (plan {tPlan}, meshes {tMesh - tPlan}, scatter {tScatter - tMesh}: tests {tTest.ElapsedMilliseconds} place {tPlace.ElapsedMilliseconds}; build {sw.ElapsedMilliseconds - tScatter}): {string.Join(", ", top)}");
+            if (debugNearest != null) foreach (var kv in debugNearest) GD.Print($"[vegetation] nearest {kv.Key}: ({kv.Value.X:0.0}, {kv.Value.Z:0.0}) scale {kv.Value.Scale:0.00}");
         }
 
         public override void _ExitTree() => shapes?.Free();
@@ -85,7 +88,7 @@ namespace Hearthwick.World
         static readonly Color[] TreeTints = Lit(Hexes("#5fb04a", "#79c255", "#4c9a45", "#5fb04a", "#79c255", "#f5b3c8", "#ec9a3e"), 0.1f);
         static readonly Color[] PineTints = Lit(Hexes("#3f8a4e", "#4f9a52"), 0.12f);
         static readonly Color BirchTint = Palette.Hex("#b4d468");
-        static readonly Color[] BushTints = Hexes("#5aa844", "#6fb84c", "#4f9a45", "#62ad4c", "#77b850");
+        static readonly Color[] BushTints = Hexes("#55994b", "#68a653", "#4b8c49", "#5c9d4f", "#70a857");
         static readonly Color[] GrassTints = Hexes("#78c255", "#93cf60", "#62b04c", "#86c45a");
         static readonly Color[] TallTints = Hexes("#86c25a", "#9ccb62", "#b2c868");
         static readonly Color[] FernTints = Hexes("#5cae52", "#4c9a48", "#6ab85a");
@@ -117,9 +120,13 @@ namespace Hearthwick.World
             })
             {
                 var k = Add(id, mesh, 280f, 128f, true, null, BushTints);
-                k.MinScale = 0.65f; k.MaxScale = 1.3f;
+                k.MinScale = 0.7f; k.MaxScale = 1.1f;
             }
-            Add("bush_tall", NatureMeshes.TallBush(leafGrey), 300f, 128f, true, null, BushTints).MinScale = 0.8f;
+            {
+                // (tall bushes are obstacles: the low ones part round you instead)
+                var k = Add("bush_tall", NatureMeshes.TallBush(leafGrey), 300f, 128f, true, null, BushTints);
+                k.MinScale = 0.8f; k.CollideRadius = 0.4f; k.CollideHeight = 1.6f;
+            }
             Add("sapling", NatureMeshes.Sapling(leafGrey, 1), 220f, 128f, true, null, BushTints);
             // flowers
             var white = Foliage.Tint(Palette.White);
@@ -285,6 +292,11 @@ namespace Hearthwick.World
             }
             Count++;
             counts[k.Id] = counts.TryGetValue(k.Id, out int c) ? c + 1 : 1;
+            if (debugNearest != null)
+            {
+                float d = s.X * s.X + s.Z * s.Z;
+                if (!debugNearest.TryGetValue(k.Id, out var best) || d < best.D) debugNearest[k.Id] = (d, s.X, s.Z, s.Scale);
+            }
             if (k.CollideRadius > 0)
                 shapes.Cylinder(s.X, y, s.Z, k.CollideRadius * s.Scale, k.CollideHeight * s.Scale);
         }

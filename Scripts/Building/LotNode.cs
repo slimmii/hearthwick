@@ -25,7 +25,11 @@ namespace Hearthwick.Building
         readonly List<StaticBody3D> bodies = new();
         readonly List<(Node3D Hinge, DoorLeaf Leaf, float Angle)> doors = new();
         readonly List<(OmniLight3D Light, int Level)> lights = new();
+        readonly List<GateSpot> gates = new();
+        StaticBody3D fenceBody;
         MeshInstance3D grid, signMesh;
+        /// <summary>Goes up with every rebuild, so others can tell that what stands on the lot changed.</summary>
+        public int Revision { get; private set; }
 
         // view
         public int ViewLevel = LotModel.MaxLevels - 1;
@@ -64,6 +68,8 @@ namespace Hearthwick.Building
                 AddChild(b);
                 bodies.Add(b);
             }
+            fenceBody = new StaticBody3D { Name = "Fences", CollisionLayer = Terrain.LayerProp, CollisionMask = 0 };
+            AddChild(fenceBody);
             BuildSign();
             BuildStakes();
         }
@@ -112,6 +118,27 @@ namespace Hearthwick.Building
                 levelNodes[d.Level].AddChild(hinge);
                 doors.Add((hinge, d, 0f));
             }
+            // fences and gates
+            foreach (var ch in fenceBody.GetChildren()) { fenceBody.RemoveChild(ch); ch.QueueFree(); }
+            foreach (var s in meshes.FenceBoxes)
+                fenceBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = s.Size }, Transform = new Transform3D(s.Basis, s.Center) });
+            var swung = gates.ToDictionary(g => g.Edge, g => g.Sign);
+            ClearGates();
+            foreach (var g in meshes.Gates)
+            {
+                bool open = Model.Fences.TryGetValue(g.Edge, out var f) && f.Open;
+                var hinge = new Node3D { Name = "Gate" };
+                hinge.AddChild(new MeshInstance3D { Mesh = g.Mesh });
+                levelNodes[0].AddChild(hinge);
+                var shape = new CollisionShape3D { Shape = new BoxShape3D { Size = g.Box.Size }, Transform = new Transform3D(g.Box.Basis, g.Box.Center), Disabled = open };
+                fenceBody.AddChild(shape);
+                var spot = new GateSpot(this, g, hinge, shape) { Sign = swung.TryGetValue(g.Edge, out float sg) ? sg : 1f };
+                spot.Angle = open ? BuildingMesher.GateSwing : 0f;
+                spot.Apply();
+                gates.Add(spot);
+                GameWorld.Current?.Interactables.Add(spot);
+            }
+            Revision++;
             // lights
             foreach (var li in lights) li.Light.QueueFree();
             lights.Clear();
@@ -185,6 +212,13 @@ namespace Hearthwick.Building
                     doors[i] = (h, leaf, ang);
                 }
             }
+            foreach (var g in gates)
+            {
+                float want = Model.Fences.TryGetValue(g.Edge, out var f) && f.Open ? BuildingMesher.GateSwing : 0f;
+                if (Mathf.Abs(g.Angle - want) < 0.001f) continue;
+                g.Angle = Mathf.Abs(g.Angle - want) < 0.01f ? want : Mathf.Lerp(g.Angle, want, 1f - Mathf.Exp(-dt * 7f));
+                g.Apply();
+            }
             // lights at night
             bool night = w.Time.Night > 0.35f;
             foreach (var (light, level) in lights)
@@ -196,6 +230,32 @@ namespace Hearthwick.Building
             foreach (var n in GetTree().GetNodesInGroup("door_openers"))
                 if (n is Node3D c && WorldToLocal(c.GlobalPosition).DistanceTo(localDoor) < 2.0f) return true;
             return false;
+        }
+
+        // ---- gates
+
+        public IReadOnlyList<GateSpot> Gates => gates;
+
+        void ClearGates()
+        {
+            foreach (var g in gates) { GameWorld.Current?.Interactables.Remove(g); g.Hinge.QueueFree(); }
+            gates.Clear();
+        }
+
+        public override void _ExitTree() => ClearGates();
+
+        /// <summary>Opens or shuts a gate (open: null flips it). It swings away from whoever stands at from. Not an undo step:
+        /// it is playing, not building.</summary>
+        public bool SetGate(Edge e, bool? open = null, Vector3? from = null)
+        {
+            if (!Model.Fences.TryGetValue(e, out var f) || !f.Gate) return false;
+            f.Open = open ?? !f.Open;
+            var g = gates.FirstOrDefault(x => x.Edge == e);
+            if (g == null) return f.Open;
+            if (f.Open && from is Vector3 p && g.Angle < 0.05f)
+                g.Sign = ((GlobalTransform * g.Leaf.Hinge).AffineInverse() * p).Z >= 0 ? 1f : -1f;
+            g.Shape.Disabled = f.Open;
+            return f.Open;
         }
 
         // ---- the sign and the stakes
@@ -325,5 +385,29 @@ namespace Hearthwick.Building
         public float InteractRadius => 2.8f;
         public string InteractPrompt => Model.IsEmpty ? $"Build on {Site.Name}" : $"Build: {Site.Name}";
         public void Interact(PlayerCharacter p) => GameWorld.Current.Feature<LotsFeature>()?.EnterBuild(this);
+    }
+
+    /// <summary>A gate in a lot's fence: press the interact key next to it to open or shut it (also from the saddle).</summary>
+    public sealed class GateSpot : IInteractable
+    {
+        public readonly LotNode Lot;
+        public readonly GateLeaf Leaf;
+        public readonly Node3D Hinge;
+        public readonly CollisionShape3D Shape;
+        public Edge Edge => Leaf.Edge;
+        /// <summary>How far it stands open (radians) and to which side it swings.</summary>
+        public float Angle, Sign = 1f;
+
+        public GateSpot(LotNode lot, GateLeaf leaf, Node3D hinge, CollisionShape3D shape) { Lot = lot; Leaf = leaf; Hinge = hinge; Shape = shape; }
+
+        public void Apply() => Hinge.Transform = Leaf.Hinge * new Transform3D(new Basis(Vector3.Up, Angle * Sign), Vector3.Zero);
+
+        public bool IsOpen => Lot.Model.Fences.TryGetValue(Edge, out var f) && f.Open;
+        public Vector3 InteractPoint => Lot.LocalToWorld(Leaf.Center + Vector3.Up * 0.6f);
+        public float InteractRadius => 1.9f;
+        public string InteractPrompt => IsOpen ? "Shut the gate" : "Open the gate";
+        public bool CanInteract(PlayerCharacter p) => !Lot.Editing;
+        public bool WhileRiding => true;
+        public void Interact(PlayerCharacter p) => Lot.SetGate(Edge, null, p.Riding?.GlobalPosition ?? p.GlobalPosition);
     }
 }

@@ -26,11 +26,13 @@ namespace Hearthwick.Building
         {
             (BuildTool.Templates, "Houses", "Pick a ready-made building (it replaces what is on the lot)"),
             (BuildTool.Room, "Rooms", "Drag on the grid to draw a room. Walls, a door and windows come by themselves"),
-            (BuildTool.Erase, "Erase", "Drag to remove floor tiles and walls"),
+            (BuildTool.Erase, "Erase", "Drag to remove floor tiles and walls with everything standing there, garden furniture too, or to cut a piece out of a pen"),
             (BuildTool.Door, "Door", "Click a wall to put a door in it"),
             (BuildTool.Window, "Window", "Click an outside wall to put a window in it"),
             (BuildTool.Prop, "Furniture", "Click to place, R to rotate"),
-            (BuildTool.Remove, "Remove", "Click furniture, a door or a window to remove it"),
+            (BuildTool.Fence, "Fence", "Fence or hedge: drag to draw a pen (one drawn next to or over another joins it), click a grid line for one piece"),
+            (BuildTool.Gate, "Gate", "Click a piece of fence or hedge to make it a gate. Out in the game, E opens and shuts it"),
+            (BuildTool.Remove, "Remove", "Click furniture, a door, a window or a piece of fence or hedge to remove it"),
             (BuildTool.PaintWall, "Walls", "Pick a style and colour, then click a room"),
             (BuildTool.PaintFloor, "Floors", "Pick a floor and colour, then click a room"),
             (BuildTool.Furnish, "Furnish", "Click a room to furnish it to suit its type"),
@@ -195,6 +197,19 @@ namespace Hearthwick.Building
                 case BuildTool.Window:
                     Heading(c.Tool == BuildTool.Door ? "Door colour" : "Shutter colour");
                     Swatches(Palette.Fabric, c.OpeningColor, i => { c.OpeningColor = i; ShowOptions(); }, allowDefault: true);
+                    break;
+                case BuildTool.Fence:
+                case BuildTool.Gate:
+                    if (c.Tool == BuildTool.Fence)
+                    {
+                        Heading("Kind");
+                        Choice("Picket fence", c.FenceStyle == "fence", () => { c.FenceStyle = "fence"; ShowOptions(); });
+                        Choice("Hedge", c.FenceStyle == "hedge", () => { c.FenceStyle = "hedge"; ShowOptions(); });
+                    }
+                    Heading("Colour");
+                    Swatches(Palette.Fabric, c.FenceColor, i => { c.FenceColor = i; ShowOptions(); }, allowDefault: true);
+                    Note("A click on a grid line puts up one piece, a drag closes in a rectangle. Hedges close a pen as fences do.");
+                    Note("A pen is open ground closed in all round by fences, gates and house walls. Put a rope on a sheep, a cow or a pig (E), lead it in through the gate and take the rope off: it stays.");
                     break;
                 case BuildTool.Roof:
                 {

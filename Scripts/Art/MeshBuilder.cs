@@ -31,6 +31,9 @@ namespace Hearthwick.Art
         /// <summary>The current transform (normals use its inverse transpose, so non-uniform scale lights correctly).</summary>
         public Transform3D Xf { get => xf; set { xf = value; normalBasis = value.Basis.Inverse().Transposed(); } }
         public float UvScale = 1f;
+        /// <summary>When set, every vertex gets this UV instead of its own (per-part data for a shader: the foliage shader reads
+        /// a bush clump's centre from it).</summary>
+        public Vector2? UvOverride;
 
         public MeshBuilder(Material m = null) { Use(m ?? Mat.Toon); }
 
@@ -66,7 +69,7 @@ namespace Hearthwick.Art
             cur.V.Add(Xf * p);
             cur.N.Add((normalBasis * n).Normalized());
             cur.C.Add(c);
-            cur.UV.Add(uv);
+            cur.UV.Add(UvOverride ?? uv);
             return cur.V.Count - 1;
         }
 

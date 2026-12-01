@@ -172,9 +172,9 @@ namespace Hearthwick.Building
         static float Rf(Random r, float a, float b) => a + (float)r.NextDouble() * (b - a);
         static Transform3D Rot(Vector3 axis, float deg, Vector3 offset) => new(new Basis(axis.Normalized(), Mathf.DegToRad(deg)), offset);
 
-        static void Pat(MeshBuilder b, string name, float scale = 1f)
+        static void Pat(MeshBuilder b, string name, float scale = 1f, float mix = 1f)
         {
-            b.Use(Mat.Pattern(name));
+            b.Use(Mat.Pattern(name, mix));
             b.UvScale = ProcTex.Metres(name) * scale;
         }
 
@@ -300,16 +300,23 @@ namespace Hearthwick.Building
             }
         }
 
-        /// <summary>A wheel in the local XZ plane (axis = local Y): rim, spokes, hub.</summary>
-        static void Wheel(MeshBuilder b, float r, float tr, int spokes, Color rim, Color spoke, float hubLen)
+        /// <summary>A wheel in the local XZ plane (axis = local Y): a fat rim, tapered spokes and a hub with caps; tyre adds
+        /// an iron band round the rim (carts).</summary>
+        static void Wheel(MeshBuilder b, float r, float tr, int spokes, Color rim, Color spoke, float hubLen, bool tyre = false)
         {
-            Ring(b, Vector3.Zero, r, tr, rim, 18, 6);
+            Ring(b, Vector3.Zero, r, tr, rim, 20, 6);
+            if (tyre)
+                b.Lathe(Vector3.Zero, new[] { new Vector2(r + tr * 0.55f, -tr * 0.6f), new Vector2(r + tr * 1.05f, -tr * 0.4f),
+                    new Vector2(r + tr * 1.05f, tr * 0.4f), new Vector2(r + tr * 0.55f, tr * 0.6f) }, Palette.Iron, 20);
             for (int i = 0; i < spokes; i++)
             {
                 float a = Mathf.Tau * i / spokes;
-                b.Cylinder(Vector3.Zero, V(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r), tr * 0.5f, tr * 0.5f, spoke, 6, false, false);
+                b.Cylinder(V(Mathf.Cos(a) * tr, 0, Mathf.Sin(a) * tr), V(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r), tr * 0.75f, tr * 0.5f, spoke, 6, false, false);
             }
-            b.Cylinder(V(0, -hubLen * 0.5f, 0), V(0, hubLen * 0.5f, 0), tr * 1.7f, tr * 1.7f, spoke, 10);
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0, -hubLen * 0.5f), new Vector2(tr * 1.5f, -hubLen * 0.5f), new Vector2(tr * 2.1f, -hubLen * 0.25f),
+                new Vector2(tr * 2.1f, hubLen * 0.25f), new Vector2(tr * 1.5f, hubLen * 0.5f), new Vector2(0, hubLen * 0.5f) }, spoke, 10);
+            foreach (float sy in new[] { -1f, 1f })
+                b.Sphere(V(0, sy * hubLen * 0.5f, 0), tr * 0.9f, Palette.Iron, 4, 8);
         }
 
         /// <summary>A barrel-ish hoop band at height y on a frustum (open ring of thin metal).</summary>
@@ -328,18 +335,22 @@ namespace Hearthwick.Building
             b.Use(prev);
         }
 
-        /// <summary>A square lantern standing on p (bottom centre): iron frame, glowing glass, pointed roof.</summary>
-        static void Lantern(MeshBuilder b, Vector3 p, float s)
+        /// <summary>A street lantern standing on p (bottom centre): a plate, glowing glass that widens upward between four
+        /// bars, an overhanging roof and a ball finial.</summary>
+        static void Lantern(MeshBuilder b, Vector3 p, float s, Color? frame = null)
         {
-            b.RoundBox(p + V(0, 0.03f * s, 0), V(0.28f, 0.06f, 0.28f) * s, 0.02f * s, DarkIron, 2);
+            var iron = frame ?? DarkIron;
+            b.RoundBox(p + V(0, 0.03f * s, 0), V(0.21f, 0.06f, 0.21f) * s, 0.02f * s, iron, 2);
             b.Use(Mat.NightGlow);
-            b.Box(p + V(0, 0.2f * s, 0), V(0.2f, 0.28f, 0.2f) * s, Palette.Glass);
+            Frustum4(b, p + V(0, 0.06f * s, 0), 0.075f * s, 0.075f * s, p + V(0, 0.33f * s, 0), 0.125f * s, 0.125f * s, Palette.Glass);
             Plain(b);
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float sz in new[] { -1f, 1f })
-                    b.Box(p + V(sx * 0.105f, 0.2f, sz * 0.105f) * s, V(0.04f, 0.3f, 0.04f) * s, DarkIron);
-            Frustum4(b, p + V(0, 0.34f * s, 0), 0.17f * s, 0.17f * s, p + V(0, 0.48f * s, 0), 0.03f * s, 0.03f * s, DarkIron);
-            b.Sphere(p + V(0, 0.52f * s, 0), 0.04f * s, DarkIron, 5, 8);
+                    b.Beam(p + V(sx * 0.08f, 0.05f, sz * 0.08f) * s, p + V(sx * 0.13f, 0.34f, sz * 0.13f) * s, 0.035f * s, 0.035f * s, iron);
+            b.RoundBox(p + V(0, 0.35f * s, 0), V(0.33f, 0.045f, 0.33f) * s, 0.02f * s, iron, 1);
+            Frustum4(b, p + V(0, 0.37f * s, 0), 0.2f * s, 0.2f * s, p + V(0, 0.5f * s, 0), 0.05f * s, 0.05f * s, iron.Lightened(0.06f));
+            b.Cylinder(p + V(0, 0.5f * s, 0), p + V(0, 0.54f * s, 0), 0.035f * s, 0.03f * s, iron, 8);
+            b.Sphere(p + V(0, 0.575f * s, 0), 0.045f * s, iron, 6, 8);
         }
 
         static void Candle(MeshBuilder b, Vector3 p, float h = 0.14f)
@@ -433,6 +444,16 @@ namespace Hearthwick.Building
                     float x = (i - (nx - 1) * 0.5f) * fr * 2.05f, z = (k - (nz - 1) * 0.5f) * fr * 2.05f;
                     b.Sphere(p + V(x + Rf(rnd, -0.01f, 0.01f), 0.13f + fr * 0.5f, z), fr, fruit.Lightened(Rf(rnd, -0.08f, 0.1f)), 5, 8);
                 }
+        }
+
+        /// <summary>A flowerpot standing on p: a tapered body with a foot, a thick rolled rim and soil inside (its top at
+        /// 0.92 h).</summary>
+        static void Pot(MeshBuilder b, Vector3 p, float r, float h, Color c)
+        {
+            b.Lathe(p, new[] { new Vector2(0f, 0f), new Vector2(r * 0.7f, 0f), new Vector2(r * 0.76f, h * 0.05f), new Vector2(r * 0.98f, h * 0.74f) }, c, 14);
+            b.Lathe(p, new[] { new Vector2(r * 0.98f, h * 0.72f), new Vector2(r * 1.15f, h * 0.76f), new Vector2(r * 1.18f, h * 0.9f), new Vector2(r * 1.12f, h),
+                new Vector2(r * 0.98f, h), new Vector2(r * 0.94f, h * 0.9f) }, c.Lightened(0.1f), 14);
+            b.Cylinder(p + V(0, h * 0.9f, 0), p + V(0, h * 0.92f, 0), r * 0.95f, r * 0.95f, Soil, 14, false, true);
         }
 
         static void ShelfFrame(MeshBuilder b, Color wood, float w, float d, float[] levels)
@@ -579,7 +600,7 @@ namespace Hearthwick.Building
             b.RoundBox(V(0, 0.74f, zc), V(1.26f, 0.08f, d + 0.04f), 0.03f, wood.Lightened(0.15f));
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float sz in new[] { -1f, 1f })
-                    b.RoundBox(V(sx * 0.55f, 0.35f, zc + sz * 0.23f), V(0.09f, 0.7f, 0.09f), 0.03f, wood, 2);
+                    b.RoundBox(V(sx * 0.54f, 0.35f, zc + sz * 0.22f), V(0.13f, 0.7f, 0.13f), 0.045f, wood, 2);
             b.RoundBox(V(0.33f, 0.58f, zc), V(0.52f, 0.25f, d - 0.04f), 0.03f, wood, 2);
             b.RoundBox(V(0.33f, 0.58f, zc - d * 0.5f + 0.01f), V(0.42f, 0.17f, 0.03f), 0.015f, wood.Lightened(0.2f), 2);
             b.Sphere(V(0.33f, 0.58f, zc - d * 0.5f - 0.015f), 0.03f, Palette.Gold, 5, 8);
@@ -605,7 +626,7 @@ namespace Hearthwick.Building
         {
             float d = 0.66f, zc = Back1 - d * 0.5f;
             var st = Pick(color, Palette.Stone);
-            Pat(b, "stone", 0.45f);
+            Pat(b, "stone", 0.45f, 0.5f);
             foreach (float sx in new[] { -1f, 1f })
                 b.RoundBox(V(sx * 0.8f, 0.56f, zc), V(0.6f, 1.12f, d), 0.07f, st);
             b.RoundBox(V(0, 1.3f, zc), V(2.2f, 0.42f, d), 0.07f, st);
@@ -639,14 +660,14 @@ namespace Hearthwick.Building
             var wd = Palette.Wood; var wl = Palette.WoodLight;
             using (b.PushXf(Rot(Vector3.Right, -8f, V(0, 0.38f, 0.08f))))
                 b.RoundBox(Vector3.Zero, V(0.26f, 0.08f, 0.92f), 0.03f, wd, 2);
-            b.Cylinder(V(-0.12f, 0, -0.3f), V(-0.08f, 0.38f, -0.25f), 0.035f, 0.03f, Palette.WoodDark, 6);
-            b.Cylinder(V(0.12f, 0, -0.3f), V(0.08f, 0.38f, -0.25f), 0.035f, 0.03f, Palette.WoodDark, 6);
-            b.Cylinder(V(0, 0, 0.5f), V(0, 0.44f, 0.45f), 0.035f, 0.03f, Palette.WoodDark, 6);
+            b.Cylinder(V(-0.14f, 0, -0.32f), V(-0.08f, 0.38f, -0.25f), 0.042f, 0.052f, Palette.WoodDark, 8);
+            b.Cylinder(V(0.14f, 0, -0.32f), V(0.08f, 0.38f, -0.25f), 0.042f, 0.052f, Palette.WoodDark, 8);
+            b.Cylinder(V(0, 0, 0.52f), V(0, 0.44f, 0.45f), 0.042f, 0.052f, Palette.WoodDark, 8);
             var hub = V(0, 0.74f, -0.18f);
             foreach (float sx in new[] { -0.07f, 0.07f })
                 b.Beam(V(sx, 0.38f, -0.14f), V(sx, 0.76f, -0.18f), 0.04f, 0.05f, wd);
             using (b.PushXf(new Transform3D(new Basis(Vector3.Back, -Mathf.Pi * 0.5f), hub)))
-                Wheel(b, 0.34f, 0.03f, 8, wl, wd, 0.12f);
+                Wheel(b, 0.34f, 0.04f, 8, wl, wd, 0.12f);
             // treadle
             b.RoundBox(V(0, 0.04f, -0.25f), V(0.22f, 0.03f, 0.3f), 0.01f, wd, 1);
             b.Cylinder(V(0.04f, 0.05f, -0.2f), V(0.08f, 0.72f, -0.15f), 0.01f, 0.01f, Palette.WoodDark, 4);
@@ -662,9 +683,7 @@ namespace Hearthwick.Building
         {
             var rnd = Rng(seed, 3);
             var pot = Pick(color, Terracotta);
-            b.Cylinder(V(0, 0, 0), V(0, 0.36f, 0), 0.17f, 0.23f, pot, 12);
-            b.Cylinder(V(0, 0.33f, 0), V(0, 0.43f, 0), 0.26f, 0.26f, pot.Lightened(0.1f), 12);
-            b.Cylinder(V(0, 0.43f, 0), V(0, 0.435f, 0), 0.22f, 0.22f, Soil, 12, false, true);
+            Pot(b, Vector3.Zero, 0.23f, 0.46f, pot);
             b.Sphere(V(0, 0.52f, 0), 0.17f, Palette.LeafDark, 6, 10);
             int n = 8;
             for (int i = 0; i < n; i++)
@@ -686,10 +705,11 @@ namespace Hearthwick.Building
         static void LanternStand(MeshBuilder b, int color, int seed)
         {
             var wood = Pick(color, Palette.WoodDark);
-            b.Cylinder(V(0, 0, 0), V(0, 0.1f, 0), 0.28f, 0.24f, wood, 12);
-            b.Cylinder(V(0, 0.1f, 0), V(0, 0.18f, 0), 0.14f, 0.09f, wood, 10);
-            b.Cylinder(V(0, 0.15f, 0), V(0, 1.2f, 0), 0.065f, 0.055f, wood, 8);
-            b.Cylinder(V(0, 1.16f, 0), V(0, 1.22f, 0), 0.12f, 0.15f, DarkIron, 10);
+            // a turned stand: a wide foot, a swelling stem with a collar, a cup for the lantern
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0f), new Vector2(0.28f, 0f), new Vector2(0.3f, 0.03f), new Vector2(0.27f, 0.08f), new Vector2(0.15f, 0.12f),
+                new Vector2(0.09f, 0.2f), new Vector2(0.11f, 0.3f), new Vector2(0.075f, 0.4f), new Vector2(0.065f, 0.9f), new Vector2(0.1f, 0.95f), new Vector2(0.1f, 1.0f),
+                new Vector2(0.065f, 1.05f), new Vector2(0.07f, 1.14f) }, wood, 12);
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0.07f, 1.13f), new Vector2(0.15f, 1.17f), new Vector2(0.17f, 1.22f), new Vector2(0f, 1.22f) }, DarkIron, 12);
             Lantern(b, V(0, 1.22f, 0), 1.45f);
         }
 
@@ -814,27 +834,31 @@ namespace Hearthwick.Building
         static void TableRound(MeshBuilder b, int color, int seed)
         {
             var rnd = Rng(seed, 6);
-            b.Cylinder(V(0, 0, 0), V(0, 0.08f, 0), 0.36f, 0.3f, Palette.Wood, 12);
-            b.Cylinder(V(0, 0.08f, 0), V(0, 0.68f, 0), 0.1f, 0.08f, Palette.Wood, 10);
-            b.Cylinder(V(0, 0.66f, 0), V(0, 0.77f, 0), 0.6f, 0.6f, Palette.WoodLight, 18);
-            b.Cylinder(V(0, 0.77f, 0), V(0, 0.775f, 0), 0.32f, 0.32f, Pick(color, Palette.Hex("#f6e7c1")), 16, false, true);
+            // a turned pedestal (wide foot, a collar, a swelling stem) under a thick top with a rounded rim
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0f), new Vector2(0.38f, 0f), new Vector2(0.4f, 0.03f), new Vector2(0.36f, 0.08f), new Vector2(0.2f, 0.12f),
+                new Vector2(0.12f, 0.2f), new Vector2(0.14f, 0.26f), new Vector2(0.1f, 0.32f), new Vector2(0.13f, 0.5f), new Vector2(0.11f, 0.6f), new Vector2(0.24f, 0.67f) },
+                Palette.Wood, 14);
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0.66f), new Vector2(0.58f, 0.66f), new Vector2(0.62f, 0.69f), new Vector2(0.62f, 0.74f), new Vector2(0.59f, 0.77f),
+                new Vector2(0f, 0.77f) }, Palette.WoodLight, 20);
+            b.Cylinder(V(0, 0.77f, 0), V(0, 0.775f, 0), 0.34f, 0.34f, Pick(color, Palette.Hex("#f6e7c1")), 16, false, true);
             TableItems(b, rnd, 0.775f, new[] { -0.12f, 0.2f }, 0.12f);
         }
 
         static void Chair(MeshBuilder b, int color, int seed)
         {
             var wood = Palette.Wood;
-            b.RoundBox(V(0, 0.42f, 0), V(0.56f, 0.08f, 0.54f), 0.03f, Palette.WoodLight);
+            // stout splayed legs, a thick seat, a one-piece rounded back between two posts, a plump cushion
+            b.RoundBox(V(0, 0.42f, 0), V(0.6f, 0.1f, 0.56f), 0.045f, Palette.WoodLight);
             foreach (float sx in new[] { -1f, 1f })
             {
                 foreach (float sz in new[] { -1f, 1f })
-                    b.Cylinder(V(sx * 0.22f, 0, sz * 0.21f), V(sx * 0.22f, 0.4f, sz * 0.21f), 0.042f, 0.036f, wood, 8);
-                b.Cylinder(V(sx * 0.22f, 0.4f, 0.22f), V(sx * 0.23f, 1.0f, 0.26f), 0.04f, 0.04f, wood, 8);
-                b.Sphere(V(sx * 0.23f, 1.02f, 0.26f), 0.055f, wood, 5, 8);
+                    b.Cylinder(V(sx * 0.25f, 0, sz * 0.24f), V(sx * 0.22f, 0.4f, sz * 0.2f), 0.048f, 0.06f, wood, 8);
+                b.Cylinder(V(sx * 0.23f, 0.4f, 0.22f), V(sx * 0.25f, 1.0f, 0.27f), 0.052f, 0.046f, wood, 8);
+                b.Sphere(V(sx * 0.25f, 1.02f, 0.27f), 0.066f, wood, 5, 8);
             }
-            b.RoundBox(V(0, 0.9f, 0.255f), V(0.5f, 0.18f, 0.05f), 0.025f, Palette.WoodLight, 2);
-            b.RoundBox(V(0, 0.67f, 0.24f), V(0.46f, 0.07f, 0.04f), 0.02f, Palette.WoodLight, 2);
-            b.RoundBox(V(0, 0.5f, -0.02f), V(0.46f, 0.08f, 0.44f), 0.04f, Pick(color, Palette.Fabric[0]));
+            b.RoundBox(V(0, 0.82f, 0.255f), V(0.5f, 0.34f, 0.07f), 0.035f, Palette.WoodLight, 2);
+            b.RoundBox(V(0, 0.82f, 0.215f), V(0.3f, 0.16f, 0.02f), 0.01f, Palette.WoodLight.Darkened(0.12f), 1);
+            b.RoundBox(V(0, 0.515f, -0.02f), V(0.5f, 0.11f, 0.46f), 0.055f, Pick(color, Palette.Fabric[0]));
         }
 
         static void Stool(MeshBuilder b, int color, int seed)
@@ -842,23 +866,30 @@ namespace Hearthwick.Building
             for (int i = 0; i < 3; i++)
             {
                 float a = Mathf.Tau * i / 3 + 0.3f;
-                b.Cylinder(V(Mathf.Cos(a) * 0.24f, 0, Mathf.Sin(a) * 0.24f), V(Mathf.Cos(a) * 0.14f, 0.42f, Mathf.Sin(a) * 0.14f), 0.04f, 0.035f, Palette.Wood, 6);
+                b.Cylinder(V(Mathf.Cos(a) * 0.26f, 0, Mathf.Sin(a) * 0.26f), V(Mathf.Cos(a) * 0.14f, 0.42f, Mathf.Sin(a) * 0.14f), 0.045f, 0.058f, Palette.Wood, 8);
             }
-            Ring(b, V(0, 0.2f, 0), 0.19f, 0.02f, Palette.Wood, 12, 4);
+            Ring(b, V(0, 0.2f, 0), 0.2f, 0.028f, Palette.Wood.Darkened(0.1f), 12, 5);
             var top = Pick(color, Palette.WoodLight);
-            b.Cylinder(V(0, 0.4f, 0), V(0, 0.46f, 0), 0.24f, 0.25f, top, 14);
-            b.Ellipsoid(V(0, 0.46f, 0), V(0.25f, 0.04f, 0.25f), top, 4, 14, 0f);
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0.39f), new Vector2(0.23f, 0.39f), new Vector2(0.265f, 0.42f), new Vector2(0.265f, 0.46f), new Vector2(0.23f, 0.495f),
+                new Vector2(0.12f, 0.505f), new Vector2(0f, 0.508f) }, top, 16);
         }
 
         static void Bench(MeshBuilder b, int color, int seed)
         {
-            b.RoundBox(V(0, 0.43f, 0), V(2.3f, 0.09f, 0.46f), 0.04f, Palette.WoodLight);
+            // two thick seat planks on trestle ends with feet, a stretcher pegged through them
+            foreach (float sz in new[] { -1f, 1f })
+                b.RoundBox(V(0, 0.44f, sz * 0.125f), V(2.36f, 0.11f, 0.235f), 0.045f, Palette.WoodLight.Lightened(sz < 0 ? 0.04f : 0f), 2);
             foreach (float sx in new[] { -1f, 1f })
-                b.RoundBox(V(sx * 0.9f, 0.2f, 0), V(0.11f, 0.4f, 0.4f), 0.04f, Palette.Wood);
-            b.RoundBox(V(0, 0.16f, 0), V(1.8f, 0.08f, 0.08f), 0.03f, Palette.Wood, 2);
+            {
+                using (b.PushXf(V(sx * 0.86f, 0, 0), 90f))
+                    Extrude(b, new[] { new Vector2(-0.24f, 0f), new Vector2(0.24f, 0f), new Vector2(0.17f, 0.39f), new Vector2(-0.17f, 0.39f) }, 0.13f, Palette.Wood);
+                b.RoundBox(V(sx * 0.86f, 0.035f, 0), V(0.19f, 0.07f, 0.56f), 0.03f, Palette.WoodDark, 2);
+                b.RoundBox(V(sx * 0.97f, 0.21f, 0), V(0.07f, 0.1f, 0.1f), 0.02f, Palette.WoodDark, 1);
+            }
+            b.RoundBox(V(0, 0.21f, 0), V(1.9f, 0.1f, 0.1f), 0.035f, Palette.Wood, 2);
             if (color >= 0)
-                foreach (float x in new[] { -0.55f, 0.55f })
-                    b.RoundBox(V(x, 0.51f, 0), V(0.9f, 0.08f, 0.4f), 0.04f, Pick(color, Palette.Fabric[0]));
+                foreach (float x in new[] { -0.57f, 0.57f })
+                    b.RoundBox(V(x, 0.535f, 0), V(0.98f, 0.1f, 0.44f), 0.05f, Pick(color, Palette.Fabric[0]));
         }
 
         // ------------------------------------------------------------------ kitchen / shop
@@ -900,7 +931,7 @@ namespace Hearthwick.Building
         static void BreadOven(MeshBuilder b, int color, int seed)
         {
             var clay = Pick(color, Clay);
-            Pat(b, "stone", 0.45f);
+            Pat(b, "stone", 0.45f, 0.5f);
             b.RoundBox(V(0, 0.42f, 0), V(2.3f, 0.84f, 1.2f), 0.07f, Palette.Stone);
             Plain(b);
             // log niche
@@ -980,6 +1011,9 @@ namespace Hearthwick.Building
             var rnd = Rng(seed, 9);
             var panel = Pick(color, Palette.Wood.Lightened(0.12f));
             b.RoundBox(V(0, 0.46f, 0.05f), V(2.6f, 0.9f, 0.8f), 0.05f, Palette.Wood);
+            b.RoundBox(V(0, 0.06f, 0.05f), V(2.68f, 0.12f, 0.88f), 0.04f, Palette.WoodDark, 2);
+            foreach (float sx in new[] { -1f, 1f })
+                b.RoundBox(V(sx * 1.27f, 0.5f, -0.33f), V(0.14f, 0.8f, 0.14f), 0.045f, Palette.WoodDark, 2);
             foreach (float x in new[] { -0.85f, 0f, 0.85f })
                 b.RoundBox(V(x, 0.45f, -0.355f), V(0.7f, 0.6f, 0.03f), 0.02f, panel, 2);
             b.RoundBox(V(0, 0.95f, 0.03f), V(2.75f, 0.09f, 0.92f), 0.03f, Palette.WoodLight);
@@ -1075,43 +1109,67 @@ namespace Hearthwick.Building
             b.Beam(V(0.05f, top - 0.05f, 0.05f), V(0.22f, top + 0.32f, 0.18f), 0.035f, 0.025f, Palette.WoodLight);
         }
 
+        /// <summary>The radius of a barrel's bulging side at height y.</summary>
+        static float BarrelR(float y) => 0.325f + 0.095f * Mathf.Sin(Mathf.Pi * Mathf.Clamp((y - 0.02f) / 0.94f, 0f, 1f));
+
         static void Barrel(MeshBuilder b, int color, int seed)
         {
             var wood = Pick(color, Palette.Wood);
+            // a bulging body, a rounded lip round a sunken lid, two riveted bands and a bung
+            var body = new List<Vector2> { new(0, 0.02f) };
+            for (int i = 0; i <= 10; i++) { float y = 0.02f + 0.94f * i / 10f; body.Add(new Vector2(BarrelR(y), y)); }
             Pat(b, "planks");
-            b.Cylinder(V(0, 0.02f, 0), V(0, 0.5f, 0), 0.32f, 0.4f, wood, 14, true, false);
-            b.Cylinder(V(0, 0.5f, 0), V(0, 0.98f, 0), 0.4f, 0.32f, wood, 14, false, false);
+            b.Lathe(Vector3.Zero, body, wood, 16);
             Plain(b);
-            b.Cylinder(V(0, 0.95f, 0), V(0, 0.97f, 0), 0.3f, 0.3f, wood.Darkened(0.15f), 14, false, true);
-            Ring(b, V(0, 0.97f, 0), 0.3f, 0.025f, wood.Darkened(0.05f), 16, 5);
-            foreach (float y in new[] { 0.1f, 0.33f, 0.67f, 0.9f })
+            b.Lathe(Vector3.Zero, new[] { new Vector2(BarrelR(0.96f), 0.955f), new Vector2(0.325f, 0.99f), new Vector2(0.29f, 1.0f), new Vector2(0.265f, 0.985f),
+                new Vector2(0.262f, 0.94f) }, wood.Darkened(0.12f), 16);
+            b.Cylinder(V(0, 0.93f, 0), V(0, 0.945f, 0), 0.265f, 0.265f, wood.Lightened(0.12f), 16, false, true);
+            b.Box(V(0, 0.947f, 0), V(0.5f, 0.004f, 0.02f), wood.Darkened(0.2f));
+            foreach (float z in new[] { -0.13f, 0.13f })
+                b.Box(V(0, 0.947f, z), V(0.42f, 0.004f, 0.02f), wood.Darkened(0.2f));
+            var band = Palette.Iron.Lightened(0.12f);
+            foreach (float y in new[] { 0.2f, 0.76f })
             {
-                float r = y < 0.5f ? 0.32f + 0.08f * (y - 0.02f) / 0.48f : 0.4f - 0.08f * (y - 0.5f) / 0.48f;
-                Hoop(b, V(0, y, 0), r + 0.012f, 0.05f, Palette.Iron);
+                b.Lathe(Vector3.Zero, new[] { new Vector2(BarrelR(y - 0.05f) - 0.004f, y - 0.05f), new Vector2(BarrelR(y - 0.035f) + 0.022f, y - 0.035f),
+                    new Vector2(BarrelR(y) + 0.026f, y), new Vector2(BarrelR(y + 0.035f) + 0.022f, y + 0.035f), new Vector2(BarrelR(y + 0.05f) - 0.004f, y + 0.05f) }, band, 16);
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = Mathf.Tau * (i + 0.5f) / 4f, r = BarrelR(y) + 0.026f;
+                    b.Sphere(V(Mathf.Sin(a) * r, y, -Mathf.Cos(a) * r), 0.022f, Palette.Iron.Lightened(0.35f), 4, 6);
+                }
             }
-            b.Cylinder(V(0, 0.45f, -0.39f), V(0, 0.45f, -0.46f), 0.04f, 0.035f, Palette.WoodDark, 8);
+            b.Cylinder(V(0, 0.48f, -0.40f), V(0, 0.48f, -0.47f), 0.05f, 0.04f, Palette.WoodDark, 8);
         }
 
         static void Crate(MeshBuilder b, int color, int seed)
         {
             var wood = Pick(color, Palette.WoodLight);
-            var edge = wood.Darkened(0.35f);
-            float s = 0.78f, h = s * 0.5f;
+            var edge = wood.Darkened(0.3f);
+            float s = 0.8f, h = s * 0.5f, e = 0.12f, o = h - e * 0.5f;
+            // boarded panels inside a thick rounded frame, a diagonal brace on each side, nail heads, slats on the lid
             Pat(b, "boards", 0.5f);
-            b.Box(V(0, h, 0), V(s - 0.02f, s - 0.02f, s - 0.02f), wood);
+            b.RoundBox(V(0, h, 0), V(s - 0.07f, s - 0.07f, s - 0.07f), 0.02f, wood, 1);
             Plain(b);
-            float e = 0.09f;
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float sz in new[] { -1f, 1f })
-                    b.RoundBox(V(sx * (h - e * 0.5f + 0.01f), h, sz * (h - e * 0.5f + 0.01f)), V(e, s, e), 0.02f, edge, 1);
+                    b.RoundBox(V(sx * o, h, sz * o), V(e, s, e), 0.035f, edge, 2);
             foreach (float y in new[] { e * 0.5f, s - e * 0.5f })
-                foreach (float sz in new[] { -1f, 1f })
+                foreach (float sg in new[] { -1f, 1f })
                 {
-                    b.RoundBox(V(0, y, sz * (h - e * 0.5f + 0.01f)), V(s, e, e), 0.02f, edge, 1);
-                    b.RoundBox(V(sz * (h - e * 0.5f + 0.01f), y, 0), V(e, e, s), 0.02f, edge, 1);
+                    b.RoundBox(V(0, y, sg * o), V(s - e, e, e - 0.02f), 0.03f, edge, 2);
+                    b.RoundBox(V(sg * o, y, 0), V(e - 0.02f, e, s - e), 0.03f, edge, 2);
                 }
-            b.Beam(V(-h + e, e, -h - 0.005f), V(h - e, s - e, -h - 0.005f), 0.03f, 0.08f, edge);
-            b.Beam(V(-h - 0.005f, e, h - e), V(-h - 0.005f, s - e, -h + e), 0.03f, 0.08f, edge);
+            for (int i = 0; i < 4; i++)
+                using (b.PushXf(Vector3.Zero, 90f * i))
+                {
+                    using (b.PushXf(Rot(Vector3.Back, i % 2 == 0 ? 45f : -45f, V(0, h, -h + 0.045f))))
+                        b.RoundBox(Vector3.Zero, V(0.86f, 0.1f, 0.05f), 0.02f, edge.Lightened(0.08f), 1);
+                    foreach (float sx in new[] { -1f, 1f })
+                        foreach (float sy in new[] { -1f, 1f })
+                            b.Sphere(V(sx * o, h + sy * o, -h), 0.024f, Palette.Iron, 4, 6);
+                }
+            foreach (float x in new[] { -0.19f, 0f, 0.19f })
+                b.RoundBox(V(x, s - 0.035f, 0), V(0.17f, 0.05f, s - e - 0.02f), 0.02f, wood.Lightened(0.06f), 1);
         }
 
         static void Sack(MeshBuilder b, Vector3 p, float s, Color c)
@@ -1166,7 +1224,7 @@ namespace Hearthwick.Building
         {
             float d = 0.9f, zc = Back1 - d * 0.5f, hx = -0.35f;
             var st = Pick(color, Palette.Stone);
-            Pat(b, "stone", 0.45f);
+            Pat(b, "stone", 0.45f, 0.5f);
             b.RoundBox(V(hx, 0.42f, zc), V(1.6f, 0.84f, d), 0.07f, st);
             Frustum4(b, V(hx, 1.35f, zc + 0.05f), 0.75f, 0.42f, V(hx, 1.95f, 0.4f), 0.3f, 0.2f, st.Darkened(0.06f));
             b.RoundBox(V(hx, 2.3f, 0.42f), V(0.6f, 0.75f, 0.38f), 0.05f, st.Darkened(0.06f));
@@ -1253,13 +1311,13 @@ namespace Hearthwick.Building
             float z = Back1 - 0.12f;
             b.RoundBox(V(0, 0.07f, Back1 - 0.2f), V(1.25f, 0.14f, 0.4f), 0.04f, Palette.WoodDark);
             foreach (float sx in new[] { -1f, 1f })
-                b.RoundBox(V(sx * 0.55f, 0.88f, z), V(0.1f, 1.62f, 0.1f), 0.03f, wood, 2);
+                b.RoundBox(V(sx * 0.55f, 0.88f, z), V(0.14f, 1.62f, 0.14f), 0.045f, wood, 2);
             b.RoundBox(V(0, 1.6f, z), V(1.25f, 0.1f, 0.12f), 0.03f, wood, 2);
             b.RoundBox(V(0, 1.08f, z - 0.03f), V(1.15f, 0.08f, 0.1f), 0.03f, wood, 2);
             foreach (float x in new[] { -0.36f, -0.14f, 0.08f })
                 using (b.PushXf(Rot(Vector3.Right, -6f, V(x, 0.14f, z - 0.1f))))
                     Sword(b);
-            b.Cylinder(V(0.34f, 0.14f, z - 0.08f), V(0.34f, 1.7f, z - 0.02f), 0.025f, 0.025f, Palette.WoodLight, 6);
+            b.Cylinder(V(0.34f, 0.14f, z - 0.08f), V(0.34f, 1.7f, z - 0.02f), 0.035f, 0.035f, Palette.WoodLight, 8);
             b.Cylinder(V(0.34f, 1.7f, z - 0.02f), V(0.34f, 1.92f, z - 0.01f), 0.05f, 0f, Steel, 6);
             // a round shield leaning on the base
             var sh = Pick(color, Palette.Fabric[0]);
@@ -1294,49 +1352,125 @@ namespace Hearthwick.Building
         static void Trough(MeshBuilder b, int color, int seed)
         {
             var wood = Pick(color, Palette.Wood);
+            var dk = wood.Darkened(0.22f);
+            var iron = Palette.Iron.Lightened(0.1f);
+            // splayed plank sides between trapezoid ends, on two wide feet, strapped with iron
             foreach (float sx in new[] { -1f, 1f })
-                b.RoundBox(V(sx * 0.8f, 0.08f, 0), V(0.14f, 0.16f, 0.74f), 0.04f, wood.Darkened(0.2f), 2);
-            b.RoundBox(V(0, 0.19f, 0), V(2.2f, 0.08f, 0.5f), 0.02f, wood, 2);
+                using (b.PushXf(V(sx * 0.78f, 0, 0), 90f))
+                    Extrude(b, new[] { new Vector2(-0.4f, 0f), new Vector2(0.4f, 0f), new Vector2(0.3f, 0.2f), new Vector2(-0.3f, 0.2f) }, 0.16f, dk);
+            b.RoundBox(V(0, 0.24f, 0), V(2.2f, 0.1f, 0.5f), 0.03f, wood, 2);
             foreach (float sz in new[] { -1f, 1f })
-                b.RoundBox(V(0, 0.38f, sz * 0.28f), V(2.32f, 0.42f, 0.08f), 0.03f, wood);
+                using (b.PushXf(Rot(Vector3.Right, sz * 14f, V(0, 0.44f, sz * 0.31f))))
+                {
+                    b.RoundBox(Vector3.Zero, V(2.34f, 0.46f, 0.1f), 0.04f, wood, 2);
+                    b.RoundBox(Vector3.Zero, V(2.36f, 0.03f, 0.105f), 0.01f, dk, 1);
+                    foreach (float x in new[] { -0.62f, 0.62f })
+                        b.RoundBox(V(x, 0, sz * 0.045f), V(0.09f, 0.5f, 0.04f), 0.015f, iron, 1);
+                }
             foreach (float sx in new[] { -1f, 1f })
-                b.RoundBox(V(sx * 1.12f, 0.38f, 0), V(0.08f, 0.42f, 0.5f), 0.03f, wood);
-            b.Box(V(0, 0.5f, 0), V(2.16f, 0.02f, 0.48f), Water);
-            foreach (float x in new[] { -0.6f, 0.6f })
-                b.RoundBox(V(x, 0.38f, 0), V(0.07f, 0.44f, 0.66f), 0.02f, Palette.Iron, 1);
+                using (b.PushXf(V(sx * 1.13f, 0, 0), 90f))
+                    Extrude(b, new[] { new Vector2(-0.27f, 0.22f), new Vector2(0.27f, 0.22f), new Vector2(0.4f, 0.68f), new Vector2(-0.4f, 0.68f) }, 0.11f, wood.Lightened(0.06f));
+            b.Box(V(0, 0.57f, 0), V(2.18f, 0.02f, 0.62f), Water);
+            b.Box(V(0.3f, 0.582f, 0.05f), V(0.5f, 0.004f, 0.05f), Water.Lightened(0.45f));
+            b.Box(V(-0.45f, 0.582f, -0.1f), V(0.3f, 0.004f, 0.04f), Water.Lightened(0.45f));
+            foreach (float x in new[] { -0.62f, 0.62f })
+                b.RoundBox(V(x, 0.2f, 0), V(0.09f, 0.04f, 0.6f), 0.015f, iron, 1);
         }
 
         // ------------------------------------------------------------------ garden
 
-        static void Fence(MeshBuilder b, int color, int seed)
+        static readonly Vector2[] Picket = { new Vector2(-0.08f, 0.04f), new Vector2(0.08f, 0.04f), new Vector2(0.08f, 0.74f), new Vector2(0.045f, 0.82f), new Vector2(0, 0.85f), new Vector2(-0.045f, 0.82f), new Vector2(-0.08f, 0.74f) };
+
+        // The picket fence. It is the garden fence prop of the world's decor and, piece by piece, the fences and gates the
+        // player builds on a lot (BuildingMesher.Fences): one look for both.
+
+        /// <summary>One tile of picket fence without its posts: two rails and four pickets, 1.5 m along x round the origin,
+        /// the pickets on the -z side.</summary>
+        public static void FenceRun(MeshBuilder b, int color)
         {
             var wood = Pick(color, Palette.WoodLight);
             foreach (float y in new[] { 0.32f, 0.68f })
-                b.RoundBox(V(0, y, 0.04f), V(1.5f, 0.1f, 0.06f), 0.025f, wood.Darkened(0.08f), 2);
-            var picket = new[] { new Vector2(-0.065f, 0.04f), new Vector2(0.065f, 0.04f), new Vector2(0.065f, 0.74f), new Vector2(0, 0.84f), new Vector2(-0.065f, 0.74f) };
+                b.RoundBox(V(0, y, 0.045f), V(1.5f, 0.12f, 0.08f), 0.03f, wood.Darkened(0.08f), 2);
             foreach (float x in new[] { -0.45f, -0.15f, 0.15f, 0.45f })
                 using (b.PushXf(V(x, 0, -0.01f)))
-                    Extrude(b, picket, 0.04f, wood);
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                b.RoundBox(V(sx * 0.75f, 0.48f, 0), V(0.15f, 0.96f, 0.15f), 0.05f, wood.Darkened(0.15f), 2);
-                b.Sphere(V(sx * 0.75f, 1.0f, 0), 0.075f, wood.Darkened(0.15f), 5, 8);
-            }
+                    Extrude(b, Picket, 0.06f, wood);
         }
 
-        static void Hedge(MeshBuilder b, int color, int seed)
+        /// <summary>A fence post with its ball cap.</summary>
+        public static void FencePost(MeshBuilder b, int color, Vector3 at)
+        {
+            var wood = Pick(color, Palette.WoodLight).Darkened(0.15f);
+            b.RoundBox(at + V(0, 0.48f, 0), V(0.15f, 0.96f, 0.15f), 0.05f, wood, 2);
+            b.Sphere(at + V(0, 1.0f, 0), 0.075f, wood, 5, 8);
+        }
+
+        /// <summary>A gate leaf in the same pickets: it hangs from x = 0 and runs len along +x; two rails with a brace
+        /// between them behind the pickets, strap hinges and a latch.</summary>
+        public static void FenceGate(MeshBuilder b, int color, float len)
+        {
+            var wood = Pick(color, Palette.WoodLight);
+            var rail = wood.Darkened(0.08f);
+            var iron = Palette.Hex("#4a4038");
+            float x0 = 0.04f, x1 = len - 0.03f, mid = (x0 + x1) * 0.5f;
+            foreach (float y in new[] { 0.32f, 0.68f })
+                b.RoundBox(V(mid, y, 0.045f), V(x1 - x0, 0.12f, 0.08f), 0.03f, rail, 2);
+            b.Beam(V(x0 + 0.05f, 0.34f, 0.05f), V(x1 - 0.05f, 0.66f, 0.05f), 0.05f, 0.1f, rail.Darkened(0.04f));
+            int n = 4;
+            for (int i = 0; i < n; i++)
+                using (b.PushXf(V(x0 + 0.1f + (x1 - x0 - 0.2f) * i / (n - 1), 0, -0.01f)))
+                    Extrude(b, Picket, 0.06f, wood);
+            foreach (float y in new[] { 0.32f, 0.68f })
+                b.RoundBox(V(x0 + 0.1f, y, -0.045f), V(0.3f, 0.05f, 0.02f), 0.008f, iron, 1);
+            b.RoundBox(V(x1 - 0.02f, 0.56f, -0.045f), V(0.16f, 0.05f, 0.03f), 0.01f, iron, 1);
+            b.Sphere(V(x1 - 0.1f, 0.56f, -0.07f), 0.03f, iron, 4, 6);
+        }
+
+        static void Fence(MeshBuilder b, int color, int seed)
+        {
+            FenceRun(b, color);
+            foreach (float sx in new[] { -1f, 1f }) FencePost(b, color, V(sx * 0.75f, 0, 0));
+        }
+
+        // The hedge: leafy mounds that run into each other, with tufts breaking the outline. It is the hedge round the
+        // fields (NatureMeshes.HedgeRun, coarse) and the one the player plants on a lot with the Fence tool.
+
+        /// <summary>One tile of hedge, 1.5 m along x round the origin; its ends reach into the next piece. fine: more
+        /// segments and a few blossoms, for the ones seen close by.</summary>
+        public static void HedgeRun(MeshBuilder b, int color, int seed, bool fine = true)
         {
             var g = Pick(color, Palette.Leaf);
-            b.RoundBox(V(0, 0.58f, 0), V(1.52f, 1.1f, 0.8f), 0.22f, g);
             var rnd = Rng(seed, 15);
-            foreach (float x in new[] { -0.42f, 0.05f, 0.45f })
-                b.Sphere(V(x + Rf(rnd, -0.05f, 0.05f), 1.0f + Rf(rnd, 0f, 0.06f), Rf(rnd, -0.08f, 0.08f)), Rf(rnd, 0.26f, 0.32f), g.Lightened(Rf(rnd, 0.02f, 0.1f)), 6, 10);
-            foreach (float sz in new[] { -1f, 1f })
-                b.Sphere(V(Rf(rnd, -0.3f, 0.3f), Rf(rnd, 0.4f, 0.7f), sz * 0.3f), 0.2f, g.Darkened(0.06f), 5, 8);
-            if (rnd.Next(2) == 0)
+            int lat = fine ? 7 : 4, lon = fine ? 12 : 7;
+            foreach (float x in new[] { -0.5f, 0f, 0.5f })
+            {
+                float h = Rf(rnd, 0.55f, 0.65f);
+                b.Ellipsoid(V(x + Rf(rnd, -0.04f, 0.04f), h - 0.07f, Rf(rnd, -0.03f, 0.03f)), V(Rf(rnd, 0.42f, 0.48f), h, Rf(rnd, 0.36f, 0.42f)),
+                    g.Lightened(Rf(rnd, -0.04f, 0.04f)), lat, lon);
+            }
+            int tl = fine ? 5 : 3, tn = fine ? 8 : 5;
+            for (int i = 0; i < (fine ? 4 : 3); i++)   // on top, in the light
+                b.Sphere(V(Rf(rnd, -0.62f, 0.62f), Rf(rnd, 0.92f, 1.08f), Rf(rnd, -0.14f, 0.14f)), Rf(rnd, 0.17f, 0.24f), g.Lightened(Rf(rnd, 0.05f, 0.13f)), tl, tn);
+            foreach (float sz in new[] { -1f, 1f })    // low on the sides, in the shade
+                for (int i = 0; i < 2; i++)
+                    b.Sphere(V(Rf(rnd, -0.6f, 0.6f), Rf(rnd, 0.3f, 0.72f), sz * Rf(rnd, 0.24f, 0.31f)), Rf(rnd, 0.16f, 0.22f), g.Darkened(Rf(rnd, 0.02f, 0.09f)), tl, tn);
+            if (fine && rnd.Next(2) == 0)
                 for (int i = 0; i < 6; i++)
-                    b.Sphere(V(Rf(rnd, -0.6f, 0.6f), Rf(rnd, 0.3f, 1.0f), -0.41f), 0.035f, i % 2 == 0 ? Palette.White : Palette.Fabric[9], 3, 6);
+                {
+                    float sz = rnd.Next(2) == 0 ? -1f : 1f;
+                    b.Sphere(V(Rf(rnd, -0.6f, 0.6f), Rf(rnd, 0.45f, 0.8f), sz * 0.4f), 0.035f, i % 2 == 0 ? Palette.White : Palette.Fabric[9], 3, 6);
+                }
         }
+
+        /// <summary>The mound where two runs of hedge meet at a corner.</summary>
+        public static void HedgeCorner(MeshBuilder b, int color, int seed)
+        {
+            var g = Pick(color, Palette.Leaf);
+            var rnd = Rng(seed, 16);
+            b.Ellipsoid(V(0, 0.52f, 0), V(0.44f, 0.6f, 0.44f), g.Lightened(Rf(rnd, -0.03f, 0.04f)), 7, 12);
+            b.Sphere(V(Rf(rnd, -0.1f, 0.1f), 1.0f, Rf(rnd, -0.1f, 0.1f)), 0.2f, g.Lightened(0.1f), 5, 8);
+        }
+
+        static void Hedge(MeshBuilder b, int color, int seed) => HedgeRun(b, color, seed);
 
         static void Flower(MeshBuilder b, Vector3 p, float h, Color c)
         {
@@ -1660,8 +1794,8 @@ namespace Hearthwick.Building
         static void Scarecrow(MeshBuilder b, int color, int seed)
         {
             var shirt = Pick(color, Palette.Fabric[6]);
-            b.Cylinder(V(0, 0, 0), V(0, 1.4f, 0), 0.05f, 0.05f, Palette.WoodDark, 8);
-            b.Cylinder(V(-0.64f, 1.12f, 0), V(0.64f, 1.12f, 0), 0.04f, 0.04f, Palette.WoodDark, 8);
+            b.Cylinder(V(0, 0, 0), V(0, 1.4f, 0), 0.075f, 0.06f, Palette.WoodDark, 8);
+            b.Cylinder(V(-0.64f, 1.12f, 0), V(0.64f, 1.12f, 0), 0.05f, 0.05f, Palette.WoodDark, 8);
             b.RoundBox(V(0, 1.0f, 0), V(0.5f, 0.5f, 0.3f), 0.1f, shirt);
             using (b.PushXf(Rot(Vector3.Back, 12f, V(0.1f, 0.95f, -0.15f))))
                 b.Box(Vector3.Zero, V(0.13f, 0.13f, 0.02f), Palette.Fabric[2]);
@@ -1718,81 +1852,97 @@ namespace Hearthwick.Building
         static void LampPost(MeshBuilder b, int color, int seed)
         {
             var iron = Pick(color, DarkIron);
-            b.RoundBox(V(0, 0.12f, 0), V(0.46f, 0.24f, 0.46f), 0.06f, Palette.Stone);
-            b.Cylinder(V(0, 0.24f, 0), V(0, 0.55f, 0), 0.13f, 0.07f, iron, 10);
-            b.Cylinder(V(0, 0.3f, 0), V(0, 2.08f, 0), 0.06f, 0.05f, iron, 10);
-            foreach (float y in new[] { 0.58f, 1.95f })
-                b.Cylinder(V(0, y, 0), V(0, y + 0.05f, 0), 0.09f, 0.09f, iron.Lightened(0.1f), 10);
+            var hl = iron.Lightened(0.12f);
+            // a stepped stone plinth, a turned post (flared foot, two collars), a ladder bar and the lantern
+            b.RoundBox(V(0, 0.09f, 0), V(0.56f, 0.18f, 0.56f), 0.06f, Palette.Stone.Darkened(0.08f), 2);
+            b.RoundBox(V(0, 0.24f, 0), V(0.42f, 0.16f, 0.42f), 0.06f, Palette.Stone, 2);
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0.165f, 0.3f), new Vector2(0.16f, 0.36f), new Vector2(0.115f, 0.46f), new Vector2(0.085f, 0.6f), new Vector2(0.085f, 0.66f),
+                new Vector2(0.125f, 0.7f), new Vector2(0.125f, 0.76f), new Vector2(0.08f, 0.8f), new Vector2(0.07f, 0.95f), new Vector2(0.06f, 1.86f), new Vector2(0.06f, 1.9f),
+                new Vector2(0.1f, 1.94f), new Vector2(0.1f, 2.0f), new Vector2(0.06f, 2.04f), new Vector2(0.055f, 2.14f), new Vector2(0f, 2.14f) }, iron, 12);
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0.105f, 0.68f), new Vector2(0.135f, 0.7f), new Vector2(0.135f, 0.76f), new Vector2(0.105f, 0.78f) }, hl, 12);
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0.085f, 1.925f), new Vector2(0.112f, 1.945f), new Vector2(0.112f, 1.995f), new Vector2(0.085f, 2.015f) }, hl, 12);
+            b.Cylinder(V(-0.3f, 1.8f, 0), V(0.3f, 1.8f, 0), 0.028f, 0.028f, iron, 8);
             foreach (float sx in new[] { -1f, 1f })
-                b.Tube(new[] { V(0, 1.85f, 0), V(sx * 0.12f, 1.92f, 0), V(sx * 0.16f, 2.04f, 0), V(sx * 0.1f, 2.1f, 0) }, 0.018f, iron, 5);
-            Lantern(b, V(0, 2.08f, 0), 1.45f);
+                b.Sphere(V(sx * 0.3f, 1.8f, 0), 0.05f, hl, 6, 8);
+            Lantern(b, V(0, 2.12f, 0), 1.5f, iron);
         }
 
         static void Well(MeshBuilder b, int color, int seed)
         {
             var rnd = Rng(seed, 26);
+            // a paved foot, two courses of chunky stones under a smooth coping, the dark shaft and its water
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0.06f), new Vector2(0.72f, 0.06f), new Vector2(0.76f, 0.03f), new Vector2(0.76f, 0f) }, Palette.Stone.Darkened(0.12f), 20);
             for (int c = 0; c < 2; c++)
-                for (int i = 0; i < 10; i++)
+                for (int i = 0; i < 9; i++)
                 {
-                    float a = (i + c * 0.5f) / 10f * Mathf.Tau;
+                    float a = (i + c * 0.5f) / 9f * Mathf.Tau;
                     var col = Palette.Stone.Lightened(Rf(rnd, -0.1f, 0.08f));
-                    using (b.PushXf(new Transform3D(new Basis(Vector3.Up, -a), V(Mathf.Cos(a) * 0.52f, 0.17f + c * 0.29f, Mathf.Sin(a) * 0.52f))))
-                        b.RoundBox(Vector3.Zero, V(0.22f, 0.28f, 0.36f), 0.05f, col, 2);
+                    using (b.PushXf(new Transform3D(new Basis(Vector3.Up, -a), V(Mathf.Cos(a) * 0.5f, 0.21f + c * 0.29f, Mathf.Sin(a) * 0.5f))))
+                        b.RoundBox(Vector3.Zero, V(0.26f, 0.28f, 0.38f), 0.07f, col, 2);
                 }
-            for (int i = 0; i < 10; i++)
-            {
-                float a = (i + 0.25f) / 10f * Mathf.Tau;
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, -a), V(Mathf.Cos(a) * 0.53f, 0.66f, Mathf.Sin(a) * 0.53f))))
-                    b.RoundBox(Vector3.Zero, V(0.27f, 0.1f, 0.36f), 0.04f, Palette.Stone.Lightened(0.12f), 1);
-            }
-            InnerWall(b, V(0, 0.3f, 0), 0.42f, 0.42f, 0.42f, Palette.StoneDark.Darkened(0.3f));
-            b.Cylinder(V(0, 0.3f, 0), V(0, 0.32f, 0), 0.43f, 0.43f, WaterDeep.Darkened(0.2f), 14, false, true);
-            // posts, roof
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0.4f, 0.62f), new Vector2(0.41f, 0.69f), new Vector2(0.46f, 0.74f), new Vector2(0.58f, 0.74f), new Vector2(0.66f, 0.7f),
+                new Vector2(0.66f, 0.64f), new Vector2(0.62f, 0.62f) }, Palette.Stone.Lightened(0.14f), 20);
+            InnerWall(b, V(0, 0.34f, 0), 0.36f, 0.4f, 0.4f, Palette.StoneDark.Darkened(0.3f));
+            b.Cylinder(V(0, 0.34f, 0), V(0, 0.38f, 0), 0.41f, 0.41f, WaterDeep, 16, false, true);
+            // sturdy posts on dark shoes, braced under a tiled roof with a round ridge
             foreach (float sx in new[] { -1f, 1f })
-                b.RoundBox(V(sx * 0.56f, 1.3f, 0), V(0.12f, 1.3f, 0.12f), 0.03f, Palette.Wood, 2);
-            b.RoundBox(V(0, 1.96f, 0), V(1.3f, 0.1f, 0.1f), 0.03f, Palette.WoodDark, 2);
+            {
+                b.RoundBox(V(sx * 0.56f, 1.25f, 0), V(0.17f, 1.3f, 0.17f), 0.045f, Palette.Wood, 2);
+                b.RoundBox(V(sx * 0.56f, 0.72f, 0), V(0.24f, 0.16f, 0.24f), 0.04f, Palette.WoodDark, 2);
+                foreach (float sz in new[] { -1f, 1f })
+                    b.Beam(V(sx * 0.56f, 1.5f, sz * 0.06f), V(sx * 0.56f, 1.78f, sz * 0.4f), 0.09f, 0.09f, Palette.WoodDark);
+            }
             var roof = Pick(color, Palette.RoofPaint[0]);
             Pat(b, "rooftiles", 0.4f);
             foreach (float sz in new[] { -1f, 1f })
-                using (b.PushXf(Rot(Vector3.Right, sz * 35f, V(0, 1.83f, sz * 0.31f))))
-                    b.RoundBox(Vector3.Zero, V(1.55f, 0.08f, 0.82f), 0.035f, roof, 2);
+                using (b.PushXf(Rot(Vector3.Right, sz * 38f, V(0, 1.92f, sz * 0.34f))))
+                    b.RoundBox(Vector3.Zero, V(1.66f, 0.12f, 0.94f), 0.05f, roof, 2);
             Plain(b);
+            b.Capsule(V(-0.88f, 2.2f, 0), V(0.88f, 2.2f, 0), 0.085f, roof.Darkened(0.22f), 8);
             foreach (float sx in new[] { -1f, 1f })
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, Mathf.Pi * 0.5f), V(sx * 0.62f, 0, 0))))
-                    Extrude(b, new[] { new Vector2(-0.6f, 1.57f), new Vector2(0.6f, 1.57f), new Vector2(0, 2.0f) }, 0.04f, Palette.WoodLight);
-            // axle with rope, crank, bucket
-            b.Cylinder(V(-0.62f, 1.45f, 0), V(0.62f, 1.45f, 0), 0.045f, 0.045f, Palette.WoodDark, 8);
-            b.Cylinder(V(-0.2f, 1.45f, 0), V(0.2f, 1.45f, 0), 0.08f, 0.08f, Rope, 10);
-            b.Beam(V(0.68f, 1.45f, 0), V(0.68f, 1.3f, -0.1f), 0.04f, 0.04f, Palette.Iron);
-            b.Cylinder(V(0.68f, 1.3f, -0.1f), V(0.8f, 1.3f, -0.1f), 0.025f, 0.025f, Palette.WoodLight, 6);
-            b.Cylinder(V(0.05f, 1.38f, -0.06f), V(0.05f, 1.02f, -0.06f), 0.012f, 0.012f, Rope, 4, false, false);
-            var bk = V(0.05f, 0.82f, -0.06f);
-            b.Cylinder(bk, bk + V(0, 0.18f, 0), 0.09f, 0.11f, Palette.Wood, 10);
-            Hoop(b, bk + V(0, 0.14f, 0), 0.108f, 0.025f, Palette.Iron, 10);
-            b.Tube(new[] { bk + V(-0.1f, 0.18f, 0), bk + V(-0.06f, 0.24f, 0), bk + V(0.06f, 0.24f, 0), bk + V(0.1f, 0.18f, 0) }, 0.01f, Palette.Iron, 4, false);
+                using (b.PushXf(V(sx * 0.56f, 0, 0), 90f))
+                    Extrude(b, new[] { new Vector2(-0.5f, 1.72f), new Vector2(0.5f, 1.72f), new Vector2(0, 2.11f) }, 0.1f, Palette.WoodLight);
+            // the axle with its rope, a crank and the bucket
+            b.Cylinder(V(-0.66f, 1.42f, 0), V(0.66f, 1.42f, 0), 0.055f, 0.055f, Palette.WoodDark, 8);
+            b.Cylinder(V(-0.24f, 1.42f, 0), V(0.24f, 1.42f, 0), 0.1f, 0.1f, Rope, 10);
+            b.Beam(V(0.7f, 1.42f, 0), V(0.7f, 1.22f, -0.14f), 0.06f, 0.06f, Palette.Iron);
+            b.Capsule(V(0.7f, 1.22f, -0.14f), V(0.74f + 0.1f, 1.22f, -0.14f), 0.04f, Palette.WoodLight, 8);
+            b.Cylinder(V(0.05f, 1.33f, -0.07f), V(0.05f, 1.12f, -0.07f), 0.016f, 0.016f, Rope, 5, false, false);
+            var bk = V(0.05f, 0.86f, -0.07f);
+            b.Lathe(bk, new[] { new Vector2(0f, 0f), new Vector2(0.105f, 0f), new Vector2(0.12f, 0.02f), new Vector2(0.15f, 0.22f), new Vector2(0.135f, 0.24f),
+                new Vector2(0.125f, 0.2f), new Vector2(0f, 0.2f) }, Palette.Wood, 12);
+            b.Lathe(bk, new[] { new Vector2(0.132f, 0.11f), new Vector2(0.147f, 0.125f), new Vector2(0.15f, 0.155f), new Vector2(0.14f, 0.17f) }, Palette.Iron.Lightened(0.1f), 12);
+            b.Tube(new[] { bk + V(-0.14f, 0.22f, 0), bk + V(-0.09f, 0.3f, 0), bk + V(0.09f, 0.3f, 0), bk + V(0.14f, 0.22f, 0) }, 0.014f, Palette.Iron, 5, false);
         }
 
         static void Cart(MeshBuilder b, int color, int seed)
         {
             var rnd = Rng(seed, 27);
             var wood = Pick(color, Palette.Wood);
-            float cx = 0.2f;
-            b.RoundBox(V(cx, 0.62f, 0), V(1.5f, 0.1f, 0.96f), 0.03f, Palette.WoodLight);
-            foreach (float sz in new[] { -1f, 1f })
-                b.RoundBox(V(cx, 0.82f, sz * 0.46f), V(1.5f, 0.32f, 0.07f), 0.03f, wood, 2);
-            foreach (float sx in new[] { -1f, 1f })
-                b.RoundBox(V(cx + sx * 0.72f, 0.82f, 0), V(0.07f, 0.32f, 0.86f), 0.03f, wood, 2);
+            var rail = wood.Darkened(0.22f);
+            float cx = 0.18f;
+            // a deep box with capped side rails and cleats, round shafts to a grip bar, two big iron-tyred wheels
+            b.RoundBox(V(cx, 0.66f, 0), V(1.56f, 0.12f, 1.0f), 0.04f, Palette.WoodLight, 2);
             foreach (float sz in new[] { -1f, 1f })
             {
-                b.Beam(V(cx - 0.6f, 0.62f, sz * 0.33f), V(-1.4f, 0.48f, sz * 0.33f), 0.07f, 0.07f, Palette.WoodLight);
-                b.Beam(V(cx - 0.62f, 0.6f, sz * 0.33f), V(cx - 0.62f, 0f, sz * 0.33f), 0.06f, 0.06f, Palette.WoodDark);
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Right, Mathf.Pi * 0.5f), V(cx + 0.1f, 0.42f, sz * 0.6f))))
-                    Wheel(b, 0.38f, 0.045f, 8, Palette.WoodDark, Palette.Wood, 0.12f);
+                b.RoundBox(V(cx, 0.9f, sz * 0.47f), V(1.56f, 0.38f, 0.1f), 0.04f, wood, 2);
+                b.RoundBox(V(cx, 1.09f, sz * 0.47f), V(1.64f, 0.08f, 0.14f), 0.035f, rail, 2);
+                foreach (float x in new[] { -0.5f, 0.5f })
+                    b.RoundBox(V(cx + x, 0.88f, sz * 0.525f), V(0.1f, 0.36f, 0.04f), 0.015f, rail, 1);
             }
-            b.Cylinder(V(-1.38f, 0.48f, -0.36f), V(-1.38f, 0.48f, 0.36f), 0.03f, 0.03f, Palette.WoodLight, 6);
-            b.Cylinder(V(cx + 0.1f, 0.42f, -0.6f), V(cx + 0.1f, 0.42f, 0.6f), 0.035f, 0.035f, Palette.Iron, 6);
+            foreach (float sx in new[] { -1f, 1f })
+                b.RoundBox(V(cx + sx * 0.74f, 0.88f, 0), V(0.1f, 0.34f, 0.86f), 0.04f, wood.Lightened(0.05f), 2);
+            foreach (float sz in new[] { -1f, 1f })
+            {
+                b.Capsule(V(cx - 0.55f, 0.66f, sz * 0.36f), V(-1.36f, 0.56f, sz * 0.36f), 0.055f, Palette.WoodLight, 8);
+                b.RoundBox(V(cx - 0.6f, 0.31f, sz * 0.36f), V(0.12f, 0.62f, 0.12f), 0.04f, Palette.WoodDark, 2);
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Right, Mathf.Pi * 0.5f), V(cx + 0.12f, 0.46f, sz * 0.63f))))
+                    Wheel(b, 0.39f, 0.065f, 8, Palette.WoodDark, wood, 0.16f, tyre: true);
+            }
+            b.Capsule(V(-1.36f, 0.56f, -0.44f), V(-1.36f, 0.56f, 0.44f), 0.05f, Palette.WoodLight.Darkened(0.15f), 8);
+            b.Cylinder(V(cx + 0.12f, 0.46f, -0.6f), V(cx + 0.12f, 0.46f, 0.6f), 0.045f, 0.045f, Palette.Iron, 8);
             // cargo
-            float y = 0.67f;
+            float y = 0.72f;
             switch (rnd.Next(3))
             {
                 case 0:
@@ -1822,8 +1972,9 @@ namespace Hearthwick.Building
                 b.RoundBox(V(-1.3f + 0.1625f + i * 0.325f, 0.72f, -0.565f), V(0.325f, 0.3f, 0.03f), 0.01f, i % 2 == 0 ? c1 : c2, 1);
             foreach (float sx in new[] { -1f, 1f })
             {
-                b.RoundBox(V(sx * 1.32f, 1.03f, -0.62f), V(0.1f, 2.06f, 0.1f), 0.03f, Palette.WoodDark, 2);
-                b.RoundBox(V(sx * 1.32f, 1.22f, 0.6f), V(0.1f, 2.44f, 0.1f), 0.03f, Palette.WoodDark, 2);
+                b.RoundBox(V(sx * 1.32f, 1.03f, -0.62f), V(0.15f, 2.06f, 0.15f), 0.045f, Palette.WoodDark, 2);
+                b.RoundBox(V(sx * 1.32f, 1.22f, 0.6f), V(0.15f, 2.44f, 0.15f), 0.045f, Palette.WoodDark, 2);
+                b.Beam(V(sx * 1.32f, 2.0f, -0.62f), V(sx * 1.32f, 2.38f, 0.6f), 0.09f, 0.09f, Palette.Wood);
             }
             // striped awning, scalloped edge
             float ang = Mathf.RadToDeg(Mathf.Atan2(0.42f, 1.42f));
@@ -1852,14 +2003,14 @@ namespace Hearthwick.Building
             var rnd = Rng(seed, 29);
             var wl = Palette.WoodLight; var wd = Palette.Wood;
             foreach (float z in new[] { -0.25f, 0f, 0.25f })
-                b.RoundBox(V(0, 0.72f, z), V(2.3f, 0.07f, 0.23f), 0.03f, wl.Lightened(Rf(rnd, -0.04f, 0.04f)), 2);
+                b.RoundBox(V(0, 0.725f, z), V(2.3f, 0.09f, 0.235f), 0.04f, wl.Lightened(Rf(rnd, -0.04f, 0.04f)), 2);
             foreach (float sz in new[] { -1f, 1f })
-                b.RoundBox(V(0, 0.42f, sz * 0.57f), V(2.2f, 0.07f, 0.26f), 0.03f, wl, 2);
+                b.RoundBox(V(0, 0.42f, sz * 0.57f), V(2.2f, 0.09f, 0.28f), 0.04f, wl, 2);
             foreach (float sx in new[] { -1f, 1f })
             {
                 float x = sx * 0.85f;
-                b.Beam(V(x, 0, -0.62f), V(x, 0.69f, 0.08f), 0.08f, 0.08f, wd);
-                b.Beam(V(x, 0, 0.62f), V(x, 0.69f, -0.08f), 0.08f, 0.08f, wd);
+                b.Beam(V(x, 0, -0.62f), V(x, 0.69f, 0.08f), 0.11f, 0.11f, wd);
+                b.Beam(V(x, 0, 0.62f), V(x, 0.69f, -0.08f), 0.11f, 0.11f, wd);
                 b.RoundBox(V(x, 0.36f, 0), V(0.08f, 0.07f, 1.4f), 0.02f, wd, 1);
                 b.RoundBox(V(x, 0.66f, 0), V(0.08f, 0.06f, 0.68f), 0.02f, wd, 1);
             }
@@ -1877,20 +2028,26 @@ namespace Hearthwick.Building
         static void Signpost(MeshBuilder b, int color, int seed)
         {
             var rnd = Rng(seed, 30);
-            b.RoundBox(V(0, 0.92f, 0), V(0.12f, 1.84f, 0.12f), 0.04f, Palette.Wood, 2);
-            Frustum4(b, V(0, 1.84f, 0), 0.1f, 0.1f, V(0, 1.96f, 0), 0.0f, 0.0f, Palette.WoodDark);
+            // a turned post with a finial in a tuft of turf and stones; three thick arrow boards with a paler painted face
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0.115f, 0f), new Vector2(0.105f, 0.3f), new Vector2(0.09f, 1.82f), new Vector2(0.115f, 1.85f), new Vector2(0.115f, 1.9f),
+                new Vector2(0.075f, 1.94f), new Vector2(0.085f, 2.0f), new Vector2(0.06f, 2.07f), new Vector2(0f, 2.09f) }, Palette.Wood, 10);
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0.1f), new Vector2(0.2f, 0.09f), new Vector2(0.3f, 0.04f), new Vector2(0.31f, 0f) }, Palette.Leaf.Lightened(0.1f), 10);
             for (int i = 0; i < 3; i++)
-                b.Ellipsoid(V(Mathf.Cos(i * 2.1f) * 0.14f, 0, Mathf.Sin(i * 2.1f) * 0.14f), V(0.11f, 0.08f, 0.1f), Palette.Stone.Lightened(i * 0.05f), 4, 8);
-            var arrow = new[] { new Vector2(0.05f, -0.1f), new Vector2(0.5f, -0.1f), new Vector2(0.62f, 0f), new Vector2(0.5f, 0.1f), new Vector2(0.05f, 0.1f) };
-            var cols = new[] { Palette.WoodLight, Pick(color, Palette.Fabric[5]), Palette.WoodLight.Lightened(0.1f) };
-            float[] ys = { 1.6f, 1.34f, 1.08f };
+                b.Ellipsoid(V(Mathf.Cos(i * 2.1f) * 0.22f, 0.04f, Mathf.Sin(i * 2.1f) * 0.22f), V(0.14f, 0.1f, 0.12f), Palette.Stone.Lightened(i * 0.05f), 5, 8);
+            var arrow = new[] { new Vector2(-0.12f, -0.13f), new Vector2(0.52f, -0.13f), new Vector2(0.7f, 0f), new Vector2(0.52f, 0.13f), new Vector2(-0.12f, 0.13f) };
+            var face = new[] { new Vector2(-0.08f, -0.09f), new Vector2(0.5f, -0.09f), new Vector2(0.63f, 0f), new Vector2(0.5f, 0.09f), new Vector2(-0.08f, 0.09f) };
+            var cols = new[] { Palette.WoodLight, Pick(color, Palette.Fabric[5]), Palette.WoodLight.Lightened(0.12f) };
+            float[] ys = { 1.62f, 1.3f, 0.98f };
             float[] yaws = { 20f + Rf(rnd, -10, 10), 160f + Rf(rnd, -10, 10), -70f + Rf(rnd, -10, 10) };
             for (int i = 0; i < 3; i++)
                 using (b.PushXf(V(0, ys[i], 0), yaws[i]))
+                using (b.PushXf(V(0, 0, -0.13f)))
                 {
-                    Extrude(b, arrow, 0.04f, cols[i]);
-                    b.Box(V(0.26f, 0.025f, 0), V(0.28f, 0.022f, 0.048f), Palette.Ink.Lightened(0.15f));
-                    b.Box(V(0.23f, -0.03f, 0), V(0.22f, 0.022f, 0.048f), Palette.Ink.Lightened(0.15f));
+                    Extrude(b, arrow, 0.07f, cols[i]);
+                    Extrude(b, face, 0.085f, cols[i].Lightened(0.22f));
+                    b.Box(V(0.22f, 0.03f, 0), V(0.36f, 0.026f, 0.092f), Palette.Ink.Lightened(0.2f));
+                    b.Box(V(0.18f, -0.035f, 0), V(0.28f, 0.026f, 0.092f), Palette.Ink.Lightened(0.2f));
+                    b.Sphere(V(0, 0, -0.045f), 0.03f, Palette.Iron, 4, 6);
                 }
         }
 
@@ -1955,12 +2112,12 @@ namespace Hearthwick.Building
         static void BannerPole(MeshBuilder b, int color, int seed)
         {
             var cloth = Pick(color, Palette.Fabric[6]);
-            Pat(b, "stone", 0.4f);
+            Pat(b, "stone", 0.4f, 0.5f);
             b.RoundBox(V(0, 0.12f, 0), V(0.5f, 0.24f, 0.5f), 0.06f, Palette.Stone);
             Plain(b);
-            b.Cylinder(V(0, 0.2f, 0), V(0, 3.0f, 0), 0.055f, 0.045f, Palette.WoodDark, 10);
-            b.Sphere(V(0, 3.05f, 0), 0.08f, Palette.Gold, 6, 10);
-            b.Cylinder(V(-0.42f, 2.78f, -0.07f), V(0.42f, 2.78f, -0.07f), 0.03f, 0.03f, Palette.WoodDark, 8);
+            b.Lathe(Vector3.Zero, new[] { new Vector2(0.15f, 0.24f), new Vector2(0.14f, 0.3f), new Vector2(0.085f, 0.4f), new Vector2(0.075f, 0.5f), new Vector2(0.06f, 2.94f), new Vector2(0.085f, 2.97f), new Vector2(0.085f, 3.0f), new Vector2(0f, 3.0f) }, Palette.WoodDark, 10);
+            b.Sphere(V(0, 3.07f, 0), 0.1f, Palette.Gold, 6, 10);
+            b.Cylinder(V(-0.42f, 2.78f, -0.07f), V(0.42f, 2.78f, -0.07f), 0.038f, 0.038f, Palette.WoodDark, 8);
             foreach (float sx in new[] { -1f, 1f })
                 b.Sphere(V(sx * 0.44f, 2.78f, -0.07f), 0.045f, Palette.Gold, 5, 8);
             using (b.PushXf(V(0, 2.76f, -0.07f)))
@@ -1977,7 +2134,7 @@ namespace Hearthwick.Building
         static void Statue(MeshBuilder b, int color, int seed)
         {
             var st = Pick(color, StatueStone);
-            Pat(b, "stone", 0.35f);
+            Pat(b, "stone", 0.35f, 0.5f);
             b.RoundBox(V(0, 0.14f, 0), V(1.2f, 0.28f, 1.2f), 0.06f, Palette.Stone);
             b.RoundBox(V(0, 0.58f, 0), V(0.86f, 0.62f, 0.86f), 0.05f, Palette.Stone.Lightened(0.05f));
             b.RoundBox(V(0, 0.94f, 0), V(1.0f, 0.12f, 1.0f), 0.05f, Palette.Stone);
@@ -2029,14 +2186,12 @@ namespace Hearthwick.Building
         {
             var rnd = Rng(seed, 40);
             var pot = rnd.Next(3) == 0 ? Clay : Terracotta;
-            b.Cylinder(V(0, 0, 0), V(0, 0.34f, 0), 0.19f, 0.25f, pot, 12);
-            b.Cylinder(V(0, 0.32f, 0), V(0, 0.41f, 0), 0.28f, 0.28f, pot.Lightened(0.08f), 12);
-            b.Cylinder(V(0, 0.39f, 0), V(0, 0.4f, 0), 0.25f, 0.25f, Soil, 12, false, true);
+            Pot(b, Vector3.Zero, 0.25f, 0.43f, pot);
             int kind = rnd.Next(3);
             if (kind == 2)
             {
                 // a little clipped box tree
-                b.Cylinder(V(0, 0.38f, 0), V(0, 0.62f, 0), 0.035f, 0.03f, Palette.WoodDark, 6);
+                b.Cylinder(V(0, 0.38f, 0), V(0, 0.62f, 0), 0.05f, 0.04f, Palette.WoodDark, 6);
                 b.Sphere(V(0, 0.8f, 0), 0.24f, Palette.LeafDark.Lightened(0.08f), 7, 10);
                 return;
             }
@@ -2134,8 +2289,9 @@ namespace Hearthwick.Building
             float half = 2.05f, top = 1.78f;
             foreach (float sx in new[] { -1f, 1f })
             {
-                b.Cylinder(V(sx * half, 0, 0), V(sx * half, top + 0.1f, 0), 0.05f, 0.045f, Palette.Wood, 8);
-                b.Beam(V(sx * half, top, -0.22f), V(sx * half, top, 0.22f), 0.06f, 0.06f, Palette.Wood);
+                b.Cylinder(V(sx * half, 0, 0), V(sx * half, top + 0.1f, 0), 0.075f, 0.06f, Palette.Wood, 8);
+                b.Sphere(V(sx * half, top + 0.13f, 0), 0.075f, Palette.WoodDark, 5, 8);
+                b.Beam(V(sx * half, top, -0.24f), V(sx * half, top, 0.24f), 0.08f, 0.08f, Palette.Wood);
             }
             var path = new List<Vector3>();
             float Sag(float x) => top - 0.22f * (1f - (x / half) * (x / half));
@@ -2195,15 +2351,20 @@ namespace Hearthwick.Building
         {
             var rnd = Rng(seed, 47);
             var wood = Pick(color, Palette.Wood);
-            // the tray: wider at the top
+            // the tray: wider at the top, with a capped rim; round shafts to the grips, sturdy legs, a tyred wheel
             Frustum4(b, V(0, 0.32f, 0.05f), 0.26f, 0.32f, V(0, 0.62f, 0.02f), 0.38f, 0.48f, wood);
             b.Box(V(0, 0.63f, 0.02f), V(0.7f, 0.02f, 0.9f), wood.Darkened(0.35f));
-            using (b.PushXf(new Transform3D(new Basis(Vector3.Back, Mathf.Pi * 0.5f), V(0, 0.2f, -0.55f))))
-                Wheel(b, 0.2f, 0.035f, 6, Palette.WoodDark, Palette.Wood, 0.08f);
+            foreach (float sx in new[] { -1f, 1f })
+                b.RoundBox(V(sx * 0.38f, 0.63f, 0.02f), V(0.07f, 0.06f, 1.02f), 0.025f, wood.Darkened(0.2f), 1);
+            foreach (float sz in new[] { -1f, 1f })
+                b.RoundBox(V(0, 0.63f, 0.02f + sz * 0.48f), V(0.83f, 0.06f, 0.07f), 0.025f, wood.Darkened(0.2f), 1);
+            using (b.PushXf(new Transform3D(new Basis(Vector3.Back, Mathf.Pi * 0.5f), V(0, 0.22f, -0.55f))))
+                Wheel(b, 0.2f, 0.045f, 6, Palette.WoodDark, Palette.Wood, 0.12f, tyre: true);
             foreach (float sx in new[] { -1f, 1f })
             {
-                b.Beam(V(sx * 0.2f, 0.22f, -0.55f), V(sx * 0.28f, 0.5f, 0.8f), 0.05f, 0.05f, Palette.WoodLight);
-                b.Beam(V(sx * 0.22f, 0.36f, 0.35f), V(sx * 0.24f, 0f, 0.42f), 0.05f, 0.05f, Palette.WoodDark);
+                b.Capsule(V(sx * 0.12f, 0.24f, -0.55f), V(sx * 0.3f, 0.52f, 0.82f), 0.04f, Palette.WoodLight, 8);
+                b.Capsule(V(sx * 0.3f, 0.52f, 0.82f), V(sx * 0.31f, 0.54f, 0.98f), 0.048f, Palette.WoodDark, 8);
+                b.Beam(V(sx * 0.23f, 0.36f, 0.35f), V(sx * 0.26f, 0f, 0.44f), 0.075f, 0.075f, Palette.WoodDark);
             }
             switch (rnd.Next(3))
             {
@@ -2296,7 +2457,7 @@ namespace Hearthwick.Building
             float cx = -0.35f;
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float sz in new[] { -1f, 1f })
-                    b.Box(V(cx + sx * 0.58f, 0.22f, sz * 0.4f), V(0.08f, 0.44f, 0.08f), Palette.WoodDark);
+                    b.RoundBox(V(cx + sx * 0.58f, 0.22f, sz * 0.4f), V(0.13f, 0.44f, 0.13f), 0.04f, Palette.WoodDark, 2);
             Pat(b, "planks", 0.5f);
             b.Box(V(cx, 0.82f, 0), V(1.3f, 0.76f, 0.9f), wood);
             Plain(b);
@@ -2352,8 +2513,9 @@ namespace Hearthwick.Building
             float h = 1.35f, eave = 2.05f, apex = 2.85f;
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float sz in new[] { -1f, 1f })
-                    b.Cylinder(V(sx * h, 0, sz * h), V(sx * h, eave + 0.05f, sz * h), 0.05f, 0.045f, Palette.WoodDark, 8);
-            b.Cylinder(V(0, eave, 0), V(0, apex + 0.25f, 0), 0.045f, 0.04f, Palette.WoodDark, 8);
+                    b.Cylinder(V(sx * h, 0, sz * h), V(sx * h, eave + 0.05f, sz * h), 0.07f, 0.06f, Palette.WoodDark, 8);
+            b.Cylinder(V(0, eave, 0), V(0, apex + 0.25f, 0), 0.06f, 0.05f, Palette.WoodDark, 8);
+            b.Sphere(V(0, apex + 0.28f, 0), 0.08f, Palette.Gold, 5, 8);
             b.Sphere(V(0, apex + 0.28f, 0), 0.07f, Palette.Gold, 5, 8);
             // the striped pyramid roof, both sides
             var corners = new[] { V(-h - 0.1f, eave, -h - 0.1f), V(h + 0.1f, eave, -h - 0.1f), V(h + 0.1f, eave, h + 0.1f), V(-h - 0.1f, eave, h + 0.1f) };
@@ -2403,7 +2565,10 @@ namespace Hearthwick.Building
         {
             var rnd = Rng(seed, 52);
             foreach (float sx in new[] { -1f, 1f })
-                b.RoundBox(V(sx * 0.9f, 1.0f, 0), V(0.12f, 2.0f, 0.12f), 0.03f, Palette.WoodDark, 2);
+                {
+                b.RoundBox(V(sx * 0.9f, 1.0f, 0), V(0.17f, 2.0f, 0.17f), 0.05f, Palette.WoodDark, 2);
+                b.RoundBox(V(sx * 0.9f, 0.06f, 0), V(0.26f, 0.12f, 0.26f), 0.04f, Palette.Stone, 2);
+            }
             Pat(b, "boards", 0.6f);
             b.Box(V(0, 1.25f, 0), V(1.7f, 1.0f, 0.06f), Palette.WoodLight);
             Plain(b);
@@ -2431,10 +2596,10 @@ namespace Hearthwick.Building
         static void Shrine(MeshBuilder b, int color, int seed)
         {
             var rnd = Rng(seed, 53);
-            Pat(b, "stone", 0.4f);
+            Pat(b, "stone", 0.4f, 0.5f);
             b.RoundBox(V(0, 0.16f, 0), V(0.62f, 0.32f, 0.62f), 0.06f, Palette.Stone);
             Plain(b);
-            b.RoundBox(V(0, 0.75f, 0), V(0.16f, 0.9f, 0.16f), 0.04f, Palette.Wood, 2);
+            b.RoundBox(V(0, 0.75f, 0), V(0.21f, 0.9f, 0.21f), 0.06f, Palette.Wood, 2);
             // the little house
             b.RoundBox(V(0, 1.4f, 0.02f), V(0.5f, 0.06f, 0.4f), 0.02f, Palette.WoodDark, 1);
             foreach (float sx in new[] { -1f, 1f })
@@ -2581,9 +2746,9 @@ namespace Hearthwick.Building
             // the back wall
             b.Triangle(V(-hw, 0.02f, half), V(hw, 0.02f, half), V(0, h, half), canvas.Darkened(0.05f), V(0, 0, 1));
             b.Triangle(V(-hw, 0.02f, half), V(hw, 0.02f, half), V(0, h, half), canvas.Darkened(0.35f), V(0, 0, -1));
-            b.Cylinder(V(0, h + 0.03f, -half - 0.15f), V(0, h + 0.03f, half + 0.15f), 0.035f, 0.035f, Palette.WoodDark, 6);
+            b.Cylinder(V(0, h + 0.03f, -half - 0.15f), V(0, h + 0.03f, half + 0.15f), 0.045f, 0.045f, Palette.WoodDark, 8);
             foreach (float z in new[] { -half - 0.12f, half + 0.12f })
-                b.Cylinder(V(0, 0, z), V(0, h + 0.1f, z), 0.035f, 0.03f, Palette.WoodDark, 6);
+                b.Cylinder(V(0, 0, z), V(0, h + 0.1f, z), 0.055f, 0.045f, Palette.WoodDark, 8);
             // guy ropes and pegs
             foreach (float z in new[] { -half - 0.12f, half + 0.12f })
             {
@@ -2608,7 +2773,7 @@ namespace Hearthwick.Building
                 foreach (float sz in new[] { -1f, 1f })
                 {
                     float h = sz < 0 ? hFront : hBack;
-                    b.RoundBox(V(sx * hw, h * 0.5f, sz * hd), V(0.14f, h, 0.14f), 0.03f, Palette.WoodDark, 1);
+                    b.RoundBox(V(sx * hw, h * 0.5f, sz * hd), V(0.19f, h, 0.19f), 0.055f, Palette.WoodDark, 2);
                 }
             Pat(b, "planks", 0.5f);
             b.Box(V(0, hBack * 0.5f, hd), V(hw * 2f, hBack, 0.08f), wood);

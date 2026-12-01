@@ -62,7 +62,7 @@ namespace Hearthwick.Building.Model
         public int Color = -1;         // variant colour (Palette.Fabric), -1 = the prop's own
     }
 
-    public sealed class LotModel
+    public sealed partial class LotModel
     {
         public const int MaxLevels = 3;
         public readonly int W, D;
@@ -107,7 +107,7 @@ namespace Hearthwick.Building.Model
 
         public bool HasAnyRoom(int level) => level >= 0 && level < MaxLevels && grid[level].Any(v => v != 0);
         public int TopLevel { get { for (int l = MaxLevels - 1; l >= 0; l--) if (HasAnyRoom(l)) return l; return -1; } }
-        public bool IsEmpty => Rooms.Count == 0 && Props.Count == 0;
+        public bool IsEmpty => Rooms.Count == 0 && Props.Count == 0 && Fences.Count == 0;
 
         public Rect? Bounds(int roomId)
         {
@@ -210,6 +210,9 @@ namespace Hearthwick.Building.Model
                 for (int z = r.Z; z < r.Z + r.D; z++)
                     for (int x = r.X; x < r.X + r.W; x++)
                         if (InBounds(x, z)) Set(l, x, z, 0);
+            // what stands there goes too, garden furniture on the open ground included
+            Props.RemoveAll(p => p.Level >= level && FootprintTiles(p).Any(t => r.Contains(t.X, t.Z)));
+            if (level == 0) EraseFences(r);
             Cleanup();
         }
 
@@ -239,6 +242,7 @@ namespace Hearthwick.Building.Model
                 else if (Openings[e].Kind == "window" && !IsExterior(e)) Openings.Remove(e);
             }
             Props.RemoveAll(p => !PropFits(p, ignoreOverlap: true));
+            CleanupFences();
         }
 
         public bool SetRoomType(int roomId, string type, bool restyle = false)
@@ -453,7 +457,7 @@ namespace Hearthwick.Building.Model
         public void Clear()
         {
             foreach (var g in grid) Array.Clear(g);
-            Rooms.Clear(); Openings.Clear(); Props.Clear();
+            Rooms.Clear(); Openings.Clear(); Props.Clear(); Fences.Clear();
         }
 
         public JsonObject ToJson()
@@ -477,9 +481,12 @@ namespace Hearthwick.Building.Model
             var props = new JsonArray();
             foreach (var p in Props)
                 props.Add(new JsonObject { ["uid"] = p.Uid, ["id"] = p.Id, ["level"] = p.Level, ["x"] = p.X, ["z"] = p.Z, ["rot"] = p.Rot, ["color"] = p.Color });
+            var fences = new JsonArray();
+            foreach (var (e, f) in Fences.OrderBy(k => k.Key.ToString()))
+                fences.Add(new JsonObject { ["edge"] = e.ToString(), ["gate"] = f.Gate, ["open"] = f.Open, ["color"] = f.Color, ["style"] = f.Style });
             return new JsonObject
             {
-                ["w"] = W, ["d"] = D, ["levels"] = levels, ["rooms"] = rooms, ["openings"] = ops, ["props"] = props,
+                ["w"] = W, ["d"] = D, ["levels"] = levels, ["rooms"] = rooms, ["openings"] = ops, ["props"] = props, ["fences"] = fences,
                 ["roof_shape"] = RoofShape, ["roof_material"] = RoofMaterial, ["roof_color"] = RoofColor,
                 ["next_room"] = nextRoom, ["next_prop"] = nextProp,
             };
@@ -513,11 +520,24 @@ namespace Hearthwick.Building.Model
                     m.Openings[Edge.Parse((string)on["edge"])] = new Opening { Kind = (string)on["kind"] ?? "door", Style = (string)on["style"] ?? "wood", Color = (int?)on["color"] ?? -1 };
             if (o["props"] is JsonArray props)
                 foreach (var pn in props)
+                {
+                    // the garden fence and the hedge used to be props in the middle of a tile: now they are pieces on the tile's front edge
+                    if ((string)pn["id"] is "fence" or "hedge")
+                    {
+                        int fx = (int)pn["x"], fz = (int)pn["z"];
+                        var fe = (((int?)pn["rot"] ?? 0) & 3) switch { 0 => new Edge(0, fx, fz, false), 1 => new Edge(0, fx, fz, true), 2 => new Edge(0, fx, fz + 1, false), _ => new Edge(0, fx + 1, fz, true) };
+                        if (((int?)pn["level"] ?? 0) == 0) m.SetFence(fe, false, (int?)pn["color"] ?? -1, (string)pn["id"]);
+                        continue;
+                    }
                     m.Props.Add(new Prop
                     {
                         Uid = (long?)pn["uid"] ?? 0, Id = (string)pn["id"], Level = (int?)pn["level"] ?? 0, X = (int)pn["x"], Z = (int)pn["z"],
                         Rot = (int?)pn["rot"] ?? 0, Color = (int?)pn["color"] ?? -1,
                     });
+                }
+            if (o["fences"] is JsonArray fences)
+                foreach (var fn in fences)
+                    m.Fences[Edge.Parse((string)fn["edge"])] = new Fence { Gate = (bool?)fn["gate"] ?? false, Open = (bool?)fn["open"] ?? false, Color = (int?)fn["color"] ?? -1, Style = (string)fn["style"] ?? "fence" };
             m.RoofShape = (string)o["roof_shape"] ?? "gable";
             m.RoofMaterial = (string)o["roof_material"] ?? "rooftiles";
             m.RoofColor = (int?)o["roof_color"] ?? 0;

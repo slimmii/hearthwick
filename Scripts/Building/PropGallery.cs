@@ -39,7 +39,8 @@ namespace Hearthwick.Building
             float RowD(List<Model.PropInfo> r) => r.Max(p => Mathf.Max(spacing, p.D * T + 1.5f));
             float totalD = rows.Sum(RowD);
             float maxW = rows.Max(r => r.Sum(CellW));
-            var origin = new Vector2(40f, 45f);
+            // (a close-up of a few stands south of the wheat field that has grown over the full grid's spot)
+            var origin = new Vector2(40f, props.Count > 20 ? 45f : 38f);
             bool lights = Args.Has("prop-gallery-lights");
 
             float z = origin.Y + totalD * 0.5f;  // first row at the back (+Z), the camera looks from -Z

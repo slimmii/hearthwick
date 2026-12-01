@@ -189,7 +189,7 @@ namespace Hearthwick.Horses
             var p = world.Player;
             if (p.Riding != null)
             {
-                if (Input.IsActionJustPressed(GameInput.Interact) && world.Focus == null) Dismount();
+                if (Input.IsActionJustPressed(GameInput.Interact) && world.Focus == null) { Dismount(); world.InteractUsed = true; }
                 return;
             }
             if (Input.IsActionJustPressed(GameInput.Whistle) && whistleCooldown <= 0) Whistle();
