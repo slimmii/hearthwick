@@ -35,7 +35,21 @@ namespace Hearthwick.Art
         /// a bush clump's centre from it).</summary>
         public Vector2? UvOverride;
 
+        /// <summary>The chunky look for sculpted shapes (characters, horses): above 1, round shapes are built with about
+        /// 1 / Coarse of their segments (grids keep every Coarse-th row and column), so their faces show. Small things
+        /// (eyes, buttons) keep theirs. Change it while building to leave a part fine.</summary>
+        public int Coarse = 1;
+        /// <summary>0 or more: ToMesh gives every triangle its own vertices and blends its flat normal towards the smooth
+        /// ones by this much (0 flat .. 1 smooth), the carved look of Art/Faceted.cs. Below 0: off.</summary>
+        public float Facet = -1f;
+        /// <summary>--faceted-characters: characters and horses are built chunky and faceted (a trial of the look).</summary>
+        public static readonly bool FacetedCharacters = Hearthwick.Core.Args.Has("faceted-characters");
+        /// <summary>A builder for a part of a character or a horse: chunky and faceted when FacetedCharacters.</summary>
+        public static MeshBuilder Sculpt() => FacetedCharacters ? new MeshBuilder { Coarse = 3, Facet = 0.3f } : new MeshBuilder();
+
         public MeshBuilder(Material m = null) { Use(m ?? Mat.Toon); }
+
+        int Less(int n, int min) => Coarse > 1 ? Math.Max(min, (n + Coarse - 1) / Coarse) : n;
 
         public int VertexCount { get { int n = 0; foreach (var s in surfs.Values) n += s.V.Count; return n; } }
         public bool IsEmpty => VertexCount == 0;
@@ -162,6 +176,7 @@ namespace Hearthwick.Art
             var h = size * 0.5f;
             radius = Mathf.Min(radius, Mathf.Min(h.X, Mathf.Min(h.Y, h.Z)) * 0.999f);
             if (radius < 0.002f) { Box(center, size, c); return; }
+            if (Coarse > 1) seg = 1;
             var inner = h - Vector3.One * radius;
             // samples along an axis of half extent e: the rounded part, then the flat part
             float[] Axis(float e, float ie)
@@ -205,6 +220,7 @@ namespace Hearthwick.Art
         /// the height (-1 none .. 1), e.g. 0 for a dome.</summary>
         public void Ellipsoid(Vector3 center, Vector3 radii, Color c, int lat = 10, int lon = 16, float cut = -1f)
         {
+            if (Coarse > 1 && Mathf.Max(radii.X, Mathf.Max(radii.Y, radii.Z)) > 0.035f) { lat = Less(lat, 3); lon = Less(lon, 5); }
             float thetaMax = Mathf.Acos(Mathf.Clamp(cut, -1f, 1f)); // from the top: 0..pi
             int baseIdx = cur.V.Count;
             for (int i = 0; i <= lat; i++)
@@ -251,6 +267,7 @@ namespace Hearthwick.Art
             var axis = b - a;
             float len = axis.Length();
             if (len < 1e-5f) return;
+            if (Mathf.Max(ra, rb) > 0.025f) seg = Less(seg, 5);
             var z = axis / len;
             var x = (Mathf.Abs(z.Y) > 0.95f ? Vector3.Right : Vector3.Up).Cross(z).Normalized();
             var y = z.Cross(x);
@@ -315,6 +332,7 @@ namespace Hearthwick.Art
         public void Tube(IList<Vector3> path, float r, Color c, int seg = 6, bool caps = true)
         {
             if (path.Count < 2) return;
+            if (r > 0.015f) seg = Less(seg, 4);
             int baseIdx = cur.V.Count;
             for (int i = 0; i < path.Count; i++)
             {
@@ -354,6 +372,32 @@ namespace Hearthwick.Art
         {
             int R = p.GetLength(0), C = p.GetLength(1);
             if (R < 2 || C < 2) return;
+            if (Coarse > 1 && (R > 8 || C > 7))
+            {
+                // the chunky look: every Coarse-th row and column (the ends stay; short grids keep their rows, they are the shape)
+                static List<int> Pick(int n, int step, bool wrap, int min)
+                {
+                    step = Math.Max(1, Math.Min(step, n / min));
+                    var l = new List<int>();
+                    for (int i = 0; i < n; i += step) l.Add(i);
+                    if (!wrap && l[^1] != n - 1) { if (n - 1 - l[^1] < (step + 1) / 2 && l.Count > 1) l[^1] = n - 1; else l.Add(n - 1); }
+                    return l;
+                }
+                var pickR = Pick(R, R > 12 ? Coarse : R > 8 ? 2 : 1, false, 3);
+                var pickC = Pick(C, C > 7 ? Coarse : 1, wrapU, wrapU ? 5 : 3);
+                if (pickR.Count < R || pickC.Count < C)
+                {
+                    var q = new Vector3[pickR.Count, pickC.Count];
+                    for (int i = 0; i < pickR.Count; i++)
+                        for (int j = 0; j < pickC.Count; j++) q[i, j] = p[pickR[i], pickC[j]];
+                    int keep = Coarse;
+                    Coarse = 1;
+                    Grid(q, c, wrapU, colorAt == null ? null : (i, j) => colorAt(pickR[i], pickC[j]), inside == null ? null : (i, j) => inside(pickR[i], pickC[j]),
+                        doubleSided, backColorAt == null ? null : (i, j) => backColorAt(pickR[i], pickC[j]));
+                    Coarse = keep;
+                    return;
+                }
+            }
             int cq = wrapU ? C : C - 1;
             var acc = new Vector3[R, C];
             for (int i = 0; i < R - 1; i++)
@@ -568,6 +612,31 @@ namespace Hearthwick.Art
                 if (s.I.Count == 0) continue;
                 var arrays = new Godot.Collections.Array();
                 arrays.Resize((int)Mesh.ArrayType.Max);
+                if (Facet >= 0f)
+                {
+                    // every triangle its own corners, its flat normal blended towards the smooth ones
+                    int n = s.I.Count;
+                    var fv = new Vector3[n]; var fn = new Vector3[n]; var fc = new Color[n]; var fu = new Vector2[n]; var fi = new int[n];
+                    for (int k = 0; k < n; k += 3)
+                    {
+                        int i0 = s.I[k], i1 = s.I[k + 1], i2 = s.I[k + 2];
+                        var flat = (s.V[i1] - s.V[i0]).Cross(s.V[i2] - s.V[i0]);
+                        var avg = s.N[i0] + s.N[i1] + s.N[i2];
+                        flat = flat.LengthSquared() > 1e-18f ? flat.Normalized() : avg.Normalized();
+                        if (flat.Dot(avg) < 0) flat = -flat;
+                        for (int e = 0; e < 3; e++)
+                        {
+                            int src = s.I[k + e];
+                            fv[k + e] = s.V[src]; fc[k + e] = s.C[src]; fu[k + e] = s.UV[src]; fi[k + e] = k + e;
+                            fn[k + e] = flat.Lerp(s.N[src], Facet).Normalized();
+                        }
+                    }
+                    arrays[(int)Mesh.ArrayType.Vertex] = fv; arrays[(int)Mesh.ArrayType.Normal] = fn; arrays[(int)Mesh.ArrayType.Color] = fc;
+                    arrays[(int)Mesh.ArrayType.TexUV] = fu; arrays[(int)Mesh.ArrayType.Index] = fi;
+                    mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                    mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
+                    continue;
+                }
                 arrays[(int)Mesh.ArrayType.Vertex] = s.V.ToArray();
                 arrays[(int)Mesh.ArrayType.Normal] = s.N.ToArray();
                 arrays[(int)Mesh.ArrayType.Color] = s.C.ToArray();

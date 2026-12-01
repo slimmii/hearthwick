@@ -1,0 +1,294 @@
+// The meshes of the farm animals, smooth and rounded like the characters and the horse: swept bodies, lathed legs whose
+// round tops sit inside the body, ellipsoid ears, round ink eyes with a glint. Each animal is a few parts (body, head,
+// leg, tail) in the local space of the node the game hangs them on and animates (Animals.cs). Sketched in Blender first:
+// tools/blender_sketch/animals.py mirrors this file part by part.
+using System;
+using System.Collections.Generic;
+using Godot;
+using Hearthwick.Art;
+
+namespace Hearthwick.Ambient
+{
+    public static class AnimalMeshes
+    {
+        static Color C(string h) => Palette.Hex(h);
+        static Vector3 V(float x, float y, float z) => new(x, y, z);
+        static float Rf(Random r, float a, float b) => a + (float)r.NextDouble() * (b - a);
+        static readonly Color Pink = C("#f3b2b2"), Dark = C("#3a3236"), Orange = C("#f2a23a"), Red = C("#e0453a");
+
+
+
+        // ---------------------------------------------------------------- cow
+
+        /// <summary>Catmull-Rom through rows of numbers: n + 1 rows.</summary>
+        static float[][] Smooth(float[][] keys, int n)
+        {
+            int m = keys.Length;
+            var o = new float[n + 1][];
+            for (int k = 0; k <= n; k++)
+            {
+                float u = k / (float)n * (m - 1);
+                int i = Math.Min((int)u, m - 2);
+                float t = u - i;
+                float[] p0 = keys[Math.Max(i - 1, 0)], p1 = keys[i], p2 = keys[i + 1], p3 = keys[Math.Min(i + 2, m - 1)];
+                o[k] = new float[p1.Length];
+                for (int c = 0; c < p1.Length; c++)
+                    o[k][c] = 0.5f * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t);
+            }
+            return o;
+        }
+
+        /// <summary>Rows of (y, z, half width, half depth) swept into a rounded body along z.</summary>
+        static void SweepRows(MeshBuilder b, float[][] k, Color c, int seg, float n, Func<int, int, Color> colorAt)
+        {
+            var path = new Vector3[k.Length]; var w = new float[k.Length]; var d = new float[k.Length];
+            for (int i = 0; i < k.Length; i++) { path[i] = V(0, k[i][0], k[i][1]); w[i] = k[i][2]; d[i] = k[i][3]; }
+            b.Sweep(path, w, d, c, seg, null, n, true, colorAt);
+        }
+
+        /// <summary>The cow is smooth and rounded like the characters and the horse, not faceted: a swept barrel with soft
+        /// edged patches, a neck that pivots inside the chest (the head node), legs whose round shoulders sit inside the body.
+        /// Always smooth, also in the --faceted-characters trial.
+        /// look: 0 white with black patches, 1 white with brown patches, 2 ginger with cream patches.</summary>
+        public static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail) Cow(int look)
+        {
+            var coat = look == 2 ? C("#b9733f") : Palette.White;
+            var spot = look == 0 ? Dark : look == 1 ? C("#8a5a3b") : C("#f1e1c8");
+            var tuft = look == 2 ? C("#8a5a3b") : spot;
+            Color horn = C("#f4e3b0"), hoof = C("#4a3d3a"), muzzle = C("#f6bcbc");
+            var rnd = new Random(look * 7 + 3);
+            // patches: along the body 0..1, around it 0..1 (0 left side, 0.25 back, 0.5 right side), size along, size around
+            var patches = new List<(float T, float A, float St, float Sa)>();
+            for (int i = 0; i < 6; i++) patches.Add((Rf(rnd, 0.08f, 0.92f), (i % 2 == 0 ? 0f : 0.5f) + Rf(rnd, -0.07f, 0.13f), Rf(rnd, 0.1f, 0.19f), Rf(rnd, 0.07f, 0.12f)));
+            patches.Add((0.42f, 0.25f, 0.16f, 0.08f));
+            const int N = 30, Seg = 32;
+            Color BodyCol(int i, int j)
+            {
+                float t = i / (float)N, a = j / (float)Seg, k = 0f;
+                foreach (var (pt, pa, st, sa) in patches)
+                {
+                    float da = Mathf.Abs(a - pa); da = Mathf.Min(da, 1f - da);
+                    float u = (t - pt) / st, v = da / sa;
+                    k = Mathf.Max(k, Mathf.Clamp((1f - u * u - v * v) * 4f, 0f, 1f));   // a soft edge, one quad wide
+                }
+                return (a > 0.66f && a < 0.84f ? coat.Lightened(0.06f) : coat).Lerp(spot, k * k * (3f - 2f * k));
+            }
+
+            var bb = new MeshBuilder();
+            SweepRows(bb, Smooth(new[] { new[] { 0.03f, -0.44f, 0.31f, 0.33f }, new[] { 0f, -0.26f, 0.38f, 0.4f }, new[] { -0.04f, 0f, 0.41f, 0.425f },
+                new[] { -0.04f, 0.24f, 0.415f, 0.425f }, new[] { 0.01f, 0.46f, 0.33f, 0.34f } }, N), coat, Seg, 2.5f, BodyCol);
+            bb.Ellipsoid(V(0, -0.42f, 0.3f), V(0.15f, 0.1f, 0.16f), muzzle, 6, 12);                                     // udder
+            foreach (float sx in new[] { -1f, 1f }) bb.Ellipsoid(V(sx * 0.06f, -0.51f, 0.3f), V(0.022f, 0.035f, 0.022f), muzzle.Darkened(0.12f), 4, 6);
+
+            var hb = new MeshBuilder();
+            // the neck, from inside the chest up to the poll
+            hb.Sweep(new[] { V(0, -0.04f, 0.1f), V(0, 0.06f, -0.12f), V(0, 0.16f, -0.3f) }, new[] { 0.25f, 0.22f, 0.19f }, new[] { 0.28f, 0.24f, 0.2f }, coat, 14, null, 2.2f);
+            // the head: a broad forehead, round cheeks, a wide soft muzzle
+            SweepRows(hb, Smooth(new[] { new[] { 0.2f, -0.26f, 0.2f, 0.19f }, new[] { 0.2f, -0.4f, 0.225f, 0.21f }, new[] { 0.15f, -0.56f, 0.19f, 0.165f },
+                new[] { 0.11f, -0.68f, 0.18f, 0.13f }, new[] { 0.1f, -0.74f, 0.17f, 0.12f } }, 10), coat, 18, 2.5f,
+                (i, j) => i >= 7 ? muzzle : i <= 4 && j >= 2 && j <= 7 ? spot : coat);
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                hb.Ellipsoid(V(sx * 0.075f, 0.115f, -0.862f), V(0.03f, 0.022f, 0.014f), muzzle.Darkened(0.4f), 4, 8);   // nostrils
+                hb.Ellipsoid(V(sx * 0.205f, 0.235f, -0.45f), V(0.022f, 0.062f, 0.052f), Palette.Ink, 6, 10);            // eyes
+                hb.Sphere(V(sx * 0.222f, 0.258f, -0.47f), 0.017f, Palette.White, 4, 6);
+                hb.Sweep(new[] { V(sx * 0.12f, 0.36f, -0.3f), V(sx * 0.23f, 0.42f, -0.31f), V(sx * 0.28f, 0.5f, -0.33f), V(sx * 0.27f, 0.57f, -0.35f) },
+                    new[] { 0.045f, 0.04f, 0.028f, 0f }, new[] { 0.045f, 0.04f, 0.028f, 0f }, horn, 8);
+                using (hb.PushXf(new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad(sx * -18f)), V(sx * 0.21f, 0.29f, -0.25f))))   // ears: a leaf, pink inside
+                {
+                    hb.Ellipsoid(V(sx * 0.1f, 0, 0), V(0.12f, 0.035f, 0.07f), coat, 6, 10);
+                    hb.Ellipsoid(V(sx * 0.1f, 0, -0.035f), V(0.08f, 0.02f, 0.045f), muzzle, 5, 8);
+                }
+            }
+            hb.Sweep(new[] { V(0, 0.37f, -0.25f), V(0, 0.41f, -0.33f), V(0, 0.37f, -0.42f) }, new[] { 0.09f, 0.11f, 0.05f }, new[] { 0.04f, 0.05f, 0.025f }, tuft, 10);   // forelock
+
+            var lb = new MeshBuilder();
+            lb.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0.19f), new Vector2(0.1f, 0.17f), new Vector2(0.155f, 0.06f), new Vector2(0.16f, -0.08f), new Vector2(0.135f, -0.24f),
+                new Vector2(0.108f, -0.36f), new Vector2(0.112f, -0.42f), new Vector2(0.095f, -0.5f), new Vector2(0.092f, -0.58f), new Vector2(0.108f, -0.64f), new Vector2(0.106f, -0.665f) }, coat, 14, 1.15f);
+            lb.Lathe(Vector3.Zero, new[] { new Vector2(0.1f, -0.65f), new Vector2(0.125f, -0.665f), new Vector2(0.14f, -0.75f), new Vector2(0.134f, -0.76f), new Vector2(0f, -0.76f) }, hoof, 14, 1.15f);
+
+            var tb = new MeshBuilder();
+            tb.Sweep(new[] { V(0, 0.02f, -0.08f), V(0, -0.02f, 0.05f), V(0, -0.3f, 0.1f), V(0, -0.56f, 0.1f) }, new[] { 0.035f, 0.032f, 0.024f, 0.02f }, new[] { 0.035f, 0.032f, 0.024f, 0.02f }, coat, 8);
+            tb.Sweep(new[] { V(0, -0.52f, 0.1f), V(0, -0.64f, 0.105f), V(0, -0.8f, 0.09f) }, new[] { 0.035f, 0.065f, 0f }, new[] { 0.035f, 0.065f, 0f }, tuft, 8);
+            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
+        }
+
+        // ---------------------------------------------------------------- sheep
+
+        static readonly float[] Sides = { -1f, 1f };
+        static Vector2[] Prof(params float[] ry) { var p = new Vector2[ry.Length / 2]; for (int i = 0; i < p.Length; i++) p[i] = new Vector2(ry[i * 2], ry[i * 2 + 1]); return p; }
+
+        /// <summary>How much a point (along 0..1, around 0..1) is inside one of the soft edged patches.</summary>
+        static float PatchK(List<(float T, float A, float St, float Sa)> patches, float t, float a)
+        {
+            float k = 0f;
+            foreach (var (pt, pa, st, sa) in patches)
+            {
+                float da = Mathf.Abs(a - pa); da = Mathf.Min(da, 1f - da);
+                float u = (t - pt) / st, v = da / sa;
+                k = Mathf.Max(k, Mathf.Clamp((1f - u * u - v * v) * 4f, 0f, 1f));
+            }
+            return k * k * (3f - 2f * k);
+        }
+
+        /// <summary>Round ink eyes with a glint, like the characters'.</summary>
+        static void Eyes(MeshBuilder b, float x, float y, float z, float r)
+        {
+            foreach (float sx in Sides)
+            {
+                b.Ellipsoid(V(sx * x, y, z), V(r * 0.55f, r * 1.25f, r), Palette.Ink, 6, 10);
+                b.Sphere(V(sx * (x + r * 0.42f), y + r * 0.5f, z - r * 0.45f), r * 0.34f, Palette.White, 4, 6);
+            }
+        }
+
+        public static (Mesh Body, Mesh Head, Mesh Leg) Sheep()
+        {
+            Color wool = C("#f6f2e6"), face = C("#4a3f42"), nose = C("#2f2729");
+            var bb = new MeshBuilder();
+            bb.Ellipsoid(Vector3.Zero, V(0.35f, 0.32f, 0.47f), wool, 10, 16);
+            // the fleece: even rows of round puffs around the barrel (none under the belly), a few along the back
+            for (int zi = 0; zi < 5; zi++)
+            {
+                float z = -0.36f + zi * 0.18f, fat = 1f - 0.28f * Mathf.Abs(zi - 2) / 2f;
+                for (int k = 0; k < 7; k++)
+                {
+                    float a = Mathf.DegToRad(-35f + k * 41.7f + (zi % 2) * 20f);
+                    bb.Sphere(V(Mathf.Cos(a) * 0.25f * fat, Mathf.Sin(a) * 0.21f * fat + 0.02f, z), (k + zi) % 2 != 0 ? 0.165f : 0.15f, (k + zi) % 3 == 0 ? wool.Darkened(0.025f) : wool, 7, 10);
+                }
+            }
+            bb.Sphere(V(0, 0, -0.4f), 0.2f, wool, 7, 10);                                                 // chest and rump
+            bb.Sphere(V(0, 0.02f, 0.4f), 0.2f, wool, 7, 10);
+            bb.Ellipsoid(V(0, 0.06f, 0.56f), V(0.07f, 0.09f, 0.07f), wool, 6, 8);                         // tail
+            var hb = new MeshBuilder();
+            hb.Sphere(V(0, -0.02f, 0.12f), 0.19f, wool, 7, 10);                                           // woolly neck, into the body
+            // a short round face, wider at the cheeks
+            hb.Sweep(new[] { V(0, 0.02f, 0), V(0, 0, -0.11f), V(0, -0.045f, -0.2f) }, new[] { 0.15f, 0.15f, 0.115f }, new[] { 0.155f, 0.15f, 0.1f }, face, 14, null, 2.2f);
+            hb.Ellipsoid(V(0, -0.075f, -0.3f), V(0.045f, 0.028f, 0.02f), nose, 5, 8);                     // nose
+            hb.Ellipsoid(V(0, 0.15f, 0), V(0.16f, 0.11f, 0.14f), wool, 7, 10);                            // a woolly cap with a tuft
+            hb.Sphere(V(0, 0.2f, -0.08f), 0.085f, wool, 6, 8);
+            foreach (float sx in Sides)
+            {
+                using (hb.PushXf(new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad(sx * -28f)), V(sx * 0.14f, 0.04f, -0.06f))))   // ears: drooping leaves, pink inside
+                {
+                    hb.Ellipsoid(V(sx * 0.09f, 0, 0), V(0.11f, 0.032f, 0.058f), face, 6, 8);
+                    hb.Ellipsoid(V(sx * 0.1f, 0, -0.03f), V(0.07f, 0.018f, 0.034f), Pink, 5, 8);
+                }
+                hb.Sphere(V(sx * 0.098f, 0.045f, -0.165f), 0.043f, Palette.White, 6, 8);                  // big round eyes
+                hb.Sphere(V(sx * 0.105f, 0.042f, -0.19f), 0.026f, Palette.Ink, 5, 8);
+                hb.Sphere(V(sx * 0.115f, 0.055f, -0.208f), 0.008f, Palette.White, 3, 4);
+            }
+            var lb = new MeshBuilder();
+            lb.Lathe(Vector3.Zero, Prof(0, 0.1f, 0.065f, 0.08f, 0.085f, 0, 0.075f, -0.14f, 0.064f, -0.28f, 0.064f, -0.375f), face, 10);
+            lb.Lathe(Vector3.Zero, Prof(0.062f, -0.365f, 0.074f, -0.375f, 0.08f, -0.432f, 0, -0.44f), nose, 10);
+            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh());
+        }
+
+        // ---------------------------------------------------------------- pig
+
+        /// <summary>look: 0 pink, 1 pink with dark spots, 2 ginger, 3 black with a pink saddle.</summary>
+        public static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail) Pig(int look)
+        {
+            var pink = C("#f6b3b5");
+            var skin = look switch { 2 => C("#dc8b55"), 3 => C("#3d3539"), _ => pink };
+            var snout = look switch { 2 => C("#eba27c"), 3 => C("#f2a3ab"), _ => C("#f39aa4") };
+            Color spot = C("#3d3539"), trotter = C("#5e4a46");
+            var rnd = new Random(17);
+            var patches = new List<(float T, float A, float St, float Sa)>();
+            if (look == 1)
+                for (int i = 0; i < 7; i++) patches.Add((Rf(rnd, 0.1f, 0.9f), (i % 2 == 0 ? 0f : 0.5f) + Rf(rnd, -0.05f, 0.15f), Rf(rnd, 0.09f, 0.15f), Rf(rnd, 0.055f, 0.095f)));
+            const int N = 40, Seg = 44;
+            Color BodyCol(int i, int j)
+            {
+                float t = i / (float)N;
+                if (look == 3)   // a pink saddle over the shoulders
+                {
+                    float k = Mathf.Clamp((1f - Mathf.Abs(t - 0.3f) / 0.13f) * 4f, 0f, 1f);
+                    return skin.Lerp(pink, k * k * (3f - 2f * k));
+                }
+                return skin.Lerp(spot, PatchK(patches, t, j / (float)Seg));
+            }
+            var bb = new MeshBuilder();
+            SweepRows(bb, Smooth(new[] { new[] { 0f, -0.24f, 0.25f, 0.25f }, new[] { 0f, -0.1f, 0.3f, 0.285f }, new[] { -0.01f, 0.1f, 0.31f, 0.29f }, new[] { 0f, 0.26f, 0.26f, 0.26f } }, N), skin, Seg, 2.3f, BodyCol);
+            var hb = new MeshBuilder();
+            hb.Sweep(new[] { V(0, 0, 0.08f), V(0, 0.02f, -0.06f), V(0, 0, -0.2f) }, new[] { 0.22f, 0.215f, 0.16f }, new[] { 0.21f, 0.205f, 0.15f }, skin, 14, null, 2.3f);
+            hb.Cylinder(V(0, -0.025f, -0.26f), V(0, -0.03f, -0.375f), 0.1f, 0.092f, snout, 14);           // the snout: a flat disc on a short stub
+            hb.Cylinder(V(0, -0.03f, -0.375f), V(0, -0.03f, -0.385f), 0.092f, 0.08f, snout.Lightened(0.08f), 14);
+            foreach (float sx in Sides)
+            {
+                hb.Ellipsoid(V(sx * 0.034f, -0.03f, -0.386f), V(0.016f, 0.026f, 0.008f), snout.Darkened(0.45f), 4, 6);
+                using (hb.PushXf(new Transform3D(new Basis(Vector3.Right, Mathf.DegToRad(-50f)), V(sx * 0.13f, 0.15f, -0.04f))))   // ears flopping forward
+                    hb.Ellipsoid(V(0, 0.07f, 0), V(0.07f, 0.1f, 0.022f), look == 3 ? skin : skin.Darkened(0.06f), 6, 8);
+            }
+            Eyes(hb, 0.135f, 0.07f, -0.2f, 0.034f);
+            var lb = new MeshBuilder();
+            lb.Lathe(Vector3.Zero, Prof(0, 0.09f, 0.06f, 0.07f, 0.084f, 0, 0.08f, -0.1f, 0.068f, -0.2f, 0.066f, -0.27f), skin, 10);
+            lb.Lathe(Vector3.Zero, Prof(0.064f, -0.26f, 0.074f, -0.27f, 0.078f, -0.315f, 0, -0.32f), trotter, 10);
+            // the curly tail: a little corkscrew
+            var tb = new MeshBuilder();
+            var curl = new List<Vector3>();
+            for (int i = 0; i <= 12; i++)
+            {
+                float t = i / 12f, a = t * Mathf.Tau * 1.6f;
+                curl.Add(V(Mathf.Sin(a) * 0.04f * (1f - t * 0.3f), (1f - Mathf.Cos(a)) * 0.035f + t * 0.03f - 0.02f, t * 0.1f - 0.04f));
+            }
+            tb.Tube(curl, 0.017f, skin, 6);
+            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
+        }
+
+        // ---------------------------------------------------------------- chicken
+
+        public static (Mesh Body, Mesh Head, Mesh Leg) Chicken(Color f)
+        {
+            var bb = new MeshBuilder();
+            bb.Sweep(new[] { V(0, 0, -0.08f), V(0, -0.01f, 0.02f), V(0, 0.04f, 0.13f) }, new[] { 0.12f, 0.15f, 0.09f }, new[] { 0.13f, 0.145f, 0.09f }, f, 12);
+            foreach (float sx in Sides) bb.Ellipsoid(V(sx * 0.135f, 0.01f, 0.03f), V(0.035f, 0.085f, 0.13f), f.Darkened(0.08f), 6, 8);   // wings
+            for (int i = 0; i < 3; i++)   // the tail: three feathers fanned up
+            {
+                float x = (i - 1) * 0.05f;
+                bb.Sweep(new[] { V(x * 0.5f, 0.06f, 0.15f), V(x, 0.17f, 0.22f), V(x * 1.3f, 0.27f - Mathf.Abs(i - 1) * 0.04f, 0.26f) }, new[] { 0.04f, 0.045f, 0f }, new[] { 0.022f, 0.022f, 0f },
+                    i == 1 ? f.Darkened(0.12f) : f.Darkened(0.04f), 8);
+            }
+            var hb = new MeshBuilder();
+            hb.Sweep(new[] { V(0, -0.07f, 0.07f), V(0, 0, 0.01f), V(0, 0.06f, -0.02f) }, new[] { 0.085f, 0.07f, 0.085f }, new[] { 0.085f, 0.07f, 0.085f }, f, 10);   // neck and head in one
+            hb.Cylinder(V(0, 0.06f, -0.09f), V(0, 0.045f, -0.18f), 0.036f, 0f, Orange, 8);
+            for (int i = 0; i < 3; i++) hb.Ellipsoid(V(0, 0.15f + (i == 1 ? 0.02f : 0f), -0.055f + i * 0.04f), V(0.018f, 0.036f, 0.03f), Red, 5, 8);
+            hb.Ellipsoid(V(0, -0.005f, -0.09f), V(0.016f, 0.036f, 0.016f), Red, 5, 6);
+            foreach (float sx in Sides)
+            {
+                hb.Sphere(V(sx * 0.076f, 0.085f, -0.055f), 0.019f, Palette.Ink, 5, 6);
+                hb.Sphere(V(sx * 0.086f, 0.094f, -0.064f), 0.007f, Palette.White, 3, 4);
+            }
+            var lb = new MeshBuilder();
+            lb.Cylinder(Vector3.Zero, V(0, -0.13f, 0), 0.015f, 0.012f, Orange, 6);
+            for (int k = -1; k <= 1; k++) lb.Cylinder(V(0, -0.13f, 0), V(k * 0.035f, -0.139f, -0.06f), 0.011f, 0.005f, Orange, 5);
+            lb.Cylinder(V(0, -0.13f, 0), V(0, -0.139f, 0.03f), 0.01f, 0.005f, Orange, 5);
+            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh());
+        }
+
+        // ---------------------------------------------------------------- duck
+
+        /// <summary>look: 0 mallard drake, 1 brown hen, 2 white duck, 3 duckling.</summary>
+        public static (Mesh Body, Mesh Head) Duck(int look)
+        {
+            var bodyC = look switch { 0 => C("#b9b3a6"), 1 => C("#a77a52"), 2 => Palette.White, _ => C("#f6d743") };
+            var headC = look switch { 0 => C("#2f7d4a"), 1 => C("#8a6040"), 2 => Palette.White, _ => C("#f6d743") };
+            var breast = C("#8a4a3a");
+            var bb = new MeshBuilder();
+            // a boat of a body, the tail swept up to a point; the drake's breast chestnut
+            bb.Sweep(new[] { V(0, 0.05f, -0.14f), V(0, 0.04f, 0), V(0, 0.06f, 0.14f), V(0, 0.13f, 0.25f), V(0, 0.19f, 0.31f) }, new[] { 0.11f, 0.15f, 0.125f, 0.06f, 0f },
+                new[] { 0.1f, 0.11f, 0.09f, 0.04f, 0f }, bodyC, 14, null, 2.2f, true, look == 0 ? (i, j) => i == 0 ? breast : bodyC : null);
+            foreach (float sx in Sides) bb.Ellipsoid(V(sx * 0.125f, 0.085f, 0.04f), V(0.035f, 0.06f, 0.15f), look == 0 ? C("#7a6a5a") : bodyC.Darkened(0.1f), 6, 8);
+            var hb = new MeshBuilder();
+            // neck and head in one (the drake's white collar)
+            hb.Sweep(new[] { V(0, -0.1f, 0.04f), V(0, -0.02f, 0.01f), V(0, 0.05f, 0) }, new[] { 0.065f, 0.052f, 0.082f }, new[] { 0.065f, 0.052f, 0.082f }, headC, 10, null, 2f, true,
+                look == 0 ? (i, j) => i == 1 ? Palette.White : headC : null);
+            hb.Sweep(new[] { V(0, 0.035f, -0.06f), V(0, 0.03f, -0.13f), V(0, 0.028f, -0.16f) }, new[] { 0.036f, 0.042f, 0.036f }, new[] { 0.02f, 0.014f, 0.012f }, Orange, 8, null, 2.4f);   // a flat bill
+            foreach (float sx in Sides)
+            {
+                hb.Sphere(V(sx * 0.07f, 0.075f, -0.035f), 0.017f, Palette.Ink, 5, 6);
+                hb.Sphere(V(sx * 0.078f, 0.083f, -0.043f), 0.006f, Palette.White, 3, 4);
+            }
+            return (bb.ToMesh(), hb.ToMesh());
+        }
+    }
+}

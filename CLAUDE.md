@@ -42,9 +42,12 @@ README.md has the overview, controls and the extension points.
   `--prop-gallery[=ids]` lays out every prop; `--character-gallery[=hair|hats|outfits|eyes|random:n|poses...]` lines up
   characters. `--disable=clouds,ambient,...` turns features off; `--plan-debug` prints decor the world plan dropped.
   `--nature-gallery[=ids]` lines up every wild plant with its triangle count (best with `--disable=vegetation,decor`).
+  `--animal-gallery` stands a few of each farm animal in a row. `--faceted-characters` is a trial: characters and
+  horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
-  shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant (it builds its
-  own "Vegetation" scene), then port them.
+  shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (each builds its own scene; `faceted.py` is the shared shapes), then
+  port them.
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
   instances share the GPU, so plain fps is noisy), `sky_debug`, `ambient_list`. Railway: `railway_info`, `train_board`
   (`{"station": "<name>"}` teleports there and boards), `train_skip`, `train_alight`. The train waits about 25 s of real

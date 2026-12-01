@@ -1,7 +1,7 @@
 // The farm and pond animals that make the world feel lived in: chickens pecking around their coops, ducks paddling on
 // the lake and the ponds (ducklings in a row behind their mother), sheep and cows on their pastures (they lie down now
 // and then, and at night), pigs in their pens (rooting about, trotting, piglets tagging after the sow, a nap in the mud).
-// Chunky toy shapes like the horses (Scripts/Horses/Horse.cs), animated procedurally: legs swing with the speed, heads
+// Their shapes are in AnimalMeshes.cs (smooth and rounded like the characters), animated procedurally: legs swing with the speed, heads
 // bob, peck, graze and root. Each one wanders around its yard (WorldPlan yards) with a tiny state machine and shies away
 // from the player. Meshes are built once per look and shared.
 using System;
@@ -40,7 +40,8 @@ namespace Hearthwick.Ambient
         /// <summary>What the prompts call it.</summary>
         public virtual string Kind => GetType().Name.ToLowerInvariant();
         /// <summary>Where a rope goes round its neck.</summary>
-        public Vector3 NeckPoint => head.GlobalTransform * new Vector3(0, 0.02f, 0.06f);
+        public Vector3 NeckPoint => head.GlobalTransform * NeckLocal;
+        protected virtual Vector3 NeckLocal => new(0, 0.02f, 0.06f);
         /// <summary>How fast it trots along on a rope.</summary>
         protected virtual float LeadSpeed => 6.2f;
         protected GameWorld world;
@@ -274,6 +275,14 @@ namespace Hearthwick.Ambient
             stateT = 1.5f + (float)rnd.NextDouble() * 4f;
         }
 
+        /// <summary>For the galleries: settle into a state's pose (grazing, lying down, mid stride) and hold it.</summary>
+        internal void Pose(AnimalState state)
+        {
+            State = state;
+            if (state == AnimalState.Walk) { speed = WalkSpeed; phase = 1.2f; }
+            for (int i = 0; i < 200; i++) Animate(0.05f);
+        }
+
         protected virtual void Animate(float dt)
         {
             for (int i = 0; i < legs.Count; i++)
@@ -319,29 +328,7 @@ namespace Hearthwick.Ambient
             }
         }
 
-        static (Mesh, Mesh, Mesh) Meshes(Color f)
-        {
-            var bb = new MeshBuilder();
-            bb.Ellipsoid(Vector3.Zero, new Vector3(0.15f, 0.14f, 0.19f), f, 7, 10);
-            bb.Ellipsoid(new Vector3(0, 0.02f, -0.1f), new Vector3(0.11f, 0.12f, 0.1f), f, 6, 8);
-            foreach (float sx in new[] { -1f, 1f })
-                bb.Ellipsoid(new Vector3(sx * 0.13f, 0.01f, 0.02f), new Vector3(0.04f, 0.09f, 0.13f), f.Darkened(0.08f), 4, 8);
-            for (int i = 0; i < 3; i++)
-                using (bb.PushXf(new Transform3D(new Basis(Vector3.Right, -0.9f + i * 0.25f), new Vector3((i - 1) * 0.035f, 0.08f, 0.15f))))
-                    bb.Ellipsoid(new Vector3(0, 0, 0.06f), new Vector3(0.035f, 0.02f, 0.09f), i == 1 ? f.Darkened(0.12f) : f, 3, 6);
-            var hb = new MeshBuilder();
-            hb.Sphere(new Vector3(0, 0.07f, -0.02f), 0.085f, f, 7, 10);
-            hb.Cylinder(new Vector3(0, 0.06f, -0.09f), new Vector3(0, 0.05f, -0.17f), 0.035f, 0.0f, Palette.Hex("#f2a23a"), 6);
-            for (int i = 0; i < 3; i++) hb.Sphere(new Vector3(0, 0.15f + (i == 1 ? 0.015f : 0f), -0.05f + i * 0.035f), 0.028f, Palette.Hex("#e0453a"), 4, 6);
-            hb.Ellipsoid(new Vector3(0, 0.0f, -0.08f), new Vector3(0.018f, 0.03f, 0.015f), Palette.Hex("#e0453a"), 3, 5);
-            foreach (float sx in new[] { -1f, 1f })
-                hb.Sphere(new Vector3(sx * 0.06f, 0.09f, -0.07f), 0.016f, Palette.Ink, 3, 5);
-            var lb = new MeshBuilder();
-            var orange = Palette.Hex("#f2a23a");
-            lb.Cylinder(Vector3.Zero, new Vector3(0, -0.13f, 0), 0.014f, 0.012f, orange, 5);
-            for (int k = -1; k <= 1; k++) lb.Beam(new Vector3(0, -0.135f, 0), new Vector3(k * 0.035f, -0.14f, -0.06f), 0.012f, 0.008f, orange);
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh());
-        }
+        static (Mesh, Mesh, Mesh) Meshes(Color f) => AnimalMeshes.Chicken(f);
 
         protected override void Animate(float dt)
         {
@@ -384,27 +371,7 @@ namespace Hearthwick.Ambient
             head.AddChild(Part(m.Head, "HeadMesh"));
         }
 
-        static (Mesh, Mesh) Meshes(int look)
-        {
-            // 0 mallard drake, 1 brown hen, 2 white duck, 3 duckling
-            var bodyC = look switch { 0 => Palette.Hex("#b9b3a6"), 1 => Palette.Hex("#a77a52"), 2 => Palette.White, _ => Palette.Hex("#f6d743") };
-            var headC = look switch { 0 => Palette.Hex("#2f7d4a"), 1 => Palette.Hex("#8a6040"), 2 => Palette.White, _ => Palette.Hex("#f6d743") };
-            var bb = new MeshBuilder();
-            bb.Ellipsoid(new Vector3(0, 0.05f, 0), new Vector3(0.15f, 0.11f, 0.23f), bodyC, 7, 10);
-            using (bb.PushXf(new Transform3D(new Basis(Vector3.Right, -0.6f), new Vector3(0, 0.1f, 0.2f))))
-                bb.Ellipsoid(Vector3.Zero, new Vector3(0.07f, 0.04f, 0.09f), bodyC.Darkened(0.1f), 4, 7);
-            foreach (float sx in new[] { -1f, 1f })
-                bb.Ellipsoid(new Vector3(sx * 0.12f, 0.08f, 0.03f), new Vector3(0.04f, 0.06f, 0.15f), look == 0 ? Palette.Hex("#7a6a5a") : bodyC.Darkened(0.1f), 4, 7);
-            if (look == 0) bb.Ellipsoid(new Vector3(0, 0.1f, -0.15f), new Vector3(0.09f, 0.08f, 0.06f), Palette.Hex("#8a4a3a"), 4, 7);
-            var hb = new MeshBuilder();
-            hb.Cylinder(new Vector3(0, -0.06f, 0.02f), new Vector3(0, 0.02f, 0), 0.055f, 0.05f, look == 0 ? Palette.White : headC, 6);
-            hb.Sphere(new Vector3(0, 0.06f, 0), 0.075f, headC, 7, 10);
-            using (hb.PushXf(new Vector3(0, 0.04f, -0.09f)))
-                hb.Ellipsoid(Vector3.Zero, new Vector3(0.04f, 0.018f, 0.055f), Palette.Hex("#f2a23a"), 4, 6);
-            foreach (float sx in new[] { -1f, 1f })
-                hb.Sphere(new Vector3(sx * 0.055f, 0.08f, -0.035f), 0.014f, Palette.Ink, 3, 5);
-            return (bb.ToMesh(), hb.ToMesh());
-        }
+        static (Mesh, Mesh) Meshes(int look) => AnimalMeshes.Duck(look);
 
         protected override void NextState()
         {
@@ -448,13 +415,13 @@ namespace Hearthwick.Ambient
             if (!built) { mesh = Meshes(); built = true; }
             float s = rnd.NextDouble() < 0.25 ? 0.7f : 1f;   // some lambs
             Scale = Vector3.One * s;
-            body = new Node3D { Name = "Body", Position = new Vector3(0, 0.62f, 0) };
+            body = new Node3D { Name = "Body", Position = new Vector3(0, 0.54f, 0) };
             AddChild(body);
             body.AddChild(Part(mesh.Body, "BodyMesh"));
-            head = new Node3D { Name = "Head", Position = new Vector3(0, 0.12f, -0.46f) };
+            head = new Node3D { Name = "Head", Position = new Vector3(0, 0.13f, -0.42f) };
             body.AddChild(head);
             head.AddChild(Part(mesh.Head, "HeadMesh"));
-            var hips = new[] { new Vector3(-0.17f, -0.22f, -0.28f), new Vector3(0.17f, -0.22f, -0.28f), new Vector3(-0.17f, -0.22f, 0.28f), new Vector3(0.17f, -0.22f, 0.28f) };
+            var hips = new[] { new Vector3(-0.17f, -0.1f, -0.25f), new Vector3(0.17f, -0.1f, -0.25f), new Vector3(-0.17f, -0.1f, 0.25f), new Vector3(0.17f, -0.1f, 0.25f) };
             foreach (var h in hips)
             {
                 var leg = new Node3D { Name = "Leg", Position = h };
@@ -464,34 +431,7 @@ namespace Hearthwick.Ambient
             }
         }
 
-        static (Mesh, Mesh, Mesh) Meshes()
-        {
-            var wool = Palette.Hex("#f6f2e6");
-            var face = Palette.Hex("#3a3236");
-            var bb = new MeshBuilder();
-            bb.Ellipsoid(Vector3.Zero, new Vector3(0.32f, 0.3f, 0.46f), wool, 7, 10);
-            var rnd = new Random(5);
-            for (int i = 0; i < 14; i++)
-            {
-                float a = (float)rnd.NextDouble() * Mathf.Tau, el = (float)rnd.NextDouble() * 1.4f - 0.3f;
-                var d = new Vector3(Mathf.Cos(a) * Mathf.Cos(el) * 0.3f, Mathf.Sin(el) * 0.28f, Mathf.Sin(a) * Mathf.Cos(el) * 0.42f);
-                bb.Sphere(d, 0.14f + (float)rnd.NextDouble() * 0.04f, wool.Darkened((float)rnd.NextDouble() * 0.05f), 4, 6);
-            }
-            bb.Sphere(new Vector3(0, 0.05f, 0.45f), 0.09f, wool, 4, 6);
-            var hb = new MeshBuilder();
-            hb.Ellipsoid(new Vector3(0, -0.02f, -0.08f), new Vector3(0.12f, 0.14f, 0.18f), face, 6, 9);
-            hb.Sphere(new Vector3(0, 0.1f, 0.0f), 0.12f, wool, 5, 8);
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                using (hb.PushXf(new Transform3D(new Basis(Vector3.Forward, sx * 0.4f), new Vector3(sx * 0.15f, 0.04f, -0.02f))))
-                    hb.Ellipsoid(Vector3.Zero, new Vector3(0.08f, 0.025f, 0.045f), face, 3, 6);
-                hb.Sphere(new Vector3(sx * 0.07f, 0.03f, -0.19f), 0.025f, Palette.White, 3, 5);
-                hb.Sphere(new Vector3(sx * 0.072f, 0.03f, -0.208f), 0.012f, Palette.Ink, 3, 4);
-            }
-            var lb = new MeshBuilder();
-            lb.Cylinder(Vector3.Zero, new Vector3(0, -0.4f, 0), 0.045f, 0.04f, face, 6);
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh());
-        }
+        static (Mesh, Mesh, Mesh) Meshes() => AnimalMeshes.Sheep();
 
         protected override void NextState()
         {
@@ -506,9 +446,9 @@ namespace Hearthwick.Ambient
             graze = Mathf.MoveToward(graze, State == AnimalState.Graze ? 1f : 0f, dt * 2f);
             rest = Mathf.MoveToward(rest, State == AnimalState.Rest ? 1f : 0f, dt * 1.2f);
             FoldLegs(legs, rest);
-            head.Position = new Vector3(0, 0.12f - graze * 0.32f - rest * 0.08f, -0.46f - graze * 0.05f);
+            head.Position = new Vector3(0, 0.13f - graze * 0.3f - rest * 0.08f, -0.42f - graze * 0.06f);
             head.Rotation = new Vector3(-graze * 0.6f + (State == AnimalState.Graze ? Mathf.Sin(time * 5f) * 0.05f : 0), State is AnimalState.Idle or AnimalState.Rest ? Mathf.Sin(time * 0.8f) * 0.4f : 0, 0);
-            body.Position = new Vector3(0, Mathf.Lerp(0.62f + Mathf.Abs(Mathf.Sin(phase)) * 0.03f * Mathf.Min(speed, 1f), 0.3f, rest), 0);
+            body.Position = new Vector3(0, Mathf.Lerp(0.54f + Mathf.Abs(Mathf.Sin(phase)) * 0.03f * Mathf.Min(speed, 1f), 0.33f, rest), 0);
         }
 
         /// <summary>Lying down (rest 1): the front legs fold back under the body, the back legs forward.</summary>
@@ -532,22 +472,25 @@ namespace Hearthwick.Ambient
         protected override float FleeRadius => 2.2f;
         protected override float StrideRate => 5.5f;
         protected override float LegSwing => 0.4f;
+        protected override Vector3 NeckLocal => new(0, 0.1f, -0.2f);   // (its head node is the base of the neck)
         float graze, rest;
 
         protected override void Build()
         {
             int look = rnd.Next(3);
             if (!looks.TryGetValue(look, out var m)) looks[look] = m = Meshes(look);
-            body = new Node3D { Name = "Body", Position = new Vector3(0, 0.98f, 0) };
+            body = new Node3D { Name = "Body", Position = new Vector3(0, 0.92f, 0) };
             AddChild(body);
             body.AddChild(Part(m.Body, "BodyMesh"));
-            head = new Node3D { Name = "Head", Position = new Vector3(0, 0.12f, -0.72f) };
+            // the head node is the base of the neck, inside the chest: the neck swings from there, so it never comes apart
+            head = new Node3D { Name = "Head", Position = new Vector3(0, 0.08f, -0.5f) };
             body.AddChild(head);
             head.AddChild(Part(m.Head, "HeadMesh"));
-            tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.22f, 0.68f) };
+            tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.2f, 0.76f) };
             body.AddChild(tail);
             tail.AddChild(Part(m.Tail, "TailMesh"));
-            var hips = new[] { new Vector3(-0.22f, -0.3f, -0.42f), new Vector3(0.22f, -0.3f, -0.42f), new Vector3(-0.22f, -0.3f, 0.42f), new Vector3(0.22f, -0.3f, 0.42f) };
+            // the hips are inside the barrel: the round top of a leg stays buried however it swings
+            var hips = new[] { new Vector3(-0.22f, -0.16f, -0.44f), new Vector3(0.22f, -0.16f, -0.44f), new Vector3(-0.22f, -0.16f, 0.44f), new Vector3(0.22f, -0.16f, 0.44f) };
             foreach (var h in hips)
             {
                 var leg = new Node3D { Name = "Leg", Position = h };
@@ -557,43 +500,7 @@ namespace Hearthwick.Ambient
             }
         }
 
-        static (Mesh, Mesh, Mesh, Mesh) Meshes(int look)
-        {
-            var coat = look == 2 ? Palette.Hex("#b9733f") : Palette.White;
-            var spot = look == 0 ? Palette.Hex("#3a3236") : look == 1 ? Palette.Hex("#8a5a3b") : Palette.White;
-            var pink = Palette.Hex("#f3b2b2");
-            var bb = new MeshBuilder();
-            bb.RoundBox(Vector3.Zero, new Vector3(0.66f, 0.6f, 1.32f), 0.26f, coat, 3);
-            var rnd = new Random(look * 7 + 1);
-            for (int i = 0; i < 6; i++)
-            {
-                float sx = i % 2 == 0 ? -1 : 1;
-                var p = new Vector3(sx * 0.33f, (float)rnd.NextDouble() * 0.3f - 0.1f, (float)rnd.NextDouble() * 1.0f - 0.5f);
-                bb.Ellipsoid(p, new Vector3(0.025f, 0.13f + (float)rnd.NextDouble() * 0.06f, 0.17f + (float)rnd.NextDouble() * 0.08f), spot, 4, 8);
-            }
-            bb.Ellipsoid(new Vector3(0, 0.3f, -0.1f), new Vector3(0.2f, 0.02f, 0.22f), spot, 3, 8);
-            bb.Ellipsoid(new Vector3(0, -0.3f, 0.3f), new Vector3(0.13f, 0.08f, 0.13f), pink, 4, 8);
-            var hb = new MeshBuilder();
-            hb.RoundBox(new Vector3(0, 0, -0.12f), new Vector3(0.38f, 0.36f, 0.44f), 0.14f, coat, 3);
-            hb.RoundBox(new Vector3(0, -0.06f, -0.36f), new Vector3(0.34f, 0.22f, 0.18f), 0.08f, pink, 2);
-            hb.Ellipsoid(new Vector3(0, 0.17f, -0.1f), new Vector3(0.12f, 0.04f, 0.12f), spot, 3, 6);
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                hb.Ellipsoid(new Vector3(sx * 0.07f, -0.07f, -0.455f), new Vector3(0.025f, 0.018f, 0.01f), Palette.Ink, 3, 6);
-                hb.Sphere(new Vector3(sx * 0.15f, 0.07f, -0.3f), 0.03f, Palette.Ink, 3, 6);
-                hb.Sphere(new Vector3(sx * 0.155f, 0.08f, -0.32f), 0.01f, Palette.White, 2, 4);
-                hb.Cylinder(new Vector3(sx * 0.13f, 0.17f, -0.05f), new Vector3(sx * 0.24f, 0.26f, -0.07f), 0.035f, 0.012f, Palette.Hex("#f4e3b0"), 6);
-                using (hb.PushXf(new Transform3D(new Basis(Vector3.Forward, sx * 0.3f), new Vector3(sx * 0.24f, 0.08f, -0.02f))))
-                    hb.Ellipsoid(Vector3.Zero, new Vector3(0.1f, 0.03f, 0.06f), coat, 3, 6);
-            }
-            var lb = new MeshBuilder();
-            lb.Cylinder(Vector3.Zero, new Vector3(0, -0.56f, 0), 0.09f, 0.08f, coat, 7);
-            lb.Cylinder(new Vector3(0, -0.56f, 0), new Vector3(0, -0.68f, 0), 0.085f, 0.09f, Palette.Hex("#3a3236"), 7);
-            var tb = new MeshBuilder();
-            tb.Cylinder(Vector3.Zero, new Vector3(0, -0.55f, 0.06f), 0.025f, 0.02f, coat, 5);
-            tb.Ellipsoid(new Vector3(0, -0.6f, 0.06f), new Vector3(0.05f, 0.08f, 0.05f), spot == Palette.White ? Palette.Hex("#8a5a3b") : spot, 4, 6);
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
-        }
+        static (Mesh, Mesh, Mesh, Mesh) Meshes(int look) => AnimalMeshes.Cow(look);
 
         protected override void NextState()
         {
@@ -608,10 +515,10 @@ namespace Hearthwick.Ambient
             graze = Mathf.MoveToward(graze, State == AnimalState.Graze ? 1f : 0f, dt * 1.5f);
             rest = Mathf.MoveToward(rest, State == AnimalState.Rest ? 1f : 0f, dt * 0.9f);
             Sheep.FoldLegs(legs, rest);
-            body.Position = new Vector3(0, Mathf.Lerp(0.98f, 0.36f, rest), 0);
-            head.Position = new Vector3(0, 0.12f - graze * 0.5f, -0.72f - graze * 0.08f);
+            body.Position = new Vector3(0, Mathf.Lerp(0.92f, 0.47f, rest), 0);
+            head.Position = new Vector3(0, 0.08f - graze * 0.3f, -0.5f - graze * 0.04f);
             // chewing the cud while lying down: the head sways a little
-            head.Rotation = new Vector3(-graze * 0.5f + (State == AnimalState.Graze ? Mathf.Sin(time * 4f) * 0.04f : 0) + rest * Mathf.Sin(time * 3f) * 0.03f,
+            head.Rotation = new Vector3(-graze * 0.85f + (State == AnimalState.Graze ? Mathf.Sin(time * 4f) * 0.04f : 0) + rest * Mathf.Sin(time * 3f) * 0.03f,
                 State is AnimalState.Idle or AnimalState.Rest ? Mathf.Sin(time * 0.6f) * 0.35f : 0, 0);
             tail.Rotation = new Vector3(0.1f - rest * 1.1f, 0, Mathf.Sin(time * 2.3f) * 0.35f * (1f - rest * 0.6f));
         }
@@ -652,12 +559,12 @@ namespace Hearthwick.Ambient
             head = new Node3D { Name = "Head", Position = new Vector3(0, 0.05f, -0.4f) };
             body.AddChild(head);
             head.AddChild(Part(m.Head, "HeadMesh"));
-            tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.1f, 0.42f) };
+            tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.1f, 0.5f) };
             body.AddChild(tail);
             var tm = Part(m.Tail, "TailMesh");
             tm.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             tail.AddChild(tm);
-            var hips = new[] { new Vector3(-0.15f, -0.16f, -0.24f), new Vector3(0.15f, -0.16f, -0.24f), new Vector3(-0.15f, -0.16f, 0.24f), new Vector3(0.15f, -0.16f, 0.24f) };
+            var hips = new[] { new Vector3(-0.16f, -0.1f, -0.25f), new Vector3(0.16f, -0.1f, -0.25f), new Vector3(-0.16f, -0.1f, 0.25f), new Vector3(0.16f, -0.1f, 0.25f) };
             foreach (var h in hips)
             {
                 var leg = new Node3D { Name = "Leg", Position = h };
@@ -669,53 +576,7 @@ namespace Hearthwick.Ambient
             }
         }
 
-        static (Mesh, Mesh, Mesh, Mesh) Meshes(int look)
-        {
-            var pink = Palette.Hex("#f6b3b5");
-            var skin = look switch { 2 => Palette.Hex("#dc8b55"), 3 => Palette.Hex("#3d3539"), _ => pink };
-            var snout = look switch { 2 => Palette.Hex("#eba27c"), 3 => Palette.Hex("#f2a3ab"), _ => Palette.Hex("#f39aa4") };
-            var spot = Palette.Hex("#3d3539");
-            // a chunky barrel of a body; the spots and the saddle band are painted on (vertex colours by direction)
-            var spots = new List<Vector3>();
-            var rnd = new Random(17);
-            if (look == 1)
-                for (int i = 0; i < 7; i++)
-                    spots.Add(new Vector3((i % 2 == 0 ? -1f : 1f) * 0.9f, (float)rnd.NextDouble() * 0.9f - 0.2f, (float)rnd.NextDouble() * 1.4f - 0.6f).Normalized());
-            Color Coat(Vector3 d)
-            {
-                if (look == 3 && d.Z > -0.45f && d.Z < -0.12f) return pink;
-                foreach (var sp in spots) if (d.Dot(sp) > 0.93f) return spot;
-                return skin;
-            }
-            var bb = new MeshBuilder();
-            bb.SuperEllipsoid(Vector3.Zero, new Vector3(0.29f, 0.26f, 0.43f), 2.6f, 2.4f, skin, 16, 28, Coat);
-            // the head: round, chubby cheeks, a short flat snout, beady eyes, floppy ears
-            var hb = new MeshBuilder();
-            hb.Sphere(new Vector3(0, 0.02f, -0.1f), 0.2f, skin, 8, 12);
-            hb.Cylinder(new Vector3(0, -0.03f, -0.24f), new Vector3(0, -0.035f, -0.36f), 0.09f, 0.082f, snout, 12);
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                hb.Sphere(new Vector3(sx * 0.09f, -0.05f, -0.19f), 0.11f, skin, 6, 9);
-                hb.Ellipsoid(new Vector3(sx * 0.03f, -0.035f, -0.362f), new Vector3(0.016f, 0.025f, 0.008f), snout.Darkened(0.45f), 3, 6);
-                hb.Sphere(new Vector3(sx * 0.085f, 0.075f, -0.265f), 0.027f, Palette.Ink, 4, 6);
-                hb.Sphere(new Vector3(sx * 0.091f, 0.085f, -0.283f), 0.009f, Palette.White, 2, 4);
-                using (hb.PushXf(new Transform3D(new Basis(Vector3.Forward, sx * 0.55f) * new Basis(Vector3.Right, -0.75f), new Vector3(sx * 0.12f, 0.17f, -0.1f))))
-                    hb.Ellipsoid(new Vector3(0, 0, -0.06f), new Vector3(0.075f, 0.018f, 0.1f), look == 3 ? skin : skin.Darkened(0.05f), 4, 7);
-            }
-            var lb = new MeshBuilder();
-            lb.Cylinder(new Vector3(0, 0.03f, 0), new Vector3(0, -0.21f, 0), 0.065f, 0.058f, skin, 7);
-            lb.Cylinder(new Vector3(0, -0.21f, 0), new Vector3(0, -0.26f, 0), 0.058f, 0.062f, Palette.Hex("#5e4a46"), 7);
-            // the curly tail: a little corkscrew
-            var tb = new MeshBuilder();
-            var curl = new List<Vector3>();
-            for (int i = 0; i <= 14; i++)
-            {
-                float t = i / 14f, a = t * Mathf.Tau * 1.6f;
-                curl.Add(new Vector3(Mathf.Sin(a) * 0.035f * (1f - t * 0.3f), (1f - Mathf.Cos(a)) * 0.03f + t * 0.03f, t * 0.09f));
-            }
-            tb.Tube(curl, 0.017f, skin, 5);
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
-        }
+        static (Mesh, Mesh, Mesh, Mesh) Meshes(int look) => AnimalMeshes.Pig(look);
 
         // the mud wallow is theirs to walk on
         protected override bool OkAt(P2 p) => (Spot is P2 s && (p - s).Length < 1.1f) || base.OkAt(p);

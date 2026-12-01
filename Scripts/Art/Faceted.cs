@@ -83,9 +83,11 @@ namespace Hearthwick.Art
         /// <summary>A lump (a cloud of leaves, a boulder, a head of cabbage): an icosphere of the given radii, its corners
         /// pushed in and out by `rough` (a fraction of the radius) and turned at random. detail 0 has 20 faces, 1 has 80,
         /// 2 has 320. The detail 0 lump of a seed lies within its detail 1 lump (far and near versions of a tree).
-        /// colorAt(face normal) overrides the colour (moss on the faces looking up).</summary>
+        /// colorAt(face normal) overrides the colour (moss on the faces looking up); paint(direction from the centre, in
+        /// the lump's own proportions) does too when it returns one (a cow's patches). box squares it off: 0 round, 1 a
+        /// cube (the barrel of an animal).</summary>
         public static void Lump(this MeshBuilder b, Vector3 c, Vector3 radii, Color col, int seed, int detail = 1, float rough = 0.16f, float soft = 0.38f,
-            float shade = 0.09f, Func<Vector3, Color> colorAt = null)
+            float shade = 0.09f, Func<Vector3, Color> colorAt = null, float box = 0f, Func<Vector3, Color?> paint = null)
         {
             var (V, T) = Ico(detail);
             var rot = new Basis(Vector3.Up, H(seed, 9001) * Mathf.Tau) * new Basis(Vector3.Right, (H(seed, 9002) - 0.5f) * 0.6f);
@@ -94,20 +96,24 @@ namespace Hearthwick.Art
             {
                 // the 12 corners every detail shares move freely, the ones between them mostly outwards (see the summary)
                 float d = i < 12 ? (H(seed, i) * 2f - 1f) * rough : Mathf.Lerp(-0.3f * rough, rough, H(seed, i));
-                p[i] = c + (rot * V[i]) * radii * (1f + d);
+                var w = rot * V[i];
+                if (box > 0f) w /= Mathf.Pow(Mathf.Max(Mathf.Abs(w.X), Mathf.Max(Mathf.Abs(w.Y), Mathf.Abs(w.Z))), box);
+                p[i] = c + w * radii * (1f + d);
             }
             Vector3 Round(Vector3 q) => ((q - c) / radii).Normalized();
             for (int k = 0; k < T.Length; k += 3)
             {
                 Vector3 p0 = p[T[k]], p1 = p[T[k + 1]], p2 = p[T[k + 2]];
                 if (!Normal(p0, p1, p2, c, out var fn)) continue;
-                var fc = Shade(colorAt?.Invoke(fn) ?? col, fn.Y * shade + (H(seed, 5000 + k) - 0.5f) * 0.05f);
+                var bc = colorAt?.Invoke(fn) ?? col;
+                if (paint != null) bc = paint(Round((p0 + p1 + p2) / 3f)) ?? bc;
+                var fc = Shade(bc, fn.Y * shade + (H(seed, 5000 + k) - 0.5f) * 0.05f);
                 Face(b, p0, p1, p2, fn, Round(p0), Round(p1), Round(p2), soft, fc, fc, fc);
             }
         }
 
-        public static void Lump(this MeshBuilder b, Vector3 c, float r, Color col, int seed, int detail = 1, float rough = 0.16f, float soft = 0.38f, float shade = 0.09f) =>
-            b.Lump(c, new Vector3(r, r, r), col, seed, detail, rough, soft, shade);
+        public static void Lump(this MeshBuilder b, Vector3 c, float r, Color col, int seed, int detail = 1, float rough = 0.16f, float soft = 0.38f, float shade = 0.09f, float box = 0f) =>
+            b.Lump(c, new Vector3(r, r, r), col, seed, detail, rough, soft, shade, null, box);
 
         /// <summary>A trunk, branch, root or stalk: a tube of `sides` flat sides through the path, kinked at its points,
         /// radius r[i] at each (0 ends it in a point). capA / capB: the colour of a flat end (a sawn log), its middle

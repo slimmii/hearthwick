@@ -116,7 +116,7 @@ namespace Hearthwick.Horses
             // paler under the belly
             body = new Node3D { Name = "Body", Position = new Vector3(0, 1.05f, 0) };
             rig.AddChild(body);
-            var bb = new MeshBuilder();
+            var bb = MeshBuilder.Sculpt();
             bb.Sweep(new[] { P(0, 0.0f, -0.6f), P(0, -0.02f, -0.36f), P(0, -0.035f, -0.08f), P(0, -0.02f, 0.22f), P(0, 0.02f, 0.5f), P(0, 0.0f, 0.68f) },
                 new[] { 0.3f, 0.375f, 0.39f, 0.385f, 0.4f, 0.33f }, new[] { 0.34f, 0.4f, 0.385f, 0.375f, 0.4f, 0.33f }, coat, 16, null, 2.3f, true,
                 (i, j) => j >= 10 && j <= 14 ? coat.Lightened(0.1f) : coat);
@@ -154,7 +154,7 @@ namespace Hearthwick.Horses
             // the neck: thick at the shoulder, arching up to the poll; the mane a ridge of overlapping locks down its crest
             neck = new Node3D { Name = "Neck", Position = new Vector3(0, 0.2f, -0.62f) };
             body.AddChild(neck);
-            var nb = new MeshBuilder();
+            var nb = MeshBuilder.Sculpt();
             nb.Sweep(new[] { P(0, -0.12f, 0.12f), P(0, 0.12f, -0.02f), P(0, 0.38f, -0.2f), P(0, 0.6f, -0.34f) },
                 new[] { 0.25f, 0.23f, 0.185f, 0.16f }, new[] { 0.33f, 0.28f, 0.215f, 0.18f }, coat, 14, null, 2.2f);
             for (int i = 0; i < 7; i++)
@@ -169,7 +169,7 @@ namespace Hearthwick.Horses
             // the head: a broad forehead and round cheeks tapering to a soft, paler muzzle; big eyes, leaf ears, a forelock
             head = new Node3D { Name = "Head", Position = new Vector3(0, 0.62f, -0.36f), Rotation = new Vector3(-0.5f, 0, 0) };
             neck.AddChild(head);
-            var hb = new MeshBuilder();
+            var hb = MeshBuilder.Sculpt();
             var muzzle = Look.Pattern == "blaze" ? white : light;
             hb.Sweep(new[] { P(0, 0.04f, 0.04f), P(0, 0.05f, -0.12f), P(0, 0.01f, -0.3f), P(0, -0.035f, -0.43f), P(0, -0.04f, -0.52f) },
                 new[] { 0.17f, 0.2f, 0.165f, 0.15f, 0.155f }, new[] { 0.18f, 0.215f, 0.17f, 0.14f, 0.135f }, coat, 14, null, 2.4f, true,
@@ -206,7 +206,7 @@ namespace Hearthwick.Horses
             // the tail: a full plume from the dock, swelling and then tapering to a point
             tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.25f, 0.82f) };
             body.AddChild(tail);
-            var tb = new MeshBuilder();
+            var tb = MeshBuilder.Sculpt();
             tb.Sweep(new[] { P(0, 0.02f, -0.12f), P(0, 0.0f, 0.1f), P(0, -0.2f, 0.24f), P(0, -0.5f, 0.27f), P(0, -0.76f, 0.22f), P(0, -0.9f, 0.16f) },
                 new[] { 0.06f, 0.1f, 0.14f, 0.15f, 0.11f, 0f }, new[] { 0.06f, 0.09f, 0.12f, 0.13f, 0.1f, 0f }, mane, 10);
             tb.Sweep(new[] { P(0.06f, -0.1f, 0.2f), P(0.09f, -0.4f, 0.26f), P(0.07f, -0.68f, 0.24f) }, new[] { 0.05f, 0.07f, 0f }, new[] { 0.05f, 0.07f, 0f }, mane.Lightened(0.06f), 8);
@@ -222,13 +222,13 @@ namespace Hearthwick.Horses
                 float m = hind ? 1.15f : 1f;
                 upper[i] = new Node3D { Name = "Leg" + i, Position = hips[i] };
                 body.AddChild(upper[i]);
-                var ub = new MeshBuilder();
+                var ub = MeshBuilder.Sculpt();
                 ub.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0.16f), new Vector2(0.13f * m, 0.12f), new Vector2(0.165f * m, 0.0f), new Vector2(0.155f * m, -0.14f),
                     new Vector2(0.12f, -0.3f), new Vector2(0.105f, -0.4f), new Vector2(0.11f, -0.45f), new Vector2(0f, -0.47f) }, coat, 12, hind ? 1.25f : 1.1f);
                 upper[i].AddChild(ub.ToInstance("Upper"));
                 lower[i] = new Node3D { Name = "Lower", Position = new Vector3(0, -0.42f, 0) };
                 upper[i].AddChild(lower[i]);
-                var lb = new MeshBuilder();
+                var lb = MeshBuilder.Sculpt();
                 var shin = sock ? white : coat;
                 lb.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0.05f), new Vector2(0.1f, 0.03f), new Vector2(0.105f, -0.03f), new Vector2(0.085f, -0.14f), new Vector2(0.085f, -0.24f),
                     new Vector2(0.11f, -0.31f), new Vector2(0.105f, -0.35f) }, shin, 12);

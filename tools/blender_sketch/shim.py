@@ -40,8 +40,8 @@ class MB:
                 remap.append(key[k])
             faces = [tuple(remap[i] for i in f) for f in faces]; verts = out
         base = len(s.v)
-        for p in verts:
-            q = s.xf @ p; s.v.append((q.x, -q.z, q.y)); s.c.append(col)
+        for k, p in enumerate(verts):
+            q = s.xf @ p; s.v.append((q.x, -q.z, q.y)); s.c.append(col[k] if isinstance(col, list) else col)
         for f in faces:
             g = tuple(dict.fromkeys(base + i for i in f))
             if len(g) >= 3: s.f.append(g)
@@ -127,6 +127,35 @@ class MB:
             for j in range(seg):
                 v0 = i * seg + j; v1 = i * seg + (j + 1) % seg; faces.append((v0, v1, v1 + seg, v0 + seg))
         s._emit(verts, faces, col, True)
+    def sweep(s, path, w, d, col, seg=10, n=2.0, color_at=None):
+        """MeshBuilder.Sweep: a superellipse section (half width w[i], half depth d[i], exponent n) along a path, with
+        round caps on open ends. color_at(i, j) colours path point i, section point j."""
+        path = [Vector(p) for p in path]; m = len(path); sp = lambda v, e: math.copysign(abs(v) ** e, v)
+        tan = [(path[1] - path[0] if i == 0 else path[-1] - path[-2] if i == m - 1 else path[i + 1] - path[i - 1]).normalized() for i in range(m)]
+        prev = Vector((0, 0, -1)) if abs(tan[0].y) > 0.9 else Vector((0, 1, 0)); side = []; up = []
+        for i in range(m):
+            sd = tan[i].cross(prev)
+            if sd.length < 1e-5: sd = tan[i].cross(Vector((1, 0, 0)))
+            sd.normalize(); side.append(sd); up.append(sd.cross(tan[i]).normalized()); prev = up[-1]
+        rings = []
+        if w[0] > 1e-5 or d[0] > 1e-5:
+            ln = min(w[0], d[0])
+            for k in range(4, 0, -1):
+                be = math.pi * 0.5 * k / 4; rings.append((path[0] - tan[0] * ln * math.sin(be), 0, w[0] * math.cos(be), d[0] * math.cos(be)))
+        for i in range(m): rings.append((path[i], i, w[i], d[i]))
+        if w[-1] > 1e-5 or d[-1] > 1e-5:
+            ln = min(w[-1], d[-1])
+            for k in range(1, 5):
+                be = math.pi * 0.5 * k / 4; rings.append((path[-1] + tan[-1] * ln * math.sin(be), m - 1, w[-1] * math.cos(be), d[-1] * math.cos(be)))
+        verts = []; cols = []; faces = []
+        for (c, i, ww, dd) in rings:
+            for j in range(seg):
+                a = math.tau * j / seg
+                verts.append(c + side[i] * ww * sp(math.cos(a), 2 / n) + up[i] * dd * sp(math.sin(a), 2 / n)); cols.append(color_at(i, j) if color_at else col)
+        for r in range(len(rings) - 1):
+            for j in range(seg):
+                v0 = r * seg + j; v1 = r * seg + (j + 1) % seg; faces.append((v0, v1, v1 + seg, v0 + seg))
+        s._emit(verts, faces, cols, False)
     def extrude(s, poly, depth, col):
         n = len(poly); f = [V(p[0], p[1], -depth / 2) for p in poly]; k = [V(p[0], p[1], depth / 2) for p in poly]
         s._emit(f, [tuple(range(n))], col, False); s._emit(k, [tuple(range(n))], col, False)

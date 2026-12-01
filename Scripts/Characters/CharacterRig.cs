@@ -90,7 +90,8 @@ namespace Hearthwick.Characters
             }
 
             // torso (+ neck, + extras on the torso)
-            var tb = new MeshBuilder();
+            var tb = MeshBuilder.Sculpt();
+            tb.Coarse = 1;   // (clothing layers are offset from the torso's surface: coarser, they cut through each other)
             outfit.Build(tb, a, tw, td);
             tb.Cylinder(new Vector3(0, TorsoH - 0.03f, 0), new Vector3(0, TorsoH + 0.06f, 0), 0.056f, 0.054f, a.SkinC, 14, false, false);
             if (extra.Bone == Bone.Torso) extra.Build(tb, a, tw, td);
@@ -102,7 +103,7 @@ namespace Hearthwick.Characters
             body.AddChild(skirt);
             if (outfit.BuildSkirt != null)
             {
-                var sb = new MeshBuilder();
+                var sb = MeshBuilder.Sculpt();
                 using (sb.PushXf(new Vector3(0, -0.06f, 0))) outfit.BuildSkirt(sb, a, tw, td);
                 Mesh(sb, "SkirtMesh", skirt);
             }
@@ -110,7 +111,7 @@ namespace Hearthwick.Characters
             body.AddChild(back);
             if (extra.Bone == Bone.Back)
             {
-                var bb = new MeshBuilder();
+                var bb = MeshBuilder.Sculpt();
                 extra.Build(bb, a, tw, td);
                 Mesh(bb, "BackMesh", back);
             }
@@ -121,16 +122,20 @@ namespace Hearthwick.Characters
             var center = new Vector3(0, HH + HeadLift, 0);
             var hair = Hair.GetOrFirst(a.Hair);
             var hat = HatOf(a);
-            var hb = new MeshBuilder();
+            var hb = MeshBuilder.Sculpt();
             using (hb.PushXf(center))
             {
                 HeadShape.Build(hb, a.SkinC);
                 Mark("head");
+                // (the face stays fine: its features are small and lie on the head's true curve)
+                int coarse = hb.Coarse;
+                hb.Coarse = 1;
                 if (!hair.HidesEars && !hat.Encloses) BuildEars(hb, a);
                 if (a.Blush) BuildBlush(hb, a);
                 Noses.GetOrFirst(a.Nose).Build(hb, a);
                 Mouths.GetOrFirst(a.Mouth).Build(hb, a);
                 Brows.GetOrFirst(a.Brows).Build(hb, a);
+                hb.Coarse = coarse;
                 Mark("face");
                 hair.Build(hb, a);
                 Mark("hair");
@@ -174,12 +179,12 @@ namespace Hearthwick.Characters
         {
             var n = new Node3D { Name = side < 0 ? "ArmL" : "ArmR", Position = new Vector3(side * (tw * 0.5f + 0.042f), TorsoH - 0.07f, 0) };
             body.AddChild(n);
-            var ub = new MeshBuilder();
+            var ub = MeshBuilder.Sculpt();
             BuildUpperArm(ub, a, outfit, side);
             mesh(ub, "UpperArm", n, true);
             var e = new Node3D { Name = "Elbow", Position = new Vector3(0, -UpperArmLen, 0) };
             n.AddChild(e);
-            var fb = new MeshBuilder();
+            var fb = MeshBuilder.Sculpt();
             BuildForearm(fb, a, outfit, side);
             mesh(fb, "Forearm", e, true);
             return (n, e);
@@ -190,17 +195,17 @@ namespace Hearthwick.Characters
         {
             var hip = new Node3D { Name = side < 0 ? "LegL" : "LegR", Position = new Vector3(side * legX, 0.02f, 0) };
             body.AddChild(hip);
-            var tb = new MeshBuilder();
+            var tb = MeshBuilder.Sculpt();
             BuildThigh(tb, a, outfit, side);
             mesh(tb, "Thigh", hip, true);
             var knee = new Node3D { Name = "Knee", Position = new Vector3(0, -ThighLen, 0) };
             hip.AddChild(knee);
-            var sb = new MeshBuilder();
+            var sb = MeshBuilder.Sculpt();
             BuildShin(sb, a, outfit, side);
             mesh(sb, "Shin", knee, true);
             var ankle = new Node3D { Name = "Ankle", Position = new Vector3(0, -ShinLen, 0) };
             knee.AddChild(ankle);
-            var fb = new MeshBuilder();
+            var fb = MeshBuilder.Sculpt();
             BuildFoot(fb, a, outfit, side);
             mesh(fb, "Foot", ankle, true);
             return (hip, knee, ankle);
