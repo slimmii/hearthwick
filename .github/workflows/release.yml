@@ -115,6 +115,9 @@ jobs:
           ./Hearthwick.app/Contents/MacOS/Hearthwick --headless --quit-after 300 -- --new --save=memory 2>&1 | tee run.log
           grep -q "\[main\] Hearthwick" run.log
           ! grep -q "Unhandled exception" run.log
+      - name: Start the launcher (headless, two seconds)
+        timeout-minutes: 2
+        run: '"./Hearthwick Launcher.app/Contents/MacOS/Hearthwick Launcher" --headless --quit-after 120 -- --releases=http://127.0.0.1:1'
 
   publish:
     needs: build
