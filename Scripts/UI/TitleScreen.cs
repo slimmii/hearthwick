@@ -38,6 +38,7 @@ namespace Hearthwick.UI
             var size = new Vector2(280, 54);
             if (SaveSystem.Exists) buttons.AddChild(UiTheme.Button("Continue", () => Main.Instance.ContinueGame(), 24, size));
             buttons.AddChild(UiTheme.Button("New Game", () => Main.Instance.OpenCreator(editing: false), 24, size));
+            if (Net.NetFeature.Instance?.JoinScreen is { } join) buttons.AddChild(UiTheme.Button("Join a game", join.Open, 24, size));
             buttons.AddChild(UiTheme.Button("Quit", () => GetTree().Quit(), 24, size));
             Visible = true;
         }

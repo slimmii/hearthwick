@@ -12,6 +12,8 @@ fail=0
 step() { local name=$1; shift; printf '%-14s' "$name"; if "$@" > "$OUT/$name.log" 2>&1; then echo "ok"; else echo "FAILED (see $OUT/$name.log)"; fail=1; fi; }
 
 step build bash -c 'dotnet build -nologo 2>&1 | tee /dev/stderr | grep -q "Build succeeded"'
+# the dedicated multiplayer server: it builds without Godot, so the server code stays engine-free
+step server bash -c 'dotnet build -nologo -c Release Server 2>&1 | tee /dev/stderr | grep -q "Build succeeded"'
 for proj in Tests/*/*.csproj; do
   name=$(basename "$(dirname "$proj")")
   step "$name" bash -c "cd $(dirname "$proj") && dotnet run -c Release"

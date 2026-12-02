@@ -75,6 +75,42 @@ namespace Hearthwick.Horses
         readonly Random rnd = new();
         public PlayerCharacter Rider { get; private set; }
 
+        /// <summary>Ridden by another player (multiplayer): placed by their game's updates (PuppetTo), no will of its own.</summary>
+        public bool Puppet;
+
+        public void PuppetTo(Vector3 pos, float yaw, float spd)
+        {
+            GlobalPosition = pos;
+            Yaw = yaw;
+            speed = spd;
+            Velocity = Vector3.Zero;
+            State = HorseState.Idle;
+            stateTime = 0;
+            if (rig != null) rig.Rotation = new Vector3(0, Yaw, 0);
+        }
+
+        // ---- in someone else's world (SharedWorld.Follower): the authority's game moves it, this copy follows
+
+        NetFollow net;
+        HorseState netState;
+
+        public void NetTo(Vector3 pos, float yaw, float spd, HorseState st)
+        {
+            net.Set(pos, yaw, spd);
+            netState = st;
+        }
+
+        void FollowNet(float dt)
+        {
+            var (pos, yaw) = net.Step(GlobalPosition, Yaw, dt);
+            GlobalPosition = pos;
+            Yaw = yaw;
+            speed = net.Speed;
+            State = netState == HorseState.Ridden ? HorseState.Idle : netState;
+            Velocity = Vector3.Zero;
+            if (rig != null) rig.Rotation = new Vector3(0, Yaw, 0);
+        }
+
         public float Heading => Yaw;
         public float MoveSpeed => Mathf.Abs(speed);
         public float Speed => speed;
@@ -242,7 +278,7 @@ namespace Hearthwick.Horses
         public Vector3 InteractPoint => GlobalPosition + Vector3.Up * 1f;
         public float InteractRadius => 2.6f;
         public string InteractPrompt => $"Ride {Look.Name}";
-        public bool CanInteract(PlayerCharacter p) => Rider == null && p.Riding == null;
+        public bool CanInteract(PlayerCharacter p) => Rider == null && p.Riding == null && !Puppet;
         public void Interact(PlayerCharacter p) => GameWorld.Current.Feature<HorsesFeature>()?.Mount(this);
 
         public void SetRider(PlayerCharacter p)
@@ -250,6 +286,15 @@ namespace Hearthwick.Horses
             Rider = p;
             State = p != null ? HorseState.Ridden : HorseState.Idle;
             stateTime = 0;
+            // (what the authority last said about it is old now: it stays where the rider left it until it says more)
+            net.Has = false;
+        }
+
+        /// <summary>Left here by a rider: it grazes about this spot (a ranch horse keeps to its paddock's size).</summary>
+        public void Settle()
+        {
+            Home = GlobalPosition;
+            HomeRadius = Id.StartsWith("ranch") ? HomeRadius : 5f;
         }
 
         public void CallTo(Vector3 where)
@@ -264,7 +309,9 @@ namespace Hearthwick.Horses
 
         public override void _PhysicsProcess(double delta)
         {
+            if (Puppet) return;
             float dt = (float)delta;
+            if (SharedWorld.Follower && Rider == null) { FollowNet(dt); return; }
             stateTime += dt;
             float want = 0f, turn = 0f;
             var w = GameWorld.Current;
@@ -272,7 +319,7 @@ namespace Hearthwick.Horses
             {
                 case HorseState.Ridden:
                 {
-                    bool ctl = w != null && w.Mode == GameMode.Play;
+                    bool ctl = w != null && w.Mode == GameMode.Play && !GameInput.Typing;
                     float fwd = ctl ? Input.GetActionStrength(GameInput.Forward) - Input.GetActionStrength(GameInput.Back) : 0f;
                     float steer = ctl ? Input.GetActionStrength(GameInput.Right) - Input.GetActionStrength(GameInput.Left) : 0f;
                     if (fwd > 0.1f) want = ctl && Input.IsActionPressed(GameInput.Sprint) ? GallopSpeed : ctl && Input.IsActionPressed(GameInput.Walk) ? WalkSpeed : CanterSpeed;

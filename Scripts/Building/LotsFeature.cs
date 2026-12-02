@@ -20,6 +20,8 @@ namespace Hearthwick.Building
     {
         public readonly List<LotNode> Lots = new();
         public BuildController Build { get; private set; }
+        /// <summary>Who else is building on a lot right now (multiplayer: Net/NetFeature), or null.</summary>
+        public Func<LotNode, string> BusyWith;
         GameWorld world;
 
         public LotNode Find(string id) => Lots.FirstOrDefault(l => string.Equals(l.Site.Id, id, StringComparison.OrdinalIgnoreCase));

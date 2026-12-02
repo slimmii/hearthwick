@@ -1,6 +1,8 @@
 // Villagers: a dozen neighbours in Hearthwick and a handful in every other town, each with their own look, who stroll
 // between their plaza and the houses by day, chat when you press E (a speech bubble, a wave) and go home in the evening.
 // They walk on their town's waypoints (WorldPlan.Waypoints; no path finding). Far from the player they stop animating.
+// In a multiplayer game one game walks them (SharedWorld) and the others follow it; talking to one asks that game, and
+// what they say comes back to everyone.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,6 +34,10 @@ namespace Hearthwick.Villagers
 
         public Town Town;
         public List<Vector3> Waypoints;
+        /// <summary>Its place in VillagersFeature.All (the same in every game: the others' copies are found by it).</summary>
+        public int Index;
+        IAvatar talkTo;
+        public float Speed => speed;
 
         public Villager(Appearance look, int seed) { Look = look; rnd = new Random(seed); }
         public Villager() : this(new Appearance(), 0) { }
@@ -62,6 +68,36 @@ namespace Hearthwick.Villagers
             bubble.Text = text;
             bubble.Visible = true;
             bubbleT = seconds;
+            // (the game that walks them: everyone hears it)
+            SharedWorld.Tell(null, "villager_say", $"{Index}\n{seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}\n{text}");
+        }
+
+        // ---- a copy in someone else's world (SharedWorld.Follower): it goes where their game says
+
+        NetFollow net;
+        RigPose netPose;
+
+        public void NetTo(Vector3 pos, float yaw, float spd, RigPose pose, bool atHome)
+        {
+            net.Set(pos, yaw, spd);
+            netPose = pose;
+            AtHome = atHome;
+            // (a jump, or one that was out of sight: there now, so it is shown where it is)
+            if (GlobalPosition.DistanceTo(pos) > 8f) { GlobalPosition = pos; Yaw = yaw; }
+        }
+
+        public void FollowNet(double delta)
+        {
+            float dt = (float)delta;
+            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Visible = false; }
+            var (pos, yaw) = net.Step(GlobalPosition, Yaw, dt);
+            if (net.Has) pos.Y = Mathf.Lerp(GlobalPosition.Y, net.Pos.Y, 1f - Mathf.Exp(-dt * 15f));
+            GlobalPosition = pos;
+            Yaw = yaw;
+            speed = net.Speed;
+            Rig.Rotation = new Vector3(0, Yaw, 0);
+            Rig.Speed = speed;
+            Rig.Pose = netPose;
         }
 
         public void Step(double delta, GameWorld w)
@@ -71,8 +107,8 @@ namespace Hearthwick.Villagers
             if (talkT > 0)
             {
                 talkT -= delta;
-                // face the player while chatting
-                var to = w.Player.GlobalPosition - GlobalPosition;
+                // face whoever they chat with
+                var to = (talkTo != null && talkTo.Present ? talkTo.Ground : w.Player.GlobalPosition) - GlobalPosition;
                 Yaw = Mathf.LerpAngle(Yaw, Mathf.Atan2(-to.X, -to.Z), 1f - Mathf.Exp(-dt * 8f));
                 speed = 0;
                 if (talkT <= 0) Rig.Pose = RigPose.Normal;
@@ -89,8 +125,8 @@ namespace Hearthwick.Villagers
                     Yaw = Mathf.LerpAngle(Yaw, want, 1f - Mathf.Exp(-dt * 6f));
                     speed = Mathf.MoveToward(speed, 2.0f, dt * 4f);
                     var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
-                    // keep a little distance from the player instead of walking through them
-                    var pp = w.Player.GlobalPosition - GlobalPosition; pp.Y = 0;
+                    // keep a little distance from the players instead of walking through them
+                    var pp = SharedWorld.Nearest(w.Player, GlobalPosition, out _).Ground - GlobalPosition; pp.Y = 0;
                     if (pp.Length() < 1.0f && pp.Normalized().Dot(fwd) > 0.5f) { speed = 0; waitT = 0.6; }
                     GlobalPosition += fwd * speed * dt;
                 }
@@ -141,12 +177,21 @@ namespace Hearthwick.Villagers
 
         public void Interact(PlayerCharacter p)
         {
+            // (another game walks them: ask it, and their words come back)
+            if (!SharedWorld.Ask("talk", Index.ToString())) Talk(p);
+        }
+
+        /// <summary>Stops for a chat with this player: a wave and a line (by name now and then).</summary>
+        public void Talk(IAvatar who)
+        {
+            if (AtHome) return;
+            talkTo = who;
             talkT = 4.5;
             Rig.Pose = RigPose.Wave;
             string line;
             if (Town != null && !Town.Authored && rnd.NextDouble() < 0.6) line = TownLine();
             else line = Lines[rnd.Next(Lines.Length)];
-            if (rnd.NextDouble() < 0.25) line = $"Oh, hello {p.Appearance.Name}! " + line;
+            if (rnd.NextDouble() < 0.25) line = $"Oh, hello {who.DisplayName}! " + line;
             Say(line, 4.5);
             GetTree().CreateTimer(1.2).Timeout += () => { if (Rig.Pose == RigPose.Wave) Rig.Pose = RigPose.Normal; };
         }
@@ -177,7 +222,7 @@ namespace Hearthwick.Villagers
                 {
                     int seed = town.Authored ? 1000 + i : town.Seed * 31 + i;
                     var look = Appearance.Random(new Random(seed));
-                    var v = new Villager(look, 500 + n++) { Name = "Villager_" + look.Name, Town = town, Waypoints = wps };
+                    var v = new Villager(look, 500 + n++) { Name = "Villager_" + look.Name, Town = town, Waypoints = wps, Index = All.Count };
                     AddChild(v);
                     var home = town.Authored ? WorldLayout.Lots.Where(l => l.Region == "Hearthwick").ElementAt(i % 11) : homes[i % homes.Count];
                     v.Home = FrontOf(home, 1.2f);
@@ -189,6 +234,14 @@ namespace Hearthwick.Villagers
                     w.Interactables.Add(v);
                 }
             }
+            // another player talks to one (their game asks ours), and what ours say reaches theirs
+            SharedWorld.On("talk", (who, arg) => { if (int.TryParse(arg, out int i) && i >= 0 && i < All.Count) All[i].Talk(who); });
+            SharedWorld.OnEvent("villager_say", data =>
+            {
+                var parts = data.Split('\n', 3);
+                if (parts.Length == 3 && int.TryParse(parts[0], out int i) && i >= 0 && i < All.Count)
+                    All[i].Say(parts[2], double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sec) ? sec : 4);
+            });
         }
 
         Vector3 FrontOf(LotSite lot, float off)
@@ -225,6 +278,19 @@ namespace Hearthwick.Villagers
         {
             bool evening = Evening;
             var pp = world.Player.GlobalPosition;
+            if (SharedWorld.Follower)
+            {
+                // another game walks them: ours follow
+                foreach (var v in All)
+                {
+                    float d = v.GlobalPosition.DistanceTo(pp);
+                    bool show = !v.AtHome && d < 230f;
+                    if (v.Visible != show) v.Visible = show;
+                    if (v.Rig != null) v.Rig.Animate = d < 120f;
+                    if (show && v.Rig != null) v.FollowNet(dt);
+                }
+                return;
+            }
             foreach (var v in All)
             {
                 if (v.AtHome)

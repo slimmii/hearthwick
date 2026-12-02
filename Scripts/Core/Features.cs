@@ -104,5 +104,8 @@ namespace Hearthwick.Core
         public const string Toast = "toast";                       // string message
         public const string GroundChanged = "ground_changed";      // World.GroundChange (a plot's pad came or went)
         public const string Splash = "splash";                     // Player.WaterSplash (the player landed in / hopped out of water)
+        public const string PlotAdded = "plot_added";              // World.LotSite (the player marked out a plot; before its LotChanged)
+        public const string PlotRemoved = "plot_removed";          // World.LotSite (the player took a plot away)
+        public const string GateChanged = "gate_changed";          // Building.GateChange (a gate was opened or shut)
     }
 }

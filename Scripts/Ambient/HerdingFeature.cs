@@ -4,6 +4,10 @@
 // the path the player walked, so it comes through the gate the player came through. Fences and walls stop the animals
 // the player moved (open gates let them pass), the rope slips off when the player gets too far ahead, and what was
 // moved where is saved.
+//
+// In a multiplayer game the game that simulates the animals (SharedWorld) does all of this, for every player: another
+// player's E asks it to put the rope on (or take it off), their animals follow the path they walk, and it tells them
+// what happened. The other games only draw the ropes, from whoever leads the animal (Animal.LedBy) to its neck.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,7 +35,12 @@ namespace Hearthwick.Ambient
         sealed class Lead
         {
             public Animal A;
-            public MeshInstance3D Rope;
+            public IAvatar By;
+        }
+
+        sealed class Rope
+        {
+            public MeshInstance3D Node;
             public ArrayMesh Mesh;
         }
 
@@ -53,11 +62,17 @@ namespace Hearthwick.Ambient
         readonly List<Lead> leads = new();
         readonly Dictionary<Animal, Place> places = new();
         readonly Dictionary<Animal, (P2 Home, float Radius, P2? Spot)> originals = new();
-        readonly List<Vector3> trail = new();
+        readonly Dictionary<Animal, Rope> ropes = new();
+        /// <summary>The path each player walked (the animals they lead follow it).</summary>
+        readonly Dictionary<IAvatar, List<Vector3>> trails = new();
         Animal candidate;
         LotNode lastLot;
         float adoptT;
-        bool explained;
+        readonly HashSet<int> explained = new();
+        bool wasFollower;
+        int mine;
+
+        IAvatar Me => world.Player;
 
         public void Init(GameWorld w)
         {
@@ -67,40 +82,58 @@ namespace Hearthwick.Ambient
             plan = WorldPlan.Get(w.HF);
             if (ambient == null) return;
             w.Interactables.Add(this);
+            // what other players ask of the game that runs the animals
+            SharedWorld.On("lead", (who, arg) => { if (AnimalAt(arg) is Animal a) Attach(a, who); });
+            SharedWorld.On("lead_fetch", (who, arg) =>
+            {
+                if (AnimalAt(arg) is not Animal a || a.LedBy != null) return;
+                Fetch(a, who);
+                Attach(a, who);
+            });
+            SharedWorld.On("unlead", (who, arg) => { if (AnimalAt(arg) is Animal a && a.LedBy == who) Release(a); });
+            SharedWorld.On("unlead_all", (who, _) => { foreach (var l in leads.Where(l => l.By == who).ToList()) Release(l.A); });
+            SharedWorld.OnEvent("toast", t => world.Toast(t));
         }
+
+        Animal AnimalAt(string index) => int.TryParse(index, out int i) && i >= 0 && i < ambient.Animals.Count ? ambient.Animals[i] : null;
 
         // ---- the rope: E next to an animal
 
         public Vector3 InteractPoint => candidate?.GlobalPosition ?? new Vector3(0, -1e6f, 0);
         public float InteractRadius => Reach;
-        public bool CanInteract(PlayerCharacter p) => candidate != null && (IsLed(candidate) || leads.Count < MaxRopes);
-        public string InteractPrompt => candidate == null ? "" : IsLed(candidate) ? $"Take the rope off the {candidate.Kind}" : $"Put a rope on the {candidate.Kind}";
+        public bool CanInteract(PlayerCharacter p) => candidate != null && (candidate.LedBy == Me || mine < MaxRopes);
+        public string InteractPrompt => candidate == null ? "" : candidate.LedBy == Me ? $"Take the rope off the {candidate.Kind}" : $"Put a rope on the {candidate.Kind}";
 
         public void Interact(PlayerCharacter p)
         {
             if (candidate == null) return;
-            if (IsLed(candidate)) Release(candidate);
-            else Attach(candidate);
+            string i = ambient.Animals.IndexOf(candidate).ToString();
+            if (candidate.LedBy == Me) { if (!SharedWorld.Ask("unlead", i)) Release(candidate); }
+            else if (!SharedWorld.Ask("lead", i)) Attach(candidate, Me);
         }
 
-        public bool IsLed(Animal a) => leads.Any(l => l.A == a);
-        public IEnumerable<Animal> Led => leads.Select(l => l.A);
+        public bool IsLed(Animal a) => a.LedBy != null;
+        /// <summary>The animals the local player leads.</summary>
+        public IEnumerable<Animal> Led => ambient.Animals.Where(a => a.LedBy == Me);
 
-        public bool Attach(Animal a)
+        /// <summary>Puts a rope on: it follows this player (the game that runs the animals does this).</summary>
+        public bool Attach(Animal a, IAvatar by, bool quiet = false)
         {
-            if (a == null || !a.Leadable || IsLed(a) || leads.Count >= MaxRopes) return false;
+            if (a == null || by == null || !a.Leadable || leads.Count(l => l.By == by) >= MaxRopes) return false;
+            if (a.LedBy != null)
+            {
+                if (a.LedBy != by) SharedWorld.Tell(by, "toast", $"{a.LedBy.DisplayName} is leading that {a.Kind}.");
+                return false;
+            }
             if (!originals.ContainsKey(a)) originals[a] = (a.Home, a.Radius, a.Spot);
             places.Remove(a);
             a.Walkable = _ => true;
             a.Blocked = Blocked;
             a.Spot = null;
             a.SetLed(true);
-            var mesh = new ArrayMesh();
-            var rope = new MeshInstance3D { Name = "Rope", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            AddChild(rope);
-            leads.Add(new Lead { A = a, Rope = rope, Mesh = mesh });
-            world.Toast(explained ? $"The {a.Kind} comes along." : $"The {a.Kind} comes along. Lead it into a pen and take the rope off (E) to keep it there.");
-            explained = true;
+            a.LedBy = by;
+            leads.Add(new Lead { A = a, By = by });
+            if (!quiet) SharedWorld.Tell(by, "toast", explained.Add(by.NetId) ? $"The {a.Kind} comes along. Lead it into a pen and take the rope off (E) to keep it there." : $"The {a.Kind} comes along.");
             return true;
         }
 
@@ -110,11 +143,20 @@ namespace Hearthwick.Ambient
             var lead = leads.FirstOrDefault(l => l.A == a);
             if (lead == null) return;
             leads.Remove(lead);
-            lead.Rope.QueueFree();
             a.SetLed(false);
+            a.LedBy = null;
             bool penned = Settle(a);
-            if (quiet) return;
-            world.Toast(slipped ? $"The rope slipped off the {a.Kind}." : penned ? $"The {a.Kind} settles into its pen." : $"You let the {a.Kind} go. It will graze here.");
+            if (quiet || !lead.By.Present) return;
+            SharedWorld.Tell(lead.By, "toast", slipped ? $"The rope slipped off the {a.Kind}." : penned ? $"The {a.Kind} settles into its pen." : $"You let the {a.Kind} go. It will graze here.");
+        }
+
+        /// <summary>Brings an animal next to a player (testing).</summary>
+        void Fetch(Animal a, IAvatar who)
+        {
+            if (!originals.ContainsKey(a)) originals[a] = (a.Home, a.Radius, a.Spot);
+            var q = who.Ground + who.FacingDir * 1.6f;
+            MoveTo(a, new P2(q.X, q.Z), Mathf.Atan2(-who.FacingDir.X, -who.FacingDir.Z));
+            a.Visible = true;
         }
 
         /// <summary>Makes where it stands the animal's home: the pen round it, or else a patch of open ground. True: a pen.</summary>
@@ -229,37 +271,47 @@ namespace Hearthwick.Ambient
             float dt = (float)delta;
             var player = world.Player;
             var pp = player.Riding?.GlobalPosition ?? player.GlobalPosition;
+            bool follower = SharedWorld.Follower;
+            if (wasFollower && !follower) Adopt();
+            wasFollower = follower;
 
-            // the path the player walked: the animals on a rope follow it
-            if (trail.Count == 0 || trail[^1].DistanceTo(pp) > 0.25f)
+            if (!follower)
             {
-                if (trail.Count > 0 && trail[^1].DistanceTo(pp) > 6f) trail.Clear();   // a teleport: no path to follow
-                trail.Add(pp);
-                if (trail.Count > 160) trail.RemoveAt(0);
+                // the path each player walked: the animals on their rope follow it
+                Walked(Me);
+                foreach (var o in SharedWorld.Others) if (leads.Any(l => l.By == o)) Walked(o);
+                foreach (var gone in trails.Keys.Where(k => !k.Present).ToList()) trails.Remove(gone);
+                var count = new Dictionary<IAvatar, int>();
+                foreach (var lead in leads.ToList())
+                {
+                    var a = lead.A;
+                    if (!lead.By.Present) { Release(a, quiet: true); continue; }
+                    var at = lead.By.Ground;
+                    float away = new Vector2(a.Position.X - at.X, a.Position.Z - at.Z).Length();
+                    if (away > SlipDistance || a.Away) { Release(a, slipped: true); continue; }
+                    count.TryGetValue(lead.By, out int i);
+                    count[lead.By] = i + 1;
+                    float behind = (lead.By.Mounted ? 2.8f : 1.6f) + i * 1.4f;
+                    a.LeadTo = away < behind * 0.8f ? a.Position : TrailPoint(lead.By, behind);
+                }
             }
-            for (int i = leads.Count - 1; i >= 0; i--)
-            {
-                var lead = leads[i];
-                var a = lead.A;
-                float away = new Vector2(a.Position.X - pp.X, a.Position.Z - pp.Z).Length();
-                if (away > SlipDistance || !a.Visible || a.Away) { Release(a, slipped: true); continue; }
-                float behind = (player.Riding != null ? 2.8f : 1.6f) + i * 1.4f;
-                a.LeadTo = away < behind * 0.8f ? a.Position : TrailPoint(behind);
-                DrawRope(lead, player);
-            }
+            DrawRopes();
 
-            // which animal E would rope (or unrope): the nearest one in reach
+            // which animal E would rope (or unrope): the nearest one in reach (not one someone else leads)
             candidate = null;
+            mine = 0;
+            foreach (var a in ambient.Animals) if (a.LedBy == Me) mine++;
             if (world.Mode == GameMode.Play && player.Riding == null)
             {
                 float best = Reach;
                 foreach (var a in ambient.Animals)
                 {
-                    if (!a.Leadable || !a.Visible || a.Away) continue;
+                    if (!a.Leadable || !a.Visible || a.Away || (a.LedBy != null && a.LedBy != Me)) continue;
                     float d = a.Position.DistanceTo(pp);
                     if (d < best) { best = d; candidate = a; }
                 }
             }
+            if (follower) return;
 
             // pens that were rebuilt, and loose animals that find a fence built round them
             adoptT -= dt;
@@ -284,9 +336,51 @@ namespace Hearthwick.Ambient
             }
         }
 
-        /// <summary>The spot this far back along the path the player walked.</summary>
-        Vector3 TrailPoint(float behind)
+        void Walked(IAvatar who)
         {
+            if (!trails.TryGetValue(who, out var trail)) trails[who] = trail = new List<Vector3>();
+            var pp = who.Ground;
+            if (trail.Count == 0 || trail[^1].DistanceTo(pp) > 0.25f)
+            {
+                if (trail.Count > 0 && trail[^1].DistanceTo(pp) > 6f) trail.Clear();   // a teleport: no path to follow
+                trail.Add(pp);
+                if (trail.Count > 160) trail.RemoveAt(0);
+            }
+        }
+
+        /// <summary>Another game ran the animals until now (it left): this one takes over. The ropes it had are ours to
+        /// run now, and an animal that was moved somewhere (into a pen, or far from its yard) stays there.</summary>
+        void Adopt()
+        {
+            leads.Clear();
+            foreach (var a in ambient.Animals)
+            {
+                if (!a.Leadable) continue;
+                var by = a.LedBy;
+                a.LedBy = null;
+                if (by != null && by.Present) { Attach(a, by, quiet: true); continue; }
+                if (a.State == AnimalState.Led) a.SetLed(false);
+                if (places.ContainsKey(a)) continue;
+                var at = new P2(a.Position.X, a.Position.Z);
+                bool penned = false;
+                if (LotNear(at) is LotNode lot)
+                {
+                    var t = lot.TileAt(new Vector3(at.X, lot.GroundY, at.Z));
+                    penned = lot.Model.PenAt(t.X, t.Z) != null;
+                }
+                if (penned || (at - a.Home).Length > a.Radius * 1.3f)
+                {
+                    if (!originals.ContainsKey(a)) originals[a] = (a.Home, a.Radius, a.Spot);
+                    a.Spot = null;
+                    Settle(a);
+                }
+            }
+        }
+
+        /// <summary>The spot this far back along the path a player walked.</summary>
+        Vector3 TrailPoint(IAvatar who, float behind)
+        {
+            if (!trails.TryGetValue(who, out var trail) || trail.Count == 0) return who.Ground;
             float left = behind;
             for (int i = trail.Count - 1; i > 0; i--)
             {
@@ -294,15 +388,38 @@ namespace Hearthwick.Ambient
                 if (seg >= left) return trail[i].Lerp(trail[i - 1], left / Mathf.Max(seg, 1e-4f));
                 left -= seg;
             }
-            return trail.Count > 0 ? trail[0] : world.Player.GlobalPosition;
+            return trail[0];
+        }
+
+        /// <summary>A rope for every animal someone leads (in every game: the copies know who leads them too).</summary>
+        void DrawRopes()
+        {
+            foreach (var a in ambient.Animals)
+            {
+                bool want = a.LedBy != null && a.LedBy.Present && a.Visible;
+                ropes.TryGetValue(a, out var rope);
+                if (!want)
+                {
+                    if (rope != null) { rope.Node.QueueFree(); ropes.Remove(a); }
+                    continue;
+                }
+                if (rope == null)
+                {
+                    rope = new Rope { Mesh = new ArrayMesh() };
+                    rope.Node = new MeshInstance3D { Name = "Rope", Mesh = rope.Mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    AddChild(rope.Node);
+                    ropes[a] = rope;
+                }
+                DrawRope(rope, a, a.LedBy);
+            }
         }
 
         /// <summary>The rope from the player's hand to the animal's neck: it hangs slack when they are close and pulls
         /// straight when the player gets ahead; a loop round the neck.</summary>
-        void DrawRope(Lead lead, PlayerCharacter player)
+        void DrawRope(Rope rope, Animal a, IAvatar by)
         {
-            var from = player.Rig.HandPosition(1);
-            var to = lead.A.NeckPoint;
+            var from = by.Rig.HandPosition(1);
+            var to = a.NeckPoint;
             float d = from.DistanceTo(to);
             float sag = Mathf.Sqrt(Mathf.Max(RopeLength * RopeLength - d * d, 0f)) * 0.3f;
             var path = new List<Vector3>();
@@ -319,15 +436,18 @@ namespace Hearthwick.Ambient
             b.Tube(path, 0.018f, RopeC, 5);
             b.Sphere(to, 0.04f, RopeC.Darkened(0.12f), 4, 6);
             b.Sphere(from, 0.03f, RopeC.Darkened(0.12f), 4, 6);
-            b.ToMesh(lead.Mesh);
+            b.ToMesh(rope.Mesh);
         }
 
         // ---- new game / save / load
 
         void Reset()
         {
-            foreach (var l in leads) { l.Rope.QueueFree(); l.A.SetLed(false); }
+            foreach (var l in leads) l.A.SetLed(false);
             leads.Clear();
+            foreach (var a in ambient.Animals) a.LedBy = null;
+            foreach (var r in ropes.Values) r.Node.QueueFree();
+            ropes.Clear();
             foreach (var (a, o) in originals)
             {
                 a.Home = o.Home; a.Radius = o.Radius; a.Spot = o.Spot;
@@ -336,7 +456,7 @@ namespace Hearthwick.Ambient
             }
             originals.Clear();
             places.Clear();
-            trail.Clear();
+            trails.Clear();
             candidate = null;
         }
 
@@ -353,7 +473,7 @@ namespace Hearthwick.Ambient
         {
             if (ambient == null) return null;
             var arr = new JsonArray();
-            foreach (var a in places.Keys.Concat(Led).Distinct())
+            foreach (var a in places.Keys.Concat(leads.Select(l => l.A)).Distinct())
             {
                 places.TryGetValue(a, out var place);
                 var o = new JsonObject
@@ -389,7 +509,7 @@ namespace Hearthwick.Ambient
         // ---- MCP
 
         public string StateKey => "herding";
-        public JsonNode McpState() => new JsonObject { ["leading"] = leads.Count, ["moved"] = places.Count, ["penned"] = places.Values.Count(p => p.Penned) };
+        public JsonNode McpState() => new JsonObject { ["leading"] = mine, ["moved"] = places.Count, ["penned"] = places.Values.Count(p => p.Penned) };
 
         JsonObject Describe(Animal a)
         {
@@ -397,7 +517,7 @@ namespace Hearthwick.Ambient
             return new JsonObject
             {
                 ["index"] = ambient.Animals.IndexOf(a), ["kind"] = a.Kind, ["position"] = McpCtx.V3(a.Position), ["state"] = a.State.ToString(),
-                ["led"] = IsLed(a), ["pen"] = place != null && place.Penned ? place.LotId : null,
+                ["led"] = IsLed(a), ["led_by"] = a.LedBy?.DisplayName, ["lead_to"] = a.LedBy != null ? McpCtx.V3(a.LeadTo) : null, ["speed"] = Math.Round(a.Speed, 2), ["pen"] = place != null && place.Penned ? place.LotId : null,
                 ["home"] = new JsonArray(Math.Round(a.Home.X, 1), Math.Round(a.Home.Z, 1)), ["radius"] = Math.Round(a.Radius, 1),
             };
         }
@@ -405,7 +525,7 @@ namespace Hearthwick.Ambient
         public void RegisterMcp(McpRegistry r)
         {
             if (ambient == null) return;
-            r.AddSync("herd_state", "Herding: the animals on a rope behind the player, the ones the player moved (in which lot's pen, or loose), " +
+            r.AddSync("herd_state", "Herding: the animals on a rope behind the player (on_ropes: behind anyone, in a multiplayer game), the ones the player moved (in which lot's pen, or loose), " +
                 "and the pens of every lot that has fences (tiles, gates and whether they are open).", S.Object(), (c, a) =>
                 {
                     var pens = new JsonArray();
@@ -420,6 +540,7 @@ namespace Hearthwick.Ambient
                     return McpToolResult.Json(new JsonObject
                     {
                         ["leading"] = new JsonArray(Led.Select(x => (JsonNode)Describe(x)).ToArray()),
+                        ["on_ropes"] = new JsonArray(ambient.Animals.Where(x => x.LedBy != null).Select(x => (JsonNode)Describe(x)).ToArray()),
                         ["moved"] = new JsonArray(places.Keys.Select(x => (JsonNode)Describe(x)).ToArray()),
                         ["pens"] = pens, ["max_ropes"] = MaxRopes,
                     });
@@ -429,7 +550,11 @@ namespace Hearthwick.Ambient
                 "for testing. Led animals follow the path the player walks.", S.Object(
                     ("kind", S.Str("sheep | cow | pig | piglet")), ("fetch", S.Bool("Bring it next to the player first.")), ("release", S.Bool("Take the ropes off instead."))), async (c, a) =>
                 {
-                    if (a.Bool("release", false)) foreach (var x in Led.ToList()) Release(x);
+                    if (a.Bool("release", false))
+                    {
+                        if (SharedWorld.Ask("unlead_all")) await c.WaitUntil(() => mine == 0, 5, "the ropes to come off (another game runs the animals)");
+                        else foreach (var x in leads.Where(l => l.By == Me).Select(l => l.A).ToList()) Release(x);
+                    }
                     else
                     {
                         var p = world.Player.GlobalPosition;
@@ -438,14 +563,14 @@ namespace Hearthwick.Ambient
                             .OrderBy(x => x.Position.DistanceTo(p)).FirstOrDefault() ?? throw new McpToolException("no such animal (ambient_list)");
                         bool fetch = a.Bool("fetch", false);
                         if (!fetch && pick.Position.DistanceTo(p) > Reach) throw new McpToolException($"the nearest one is {pick.Position.DistanceTo(p):0.0} m away: walk up to it, or pass fetch=true");
-                        if (fetch)
+                        if (mine >= MaxRopes) throw new McpToolException($"already leading {MaxRopes}");
+                        if (SharedWorld.Ask(fetch ? "lead_fetch" : "lead", ambient.Animals.IndexOf(pick).ToString()))
+                            await c.WaitUntil(() => pick.LedBy == Me, 5, "the rope (another game runs the animals)");
+                        else
                         {
-                            if (!originals.ContainsKey(pick)) originals[pick] = (pick.Home, pick.Radius, pick.Spot);
-                            var q = p + world.Player.FacingDir * 1.6f;
-                            MoveTo(pick, new P2(q.X, q.Z), world.Player.Facing);
-                            pick.Visible = true;
+                            if (fetch) Fetch(pick, Me);
+                            if (!Attach(pick, Me)) throw new McpToolException($"already leading {MaxRopes}");
                         }
-                        if (!Attach(pick)) throw new McpToolException($"already leading {MaxRopes}");
                     }
                     await c.Frames(3);
                     return McpToolResult.Json(new JsonObject

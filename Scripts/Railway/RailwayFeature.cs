@@ -53,6 +53,15 @@ namespace Hearthwick.Trains
             Train.Arrived += OnArrived;
             Train.Departed += OnDeparted;
             for (int i = 2; i < Train.Cars.Count; i++) w.Interactables.Add(new BoardPoint(this, Train.Cars[i]));
+            // in a multiplayer game one game runs the train: the others ask it to skip or to come
+            SharedWorld.On("train_skip", (_, _) => SkipToNextStop());
+            SharedWorld.On("train_call", (_, id) => { var st = rail.Stations.FirstOrDefault(x => x.Id == id); if (st != null) CallTrain(st); });
+            // (train_board, for testing: the train waits at that station now)
+            SharedWorld.On("train_hold", (_, id) =>
+            {
+                var st = rail.Stations.FirstOrDefault(x => x.Id == id);
+                if (st != null && !(Train.State == TrainState.Dwelling && Train.AtStation == st)) Train.StopAtStation(st, Train.DwellTime);
+            });
             w.Interactables.Add(new AlightPoint(this));
             foreach (var st in rail.Stations) w.Interactables.Add(new TimetablePoint(this, st));
             Train.StopAtStation(rail.Stations[0], 40);
@@ -355,13 +364,32 @@ namespace Hearthwick.Trains
         // ------------------------------------------------------------------ riding
 
         public bool Riding => world.Player.Riding is TrainCar;
+        /// <summary>Where the player sits: row * 2 + side.</summary>
+        public int SeatIndex => seatRow * 2 + seatSide;
+        /// <summary>Multiplayer: is this seat of this car taken by another player? (Set by the net feature.)</summary>
+        public Func<int, int, bool> SeatTaken;
+
+        /// <summary>A seat of a car (row * 2 + side), where the hips go, or null.</summary>
+        public Transform3D? SeatTransform(int car, int seat)
+        {
+            if (Train == null || car < 2 || car >= Train.Cars.Count || seat < 0 || seat >= TrainMeshes.SeatRows.Length * 2) return null;
+            return Train.Cars[car].Seat(seat / 2, seat % 2);
+        }
 
         public void Board(TrainCar car)
         {
             var p = world.Player;
             if (p.Riding != null || Train == null) return;
-            // the first free-looking seat (the player is the only passenger: front row, aisle side)
-            seatRow = 1; seatSide = car.Index % 2;
+            // a seat by the aisle near the front, or the first one nobody else sits in
+            int want = 2 + car.Index % 2, seats = TrainMeshes.SeatRows.Length * 2;
+            for (int k = 0; k < seats; k++)
+            {
+                int i = (want + k) % seats;
+                if (SeatTaken != null && SeatTaken(car.Index, i)) continue;
+                want = i;
+                break;
+            }
+            seatRow = want / 2; seatSide = want % 2;
             p.Riding = car;
             p.CollisionLayer = 0;
             p.CollisionMask = 0;
@@ -476,12 +504,13 @@ namespace Hearthwick.Trains
         public void Tick(double dt)
         {
             if (Train == null) return;
-            Train.Advance((float)dt);
+            if (SharedWorld.Follower) Train.Coast((float)dt);
+            else Train.Advance((float)dt);
             Train.Place((float)dt, world);
             if (Riding)
             {
                 SeatPlayer();
-                if (world.Mode == GameMode.Play && Input.IsActionJustPressed(GameInput.Skip)) SkipToNextStop();
+                if (world.Mode == GameMode.Play && Input.IsActionJustPressed(GameInput.Skip) && !SharedWorld.Ask("train_skip")) SkipToNextStop();
                 if (world.Mode == GameMode.Play && Input.IsActionJustPressed(GameInput.Interact) && Train.State != TrainState.Dwelling && world.Focus == null)
                     world.Toast($"The train is moving! Wait for {Train.NextStop?.Name}, or press T to skip ahead.");
             }
@@ -546,7 +575,7 @@ namespace Hearthwick.Trains
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && !(f.Train.State == TrainState.Dwelling && f.Train.AtStation == st) && f.Eta(st) > 25f;
             public void Interact(PlayerCharacter p)
             {
-                f.CallTrain(st);
+                if (!SharedWorld.Ask("train_call", st.Id)) f.CallTrain(st);
                 f.world.Toast($"You wait on the platform... here comes the train to {st.Name}!");
             }
         }
@@ -639,7 +668,12 @@ namespace Hearthwick.Trains
                     : rail.Stations.OrderBy(x => (x.PlatformCenter - new P2(world.Player.GlobalPosition.X, world.Player.GlobalPosition.Z)).Length).First();
                 var pc = st.PlatformCenter;
                 world.Player.Teleport(new Vector3(pc.X, hf.RailAt(st.Along) + 0.4f, pc.Z));
-                if (!(Train.State == TrainState.Dwelling && Train.AtStation == st)) Train.StopAtStation(st, Train.DwellTime);
+                bool there() => Train.State == TrainState.Dwelling && Train.AtStation == st;
+                if (!there())
+                {
+                    if (SharedWorld.Ask("train_hold", st.Id)) await c.WaitUntil(there, 5, "the train (another game runs it)");
+                    else Train.StopAtStation(st, Train.DwellTime);
+                }
                 Train.Place(0, world);
                 await c.Frames(2);
                 Board(Train.Carriage(1));
@@ -657,7 +691,8 @@ namespace Hearthwick.Trains
             r.Add("train_skip", "Skips ahead: the train pulls into its next stop (as pressing T while riding).", S.Object(), async (c, a) =>
             {
                 if (Train == null) throw new McpToolException("this world has no railway");
-                SkipToNextStop();
+                if (SharedWorld.Ask("train_skip")) await c.Frames(30);
+                else SkipToNextStop();
                 await c.Frames(2);
                 return McpToolResult.Json(new JsonObject { ["next"] = Train.NextStop?.Name, ["metres_to_go"] = Math.Round(Train.DistanceTo(Train.NextStop)) });
             }, mutates: true);

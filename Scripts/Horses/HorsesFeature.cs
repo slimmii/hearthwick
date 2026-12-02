@@ -27,6 +27,8 @@ namespace Hearthwick.Horses
         {
             world = w;
             BuildPaddock();
+            // another player whistles (their game asks ours, which moves the horses)
+            SharedWorld.On("whistle", (who, id) => { var h = Horses.FirstOrDefault(x => x.Id == id); if (h != null) Call(h, who); });
         }
 
         // ---- the paddock fence (a ring of posts and rails with a gate toward the stable)
@@ -164,8 +166,7 @@ namespace Hearthwick.Horses
             var p = world.Player;
             if (p.Riding is not Horse h) return;
             h.SetRider(null);
-            h.Home = h.GlobalPosition;
-            h.HomeRadius = h.Id.StartsWith("ranch") ? h.HomeRadius : 5f;
+            h.Settle();
             p.Riding = null;
             p.Rig.Pose = Characters.RigPose.Normal;
             p.Rig.RideBounce = 0;
@@ -202,16 +203,23 @@ namespace Hearthwick.Horses
             var h = LastRidden ?? Horses.FirstOrDefault(x => x.Owned);
             if (h == null) { world.Toast("You don't have a horse yet. Visit Clover Ranch!"); return; }
             var p = world.Player;
-            if (h.GlobalPosition.DistanceTo(p.GlobalPosition) > 160f)
-            {
-                // too far to hear: it arrives from just out of sight
-                var behind = p.GlobalPosition - p.FacingDir * 40f;
-                h.GlobalPosition = world.Terrain.OnGround(behind.X, behind.Z) + Vector3.Up * 0.3f;
-            }
-            h.CallTo(p.GlobalPosition);
+            if (!SharedWorld.Ask("whistle", h.Id)) Call(h, p);
             p.Rig.Pose = Characters.RigPose.Wave;
             GetTree().CreateTimer(1.0).Timeout += () => { if (p.Rig.Pose == Characters.RigPose.Wave) p.Rig.Pose = Characters.RigPose.Normal; };
             world.Toast($"*whistle* {h.Look.Name} is coming!");
+        }
+
+        /// <summary>The horse comes to this player (too far to hear: it arrives from just out of sight).</summary>
+        void Call(Horse h, IAvatar who)
+        {
+            if (h.Rider != null || h.Puppet) return;
+            var at = who.Ground;
+            if (h.GlobalPosition.DistanceTo(at) > 160f)
+            {
+                var behind = at - who.FacingDir * 40f;
+                h.GlobalPosition = world.Terrain.OnGround(behind.X, behind.Z) + Vector3.Up * 0.3f;
+            }
+            h.CallTo(at);
         }
 
         void Wave()

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The dedicated multiplayer server: the same engine-free server the game runs when a player opens their world to the
+       network (Scripts/Net/Shared), as a console program. No Godot: if this builds, the server code stays engine-free. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>12</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>hearthwick-server</AssemblyName>
+    <RootNamespace>Hearthwick.Server</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="../Scripts/Net/Shared/*.cs" />
+    <Compile Include="../Scripts/Building/Model/*.cs" />
+    <Compile Include="../Scripts/Core/Registry.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="LiteNetLib" Version="2.1.5" />
+  </ItemGroup>
+</Project>

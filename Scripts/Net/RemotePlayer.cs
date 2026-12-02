@@ -1,0 +1,201 @@
+// Another player in a multiplayer game: their character (the same rig as ours, in their look), a name over their head,
+// what they say in a bubble, and the horse they ride. Their game sends where they are about 20 times a second
+// (Net/Shared/Protocol.cs PlayerState); this draws them a little in the past (Delay) and blends between two updates, so
+// they move smoothly whatever the network does. Big jumps (a teleport, boarding the train) snap. On the train they sit in
+// their seat of our copy of the train (which follows the authority's), so they ride along without lagging behind it.
+using System.Collections.Generic;
+using Godot;
+using Hearthwick.Art;
+using Hearthwick.Characters;
+using Hearthwick.Core;
+using Hearthwick.Horses;
+using Hearthwick.Trains;
+
+namespace Hearthwick.Net
+{
+    public sealed partial class RemotePlayer : Node3D, IAvatar
+    {
+        public int Id;
+        public string PlayerName { get; private set; }
+        public Appearance Look { get; private set; }
+        public CharacterRig Rig { get; private set; }
+        public PlayerState Latest { get; private set; }
+        public bool HasState => samples.Count > 0;
+        /// <summary>In build or plot mode (standing by a lot).</summary>
+        public bool Building => (Latest.Flags & StateFlags.Building) != 0;
+        public bool OnTrain => (Latest.Flags & StateFlags.OnTrain) != 0;
+
+        // (as the living world sees them: Core/SharedWorld.cs)
+        public int NetId => Id;
+        public string DisplayName => PlayerName;
+        public Vector3 Ground => horse != null && IsInstanceValid(horse) ? horse.GlobalPosition : GlobalPosition;
+        public Vector3 FacingDir { get { float y = Rig.Rotation.Y; return new Vector3(-Mathf.Sin(y), 0, -Mathf.Cos(y)); } }
+        public bool Mounted => (Latest.Flags & (StateFlags.OnHorse | StateFlags.OnTrain)) != 0;
+        public bool Present => IsInstanceValid(this) && !IsQueuedForDeletion();
+
+        /// <summary>How far in the past others are drawn (seconds): two or three updates, so there is always one to blend to.</summary>
+        const double Delay = 0.11;
+        const float SnapDistance = 25f;
+
+        readonly struct Sample
+        {
+            public readonly double T;
+            public readonly PlayerState S;
+            public Sample(double t, PlayerState s) { T = t; S = s; }
+        }
+
+        readonly List<Sample> samples = new();
+        Label3D tag, bubble;
+        double bubbleT;
+        Horse horse;
+
+        public void Setup(int id, string name, Appearance look)
+        {
+            Id = id;
+            PlayerName = name;
+            Name = $"Remote_{id}";
+            Rig = new CharacterRig { Name = "Rig" };
+            AddChild(Rig);
+            tag = new Label3D
+            {
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.004f, FontSize = 34, OutlineSize = 9,
+                Modulate = Colors.White, OutlineModulate = new Color(0.2f, 0.12f, 0.06f, 0.9f), VisibilityRangeEnd = 70f,
+                NoDepthTest = false, RenderPriority = 4,
+            };
+            AddChild(tag);
+            bubble = new Label3D
+            {
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40, OutlineSize = 12,
+                Modulate = Palette.Hex("#4a2f20"), OutlineModulate = Palette.Hex("#fff8ea"), Visible = false,
+                Width = 520, AutowrapMode = TextServer.AutowrapMode.WordSmart, NoDepthTest = true, RenderPriority = 5,
+            };
+            AddChild(bubble);
+            SetLook(look);
+            // doors open for other players too
+            AddToGroup("door_openers");
+            Visible = false;
+            // after the world's features (the train moves first, then they sit in it)
+            ProcessPriority = 10;
+        }
+
+        public void SetLook(Appearance look)
+        {
+            Look = look;
+            Rig.Build(look);
+            Rig.RunSpeed = 5.6f;
+            tag.Text = PlayerName;
+            float h = 1.95f * Rig.Scale.Y;
+            tag.Position = new Vector3(0, h, 0);
+            bubble.Position = new Vector3(0, h + 0.4f, 0);
+        }
+
+        public void Say(string text, double seconds = 6)
+        {
+            bubble.Text = text;
+            bubble.Visible = true;
+            bubbleT = seconds;
+        }
+
+        static double Now => Time.GetTicksMsec() / 1000.0;
+
+        public void Push(PlayerState s)
+        {
+            double t = Now;
+            if (samples.Count > 0)
+            {
+                var last = samples[^1];
+                // after a pause (standing still sends little) start from where they stood just before this update, not
+                // from the last update long ago
+                if (t - last.T > 0.2) samples.Add(new Sample(t - 1.0 / NetInfo.StateRate, last.S));
+            }
+            samples.Add(new Sample(t, s));
+            while (samples.Count > 24) samples.RemoveAt(0);
+            Latest = s;
+            if (!Visible) { Visible = true; Place(s, s, 0f); }
+        }
+
+        public override void _Process(double delta)
+        {
+            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Visible = false; }
+            if (samples.Count == 0) return;
+            double rt = Now - Delay;
+            // drop what is too old to be needed (keep one before the render time)
+            while (samples.Count > 2 && samples[1].T <= rt) samples.RemoveAt(0);
+            var a = samples[0];
+            var b = samples.Count > 1 ? samples[1] : a;
+            float t = b.T > a.T ? (float)Mathf.Clamp((rt - a.T) / (b.T - a.T), 0, 1) : 1f;
+            if (rt >= b.T) { a = b; t = 0f; }
+            Place(a.S, b.S, t);
+            if (OnTrain) Seat(Latest);
+        }
+
+        /// <summary>On the train: in their seat of our copy of it.</summary>
+        void Seat(in PlayerState s)
+        {
+            var rail = GameWorld.Current?.Feature<RailwayFeature>();
+            if (rail?.SeatTransform(s.TrainCar, s.TrainSeat) is not Transform3D seat) return;
+            GlobalPosition = seat.Origin + Vector3.Down * (Rig.SeatHeight - 0.04f);
+            var yaw = seat.Basis.GetEuler().Y;
+            Rig.Rotation = new Vector3(0, yaw, 0);
+            Rig.Pose = RigPose.Sit;
+            Rig.Speed = 0;
+            Rig.Grounded = true;
+        }
+
+        void Place(in PlayerState a, in PlayerState b, float t)
+        {
+            var pa = new Vector3(a.X, a.Y, a.Z);
+            var pb = new Vector3(b.X, b.Y, b.Z);
+            var pos = pa.DistanceTo(pb) > SnapDistance ? pb : pa.Lerp(pb, t);
+            float facing = Mathf.LerpAngle(a.Facing, b.Facing, t);
+            GlobalPosition = pos;
+            var s = t < 0.5f ? a : b;
+            Rig.Rotation = new Vector3(0, facing, 0);
+            Rig.Speed = Mathf.Lerp(a.Speed, b.Speed, t);
+            Rig.VerticalSpeed = s.VerticalSpeed;
+            Rig.Grounded = (s.Flags & StateFlags.Grounded) != 0;
+            Rig.Swimming = (s.Flags & StateFlags.Swimming) != 0;
+            Rig.WaterLine = s.WaterLine;
+            Rig.Climb = s.Climb > 0 ? Mathf.Max(s.Climb, 1e-3f) : 0f;
+            Rig.Pose = (RigPose)s.Pose;
+            Rig.RideBounce = s.RideBounce;
+            Ride(s, pos, facing, Mathf.Lerp(a.HorseSpeed, b.HorseSpeed, t));
+        }
+
+        /// <summary>On a horse: our copy of that horse goes where theirs is, under them (and back to grazing when they get off).</summary>
+        void Ride(in PlayerState s, Vector3 pos, float facing, float speed)
+        {
+            Horse want = null;
+            if ((s.Flags & StateFlags.OnHorse) != 0 && !string.IsNullOrEmpty(s.Horse))
+            {
+                if (horse != null && horse.Id == s.Horse) want = horse;
+                else
+                {
+                    var hf = GameWorld.Current?.Feature<HorsesFeature>();
+                    if (hf != null) foreach (var h in hf.Horses) if (h.Id == s.Horse) { want = h; break; }
+                }
+                // (we ride it ourselves: leave it to us)
+                if (want != null && (want.Rider != null || (want.Puppet && want != horse))) want = null;
+            }
+            if (want != horse) ReleaseHorse();
+            horse = want;
+            if (horse == null) return;
+            horse.Puppet = true;
+            var fwd = new Vector3(-Mathf.Sin(facing), 0, -Mathf.Cos(facing));
+            horse.PuppetTo(pos - Vector3.Up * (Horse.SeatHeight - Rig.SeatHeight) - fwd * 0.08f, facing, speed);
+        }
+
+        public void ReleaseHorse()
+        {
+            if (horse != null && IsInstanceValid(horse))
+            {
+                horse.Puppet = false;
+                // (the game that simulates it: it grazes where they got off)
+                if (!SharedWorld.Follower) horse.Settle();
+            }
+            horse = null;
+        }
+
+        public override void _ExitTree() => ReleaseHorse();
+    }
+}

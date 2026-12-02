@@ -1,0 +1,721 @@
+// Multiplayer: open your game to the network (the pause menu, --host) and others join it (the title screen's "Join a
+// game", --join=address). The world is shared through a server (Net/Shared/GameServer.cs): the host's game runs it on
+// a thread and talks to it like everyone else, over a loopback link, so the same server also runs on its own (Server/).
+//
+// What is shared: the players (where they are, their look, waving, riding, swimming, chat), the lots (every edit, and
+// who is building where: one builder per lot), the plots, the gates and the clock (the host's: a guest's time skips go
+// back), and the living world: the train, the horses, the farm animals (and who leads which on a rope, and the pens
+// they were put in), the villagers. One game simulates that (the authority: the host's, on a dedicated server whoever
+// has been there longest; Core/SharedWorld.cs) and sends it (EntitySync.cs); the others follow it and ask it for what
+// their players do. Only the birds, butterflies and the like are each game's own. A guest never saves their own game
+// while they are in someone else's.
+//
+// This feature only translates: the world's events (Events.LotChanged, GateChanged, PlotAdded, PlotRemoved,
+// AppearanceChanged) go out as messages, and messages from the others are applied to the world with `applying` set so
+// they do not echo back.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using Godot;
+using Hearthwick.Building;
+using Hearthwick.Building.Model;
+using Hearthwick.Characters;
+using Hearthwick.Core;
+using Hearthwick.Horses;
+using Hearthwick.Mcp;
+using Hearthwick.World;
+using S = Hearthwick.Mcp.McpSchema;
+
+namespace Hearthwick.Net
+{
+    public enum NetRole { None, Host, Guest }
+
+    [GameFeature("net", 900)]
+    public sealed partial class NetFeature : Node, IGameFeature, IMcpState
+    {
+        public static NetFeature Instance { get; private set; }
+
+        public NetRole Role { get; private set; }
+        /// <summary>In a multiplayer game (hosting it or joined to one).</summary>
+        public bool Online => Role != NetRole.None && joined;
+        /// <summary>Joining: what is happening (for the join panel), or why it failed.</summary>
+        public string Status { get; private set; }
+        public bool Connecting => link != null && !joined;
+        public string MyName { get; private set; }
+        public string ServerName { get; private set; }
+        /// <summary>Where others can join this game (hosting).</summary>
+        public string JoinAddress { get; private set; }
+        public int Ping => link?.Ping ?? 0;
+        public IEnumerable<RemotePlayer> Others => remotes.Values;
+        public GameServer Server => server;
+        /// <summary>A chat line (name, or null for the server; text) for the chat box.</summary>
+        public event Action<string, string> ChatLine;
+
+        GameWorld world;
+        GameServer server;
+        EntitySync sync;
+        int authorityId;
+        double entityAcc, entityAllAcc;
+        /// <summary>This game simulates the living world for everyone.</summary>
+        public bool IsAuthority => Online && authorityId == myId;
+        IClientLink link;
+        bool joined, admin, applying;
+        int myId;
+        readonly Dictionary<int, RemotePlayer> remotes = new();
+        readonly Dictionary<string, int> locks = new();
+        readonly List<byte[]> inbox = new();
+        readonly NetWriter w = new();
+        readonly Random rnd = new();
+        Appearance joinLook;
+        bool helloSent;
+        string heldLot;
+        double sendAcc, sinceSent, baseAcc;
+        PlayerState lastSent;
+        bool sentAny;
+        double clockLast;
+        bool clockSeen;
+        float clockRateSeen;
+        bool frozenSeen;
+
+        LotsFeature Lots => world.Feature<LotsFeature>();
+        PlotsFeature Plots => world.Feature<PlotsFeature>();
+
+        public void Init(GameWorld gw)
+        {
+            world = gw;
+            Instance = this;
+            ProcessMode = ProcessModeEnum.Always;
+            Events.On(Events.LotChanged, o => { if (o is LotNode lot) OnLotChanged(lot); });
+            Events.On(Events.GateChanged, o => { if (o is GateChange g) OnGate(g); });
+            Events.On(Events.PlotAdded, o => { if (o is LotSite s) OnPlotAdded(s); });
+            Events.On(Events.PlotRemoved, o => { if (o is LotSite s) OnPlotRemoved(s); });
+            Events.On(Events.AppearanceChanged, o => { if (o is Appearance a && Online && !applying) Send(w.Begin(Msg.Look).Str(LookText(a)), true); });
+            if (Lots != null) Lots.BusyWith = BusyWith;
+            sync = new EntitySync(gw);
+            if (gw.Feature<Trains.RailwayFeature>() is Trains.RailwayFeature rail)
+                rail.SeatTaken = (car, seat) => Online && remotes.Values.Any(r => r.OnTrain && r.Latest.TrainCar == car && r.Latest.TrainSeat == seat);
+            // (the UI comes after the world)
+            Callable.From(AddUi).CallDeferred();
+        }
+
+        public JoinPanel JoinScreen { get; private set; }
+        public ChatBox Chat { get; private set; }
+
+        void AddUi()
+        {
+            var ui = UI.UiRoot.Instance;
+            if (ui == null) return;
+            JoinScreen = new JoinPanel { Name = "JoinPanel" };
+            ui.AddScreen(JoinScreen);
+            JoinScreen.MouseFilter = Control.MouseFilterEnum.Stop;
+            Chat = new ChatBox { Name = "Chat" };
+            ui.AddScreen(Chat);
+            ChatLine += (name, text) => Chat.Add(name, text);
+        }
+
+        public override void _ExitTree()
+        {
+            if (Instance == this) Instance = null;
+            Shutdown(null);
+        }
+
+        // ---- hosting, joining, leaving
+
+        /// <summary>Opens this game to the network: starts the server with this world and joins it. Null, or why not.</summary>
+        public string Host(int port = NetInfo.DefaultPort)
+        {
+            if (link != null) return "Already in a multiplayer game";
+            var doc = WorldDoc.ForServer(world.SaveState());
+            var name = world.Player.Appearance.Name;
+            try
+            {
+                server = new GameServer(new ServerOptions
+                {
+                    Port = port,
+                    Name = $"{name}'s Hearthwick",
+                    GuestsPath = ProjectSettings.GlobalizePath("user://net_guests.json"),
+                    Log = s => GD.Print(s),
+                }, doc);
+                server.Start();
+            }
+            catch (Exception e)
+            {
+                server = null;
+                GD.PrintErr($"[net] could not host: {e.Message}");
+                return $"Could not open the game: {e.Message}";
+            }
+            Role = NetRole.Host;
+            JoinAddress = $"{LanAddress()}:{server.Port}";
+            link = new LoopbackLink(server, admin: true);
+            joinLook = world.Player.Appearance;
+            SendHello();
+            GD.Print($"[net] hosting on UDP {server.Port}: others join at {JoinAddress}");
+            return null;
+        }
+
+        /// <summary>Joins someone's game at "address[:port]" (the result comes later: Status, then the world).</summary>
+        public void Join(string address, Appearance look)
+        {
+            if (link != null) Shutdown(null);
+            var (host, port) = ParseAddress(address);
+            if (string.IsNullOrEmpty(host)) { Status = "Type the host's address, like 192.168.1.20"; return; }
+            Role = NetRole.Guest;
+            joinLook = look;
+            Status = $"Connecting to {host}:{port}...";
+            GD.Print($"[net] joining {host}:{port}");
+            link = new LiteNetClientLink(host, port);
+            helloSent = false;
+        }
+
+        /// <summary>Leaves the multiplayer game (a host closes it for everyone). A guest goes back to the title.</summary>
+        public void Leave(string why = null)
+        {
+            var role = Role;
+            bool was = joined;
+            if (role == NetRole.Guest && was)
+            {
+                // (out of build or plot mode first: the world is about to go)
+                if (world.Mode == GameMode.Build) Lots?.Build.Exit(save: false);
+                if (world.Mode == GameMode.Plot) Plots?.Mode.Exit();
+            }
+            if (link != null && joined) link.Send(w.Begin(Msg.Bye).Bytes(), true);
+            Shutdown(why);
+            if (role == NetRole.Guest && was) Main.Instance.ShowTitle(leaveNet: false);
+            if (why != null) world.Toast(why);
+            else if (role == NetRole.Host && was) world.Toast("Your game is closed to the network again");
+        }
+
+        void Shutdown(string why)
+        {
+            link?.Close();
+            link = null;
+            server?.Stop("The host closed the game");
+            server = null;
+            foreach (var r in remotes.Values) { r.ReleaseHorse(); r.QueueFree(); }
+            remotes.Clear();
+            locks.Clear();
+            if (Role == NetRole.Guest) SaveSystem.Suspended = false;
+            if (Plots != null) Plots.NewId = null;
+            joined = admin = false;
+            Role = NetRole.None;
+            Chat?.Clear();
+            SharedWorld.Reset();
+            authorityId = 0;
+            sync?.Reset();
+            heldLot = null;
+            sentAny = false;
+            clockSeen = false;
+            JoinAddress = null;
+            if (why != null) Status = why;
+        }
+
+        static (string host, int port) ParseAddress(string a)
+        {
+            a = (a ?? "").Trim();
+            int port = NetInfo.DefaultPort;
+            int colon = a.LastIndexOf(':');
+            if (colon > 0 && a.IndexOf(':') == colon && int.TryParse(a[(colon + 1)..], out int p)) { port = p; a = a[..colon]; }
+            return (a, port);
+        }
+
+        /// <summary>This machine's address on the local network (what others type to join).</summary>
+        public static string LanAddress()
+        {
+            try
+            {
+                var best = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                                && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                    .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                    .Select(u => u.Address)
+                    .Where(ip => ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                    .Select(ip => ip.ToString())
+                    .OrderBy(s => s.StartsWith("192.168.") ? 0 : s.StartsWith("10.") ? 1 : s.StartsWith("172.") ? 3 : 2)
+                    .FirstOrDefault();
+                return best ?? "127.0.0.1";
+            }
+            catch (Exception) { return "127.0.0.1"; }
+        }
+
+        void SendHello()
+        {
+            helloSent = true;
+            MyName = joinLook.Name;
+            link.Send(w.Begin(Msg.Hello).Int(NetInfo.ProtocolVersion).Str(joinLook.Name).Str(LookText(joinLook)).Int(WorldLayout.Seed).Bytes(), true);
+        }
+
+        static string LookText(Appearance a) => NetJson.Text(a.ToJson());
+
+        void Send(NetWriter m, bool reliable)
+        {
+            if (link != null && joined) link.Send(m.Bytes(), reliable);
+        }
+
+        // ---- every frame
+
+        public override void _Process(double delta)
+        {
+            if (Chat != null)
+            {
+                Chat.Visible = world.Mode is not (GameMode.Title or GameMode.Creator);
+                if (Online && world.Mode == GameMode.Play && !GameInput.Typing && !GetTree().Paused && Input.IsActionJustPressed(GameInput.Accept)) Chat.Open();
+                if (Chat.IsOpen && (!Online || world.Mode != GameMode.Play)) Chat.Close();
+            }
+            if (link == null) return;
+            inbox.Clear();
+            link.Poll(inbox);
+            foreach (var m in inbox)
+            {
+                if (link == null) break;
+                try { Handle(new NetReader(m)); }
+                catch (Exception e) { GD.PrintErr($"[net] {(m.Length > 0 ? ((Msg)m[0]).ToString() : "?")}: {e}"); }
+            }
+            if (link == null) return;
+            if (!helloSent && link.State == LinkState.Connected) SendHello();
+            if (link.State == LinkState.Closed)
+            {
+                string why = link.Error ?? "The connection closed";
+                GD.Print($"[net] closed: {why}");
+                if (joined) Leave(why);
+                else Shutdown(why);
+                return;
+            }
+            if (!joined) return;
+            SharedWorld.Others.Clear();
+            foreach (var rp in remotes.Values) if (rp.HasState) SharedWorld.Others.Add(rp);
+            SendState(delta);
+            TrackBuildLot();
+            TrackClock(delta);
+            SendEntities(delta);
+            if (IsAuthority && (Role == NetRole.Guest || remotes.Count > 0))
+            {
+                // later joiners (and a dedicated server's save) get the creatures and the train as they are now
+                baseAcc += delta;
+                if (baseAcc > 60) { baseAcc = 0; Send(w.Begin(Msg.WorldBase).Blob(NetJson.Pack(WorldDoc.ForServer(world.SaveState()))), true); }
+            }
+        }
+
+        /// <summary>The game that simulates the living world sends it, ten times a second, what is near the others.</summary>
+        void SendEntities(double delta)
+        {
+            if (!IsAuthority || SharedWorld.Others.Count == 0) return;
+            entityAcc += delta; entityAllAcc += delta;
+            if (entityAcc < 1.0 / NetInfo.EntityRate) return;
+            entityAcc = 0;
+            bool all = entityAllAcc >= 1.0;
+            if (all) entityAllAcc = 0;
+            var recs = sync.Collect(SharedWorld.Others.Select(o => o.Ground), all);
+            foreach (var m in EntitySync.Pack(w, recs)) link.Send(m, false);
+        }
+
+        void SendState(double delta)
+        {
+            sendAcc += delta; sinceSent += delta;
+            if (sendAcc < 1.0 / NetInfo.StateRate) return;
+            sendAcc = 0;
+            var p = world.Player;
+            var pos = p.GlobalPosition;
+            var s = new PlayerState
+            {
+                X = pos.X, Y = pos.Y, Z = pos.Z, Facing = p.Facing,
+                Speed = p.Rig.Speed, VerticalSpeed = p.Velocity.Y, WaterLine = p.Rig.WaterLine, RideBounce = p.Rig.RideBounce, Climb = p.Rig.Climb,
+                Pose = (byte)p.Rig.Pose, Horse = "",
+            };
+            if (p.Rig.Grounded) s.Flags |= StateFlags.Grounded;
+            if (p.Rig.Swimming) s.Flags |= StateFlags.Swimming;
+            if (p.Riding is Horse h) { s.Flags |= StateFlags.OnHorse; s.Horse = h.Id; s.HorseSpeed = h.Speed; }
+            if (p.Riding is Trains.TrainCar car && world.Feature<Trains.RailwayFeature>() is Trains.RailwayFeature rail)
+            {
+                s.Flags |= StateFlags.OnTrain;
+                s.TrainCar = (byte)car.Index;
+                s.TrainSeat = (byte)rail.SeatIndex;
+            }
+            if (world.Mode is GameMode.Build or GameMode.Plot) s.Flags |= StateFlags.Building;
+            bool changed = !sentAny || s.Pose != lastSent.Pose || s.Flags != lastSent.Flags || s.Horse != lastSent.Horse
+                || s.TrainCar != lastSent.TrainCar || s.TrainSeat != lastSent.TrainSeat
+                || new Vector3(s.X - lastSent.X, s.Y - lastSent.Y, s.Z - lastSent.Z).LengthSquared() > 1e-4f
+                || Mathf.Abs(Mathf.AngleDifference(s.Facing, lastSent.Facing)) > 0.01f || Mathf.Abs(s.Speed - lastSent.Speed) > 0.05f
+                || Mathf.Abs(s.Climb - lastSent.Climb) > 0.01f;
+            // standing still: twice a second is enough
+            if (!changed && sinceSent < 0.5) return;
+            w.Begin(Msg.State); s.Write(w);
+            link.Send(w.Bytes(), false);
+            lastSent = s; sentAny = true; sinceSent = 0;
+        }
+
+        /// <summary>Tells the server which lot we build on (one builder per lot).</summary>
+        void TrackBuildLot()
+        {
+            var lots = Lots;
+            string cur = world.Mode == GameMode.Build ? lots?.Build.Lot?.Site.Id : null;
+            if (cur == heldLot) return;
+            heldLot = cur;
+            Send(w.Begin(Msg.LotLock).Str(cur ?? ""), true);
+        }
+
+        /// <summary>The clock jumps of the game that simulates the world (a train skip, the MCP clock) go to everyone; the
+        /// others' are put back by the next clock from the server.</summary>
+        void TrackClock(double delta)
+        {
+            var t = world.Time;
+            double now = t.Day * 24.0 + t.Hour;
+            if (!clockSeen) { clockSeen = true; clockLast = now; clockRateSeen = t.MinutesPerHour; frozenSeen = t.Frozen; return; }
+            double expected = clockLast + (t.Frozen || GetTree().Paused ? 0 : delta / (60.0 * Math.Max(0.01f, t.MinutesPerHour)));
+            bool jumped = Math.Abs(now - expected) > 0.02 || t.Frozen != frozenSeen || Math.Abs(t.MinutesPerHour - clockRateSeen) > 1e-4f;
+            clockLast = now; frozenSeen = t.Frozen; clockRateSeen = t.MinutesPerHour;
+            if (jumped && (admin || IsAuthority)) SendClock();
+        }
+
+        void SendClock()
+        {
+            var t = world.Time;
+            Send(w.Begin(Msg.ClockSet).Int(t.Day).Float(t.Hour).Float(t.MinutesPerHour).Bool(t.Frozen), true);
+        }
+
+        void ApplyClock(int day, float hour, float mph, bool frozen)
+        {
+            var t = world.Time;
+            double mine = t.Day * 24.0 + t.Hour, theirs = day * 24.0 + hour;
+            t.MinutesPerHour = mph;
+            t.Frozen = frozen;
+            if (Math.Abs(mine - theirs) > 0.02) { t.Day = day; t.SetHour(hour); }
+            else t.Hour = (float)(t.Hour + (theirs - mine) * 0.2);
+            clockLast = t.Day * 24.0 + t.Hour; frozenSeen = frozen; clockRateSeen = mph;
+        }
+
+        // ---- messages from the server
+
+        void Handle(NetReader r)
+        {
+            switch (r.Type)
+            {
+                case Msg.Welcome: Welcome(r); break;
+                case Msg.Reject:
+                {
+                    string why = r.Str();
+                    GD.Print($"[net] refused: {why}");
+                    Shutdown(why);
+                    break;
+                }
+                case Msg.Joined:
+                {
+                    int id = r.Int(); string name = r.Str(), look = r.Str();
+                    AddRemote(id, name, look);
+                    break;
+                }
+                case Msg.Left:
+                {
+                    int id = r.Int();
+                    if (remotes.Remove(id, out var rp)) { rp.ReleaseHorse(); rp.QueueFree(); }
+                    break;
+                }
+                case Msg.PeerLook:
+                {
+                    int id = r.Int(); string look = r.Str();
+                    if (remotes.TryGetValue(id, out var rp)) rp.SetLook(Appearance.FromJson(NetJson.Obj(look)));
+                    break;
+                }
+                case Msg.States:
+                {
+                    int n = r.Int();
+                    for (int i = 0; i < n; i++)
+                    {
+                        int id = r.Int();
+                        var s = PlayerState.Read(r);
+                        if (remotes.TryGetValue(id, out var rp)) rp.Push(s);
+                    }
+                    break;
+                }
+                case Msg.PeerLotSet:
+                {
+                    int from = r.Int(); string id = r.Str(), json = r.Str();
+                    ApplyLot(id, json, from);
+                    break;
+                }
+                case Msg.Locks:
+                {
+                    locks.Clear();
+                    int n = r.Int();
+                    for (int i = 0; i < n; i++) { string id = r.Str(); locks[id] = r.Int(); }
+                    break;
+                }
+                case Msg.LockDenied:
+                {
+                    string id = r.Str(), who = r.Str();
+                    var lots = Lots;
+                    if (lots?.Build.Lot?.Site.Id == id)
+                    {
+                        lots.Build.Exit(save: false);
+                        world.Toast($"{who} is building on {lots.Find(id)?.Site.Name ?? id} right now");
+                    }
+                    heldLot = null;
+                    break;
+                }
+                case Msg.PeerGateSet:
+                {
+                    int from = r.Int(); string id = r.Str(), edge = r.Str(); bool open = r.Bool();
+                    var lot = Lots?.Find(id);
+                    if (lot == null) break;
+                    Vector3? at = remotes.TryGetValue(from, out var rp) ? rp.GlobalPosition : null;
+                    applying = true;
+                    try { lot.SetGate(Edge.Parse(edge), open, at); }
+                    finally { applying = false; }
+                    break;
+                }
+                case Msg.PeerPlotAdd:
+                {
+                    int from = r.Int();
+                    var o = NetJson.Obj(r.Str());
+                    if (o == null || Plots == null) break;
+                    applying = true;
+                    try { Plots.Place(o); }
+                    finally { applying = false; }
+                    if (remotes.TryGetValue(from, out var rp)) world.Toast($"{rp.PlayerName} marked out a plot: {o["name"]}");
+                    break;
+                }
+                case Msg.PeerPlotRemove:
+                {
+                    r.Int(); string id = r.Str();
+                    var s = Plots?.Sites.FirstOrDefault(x => x.Id == id);
+                    if (s == null) break;
+                    applying = true;
+                    try { Plots.Remove(s); }
+                    finally { applying = false; }
+                    break;
+                }
+                case Msg.PeerChat:
+                {
+                    int from = r.Int(); string text = r.Str();
+                    if (from == 0) { ChatLine?.Invoke(null, text); break; }
+                    if (remotes.TryGetValue(from, out var rp)) { rp.Say(text); ChatLine?.Invoke(rp.PlayerName, text); }
+                    break;
+                }
+                case Msg.Clock:
+                {
+                    int day = r.Int(); float hour = r.Float(), mph = r.Float(); bool frozen = r.Bool();
+                    ApplyClock(day, hour, mph, frozen);
+                    break;
+                }
+                case Msg.Authority:
+                {
+                    int id = r.Int();
+                    bool was = IsAuthority;
+                    authorityId = id;
+                    SharedWorld.Follower = !IsAuthority;
+                    sync.Reset();
+                    if (IsAuthority && !was && Role == NetRole.Guest)
+                    {
+                        GD.Print("[net] this game simulates the world now");
+                        ChatLine?.Invoke(null, "Your game runs the village now (the train, the animals, the villagers)");
+                    }
+                    break;
+                }
+                case Msg.PeerEntities:
+                {
+                    int n = r.Int();
+                    for (int i = 0; i < n; i++)
+                    {
+                        var e = EntityRecord.Read(r);
+                        if (SharedWorld.Follower) sync.Apply(e);
+                    }
+                    break;
+                }
+                case Msg.PeerRequest:
+                {
+                    int from = r.Int(); string verb = r.Str(), arg = r.Str();
+                    if (IsAuthority && remotes.TryGetValue(from, out var rp)) SharedWorld.Handle(rp, verb, arg);
+                    break;
+                }
+                case Msg.PeerEvent:
+                {
+                    string verb = r.Str(), data = r.Str();
+                    SharedWorld.HandleEvent(verb, data);
+                    break;
+                }
+            }
+        }
+
+        void Welcome(NetReader r)
+        {
+            myId = r.Int(); admin = r.Bool();
+            bool hasWorld = r.Bool();
+            ServerName = r.Str();
+            MyName = r.Str();
+            var blob = r.Blob();
+            int n = r.Int();
+            var others = new List<(int, string, string)>();
+            for (int i = 0; i < n; i++) others.Add((r.Int(), r.Str(), r.Str()));
+            joined = true;
+            Status = null;
+            // (until the server says who simulates the living world: the host's game does, a guest's follows)
+            SharedWorld.MyId = myId;
+            SharedWorld.Follower = !admin;
+            SharedWorld.SendRequest = (verb, arg) => Send(w.Begin(Msg.Request).Str(verb).Str(arg), true);
+            SharedWorld.SendEvent = (to, verb, data) => Send(w.Begin(Msg.Event).Int(to).Str(verb).Str(data), true);
+            if (Plots != null) Plots.NewId = () => $"plot_{rnd.Next(0x100000, 0xffffff):x6}";
+            if (hasWorld)
+            {
+                // a guest: this game becomes the host's world (never saved over our own save)
+                SaveSystem.Suspended = true;
+                var doc = NetJson.Unpack(blob);
+                bool placed = doc?["player"]?["position"] is JsonArray;
+                applying = true;
+                try { world.LoadState(doc); }
+                finally { applying = false; }
+                if (!placed)
+                {
+                    float a = (float)(rnd.NextDouble() * Math.Tau);
+                    var sp = WorldLayout.Spawn;
+                    world.Player.Teleport(world.Terrain.OnGround(sp.X + Mathf.Cos(a) * 2.5f, sp.Z + Mathf.Sin(a) * 2.5f) + Vector3.Up * 0.1f, 0f);
+                }
+                Main.Instance.EnterJoinedGame(ServerName);
+            }
+            foreach (var (id, name, look) in others) AddRemote(id, name, look);
+            clockSeen = false;
+            if (admin) SendClock();
+            GD.Print($"[net] joined {ServerName} as {MyName} (id {myId}{(admin ? ", host" : "")}), {others.Count} others");
+            ChatLine?.Invoke(null, Role == NetRole.Host ? $"Others can join at {JoinAddress}" : $"Joined {ServerName}");
+        }
+
+        void AddRemote(int id, string name, string look)
+        {
+            if (remotes.ContainsKey(id) || id == myId) return;
+            var rp = new RemotePlayer();
+            AddChild(rp);
+            rp.Setup(id, name, Appearance.FromJson(NetJson.Obj(look)));
+            remotes[id] = rp;
+        }
+
+        void ApplyLot(string id, string json, int from)
+        {
+            var lots = Lots;
+            var lot = lots?.Find(id);
+            var o = NetJson.Obj(json);
+            if (lot == null || o == null) return;
+            applying = true;
+            try
+            {
+                lot.Model = LotModel.FromJson(o);
+                lot.Rebuild();
+                // our undo steps no longer fit what is there
+                if (lots.Build.Lot != lot) lots.Build.Forget(id);
+                Events.Emit(Events.LotChanged, lot);
+            }
+            catch (Exception e) { GD.PrintErr($"[net] lot {id}: {e.Message}"); }
+            finally { applying = false; }
+        }
+
+        // ---- the world's events, out
+
+        void OnLotChanged(LotNode lot)
+        {
+            if (applying || !Online) return;
+            Send(w.Begin(Msg.LotSet).Str(lot.Site.Id).Str(NetJson.Text(lot.Model.ToJson())), true);
+        }
+
+        void OnGate(GateChange g)
+        {
+            if (applying || !Online) return;
+            Send(w.Begin(Msg.GateSet).Str(g.Lot.Site.Id).Str(g.Edge.ToString()).Bool(g.Open), true);
+        }
+
+        void OnPlotAdded(LotSite s)
+        {
+            if (applying || !Online || Plots == null) return;
+            Send(w.Begin(Msg.PlotAdd).Str(NetJson.Text(Plots.Describe(s))), true);
+        }
+
+        void OnPlotRemoved(LotSite s)
+        {
+            if (applying || !Online) return;
+            Send(w.Begin(Msg.PlotRemove).Str(s.Id), true);
+        }
+
+        string BusyWith(LotNode lot)
+        {
+            if (!Online || !locks.TryGetValue(lot.Site.Id, out int holder) || holder == myId) return null;
+            return remotes.TryGetValue(holder, out var rp) ? rp.PlayerName : "Someone";
+        }
+
+        /// <summary>Says something to everyone.</summary>
+        public void Say(string text)
+        {
+            text = (text ?? "").Trim();
+            if (text.Length == 0 || !Online) return;
+            if (text.Length > 200) text = text[..200];
+            Send(w.Begin(Msg.Chat).Str(text), true);
+            ChatLine?.Invoke(MyName, text);
+        }
+
+        // ---- MCP
+
+        public string StateKey => "net";
+
+        public JsonNode McpState() => new JsonObject
+        {
+            ["role"] = Role.ToString(),
+            ["online"] = Online,
+            ["simulates_world"] = Online ? IsAuthority : null,
+            ["status"] = Status,
+            ["name"] = MyName,
+            ["join_address"] = JoinAddress,
+            ["players"] = new JsonArray(remotes.Values.Select(r => (JsonNode)new JsonObject
+            {
+                ["id"] = r.Id, ["name"] = r.PlayerName, ["position"] = r.HasState ? McpCtx.V3(r.GlobalPosition) : null, ["on_train"] = r.OnTrain,
+                ["pose"] = r.Rig.Pose.ToString(), ["horse"] = string.IsNullOrEmpty(r.Latest.Horse) ? null : r.Latest.Horse, ["building"] = r.Building,
+            }).ToArray()),
+            ["locks"] = new JsonObject(locks.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode)(kv.Value == myId ? "me" : remotes.TryGetValue(kv.Value, out var rp) ? rp.PlayerName : kv.Value.ToString())))),
+        };
+
+        public void RegisterMcp(McpRegistry r)
+        {
+            r.AddSync("net_host", "Opens this game to the network (as the pause menu's 'Open to network'): starts the multiplayer server " +
+                "with this world on a UDP port; others join with net_join at the address it returns.",
+                S.Object(("port", S.Int("UDP port (default 7777; 0 picks a free one)."))), (c, a) =>
+                {
+                    if (world.Mode == GameMode.Title || world.Mode == GameMode.Creator) throw new McpToolException("start or load a game first");
+                    var err = Host(a.OptInt("port") ?? NetInfo.DefaultPort);
+                    if (err != null) throw new McpToolException(err);
+                    return McpToolResult.Json(new JsonObject { ["join_address"] = JoinAddress, ["port"] = server.Port });
+                }, mutates: true);
+
+            r.Add("net_join", "Joins someone's multiplayer game (as the title screen's 'Join a game'); waits until the world has arrived.",
+                S.Object(("address", S.Str("host[:port], e.g. 127.0.0.1:7777."))), async (c, a) =>
+                {
+                    var look = world.Player.Appearance;
+                    Join(a.ReqStr("address"), look);
+                    await c.WaitUntil(() => Online || link == null, 15, "the host's world");
+                    if (!Online) throw new McpToolException(Status ?? "could not join");
+                    await c.Frames(5);
+                    return McpToolResult.Json(McpState() as JsonObject);
+                }, mutates: true, timeout: 30);
+
+            r.AddSync("net_leave", "Leaves the multiplayer game (a host closes it for everyone; a guest goes back to the title screen).",
+                S.Object(), (c, a) =>
+                {
+                    Leave();
+                    return McpToolResult.Json(new JsonObject { ["role"] = Role.ToString() });
+                }, mutates: true);
+
+            r.AddSync("net_state", "The multiplayer game: role (None, Host, Guest), the other players (where they are, their pose, the horse " +
+                "they ride, whether they build), who builds on which lot, and on the host the server's roster.",
+                S.Object(), (c, a) =>
+                {
+                    var o = McpState() as JsonObject;
+                    if (server != null)
+                        o["roster"] = new JsonArray(server.Roster.Select(p => (JsonNode)new JsonObject { ["id"] = p.Id, ["name"] = p.Name, ["host"] = p.Admin, ["simulates"] = p.Authority, ["address"] = p.Address, ["ping"] = p.Ping }).ToArray());
+                    o["ping"] = Ping;
+                    return McpToolResult.Json(o);
+                });
+
+            r.AddSync("net_chat", "Says something to everyone in the multiplayer game.", S.Object(("text", S.Str("What to say."))), (c, a) =>
+            {
+                if (!Online) throw new McpToolException("not in a multiplayer game");
+                Say(a.ReqStr("text"));
+                return McpToolResult.Json(new JsonObject { ["said"] = a.ReqStr("text") });
+            }, mutates: true);
+        }
+    }
+}

@@ -1,0 +1,110 @@
+# Multiplayer
+
+How playing together works, and where to change it. For how to play it, see the README.
+
+## The shape of it
+
+```
+ host's game (Godot)                          guest's game (Godot)
+ ┌──────────────────────────┐                 ┌──────────────────────┐
+ │ NetFeature ── Loopback ──┼─► GameServer ◄──┼── UDP ── NetFeature  │
+ │   (a client like others) │   (a thread)    │  (LiteNetLib)        │
+ └──────────────────────────┘                 └──────────────────────┘
+                     Server/ (console): the same GameServer, no game
+```
+
+- **`Scripts/Net/Shared/`** is engine-free (no Godot types): `Protocol.cs` (message ids, `PlayerState`, the binary
+  writer / reader), `Transport.cs` (`IClientLink`: `LoopbackLink`, `LiteNetClientLink`; the server's UDP listener),
+  `GameServer.cs`, `WorldDoc.cs`. `Server/Hearthwick.Server.csproj` and `Tests/NetTest` compile these files without
+  Godot, so CI fails if one picks up an engine type.
+- **`Scripts/Net/NetFeature.cs`** (`[GameFeature("net", 900)]`) translates between the world and the server: world
+  events go out as messages, messages are applied with `applying` set so they do not echo back.
+- **The host is a normal client.** It only talks to the server through messages. Anything only the host may do is the
+  connection's *admin* flag, not "the first player".
+- **One game simulates the living world** (the train, the horses, the farm animals, the villagers): the *authority*.
+  The server picks it (`GameServer.PickAuthority`): the admin when there is one, else the player who has been there
+  longest, and tells everyone (`Msg.Authority`) when it changes. The authority may also move the clock and refresh the
+  world copy (`MaySetWorld`).
+
+## Who owns what
+
+| state | owner | how |
+|---|---|---|
+| a player's movement, rig, riding | their own game | `Msg.State` 20 times a second (twice a second standing still), unreliable-sequenced; others draw it ~110 ms in the past and blend (`RemotePlayer.cs`) |
+| what is built on a lot | server | a client sends the whole lot after each edit (`Msg.LotSet`, from `Events.LotChanged`); the server checks it parses as a `LotModel` and passes it on |
+| who builds where | server | `Msg.LotLock` when build mode opens or closes; a second builder gets `LockDenied` and the lot back |
+| gates | server | `Events.GateChanged` → `Msg.GateSet` |
+| plots | server | `Events.PlotAdded` / `PlotRemoved`; in a multiplayer game plot ids are random (`plot_3fa2c1`) so two players never pick the same |
+| the clock | server | it runs the clock and sends it every second; the authority's jumps (train skips, `time_set`) go to everyone, the others' are put back |
+| the train, horses nobody rides, farm animals (and who leads which), villagers | the authority | below |
+| a horse being ridden | its rider's game | the rider's state names the horse; the others' copies follow the rider (`Horse.Puppet`) |
+| a seat on the train | the passenger's game | `StateFlags.OnTrain` with the car and seat; the others seat them in their own copy of the train, so they never lag behind it |
+| birds, butterflies, bees, fireflies | every game | decoration, each game its own |
+
+## The living world
+
+`Core/SharedWorld.cs` is what the features see; they never touch the net code.
+
+- **`SharedWorld.Follower`**: another game simulates. The features skip their own logic and their copies follow:
+  `Train.Follow` / `Coast` (the distance along the loop eased, stopping and leaving a station still fire `Arrived` /
+  `Departed`), `Horse.NetTo`, `Animal.NetTo` / `FollowNet`, `Villager.NetTo` / `FollowNet` (`NetFollow`: ease toward
+  the last state, carried on by its speed, snap after a jump).
+- **The authority simulates for everyone**: animals step when *any* player is near and shy from the nearest
+  (`SharedWorld.Nearest`), villagers keep their distance from every player and face whoever talks to them, herding
+  keeps a trail per leader.
+- **`Net/EntitySync.cs`** writes the records (`EntityRecord`: kind, index in its feature's list, x, z, a few bytes of
+  its own), ten times a second, only what is within `NetInfo.EntityRange` (250 m) of another player and has changed,
+  everything once a second. The server keeps the latest of each and sends each player what is near them (the train to
+  everyone), what changed and everything every two seconds, in messages under `NetInfo.EntityPacket` bytes (an
+  unreliable message must fit one packet; `LiteNetListener.SendTo` sends a bigger one reliably rather than fail).
+- **Requests**: a follower's player does something to the living world: `SharedWorld.Ask(verb, arg)` returns true and
+  sends it (`Msg.Request`, forwarded to the authority as `PeerRequest` with who asked); alone it returns false and the
+  feature does it itself. The authority's handlers are registered with `SharedWorld.On`:
+  `train_skip`, `train_call`, `train_hold` (MCP `train_board`), `whistle`, `lead`, `lead_fetch`, `unlead`, `unlead_all`,
+  `talk`.
+- **Events**: the authority tells one player or everyone (`SharedWorld.Tell` → `Msg.Event` → `PeerEvent`, handlers
+  with `SharedWorld.OnEvent`): `toast` (the rope went on, slipped off...), `villager_say`.
+- **The authority leaves** (dedicated server): the next game becomes the authority from its copies as they are. Herding
+  adopts the ropes it knows of and keeps animals that stand in a pen or far from their yard where they are.
+
+Joining sends the guest the whole world as a save document (Brotli JSON): the host's world without the host's player
+(`WorldDoc.ForServer`), with the server's lots, plots and clock, and the guest's own look and remembered position. The
+guest loads it with `GameWorld.LoadState`, the same code that loads a save, and `SaveSystem.Suspended` keeps the
+guest's own save untouched until they leave.
+
+## Adding something shared
+
+For something that moves by itself (a creature, a cart), use the living world above instead: skip its logic when
+`SharedWorld.Follower`, add an `EntityKind` and its record in `EntitySync`, and route what players do to it through
+`Ask` / `On`. For a change the server keeps:
+
+1. Raise an event where the world changes (`Events` in `Scripts/Core/Features.cs`), as `GateChanged` does.
+2. Add a message pair to `Msg` (client → server, server → client) and bump `NetInfo.ProtocolVersion`.
+3. In `GameServer.Handle`: check it, keep it (and put it in `Compose` if joiners need it), pass it on.
+4. In `NetFeature`: send it from the event (skip when `applying`), apply it in `Handle` with `applying` set.
+5. Add a check to `Tests/NetTest/Program.cs`.
+
+## Testing
+
+- `tools/ci.sh` builds `Server/` and runs `Tests/NetTest` (loopback and real UDP on localhost).
+- Two games side by side on test ports (never the stream's 8767):
+  ```bash
+  DEV_NAME=host MCP_PORT=8771 tools/dev.sh start --new --save=memory --host=7781
+  DEV_NAME=guest MCP_PORT=8772 tools/dev.sh start --new --save=memory --look-seed=8
+  tools/mcp_call.py --port 8772 net_join '{"address": "127.0.0.1:7781"}'
+  tools/mcp_call.py --port 8771 net_state
+  ```
+  MCP: `net_host`, `net_join`, `net_leave`, `net_state`, `net_chat`.
+- The dedicated server: `tools/server.sh start --world=/tmp/w.json --port=7790`, join it the same way.
+
+## Not done yet
+
+- A thing is found by its place in its feature's list, the same in every game because they all load the same world;
+  a feature that adds creatures at runtime would need ids instead.
+- Copies out of a player's range (250 m) stand still where they were last seen until the player comes near again (they
+  are hidden at that distance anyway).
+- Requests trust the asker (a guest could ask for any animal by index): fine among friends.
+- No accounts or encryption: anyone on the network who can reach the port can join under any name. Fine at home, not
+  for a public server.
+- No finding games on the network by itself: the guest types the address.
+- Lots are sent whole after each edit (a few KB); fine at home, edits as small operations would be lighter.

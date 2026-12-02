@@ -14,7 +14,12 @@
     <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
-    <!-- engine-free test harnesses have their own projects -->
+    <!-- engine-free test harnesses and the dedicated server have their own projects -->
     <Compile Remove="Tests/**" />
+    <Compile Remove="Server/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- multiplayer transport (UDP with reliable and sequenced channels): Scripts/Net/Shared/Transport.cs -->
+    <PackageReference Include="LiteNetLib" Version="2.1.5" />
   </ItemGroup>
 </Project>

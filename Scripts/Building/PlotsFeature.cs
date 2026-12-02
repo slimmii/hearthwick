@@ -27,6 +27,8 @@ namespace Hearthwick.Building
         GameWorld world;
         int nextId = 1;
         readonly Random names = new();
+        /// <summary>Makes the id of a new plot when set (multiplayer: ids no other player's plot can have).</summary>
+        public Func<string> NewId;
 
         LotsFeature Lots => world.Feature<LotsFeature>();
 
@@ -68,13 +70,42 @@ namespace Hearthwick.Building
         {
             problem = Plots.Problem(s, world.HF, out float pad);
             if (problem != null) return null;
-            s.Id = $"plot_{nextId++}";
+            s.Id = NewId?.Invoke() ?? $"plot_{nextId++}";
             s.Name = string.IsNullOrWhiteSpace(name) ? NewName() : name.Trim();
             s.Region = WorldLayout.TownAt(s.Center)?.Name ?? s.Name;
             s.Custom = true;
             var lot = Add(s, pad);
+            Events.Emit(Events.PlotAdded, s);
             Events.Emit(Events.LotChanged, lot);
             return lot;
+        }
+
+        /// <summary>Puts a plot someone else marked out into this world (multiplayer), as it was described (Describe).</summary>
+        public LotNode Place(JsonObject o)
+        {
+            var s = SiteFrom(o);
+            if (s == null || WorldLayout.FindLot(s.Id) != null) return null;
+            var lot = Add(s, (float?)o["pad"] ?? world.HF.Height(s.Center.X, s.Center.Z));
+            return lot;
+        }
+
+        /// <summary>A plot as its save entry (also what other players get when it is marked out).</summary>
+        public JsonObject Describe(LotSite s) => new()
+        {
+            ["id"] = s.Id, ["name"] = s.Name, ["x"] = s.Center.X, ["z"] = s.Center.Z, ["w"] = s.Width, ["d"] = s.Depth,
+            ["turns"] = s.Turns, ["pad"] = world.HF.LotHeight[s.Id],
+        };
+
+        static LotSite SiteFrom(JsonObject o)
+        {
+            var s = new LotSite
+            {
+                Id = (string)o["id"], Name = (string)o["name"], Center = new P2((float)o["x"], (float)o["z"]),
+                Width = (int)o["w"], Depth = (int)o["d"], Turns = (int)o["turns"], Custom = true,
+            };
+            if (string.IsNullOrEmpty(s.Id)) return null;
+            s.Region = WorldLayout.TownAt(s.Center)?.Name ?? s.Name;
+            return s;
         }
 
         LotNode Add(LotSite s, float pad, bool collision = true)
@@ -87,7 +118,12 @@ namespace Hearthwick.Building
         }
 
         /// <summary>Takes a plot away (whatever is built on it too) and gives the land back as it was.</summary>
-        public void Remove(LotSite s) => Remove(s, true);
+        public void Remove(LotSite s)
+        {
+            if (!Sites.Contains(s)) return;
+            Remove(s, true);
+            Events.Emit(Events.PlotRemoved, s);
+        }
 
         void Remove(LotSite s, bool collision)
         {
@@ -147,12 +183,7 @@ namespace Hearthwick.Building
         public JsonNode Save()
         {
             var arr = new JsonArray();
-            foreach (var s in Sites)
-                arr.Add(new JsonObject
-                {
-                    ["id"] = s.Id, ["name"] = s.Name, ["x"] = s.Center.X, ["z"] = s.Center.Z, ["w"] = s.Width, ["d"] = s.Depth,
-                    ["turns"] = s.Turns, ["pad"] = world.HF.LotHeight[s.Id],
-                });
+            foreach (var s in Sites) arr.Add(Describe(s));
             return new JsonObject { ["next"] = nextId, ["plots"] = arr };
         }
 
@@ -163,13 +194,8 @@ namespace Hearthwick.Building
             foreach (var n in data?["plots"] as JsonArray ?? new JsonArray())
             {
                 if (n is not JsonObject o) continue;
-                var s = new LotSite
-                {
-                    Id = (string)o["id"], Name = (string)o["name"], Center = new P2((float)o["x"], (float)o["z"]),
-                    Width = (int)o["w"], Depth = (int)o["d"], Turns = (int)o["turns"], Custom = true,
-                };
-                if (string.IsNullOrEmpty(s.Id) || WorldLayout.FindLot(s.Id) != null) continue;
-                s.Region = WorldLayout.TownAt(s.Center)?.Name ?? s.Name;
+                var s = SiteFrom(o);
+                if (s == null || WorldLayout.FindLot(s.Id) != null) continue;
                 Add(s, (float?)o["pad"] ?? world.HF.Height(s.Center.X, s.Center.Z), collision: false);
             }
             if (Sites.Count > 0) world.Terrain.CommitCollision();

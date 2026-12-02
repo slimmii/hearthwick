@@ -22,8 +22,12 @@ namespace Hearthwick.Core
 
         public static bool Exists => InMemory ? memory != null : System.IO.File.Exists(Path);
 
+        /// <summary>Playing in someone else's world (a guest in a multiplayer game): never write it over this game's save.</summary>
+        public static bool Suspended;
+
         public static void Save(GameWorld w)
         {
+            if (Suspended) return;
             var doc = w.SaveState();
             if (InMemory) { memory = doc; return; }
             try

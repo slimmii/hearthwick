@@ -203,6 +203,61 @@ namespace Hearthwick.Trains
             }
         }
 
+        // ------------------------------------------------------------------ a copy of someone else's train
+
+        float correction;
+
+        /// <summary>In someone else's world (SharedWorld.Follower): their train's state. Stopping and leaving a station
+        /// fire Arrived and Departed here as they would for our own train; small differences in where it is are eased
+        /// away (Coast), big ones (a skip) jump.</summary>
+        public void Follow(float s, float speed, TrainState state, double dwell, StationSite at, StationSite next)
+        {
+            if (rail == null || rail.Length <= 0) return;
+            var was = State;
+            var wasAt = AtStation;
+            float d = rail.Wrap(s - S);
+            if (d > rail.Length * 0.5f) d -= rail.Length;
+            Speed = speed;
+            Dwell = dwell;
+            NextStop = next;
+            correction = d;
+            if (state == TrainState.Dwelling)
+            {
+                if (was != TrainState.Dwelling || wasAt != at)
+                {
+                    S = s; correction = 0;
+                    State = TrainState.Dwelling;
+                    AtStation = at;
+                    if (at != null) Arrived?.Invoke(at);
+                }
+            }
+            else if (was == TrainState.Dwelling)
+            {
+                State = TrainState.Running;
+                AtStation = null;
+                Departed?.Invoke(wasAt);
+            }
+            if (MathF.Abs(correction) > 30f) { S = s; correction = 0; }
+        }
+
+        /// <summary>Runs our copy on between two updates: on at its speed (never past its stop), the difference to the last
+        /// update eased away.</summary>
+        public void Coast(float dt)
+        {
+            if (rail == null || rail.Length <= 0) return;
+            float step = 0;
+            if (State == TrainState.Dwelling) { Speed = 0; Dwell = Math.Max(0, Dwell - dt); }
+            else
+            {
+                step = Speed * dt;
+                if (NextStop != null) step = MathF.Min(step, DistanceTo(NextStop));
+            }
+            float c = correction * MathF.Min(1f, dt * 4f);
+            correction -= c;
+            S = rail.Wrap(S + step + c);
+            wheelTurn += MathF.Abs(step + c);
+        }
+
         /// <summary>Puts the train just short of a station, coming in (the "wait for the train" skip).</summary>
         public void Approach(StationSite st, float metres = 230f)
         {

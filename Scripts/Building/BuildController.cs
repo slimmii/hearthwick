@@ -163,6 +163,7 @@ namespace Hearthwick.Building
             lot.Model = LotModel.FromJson(h.Undo[^1]);
             h.Undo.RemoveAt(h.Undo.Count - 1);
             lot.Rebuild();
+            Events.Emit(Events.LotChanged, lot);
             panel.Refresh();
             return true;
         }
@@ -175,6 +176,7 @@ namespace Hearthwick.Building
             lot.Model = LotModel.FromJson(h.Redo[^1]);
             h.Redo.RemoveAt(h.Redo.Count - 1);
             lot.Rebuild();
+            Events.Emit(Events.LotChanged, lot);
             panel.Refresh();
             return true;
         }

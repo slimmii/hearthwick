@@ -17,6 +17,9 @@ namespace Hearthwick.Core
 
         /// <summary>The pointer in viewport pixels (real or injected).</summary>
         public static Vector2 Pointer;
+        /// <summary>Typing into a text field (chat): the game's actions are let go every frame so keys only type.</summary>
+        public static bool Typing;
+        static readonly List<string> gameActions = new();
         /// <summary>The app wants the pointer locked (mouse look). The stream tells its viewers.</summary>
         public static bool WantsPointerLock { get; private set; }
         /// <summary>A stream viewer is connected: never grab the desktop's pointer.</summary>
@@ -66,6 +69,7 @@ namespace Hearthwick.Core
         /// <summary>Adds an action bound to physical keys (keeps an existing one).</summary>
         public static void Define(string action, params Key[] keys)
         {
+            if (!gameActions.Contains(action)) gameActions.Add(action);
             if (InputMap.HasAction(action)) return;
             InputMap.AddAction(action, 0.2f);
             foreach (var k in keys) InputMap.ActionAddEvent(action, new InputEventKey { PhysicalKeycode = k });
@@ -106,6 +110,8 @@ namespace Hearthwick.Core
 
         internal static void Tick(double dt)
         {
+            if (Typing)
+                foreach (var a in gameActions) if (Input.IsActionPressed(a)) Input.ActionRelease(a);
             if (held.Count == 0) return;
             var done = new List<string>();
             foreach (var k in new List<string>(held.Keys))

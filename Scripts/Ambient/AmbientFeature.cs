@@ -107,15 +107,30 @@ namespace Hearthwick.Ambient
         {
             float dt = Mathf.Min((float)delta, 0.1f);
             var player = world.Player.Riding?.GlobalPosition ?? world.Player.GlobalPosition;
-            bool night = world.Time.Night > 0.6f;
+            bool night = world.Time.Night > 0.6f, follower = SharedWorld.Follower, others = SharedWorld.Others.Count > 0;
             foreach (var a in Animals)
             {
                 float d = new Vector2(a.Position.X - player.X, a.Position.Z - player.Z).Length();
-                bool show = d < a.ShowRange && !(night && a is Chicken) && !a.Away;
+                bool asleep = (night && a is Chicken) || a.Away;
+                bool show = d < a.ShowRange && !asleep;
                 if (a.Visible != show) a.Visible = show;
-                if (!show) continue;
-                a.SetShadows(d < ShadowRange);
-                a.Step(dt, player);
+                if (follower)
+                {
+                    // someone else's game runs it: ours follows
+                    if (show) { a.SetShadows(d < ShadowRange); a.FollowNet(dt); }
+                    continue;
+                }
+                // ours runs it: near any player (the others' too), shying from the nearest one
+                if (!show && (!others || asleep)) continue;
+                var near = player;
+                if (others)
+                {
+                    var who = SharedWorld.Nearest(world.Player, a.Position, out float nd);
+                    if (nd >= a.ShowRange || asleep) continue;
+                    near = who.Ground;
+                }
+                if (show) a.SetShadows(d < ShadowRange);
+                a.Step(dt, near);
             }
             flyers.Tick(dt, player);
         }

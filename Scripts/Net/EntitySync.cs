@@ -1,0 +1,172 @@
+// The living world between games (Core/SharedWorld.cs): the game that simulates it writes the train, the horses, the farm
+// animals and the villagers near the other players as entity records (Net/Shared/Protocol.cs EntityRecord: kind, index,
+// x, z and a few bytes of its own), only the ones that changed (and all of them now and then); the server passes each
+// on to the players near it, and their games hand them to the copies, which follow (Train.Follow, Horse.NetTo,
+// Animal.NetTo, Villager.NetTo). Things are found by their place in their feature's list, the same in every game: they
+// all load the same world.
+using System;
+using System.Collections.Generic;
+using Godot;
+using Hearthwick.Ambient;
+using Hearthwick.Characters;
+using Hearthwick.Core;
+using Hearthwick.Horses;
+using Hearthwick.Trains;
+using Hearthwick.Villagers;
+using Hearthwick.World;
+
+namespace Hearthwick.Net
+{
+    public sealed class EntitySync
+    {
+        readonly GameWorld world;
+        readonly NetWriter pw = new();
+        readonly Dictionary<long, (float X, float Z, byte[] Data)> last = new();
+        readonly List<EntityRecord> outbox = new();
+        readonly List<Vector3> near = new();
+
+        public EntitySync(GameWorld w) { world = w; }
+
+        /// <summary>Forget what was sent (a new game, or the others' games start over).</summary>
+        public void Reset() => last.Clear();
+
+        // ---- the game that simulates: out
+
+        /// <summary>The records to send: everything near another player that changed since it was last sent (all: all of
+        /// it), and the train.</summary>
+        public List<EntityRecord> Collect(IEnumerable<Vector3> players, bool all)
+        {
+            outbox.Clear();
+            near.Clear();
+            near.AddRange(players);
+            if (near.Count == 0) return outbox;
+
+            if (world.Feature<RailwayFeature>()?.Train is Train t)
+            {
+                var stations = WorldLayout.Rail.Stations;
+                var loco = t.Cars.Count > 0 ? t.Cars[0].GlobalPosition : Vector3.Zero;
+                pw.Clear().Float(t.S).Half(t.Speed).Byte((byte)t.State).Half((float)Math.Min(t.Dwell, 600))
+                    .Byte(Station(stations.IndexOf(t.AtStation))).Byte(Station(stations.IndexOf(t.NextStop)));
+                Add(EntityKind.Train, 0, loco, all);
+            }
+            if (world.Feature<HorsesFeature>() is HorsesFeature hf)
+                for (int i = 0; i < hf.Horses.Count; i++)
+                {
+                    var h = hf.Horses[i];
+                    var p = h.GlobalPosition;
+                    if (!Near(p)) continue;
+                    pw.Clear().Float(p.Y).Half(Mathf.Wrap(h.Yaw, -Mathf.Pi, Mathf.Pi)).Half(h.Speed).Byte((byte)h.State);
+                    Add(EntityKind.Horse, i, p, all);
+                }
+            if (world.Feature<AmbientFeature>() is AmbientFeature af)
+                for (int i = 0; i < af.Animals.Count; i++)
+                {
+                    var a = af.Animals[i];
+                    var p = a.Position;
+                    if (!Near(p)) continue;
+                    pw.Clear().Float(p.Y).Half(Mathf.Wrap(a.Yaw, -Mathf.Pi, Mathf.Pi)).Half(a.Speed).Byte((byte)a.State)
+                        .Int(a.LedBy?.NetId ?? 0).Byte((byte)(a.Away ? 1 : 0));
+                    Add(EntityKind.Animal, i, p, all);
+                }
+            if (world.Feature<VillagersFeature>() is VillagersFeature vf)
+                for (int i = 0; i < vf.All.Count; i++)
+                {
+                    var v = vf.All[i];
+                    var p = v.GlobalPosition;
+                    if (!Near(p)) continue;
+                    pw.Clear().Float(p.Y).Half(Mathf.Wrap(v.Yaw, -Mathf.Pi, Mathf.Pi)).Half(v.Speed).Byte((byte)(v.Rig?.Pose ?? RigPose.Normal))
+                        .Byte((byte)(v.AtHome ? 1 : 0));
+                    Add(EntityKind.Villager, i, p, all);
+                }
+            return outbox;
+        }
+
+        static byte Station(int i) => i < 0 || i > 254 ? (byte)255 : (byte)i;
+
+        bool Near(Vector3 p)
+        {
+            const float R2 = NetInfo.EntityRange * NetInfo.EntityRange;
+            foreach (var q in near)
+            {
+                float dx = p.X - q.X, dz = p.Z - q.Z;
+                if (dx * dx + dz * dz < R2) return true;
+            }
+            return false;
+        }
+
+        void Add(EntityKind kind, int id, Vector3 p, bool all)
+        {
+            var e = new EntityRecord { Kind = kind, Id = id, X = MathF.Round(p.X, 2), Z = MathF.Round(p.Z, 2), Data = pw.Bytes() };
+            if (!all && last.TryGetValue(e.Key, out var was) && was.X == e.X && was.Z == e.Z && was.Data.AsSpan().SequenceEqual(e.Data)) return;
+            last[e.Key] = (e.X, e.Z, e.Data);
+            outbox.Add(e);
+        }
+
+        /// <summary>The records as messages that fit a packet.</summary>
+        public static IEnumerable<byte[]> Pack(NetWriter w, List<EntityRecord> recs)
+        {
+            int i = 0;
+            while (i < recs.Count)
+            {
+                int start = i, size = 5;
+                while (i < recs.Count && (i == start || size + recs[i].Size <= NetInfo.EntityPacket)) size += recs[i++].Size;
+                w.Begin(Msg.Entities).Int(i - start);
+                for (int k = start; k < i; k++) recs[k].Write(w);
+                yield return w.Bytes();
+            }
+        }
+
+        // ---- a game that follows: in
+
+        public void Apply(in EntityRecord e)
+        {
+            var r = NetReader.Bare(e.Data);
+            switch (e.Kind)
+            {
+                case EntityKind.Train:
+                {
+                    var t = world.Feature<RailwayFeature>()?.Train;
+                    if (t == null) return;
+                    float s = r.Float(), speed = r.Half();
+                    var state = (TrainState)r.Byte();
+                    float dwell = r.Half();
+                    var stations = WorldLayout.Rail.Stations;
+                    int at = r.Byte(), next = r.Byte();
+                    t.Follow(s, speed, state, dwell, at < stations.Count ? stations[at] : null, next < stations.Count ? stations[next] : null);
+                    break;
+                }
+                case EntityKind.Horse:
+                {
+                    var hs = world.Feature<HorsesFeature>()?.Horses;
+                    if (hs == null || e.Id < 0 || e.Id >= hs.Count) return;
+                    float y = r.Float(), yaw = r.Half(), spd = r.Half();
+                    hs[e.Id].NetTo(new Vector3(e.X, y, e.Z), yaw, spd, (HorseState)r.Byte());
+                    break;
+                }
+                case EntityKind.Animal:
+                {
+                    var an = world.Feature<AmbientFeature>()?.Animals;
+                    if (an == null || e.Id < 0 || e.Id >= an.Count) return;
+                    var a = an[e.Id];
+                    float y = r.Float(), yaw = r.Half(), spd = r.Half();
+                    var st = (AnimalState)r.Byte();
+                    int leader = r.Int();
+                    byte flags = r.Byte();
+                    a.NetTo(new Vector3(e.X, y, e.Z), yaw, spd, st);
+                    a.LedBy = SharedWorld.ById(world.Player, leader);
+                    if (a.Away != ((flags & 1) != 0)) a.Away = (flags & 1) != 0;
+                    break;
+                }
+                case EntityKind.Villager:
+                {
+                    var vs = world.Feature<VillagersFeature>()?.All;
+                    if (vs == null || e.Id < 0 || e.Id >= vs.Count) return;
+                    float y = r.Float(), yaw = r.Half(), spd = r.Half();
+                    var pose = (RigPose)r.Byte();
+                    vs[e.Id].NetTo(new Vector3(e.X, y, e.Z), yaw, spd, pose, (r.Byte() & 1) != 0);
+                    break;
+                }
+            }
+        }
+    }
+}

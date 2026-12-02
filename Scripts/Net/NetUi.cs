@@ -1,0 +1,178 @@
+// The multiplayer screens: the join panel (the title screen's "Join a game") and the chat (Enter while playing with
+// others: a line to type in, and the last lines said, bottom left). NetFeature adds them once the UI exists.
+using System;
+using Godot;
+using Hearthwick.Core;
+using Hearthwick.UI;
+
+namespace Hearthwick.Net
+{
+    public sealed partial class JoinPanel : Control
+    {
+        LineEdit address;
+        Label status;
+        Button join;
+        static string LastPath => ProjectSettings.GlobalizePath("user://net_last_join.txt");
+
+        public override void _Ready()
+        {
+            MouseFilter = MouseFilterEnum.Stop;
+            var col = UiTheme.VBox(12);
+            col.CustomMinimumSize = new Vector2(440, 0);
+            var t = UiTheme.Label("Join a game", 34);
+            t.HorizontalAlignment = HorizontalAlignment.Center;
+            col.AddChild(t);
+            var hint = UiTheme.Label("The host opens their game from the pause menu\n(Open to network) and sees the address to type here.", 16, UiTheme.Ink);
+            hint.HorizontalAlignment = HorizontalAlignment.Center;
+            col.AddChild(hint);
+            address = new LineEdit { PlaceholderText = "192.168.1.20", CustomMinimumSize = new Vector2(0, 44) };
+            address.AddThemeFontSizeOverride("font_size", 22);
+            address.TextSubmitted += _ => Go();
+            col.AddChild(address);
+            status = UiTheme.Label("", 16, UiTheme.Accent);
+            status.HorizontalAlignment = HorizontalAlignment.Center;
+            status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            col.AddChild(status);
+            var row = UiTheme.HBox(12);
+            row.Alignment = BoxContainer.AlignmentMode.Center;
+            join = UiTheme.Button("Join", Go, 21, new Vector2(180, 48));
+            row.AddChild(join);
+            row.AddChild(UiTheme.Button("Back", Back, 21, new Vector2(180, 48)));
+            col.AddChild(row);
+            var panel = UiTheme.Panel(col, UiTheme.Box(UiTheme.Cream, UiTheme.Brown, 3, 18, 22, 8));
+            var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+            center.SetAnchorsPreset(LayoutPreset.FullRect);
+            center.AddChild(panel);
+            AddChild(center);
+            Visible = false;
+        }
+
+        public void Open()
+        {
+            try { if (System.IO.File.Exists(LastPath)) address.Text = System.IO.File.ReadAllText(LastPath).Trim(); }
+            catch (Exception) { }
+            status.Text = "";
+            Visible = true;
+            UiRoot.Instance?.Title.Close();
+            address.GrabFocus();
+            address.CaretColumn = address.Text.Length;
+        }
+
+        public void Close() => Visible = false;
+
+        void Go()
+        {
+            var net = NetFeature.Instance;
+            if (net == null || net.Connecting) return;
+            var a = address.Text.Trim();
+            try { System.IO.File.WriteAllText(LastPath, a); } catch (Exception) { }
+            var look = Main.SavedLook() ?? Characters.Appearance.Random(new Random());
+            Main.Instance.Join(a, look);
+        }
+
+        void Back()
+        {
+            Close();
+            Main.Instance.ShowTitle();
+        }
+
+        public override void _Process(double delta)
+        {
+            if (!Visible) return;
+            var net = NetFeature.Instance;
+            if (net == null) return;
+            if (net.Online) { Close(); return; }
+            status.Text = net.Status ?? "";
+            status.AddThemeColorOverride("font_color", net.Connecting ? UiTheme.Ink : UiTheme.Accent);
+            join.Disabled = net.Connecting;
+        }
+
+        public override void _Input(InputEvent e)
+        {
+            if (Visible && e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { Back(); GetViewport().SetInputAsHandled(); }
+        }
+    }
+
+    public sealed partial class ChatBox : Control
+    {
+        VBoxContainer lines;
+        LineEdit input;
+        PanelContainer inputPanel;
+        public bool IsOpen => inputPanel.Visible;
+        ulong closedFrame;
+
+        public override void _Ready()
+        {
+            MouseFilter = MouseFilterEnum.Ignore;
+            var col = UiTheme.VBox(4);
+            col.SetAnchorsPreset(LayoutPreset.BottomLeft);
+            col.GrowVertical = GrowDirection.Begin;
+            col.Position = new Vector2(18, -250);
+            col.CustomMinimumSize = new Vector2(460, 0);
+            col.MouseFilter = MouseFilterEnum.Ignore;
+            AddChild(col);
+            lines = UiTheme.VBox(2);
+            lines.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(lines);
+            input = new LineEdit { PlaceholderText = "Say something (Enter sends, Esc closes)", CustomMinimumSize = new Vector2(440, 38), MaxLength = 200 };
+            input.AddThemeFontSizeOverride("font_size", 18);
+            input.TextSubmitted += Submit;
+            input.GuiInput += e =>
+            {
+                if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { Close(); input.AcceptEvent(); }
+            };
+            inputPanel = UiTheme.Panel(input, UiTheme.Box(new Color(UiTheme.Cream, 0.95f), UiTheme.Brown, 2, 10, 6, 3));
+            inputPanel.Visible = false;
+            col.AddChild(inputPanel);
+        }
+
+        /// <summary>Opens the line to type in (not in the same frame the last line was sent: that Enter is not a new one).</summary>
+        public void Open()
+        {
+            if (IsOpen || Engine.GetProcessFrames() == closedFrame) return;
+            inputPanel.Visible = true;
+            input.Text = "";
+            input.GrabFocus();
+            GameInput.Typing = true;
+            GameInput.SetPointerLock(false);
+        }
+
+        public void Close()
+        {
+            if (!IsOpen) return;
+            inputPanel.Visible = false;
+            input.ReleaseFocus();
+            GameInput.Typing = false;
+            closedFrame = Engine.GetProcessFrames();
+            var w = GameWorld.Current;
+            if (w != null && w.Mode == GameMode.Play) GameInput.SetPointerLock(w.Cam.MouseLook);
+        }
+
+        void Submit(string text)
+        {
+            NetFeature.Instance?.Say(text);
+            Close();
+        }
+
+        public void Clear()
+        {
+            Close();
+            foreach (var c in lines.GetChildren()) { lines.RemoveChild(c); c.QueueFree(); }
+        }
+
+        /// <summary>A line said (name: null for news from the server). It fades after a while.</summary>
+        public void Add(string name, string text)
+        {
+            var l = UiTheme.Label(name == null ? text : $"{name}: {text}", 17, name == null ? new Color("#ffe9b8") : Colors.White, outline: true);
+            l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            l.CustomMinimumSize = new Vector2(440, 0);
+            l.MouseFilter = MouseFilterEnum.Ignore;
+            lines.AddChild(l);
+            var tw = CreateTween();
+            tw.TweenInterval(12.0);
+            tw.TweenProperty(l, "modulate:a", 0.0, 1.5);
+            tw.TweenCallback(Callable.From(() => { if (IsInstanceValid(l)) l.QueueFree(); }));
+            while (lines.GetChildCount() > 7) { var old = lines.GetChild(0); lines.RemoveChild(old); old.QueueFree(); }
+        }
+    }
+}

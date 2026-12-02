@@ -27,7 +27,8 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | C | change your look |
 | M | world map |
 | Right-drag, Q / Z, wheel | camera |
-| Esc | pause menu (camera mode, save, quit) |
+| Enter | chat (in a multiplayer game) |
+| Esc | pause menu (camera mode, open to network, save, quit) |
 | F1 | controls help |
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off.
@@ -79,12 +80,45 @@ The game autosaves every two minutes and when you leave build mode (`user://save
 tools/run.sh                          # the game (finds the desktop display, also over SSH)
 tools/run.sh -- --new --hour=19       # straight into a new game at sunset (flags: Scripts/Core/Main.cs)
 tools/run.sh -- --world-seed=42       # another generated world (default 1207; saves remember theirs)
+tools/run.sh -- --new --host          # a new game, open to the network (multiplayer, below)
+tools/run.sh -- --join=192.168.1.20   # join someone's game
+tools/server.sh start                 # the dedicated multiplayer server (no game window)
 tools/stream.sh start                 # remote play in a browser (below)
 tools/dev.sh start                    # a local test session with the MCP server (port 8768)
 tools/ci.sh [--render]                # build + tests [+ an in-game screenshot and MCP play session]
 ```
 
 Needs Godot 4.7.2 mono (`godot-mono`) and the .NET 8 SDK (`~/.dotnet`).
+
+## Multiplayer
+
+Anyone's game can be opened to others: **Esc > Open to network**. The menu then shows the address the others type into
+the title screen's **Join a game** (this machine's LAN address and UDP port 7777). They walk, ride, swim, wave and build
+in your world, and Enter opens the chat. **Close to network** ends it for everyone; a guest leaves from their menu.
+
+- **Shared:** the players (where they are, their look, riding, swimming, waving, chat), everything built on the lots,
+  the plots, the gates and the clock. One player builds on a lot at a time; its sign says who.
+- **The living world is one world too:** one train (anyone may ride it, each in their own seat; T on board and the
+  station timetable work for everyone and move everyone's clock on), the horses (whistle for one and it comes to you),
+  the farm animals (a sheep on someone's rope follows them in every game, and stays in the pen they leave it in) and
+  the villagers (they wave at whoever talks to them, and everyone sees what they say). The host's game runs all of it;
+  on a dedicated server the game of whoever has been there longest does, and the next one takes over when they leave.
+- **Each game's own:** only the birds, butterflies, bees and fireflies.
+- **Saving:** the host's game saves the world as always. A guest's own save is never touched while they play in someone
+  else's world; the host remembers where each guest left (`user://net_guests.json`) and puts them back there.
+- **Firewall:** guests need the UDP port: `sudo ufw allow from 192.168.128.0/23 to any port 7777 proto udp`.
+- **Both games need the same world seed** (the default 1207 unless started with `--world-seed`); a guest in another
+  world is told which one to start.
+- **A dedicated server** keeps a world up without anyone hosting: `tools/server.sh start [--world=dist/server/world.json]
+  [--port=7777] [--name="My village"]` (stop, restart, status, log). The world file is the server's own save; copy a
+  `user://save.json` there to start from that world.
+
+How it works (`Scripts/Net/`, and docs/multiplayer.md): a server owns the shared world and passes on what each player
+does; players move their own character, so moving never waits for the network. The host's game runs that server on a
+thread and talks to it like any guest, over a loopback link instead of UDP; `Server/` is the same server as a console
+program. The server code (`Scripts/Net/Shared/`) never uses Godot. The train, horses, animals and villagers are
+simulated by one game (`Core/SharedWorld.cs`) that sends their states ten times a second to the players near them
+(`Net/EntitySync.cs`); the other games show copies that follow, and ask that game for what their players do.
 
 ## Playing in a browser: local network and remote
 
@@ -159,6 +193,9 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Horses`, `Scripts/Villagers` | creatures |
 | `Scripts/UI` | theme, HUD, title, creator, pause, the world map |
 | `Scripts/Mcp`, `Scripts/Stream` | the MCP server and the browser stream |
+| `Scripts/Net` | multiplayer: the feature (`NetFeature.cs`), other players (`RemotePlayer.cs`), join panel and chat; `Shared/` is the engine-free protocol, transports and server |
+| `Server` | the dedicated server (a console program around `Scripts/Net/Shared`) |
 | `Shaders` | toon, terrain, water, sky and clouds, foliage (wind sway), critters |
+| `Tests/NetTest` | engine-free multiplayer tests: joining (loopback and UDP), building and locks, gates, plots, chat, the clock, coming back, who simulates the living world and what reaches whom |
 | `Tests/ModelTest` | engine-free tests (building model, furnisher, templates, world generation: towns, rivers, railway); `dotnet run -c Release -- --world-only --seed=N --map=out.png` draws a seed's map |
 | `tools` | run / stream / dev / ci scripts, MCP client and smoke test |

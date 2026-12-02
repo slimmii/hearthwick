@@ -10,6 +10,8 @@
 //   --screenshot=<png> [--screenshot-delay=s] [--quit]   save one screenshot then (with --quit) exit
 //   --disable=a,b        turn features off (FeatureCatalog ids)
 //   --world-seed=N       another generated world (towns, rivers, railway; default 1207)
+//   --host[=port]        open the game to the network once it runs (multiplayer, default UDP 7777)
+//   --join=address[:port]   join someone's multiplayer game instead of playing your own
 //   --mcp[=port] [--mcp-token=t]                             the MCP server (docs/mcp.md)
 //   --stream[=port] [--stream-bind=addr] [--stream-token=t]  the browser stream (docs/streaming.md)
 using System;
@@ -75,6 +77,18 @@ namespace Hearthwick.Core
             }
             if (Args.Has("yaw")) { float y = Mathf.DegToRad(Args.GetFloat("yaw", 0)); World.Player.Facing = y; World.Cam.Yaw = y; World.Cam.Snap(); }
 
+            if (Args.Get("join") is { Length: > 0 } joinAt)
+            {
+                var look = SavedLook() ?? Appearance.Random(new Random((int)Args.GetFloat("look-seed", System.Environment.TickCount)));
+                Join(joinAt, look);
+            }
+            else if (Args.Has("host") && World.Mode == GameMode.Play)
+            {
+                int port = int.TryParse(Args.Get("host"), out int p) ? p : Net.NetInfo.DefaultPort;
+                var err = Net.NetFeature.Instance?.Host(port);
+                World.Toast(err ?? $"Open to the network: others join at {Net.NetFeature.Instance?.JoinAddress}");
+            }
+
             if (Args.Get("screenshot") is { Length: > 0 } shot)
             {
                 float delay = Args.GetFloat("screenshot-delay", 3f);
@@ -88,8 +102,9 @@ namespace Hearthwick.Core
 
         // ---- flow
 
-        public void ShowTitle()
+        public void ShowTitle(bool leaveNet = true)
         {
+            if (leaveNet && Net.NetFeature.Instance is { Role: not Net.NetRole.None } net) net.Leave();
             GetTree().Paused = false;
             Ui.Creator.Close();
             World.SetMode(GameMode.Title);
@@ -131,6 +146,32 @@ namespace Hearthwick.Core
             Ui.Hud.ShowBanner("Welcome to Hearthwick");
             World.Toast($"Welcome, {a.Name}! Walk up to an empty lot's sign and press E to build.");
             SaveSystem.Save(World);
+        }
+
+        // ---- multiplayer
+
+        /// <summary>The look in this game's save (what a guest joins as), or null.</summary>
+        public static Appearance SavedLook()
+        {
+            var s = SaveSystem.Exists ? SaveSystem.Load() : null;
+            return s?["player"]?["appearance"] is { } a ? Appearance.FromJson(a) : null;
+        }
+
+        /// <summary>Joins someone's game (the result arrives later: EnterJoinedGame, or the join panel shows why not).</summary>
+        public void Join(string address, Appearance look)
+        {
+            Net.NetFeature.Instance?.Join(address, look);
+        }
+
+        /// <summary>The host's world has arrived (NetFeature loaded it): play in it.</summary>
+        public void EnterJoinedGame(string serverName)
+        {
+            Ui.Title.Close();
+            Ui.Creator.Close();
+            GetTree().Paused = false;
+            World.SetMode(GameMode.Play);
+            Ui.Hud.ShowBanner(serverName);
+            World.Toast($"Welcome, {World.Player.Appearance.Name}! Press Enter to chat.");
         }
 
         public void ContinueGame()

@@ -89,15 +89,16 @@ namespace Hearthwick.Mcp
                     return McpToolResult.Json(new JsonObject { ["position"] = McpCtx.V3(p.Riding?.GlobalPosition ?? p.GlobalPosition), ["focus"] = c.W.Focus?.InteractPrompt, ["mode"] = c.W.Mode.ToString() });
                 }, mutates: true);
 
-            r.Add("input_tap", "Taps actions once (pressed for one frame, e.g. interact, jump, cancel).", S.Object(
+            r.Add("input_tap", "Taps actions once (pressed for two frames, as input events like a key: e.g. interact, jump, cancel opens the menu).", S.Object(
                 ("actions", S.Arr("Action names.", S.Str("action")))), async (c, a) =>
                 {
                     foreach (var act in a.StrList("actions") ?? new List<string>())
                     {
                         if (!InputMap.HasAction(act)) throw new McpToolException($"unknown action '{act}'");
-                        Input.ActionPress(act);
+                        // as real input events (like a key), so screens that listen for events see them too (Esc opens the menu)
+                        Input.ParseInputEvent(new InputEventAction { Action = act, Pressed = true, Strength = 1f });
                         await c.Frames(2);
-                        Input.ActionRelease(act);
+                        Input.ParseInputEvent(new InputEventAction { Action = act, Pressed = false });
                         await c.Frames(2);
                     }
                     return McpToolResult.Json(new JsonObject { ["mode"] = c.W.Mode.ToString(), ["focus"] = c.W.Focus?.InteractPrompt });

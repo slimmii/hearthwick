@@ -18,7 +18,7 @@ namespace Hearthwick.Player
     /// <summary>Something hit the water (Events.Splash): where (on the surface) and how hard (0.2 a hop .. 1 a long fall).</summary>
     public readonly record struct WaterSplash(Vector3 At, float Strength);
 
-    public sealed partial class PlayerCharacter : CharacterBody3D, IHeading
+    public sealed partial class PlayerCharacter : CharacterBody3D, IHeading, IAvatar
     {
         public CharacterRig Rig { get; private set; }
         public Appearance Appearance { get; private set; } = new();
@@ -92,14 +92,15 @@ namespace Hearthwick.Player
             var w = GameWorld.Current;
             if (climbT >= 0f) { ClimbStep(dt); return; }
             var cam = w?.Cam;
-            Vector2 input = ControlsEnabled ? Input.GetVector(GameInput.Left, GameInput.Right, GameInput.Forward, GameInput.Back) : Vector2.Zero;
+            bool controls = ControlsEnabled && !GameInput.Typing;
+            Vector2 input = controls ? Input.GetVector(GameInput.Left, GameInput.Right, GameInput.Forward, GameInput.Back) : Vector2.Zero;
             Vector3 wish = Vector3.Zero;
             if (cam != null && input != Vector2.Zero)
                 wish = (cam.Forward * -input.Y + cam.Right * input.X);
             if (wish.LengthSquared() > 1f) wish = wish.Normalized();
-            bool jump = ControlsEnabled && Input.IsActionJustPressed(GameInput.Jump);
-            bool sprint = ControlsEnabled && Input.IsActionPressed(GameInput.Sprint);
-            bool slow = ControlsEnabled && Input.IsActionPressed(GameInput.Walk);
+            bool jump = controls && Input.IsActionJustPressed(GameInput.Jump);
+            bool sprint = controls && Input.IsActionPressed(GameInput.Sprint);
+            bool slow = controls && Input.IsActionPressed(GameInput.Walk);
 
             // ---- water: how deep it is here, how deep we are in it
             float water = w != null ? w.Terrain.WaterAt(GlobalPosition.X, GlobalPosition.Z) : float.NaN;
@@ -280,5 +281,12 @@ namespace Hearthwick.Player
         }
 
         public Vector3 FacingDir => new(-Mathf.Sin(Facing), 0, -Mathf.Cos(Facing));
+
+        // (as the living world sees the local player: Core/SharedWorld.cs)
+        int IAvatar.NetId => SharedWorld.MyId;
+        string IAvatar.DisplayName => Appearance.Name;
+        Vector3 IAvatar.Ground => Riding?.GlobalPosition ?? GlobalPosition;
+        bool IAvatar.Mounted => Riding != null;
+        bool IAvatar.Present => true;
     }
 }

@@ -1,4 +1,5 @@
-// Esc while playing: pauses the world. Resume, change your look, mark out a plot, camera options, save, controls, quit.
+// Esc while playing: pauses the world. Resume, change your look, mark out a plot, camera options, open the game to the
+// network (multiplayer), save, controls, quit. With others in the game the world goes on (only your keys stop).
 using Godot;
 using Hearthwick.Core;
 
@@ -31,7 +32,10 @@ namespace Hearthwick.UI
         public void Open()
         {
             UiTheme.Clear(col);
-            var t = UiTheme.Label("Paused", 34);
+            var net = Net.NetFeature.Instance;
+            // (hosting counts at once, before the server has welcomed us)
+            bool online = net is { Role: not Net.NetRole.None };
+            var t = UiTheme.Label(online ? "Menu" : "Paused", 34);
             t.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(t);
             var size = new Vector2(300, 48);
@@ -41,7 +45,9 @@ namespace Hearthwick.UI
             if (w.Feature<Building.PlotsFeature>() is { } plots && w.Player.Riding == null)
                 col.AddChild(UiTheme.Button("Mark out a new plot", () => { Close(); plots.Mode.Enter(); }, 21, size));
             col.AddChild(UiTheme.Button(w.Cam.MouseLook ? "Camera: mouse look" : "Camera: right-drag", () => { w.Cam.MouseLook = !w.Cam.MouseLook; Open(); }, 21, size));
-            col.AddChild(UiTheme.Button("Save game", () => { SaveSystem.Save(w); w.Toast("Game saved"); }, 21, size));
+            if (net != null) AddNet(net, size);
+            if (net is not { Role: Net.NetRole.Guest })
+                col.AddChild(UiTheme.Button("Save game", () => { SaveSystem.Save(w); w.Toast("Game saved"); }, 21, size));
             col.AddChild(UiTheme.Button("Quit to title", () => { Close(); SaveSystem.Save(w); Main.Instance.ShowTitle(); }, 21, size));
             col.AddChild(UiTheme.Button("Quit game", () => { SaveSystem.Save(w); GetTree().Quit(); }, 21, size));
             controls.Text =
@@ -55,6 +61,7 @@ namespace Hearthwick.UI
                 "M   world map\n" +
                 "T   on the train: skip to the next stop\n" +
                 "G   wave\n" +
+                (online ? "Enter   chat\n" : "") +
                 "C   change your look\n" +
                 "Right-drag / Q, Z   turn the camera\n" +
                 "Mouse wheel   zoom\n" +
@@ -71,11 +78,42 @@ namespace Hearthwick.UI
                 "Click your plot   build on it or remove it";
             Visible = true;
             GameInput.SetPointerLock(false);
-            GetTree().Paused = true;
+            // with others in the world it goes on: only this player's keys stop
+            GetTree().Paused = !online;
+            GameInput.Typing = online;
+        }
+
+        void AddNet(Net.NetFeature net, Vector2 size)
+        {
+            if (net.Role == Net.NetRole.None)
+            {
+                col.AddChild(UiTheme.Button("Open to network", () =>
+                {
+                    var err = net.Host();
+                    GameWorld.Current.Toast(err ?? $"Others can join at {net.JoinAddress}");
+                    Open();
+                }, 21, size));
+                return;
+            }
+            var names = string.Join(", ", System.Linq.Enumerable.Select(net.Others, o => o.PlayerName));
+            var who = UiTheme.Label(names.Length > 0 ? $"Playing with {names}" : "Nobody else is here yet", 16, UiTheme.Ink);
+            who.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            who.CustomMinimumSize = new Vector2(300, 0);
+            who.HorizontalAlignment = HorizontalAlignment.Center;
+            col.AddChild(who);
+            if (net.Role == Net.NetRole.Host)
+            {
+                var at = UiTheme.Label($"Others join at {net.JoinAddress}", 16, UiTheme.Ink);
+                at.HorizontalAlignment = HorizontalAlignment.Center;
+                col.AddChild(at);
+                col.AddChild(UiTheme.Button("Close to network", () => { net.Leave(); Open(); }, 21, size));
+            }
+            else col.AddChild(UiTheme.Button($"Leave {net.ServerName}", () => { Close(); net.Leave(); }, 21, size));
         }
 
         public void Close()
         {
+            if (Visible) GameInput.Typing = false;
             Visible = false;
             GetTree().Paused = false;
             var w = GameWorld.Current;

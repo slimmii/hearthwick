@@ -35,6 +35,8 @@ namespace Hearthwick.Ambient
         public Func<P2, P2, bool> Blocked;
         /// <summary>On a rope (State Led): the spot behind the player it walks to.</summary>
         public Vector3 LeadTo;
+        /// <summary>Who leads it on a rope (in every game: the one that simulates it sets it, the copies hear it).</summary>
+        public IAvatar LedBy;
         /// <summary>Can the player put a rope on it and lead it away?</summary>
         public virtual bool Leadable => false;
         /// <summary>What the prompts call it.</summary>
@@ -169,7 +171,36 @@ namespace Hearthwick.Ambient
             return world.HF.Slope(p.X, p.Z) < 0.3f;
         }
 
-        /// <summary>One step: behaviour (when near enough to matter) and animation.</summary>
+        public float Speed => speed;
+
+        // ---- a copy of an animal in someone else's world (SharedWorld.Follower): it goes where their game says
+
+        NetFollow net;
+        AnimalState netState;
+
+        public void NetTo(Vector3 pos, float yaw, float spd, AnimalState st)
+        {
+            net.Set(pos, yaw, spd);
+            netState = st;
+            // (a jump, or one that was out of sight: there now, so it is shown where it is)
+            if (Position.DistanceTo(pos) > 6f) { Position = pos; Yaw = yaw; }
+        }
+
+        /// <summary>The copy's step: toward the last update, animated as the real one.</summary>
+        public void FollowNet(float dt)
+        {
+            time += dt;
+            var (pos, yaw) = net.Step(Position, Yaw, dt, 6f);
+            speed = net.Speed;
+            State = netState;
+            Yaw = yaw;
+            Position = pos;
+            Rotation = new Vector3(0, Yaw, 0);
+            phase += Mathf.Min(speed, RunSpeed * 1.25f) * dt * StrideRate;
+            Animate(dt);
+        }
+
+        /// <summary>One step: behaviour (when near enough to matter) and animation. player: the nearest player.</summary>
         public void Step(float dt, Vector3 player)
         {
             time += dt;

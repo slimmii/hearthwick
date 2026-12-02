@@ -37,6 +37,15 @@ README.md has the overview, controls and the extension points.
   that when writing a shader.
 - **New systems** are features (`[GameFeature]`) and **new content** goes in registries. Don't grow GameWorld or Main
   for a feature.
+- **Multiplayer** (docs/multiplayer.md): the server (`Scripts/Net/Shared/`) never uses Godot types; `Server/` and
+  `Tests/NetTest` compile it without the engine. The host's game is a normal client of it (loopback link), so never
+  read server state from the game directly. A change to shared world state needs an event the net feature sends and a
+  message it applies with `applying` set (no echo). Game port UDP 7777; tests use other ports (e.g. 7781).
+  The living world (train, horses, farm animals, villagers) is simulated by one game, the authority
+  (`Core/SharedWorld.cs`); in the others `SharedWorld.Follower` is set and their copies follow `Net/EntitySync.cs`.
+  Anything new that moves on its own and matters to play goes the same way: skip its own logic when `Follower`, add an
+  `EntityKind` record, and route what players do to it through `SharedWorld.Ask` / `On` (`Tell` for replies). Look for
+  "near any player" (`SharedWorld.Nearest`), not `world.Player`.
 - **Godot winding:** front faces are clockwise. `MeshBuilder.Tri` fixes the winding from the normals.
 
 ## Testing
@@ -62,6 +71,8 @@ README.md has the overview, controls and the extension points.
   Pens and herding: `build_fence` (a rect makes a pen; an edge with `kind: gate`), `gate_set`, `animal_lead`
   (`fetch: true` brings the animal to the player; `release: true`), `herd_state`.
   Towers: `build_room` with `shape: round`; `build_opening` with `slot` (x, z = the tower's centre, from `lot_get`).
+  Multiplayer: two sessions (`DEV_NAME=host MCP_PORT=8771 ... --host=7781`, `DEV_NAME=guest MCP_PORT=8772`), then
+  `net_join {"address": "127.0.0.1:7781"}` on the guest; `net_state`, `net_chat`, `net_leave`.
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an
   RTX 2060 running Forward+.
 

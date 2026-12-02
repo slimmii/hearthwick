@@ -251,7 +251,9 @@ namespace Hearthwick.Building
         public bool SetGate(Edge e, bool? open = null, Vector3? from = null)
         {
             if (!Model.Fences.TryGetValue(e, out var f) || !f.Gate) return false;
+            bool was = f.Open;
             f.Open = open ?? !f.Open;
+            if (f.Open != was) Events.Emit(Events.GateChanged, new GateChange(this, e, f.Open));
             var g = gates.FirstOrDefault(x => x.Edge == e);
             if (g == null) return f.Open;
             if (f.Open && from is Vector3 p && g.Angle < 0.05f)
@@ -456,9 +458,17 @@ namespace Hearthwick.Building
 
         public Vector3 InteractPoint => LocalToWorld(SignLocal);
         public float InteractRadius => 2.8f;
-        public string InteractPrompt => Model.IsEmpty ? $"Build on {Site.Name}" : $"Build: {Site.Name}";
-        public void Interact(PlayerCharacter p) => GameWorld.Current.Feature<LotsFeature>()?.EnterBuild(this);
+        public string InteractPrompt => Busy is string who ? $"{who} is building on {Site.Name}" : Model.IsEmpty ? $"Build on {Site.Name}" : $"Build: {Site.Name}";
+        public void Interact(PlayerCharacter p)
+        {
+            if (Busy is string who) { GameWorld.Current.Toast($"{who} is building on {Site.Name} right now"); return; }
+            GameWorld.Current.Feature<LotsFeature>()?.EnterBuild(this);
+        }
+        string Busy => GameWorld.Current?.Feature<LotsFeature>()?.BusyWith?.Invoke(this);
     }
+
+    /// <summary>A gate was opened or shut (Events.GateChanged).</summary>
+    public readonly record struct GateChange(LotNode Lot, Edge Edge, bool Open);
 
     /// <summary>A gate in a lot's fence: press the interact key next to it to open or shut it (also from the saddle).</summary>
     public sealed class GateSpot : IInteractable

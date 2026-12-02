@@ -1,0 +1,258 @@
+// The multiplayer protocol: message ids, the player state sent many times a second, and a small binary writer / reader.
+// Engine-free (no Godot): the game, the dedicated server (Server/) and the tests (Tests/NetTest) compile this same file.
+//
+// Every message is one byte array: the message id, then its fields. Two kinds of delivery:
+//   reliable  (ordered, never lost): joining, building, plots, gates, chat, the look
+//   latest    (unreliable, sequenced: a newer one replaces an older one, a lost one is skipped): player states, the clock,
+//             the shared creatures and the train (Entities)
+// Bigger documents (the world sent on joining) are JSON, Brotli-compressed.
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Hearthwick.Net
+{
+    public static class NetInfo
+    {
+        /// <summary>Bumped whenever a message changes shape; the server refuses another version.</summary>
+        public const int ProtocolVersion = 2;
+        /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
+        public const string ConnectKey = "hearthwick";
+        public const int DefaultPort = 7777;
+        public const int MaxPlayers = 16;
+        /// <summary>How often players send their state and the server sends it on (per second).</summary>
+        public const float StateRate = 20f;
+        /// <summary>How often the game that simulates the shared world sends it, and the server passes it on (per second).</summary>
+        public const float EntityRate = 10f;
+        /// <summary>A player hears about creatures within this many metres of them (the train: everywhere).</summary>
+        public const float EntityRange = 250f;
+        /// <summary>Records are packed into messages up to this size (unreliable messages must fit one UDP packet, which
+        /// LiteNetLib keeps under about 1000 bytes until it has measured the path).</summary>
+        public const int EntityPacket = 900;
+
+        public static bool Everywhere(EntityKind k) => k == EntityKind.Train;
+    }
+
+    /// <summary>The shared things one game simulates (the authority) and every other game copies.</summary>
+    public enum EntityKind : byte { Train = 1, Horse = 2, Animal = 3, Villager = 4 }
+
+    /// <summary>One shared thing's latest state: which (kind, id), where (x, z: for who hears about it), and the rest as
+    /// bytes only the game reads (at most 255).</summary>
+    public struct EntityRecord
+    {
+        public EntityKind Kind;
+        public int Id;
+        public float X, Z;
+        public byte[] Data;
+
+        public long Key => ((long)Kind << 32) | (uint)Id;
+        public int Size => 14 + (Data?.Length ?? 0);
+
+        public void Write(NetWriter w)
+        {
+            w.Byte((byte)Kind).Int(Id).Float(X).Float(Z);
+            var d = Data ?? Array.Empty<byte>();
+            w.Byte((byte)d.Length).Raw(d);
+        }
+
+        public static EntityRecord Read(NetReader r)
+        {
+            var e = new EntityRecord { Kind = (EntityKind)r.Byte(), Id = r.Int(), X = r.Float(), Z = r.Float() };
+            e.Data = r.Raw(r.Byte());
+            return e;
+        }
+    }
+
+    public enum Msg : byte
+    {
+        // client -> server
+        Hello = 1,        // int protocol, string name, string look json, int world seed
+        State = 2,        // PlayerState
+        LotSet = 3,       // string lot id, string model json (the whole lot after an edit)
+        LotLock = 4,      // string lot id ("" lets go): who is building where
+        GateSet = 5,      // string lot id, string edge, bool open
+        PlotAdd = 6,      // string plot json {id, name, x, z, w, d, turns, pad}
+        PlotRemove = 7,   // string plot id
+        Chat = 8,         // string text
+        ClockSet = 9,     // int day, float hour, float minutes per hour, bool frozen (admin only)
+        Look = 10,        // string look json (the player changed their look)
+        WorldBase = 11,   // bytes compressed world json (admin only: a fresher copy of the world for joiners)
+        Bye = 12,         // leaving
+        Entities = 13,    // int n, n x EntityRecord (the authority only: the shared creatures and the train)
+        Request = 14,     // string verb, string arg: something only the authority may do (skip the train, put a rope on a sheep...)
+        Event = 15,       // int to (0: everyone), string verb, string data (the authority only: a villager speaks, a note for one player)
+
+        // server -> client
+        Welcome = 101,    // int your id, bool is admin, bool has world, string server name, string your name, bytes world json, int n, n x (int id, string name, string look)
+        Reject = 102,     // string reason
+        Joined = 103,     // int id, string name, string look
+        Left = 104,       // int id
+        PeerLook = 105,   // int id, string look json
+        States = 106,     // int n, n x (int id, PlayerState)
+        PeerLotSet = 107, // int from id, string lot id, string model json
+        Locks = 108,      // int n, n x (string lot id, int player id)
+        LockDenied = 109, // string lot id, string holder name
+        PeerGateSet = 110,// int from id, string lot id, string edge, bool open
+        PeerPlotAdd = 111,// int from id, string plot json
+        PeerPlotRemove = 112, // int from id, string plot id
+        PeerChat = 113,   // int from id (0: the server), string text
+        Clock = 114,      // int day, float hour, float minutes per hour, bool frozen
+        Authority = 115,  // int id: the player whose game simulates the shared world (0: nobody)
+        PeerEntities = 116, // int n, n x EntityRecord
+        PeerRequest = 117,  // int from id, string verb, string arg (to the authority)
+        PeerEvent = 118,    // string verb, string data
+    }
+
+    [Flags]
+    public enum StateFlags : byte
+    {
+        None = 0,
+        Grounded = 1,
+        Swimming = 2,
+        OnHorse = 4,
+        /// <summary>In build or plot mode: standing by the lot, not walking about.</summary>
+        Building = 8,
+        /// <summary>On the train: a car and a seat (the others seat them on their own copy of the train).</summary>
+        OnTrain = 16,
+    }
+
+    /// <summary>What everyone else needs to draw a player: where they are and what their rig is doing.</summary>
+    public struct PlayerState
+    {
+        public float X, Y, Z, Facing;
+        public float Speed, VerticalSpeed, WaterLine, RideBounce, Climb;
+        public byte Pose;
+        public StateFlags Flags;
+        /// <summary>The horse ridden (its id), or "".</summary>
+        public string Horse;
+        public float HorseSpeed;
+        /// <summary>On the train: the car (its index) and the seat (row * 2 + side).</summary>
+        public byte TrainCar, TrainSeat;
+
+        public void Write(NetWriter w)
+        {
+            w.Float(X); w.Float(Y); w.Float(Z); w.Float(Facing);
+            w.Half(Speed); w.Half(VerticalSpeed); w.Float(WaterLine); w.Byte(Q(RideBounce)); w.Byte(Q(Climb));
+            w.Byte(Pose); w.Byte((byte)Flags);
+            if ((Flags & StateFlags.OnHorse) != 0) { w.Str(Horse ?? ""); w.Half(HorseSpeed); }
+            if ((Flags & StateFlags.OnTrain) != 0) { w.Byte(TrainCar); w.Byte(TrainSeat); }
+        }
+
+        public static PlayerState Read(NetReader r)
+        {
+            var s = new PlayerState
+            {
+                X = r.Float(), Y = r.Float(), Z = r.Float(), Facing = r.Float(),
+                Speed = r.Half(), VerticalSpeed = r.Half(), WaterLine = r.Float(), RideBounce = r.Byte() / 255f, Climb = r.Byte() / 255f,
+                Pose = r.Byte(), Flags = (StateFlags)r.Byte(), Horse = "",
+            };
+            if ((s.Flags & StateFlags.OnHorse) != 0) { s.Horse = r.Str(); s.HorseSpeed = r.Half(); }
+            if ((s.Flags & StateFlags.OnTrain) != 0) { s.TrainCar = r.Byte(); s.TrainSeat = r.Byte(); }
+            return s;
+        }
+
+        static byte Q(float v) => (byte)Math.Clamp((int)MathF.Round(v * 255f), 0, 255);
+    }
+
+    /// <summary>Builds one message. Reuse it (Begin clears it); Bytes() copies the message out.</summary>
+    public sealed class NetWriter
+    {
+        readonly MemoryStream ms = new(256);
+        readonly BinaryWriter bw;
+
+        public NetWriter() { bw = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true); }
+
+        public NetWriter Begin(Msg m) { ms.SetLength(0); bw.Write((byte)m); return this; }
+        /// <summary>Starts a bare run of fields (no message id): an entity's own bytes.</summary>
+        public NetWriter Clear() { ms.SetLength(0); return this; }
+        public NetWriter Raw(byte[] v) { bw.Write(v); return this; }
+        public NetWriter Byte(byte v) { bw.Write(v); return this; }
+        public NetWriter Bool(bool v) { bw.Write(v); return this; }
+        public NetWriter Int(int v) { bw.Write(v); return this; }
+        public NetWriter Float(float v) { bw.Write(v); return this; }
+        public NetWriter Half(float v) { bw.Write((System.Half)v); return this; }
+        public NetWriter Str(string v) { bw.Write(v ?? ""); return this; }
+        public NetWriter Blob(byte[] v) { bw.Write(v.Length); bw.Write(v); return this; }
+        public int Length { get { bw.Flush(); return (int)ms.Length; } }
+        public byte[] Bytes() { bw.Flush(); return ms.ToArray(); }
+    }
+
+    /// <summary>Reads one message (Type first, then the fields in the order they were written).</summary>
+    public sealed class NetReader
+    {
+        readonly BinaryReader br;
+        public readonly Msg Type;
+
+        public NetReader(byte[] data)
+        {
+            br = new BinaryReader(new MemoryStream(data, writable: false), Encoding.UTF8);
+            Type = (Msg)br.ReadByte();
+        }
+
+        NetReader(byte[] data, bool typed)
+        {
+            br = new BinaryReader(new MemoryStream(data, writable: false), Encoding.UTF8);
+            if (typed) Type = (Msg)br.ReadByte();
+        }
+
+        /// <summary>Reads a bare run of fields (an entity's own bytes, NetWriter.Clear).</summary>
+        public static NetReader Bare(byte[] data) => new(data, false);
+
+        public byte[] Raw(int n)
+        {
+            var b = br.ReadBytes(n);
+            if (b.Length != n) throw new EndOfStreamException();
+            return b;
+        }
+
+        public byte Byte() => br.ReadByte();
+        public bool Bool() => br.ReadBoolean();
+        public int Int() => br.ReadInt32();
+        public float Float() => br.ReadSingle();
+        public float Half() => (float)br.ReadHalf();
+        public string Str() => br.ReadString();
+        public byte[] Blob()
+        {
+            int n = br.ReadInt32();
+            if (n < 0 || n > 64 << 20) throw new InvalidDataException("blob too big");
+            return br.ReadBytes(n);
+        }
+    }
+
+    public static class NetJson
+    {
+        public static byte[] Pack(JsonNode doc)
+        {
+            using var ms = new MemoryStream();
+            using (var br = new BrotliStream(ms, CompressionLevel.Fastest, leaveOpen: true))
+            using (var jw = new Utf8JsonWriter(br))
+                doc.WriteTo(jw);
+            return ms.ToArray();
+        }
+
+        public static JsonObject Unpack(byte[] data)
+        {
+            using var br = new BrotliStream(new MemoryStream(data), CompressionMode.Decompress);
+            return JsonNode.Parse(br) as JsonObject;
+        }
+
+        /// <summary>A node as compact JSON (a JsonWriter, not ToJsonString: serializer options need a type resolver in Godot's runtime).</summary>
+        public static string Text(JsonNode n)
+        {
+            if (n == null) return "";
+            using var ms = new MemoryStream();
+            using (var jw = new Utf8JsonWriter(ms)) n.WriteTo(jw);
+            return Encoding.UTF8.GetString(ms.ToArray());
+        }
+
+        public static JsonObject Obj(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            try { return JsonNode.Parse(text) as JsonObject; }
+            catch (JsonException) { return null; }
+        }
+    }
+}
