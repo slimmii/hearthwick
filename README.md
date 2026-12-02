@@ -112,7 +112,7 @@ Gatekeeper and SmartScreen never stop them. A launcher downloaded in a browser i
 Settings, Privacy & Security, Open Anyway; Windows: More info, Run anyway).
 
 Publishing needs the repository secret `RELEASES_TOKEN`: a fine-grained token with Contents read and write on
-hearthwick-releases only. A manual run of the workflow can also check the macOS build on a real Mac.
+hearthwick-releases only.
 
 ## Multiplayer
 
