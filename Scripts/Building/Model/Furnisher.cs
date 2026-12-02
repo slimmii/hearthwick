@@ -32,6 +32,20 @@ namespace Hearthwick.Building.Model
                 var t2 = (t.X + dx, t.Z + dz);
                 if (tiles.Contains(t2) && tiles.Count > 6) reserved.Add(t2);
             }
+            // (a tower's doors are in its round wall: the tile inside each, and the next one toward the middle)
+            if (m.RoundOf(roomId) is Round rd)
+                foreach (var (sl, o) in m.ArcOpenings)
+                {
+                    if (o.Kind != "door" || sl.Level != level || sl.Cx != rd.Cx || sl.Cz != rd.Cz) continue;
+                    float an = rd.Angle(sl.Slot), dx = MathF.Sin(an), dz = -MathF.Cos(an);
+                    // (the doorway can straddle two tiles: both stay free)
+                    foreach (float back in tiles.Count > 6 ? new[] { 0.6f, 1.5f } : new[] { 0.6f })
+                        foreach (float side in new[] { -0.35f, 0.35f })
+                        {
+                            var t = ((int)MathF.Floor(rd.Cx + dx * (rd.R - back) - dz * side), (int)MathF.Floor(rd.Cz + dz * (rd.R - back) + dx * side));
+                            if (tiles.Contains(t)) reserved.Add(t);
+                        }
+                }
             foreach (var t in m.StairHoles(level + 1)) reserved.Add(t);
             foreach (var p in m.Props.Where(p => p.Level == level && PropInfos.Get(p.Id)?.Stairs == true))
                 foreach (var t in m.FootprintTiles(p))

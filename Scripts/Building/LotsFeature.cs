@@ -146,12 +146,15 @@ namespace Hearthwick.Building
                     ["id"] = r.Id, ["type"] = r.Type, ["level"] = m.LevelOf(r.Id), ["tiles"] = m.TileCount(r.Id),
                     ["bounds"] = b is Rect bb ? new JsonObject { ["x"] = bb.X, ["z"] = bb.Z, ["w"] = bb.W, ["d"] = bb.D } : null,
                     ["wall"] = r.WallStyle, ["wall_color"] = r.WallColor, ["floor"] = r.FloorStyle,
+                    // a round room (a tower): its centre grid point, its radius in tiles and how many wall slots it has
+                    ["round"] = m.RoundOf(r.Id) is Round rd ? new JsonObject { ["x"] = rd.Cx, ["z"] = rd.Cz, ["r"] = rd.R, ["slots"] = rd.Slots, ["quarters"] = rd.Q } : null,
                 });
             }
             return new JsonObject
             {
                 ["id"] = lot.Site.Id, ["name"] = lot.Site.Name, ["w"] = m.W, ["d"] = m.D, ["rooms"] = rooms,
-                ["doors"] = m.Openings.Count(o => o.Value.Kind == "door"), ["windows"] = m.Openings.Count(o => o.Value.Kind == "window"),
+                ["doors"] = m.Openings.Count(o => o.Value.Kind == "door") + m.ArcOpenings.Count(o => o.Value.Kind == "door"),
+                ["windows"] = m.Openings.Count(o => o.Value.Kind == "window") + m.ArcOpenings.Count(o => o.Value.Kind == "window"),
                 ["props"] = m.Props.Count, ["fences"] = m.Fences.Count, ["gates"] = m.Fences.Count(f => f.Value.Gate), ["pens"] = m.Pens().Count, ["roof"] = $"{m.RoofShape} {m.RoofMaterial} {m.RoofColor}", ["top_level"] = m.TopLevel,
             };
         }
@@ -221,14 +224,18 @@ namespace Hearthwick.Building
             }, mutates: true);
 
             r.AddSync("build_room", "Draws a room (a rectangle of tiles) on a lot's level (0 ground floor; upper floors only above rooms). Walls, " +
-                "a door and windows come automatically; furnish=true also furnishes it.", S.Object(
+                "a door and windows come automatically; furnish=true also furnishes it. shape=round makes a tower: a circle in the square at the " +
+                "rectangle's corner, as wide as its short side (an even number of tiles); where another room meets it, that quarter gets straight walls and the rest stays round.", S.Object(
                     ("lot", S.Str("Lot id.")), ("rect", RectSchema("Tiles.")), ("level", S.Int("Floor (default 0).", 0, 2)),
-                    ("type", S.Str("Room type (build_catalog), default living.")), ("furnish", S.Bool("Furnish it."))), (c, a) =>
+                    ("type", S.Str("Room type (build_catalog), default living.")), ("furnish", S.Bool("Furnish it.")),
+                    ("shape", S.Str("rect (default) | round", "rect", "round"))), (c, a) =>
                 {
                     var lot = Lot(a);
                     return Edit(lot, m =>
                     {
-                        int id = m.AddRoom(a.Int("level", 0), RectArg(a), a.Str("type", "living"));
+                        bool round = a.Str("shape", "rect") == "round";
+                        int id = round ? m.AddRoundRoom(a.Int("level", 0), RectArg(a), a.Str("type", "living")) : m.AddRoom(a.Int("level", 0), RectArg(a), a.Str("type", "living"));
+                        if (id == 0 && round) throw new McpToolException("a round room must fit on the lot (and, upstairs, stand wholly on rooms)");
                         if (id == 0) throw new McpToolException("no tile of that rectangle can hold a room (outside the lot, or nothing below on an upper floor)");
                         if (a.Bool("furnish", false)) Furnisher.Furnish(m, id, (int)(id * 13));
                         return id;
@@ -266,13 +273,25 @@ namespace Hearthwick.Building
                 }, mutates: true);
 
             r.AddSync("build_opening", "Puts a door or window in a wall edge, or removes one (kind=remove). The edge: {x, z, vertical, level}: " +
-                "vertical=false is the wall on grid line z in front of tile (x, z); vertical=true the wall on grid line x left of tile (x, z).", S.Object(
+                "vertical=false is the wall on grid line z in front of tile (x, z); vertical=true the wall on grid line x left of tile (x, z). " +
+                "In a round room's wall: slot (0 faces the lot front, counting on toward +x), with x, z the room's centre (lot_get: round).", S.Object(
                     ("lot", S.Str("Lot id.")), ("x", S.Int("x.")), ("z", S.Int("z.")), ("vertical", S.Bool("Vertical edge.")), ("level", S.Int("Floor.", 0, 2)),
+                    ("slot", S.Int("A round room's wall slot (then x, z are its centre).")),
                     ("kind", S.Str("door | window | remove", "door", "window", "remove")), ("color", S.Int("Door / shutter colour (Palette.Fabric), -1 natural."))), (c, a) =>
                 {
                     var lot = Lot(a);
                     var e = new Edge(a.Int("level", 0), a.ReqInt("x"), a.ReqInt("z"), a.Bool("vertical", false));
                     string kind = a.Str("kind", "door");
+                    if (a.OptInt("slot") is int slot)
+                    {
+                        var sl = new ArcSlot(e.Level, e.X, e.Z, slot);
+                        return Edit(lot, m =>
+                        {
+                            if (kind == "remove") return m.RemoveArcOpening(sl) ? "removed" : throw new McpToolException("no opening there");
+                            if (!m.SetArcOpening(sl, kind, null, a.Int("color", -1))) throw new McpToolException($"{sl}: no round room with that centre and slot (lot_get: round)");
+                            return sl.ToString();
+                        });
+                    }
                     return Edit(lot, m =>
                     {
                         if (kind == "remove") return m.RemoveOpening(e) ? "removed" : throw new McpToolException("no opening there");
@@ -402,13 +421,14 @@ namespace Hearthwick.Building
                 }, mutates: true);
 
             r.AddSync("build_tool", "Picks the build tool and its option as the build panel would: tool (Room, Erase, Door, Window, Prop, Remove, " +
-                "PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate), fence_style (fence | hedge), room_type, prop (+ rot), wall_style / wall_color, floor_style / floor_color, level.", S.Object(
-                    ("tool", S.Str("Tool.")), ("fence_style", S.Str("fence | hedge")), ("room_type", S.Str("Room type.")), ("prop", S.Str("Prop id.")), ("rot", S.Int("Prop rotation.", 0, 3)),
+                "PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate), fence_style (fence | hedge), room_type, room_shape (rect | round), prop (+ rot), wall_style / wall_color, floor_style / floor_color, level.", S.Object(
+                    ("tool", S.Str("Tool.")), ("fence_style", S.Str("fence | hedge")), ("room_type", S.Str("Room type.")), ("room_shape", S.Str("rect | round (towers)", "rect", "round")), ("prop", S.Str("Prop id.")), ("rot", S.Int("Prop rotation.", 0, 3)),
                     ("wall_style", S.Str("Wall style.")), ("wall_color", S.Int("Colour.")), ("floor_style", S.Str("Floor style.")), ("floor_color", S.Int("Colour.")),
                     ("level", S.Int("Floor.", 0, 2))), (c, a) =>
                 {
                     if (Build.Lot == null) throw new McpToolException("not in build mode (build_enter)");
                     if (a.Str("room_type") is string rt) Build.RoomType = rt;
+                    if (a.Str("room_shape") is string rsh) Build.RoundRoom = rsh == "round";
                     if (a.Str("fence_style") is string fst) Build.FenceStyle = fst == "hedge" ? "hedge" : "fence";
                     if (a.Str("prop") is string pid) Build.PropId = pid;
                     if (a.OptInt("rot") is int rot) Build.PropRot = rot;

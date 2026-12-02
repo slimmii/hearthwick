@@ -1,8 +1,9 @@
 # Hearthwick: notes for Claude
 
 A cozy medieval village builder (think MySims, but medieval and more open world). It is its own git repository,
-nested inside the dungeon-alchemist checkout but unrelated to it. Never use Dungeon Alchemist assets, data or
-(decompiled) code here, and never brand it as slopchemist. All art is procedural (`Scripts/Art/MeshBuilder.cs`).
+nested inside the dungeon-alchemist checkout but unrelated to it. Never take Dungeon Alchemist's art, assets or data
+over, and never brand it as slopchemist. Its (decompiled) code may be read to learn how a feature works there; write
+Hearthwick's own implementation rather than copying it. All art is procedural (`Scripts/Art/MeshBuilder.cs`).
 README.md has the overview, controls and the extension points.
 
 ## The world
@@ -26,6 +27,12 @@ README.md has the overview, controls and the extension points.
   A yaw of y faces `(-sin y, 0, -cos y)`.
 - **Building grid:** a tile is 1.5 m. Lot-local tiles have z = 0 at the lot's front edge, toward the road. Edge ids
   look like `H0:3,3` / `V0:3,4` (`Building/Model/LotModel.cs`). The model is engine-free: no Godot types in `Model/`.
+- **Round rooms (towers):** a `Round` (`Building/Model/LotModel.Arcs.cs`) is a circle of a whole number of tiles around
+  a grid point; its tiles are the ones with their centre inside. The circle is the wall (`BuildingMesher.Arcs.cs`), with
+  doors and windows in slots (`A0:5,5:3` = level 0, centre (5, 5), slot 3; slot 0 faces the lot front, counting on toward
+  +x). Each quarter of the circle stands by itself (`Round.Q`): where another room meets a quarter, or its tiles change,
+  that quarter turns into plain tiles with straight walls and ordinary edge openings, and the rest stays round. So a
+  tower joins a house on its corner or against its wall.
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
 - **New systems** are features (`[GameFeature]`) and **new content** goes in registries. Don't grow GameWorld or Main
@@ -46,14 +53,15 @@ README.md has the overview, controls and the extension points.
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (each builds its own scene; `faceted.py` is the shared shapes), then
-  port them.
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` (each
+  builds its own scene; `faceted.py` is the shared shapes), then port them.
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
   instances share the GPU, so plain fps is noisy), `sky_debug`, `ambient_list`. Railway: `railway_info`, `train_board`
   (`{"station": "<name>"}` teleports there and boards), `train_skip`, `train_alight`. The train waits about 25 s of real
   time at each stop, so chain board / skip / alight in one `--script`.
   Pens and herding: `build_fence` (a rect makes a pen; an edge with `kind: gate`), `gate_set`, `animal_lead`
   (`fetch: true` brings the animal to the player; `release: true`), `herd_state`.
+  Towers: `build_room` with `shape: round`; `build_opening` with `slot` (x, z = the tower's centre, from `lot_get`).
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an
   RTX 2060 running Forward+.
 

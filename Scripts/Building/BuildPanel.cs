@@ -136,13 +136,17 @@ namespace Hearthwick.Building
             switch (c.Tool)
             {
                 case BuildTool.Room:
+                    Heading("Shape");
+                    Choice("Square", !c.RoundRoom, () => { c.RoundRoom = false; ShowOptions(); });
+                    Choice("Round (a tower)", c.RoundRoom, () => { c.RoundRoom = true; ShowOptions(); });
                     Heading("Room type");
                     foreach (var rt in RoomTypes.All.All)
                     {
                         var id = rt.Id;
                         Choice(rt.Name, id == c.RoomType, () => { c.RoomType = id; ShowOptions(); });
                     }
-                    Note("Tip: draw upper floors on top of rooms with + at the top. Rooms next to each other get doors between them.");
+                    Note(c.RoundRoom ? "A tower joins a house: where a room meets it, that quarter gets straight walls and the rest stays round. For another floor go up with + and click the tower."
+                        : "Tip: draw upper floors on top of rooms with + at the top. Rooms next to each other get doors between them.");
                     break;
                 case BuildTool.Prop:
                 {

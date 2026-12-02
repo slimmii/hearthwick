@@ -149,6 +149,7 @@ namespace Hearthwick.Building
                 lights.Add((ol, ls.Level));
             }
             UpdateSign();
+            RefreshGrid();
             ApplyView();
             if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id} rebuilt in {sw.ElapsedMilliseconds} ms ({meshes.Boxes.Count} shapes)");
         }
@@ -170,7 +171,8 @@ namespace Hearthwick.Building
                 bool roofHere = Editing ? ShowRoof && l >= Model.TopLevel : !inside;
                 // in build mode the roofs of lower levels show when looking at upper levels
                 if (Editing && ShowRoof) roofHere = true;
-                if (Editing && !ShowRoof) roofHere = l < ViewLevel;
+                // (and with the roofs off none at all: upstairs, the tiles over the rooms below show where a floor can go)
+                if (Editing && !ShowRoof) roofHere = false;
                 r.Visible = roofHere && (!inside || l < insideLevel);
             }
             if (grid != null) grid.Visible = Editing;
@@ -364,19 +366,90 @@ namespace Hearthwick.Building
             }
             AddChild(b.ToInstance("Stakes"));
             // the build grid (shown in build mode)
-            var g = new MeshBuilder(Mat.Overlay(0.55f));
-            var lineC = new Color(1f, 1f, 0.95f);
-            for (int x = 0; x <= Site.Width; x++) g.Box(new Vector3(x * Tile, 0.05f, d * 0.5f), new Vector3(0.04f, 0.02f, d), lineC);
-            for (int z = 0; z <= Site.Depth; z++) g.Box(new Vector3(w * 0.5f, 0.05f, z * Tile), new Vector3(w, 0.02f, 0.04f), lineC);
-            grid = g.ToInstance("Grid", shadows: false);
-            grid.Visible = false;
+            grid = new MeshInstance3D { Name = "Grid", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
             AddChild(grid);
+            RefreshGrid();
         }
+
+        int gridLevel;
 
         /// <summary>Moves the grid to a level's floor height.</summary>
         public void SetGridLevel(int level)
         {
-            if (grid != null) grid.Position = new Vector3(0, level == 0 ? Foundation - 0.02f : FloorY(level), 0);
+            gridLevel = Math.Clamp(level, 0, LotModel.MaxLevels - 1);
+            RefreshGrid();
+        }
+
+        /// <summary>The build grid of the level being worked on. On the ground it covers the lot. Upstairs it only covers
+        /// what can hold a floor there, the tiles over the rooms below (a tower's circle is cut out round), and those tiles
+        /// are filled in pale where no room stands yet: a platform to draw the next floor on.</summary>
+        void RefreshGrid()
+        {
+            if (grid == null || Model == null) return;
+            grid.Position = new Vector3(0, gridLevel == 0 ? Foundation - 0.02f : FloorY(gridLevel), 0);
+            var g = new MeshBuilder(Mat.Overlay(0.55f));
+            var lineC = new Color(1f, 1f, 0.95f);
+            float w = Site.Width * Tile, d = Site.Depth * Tile;
+            if (gridLevel == 0)
+            {
+                for (int x = 0; x <= Site.Width; x++) g.Box(new Vector3(x * Tile, 0.05f, d * 0.5f), new Vector3(0.04f, 0.02f, d), lineC);
+                for (int z = 0; z <= Site.Depth; z++) g.Box(new Vector3(w * 0.5f, 0.05f, z * Tile), new Vector3(w, 0.02f, 0.04f), lineC);
+                grid.Mesh = g.ToMesh();
+                return;
+            }
+            var m = Model;
+            int below = gridLevel - 1;
+            Round? RoundBelow(int x, int z)
+            {
+                return m.CurveAt(below, x, z);
+            }
+            // a grid line piece from a to b, cut to the circle when it belongs to a tower
+            void Line(Vector3 a, Vector3 b, Round? rd)
+            {
+                if (rd is Round r)
+                {
+                    var c = BuildingMesher.RoundCentre(r);
+                    var ab = b - a; var ac = a - c;
+                    float qa = ab.Dot(ab), qb = 2f * ab.Dot(ac), qc = ac.Dot(ac) - r.R * Tile * r.R * Tile;
+                    float disc = qb * qb - 4f * qa * qc;
+                    if (disc <= 0) return;
+                    float sq = Mathf.Sqrt(disc), t0 = Mathf.Max(0f, (-qb - sq) / (2f * qa)), t1 = Mathf.Min(1f, (-qb + sq) / (2f * qa));
+                    if (t1 - t0 < 0.02f) return;
+                    (a, b) = (a + ab * t0, a + ab * t1);
+                }
+                var mid = (a + b) * 0.5f + Vector3.Up * 0.05f;
+                bool alongX = Mathf.Abs(b.X - a.X) > Mathf.Abs(b.Z - a.Z);
+                g.Box(mid, alongX ? new Vector3(Mathf.Abs(b.X - a.X), 0.02f, 0.04f) : new Vector3(0.04f, 0.02f, Mathf.Abs(b.Z - a.Z)), lineC);
+            }
+            var done = new HashSet<Edge>();
+            var open = new List<(int X, int Z, Round? Rd)>();
+            for (int z = 0; z < m.D; z++)
+                for (int x = 0; x < m.W; x++)
+                {
+                    var rd = RoundBelow(x, z);
+                    // (a tower's corner tiles hold nothing, but the circle passes through them)
+                    if (m.RoomAt(below, x, z) == 0 && rd == null) continue;
+                    float x0 = x * Tile, x1 = x0 + Tile, z0 = z * Tile, z1 = z0 + Tile;
+                    if (done.Add(new Edge(gridLevel, x, z, false))) Line(new Vector3(x0, 0, z0), new Vector3(x1, 0, z0), rd);
+                    if (done.Add(new Edge(gridLevel, x, z + 1, false))) Line(new Vector3(x0, 0, z1), new Vector3(x1, 0, z1), rd);
+                    if (done.Add(new Edge(gridLevel, x, z, true))) Line(new Vector3(x0, 0, z0), new Vector3(x0, 0, z1), rd);
+                    if (done.Add(new Edge(gridLevel, x + 1, z, true))) Line(new Vector3(x1, 0, z0), new Vector3(x1, 0, z1), rd);
+                    if (m.RoomAt(gridLevel, x, z) == 0) open.Add((x, z, rd));
+                }
+            g.Use(Mat.Overlay(0.3f));
+            var tileC = new Color(1f, 0.97f, 0.85f);
+            foreach (var (x, z, rd) in open)
+            {
+                float x0 = x * Tile + 0.04f, x1 = (x + 1) * Tile - 0.04f, z0 = z * Tile + 0.04f, z1 = (z + 1) * Tile - 0.04f;
+                if (rd is Round r)
+                {
+                    var poly = BuildingMesher.RoundTile(r, x0, x1, z0, z1);
+                    for (int i = 1; i + 1 < poly.Count; i++)
+                        g.Triangle(new Vector3(poly[0].X, 0.02f, poly[0].Y), new Vector3(poly[i].X, 0.02f, poly[i].Y), new Vector3(poly[i + 1].X, 0.02f, poly[i + 1].Y), tileC, Vector3.Up);
+                }
+                else g.Quad(new Vector3(x0, 0.02f, z0), new Vector3(x1, 0.02f, z0), new Vector3(x1, 0.02f, z1), new Vector3(x0, 0.02f, z1), tileC, Vector3.Up);
+            }
+            grid.Mesh = g.IsEmpty ? null : g.ToMesh();
         }
 
         // ---- interaction

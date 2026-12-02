@@ -154,8 +154,10 @@ namespace Hearthwick.Building
             float y0 = level == 0 ? Foundation : FloorY(level);
             float yTop = FloorY(level + 1);
             float y1 = cut ? y0 + 0.95f : yTop;
+            foreach (var rd in m.Rounds) if (rd.Level == level) RoundWalls(b, m, rd, cut, r, y0, y1);
             foreach (var e in m.Walls(level))
             {
+                if (m.ArcCovers(e)) continue;   // (a round room's wall is its circle)
                 var (ra, rb) = m.Sides(e);
                 var roomA = ra != 0 ? m.Rooms.GetValueOrDefault(ra) : null;
                 var roomB = rb != 0 ? m.Rooms.GetValueOrDefault(rb) : null;
@@ -289,26 +291,13 @@ namespace Hearthwick.Building
                 if (r != null)
                 {
                     // the leaf: hinged at s = a, swings toward the room (side B if there is one, else A)
-                    var lb = new MeshBuilder();
-                    var leafC = op.Color >= 0 ? Fabric(op.Color) : Palette.Wood;
-                    float lw = DoorW, lh = DoorH - 0.02f;
-                    UsePattern(lb, "planks");
-                    lb.RoundBox(new Vector3(lw * 0.5f, lh * 0.5f, 0), new Vector3(lw - 0.02f, lh, 0.07f), 0.03f, leafC, 2);
-                    UseToon(lb);
-                    foreach (float y in new[] { 0.35f, lh - 0.35f })
-                        lb.Box(new Vector3(lw * 0.45f, y, 0), new Vector3(lw * 0.85f, 0.08f, 0.09f), Palette.Iron);
-                    lb.Sphere(new Vector3(lw - 0.15f, lh * 0.48f, -0.07f), 0.045f, Palette.Gold, 5, 8);
-                    lb.Sphere(new Vector3(lw - 0.15f, lh * 0.48f, 0.07f), 0.045f, Palette.Gold, 5, 8);
-                    // a little round window in the door
-                    lb.Use(Mat.NightGlow);
-                    lb.Cylinder(new Vector3(lw * 0.5f, lh * 0.75f, -0.045f), new Vector3(lw * 0.5f, lh * 0.75f, 0.045f), 0.12f, 0.12f, Palette.Glass, 12);
                     var (p0, u, n) = Frame(e);
                     var hingePos = p0 + u * a + Vector3.Up * (y0 + 0.01f);
                     var basis = new Basis(u, Vector3.Up, u.Cross(Vector3.Up));
                     int roomSide = roomB != null ? 1 : -1;
                     r.Doors.Add(new DoorLeaf
                     {
-                        Hinge = new Transform3D(basis, hingePos), Mesh = lb.ToMesh(),
+                        Hinge = new Transform3D(basis, hingePos), Mesh = DoorLeafMesh(op),
                         OpenSign = roomSide * (e.Vertical ? 1 : -1), Center = p0 + u * (T * 0.5f) + Vector3.Up * (y0 + 1f), Level = e.Level,
                     });
                 }
@@ -373,6 +362,25 @@ namespace Hearthwick.Building
             }
         }
 
+        /// <summary>A door leaf: it extends along +x from its hinge, its foot at y 0.</summary>
+        static ArrayMesh DoorLeafMesh(Opening op)
+        {
+            var lb = new MeshBuilder();
+            var leafC = op.Color >= 0 ? Fabric(op.Color) : Palette.Wood;
+            float lw = DoorW, lh = DoorH - 0.02f;
+            UsePattern(lb, "planks");
+            lb.RoundBox(new Vector3(lw * 0.5f, lh * 0.5f, 0), new Vector3(lw - 0.02f, lh, 0.07f), 0.03f, leafC, 2);
+            UseToon(lb);
+            foreach (float y in new[] { 0.35f, lh - 0.35f })
+                lb.Box(new Vector3(lw * 0.45f, y, 0), new Vector3(lw * 0.85f, 0.08f, 0.09f), Palette.Iron);
+            lb.Sphere(new Vector3(lw - 0.15f, lh * 0.48f, -0.07f), 0.045f, Palette.Gold, 5, 8);
+            lb.Sphere(new Vector3(lw - 0.15f, lh * 0.48f, 0.07f), 0.045f, Palette.Gold, 5, 8);
+            // a little round window in the door
+            lb.Use(Mat.NightGlow);
+            lb.Cylinder(new Vector3(lw * 0.5f, lh * 0.75f, -0.045f), new Vector3(lw * 0.5f, lh * 0.75f, 0.045f), 0.12f, 0.12f, Palette.Glass, 12);
+            return lb.ToMesh();
+        }
+
         // ------------------------------------------------------------------ floors
 
         static ArrayMesh Floors(LotModel m, int level, BuildingMeshes r)
@@ -388,6 +396,7 @@ namespace Hearthwick.Building
                     if (id == 0 || holes.Contains((x, z))) continue;
                     var room = m.Rooms.GetValueOrDefault(id);
                     if (room == null) continue;
+                    if (m.CurveAt(level, x, z) != null) continue;   // (RoundFloor)
                     tiles.Add((x, z));
                     var pat = Styles.FloorPattern(room.FloorStyle);
                     UsePattern(b, pat);
@@ -415,6 +424,7 @@ namespace Hearthwick.Building
                         UseToon(b);
                     }
                 }
+            foreach (var rd in m.Rounds) if (rd.Level == level) RoundFloor(b, m, rd, r, holes, y);
             // collision: rectangles of floor tiles
             if (r != null)
             {
@@ -492,7 +502,8 @@ namespace Hearthwick.Building
         static ArrayMesh Roofs(LotModel m, int level)
         {
             var rects = m.RoofRects(level);
-            if (rects.Count == 0) return null;
+            var rounds = m.RoofRounds(level);
+            if (rects.Count == 0 && rounds.Count == 0) return null;
             var b = new MeshBuilder();
             // chimneys (part of the roof, so they hide with it in build mode) above fireplaces, stoves, ovens and forges standing on the top floor under a roof
             foreach (var p in m.Props.Where(p => p.Level == level && p.Id is "fireplace" or "stove" or "bread_oven" or "forge"))
@@ -504,6 +515,9 @@ namespace Hearthwick.Building
                 var basePos = xf.Origin + back * (info.D * T * 0.5f) + Vector3.Up * FloorY(level + 1);
                 float roofH = 0;
                 foreach (var rc in m.RoofRects(level)) roofH = Math.Max(roofH, Math.Min(rc.W, rc.D) * T * 0.5f * RoofPitch);
+                // (in a tower: as high as its cone is there)
+                foreach (var rd in rounds)
+                    if (m.RoundRoofCovers(rd, p.X, p.Z)) roofH = ConeRise(rd) * Math.Max(0f, 1f - new Vector2(basePos.X - rd.Cx * T, basePos.Z - rd.Cz * T).Length() / (rd.R * T));
                 if (m.RoofShape == "flat") roofH = 0.6f;
                 float top = roofH + 0.9f;
                 UsePattern(b, "stone");
@@ -525,6 +539,11 @@ namespace Hearthwick.Building
                     case "hip": PitchedRoof(b, m, rc, yb, col, room, hip: true); break;
                     default: PitchedRoof(b, m, rc, yb, col, room, hip: false); break;
                 }
+            }
+            foreach (var rd in rounds)
+            {
+                if (m.RoofShape == "flat") FlatRound(b, m, rd, yb, m.Rooms.GetValueOrDefault(m.RoomOf(rd)));
+                else ConeRoof(b, m, rd, yb, col);
             }
             return b.ToMesh();
         }

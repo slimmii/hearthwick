@@ -23,6 +23,8 @@ namespace Hearthwick.Building
         public BuildTool Tool { get; private set; } = BuildTool.Room;
         public int Level { get; private set; }
         public string RoomType = "living";
+        /// <summary>Draw round rooms (towers) with the Room tool: the drag gives the square the circle fills.</summary>
+        public bool RoundRoom;
         public string PropId = "table";
         public int PropRot;
         public int PropColor = -1;
@@ -41,6 +43,7 @@ namespace Hearthwick.Building
         (int X, int Z)? dragStart;
         (int X, int Z) hoverTile;
         Edge? hoverEdge, pressEdge;
+        ArcSlot? hoverSlot;
         Vector3 pressLocal;
         bool hoverValid;
         readonly Dictionary<string, (List<JsonObject> Undo, List<JsonObject> Redo)> history = new();
@@ -52,6 +55,8 @@ namespace Hearthwick.Building
             rectPreview = new MeshInstance3D { Name = "RectPreview", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
             edgePreview = new MeshInstance3D { Name = "EdgePreview", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
             ghost = new MeshInstance3D { Name = "Ghost", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+            // (drawn after the lot's own see-through grid and floor tiles, which lie at the same height)
+            rectPreview.SortingOffset = 2f; edgePreview.SortingOffset = 2f;
             AddChild(rectPreview); AddChild(edgePreview); AddChild(ghost);
         }
 
@@ -226,6 +231,41 @@ namespace Hearthwick.Building
             return new Edge(level, (int)Mathf.Floor(fx), (int)Mathf.Round(fz), false);
         }
 
+        /// <summary>The slot of a round room's wall under the pointer (within reach of the circle).</summary>
+        ArcSlot? NearestSlot(Vector3 local, int level, float maxDist = 0.6f)
+        {
+            foreach (var rd in Lot.Model.Rounds)
+            {
+                if (rd.Level != level) continue;
+                float d = new Vector2(local.X - rd.Cx * Tile, local.Z - rd.Cz * Tile).Length();
+                if (Mathf.Abs(d - rd.R * Tile) > maxDist) continue;
+                int slot = rd.SlotAt(local.X / Tile, local.Z / Tile);
+                if (rd.SlotOk(slot)) return LotModel.SlotOf(rd, slot);   // (a squared quarter has ordinary walls)
+            }
+            return null;
+        }
+
+        /// <summary>Upstairs, over a tower: the square of its next floor, exactly on top. Whatever shape is picked, a room
+        /// begun there takes the tower's shape (a click is enough).</summary>
+        Rect? TowerBelow((int X, int Z) tile)
+        {
+            if (Level > 0)
+                foreach (var rd in Lot.Model.Rounds)
+                    if (rd.Level == Level - 1 && rd.Covers(tile.X, tile.Z)) return rd.Square;
+            return null;
+        }
+
+        /// <summary>The square a round room is dragged out as: from the tile the drag began on toward the pointer, as wide as
+        /// the shorter reach, an even number of tiles. Null when it would leave the lot.</summary>
+        Rect? RoundDrag((int X, int Z) from, (int X, int Z) to)
+        {
+            if (TowerBelow(from) is Rect on) return on;
+            int side = Math.Max(2, (Math.Min(Math.Abs(to.X - from.X), Math.Abs(to.Z - from.Z)) + 1) / 2 * 2);
+            int x0 = to.X >= from.X ? from.X : from.X - side + 1, z0 = to.Z >= from.Z ? from.Z : from.Z - side + 1;
+            if (x0 < 0 || z0 < 0 || x0 + side > Lot.Model.W || z0 + side > Lot.Model.D) return null;
+            return new Rect(x0, z0, side, side);
+        }
+
         public override void _Process(double delta)
         {
             if (Lot == null || GameWorld.Current.Mode != GameMode.Build) return;
@@ -242,6 +282,13 @@ namespace Hearthwick.Building
                 case BuildTool.Erase:
                 {
                     var a = dragStart ?? hoverTile;
+                    if (Tool == BuildTool.Room && (RoundRoom || TowerBelow(a) != null))
+                    {
+                        if (RoundDrag(a, hoverTile) is Rect sq) ShowDisc(sq, new Color(0.55f, 0.95f, 0.5f, 0.45f));
+                        else rectPreview.Visible = false;
+                        edgePreview.Visible = false; ghost.Visible = false;
+                        break;
+                    }
                     var r = Rect.FromCorners(a.X, a.Z, hoverTile.X, hoverTile.Z);
                     r = Clip(r);
                     ShowRect(r, Tool == BuildTool.Erase ? new Color(1f, 0.45f, 0.4f, 0.45f) : new Color(0.55f, 0.95f, 0.5f, 0.45f));
@@ -251,6 +298,8 @@ namespace Hearthwick.Building
                 case BuildTool.Door:
                 case BuildTool.Window:
                 {
+                    hoverSlot = NearestSlot(p, Level);
+                    if (hoverSlot is ArcSlot sl) { ShowSlot(sl, new Color(0.5f, 1f, 0.5f, 0.7f)); rectPreview.Visible = false; ghost.Visible = false; break; }
                     hoverEdge = NearestEdge(p, Level);
                     hoverValid = hoverEdge is Edge e && m.CanOpen(e, Tool == BuildTool.Door ? "door" : "window");
                     ShowEdge(hoverEdge, hoverValid ? new Color(0.5f, 1f, 0.5f, 0.7f) : new Color(1f, 0.5f, 0.45f, 0.6f));
@@ -284,7 +333,8 @@ namespace Hearthwick.Building
                 {
                     hoverEdge = NearestEdge(p, Level, 0.25f);
                     var prop = m.PropAt(Level, hoverTile.X, hoverTile.Z);
-                    if (hoverEdge is Edge e && m.Openings.ContainsKey(e)) { ShowEdge(e, new Color(1f, 0.45f, 0.4f, 0.8f)); rectPreview.Visible = false; }
+                    if (NearestSlot(p, Level, 0.4f) is ArcSlot rs && m.ArcOpenings.ContainsKey(rs)) { ShowSlot(rs, new Color(1f, 0.45f, 0.4f, 0.8f)); rectPreview.Visible = false; }
+                    else if (hoverEdge is Edge e && m.Openings.ContainsKey(e)) { ShowEdge(e, new Color(1f, 0.45f, 0.4f, 0.8f)); rectPreview.Visible = false; }
                     else if (Level == 0 && hoverEdge is Edge fe && m.Fences.ContainsKey(fe)) { ShowEdge(fe, new Color(1f, 0.45f, 0.4f, 0.8f), 1.2f); rectPreview.Visible = false; }
                     else if (prop != null)
                     {
@@ -386,14 +436,16 @@ namespace Hearthwick.Building
                 case BuildTool.Door:
                 case BuildTool.Window:
                 {
+                    string kind = Tool == BuildTool.Door ? "door" : "window";
+                    if (NearestSlot(p, Level) is ArcSlot sl) { Apply(mm => mm.SetArcOpening(sl, kind, null, OpeningColor)); break; }
                     var e = NearestEdge(p, Level);
                     if (e == null) return;
-                    string kind = Tool == BuildTool.Door ? "door" : "window";
                     Apply(mm => mm.SetOpening(e.Value, kind, null, OpeningColor), kind == "window" ? "Windows go in outside walls" : "Doors go in walls");
                     break;
                 }
                 case BuildTool.Remove:
                 {
+                    if (NearestSlot(p, Level, 0.4f) is ArcSlot rs && m.ArcOpenings.ContainsKey(rs)) { Apply(mm => mm.RemoveArcOpening(rs)); break; }
                     var e = NearestEdge(p, Level, 0.25f);
                     if (e is Edge ed && m.Openings.ContainsKey(ed)) { Apply(mm => mm.RemoveOpening(ed)); break; }
                     if (Level == 0 && e is Edge fd && m.Fences.ContainsKey(fd)) { Apply(mm => mm.RemoveFence(fd)); break; }
@@ -445,6 +497,8 @@ namespace Hearthwick.Building
             if (dragStart == null) return;
             var fenceRect = Tool == BuildTool.Fence ? FenceDrag(p) : null;
             var r = Clip(Rect.FromCorners(dragStart.Value.X, dragStart.Value.Z, tile.X, tile.Z));
+            bool roundNow = Tool == BuildTool.Room && (RoundRoom || TowerBelow(dragStart.Value) != null);
+            var roundSq = roundNow ? RoundDrag(dragStart.Value, tile) : null;
             dragStart = null;
             if (Tool == BuildTool.Fence)
             {
@@ -468,7 +522,10 @@ namespace Hearthwick.Building
             {
                 string type = RoomType;
                 int lvl = Level;
-                bool ok = Apply(mm => mm.AddRoom(lvl, r, type) != 0, Level > 0 ? "Upper floors need a room below them" : null);
+                if (roundNow && roundSq == null) { GameWorld.Current.Toast("A round room must fit on the lot"); return; }
+                bool ok = roundSq is Rect sq
+                    ? Apply(mm => mm.AddRoundRoom(lvl, sq, type) != 0, Level > 0 ? "A round room upstairs needs rooms under all of it" : "A round room must fit on the lot")
+                    : Apply(mm => mm.AddRoom(lvl, r, type) != 0, Level > 0 ? "Upper floors need a room below them" : null);
                 if (ok)
                 {
                     var rt = RoomTypes.GetOrDefault(type);
@@ -516,6 +573,33 @@ namespace Hearthwick.Building
             rectPreview.Mesh = b.ToMesh();
             rectPreview.GlobalTransform = Lot.GlobalTransform;
             rectPreview.Visible = true;
+        }
+
+        /// <summary>The circle a round room would fill in its square.</summary>
+        void ShowDisc(Rect sq, Color c)
+        {
+            var b = new MeshBuilder(Mat.Overlay(c.A, noDepth: false));
+            var centre = new Vector3((sq.X + sq.W * 0.5f) * Tile, PreviewY, (sq.Z + sq.D * 0.5f) * Tile);
+            b.Cylinder(centre - Vector3.Up * 0.02f, centre + Vector3.Up * 0.02f, sq.W * 0.5f * Tile, sq.W * 0.5f * Tile, new Color(c.R, c.G, c.B), 40);
+            rectPreview.Mesh = b.ToMesh();
+            rectPreview.GlobalTransform = Lot.GlobalTransform;
+            rectPreview.Visible = true;
+        }
+
+        /// <summary>A slot of a round room's wall.</summary>
+        void ShowSlot(ArcSlot s, Color c, float height = 2.4f)
+        {
+            if (Lot.Model.RoundAt(s.Level, s.Cx, s.Cz) is not Round rd) { edgePreview.Visible = false; return; }
+            var b = new MeshBuilder(Mat.Overlay(c.A, noDepth: true));
+            float a = rd.Angle(s.Slot), rm = rd.R * Tile;
+            var outward = BuildingMesher.ADir(a);
+            var along = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+            var pos = BuildingMesher.RoundCentre(rd) + outward * rm + Vector3.Up * (PreviewY + height * 0.5f);
+            using (b.PushXf(new Transform3D(new Basis(along, Vector3.Up, -outward), pos)))
+                b.Box(Vector3.Zero, new Vector3(Mathf.Tau * rm / rd.Slots, height, 0.34f), new Color(c.R, c.G, c.B));
+            edgePreview.Mesh = b.ToMesh();
+            edgePreview.GlobalTransform = Lot.GlobalTransform;
+            edgePreview.Visible = true;
         }
 
         void ShowRoomTiles(int roomId, Color c)

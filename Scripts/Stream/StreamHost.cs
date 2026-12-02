@@ -62,7 +62,9 @@ namespace Hearthwick.Stream
             if (Current != null || !args.TryGetValue("stream", out var portArg)) return;
             int port = DefaultPort;
             if (portArg.Length > 0 && !int.TryParse(portArg, out port)) { GD.PrintErr($"[stream] --stream={portArg}: not a port number"); return; }
-            var host = new StreamHost { Name = "StreamHost" };
+            // Always: the pause menu pauses the tree, and the stream (frames and the viewers' input, Resume included)
+            // has to keep going through it.
+            var host = new StreamHost { Name = "StreamHost", ProcessMode = ProcessModeEnum.Always };
             if (host.Start(port, args)) { tree.Root.CallDeferred(Node.MethodName.AddChild, host); Current = host; }
             else host.Free();
         }

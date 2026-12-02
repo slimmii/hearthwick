@@ -56,6 +56,7 @@ static class Program
         UpperFloors();
         Props();
         Roofs();
+        RoundRooms();
         Fences();
         Furnishing();
         TemplatesOnEveryLot();
@@ -224,6 +225,88 @@ static class Program
         m.AddRoom(1, new Rect(2, 2, 6, 4), "bedroom");
         Check(m.RoofRects(0).Sum(r => r.Area) == 21, "tiles under an upper floor get no roof");
         Check(m.RoofRects(1).Sum(r => r.Area) == 24, "the upper floor has its own roof");
+    }
+
+    static void RoundRooms()
+    {
+        var m = new LotModel(16, 14);
+        int t = m.AddRoundRoom(0, new Rect(2, 2, 4, 5), "living");
+        Check(t != 0 && m.RoundOf(t) is Round r0 && r0.R == 2 && r0.Cx == 4 && r0.Cz == 4, "a round room takes the square of the drag, an even side");
+        Check(m.TileCount(t) == 12, $"a tower of radius 2 has 12 tiles (got {m.TileCount(t)})");
+        Check(m.RoomAt(0, 2, 2) == 0 && m.RoomAt(0, 3, 2) == t, "the square's corner tiles stay outside");
+        var rd = m.RoundOf(t).Value;
+        Check(rd.Slots == 12 && rd.SlotAt(4, 0) == 0 && rd.SlotAt(9, 4) == 3 && rd.SlotAt(4, 9) == 6, "slots go round from the front toward +x");
+        Check(m.ArcOpenings.TryGetValue(new ArcSlot(0, 4, 4, 0), out var dr) && dr.Kind == "door", "its door faces the lot front");
+        Check(m.ArcOpenings.Count(o => o.Value.Kind == "window") >= 4, "it has windows round the wall");
+        Check(m.Openings.Count == 0 && m.WallsOfRoom(t).All(m.ArcCovers), "the tile edges of a tower carry no openings: the circle is the wall");
+        Check(!m.SetOpening(m.WallsOfRoom(t).First(), "door"), "no door on a tile edge of a tower");
+        Check(m.RoofRounds(0).Count == 1 && m.RoofRects(0).Count == 0, "a tower gets a round roof, no rectangles");
+        Check(m.AddRoundRoom(0, new Rect(14, 2, 4, 4), "living") == 0, "a tower must fit on the lot");
+        Check(m.AddRoundRoom(1, new Rect(8, 8, 2, 2), "bedroom") == 0, "no tower in the air");
+
+        var json = m.ToJson().ToJsonString();
+        var back = LotModel.FromJson(m.ToJson());
+        Check(back.ToJson().ToJsonString() == json && back.Rounds.Count == 1 && back.ArcOpenings.Count == m.ArcOpenings.Count, "towers survive a save round trip");
+        var old = m.ToJson(); old.Remove("rounds"); old.Remove("arc_openings");
+        Check(LotModel.FromJson(old).Rounds.Count == 0, "a save from before towers loads (as plain tiles)");
+
+        int up = m.AddRoundRoom(1, new Rect(2, 2, 4, 4), "bedroom");
+        Check(up != 0 && m.RoundOf(up) != null && m.RoofRounds(0).Count == 0 && m.RoofRounds(1).Count == 1, "a tower can have a round floor above, and the roof moves up");
+        Check(!m.ArcOpenings.Any(o => o.Key.Level == 1 && o.Value.Kind == "door"), "no door out upstairs");
+        m.DeleteRoom(up);
+        int sq = m.AddRoom(1, new Rect(2, 2, 4, 4), "bedroom");
+        Check(m.RoundOf(sq) != null, "a room drawn right over a tower is round too");
+        m.DeleteRoom(sq);
+
+        Check(m.AddProp("chair", 0, 3, 3, 0) != null, "furniture stands in a tower");
+        Check(m.AddProp("chair", 0, 2, 2, 0) == null, "but not outside the circle");
+        var fr = new LotModel(12, 12);
+        int ft = fr.AddRoundRoom(0, new Rect(4, 2, 4, 4), "living");
+        Furnisher.Furnish(fr, ft, 13);
+        Check(fr.Props.Where(p => !PropInfos.Get(p.Id).Flat).SelectMany(fr.FootprintTiles).All(t => t != (5, 2) && t != (6, 2)), "a tower's doorway stays free of furniture (both tiles it opens on)");
+        var big = new LotModel(12, 12);
+        big.AddRoundRoom(0, new Rect(3, 3, 6, 6), "living", autoOpenings: false);
+        Check(big.RoomAt(0, 8, 7) != 0 && big.AddProp("chair", 0, 8, 7, 0) == null && big.AddProp("chair", 0, 8, 6, 0) != null, "nothing stands where it would stick out through the round wall");
+
+        // a room against the tower: the two quarters it meets turn square (their corners fill in), the others stay round
+        int k = m.AddRoom(0, new Rect(6, 3, 3, 3), "kitchen");
+        Check(m.RoundOf(t) is Round d && d.Q == 0b1100, $"a room against a tower squares the quarters it meets (got {m.RoundOf(t)?.Q})");
+        Check(m.RoomAt(0, 5, 2) == t && m.RoomAt(0, 5, 5) == t && m.RoomAt(0, 2, 2) == 0, "their corner tiles fill in, the round ones stay open");
+        Check(m.Openings.Any(o => o.Value.Kind == "door" && m.Sides(o.Key) is var (sa, sb) && ((sa == t && sb == k) || (sa == k && sb == t))), "an ordinary door joins the room and the tower");
+        Check(!m.ArcOpenings.ContainsKey(new ArcSlot(0, 4, 4, 0)) && !m.CanOpenArc(new ArcSlot(0, 4, 4, 3), "door") && m.CanOpenArc(new ArcSlot(0, 4, 4, 8), "window"), "slots on a squared quarter are gone, the others stay");
+        Check(m.ArcCovers(new Edge(0, 2, 4, true)) && !m.ArcCovers(new Edge(0, 6, 3, true)) && !m.ArcCovers(new Edge(0, 5, 2, false)), "only the round quarters' edges are replaced by the circle");
+        Check(m.RoofRects(0).Sum(x => x.Area) == 9 && m.RoofRounds(0).Count == 1, "the tower keeps its own roof, the room gets a rectangle");
+        Check(m.RoofOver(m.RoundOf(t).Value, 0) == RoofQuarter.Square && m.RoofOver(m.RoundOf(t).Value, 2) == RoofQuarter.Curved, "square over the squared quarters, round over the others");
+        var back2 = LotModel.FromJson(m.ToJson());
+        Check(back2.RoundOf(t)?.Q == 0b1100 && back2.ToJson().ToJsonString() == m.ToJson().ToJsonString(), "squared quarters survive a save round trip");
+
+        // a house over one quarter: a corner tower, three quarters round, straight walls to the house
+        var c = new LotModel(16, 14);
+        int ct = c.AddRoundRoom(0, new Rect(2, 2, 4, 4), "living", autoOpenings: false);
+        int ch = c.AddRoom(0, new Rect(4, 4, 6, 5), "kitchen", autoOpenings: false);
+        Check(c.RoundOf(ct) is Round cr && cr.Q == 0b1101 && c.TileCount(ct) == 9 && c.TileCount(ch) == 30, "a house over one quarter leaves a three quarter tower on its corner");
+        Check(!c.ArcCovers(new Edge(0, 4, 4, false)) && c.IsWall(new Edge(0, 4, 4, false)) && c.SetOpening(new Edge(0, 4, 4, false), "door"), "the wall between them is an ordinary one and takes a door");
+        Check(c.RoofOver(c.RoundOf(ct).Value, 1) == RoofQuarter.Over && c.RoofRects(0).Sum(x => x.Area) == 30, "the cone carries on over the house's corner");
+        // the other way round: a tower drawn over a house's corner takes that quarter whole
+        var c2 = new LotModel(16, 14);
+        int h2 = c2.AddRoom(0, new Rect(4, 4, 6, 5), "kitchen", autoOpenings: false);
+        int t4 = c2.AddRoundRoom(0, new Rect(2, 2, 4, 4), "living", autoOpenings: false);
+        Check(c2.RoundOf(t4) is Round c2r && c2r.Q == 0b1101 && c2.TileCount(t4) == 9 + 4 && c2.TileCount(h2) == 26, "a tower drawn over a house's corner is square there");
+
+        var e = new LotModel(12, 12);
+        int t2 = e.AddRoundRoom(0, new Rect(3, 3, 6, 6), "living");
+        Check(e.TileCount(t2) == 32, $"a tower of radius 3 has 32 tiles (got {e.TileCount(t2)})");
+        e.EraseTiles(0, new Rect(3, 5, 1, 1));
+        Check(e.RoundOf(t2) is Round er && er.Q == 0b0111 && e.RoomAt(0, 3, 3) == 0, "erasing part of a tower squares that quarter only, and adds nothing");
+        e.EraseTiles(0, new Rect(6, 3, 3, 6));
+        Check(e.RoundOf(t2) is Round er2 && er2.Q == 0b0100, "what is left of a tower stays round");
+        e.EraseTiles(0, new Rect(3, 6, 3, 1));
+        Check(e.Rounds.Count == 0, "a tower with no round quarter left is plain tiles");
+        var small = new LotModel(8, 8);
+        int t3 = small.AddRoundRoom(0, new Rect(3, 3, 1, 1), "storage");
+        Check(t3 != 0 && small.TileCount(t3) == 4 && small.RoundOf(t3).Value.Slots == 6, "the smallest tower is 2 tiles across with 6 slots");
+        int n = Furnisher.Furnish(small, t3, 3);
+        Check(small.Props.All(p => small.PropFits(p)), $"furnishing a tower puts nothing outside it ({n} things)");
     }
 
     static void Furnishing()

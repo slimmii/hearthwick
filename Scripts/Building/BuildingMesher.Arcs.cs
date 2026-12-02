@@ -1,0 +1,410 @@
+// Round rooms (LotModel.Rounds): the wall is a circle around the room's centre (on the quarters that are still round), built slot by slot like the straight
+// walls are built edge by edge (the same pieces around doors and windows, skins, skirting, timber framing, frames), but
+// bent: every box is an ArcBox, given by angles, heights and radii. The floor is the disc, cut per tile so stairwells
+// stay open; the roof a cone, or a round terrace with battlements. Angle 0 faces -z (the lot front), a quarter turn +x.
+// Sketched in Blender first: tools/blender_sketch/tower.py mirrors this file.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearthwick.Art;
+using Hearthwick.Building.Model;
+using static Hearthwick.Building.BuildingDims;
+
+namespace Hearthwick.Building
+{
+    public static partial class BuildingMesher
+    {
+        /// <summary>Outward at an angle, and along the circle (toward larger angles).</summary>
+        public static Vector3 ADir(float a) => new(Mathf.Sin(a), 0, -Mathf.Cos(a));
+        static Vector3 ATan(float a) => new(Mathf.Cos(a), 0, Mathf.Sin(a));
+        public static Vector3 RoundCentre(Round r) => new(r.Cx * T, 0, r.Cz * T);
+
+        [Flags] enum Faces { Outer = 1, Inner = 2, Top = 4, Bottom = 8, Ends = 16, All = Outer | Inner | Top | Ends, Closed = All | Bottom }
+
+        /// <summary>A box bent round the y axis through `c`: angles [a0, a1], heights [ya, yb], radii [r0, r1]. The curved
+        /// faces are smooth and their pattern runs along the arc.</summary>
+        static void ArcBox(MeshBuilder b, Vector3 c, float a0, float a1, float ya, float yb, float r0, float r1, Color col, Faces faces = Faces.All)
+        {
+            if (a1 - a0 < 1e-4f || yb - ya < 1e-3f || r1 - r0 < 1e-4f) return;
+            int n = Math.Max(1, Mathf.CeilToInt((a1 - a0) * r1 / 0.3f));
+            float s = b.UvScale;
+            Vector3 P(float a, float r, float y) => c + ADir(a) * r + Vector3.Up * y;
+            for (int i = 0; i < n; i++)
+            {
+                float p = a0 + (a1 - a0) * i / n, q = a0 + (a1 - a0) * (i + 1) / n;
+                if ((faces & Faces.Outer) != 0)
+                {
+                    int v0 = b.Vert(P(p, r1, ya), ADir(p), col, new Vector2(p * r1, -ya) / s), v1 = b.Vert(P(q, r1, ya), ADir(q), col, new Vector2(q * r1, -ya) / s);
+                    int v2 = b.Vert(P(q, r1, yb), ADir(q), col, new Vector2(q * r1, -yb) / s), v3 = b.Vert(P(p, r1, yb), ADir(p), col, new Vector2(p * r1, -yb) / s);
+                    b.Tri(v0, v1, v2); b.Tri(v0, v2, v3);
+                }
+                if ((faces & Faces.Inner) != 0)
+                {
+                    int v0 = b.Vert(P(p, r0, ya), -ADir(p), col, new Vector2(p * r0, -ya) / s), v1 = b.Vert(P(q, r0, ya), -ADir(q), col, new Vector2(q * r0, -ya) / s);
+                    int v2 = b.Vert(P(q, r0, yb), -ADir(q), col, new Vector2(q * r0, -yb) / s), v3 = b.Vert(P(p, r0, yb), -ADir(p), col, new Vector2(p * r0, -yb) / s);
+                    b.Tri(v0, v1, v2); b.Tri(v0, v2, v3);
+                }
+                if ((faces & Faces.Top) != 0) b.Quad(P(p, r0, yb), P(q, r0, yb), P(q, r1, yb), P(p, r1, yb), col, Vector3.Up);
+                if ((faces & Faces.Bottom) != 0) b.Quad(P(p, r0, ya), P(q, r0, ya), P(q, r1, ya), P(p, r1, ya), col, Vector3.Down);
+            }
+            if ((faces & Faces.Ends) != 0 && a1 - a0 < Mathf.Tau - 1e-3f)
+            {
+                b.Quad(P(a0, r0, ya), P(a0, r1, ya), P(a0, r1, yb), P(a0, r0, yb), col, -ATan(a0));
+                b.Quad(P(a1, r0, ya), P(a1, r1, ya), P(a1, r1, yb), P(a1, r0, yb), col, ATan(a1));
+            }
+        }
+
+        /// <summary>Collision for a piece of round wall: straight boxes along the arc.</summary>
+        static void ArcShapes(BuildingMeshes r, Vector3 c, int level, float a0, float a1, float ya, float yb, float rm, float thick)
+        {
+            if (r == null || a1 - a0 < 1e-4f || yb - ya < 1e-3f) return;
+            int n = Math.Max(1, Mathf.CeilToInt((a1 - a0) * rm / 0.5f));
+            for (int i = 0; i < n; i++)
+            {
+                float p = a0 + (a1 - a0) * i / n, q = a0 + (a1 - a0) * (i + 1) / n, mid = (p + q) * 0.5f;
+                float chord = 2f * rm * Mathf.Sin((q - p) * 0.5f);
+                r.Boxes.Add(new BoxShapeSpec
+                {
+                    Center = c + ADir(mid) * rm + Vector3.Up * ((ya + yb) * 0.5f), Size = new Vector3(chord + 0.03f, yb - ya, thick),
+                    Basis = new Basis(ATan(mid), Vector3.Up, -ADir(mid)), Level = level,
+                });
+            }
+        }
+
+        // ------------------------------------------------------------------ walls
+
+        /// <summary>An ArcBox on the round quarters of a tower only.</summary>
+        static void ArcBox(MeshBuilder b, Round rd, Vector3 c, float a0, float a1, float ya, float yb, float r0, float r1, Color col, Faces faces = Faces.All)
+        {
+            foreach (var (p, q) in rd.Clip(a0, a1)) ArcBox(b, c, p, q, ya, yb, r0, r1, col, faces);
+        }
+
+        static void RoundWalls(MeshBuilder b, LotModel m, Round rd, bool cut, BuildingMeshes r, float y0, float y1)
+        {
+            var room = m.Rooms.GetValueOrDefault(m.RoomOf(rd));
+            if (room == null) return;
+            var c = RoundCentre(rd);
+            float rm = rd.R * T, h = WallT * 0.5f;
+            int n = rd.Slots;
+            float da = Mathf.Tau / n;
+            string pattern = Styles.WallPattern(room.WallStyle);
+            var core = WallPaint(room.WallColor);
+            var skin = WallPaint(room.InteriorColor);
+            bool timber = Styles.WallTimber(room.WallStyle), stone = room.WallStyle == "stone_timber", low = stone && rd.Level == 0;
+            for (int k = 0; k < n; k++)
+            {
+                float mid = k * da, a0 = mid - da * 0.5f, a1 = mid + da * 0.5f;
+                m.ArcOpenings.TryGetValue(LotModel.SlotOf(rd, k), out var op);
+                var pieces = new List<(float A0, float A1, float Ya, float Yb)>();
+                float hw = op == null ? 0 : (op.Kind == "door" ? DoorW : WindowW) * 0.5f / rm;
+                if (op == null) foreach (var (p, q) in rd.Clip(a0, a1)) pieces.Add((p, q, y0, y1));
+                else
+                {
+                    pieces.Add((a0, mid - hw, y0, y1));
+                    pieces.Add((mid + hw, a1, y0, y1));
+                    if (op.Kind == "door") { if (y1 > y0 + DoorH) pieces.Add((mid - hw, mid + hw, y0 + DoorH, y1)); }
+                    else
+                    {
+                        pieces.Add((mid - hw, mid + hw, y0, Math.Min(y1, y0 + WindowSill)));
+                        if (y1 > y0 + WindowTop) pieces.Add((mid - hw, mid + hw, y0 + WindowTop, y1));
+                    }
+                }
+                UsePattern(b, pattern);
+                foreach (var pc in pieces)
+                {
+                    ArcBox(b, c, pc.A0, pc.A1, pc.Ya, pc.Yb, rm - h, rm + h, core, Faces.Outer | Faces.Top | Faces.Ends | Faces.Bottom);
+                    ArcShapes(r, c, rd.Level, pc.A0, pc.A1, pc.Ya, pc.Yb, rm, WallT);
+                }
+                if (op != null && op.Kind == "window") ArcShapes(r, c, rd.Level, mid - hw, mid + hw, y0 + WindowSill, y0 + WindowTop, rm, 0.1f);
+                // the inside: the room's own colour, and a skirting board
+                UseToon(b);
+                float bt = Math.Min(0.14f, y1 - y0);
+                foreach (var pc in pieces)
+                {
+                    ArcBox(b, c, pc.A0, pc.A1, pc.Ya, pc.Yb, rm - h, rm, skin, Faces.Inner);
+                    if (pc.Ya <= y0 + 0.01f) ArcBox(b, c, pc.A0, pc.A1, y0, y0 + bt, rm - h - 0.04f, rm - h, Palette.Wood, Faces.Inner | Faces.Top | Faces.Ends);
+                }
+                // timber framing outside: a sill beam, a top beam, a post where two slots meet
+                if (timber)
+                {
+                    float o0 = rm + h, o1 = rm + h + 0.05f;
+                    float beamBottom = stone ? y0 + 1.0f : y0;
+                    var tf = Faces.Outer | Faces.Top | Faces.Bottom | Faces.Ends;
+                    if (!low) ArcBox(b, rd, c, a0, a1, beamBottom, Math.Min(y1, beamBottom + 0.16f), o0, o1, Beam, tf);
+                    if (!cut) ArcBox(b, rd, c, a0, a1, y1 - 0.16f, y1, o0, o1, Beam, tf);
+                    float pw = 0.16f / rm;
+                    if (!low) ArcBox(b, rd, c, a0 - pw * 0.5f, a0 + pw * 0.5f, y0, y1, o0, o1 + 0.004f, Beam, tf);
+                    if (op != null && op.Kind == "window")
+                    {
+                        float g = 0.12f / rm;
+                        ArcBox(b, c, mid - hw - g, mid - hw, y0, y1, o0, o1, Beam, tf);
+                        ArcBox(b, c, mid + hw, mid + hw + g, y0, y1, o0, o1, Beam, tf);
+                    }
+                }
+                if (op != null) RoundOpening(b, rd, k, op, c, mid, hw, y0, y1, r, cut);
+            }
+        }
+
+        static void RoundOpening(MeshBuilder b, Round rd, int slot, Opening op, Vector3 c, float mid, float hw, float y0, float y1, BuildingMeshes r, bool cut)
+        {
+            UseToon(b);
+            float rm = rd.R * T, h = WallT * 0.5f;
+            var frame = Palette.Wood;
+            float lap = Lap / rm;
+            if (op.Kind == "door")
+            {
+                float f = 0.1f / rm;
+                float top = Math.Min(y1, y0 + DoorH);
+                ArcBox(b, c, mid - hw - f, mid - hw + lap, y0, top, rm - h - 0.04f, rm + h + 0.04f, frame);
+                ArcBox(b, c, mid + hw - lap, mid + hw + f, y0, top, rm - h - 0.04f, rm + h + 0.04f, frame);
+                if (!cut) ArcBox(b, c, mid - hw - f * 1.2f, mid + hw + f * 1.2f, y0 + DoorH - Lap, y0 + DoorH + 0.14f, rm - h - 0.065f, rm + h + 0.065f, frame, Faces.Closed);
+                ArcBox(b, c, mid - hw, mid + hw, y0 - 0.02f, y0 + 0.03f, rm - h, rm + h, Palette.WoodDark);   // threshold
+                if (r != null)
+                {
+                    // the leaf stays flat, on the chord between the jambs, hinged at the first and swinging into the room
+                    var a = c + ADir(mid - hw) * rm;
+                    var u = (c + ADir(mid + hw) * rm - a).Normalized();
+                    r.Doors.Add(new DoorLeaf
+                    {
+                        Hinge = new Transform3D(new Basis(u, Vector3.Up, u.Cross(Vector3.Up)), a + Vector3.Up * (y0 + 0.01f)), Mesh = DoorLeafMesh(op),
+                        OpenSign = -1f, Center = c + ADir(mid) * rm + Vector3.Up * (y0 + 1f), Level = rd.Level,
+                    });
+                    if (rd.Level == 0)
+                    {
+                        // a round step up to the ground floor, and a ramp for walking in
+                        ArcBox(b, c, mid - hw - f, mid + hw + f, 0f, Foundation * 0.5f, rm + h, rm + h + 0.75f, FoundationC);
+                        ArcBox(b, c, mid - hw - f * 0.5f, mid + hw + f * 0.5f, 0f, Foundation, rm + h, rm + h + 0.38f, FoundationC);
+                        var start = c + ADir(mid) * (rm + h + 1.0f);
+                        var end = c + ADir(mid) * (rm + h) + Vector3.Up * Foundation;
+                        var dir = end - start;
+                        float len = dir.Length();
+                        var z = dir / len;
+                        var x = ATan(mid);
+                        var yv = z.Cross(x).Normalized();
+                        if (yv.Y < 0) { yv = -yv; x = -x; }
+                        r.Boxes.Add(new BoxShapeSpec { Center = (start + end) * 0.5f - yv * 0.1f, Size = new Vector3(DoorW + 0.3f, 0.2f, len), Basis = new Basis(x, yv, z), Level = 0 });
+                    }
+                }
+            }
+            else
+            {
+                float f = 0.08f / rm;
+                float sill = y0 + WindowSill, top = y0 + WindowTop;
+                if (y1 <= sill + 0.05f) return;
+                float vt = Math.Min(top, y1);
+                ArcBox(b, c, mid - hw - f, mid - hw + lap, sill, vt, rm - h - 0.03f, rm + h + 0.03f, frame);
+                ArcBox(b, c, mid + hw - lap, mid + hw + f, sill, vt, rm - h - 0.03f, rm + h + 0.03f, frame);
+                ArcBox(b, c, mid - hw - f * 1.6f, mid + hw + f * 1.6f, sill - 0.08f, sill + Lap, rm - h - 0.1f, rm + h + 0.1f, frame, Faces.Closed);
+                if (vt >= top) ArcBox(b, c, mid - hw - f * 1.2f, mid + hw + f * 1.2f, top - Lap, top + 0.1f, rm - h - 0.04f, rm + h + 0.04f, frame, Faces.Closed);
+                b.Use(Mat.NightGlow);
+                ArcBox(b, c, mid - hw, mid + hw, sill, vt, rm - 0.02f, rm + 0.02f, Palette.Hex("#bfe3f0"), Faces.Outer | Faces.Inner);
+                UseToon(b);
+                ArcBox(b, c, mid - 0.03f / rm, mid + 0.03f / rm, sill, vt, rm - 0.05f, rm + 0.05f, frame);
+                if (vt >= top) ArcBox(b, c, mid - hw, mid + hw, (sill + top) * 0.5f - 0.03f, (sill + top) * 0.5f + 0.03f, rm - 0.05f, rm + 0.05f, frame, Faces.Closed);
+                if (op.Style != "plain" && !cut)
+                {
+                    // shutters folded open against the wall, and a flower box
+                    var sc = op.Color >= 0 ? Fabric(op.Color) : Palette.Hex("#3fa7b8");
+                    float sw = WindowW * 0.5f / rm, g = 0.1f / rm;
+                    ArcBox(b, c, mid - hw - g - sw, mid - hw - g, sill + Lap + 0.02f, vt - 0.02f, rm + h + 0.02f, rm + h + 0.07f, sc, Faces.Closed);
+                    ArcBox(b, c, mid + hw + g, mid + hw + g + sw, sill + Lap + 0.02f, vt - 0.02f, rm + h + 0.02f, rm + h + 0.07f, sc, Faces.Closed);
+                    ArcBox(b, c, mid - hw - 0.05f / rm, mid + hw + 0.05f / rm, sill - 0.3f, sill - 0.08f, rm + h + 0.02f, rm + h + 0.3f, Palette.Wood, Faces.Closed);
+                    var rnd = new Random(rd.Cx * 31 + rd.Cz * 17 + rd.Level + slot * 7);
+                    var flowerCols = new[] { Palette.Hex("#f3a6b8"), Palette.Hex("#d9553f"), Palette.Hex("#f2c14e"), Palette.Hex("#fbf7ee"), Palette.Hex("#8a5ac9") };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var pos = c + ADir(mid - hw + (0.08f + i * (WindowW - 0.16f) / 3f) / rm) * (rm + h + 0.16f) + Vector3.Up * (sill - 0.05f);
+                        b.Sphere(pos, 0.1f, Palette.Leaf, 5, 8);
+                        b.Sphere(pos + Vector3.Up * 0.08f, 0.065f, flowerCols[rnd.Next(flowerCols.Length)], 4, 8);
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ floors
+
+        /// <summary>The part of a convex polygon (xz) inside a tile.</summary>
+        static List<Vector2> ClipToTile(List<Vector2> poly, float x0, float x1, float z0, float z1)
+        {
+            List<Vector2> Clip(List<Vector2> p, Func<Vector2, float> d)
+            {
+                var o = new List<Vector2>();
+                for (int i = 0; i < p.Count; i++)
+                {
+                    var a = p[i]; var q = p[(i + 1) % p.Count];
+                    float da = d(a), dq = d(q);
+                    if (da >= 0) o.Add(a);
+                    if ((da >= 0) != (dq >= 0)) o.Add(a + (q - a) * (da / (da - dq)));
+                }
+                return o;
+            }
+            var r = Clip(poly, v => v.X - x0);
+            if (r.Count >= 3) r = Clip(r, v => x1 - v.X);
+            if (r.Count >= 3) r = Clip(r, v => v.Y - z0);
+            if (r.Count >= 3) r = Clip(r, v => z1 - v.Y);
+            return r;
+        }
+
+        /// <summary>A tower's disc (xz, lot-local metres) as a polygon.</summary>
+        static List<Vector2> RoundDisc(Round rd)
+        {
+            var c = RoundCentre(rd);
+            float rm = rd.R * T;
+            int seg = Math.Max(16, Mathf.CeilToInt(Mathf.Tau * rm / 0.25f));
+            var disc = new List<Vector2>();
+            for (int i = 0; i < seg; i++) { var d = ADir(Mathf.Tau * i / seg) * rm; disc.Add(new Vector2(c.X + d.X, c.Z + d.Z)); }
+            return disc;
+        }
+
+        /// <summary>The part of a tower's disc inside a rectangle of ground (a tile, say): a convex polygon, empty when they miss.</summary>
+        public static List<Vector2> RoundTile(Round rd, float x0, float x1, float z0, float z1) => ClipToTile(RoundDisc(rd), x0, x1, z0, z1);
+
+        static void RoundFloor(MeshBuilder b, LotModel m, Round rd, BuildingMeshes r, HashSet<(int X, int Z)> holes, float y)
+        {
+            var room = m.Rooms.GetValueOrDefault(m.RoomOf(rd));
+            if (room == null) return;
+            int level = rd.Level;
+            var c = RoundCentre(rd);
+            float rm = rd.R * T;
+            var disc = RoundDisc(rd);
+            var col = WallPaint(room.FloorColor);
+            var sq = rd.Square;
+            for (int z = sq.Z; z < sq.Z + sq.D; z++)
+                for (int x = sq.X; x < sq.X + sq.W; x++)
+                {
+                    if (holes.Contains((x, z)) || !rd.CurvedAt(x, z)) continue;   // (squared quarters are ordinary floor tiles)
+                    float x0 = x * T, x1 = (x + 1) * T, z0 = z * T, z1 = (z + 1) * T;
+                    var poly = ClipToTile(disc, x0, x1, z0, z1);
+                    if (poly.Count < 3) continue;
+                    UsePattern(b, Styles.FloorPattern(room.FloorStyle));
+                    for (int i = 1; i + 1 < poly.Count; i++)
+                        b.Triangle(new Vector3(poly[0].X, y, poly[0].Y), new Vector3(poly[i].X, y, poly[i].Y), new Vector3(poly[i + 1].X, y, poly[i + 1].Y), col, Vector3.Up);
+                    UseToon(b);
+                    if (level > 0)
+                        for (int i = 1; i + 1 < poly.Count; i++)
+                            b.Triangle(new Vector3(poly[0].X, y - SlabT, poly[0].Y), new Vector3(poly[i].X, y - SlabT, poly[i].Y), new Vector3(poly[i + 1].X, y - SlabT, poly[i + 1].Y), Ceiling, Vector3.Down);
+                    // the stairwell's rim
+                    foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    {
+                        if (!holes.Contains((x + dx, z + dz))) continue;
+                        Vector3 p, q;
+                        if (dx == 1) { p = new Vector3(x1, 0, z0); q = new Vector3(x1, 0, z1); }
+                        else if (dx == -1) { p = new Vector3(x0, 0, z0); q = new Vector3(x0, 0, z1); }
+                        else if (dz == 1) { p = new Vector3(x0, 0, z1); q = new Vector3(x1, 0, z1); }
+                        else { p = new Vector3(x0, 0, z0); q = new Vector3(x1, 0, z0); }
+                        b.Quad(p + Vector3.Up * (y - SlabT), q + Vector3.Up * (y - SlabT), q + Vector3.Up * y, p + Vector3.Up * y, Palette.WoodDark, new Vector3(dx, 0, dz));
+                    }
+                }
+            // the round foundation (the slab's rim upstairs)
+            if (level == 0) UsePattern(b, "stone");
+            foreach (var (p, q) in rd.Arcs())
+                ArcBox(b, c, p, q, level == 0 ? -0.4f : y - SlabT, y, rm - 0.05f, rm, level == 0 ? FoundationC : Palette.WoodDark, Faces.Outer);
+            UseToon(b);
+            // collision: strips half a tile deep, as wide as the circle is there (split at stairwells)
+            if (r == null) return;
+            float ya = level == 0 ? 0f : y - SlabT, half = T * 0.5f;
+            for (int j = 0; j < rd.R * 4; j++)
+            {
+                float zc = (sq.Z * 2 + j + 0.5f) * half, dzc = zc - c.Z;
+                float reach = rm * rm - dzc * dzc;
+                if (reach <= 0) continue;
+                reach = Mathf.Sqrt(reach);
+                int tz = (sq.Z * 2 + j) / 2;
+                float run = float.NaN;
+                for (int x = sq.X; x <= sq.X + sq.W; x++)
+                {
+                    bool solid = x < sq.X + sq.W && !holes.Contains((x, tz)) && rd.CurvedAt(x, tz);
+                    float xa = Mathf.Max(x * T, c.X - reach), xb = Mathf.Min((x + 1) * T, c.X + reach);
+                    if (solid && xb > xa) { if (float.IsNaN(run)) run = xa; }
+                    if ((!solid || xb <= xa || x == sq.X + sq.W - 1) && !float.IsNaN(run))
+                    {
+                        float end = solid && xb > xa ? xb : Mathf.Min(x * T, c.X + reach);
+                        if (end - run > 0.05f)
+                            r.Boxes.Add(new BoxShapeSpec { Center = new Vector3((run + end) * 0.5f, (ya + y) * 0.5f, zc), Size = new Vector3(end - run, y - ya, half), Level = level });
+                        run = float.NaN;
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ roofs
+
+        /// <summary>How high a tower's cone rises above its eaves line (steeper than a house roof: a pointed hat).</summary>
+        public static float ConeRise(Round rd) => rd.R * T * RoofPitch * 1.6f + 0.4f;
+
+        /// <summary>A tower's pointed roof: a cone over its round quarters, a pyramid corner over a quarter that is square
+        /// and its own, the cone again over a neighbour's roof, nothing where something stands higher. One point, one
+        /// eaves line.</summary>
+        static void ConeRoof(MeshBuilder b, LotModel m, Round rd, float yb, Color col)
+        {
+            var c = RoundCentre(rd);
+            float rm = rd.R * T, over = WallT * 0.5f + RoofOverhang, re = rm + over;
+            float rise = ConeRise(rd), eave = yb - over * rise / rm, apex = yb + rise, th = 0.14f;
+            int seg = Math.Max(4, Mathf.CeilToInt(Mathf.Pi * 0.5f * re / 0.35f));
+            float slope = new Vector2(re, apex - eave).Length();
+            var tip = c + Vector3.Up * (apex + th);
+            var under = Palette.Wood.Darkened(0.1f);
+            Vector3 N(float a) => (ADir(a) * (apex - eave) + Vector3.Up * re).Normalized();
+            bool any = false;
+            for (int q = 0; q < 4; q++)
+            {
+                var kind = m.RoofOver(rd, q);
+                if (kind == RoofQuarter.None) continue;
+                any = true;
+                float a0 = q * Mathf.Pi * 0.5f;
+                // the eaves line of this quarter: (angle, distance from the centre)
+                var line = new List<(float A, float R)>();
+                if (kind == RoofQuarter.Square) { line.Add((a0, re)); line.Add((a0 + Mathf.Pi * 0.25f, re * Mathf.Sqrt2)); line.Add((a0 + Mathf.Pi * 0.5f, re)); }
+                else for (int i = 0; i <= seg; i++) line.Add((a0 + Mathf.Pi * 0.5f * i / seg, re));
+                for (int i = 0; i + 1 < line.Count; i++)
+                {
+                    var (pa, pr) = line[i]; var (qa, qr) = line[i + 1];
+                    var e0 = c + ADir(pa) * pr + Vector3.Up * eave; var e1 = c + ADir(qa) * qr + Vector3.Up * eave;
+                    bool flat = kind == RoofQuarter.Square;
+                    // (a pyramid face is flat: its normal is the cone's at the middle of that side)
+                    float fa = a0 + (i == 0 ? 0f : Mathf.Pi * 0.5f);
+                    Vector3 n0 = flat ? N(fa) : N(pa), n1 = flat ? N(fa) : N(qa), n2 = flat ? N(fa) : N((pa + qa) * 0.5f);
+                    UsePattern(b, m.RoofMaterial);
+                    float s = b.UvScale;
+                    int v0 = b.Vert(e0 + Vector3.Up * th, n0, col, new Vector2(pa * re, slope) / s);
+                    int v1 = b.Vert(e1 + Vector3.Up * th, n1, col, new Vector2(qa * re, slope) / s);
+                    int v2 = b.Vert(tip, n2, col, new Vector2((pa + qa) * 0.5f * re, 0) / s);
+                    b.Tri(v0, v1, v2);
+                    UseToon(b);
+                    b.Triangle(e0, e1, c + Vector3.Up * apex, under, -n2);
+                    if (flat) b.Quad(e0, e1, e1 + Vector3.Up * th, e0 + Vector3.Up * th, Palette.WoodDark, new Vector3(n2.X, 0, n2.Z).Normalized());   // fascia
+                }
+                if (kind != RoofQuarter.Square) ArcBox(b, c, a0, a0 + Mathf.Pi * 0.5f, eave, eave + th, re - 0.02f, re, Palette.WoodDark, Faces.Outer);
+            }
+            if (!any) return;
+            UseToon(b);
+            b.Cylinder(tip - Vector3.Up * 0.25f, tip + Vector3.Up * 0.05f, 0.2f, 0.06f, col.Darkened(0.2f), 10);
+            b.Cylinder(tip, tip + Vector3.Up * 0.5f, 0.05f, 0.03f, Palette.Gold.Darkened(0.2f), 6);
+            b.Sphere(tip + Vector3.Up * 0.55f, 0.08f, Palette.Gold, 5, 8);
+        }
+
+        /// <summary>A round terrace over a tower's round quarters: a stone slab, a parapet and battlements round it.</summary>
+        static void FlatRound(MeshBuilder b, LotModel m, Round rd, float yb, Room room)
+        {
+            var c = RoundCentre(rd);
+            float rm = rd.R * T, h = 0.5f, t = 0.24f, ro = rm + WallT * 0.5f;
+            UsePattern(b, "stone");
+            var slab = Palette.Stone.Lightened(0.1f);
+            foreach (var (p, q) in rd.Arcs())
+            {
+                int seg = Math.Max(4, Mathf.CeilToInt((q - p) * rm / 0.3f));
+                for (int i = 0; i < seg; i++)
+                    b.Triangle(c + Vector3.Up * (yb + 0.12f), c + ADir(p + (q - p) * i / seg) * (ro - 0.05f) + Vector3.Up * (yb + 0.12f),
+                        c + ADir(p + (q - p) * (i + 1) / seg) * (ro - 0.05f) + Vector3.Up * (yb + 0.12f), slab, Vector3.Up);
+            }
+            var wc = WallPaint(room?.WallColor ?? 9);
+            UsePattern(b, Styles.WallPattern(room?.WallStyle ?? "stone"));
+            ArcBox(b, rd, c, 0, Mathf.Tau, yb, yb + h, ro - t, ro + 0.002f, wc, Faces.Outer | Faces.Inner | Faces.Top | Faces.Ends);
+            int n = Math.Max(6, Mathf.RoundToInt(Mathf.Tau * rm / 0.75f));   // a merlon and a gap, about 0.75 m a pair
+            float da = Mathf.Tau / n;
+            for (int i = 0; i < n; i++) ArcBox(b, rd, c, i * da, i * da + da * 0.48f, yb + h, yb + h + 0.3f, ro - t, ro + 0.002f, wc);
+            UseToon(b);
+        }
+    }
+}

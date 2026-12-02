@@ -199,6 +199,7 @@ namespace Hearthwick.Building.Model
                 if (below != null) { Rooms[id].WallStyle = below.WallStyle == "stone" ? "timber" : below.WallStyle; Rooms[id].WallColor = below.WallColor; }
             }
             Cleanup();
+            RoundLikeBelow(id, level);
             if (autoOpenings) AutoOpenings(id);
             return id;
         }
@@ -236,6 +237,7 @@ namespace Hearthwick.Building.Model
             var used = new HashSet<int>();
             foreach (var g in grid) foreach (int v in g) if (v != 0) used.Add(v);
             foreach (var id in Rooms.Keys.ToList()) if (!used.Contains(id)) Rooms.Remove(id);
+            CleanupRounds();
             foreach (var e in Openings.Keys.ToList())
             {
                 if (!IsWall(e)) Openings.Remove(e);
@@ -258,7 +260,7 @@ namespace Hearthwick.Building.Model
 
         public bool CanOpen(Edge e, string kind)
         {
-            if (!IsWall(e)) return false;
+            if (!IsWall(e) || ArcCovers(e)) return false;
             if (kind == "window" && !IsExterior(e)) return false;
             // no openings where a wall meets the lot's edge sideways (not needed) - any wall edge works
             return true;
@@ -279,9 +281,13 @@ namespace Hearthwick.Building.Model
         {
             int level = LevelOf(roomId);
             if (level < 0) return;
-            var walls = WallsOfRoom(roomId).ToList();
+            // (a tower: its round wall first, then whatever straight walls it has)
+            var round = RoundOf(roomId);
+            if (round is Round rnd) AutoArcOpenings(rnd);
+            var walls = WallsOfRoom(roomId).Where(e => !ArcCovers(e)).ToList();
             var ext = walls.Where(IsExterior).ToList();
-            bool HasDoorOut() => ext.Any(e => Openings.TryGetValue(e, out var o) && o.Kind == "door");
+            bool HasDoorOut() => ext.Any(e => Openings.TryGetValue(e, out var o) && o.Kind == "door")
+                || (round is Round rr && ArcOpenings.Any(o => o.Value.Kind == "door" && o.Key.Level == rr.Level && o.Key.Cx == rr.Cx && o.Key.Cz == rr.Cz));
             if (level == 0 && !HasDoorOut() && ext.Count > 0 && !BuildingHasDoorOut(roomId))
             {
                 // prefer walls facing the front (the room is on side B of a horizontal edge with nothing at z-1)
@@ -319,6 +325,7 @@ namespace Hearthwick.Building.Model
             while (queue.Count > 0)
             {
                 int r = queue.Dequeue();
+                if (r != roomId && RoundOf(r) is Round rd && ArcOpenings.Any(o => o.Value.Kind == "door" && o.Key.Level == rd.Level && o.Key.Cx == rd.Cx && o.Key.Cz == rd.Cz)) return true;
                 foreach (var e in WallsOfRoom(r))
                 {
                     var (a, b) = Sides(e);
@@ -390,6 +397,7 @@ namespace Hearthwick.Building.Model
                 if (r != 0 && info.Place == PropPlace.Outdoor) return false;
                 if (room == -1) room = r; else if (room != r && info.Place != PropPlace.Outdoor) return false;
             }
+            if (room > 0 && RoundOf(room) is Round rd && !InsideRound(rd, p, info)) return false;
             if (ignoreOverlap || info.Flat) return true;
             var mine = FootprintTiles(p).ToHashSet();
             foreach (var o in Props)
@@ -457,7 +465,7 @@ namespace Hearthwick.Building.Model
         public void Clear()
         {
             foreach (var g in grid) Array.Clear(g);
-            Rooms.Clear(); Openings.Clear(); Props.Clear(); Fences.Clear();
+            Rooms.Clear(); Openings.Clear(); Props.Clear(); Fences.Clear(); Rounds.Clear(); ArcOpenings.Clear();
         }
 
         public JsonObject ToJson()
@@ -484,9 +492,20 @@ namespace Hearthwick.Building.Model
             var fences = new JsonArray();
             foreach (var (e, f) in Fences.OrderBy(k => k.Key.ToString()))
                 fences.Add(new JsonObject { ["edge"] = e.ToString(), ["gate"] = f.Gate, ["open"] = f.Open, ["color"] = f.Color, ["style"] = f.Style });
+            var rounds = new JsonArray();
+            foreach (var r in Rounds.OrderBy(r => r.Level).ThenBy(r => r.Cz).ThenBy(r => r.Cx))
+                {
+                var jr = new JsonObject { ["level"] = r.Level, ["x"] = r.Cx, ["z"] = r.Cz, ["r"] = r.R };
+                if (r.Q != 15) jr["q"] = r.Q;   // (which quarters are still round, when not all)
+                rounds.Add(jr);
+            }
+            var arcOps = new JsonArray();
+            foreach (var (sl, o) in ArcOpenings.OrderBy(k => k.Key.Level).ThenBy(k => k.Key.Cz).ThenBy(k => k.Key.Cx).ThenBy(k => k.Key.Slot))
+                arcOps.Add(new JsonObject { ["slot"] = sl.ToString(), ["kind"] = o.Kind, ["style"] = o.Style, ["color"] = o.Color });
             return new JsonObject
             {
                 ["w"] = W, ["d"] = D, ["levels"] = levels, ["rooms"] = rooms, ["openings"] = ops, ["props"] = props, ["fences"] = fences,
+                ["rounds"] = rounds, ["arc_openings"] = arcOps,
                 ["roof_shape"] = RoofShape, ["roof_material"] = RoofMaterial, ["roof_color"] = RoofColor,
                 ["next_room"] = nextRoom, ["next_prop"] = nextProp,
             };
@@ -538,6 +557,11 @@ namespace Hearthwick.Building.Model
             if (o["fences"] is JsonArray fences)
                 foreach (var fn in fences)
                     m.Fences[Edge.Parse((string)fn["edge"])] = new Fence { Gate = (bool?)fn["gate"] ?? false, Open = (bool?)fn["open"] ?? false, Color = (int?)fn["color"] ?? -1, Style = (string)fn["style"] ?? "fence" };
+            if (o["rounds"] is JsonArray rounds)
+                foreach (var rn in rounds) m.Rounds.Add(new Round((int?)rn["level"] ?? 0, (int)rn["x"], (int)rn["z"], (int)rn["r"], (int?)rn["q"] ?? 15));
+            if (o["arc_openings"] is JsonArray arcOps)
+                foreach (var an in arcOps)
+                    m.ArcOpenings[ArcSlot.Parse((string)an["slot"])] = new Opening { Kind = (string)an["kind"] ?? "door", Style = (string)an["style"] ?? "wood", Color = (int?)an["color"] ?? -1 };
             m.RoofShape = (string)o["roof_shape"] ?? "gable";
             m.RoofMaterial = (string)o["roof_material"] ?? "rooftiles";
             m.RoofColor = (int?)o["roof_color"] ?? 0;
@@ -554,9 +578,10 @@ namespace Hearthwick.Building.Model
         public List<Rect> RoofRects(int level)
         {
             var open = new bool[W * D];
+            var round = RoofRounds(level);   // (towers with nothing on them get a round roof instead)
             for (int z = 0; z < D; z++)
                 for (int x = 0; x < W; x++)
-                    open[z * W + x] = RoomAt(level, x, z) != 0 && RoomAt(level + 1, x, z) == 0;
+                    open[z * W + x] = RoomAt(level, x, z) != 0 && RoomAt(level + 1, x, z) == 0 && !round.Any(r => RoundRoofCovers(r, x, z));
             var rects = new List<Rect>();
             while (true)
             {
