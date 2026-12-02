@@ -25,7 +25,9 @@ env:
 
 concurrency:
   group: release
-  cancel-in-progress: true
+  # queue rather than cancel: a cancelled publish would leave a half-uploaded release (a newer push still replaces
+  # a run that is only waiting)
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -100,8 +102,11 @@ jobs:
           unzip -q HearthwickLauncher-macos-universal.zip
           codesign --verify --deep --strict --verbose=2 "Hearthwick Launcher.app"
       - name: Start it (headless, a few seconds)
+        timeout-minutes: 4
         run: |
-          perl -e 'alarm 180; exec @ARGV' Hearthwick.app/Contents/MacOS/Hearthwick --headless --quit-after 300 -- --new --save=memory 2>&1 | tee run.log
+          set -o pipefail
+          ls -la Hearthwick.app/Contents/MacOS/
+          ./Hearthwick.app/Contents/MacOS/Hearthwick --headless --quit-after 300 -- --new --save=memory 2>&1 | tee run.log
           grep -q "\[main\] Hearthwick" run.log
           ! grep -q "Unhandled exception" run.log
 
