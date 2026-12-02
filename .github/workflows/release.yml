@@ -65,6 +65,12 @@ jobs:
             templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe templates/macos.zip templates/icudt_godot.dat
           rm templates.tpz
 
+      - name: Install rcodesign (signs the macOS apps ad hoc)
+        run: |
+          v=0.29.0
+          curl -fsSL "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/$v/apple-codesign-$v-x86_64-unknown-linux-musl.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "RCODESIGN=$(find "$RUNNER_TEMP" -name rcodesign -type f | head -n 1)" >> "$GITHUB_ENV"
+
       - name: Find Godot
         run: echo "GODOT=$(ls ~/godot/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64)" >> "$GITHUB_ENV"
 

@@ -51,8 +51,8 @@ README.md has the overview, controls and the extension points.
 ## Testing
 - `tools/ci.sh` runs the build and `Tests/ModelTest`. `tools/ci.sh --render` adds a screenshot and
   `tools/mcp_smoke.py`, an MCP play session.
-- `tools/export.sh [version]` exports the game and the launcher for Linux, Windows and macOS (ad-hoc signed, no Apple
-  account) into `dist/release/` with a `manifest.json` and the install scripts (`tools/install.sh`, `install.ps1`).
+- `tools/export.sh [version]` exports the game and the launcher for Linux, Windows and macOS (ad-hoc signed with
+  `rcodesign`, no Apple account: macOS 26 kills apps signed by Godot's built-in signer) into `dist/release/` with a `manifest.json` and the install scripts (`tools/install.sh`, `install.ps1`).
   `.github/workflows/release.yml` runs it on every push to main and publishes the result to the public
   `slimmii/hearthwick-releases`. The launcher (`Launcher/`, its own GDScript project) downloads the newest build and
   starts it; `godot-mono --path Launcher -- --releases=http://127.0.0.1:PORT` points it at a local copy of a release

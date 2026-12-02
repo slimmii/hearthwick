@@ -105,7 +105,8 @@ curl -fsSL https://github.com/slimmii/hearthwick-releases/releases/latest/downlo
 irm https://github.com/slimmii/hearthwick-releases/releases/latest/download/install.ps1 | iex
 ```
 
-Nothing is signed with a paid certificate. The macOS builds carry Godot's ad-hoc signature, which is all Apple Silicon
+Nothing is signed with a paid certificate. The macOS builds carry an ad-hoc signature (made with `rcodesign` on
+Linux), which is all Apple Silicon
 needs, and files fetched by `curl`, PowerShell or the launcher are not marked as downloaded from the internet, so
 Gatekeeper and SmartScreen never stop them. A launcher downloaded in a browser instead asks once (macOS: System
 Settings, Privacy & Security, Open Anyway; Windows: More info, Run anyway).

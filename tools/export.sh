@@ -4,11 +4,15 @@
 #   start), the launcher (Launcher/) as HearthwickLauncher-<platform>.zip, and tools/install.sh. The GitHub workflow
 #   (.github/workflows/release.yml) runs this and publishes dist/release/.
 #   tools/export.sh [version]          # version defaults to dev-<commit>
-# GODOT picks the editor binary (default godot-mono). macOS builds are ad-hoc signed by Godot itself (no Apple
-# account): a download made by the launcher carries no quarantine flag, so Gatekeeper never stops it.
+# GODOT picks the editor binary (default godot-mono), RCODESIGN the signer (default rcodesign, from apple-codesign).
+# macOS builds are ad-hoc signed (no Apple account): a download made by the launcher carries no quarantine flag, so
+# Gatekeeper never stops it. Godot signs them too, but macOS 26 kills what its built-in signer makes ("failed parsing
+# DER entitlements"), so rcodesign signs them again; that was tried on a real Apple Silicon Mac.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 GODOT=${GODOT:-godot-mono}
+RCODESIGN=${RCODESIGN:-rcodesign}
+command -v "$RCODESIGN" > /dev/null || { echo "needs rcodesign (https://github.com/indygreg/apple-platform-rs/releases)"; exit 1; }
 COMMIT=$(git rev-parse --short HEAD)
 VERSION=${1:-dev-$COMMIT}
 EXP=dist/export
@@ -35,8 +39,27 @@ export_one Linux "$EXP/launcher-linux/HearthwickLauncher.x86_64" Launcher
 export_one Windows "$EXP/launcher-windows/HearthwickLauncher.exe" Launcher
 export_one macOS "$EXP/launcher-macos/HearthwickLauncher.zip" Launcher
 
-# zip everywhere: the launcher unpacks with Godot's zip reader (no tar there). The macOS zips are Godot's own (an app
-# bundle, signed).
+# re-sign a macOS app zip with rcodesign: zip[, entitlements] (with entitlements under the hardened runtime)
+resign() {
+    local dir zip app
+    zip=$(realpath "$1")
+    dir=$(mktemp -d)
+    unzip -q "$zip" -d "$dir"
+    app=$(find "$dir" -maxdepth 1 -name '*.app' | head -n 1)
+    local args=(sign)
+    [ -n "${2:-}" ] && args+=(--code-signature-flags runtime --entitlements-xml-file "$2")
+    if ! "$RCODESIGN" "${args[@]}" "$app" > "$EXP/sign-$(basename "$zip").log" 2>&1; then
+        tail -20 "$EXP/sign-$(basename "$zip").log"; echo "signing $1 failed"; exit 1
+    fi
+    rm "$zip"
+    (cd "$dir" && zip -qry -9 "$zip" .)
+    rm -rf "$dir"
+    echo "signed $(basename "$app")"
+}
+resign "$EXP/macos/Hearthwick.zip" tools/macos.entitlements
+resign "$EXP/launcher-macos/HearthwickLauncher.zip"
+
+# zip everywhere: the launcher unpacks with Godot's zip reader (no tar there)
 pack() { (cd "$EXP/$1" && zip -qr -9 "$OLDPWD/$OUT/$2" . -x '*.log'); }
 pack linux Hearthwick-linux-x86_64.zip
 pack windows Hearthwick-windows-x86_64.zip
