@@ -58,7 +58,7 @@ case "${1:-status}" in
     if running; then echo "already running (pid $(cat $PIDFILE))"; exit 0; fi
     export PATH="$HOME/.dotnet:$PATH"
     echo "building..."
-    dotnet build -nologo -v q 2>&1 | grep -E "error|Build succeeded" | sort -u || true
+    dotnet build -nologo -v q Hearthwick.csproj 2>&1 | grep -E "error|Build succeeded" | sort -u || true
     FF=$(find_ffmpeg)
     if [ -z "$FF" ]; then echo "warning: no ffmpeg found (set HW_FFMPEG or install ffmpeg): the stream will have no video"; else export HW_FFMPEG="$FF"; fi
     TOKEN=$(token)
