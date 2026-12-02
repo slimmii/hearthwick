@@ -97,7 +97,8 @@ jobs:
           unzip -q Hearthwick-macos-universal.zip
           codesign --verify --deep --strict --verbose=2 Hearthwick.app
           codesign -dv --entitlements - Hearthwick.app 2>&1 | head -30
-          xattr -l Hearthwick.app || true
+          unzip -q HearthwickLauncher-macos-universal.zip
+          codesign --verify --deep --strict --verbose=2 "Hearthwick Launcher.app"
       - name: Start it (headless, a few seconds)
         run: |
           perl -e 'alarm 180; exec @ARGV' Hearthwick.app/Contents/MacOS/Hearthwick --headless --quit-after 300 -- --new --save=memory 2>&1 | tee run.log

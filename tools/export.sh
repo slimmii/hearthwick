@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Exports the game for Linux, Windows and macOS and packs what the launcher downloads into dist/release/:
-#   Hearthwick-<platform>.{tar.gz,zip} and manifest.json (version, commit, and per platform the file, size, sha256
-#   and what to start). The GitHub workflow (.github/workflows/release.yml) runs this and publishes dist/release/.
+#   Hearthwick-<platform>.zip and manifest.json (version, commit, and per platform the file, size, sha256 and what to
+#   start), the launcher (Launcher/) as HearthwickLauncher-<platform>.zip, and tools/install.sh. The GitHub workflow
+#   (.github/workflows/release.yml) runs this and publishes dist/release/.
 #   tools/export.sh [version]          # version defaults to dev-<commit>
 # GODOT picks the editor binary (default godot-mono). macOS builds are ad-hoc signed by Godot itself (no Apple
 # account): a download made by the launcher carries no quarantine flag, so Gatekeeper never stops it.
@@ -15,31 +16,41 @@ OUT=dist/release
 rm -rf "$EXP" "$OUT"
 mkdir -p "$OUT"
 
-export_one() { # preset, output file
+export_one() { # preset, output file[, project folder]
     mkdir -p "$(dirname "$2")"
-    local log="$EXP/export-$1.log"
-    if ! "$GODOT" --headless --path . --export-release "$1" "$2" > "$log" 2>&1 || grep -q "^ERROR" "$log" || [ ! -e "$2" ]; then
+    local log="$EXP/export-${3:-game}-$1.log"
+    if ! "$GODOT" --headless --path "${3:-.}" --export-release "$1" "$(realpath -m "$2")" > "$log" 2>&1 || grep -q "^ERROR" "$log" || [ ! -e "$2" ]; then
         grep -E "^(ERROR|WARNING)" -A2 "$log" | head -40
         echo "export $1 failed (see $log)"
         exit 1
     fi
-    echo "exported $1"
+    echo "exported ${3:-game} $1"
 }
 
 export_one Linux "$EXP/linux/Hearthwick.x86_64"
 export_one Windows "$EXP/windows/Hearthwick.exe"
 export_one macOS "$EXP/macos/Hearthwick.zip"
+"$GODOT" --headless --path Launcher --import > "$EXP/import-launcher.log" 2>&1 || true
+export_one Linux "$EXP/launcher-linux/HearthwickLauncher.x86_64" Launcher
+export_one Windows "$EXP/launcher-windows/HearthwickLauncher.exe" Launcher
+export_one macOS "$EXP/launcher-macos/HearthwickLauncher.zip" Launcher
 
-# tar keeps the executable bit for Linux; the macOS zip is Godot's own (an app bundle, signed)
-tar -czf "$OUT/Hearthwick-linux-x86_64.tar.gz" -C "$EXP/linux" --exclude='*.log' .
-(cd "$EXP/windows" && zip -qr -9 "$OLDPWD/$OUT/Hearthwick-windows-x86_64.zip" . -x '*.log')
+# zip everywhere: the launcher unpacks with Godot's zip reader (no tar there). The macOS zips are Godot's own (an app
+# bundle, signed).
+pack() { (cd "$EXP/$1" && zip -qr -9 "$OLDPWD/$OUT/$2" . -x '*.log'); }
+pack linux Hearthwick-linux-x86_64.zip
+pack windows Hearthwick-windows-x86_64.zip
 cp "$EXP/macos/Hearthwick.zip" "$OUT/Hearthwick-macos-universal.zip"
+pack launcher-linux HearthwickLauncher-linux-x86_64.zip
+pack launcher-windows HearthwickLauncher-windows-x86_64.zip
+cp "$EXP/launcher-macos/HearthwickLauncher.zip" "$OUT/HearthwickLauncher-macos-universal.zip"
+cp tools/install.sh tools/install.ps1 "$OUT/"
 
 python3 -I - "$OUT" "$VERSION" "$(git rev-parse HEAD)" <<'PY'
 import hashlib, json, os, sys, datetime
 out, version, commit = sys.argv[1:4]
 platforms = {
-    "linux-x86_64":    ("Hearthwick-linux-x86_64.tar.gz",  "Hearthwick.x86_64"),
+    "linux-x86_64":    ("Hearthwick-linux-x86_64.zip",     "Hearthwick.x86_64"),
     "windows-x86_64":  ("Hearthwick-windows-x86_64.zip",   "Hearthwick.exe"),
     "macos-universal": ("Hearthwick-macos-universal.zip",  "Hearthwick.app"),
 }

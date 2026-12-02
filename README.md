@@ -90,6 +90,29 @@ tools/ci.sh [--render]                # build + tests [+ an in-game screenshot a
 
 Needs Godot 4.7.2 mono (`godot-mono`) and the .NET 8 SDK (`~/.dotnet`).
 
+## Releases and the launcher
+
+Every push to `main` builds the game for Windows, Linux and macOS (`.github/workflows/release.yml`, which runs
+`tools/export.sh`) and publishes it as the latest release of the public
+[hearthwick-releases](https://github.com/slimmii/hearthwick-releases) repository. Players install the launcher once,
+and from then on it downloads the newest build when it starts, checks it and starts the game (offline it starts the
+one installed):
+
+```bash
+# macOS and Linux, in Terminal
+curl -fsSL https://github.com/slimmii/hearthwick-releases/releases/latest/download/install.sh | sh
+# Windows, in PowerShell
+irm https://github.com/slimmii/hearthwick-releases/releases/latest/download/install.ps1 | iex
+```
+
+Nothing is signed with a paid certificate. The macOS builds carry Godot's ad-hoc signature, which is all Apple Silicon
+needs, and files fetched by `curl`, PowerShell or the launcher are not marked as downloaded from the internet, so
+Gatekeeper and SmartScreen never stop them. A launcher downloaded in a browser instead asks once (macOS: System
+Settings, Privacy & Security, Open Anyway; Windows: More info, Run anyway).
+
+Publishing needs the repository secret `RELEASES_TOKEN`: a fine-grained token with Contents read and write on
+hearthwick-releases only. A manual run of the workflow can also check the macOS build on a real Mac.
+
 ## Multiplayer
 
 Anyone's game can be opened to others: **Esc > Open to network**. The menu then shows the address the others type into

@@ -51,9 +51,12 @@ README.md has the overview, controls and the extension points.
 ## Testing
 - `tools/ci.sh` runs the build and `Tests/ModelTest`. `tools/ci.sh --render` adds a screenshot and
   `tools/mcp_smoke.py`, an MCP play session.
-- `tools/export.sh [version]` exports Linux, Windows and macOS (ad-hoc signed, no Apple account) into `dist/release/`
-  with a `manifest.json`. `.github/workflows/release.yml` runs it on every push to main and publishes the result to
-  the public `slimmii/hearthwick-releases`, where the launcher downloads it. Godot needs `Hearthwick.sln` to export,
+- `tools/export.sh [version]` exports the game and the launcher for Linux, Windows and macOS (ad-hoc signed, no Apple
+  account) into `dist/release/` with a `manifest.json` and the install scripts (`tools/install.sh`, `install.ps1`).
+  `.github/workflows/release.yml` runs it on every push to main and publishes the result to the public
+  `slimmii/hearthwick-releases`. The launcher (`Launcher/`, its own GDScript project) downloads the newest build and
+  starts it; `godot-mono --path Launcher -- --releases=http://127.0.0.1:PORT` points it at a local copy of a release
+  (`latest/download/manifest.json`, `download/<version>/<file>`), `--play` starts the game when ready. Godot needs `Hearthwick.sln` to export,
   so build the game with `dotnet build Hearthwick.csproj`, not a bare `dotnet build`.
 - `tools/dev.sh start|stop` runs a test session with MCP on 8768 (the stream session, which someone may be playing, uses 8767: never drive that one for tests). Drive it with `tools/mcp_call.py <tool> '<json>'
   --out shot.png`, then Read the PNG. Kill sessions by PID (`dev.sh stop`), never with a `pkill -f` pattern: it can

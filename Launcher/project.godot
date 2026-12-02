@@ -1,0 +1,26 @@
+; The Hearthwick launcher: its own small Godot project (GDScript, no .NET). The game's editor skips this folder
+; because it holds a project.godot. tools/export.sh exports it next to the game.
+config_version=5
+
+[application]
+
+config/name="Hearthwick Launcher"
+config/description="Downloads the latest Hearthwick and starts it."
+run/main_scene="res://main.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Hearthwick Launcher"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=720
+window/size/viewport_height=440
+window/size/resizable=false
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
