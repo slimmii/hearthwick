@@ -53,7 +53,7 @@ README.md has the overview, controls and the extension points.
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` (each
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them.
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
   instances share the GPU, so plain fps is noisy), `sky_debug`, `ambient_list`. Railway: `railway_info`, `train_board`

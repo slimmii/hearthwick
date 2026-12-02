@@ -170,6 +170,21 @@ namespace Hearthwick.Art
                 Box(Vector3.Zero, new Vector3(w, h, len), c);
         }
 
+        /// <summary>A beam with rounded edges (the pudgy timbers of houses); it reaches w / 4 past each end, so beams meeting
+        /// at an angle close their joint.</summary>
+        public void RoundBeam(Vector3 a, Vector3 b, float w, float h, Color c, float radius)
+        {
+            var dir = b - a;
+            float len = dir.Length();
+            if (len < 1e-4f) return;
+            var z = dir / len;
+            var up = Mathf.Abs(z.Y) > 0.95f ? Vector3.Forward : Vector3.Up;
+            var x = up.Cross(z).Normalized();
+            var y = z.Cross(x);
+            using (PushXf(new Transform3D(new Basis(x, y, z), (a + b) * 0.5f)))
+                RoundBox(Vector3.Zero, new Vector3(w, h, len + w * 0.5f), radius, c, 2);
+        }
+
         /// <summary>A box with rounded edges and smooth corners (toy-like); radius clamped to the half size.</summary>
         public void RoundBox(Vector3 center, Vector3 size, float radius, Color c, int seg = 3)
         {

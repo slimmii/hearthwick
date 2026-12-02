@@ -12,7 +12,7 @@ namespace Hearthwick.Building
         public const float SlabT = 0.2f;
         public const float DoorW = 1.0f, DoorH = 2.05f;
         public const float WindowW = 0.85f, WindowSill = 0.95f, WindowTop = 2.0f;
-        public const float RoofOverhang = 0.38f;
+        public const float RoofOverhang = 0.55f;
         public const float RoofPitch = 0.75f;
 
         /// <summary>Floor surface height of a level above the lot's ground.</summary>

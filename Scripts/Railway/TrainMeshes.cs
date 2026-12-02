@@ -234,99 +234,114 @@ namespace Hearthwick.Trains
 
         // ------------------------------------------------------------------ the station
 
-        /// <summary>The station house, its front (local -Z) toward the platform: plaster and timber, a tiled hip roof,
-        /// a door between windows, a clock over the door, a chimney; with a canopy reaching out over the platform.</summary>
+        /// <summary>The station house, its front (local -Z) toward the platform, in the houses' pudgy look (BuildingMesher.Pudgy.cs):
+        /// plaster and chunky rounded timbers, fat round corner posts, a stone plinth, the puffed hip roof with rolled edges, a
+        /// door between windows, a clock over the door, a chubby chimney; with a canopy reaching out over the platform.</summary>
         public static Mesh StationHouse(float canopyDepth, int seed)
         {
             var b = new MeshBuilder();
             var rnd = new Random(seed);
-            float w = 8.4f, d = 5.0f, h = 3.4f;
+            float w = 8.4f, d = 5.0f, h = 3.4f, y0 = 0.4f, ry = y0 + h;
             var wall = Palette.WallPaint[rnd.Next(Palette.WallPaint.Length)].Lerp(Palette.Plaster, 0.5f);
             var roofCol = Palette.RoofPaint[rnd.Next(Palette.RoofPaint.Length)];
             var paint = Palette.Fabric[rnd.Next(Palette.Fabric.Length)];
-            // stone footing, walls, timber frame
+            const float bw = BuildingMesher.BeamW, bo = BuildingMesher.BeamOut, br = BuildingMesher.BeamR;
+            // a stone plinth bulging out at the foot, the walls
             b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");
-            b.Box(new Vector3(0, 0.15f, d * 0.5f), new Vector3(w + 0.2f, 0.5f, d + 0.2f), Palette.Stone);
+            float po = BuildingMesher.PlinthOut, pt = y0 + 0.25f;
+            b.RoundBox(new Vector3(0, (pt - 0.25f) * 0.5f, d * 0.5f), new Vector3(w + po * 2, pt + 0.25f, d + po * 2), BuildingMesher.PlinthR, Palette.Stone, 3);
             b.Use(Mat.Pattern("plaster")); b.UvScale = ProcTex.Metres("plaster");
-            b.Box(new Vector3(0, 0.4f + h * 0.5f, d * 0.5f), new Vector3(w, h, d), wall);
+            b.Box(new Vector3(0, y0 + h * 0.5f, d * 0.5f), new Vector3(w, h, d), wall);
             b.Use(Mat.Toon); b.UvScale = 1f;
             var beam = Palette.WoodDark;
-            foreach (float x in new[] { -w * 0.5f, -w * 0.25f, 0f, w * 0.25f, w * 0.5f })
-                b.Box(new Vector3(x, 0.4f + h * 0.5f, -0.03f), new Vector3(0.16f, h, 0.08f), beam);
-            b.Box(new Vector3(0, 0.45f, -0.03f), new Vector3(w + 0.1f, 0.14f, 0.08f), beam);
-            b.Box(new Vector3(0, 0.4f + h, -0.03f), new Vector3(w + 0.1f, 0.16f, 0.08f), beam);
-            b.Box(new Vector3(0, 0.4f + h * 0.62f, -0.03f), new Vector3(w, 0.1f, 0.08f), beam);
-            // corner posts and the end walls' frame
+            // the timber frame: rails and posts a little proud of the walls, braces on the ends
+            float yMid = y0 + h * 0.62f;
+            foreach (float z in new[] { -bo * 0.5f, d + bo * 0.5f })
+            {
+                foreach (float x in new[] { -w * 0.25f, 0f, w * 0.25f })
+                    b.RoundBox(new Vector3(x, y0 + h * 0.5f, z), new Vector3(bw, h, bo), br, beam, 2);
+                foreach (float y in new[] { y0 + 0.2f, yMid, ry - bw * 0.5f })
+                    b.RoundBox(new Vector3(0, y, z), new Vector3(w, bw, bo), br, beam, 2);
+            }
             foreach (float sx in new[] { -1f, 1f })
             {
-                foreach (float z in new[] { 0f, d * 0.5f, d })
-                    b.Box(new Vector3(sx * (w * 0.5f + 0.03f), 0.4f + h * 0.5f, z), new Vector3(0.08f, h, 0.16f), beam);
-                b.Box(new Vector3(sx * (w * 0.5f + 0.03f), 0.4f + h, d * 0.5f), new Vector3(0.08f, 0.16f, d), beam);
-                b.Box(new Vector3(sx * (w * 0.5f + 0.03f), 0.4f + h * 0.62f, d * 0.5f), new Vector3(0.08f, 0.1f, d), beam);
-                b.Beam(new Vector3(sx * (w * 0.5f + 0.04f), 0.5f, 0.1f), new Vector3(sx * (w * 0.5f + 0.04f), 0.4f + h * 0.6f, d * 0.5f - 0.1f), 0.12f, 0.06f, beam);
-                b.Beam(new Vector3(sx * (w * 0.5f + 0.04f), 0.5f, d - 0.1f), new Vector3(sx * (w * 0.5f + 0.04f), 0.4f + h * 0.6f, d * 0.5f + 0.1f), 0.12f, 0.06f, beam);
+                float x = sx * (w * 0.5f + bo * 0.5f);
+                b.RoundBox(new Vector3(x, y0 + h * 0.5f, d * 0.5f), new Vector3(bo, h, bw), br, beam, 2);
+                foreach (float y in new[] { y0 + 0.2f, yMid, ry - bw * 0.5f })
+                    b.RoundBox(new Vector3(x, y, d * 0.5f), new Vector3(bo, bw, d), br, beam, 2);
+                b.RoundBeam(new Vector3(x, y0 + 0.3f, 0.25f), new Vector3(x, yMid - 0.1f, d * 0.5f - 0.15f), bo, bw * 0.85f, beam, br * 0.8f);
+                b.RoundBeam(new Vector3(x, y0 + 0.3f, d - 0.25f), new Vector3(x, yMid - 0.1f, d * 0.5f + 0.15f), bo, bw * 0.85f, beam, br * 0.8f);
+                // fat round posts on the corners, a little outward so they stay out of the walls' faces
+                foreach (float z in new[] { 0f, d })
+                {
+                    var c = new Vector3(sx * (w * 0.5f + 0.08f), 0, z + (z > 0 ? 0.08f : -0.08f));
+                    b.Cylinder(c + Vector3.Up * (pt - 0.05f), c + Vector3.Up * ry, BuildingMesher.CornerR, BuildingMesher.CornerR, beam, 14);
+                }
             }
-            // the door, windows with shutters (front and back)
-            b.RoundBox(new Vector3(0, 1.45f, -0.06f), new Vector3(1.3f, 2.2f, 0.12f), 0.04f, beam, 2);
+            // the door in a chunky frame under a fat lintel, windows with rounded shutters, sills and flower boxes (front and back)
+            b.RoundBox(new Vector3(0, y0 + 1.1f, -0.08f), new Vector3(1.4f, 2.2f, 0.16f), 0.06f, Palette.Wood, 2);
+            b.RoundBox(new Vector3(0, y0 + 2.25f, -0.12f), new Vector3(1.7f, 0.26f, 0.26f), 0.08f, Palette.Wood, 2);
             b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
-            b.Box(new Vector3(0, 1.4f, -0.12f), new Vector3(1.05f, 1.95f, 0.05f), paint);
+            b.RoundBox(new Vector3(0, y0 + 1.0f, -0.17f), new Vector3(1.05f, 1.95f, 0.06f), 0.03f, paint, 2);
             b.Use(Mat.Toon); b.UvScale = 1f;
-            b.Sphere(new Vector3(0.36f, 1.35f, -0.17f), 0.05f, Brass, 4, 6);
+            b.Sphere(new Vector3(0.36f, y0 + 0.95f, -0.22f), 0.06f, Brass, 5, 8);
             foreach (float zf in new[] { -0.05f, d + 0.05f })
                 foreach (float wx in new[] { -2.75f, -1.35f, 1.35f, 2.75f })
                 {
                     if (zf > 0 && Mathf.Abs(wx) < 2f) continue;
                     float sz = zf < 0 ? -1f : 1f;
-                    b.Box(new Vector3(wx, 2.0f, zf), new Vector3(0.95f, 1.15f, 0.08f), Palette.White);
+                    b.RoundBox(new Vector3(wx, 2.0f, zf + sz * 0.02f), new Vector3(1.05f, 1.25f, 0.14f), 0.05f, Palette.Wood, 2);
                     b.Use(Mat.NightGlow);
-                    b.Box(new Vector3(wx, 2.0f, zf + sz * 0.03f), new Vector3(0.75f, 0.95f, 0.06f), Palette.Glass);
+                    b.Box(new Vector3(wx, 2.0f, zf + sz * 0.1f), new Vector3(0.8f, 1.0f, 0.04f), Palette.Glass);
                     b.Use(Mat.Toon);
-                    b.Box(new Vector3(wx, 2.0f, zf + sz * 0.07f), new Vector3(0.06f, 0.95f, 0.04f), Palette.White);
+                    b.RoundBox(new Vector3(wx, 2.0f, zf + sz * 0.12f), new Vector3(0.08f, 1.0f, 0.05f), 0.02f, Palette.Wood, 2);
                     foreach (float side in new[] { -1f, 1f })
-                        b.Box(new Vector3(wx + side * 0.66f, 2.0f, zf + sz * 0.04f), new Vector3(0.34f, 1.12f, 0.05f), paint);
-                    b.Box(new Vector3(wx, 1.38f, zf + sz * 0.1f), new Vector3(0.95f, 0.16f, 0.22f), Palette.WoodLight);
-                    for (int k = 0; k < 3; k++)
-                        b.Sphere(new Vector3(wx - 0.3f + k * 0.3f, 1.52f, zf + sz * 0.12f), 0.1f, Palette.Fabric[(k * 3 + seed) % Palette.Fabric.Length], 4, 6);
+                        b.RoundBox(new Vector3(wx + side * 0.74f, 2.0f, zf + sz * 0.1f), new Vector3(0.38f, 1.12f, 0.07f), 0.03f, paint, 2);
+                    b.RoundBox(new Vector3(wx, 1.33f, zf + sz * 0.14f), new Vector3(1.25f, 0.15f, 0.3f), 0.06f, Palette.Wood, 2);
+                    b.RoundBox(new Vector3(wx, 1.12f, zf + sz * 0.2f), new Vector3(1.0f, 0.26f, 0.32f), 0.07f, Palette.WoodLight, 2);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var pos = new Vector3(wx - 0.36f + k * 0.24f, 1.3f, zf + sz * 0.2f);
+                        b.Sphere(pos, 0.13f, Palette.Leaf, 5, 8);
+                        b.Sphere(pos + new Vector3(0, 0.1f, sz * 0.04f), 0.08f, Palette.Fabric[(k * 3 + seed) % Palette.Fabric.Length], 5, 8);
+                    }
                 }
-            // a hipped roof of tiles
-            b.Use(Mat.Pattern("rooftiles")); b.UvScale = ProcTex.Metres("rooftiles");
-            float ry = 0.4f + h, rise = 2.0f, over = 0.45f;
-            var c0 = new Vector3(-w * 0.5f - over, ry, -over); var c1 = new Vector3(w * 0.5f + over, ry, -over);
-            var c2 = new Vector3(w * 0.5f + over, ry, d + over); var c3 = new Vector3(-w * 0.5f - over, ry, d + over);
-            var r0 = new Vector3(-w * 0.5f + d * 0.5f, ry + rise, d * 0.5f); var r1 = new Vector3(w * 0.5f - d * 0.5f, ry + rise, d * 0.5f);
-            b.Quad(c0, c1, r1, r0, roofCol, default);
-            b.Quad(c2, c3, r0, r1, roofCol, default);
-            b.Triangle(c1, c2, r1, roofCol);
-            b.Triangle(c3, c0, r0, roofCol);
+            // the houses' puffed hip roof, a chubby chimney, and the clock over the door
+            BuildingMesher.PuffyRoof(b, new Vector3(0, ry, d * 0.5f), w, d, roofCol, "rooftiles", hip: true);
             b.Use(Mat.Toon); b.UvScale = 1f;
-            b.Box(new Vector3(0, ry + rise + 0.04f, d * 0.5f), new Vector3(w - d + 0.2f, 0.12f, 0.16f), roofCol.Darkened(0.2f));
-            // a chimney and the clock over the door
-            b.Use(Mat.Pattern("brick")); b.UvScale = ProcTex.Metres("brick");
-            b.Box(new Vector3(w * 0.28f, ry + rise * 0.8f, d * 0.7f), new Vector3(0.6f, 2.0f, 0.6f), Palette.Hex("#a85a44"));
+            float rise = d * 0.5f * BuildingDims.RoofPitch;
+            BuildingMesher.Chimney(b, new Vector3(w * 0.28f, ry - 0.4f, d * 0.7f), rise + BuildingMesher.RoofTh + 1.0f);
             b.Use(Mat.Toon); b.UvScale = 1f;
-            var clock = new Vector3(0, 0.4f + h + 0.55f, -over - 0.1f);
-            b.Cylinder(clock + new Vector3(0, 0, 0.08f), clock, 0.42f, 0.42f, beam, 18);
-            b.Cylinder(clock, clock - new Vector3(0, 0, 0.04f), 0.35f, 0.35f, Palette.White, 18);
-            b.Beam(clock - new Vector3(0, 0, 0.06f), clock + new Vector3(0, 0.25f, -0.06f), 0.04f, 0.02f, Palette.Ink);
-            b.Beam(clock - new Vector3(0, 0, 0.06f), clock + new Vector3(0.16f, -0.08f, -0.06f), 0.04f, 0.02f, Palette.Ink);
-            // the canopy over the platform: iron posts, brackets, a sloping roof with a fretted valance
+            var clock = new Vector3(0, y0 + 2.95f, -bo - 0.08f);
+            b.Cylinder(clock + new Vector3(0, 0, 0.06f), clock, 0.36f, 0.36f, beam, 18);
+            b.Cylinder(clock, clock - new Vector3(0, 0, 0.05f), 0.29f, 0.29f, Palette.White, 18);
+            b.Beam(clock - new Vector3(0, 0, 0.07f), clock + new Vector3(0, 0.21f, -0.07f), 0.04f, 0.02f, Palette.Ink);
+            b.Beam(clock - new Vector3(0, 0, 0.07f), clock + new Vector3(0.14f, -0.07f, -0.07f), 0.04f, 0.02f, Palette.Ink);
+            // the canopy over the platform, pudgy like the roof: fat green posts with round feet and caps, rounded brackets, a
+            // thick rounded slab in the roof's tiles with a rolled front edge and a row of round scallops under it
             if (canopyDepth > 0)
             {
-                float cl = 15f, top0 = 0.4f + h - 0.15f, top1 = top0 - 0.45f;
+                float cl = 15f, top0 = y0 + 2.45f, top1 = top0 - 0.4f;   // (under the clock, and under the roof's eave roll)
+                float th = 0.24f, pz = -canopyDepth + 0.35f;
                 for (float x = -cl * 0.5f + 0.3f; x <= cl * 0.5f; x += 3.6f)
                 {
-                    b.Cylinder(new Vector3(x, 0, -canopyDepth + 0.3f), new Vector3(x, top1 - 0.05f, -canopyDepth + 0.3f), 0.07f, 0.06f, LocoGreen, 8);
-                    b.Beam(new Vector3(x, top1 - 0.55f, -canopyDepth + 0.3f), new Vector3(x, top1 - 0.08f, -canopyDepth + 0.95f), 0.05f, 0.05f, LocoGreen);
-                    b.Beam(new Vector3(x, top1 - 0.06f, -canopyDepth + 0.3f), new Vector3(x, top0 - 0.06f, 0f), 0.08f, 0.06f, LocoGreen);
+                    b.Cylinder(new Vector3(x, 0, pz), new Vector3(x, top1 - 0.1f, pz), 0.11f, 0.09f, LocoGreen, 10);
+                    b.Ellipsoid(new Vector3(x, 0.02f, pz), new Vector3(0.2f, 0.14f, 0.2f), LocoGreen, 5, 10, 0f);
+                    b.RoundBeam(new Vector3(x, top1 - 0.6f, pz), new Vector3(x, top1 - 0.12f, pz + 0.65f), 0.09f, 0.09f, LocoGreen, 0.035f);
+                    b.RoundBeam(new Vector3(x, top1 - 0.1f, pz), new Vector3(x, top0 - 0.1f, -0.1f), 0.12f, 0.1f, LocoGreen, 0.04f);
                 }
-                b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
-                var a0 = new Vector3(-cl * 0.5f, top0, 0.05f); var a1 = new Vector3(cl * 0.5f, top0, 0.05f);
-                var a2 = new Vector3(cl * 0.5f, top1, -canopyDepth); var a3 = new Vector3(-cl * 0.5f, top1, -canopyDepth);
-                b.Quad(a3, a2, a1, a0, Palette.Hex("#d9cdb4"), default);
-                b.Quad(a0, a1, a2, a3, Palette.Hex("#a99d86"), default);
+                var a0 = new Vector3(0, top0, 0.05f); var a1 = new Vector3(0, top1, -canopyDepth);
+                var dir = a1 - a0; float len = dir.Length(); var zf = dir / len;
+                var yv = zf.Cross(Vector3.Right).Normalized(); if (yv.Y < 0) yv = -yv;
+                var basis = new Basis(Vector3.Right, yv, zf);
+                b.Use(Mat.Pattern("rooftiles")); b.UvScale = ProcTex.Metres("rooftiles");
+                using (b.PushXf(new Transform3D(basis, (a0 + a1) * 0.5f + yv * (th * 0.5f))))
+                    b.RoundBox(Vector3.Zero, new Vector3(cl, th, len), 0.08f, roofCol, 2);
                 b.Use(Mat.Toon); b.UvScale = 1f;
-                for (float x = -cl * 0.5f; x < cl * 0.5f; x += 0.3f)
-                    b.Triangle(new Vector3(x, top1, -canopyDepth - 0.01f), new Vector3(x + 0.3f, top1, -canopyDepth - 0.01f), new Vector3(x + 0.15f, top1 - 0.22f, -canopyDepth - 0.01f), Palette.White, Vector3.Forward);
+                var edgeAt = a1 + yv * (th * 0.5f);
+                b.Sweep(new[] { edgeAt - Vector3.Right * cl * 0.5f, edgeAt + Vector3.Right * cl * 0.5f }, new[] { 0.17f, 0.17f }, new[] { 0.17f, 0.17f }, roofCol.Darkened(0.12f), 12);
+                for (float x = -cl * 0.5f + 0.25f; x < cl * 0.5f - 0.1f; x += 0.5f)
+                    b.Ellipsoid(new Vector3(x, top1 - 0.08f, -canopyDepth + 0.02f), new Vector3(0.2f, 0.17f, 0.08f), Palette.White, 6, 10);
             }
             return b.ToMesh();
         }

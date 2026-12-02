@@ -92,6 +92,19 @@ namespace Hearthwick.Building
             var core = WallPaint(room.WallColor);
             var skin = WallPaint(room.InteriorColor);
             bool timber = Styles.WallTimber(room.WallStyle), stone = room.WallStyle == "stone_timber", low = stone && rd.Level == 0;
+            if (rd.Level == 0)
+            {
+                // the stone plinth, as on straight walls (its top rounded over by a roll)
+                UsePattern(b, "stone");
+                foreach (var (p, q) in rd.Clip(0f, Mathf.Tau))
+                {
+                    ArcBox(b, c, p, q, PlinthFoot, PlinthTop - PlinthR, rm - h + 0.02f, rm + h + PlinthOut, FoundationC, Faces.Outer | Faces.Top | Faces.Ends);
+                    int sn = Math.Max(2, Mathf.CeilToInt((q - p) * rm / 0.3f));
+                    var path = new Vector3[sn + 1]; var rad = new float[sn + 1];
+                    for (int i = 0; i <= sn; i++) { path[i] = c + ADir(p + (q - p) * i / sn) * (rm + h + PlinthOut - PlinthR) + Vector3.Up * (PlinthTop - PlinthR); rad[i] = PlinthR; }
+                    b.Sweep(path, rad, rad, FoundationC, 10);
+                }
+            }
             for (int k = 0; k < n; k++)
             {
                 float mid = k * da, a0 = mid - da * 0.5f, a1 = mid + da * 0.5f;
@@ -128,16 +141,16 @@ namespace Hearthwick.Building
                 // timber framing outside: a sill beam, a top beam, a post where two slots meet
                 if (timber)
                 {
-                    float o0 = rm + h, o1 = rm + h + 0.05f;
+                    float o0 = rm + h, o1 = rm + h + BeamOut;
                     float beamBottom = stone ? y0 + 1.0f : y0;
                     var tf = Faces.Outer | Faces.Top | Faces.Bottom | Faces.Ends;
-                    if (!low) ArcBox(b, rd, c, a0, a1, beamBottom, Math.Min(y1, beamBottom + 0.16f), o0, o1, Beam, tf);
-                    if (!cut) ArcBox(b, rd, c, a0, a1, y1 - 0.16f, y1, o0, o1, Beam, tf);
-                    float pw = 0.16f / rm;
+                    if (!low) ArcBox(b, rd, c, a0, a1, beamBottom, Math.Min(y1, beamBottom + BeamW), o0, o1, Beam, tf);
+                    if (!cut) ArcBox(b, rd, c, a0, a1, y1 - BeamW, y1, o0, o1, Beam, tf);
+                    float pw = BeamW / rm;
                     if (!low) ArcBox(b, rd, c, a0 - pw * 0.5f, a0 + pw * 0.5f, y0, y1, o0, o1 + 0.004f, Beam, tf);
                     if (op != null && op.Kind == "window")
                     {
-                        float g = 0.12f / rm;
+                        float g = 0.15f / rm;
                         ArcBox(b, c, mid - hw - g, mid - hw, y0, y1, o0, o1, Beam, tf);
                         ArcBox(b, c, mid + hw, mid + hw + g, y0, y1, o0, o1, Beam, tf);
                     }
@@ -340,7 +353,7 @@ namespace Hearthwick.Building
         {
             var c = RoundCentre(rd);
             float rm = rd.R * T, over = WallT * 0.5f + RoofOverhang, re = rm + over;
-            float rise = ConeRise(rd), eave = yb - over * rise / rm, apex = yb + rise, th = 0.14f;
+            float rise = ConeRise(rd), eave = yb - over * rise / rm, apex = yb + rise, th = RoofTh;
             int seg = Math.Max(4, Mathf.CeilToInt(Mathf.Pi * 0.5f * re / 0.35f));
             float slope = new Vector2(re, apex - eave).Length();
             var tip = c + Vector3.Up * (apex + th);
@@ -375,13 +388,16 @@ namespace Hearthwick.Building
                     b.Triangle(e0, e1, c + Vector3.Up * apex, under, -n2);
                     if (flat) b.Quad(e0, e1, e1 + Vector3.Up * th, e0 + Vector3.Up * th, Palette.WoodDark, new Vector3(n2.X, 0, n2.Z).Normalized());   // fascia
                 }
-                if (kind != RoofQuarter.Square) ArcBox(b, c, a0, a0 + Mathf.Pi * 0.5f, eave, eave + th, re - 0.02f, re, Palette.WoodDark, Faces.Outer);
+                // a rolled eave, as on the pitched roofs
+                var ep = new Vector3[line.Count]; var er = new float[line.Count];
+                for (int i = 0; i < line.Count; i++) { ep[i] = c + ADir(line[i].A) * line[i].R + Vector3.Up * (eave + th * 0.5f); er[i] = th * 0.5f + 0.05f; }
+                b.Sweep(ep, er, er, col.Darkened(0.12f), 12);
             }
             if (!any) return;
             UseToon(b);
-            b.Cylinder(tip - Vector3.Up * 0.25f, tip + Vector3.Up * 0.05f, 0.2f, 0.06f, col.Darkened(0.2f), 10);
-            b.Cylinder(tip, tip + Vector3.Up * 0.5f, 0.05f, 0.03f, Palette.Gold.Darkened(0.2f), 6);
-            b.Sphere(tip + Vector3.Up * 0.55f, 0.08f, Palette.Gold, 5, 8);
+            b.Sphere(tip - Vector3.Up * 0.05f, 0.26f, col.Darkened(0.12f), 8, 12);
+            b.Cylinder(tip + Vector3.Up * 0.15f, tip + Vector3.Up * 0.55f, 0.07f, 0.04f, Palette.Gold.Darkened(0.2f), 8);
+            b.Sphere(tip + Vector3.Up * 0.63f, 0.12f, Palette.Gold, 6, 10);
         }
 
         /// <summary>A round terrace over a tower's round quarters: a stone slab, a parapet and battlements round it.</summary>
