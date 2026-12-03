@@ -141,12 +141,13 @@ namespace Hearthwick.Art
         static readonly Vector3[] FaceN = { Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Down, Vector3.Back, Vector3.Forward };
 
         /// <summary>An axis-aligned box (in the current transform), flat shaded.</summary>
-        public void Box(Vector3 center, Vector3 size, Color c, bool bottom = true)
+        public void Box(Vector3 center, Vector3 size, Color c, bool bottom = true, bool top = true)
         {
             var h = size * 0.5f;
             foreach (var n in FaceN)
             {
                 if (!bottom && n == Vector3.Down) continue;
+                if (!top && n == Vector3.Up) continue;
                 // two in-plane axes
                 Vector3 u = Mathf.Abs(n.Y) > 0.5f ? Vector3.Right : Vector3.Up;
                 Vector3 w = n.Cross(u);

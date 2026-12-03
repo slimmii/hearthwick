@@ -106,14 +106,14 @@ namespace Hearthwick.Building
             : (new Vector3(e.X * T, 0, e.Z * T), Vector3.Right, Vector3.Back);
 
         /// <summary>An axis-aligned box along an edge: along-range [s0, s1], heights [ya, yb], across-range [n0, n1] (0 = the wall's centre line).</summary>
-        static void EdgeBox(MeshBuilder b, Edge e, float s0, float s1, float ya, float yb, float n0, float n1, Color c, bool bottom = true, float round = 0f)
+        static void EdgeBox(MeshBuilder b, Edge e, float s0, float s1, float ya, float yb, float n0, float n1, Color c, bool bottom = true, float round = 0f, bool top = true)
         {
             if (s1 - s0 < 0.001f || yb - ya < 0.001f) return;
             var (p0, u, n) = Frame(e);
             var center = p0 + u * ((s0 + s1) * 0.5f) + n * ((n0 + n1) * 0.5f) + Vector3.Up * ((ya + yb) * 0.5f);
             var size = (u * (s1 - s0)).Abs() + (n * (n1 - n0)).Abs() + Vector3.Up * (yb - ya);
             if (round > 0f) b.RoundBox(center, size, round, c, 2);
-            else b.Box(center, size, c, bottom);
+            else b.Box(center, size, c, bottom, top);
         }
 
         static BoxShapeSpec EdgeShape(Edge e, float s0, float s1, float ya, float yb, float n0, float n1)
@@ -149,12 +149,25 @@ namespace Hearthwick.Building
 
         // ------------------------------------------------------------------ walls
 
+        /// <summary>Is the top of this wall hidden by what is built on the floor above: a wall on the same line, or floor on
+        /// both sides of it (the floor tiles reach the grid line, so they cover the wall's top to its middle)?</summary>
+        static bool WallTopCovered(LotModel m, Edge e, HashSet<(int, int)> holesAbove)
+        {
+            int up = e.Level + 1;
+            if (up >= LotModel.MaxLevels) return false;
+            var above = e with { Level = up };
+            if (m.IsWall(above)) return true;
+            bool Floored((int X, int Z) t) => m.RoomAt(up, t.X, t.Z) != 0 && !holesAbove.Contains(t) && m.CurveAt(up, t.X, t.Z) == null;
+            return Floored(e.A) && Floored(e.B);
+        }
+
         static ArrayMesh Walls(LotModel m, int level, bool cut, BuildingMeshes r)
         {
             var b = new MeshBuilder();
             float y0 = level == 0 ? Foundation : FloorY(level);
             float yTop = FloorY(level + 1);
             float y1 = cut ? y0 + 0.95f : yTop;
+            var holesAbove = level + 1 < LotModel.MaxLevels ? m.StairHoles(level + 1) : new HashSet<(int, int)>();
             foreach (var rd in m.Rounds) if (rd.Level == level) RoundWalls(b, m, rd, cut, r, y0, y1);
             Corners(b, m, level, y0, y1);
             if (level == 0) Plinths(b, m);
@@ -202,9 +215,12 @@ namespace Hearthwick.Building
                     }
                 }
                 if (exterior) UsePattern(b, pattern); else UseToon(b);
+                // (the top of a wall under a floor or a wall upstairs is hidden, and in the floor's plane it would flicker
+                // through it: left out)
+                bool capped = !cut && WallTopCovered(m, e, holesAbove);
                 foreach (var pc in pieces)
                 {
-                    EdgeBox(b, e, pc.S0, pc.S1, pc.Ya, pc.Yb, -h, h, core, bottom: false);
+                    EdgeBox(b, e, pc.S0, pc.S1, pc.Ya, pc.Yb, -h, h, core, bottom: false, top: !(capped && pc.Yb >= yTop - 0.001f));
                     if (r != null) r.Boxes.Add(EdgeShape(e, pc.S0, pc.S1, pc.Ya, pc.Yb, -h, h));
                 }
                 // glass in windows blocks walking through
