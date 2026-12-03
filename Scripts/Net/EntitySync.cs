@@ -2,8 +2,8 @@
 // animals and the villagers near the other players as entity records (Net/Shared/Protocol.cs EntityRecord: kind, index,
 // x, z and a few bytes of its own), only the ones that changed (and all of them now and then); the server passes each
 // on to the players near it, and their games hand them to the copies, which follow (Train.Follow, Horse.NetTo,
-// Animal.NetTo, Villager.NetTo). Things are found by their place in their feature's list, the same in every game: they
-// all load the same world.
+// Animal.NetTo, Villager.NetTo, Resident.NetTo). Things are found by their place in their feature's list, the same in every
+// game: they all load the same world (the residents of the houses by their lot and uid, ResidentsFeature.KeyOf).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -77,6 +77,14 @@ namespace Hearthwick.Net
                     pw.Clear().Float(p.Y).Half(Mathf.Wrap(v.Yaw, -Mathf.Pi, Mathf.Pi)).Half(v.Speed).Byte((byte)(v.Rig?.Pose ?? RigPose.Normal))
                         .Byte((byte)(v.AtHome ? 1 : 0));
                     Add(EntityKind.Villager, i, p, all);
+                }
+            if (world.Feature<ResidentsFeature>() is ResidentsFeature rf)
+                foreach (var r in rf.All)
+                {
+                    var p = r.GlobalPosition;
+                    if (r.Rig == null || !Near(p)) continue;
+                    pw.Clear().Float(p.Y).Half(Mathf.Wrap(r.Yaw, -Mathf.Pi, Mathf.Pi)).Half(r.Speed).Byte((byte)r.Rig.Pose);
+                    Add(EntityKind.Resident, r.Key, p, all);
                 }
             return outbox;
         }
@@ -164,6 +172,15 @@ namespace Hearthwick.Net
                     float y = r.Float(), yaw = r.Half(), spd = r.Half();
                     var pose = (RigPose)r.Byte();
                     vs[e.Id].NetTo(new Vector3(e.X, y, e.Z), yaw, spd, pose, (r.Byte() & 1) != 0);
+                    break;
+                }
+                case EntityKind.Resident:
+                {
+                    // (found by lot and uid; one whose lot has not arrived yet is skipped)
+                    var res = world.Feature<ResidentsFeature>()?.ByKey(e.Id);
+                    if (res == null) return;
+                    float y = r.Float(), yaw = r.Half(), spd = r.Half();
+                    res.NetTo(new Vector3(e.X, y, e.Z), yaw, spd, (RigPose)r.Byte());
                     break;
                 }
             }

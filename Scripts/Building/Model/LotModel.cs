@@ -462,6 +462,7 @@ namespace Hearthwick.Building.Model
 
         // ---- whole lot
 
+        /// <summary>Takes away everything built (the people who live here stay: Residents).</summary>
         public void Clear()
         {
             foreach (var g in grid) Array.Clear(g);
@@ -508,6 +509,7 @@ namespace Hearthwick.Building.Model
                 ["rounds"] = rounds, ["arc_openings"] = arcOps,
                 ["roof_shape"] = RoofShape, ["roof_material"] = RoofMaterial, ["roof_color"] = RoofColor,
                 ["next_room"] = nextRoom, ["next_prop"] = nextProp,
+                ["residents"] = ResidentsJson(), ["next_resident"] = nextResident,
             };
         }
 
@@ -568,6 +570,7 @@ namespace Hearthwick.Building.Model
             m.nextRoom = Math.Max((int?)o["next_room"] ?? 1, (m.Rooms.Count > 0 ? m.Rooms.Keys.Max() : 0) + 1);
             m.nextProp = Math.Max((long?)o["next_prop"] ?? 1, (m.Props.Count > 0 ? m.Props.Max(p => p.Uid) : 0) + 1);
             foreach (var p in m.Props.Where(p => p.Uid == 0)) p.Uid = m.nextProp++;
+            m.ResidentsFromJson(o);
             return m;
         }
 

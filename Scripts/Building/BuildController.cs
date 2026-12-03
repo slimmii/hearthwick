@@ -15,7 +15,7 @@ using static Hearthwick.Building.BuildingDims;
 
 namespace Hearthwick.Building
 {
-    public enum BuildTool { Room, Erase, Door, Window, Prop, Remove, PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate }
+    public enum BuildTool { Room, Erase, Door, Window, Prop, Remove, PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate, Residents }
 
     public sealed partial class BuildController : Node3D
     {

@@ -54,8 +54,16 @@ it pulls in.
 - **Walls** and **Floors** paint styles and colours.
 - **Furnish** fills a room to suit its type.
 - **Roof** sets its shape, material and colour.
+- **Residents** moves villagers into the house (up to six; rename them, give them a new look or let them move out).
 - **+ / -** (or PgUp / PgDn) switch floors. Upper floors go on top of rooms; stairs open the floor above.
 - Ctrl+Z / Ctrl+Y undo and redo, and Esc leaves build mode.
+
+**Residents:** the people you move into a house live there. By day they potter from room to room, climb the stairs, sit
+on the chairs and benches, step out into the garden and now and then go for a stroll through the town. In the evening
+they come home, and at bedtime they go to bed: each sleeps in a bed of the house (a double bed takes two, in the order
+they moved in), or stays indoors when there is none for them, and they get up in the morning. Talk to them with E. The
+Residents panel says when the house doesn't suit them (no way in from the street, too few beds, a bed walled in by
+furniture). The furnisher keeps every door and both ends of the stairs reachable.
 
 **Pens and herding:** open ground closed in all round by fences, hedges, gates and house walls is a pen. Out in the game, E at a
 gate opens and shuts it (also from the saddle). Walk up to a sheep, a cow or a pig and press E to put a rope on it (up to
@@ -170,7 +178,8 @@ by default): `tools/stream.sh restart --stream-kbps=4000`.
 With `--mcp` (on by default in `stream.sh` and `dev.sh`), the game runs an MCP server on `127.0.0.1:8767`.
 `.mcp.json` registers it as `hearthwick`, so Claude Code can look (`get_screenshot`), move (`input_hold`,
 `player_teleport`), ride (`horse_mount`), build (`build_room`, `build_template`, `build_fence`, `build_pointer` with the real
-tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), change the time and click any UI button (`ui_list` / `ui_click`). `tools/mcp_call.py` calls the same
+tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), move people into houses (`resident_add`, `resident_list`, `resident_nav`
+shows where they can walk), change the time and click any UI button (`ui_list` / `ui_click`). `tools/mcp_call.py` calls the same
 tools from a shell.
 
 ## Extending
@@ -189,6 +198,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | room types and what furnishes them | `Scripts/Building/Model/RoomTypes.cs` |
 | wall / floor / roof styles | `Styles` in `RoomTypes.cs`, patterns in `Scripts/Art/ProcTex.cs` |
 | ready-made houses | `Scripts/Building/Model/Templates.cs` |
+| seats and beds residents use | `HomeNav.SeatProps` / `IsBed` in `Scripts/Building/Model/HomeNav.cs` |
 | Hearthwick's lots, lanes, river, lake, fields and set pieces | `Scripts/World/WorldLayout.cs` (authored) |
 | where the player's plots may go, their facing and levelled pads | `Scripts/World/Plots.cs` (plot mode: `Scripts/Building/PlotController.cs`) |
 | the generated towns, rivers, roads, railway, stations, farms, harbour, pastures and pig pens | `Scripts/World/WorldLayout.Gen.cs` (from the seed) |

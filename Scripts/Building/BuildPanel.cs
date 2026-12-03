@@ -37,6 +37,7 @@ namespace Hearthwick.Building
             (BuildTool.PaintFloor, "Floors", "Pick a floor and colour, then click a room"),
             (BuildTool.Furnish, "Furnish", "Click a room to furnish it to suit its type"),
             (BuildTool.Roof, "Roof", "The roof's shape, material and colour"),
+            (BuildTool.Residents, "Residents", "Who lives here: they potter about the house, go out now and then, come home at night and sleep in its beds"),
         };
 
         public BuildPanel(BuildController controller) { c = controller; }
@@ -241,11 +242,75 @@ namespace Hearthwick.Building
                     Choice("Empty the lot", false, () => c.Apply(mm => { mm.Clear(); return true; }));
                     Note("Templates replace everything on the lot. Undo brings it back.");
                     break;
+                case BuildTool.Residents:
+                    ResidentOptions();
+                    break;
                 default:
                     optionsPanel.Visible = false;
                     break;
             }
             Refresh();
+        }
+
+        readonly Random lookRnd = new();
+
+        /// <summary>The residents' list: rename (Enter), a new look, move out; a new one; and whether the house suits them
+        /// (a way in from the street, a bed for everyone).</summary>
+        void ResidentOptions()
+        {
+            var m = c.Lot.Model;
+            Heading("Who lives here");
+            if (m.Residents.Count == 0) Note("Nobody lives here yet.");
+            foreach (var r in m.Residents.ToList())
+            {
+                long uid = r.Uid;
+                var row = UiTheme.HBox(6);
+                var name = new LineEdit { Text = r.Name, MaxLength = 20, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(120, 0) };
+                name.AddThemeFontSizeOverride("font_size", 16);
+                void Rename(string t)
+                {
+                    if (c.Lot == null || c.Lot.Model.ResidentById(uid) is not Resident cur || string.IsNullOrWhiteSpace(t) || cur.Name == t.Trim()) return;
+                    c.Apply(mm => mm.RenameResident(uid, t));
+                }
+                name.TextSubmitted += t => { Rename(t); name.ReleaseFocus(); };
+                name.FocusExited += () => { if (IsInstanceValid(name)) Rename(name.Text); };
+                row.AddChild(name);
+                var look = UiTheme.Button("New look", () =>
+                {
+                    var a = Hearthwick.Characters.Appearance.Random(lookRnd);
+                    a.Name = r.Name;
+                    c.Apply(mm => mm.SetResidentLook(uid, a.ToJson()));
+                }, 14);
+                look.TooltipText = "Dress them up differently";
+                row.AddChild(look);
+                var bye = UiTheme.Button("X", () => { c.Apply(mm => mm.RemoveResident(uid)); ShowOptions(); }, 14, new Vector2(34, 0));
+                bye.TooltipText = "Move out";
+                row.AddChild(bye);
+                options.AddChild(row);
+            }
+            if (m.Residents.Count < LotModel.MaxResidents)
+                Choice("+ Someone new moves in", false, () =>
+                {
+                    var a = Hearthwick.Characters.Appearance.Random(lookRnd);
+                    if (c.Apply(mm => mm.AddResident(a.Name, a.ToJson()) != null)) GameWorld.Current.Toast($"{a.Name} moves in!");
+                    ShowOptions();
+                });
+            else Note($"The house is full ({LotModel.MaxResidents} at most).");
+
+            // does the house suit them?
+            var nav = HomeNav.Build(m);
+            var reach = nav.Search(nav.Street[nav.Street.Count / 2]);
+            bool rooms = nav.Nodes(NavKind.Room).Any();
+            bool inside = nav.Nodes(NavKind.Room).Any(n => reach.Cost[n] < float.MaxValue);
+            int beds = nav.Beds.Count;
+            Heading("The house");
+            if (!rooms) Note("There is no house here yet: draw some rooms and they will live in it.");
+            else if (!inside) Note("Nobody can get in: the house needs a door they can reach from the street.");
+            Note(beds == 0 ? "No beds: they will sleep on the floor. Put a bed in (Furniture) and they sleep in it."
+                : $"Beds for {beds} ({(beds >= m.Residents.Count ? "enough for everyone" : $"{m.Residents.Count - beds} without a bed")}).");
+            int cut = nav.Beds.Count(b => b.ApproachIn(reach) < 0);
+            if (inside && cut > 0) Note($"{(cut == 1 ? "One bed" : $"{cut} beds")} can't be reached: furniture is in the way (or the top of the stairs is blocked).");
+            Note("By day they potter about the house, sit on its chairs and go out for a stroll now and then. In the evening they come home, and at bedtime they go to bed.");
         }
 
         void RoofOn() { if (c.Lot != null && !c.Lot.ShowRoof) { c.Lot.ShowRoof = true; c.Lot.ApplyView(); Refresh(); } }

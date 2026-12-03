@@ -18,7 +18,7 @@ namespace Hearthwick.Net
     public static class NetInfo
     {
         /// <summary>Bumped whenever a message changes shape; the server refuses another version.</summary>
-        public const int ProtocolVersion = 2;
+        public const int ProtocolVersion = 3;
         /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;
@@ -37,7 +37,7 @@ namespace Hearthwick.Net
     }
 
     /// <summary>The shared things one game simulates (the authority) and every other game copies.</summary>
-    public enum EntityKind : byte { Train = 1, Horse = 2, Animal = 3, Villager = 4 }
+    public enum EntityKind : byte { Train = 1, Horse = 2, Animal = 3, Villager = 4, Resident = 5 }
 
     /// <summary>One shared thing's latest state: which (kind, id), where (x, z: for who hears about it), and the rest as
     /// bytes only the game reads (at most 255).</summary>

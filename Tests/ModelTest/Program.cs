@@ -59,6 +59,7 @@ static class Program
         RoundRooms();
         Fences();
         Furnishing();
+        Residents();
         TemplatesOnEveryLot();
         World();
         Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed");
@@ -309,6 +310,91 @@ static class Program
         Check(small.Props.All(p => small.PropFits(p)), $"furnishing a tower puts nothing outside it ({n} things)");
     }
 
+    static string Plan(LotModel m, HomeNav nav)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int l = 0; l <= m.TopLevel; l++)
+        {
+            sb.AppendLine($"level {l}");
+            for (int z = 0; z < m.D; z++)
+            {
+                for (int x = 0; x < m.W; x++)
+                {
+                    var pr = m.PropAt(l, x, z, false);
+                    char ch = nav.TileNode(l, x, z) >= 0 ? (m.RoomAt(l, x, z) != 0 ? '.' : ',') : pr != null ? pr.Id[0] : m.RoomAt(l, x, z) != 0 ? '#' : ' ';
+                    sb.Append(ch);
+                }
+                sb.AppendLine();
+            }
+        }
+        return sb.ToString();
+    }
+
+    static void Residents()
+    {
+        // residents live in the model: saved, cloned, and they stay when the house is replaced
+        var m = new LotModel(14, 12);
+        Templates.Apply(m, "cottage", 3);
+        var look = new System.Text.Json.Nodes.JsonObject { ["name"] = "Pip", ["hair"] = "bun" };
+        var a = m.AddResident("Pip", look);
+        var b = m.AddResident("Edda", null);
+        Check(a != null && b != null && a.Uid != b.Uid, "residents get their own uids");
+        var c = m.Clone();
+        Check(c.Residents.Count == 2 && c.Residents[0].Name == "Pip" && (string)c.Residents[0].Look["hair"] == "bun", "residents survive the save round trip");
+        Check(c.AddResident("New", null).Uid > b.Uid, "a uid is never reused after a round trip");
+        Templates.Apply(c, "bakery", 4);
+        Check(c.Residents.Count == 3, "a new house keeps its residents");
+        for (int i = 0; i < 10; i++) m.AddResident("x" + i, null);
+        Check(m.Residents.Count == LotModel.MaxResidents, "a house holds at most MaxResidents");
+        Check(m.RemoveResident(a.Uid) && m.ResidentById(a.Uid) == null, "a resident can move out");
+
+        Check(HomeNav.Tile == Hearthwick.Building.BuildingDims.Tile && HomeNav.Foundation == Hearthwick.Building.BuildingDims.Foundation
+            && HomeNav.StoryH == Hearthwick.Building.BuildingDims.StoryH, "HomeNav's sizes match BuildingDims");
+        // the way round the cottage: in from the street, up the stairs, to the bed
+        var nav = HomeNav.Build(m);
+        Check(nav.Street.Count == m.W + 2, "a street node for every tile along the front");
+        Check(nav.Beds.Count > 0, $"the cottage's bed is a spot (props: {string.Join(",", m.Props.Select(p => p.Id))})");
+        Check(nav.Seats.Count > 0, "its chairs are seats");
+        var fromStreet = nav.Search(nav.Street[m.W / 2]);
+        foreach (var bed in nav.Beds)
+        {
+            var path = HomeNav.PathTo(fromStreet, bed.ApproachIn(fromStreet));
+            Check(path != null, $"a bed on level {bed.Level} can be reached from the street");
+            if (path != null && bed.Level > 0) Check(path.Any(n => nav.Kind(n) == NavKind.Stair), "the way to an upstairs bed climbs the stairs");
+        }
+        var indoor = nav.Nodes(NavKind.Room).ToList();
+        // (a tile boxed in by furniture may be out of reach, but never a whole room)
+        var reached = indoor.Where(n => HomeNav.PathTo(fromStreet, n) != null).Select(n => nav.Pos(n)).ToList();
+        var rooms = m.Rooms.Keys.Where(id => !reached.Any(p => m.RoomAt(p.Level, (int)(p.X / 1.5f), (int)(p.Z / 1.5f)) == id)).ToList();
+        Check(indoor.Count > 10 && rooms.Count == 0 && reached.Count >= indoor.Count * 0.85f, $"every room of the cottage can be reached (not: {string.Join(",", rooms)}; {reached.Count} of {indoor.Count} tiles)\n" + Plan(m, nav));
+        foreach (var p in m.Props.Where(p => PropInfos.Get(p.Id) is PropInfo pi && pi.Solid && !pi.Flat))
+            foreach (var t in m.FootprintTiles(p)) Check(nav.TileNode(p.Level, t.X, t.Z) < 0, $"nobody walks through the {p.Id}");
+
+        // a room with no door: nobody gets in
+        var shut = new LotModel(10, 10);
+        int room = shut.AddRoom(0, new Rect(2, 3, 4, 4), "living", autoOpenings: false);
+        var sn = HomeNav.Build(shut);
+        var s2 = sn.Search(sn.Street[3]);
+        Check(room != 0 && sn.Nodes(NavKind.Room).All(n => HomeNav.PathTo(s2, n) == null), "a room without a door can't be walked into");
+        shut.SetOpening(new Edge(0, 3, 3, false), "door");
+        sn = HomeNav.Build(shut);
+        s2 = sn.Search(sn.Street[3]);
+        Check(sn.Nodes(NavKind.Room).All(n => HomeNav.PathTo(s2, n) != null), "a door lets them in");
+        // a fence round the garden keeps them in, a gate lets them out
+        shut.FenceRect(new Rect(0, 0, 10, 10));
+        sn = HomeNav.Build(shut);
+        s2 = sn.Search(sn.Street[3]);
+        Check(sn.Nodes(NavKind.Room).All(n => HomeNav.PathTo(s2, n) == null), "a closed fence keeps the street out");
+
+        // a tower with its door in the round wall
+        var tw = new LotModel(12, 12);
+        int tr = tw.AddRoundRoom(0, new Rect(3, 3, 4, 4), "living");
+        var tn = HomeNav.Build(tw);
+        var ts = tn.Search(tn.Street[5]);
+        Check(tr != 0 && tn.Nodes(NavKind.Door).Any(), "a tower's round door is a way in");
+        Check(tn.Nodes(NavKind.Room).All(n => HomeNav.PathTo(ts, n) != null), "the tower can be walked into through its round door");
+    }
+
     static void Furnishing()
     {
         foreach (var rt in RoomTypes.All.All)
@@ -344,6 +430,21 @@ static class Program
                 var round = LotModel.FromJson(m.ToJson());
                 Check(round.ToJson().ToJsonString() == m.ToJson().ToJsonString(), $"{tag}: save round trip");
             }
+        // residents get into every room of every ready-made house and to every bed, whatever the furnisher put where
+        foreach (var t in Templates.All.All)
+            foreach (var size in WorldLayout.Lots.Select(l => (l.Width, l.Depth)).Distinct())
+                for (int seed = 1; seed <= 6; seed++)
+                {
+                    var m = new LotModel(size.Width, size.Depth);
+                    Templates.Apply(m, t.Id, seed);
+                    var nav = HomeNav.Build(m);
+                    var s = nav.Search(nav.Street[nav.Street.Count / 2]);
+                    var reached = nav.Nodes(NavKind.Room).Where(n => s.Cost[n] < float.MaxValue).Select(n => nav.Pos(n)).ToList();
+                    var shut = m.Rooms.Keys.Where(id => !reached.Any(p => m.RoomAt(p.Level, (int)(p.X / 1.5f), (int)(p.Z / 1.5f)) == id)).ToList();
+                    string tag = $"{t.Id} (seed {seed}) on {size.Width}x{size.Depth}";
+                    Check(shut.Count == 0, $"{tag}: residents reach every room (not {string.Join(",", shut.Select(id => m.Rooms[id].Type))})\n{nav.Describe(nav.Street[nav.Street.Count / 2])}");
+                    Check(nav.Beds.All(b => b.ApproachIn(s) >= 0), $"{tag}: residents reach every bed\n{nav.Describe(nav.Street[nav.Street.Count / 2])}");
+                }
     }
 
     static void World()

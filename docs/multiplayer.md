@@ -21,7 +21,8 @@ How playing together works, and where to change it. For how to play it, see the 
   events go out as messages, messages are applied with `applying` set so they do not echo back.
 - **The host is a normal client.** It only talks to the server through messages. Anything only the host may do is the
   connection's *admin* flag, not "the first player".
-- **One game simulates the living world** (the train, the horses, the farm animals, the villagers): the *authority*.
+- **One game simulates the living world** (the train, the horses, the farm animals, the villagers and the residents of the
+  players' houses): the *authority*.
   The server picks it (`GameServer.PickAuthority`): the admin when there is one, else the player who has been there
   longest, and tells everyone (`Msg.Authority`) when it changes. The authority may also move the clock and refresh the
   world copy (`MaySetWorld`).
@@ -36,7 +37,8 @@ How playing together works, and where to change it. For how to play it, see the 
 | gates | server | `Events.GateChanged` → `Msg.GateSet` |
 | plots | server | `Events.PlotAdded` / `PlotRemoved`; in a multiplayer game plot ids are random (`plot_3fa2c1`) so two players never pick the same |
 | the clock | server | it runs the clock and sends it every second; the authority's jumps (train skips, `time_set`) go to everyone, the others' are put back |
-| the train, horses nobody rides, farm animals (and who leads which), villagers | the authority | below |
+| who lives in a house (its residents) | server | part of the lot (`LotModel.Residents`), so `Msg.LotSet` carries them |
+| the train, horses nobody rides, farm animals (and who leads which), villagers, residents walking about | the authority | below |
 | a horse being ridden | its rider's game | the rider's state names the horse; the others' copies follow the rider (`Horse.Puppet`) |
 | a seat on the train | the passenger's game | `StateFlags.OnTrain` with the car and seat; the others seat them in their own copy of the train, so they never lag behind it |
 | birds, butterflies, bees, fireflies | every game | decoration, each game its own |
@@ -47,8 +49,9 @@ How playing together works, and where to change it. For how to play it, see the 
 
 - **`SharedWorld.Follower`**: another game simulates. The features skip their own logic and their copies follow:
   `Train.Follow` / `Coast` (the distance along the loop eased, stopping and leaving a station still fire `Arrived` /
-  `Departed`), `Horse.NetTo`, `Animal.NetTo` / `FollowNet`, `Villager.NetTo` / `FollowNet` (`NetFollow`: ease toward
-  the last state, carried on by its speed, snap after a jump).
+  `Departed`), `Horse.NetTo`, `Animal.NetTo` / `FollowNet`, `Villager.NetTo` / `FollowNet`, `Resident.NetTo` / `FollowNet` (`NetFollow`: ease
+  toward the last state, carried on by its speed, snap after a jump). Residents are found by their lot and uid
+  (`ResidentsFeature.KeyOf`) rather than a list index: every game makes them from its own copy of the lots.
 - **The authority simulates for everyone**: animals step when *any* player is near and shy from the nearest
   (`SharedWorld.Nearest`), villagers keep their distance from every player and face whoever talks to them, herding
   keeps a trail per leader.

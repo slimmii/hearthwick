@@ -14,7 +14,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep }
 
     public sealed partial class CharacterRig : Node3D
     {
@@ -234,7 +234,7 @@ namespace Hearthwick.Characters
             // ---- the gait: each foot steps along a path (flat on the floor while it carries the body, lifted on the way
             // forward) and the legs reach it by IK; the stride grows with the speed as far as the short legs allow, the
             // cadence (cycles per second) does the rest
-            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && !Swimming && Climb <= 0f;
+            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Sleep && !Swimming && Climb <= 0f;
             float want = canWalk ? Mathf.Clamp(Speed / 0.6f, 0f, 1f) : 0f;
             gait = Mathf.MoveToward(gait, want, dt * (want > gait ? 7f : 5f));
             float run = Mathf.Clamp((Speed - 2.6f) / (RunSpeed - 2.6f), 0f, 1.25f);
@@ -285,7 +285,7 @@ namespace Hearthwick.Characters
             // long skirts swish against the stride and trail a little at speed; capes stream back
             float skX = -0.04f * run1 * gait, skZ = -bodyRoll * 0.6f, skSY = 1f, skSXZ = 1f, skSX = 1f;
             float capeX = -0.06f - (0.25f + 0.35f * run1) * gait - 0.04f * gait * Mathf.Cos(Mathf.Tau * 2f * cycle);
-            bool happy = false;
+            bool happy = false, asleep = false;
 
             if (!Grounded && Pose == RigPose.Normal)
             {
@@ -360,6 +360,17 @@ namespace Hearthwick.Characters
                     bodyY = (swimW > 0f ? bodyY : HipY) + Mathf.Abs(Mathf.Sin(time * 8f)) * 0.08f;
                     happy = true;
                     break;
+                case RigPose.Sleep:
+                    // lying on the back (whoever sleeps tips the whole rig over, Villagers/Resident.cs): legs out straight,
+                    // arms by the sides, the chest rising and falling slowly, eyes shut
+                    lL = 0.04f; lR = 0.04f; kL = -0.08f; kR = -0.08f; fL = 0f; fR = 0f; lLz = -0.04f; lRz = 0.04f;
+                    aL = 0.08f; aR = 0.08f; aLz = -0.16f; aRz = 0.16f; eL = 0.3f; eR = 0.3f; aLy = 0f; aRy = 0f;
+                    bodyPitch = -0.02f * (1f + Mathf.Sin(time * 1.6f)); bodyYaw = 0f; bodyRoll = 0f;
+                    headPitch = -0.12f; headYaw = 0.25f * Mathf.Sin(time * 0.05f);
+                    bodyY = HipY; bodyZ = 0f;
+                    skX = 0f; skZ = 0f; capeX = 0f;
+                    asleep = true;
+                    break;
                 case RigPose.Hammer:
                     float hs = Mathf.Sin(time * 9f);
                     aR = 1.5f + hs * 0.75f; aRz = 0.2f;
@@ -404,7 +415,7 @@ namespace Hearthwick.Characters
                 if (blinkIn <= 0) { blinkT = 0.13f; blinkIn = 2.5f + (float)rnd.NextDouble() * 3.5f; }
             }
             if (blinkT > 0) blinkT -= dt;
-            bool closed = blinkT > 0 && !happy;
+            bool closed = (blinkT > 0 || asleep) && !happy;
             eyesOpen.Visible = !closed && !happy;
             eyesClosed.Visible = closed;
             eyesHappy.Visible = happy;

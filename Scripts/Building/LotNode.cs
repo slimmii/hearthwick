@@ -180,6 +180,10 @@ namespace Hearthwick.Building
 
         int insideLevel;
 
+        /// <summary>Is this floor shown right now? (Inside, the floors above the player's are hidden; in build mode the
+        /// ones above the floor being worked on.)</summary>
+        public bool LevelShown(int level) => level < 0 || level >= levelNodes.Count || levelNodes[level].Visible;
+
         // ---- per frame
 
         public override void _Process(double delta)
