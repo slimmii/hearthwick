@@ -95,7 +95,10 @@ jobs:
         run: |
           gh release create "$VERSION" release/* --repo "$RELEASES_REPO" --latest \
             --title "Hearthwick $VERSION" --notes "Build $VERSION ($(date -u +%Y-%m-%d))"
-          # keep the newest few; older builds go (each is ~300 MB)
-          gh release list --repo "$RELEASES_REPO" --limit 100 --json tagName,createdAt \
-            --jq "sort_by(.createdAt) | reverse | .[${KEEP_RELEASES}:] | .[].tagName" |
-            while read -r tag; do gh release delete "$tag" --repo "$RELEASES_REPO" --yes --cleanup-tag; done
+          # keep the newest few; older builds go (each is ~300 MB). By publishedAt: createdAt is the date of the commit
+          # the tag points at, the same for every build here, and sorting on it threw the newest one away
+          gh release list --repo "$RELEASES_REPO" --limit 100 --json tagName,publishedAt \
+            --jq "sort_by(.publishedAt) | reverse | .[${KEEP_RELEASES}:] | .[].tagName" |
+            while read -r tag; do
+              [ "$tag" = "$VERSION" ] || gh release delete "$tag" --repo "$RELEASES_REPO" --yes --cleanup-tag
+            done
