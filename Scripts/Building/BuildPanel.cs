@@ -30,6 +30,7 @@ namespace Hearthwick.Building
             (BuildTool.Door, "Door", "Click a wall to put a door in it"),
             (BuildTool.Window, "Window", "Click an outside wall to put a window in it"),
             (BuildTool.Prop, "Furniture", "Click to place, R to rotate"),
+            (BuildTool.Ladder, "Ladders", "Click a tile of a room to stand a ladder there, R to turn it. It climbs through a hatch to the room above"),
             (BuildTool.Fence, "Fence", "Fence or hedge: drag to draw a pen (one drawn next to or over another joins it), click a grid line for one piece"),
             (BuildTool.Gate, "Gate", "Click a piece of fence or hedge to make it a gate. Out in the game, E opens and shuts it"),
             (BuildTool.Remove, "Remove", "Click furniture, a door, a window or a piece of fence or hedge to remove it"),
@@ -174,6 +175,20 @@ namespace Hearthwick.Building
                     Heading("Colour");
                     Swatches(Palette.Fabric, c.PropColor, i => { c.PropColor = i; ShowOptions(); }, allowDefault: true);
                     Note("R rotates.");
+                    break;
+                }
+                case BuildTool.Ladder:
+                {
+                    Heading("Ladders");
+                    Note("A ladder takes one tile and climbs straight up through a hatch into the room above. Its back goes against the wall: you climb it from the front.");
+                    Heading("Colour");
+                    Swatches(Palette.Fabric, c.PropColor, i => { c.PropColor = i; ShowOptions(); }, allowDefault: true);
+                    var m = c.Lot.Model;
+                    var ladders = m.Props.Where(p => PropInfos.Get(p.Id)?.Ladder == true).ToList();
+                    int dead = ladders.Count(p => m.LadderExit(p) == null);
+                    if (ladders.Count > 0) Heading(ladders.Count == 1 ? "One ladder here" : $"{ladders.Count} ladders here");
+                    if (dead > 0) Note($"{(dead == 1 ? "One leads" : $"{dead} lead")} nowhere: a ladder needs a room above it, with floor next to its hatch.");
+                    Note("Out in the game, walk into a ladder to climb it, or toward its hatch to climb down. The people living here use it too.");
                     break;
                 }
                 case BuildTool.PaintWall:

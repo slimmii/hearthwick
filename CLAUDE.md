@@ -33,6 +33,11 @@ README.md has the overview, controls and the extension points.
   +x). Each quarter of the circle stands by itself (`Round.Q`): where another room meets a quarter, or its tiles change,
   that quarter turns into plain tiles with straight walls and ordinary edge openings, and the rest stays round. So a
   tower joins a house on its corner or against its wall.
+- **Ladders** (`World/Ladders.cs`): whoever stands a ladder in the world registers a `Ladder` (the climber's feet at
+  its foot and top, the yaw they face, where they step off) and takes it away again (`Ladders.RemoveOf`). The player gets
+  on by walking into it or toward its hatch (`Player/PlayerCharacter.Ladder.cs`, `RigPose.Ladder`). In a lot a ladder is
+  a prop that counts as stairs of one tile (`PropInfo.Ladder`: the hatch is its own tile, `LotModel.LadderExit` the tile
+  one steps off onto; residents climb it along `HomeNav`'s `NavKind.Ladder` nodes).
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
 - **New systems** are features (`[GameFeature]`) and **new content** goes in registries. Don't grow GameWorld or Main
@@ -69,7 +74,7 @@ README.md has the overview, controls and the extension points.
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` (each
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop (each
   builds its own scene; `faceted.py` is the shared shapes), then port them.
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
   instances share the GPU, so plain fps is noisy), `sky_debug`, `ambient_list`. Railway: `railway_info`, `train_board`
@@ -77,6 +82,9 @@ README.md has the overview, controls and the extension points.
   time at each stop, so chain board / skip / alight in one `--script`.
   Pens and herding: `build_fence` (a rect makes a pen; an edge with `kind: gate`), `gate_set`, `animal_lead`
   (`fetch: true` brings the animal to the player; `release: true`), `herd_state`.
+  Ladders: `ladder_list` (every climbable ladder with its foot, top and yaw, and where the player is on one); to climb,
+  teleport in front of the foot, `camera_set` the yaw to the ladder's and `input_hold` move_forward. In build mode,
+  `build_tool` `Ladder` (or `build_prop` id `ladder`).
   Towers: `build_room` with `shape: round`; `build_opening` with `slot` (x, z = the tower's centre, from `lot_get`).
   Multiplayer: two sessions (`DEV_NAME=host MCP_PORT=8771 ... --host=7781`, `DEV_NAME=guest MCP_PORT=8772`), then
   `net_join {"address": "127.0.0.1:7781"}` on the guest; `net_state`, `net_chat`, `net_leave`.

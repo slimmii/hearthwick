@@ -423,7 +423,7 @@ namespace Hearthwick.Building
                 }, mutates: true);
 
             r.AddSync("build_tool", "Picks the build tool and its option as the build panel would: tool (Room, Erase, Door, Window, Prop, Remove, " +
-                "PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate), fence_style (fence | hedge), room_type, room_shape (rect | round), prop (+ rot), wall_style / wall_color, floor_style / floor_color, level.", S.Object(
+                "PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate, Ladder: a click stands a ladder, rot turns it), fence_style (fence | hedge), room_type, room_shape (rect | round), prop (+ rot), wall_style / wall_color, floor_style / floor_color, level.", S.Object(
                     ("tool", S.Str("Tool.")), ("fence_style", S.Str("fence | hedge")), ("room_type", S.Str("Room type.")), ("room_shape", S.Str("rect | round (towers)", "rect", "round")), ("prop", S.Str("Prop id.")), ("rot", S.Int("Prop rotation.", 0, 3)),
                     ("wall_style", S.Str("Wall style.")), ("wall_color", S.Int("Colour.")), ("floor_style", S.Str("Floor style.")), ("floor_color", S.Int("Colour.")),
                     ("level", S.Int("Floor.", 0, 2))), (c, a) =>

@@ -87,7 +87,8 @@ namespace Hearthwick.Building.Model
                 }
                 // (stepping on at the foot: from the front or from either side)
                 var foot = m.FootprintTiles(p).OrderByDescending(t => t.X * fx + t.Z * fz).First();
-                ways.Add(new[] { (fx, fz), (-fz, fx), (fz, -fx) }.Select(d => (foot.X + d.Item1, foot.Z + d.Item2)).Where(tiles.Contains).ToHashSet());
+                var onFrom = PropInfos.Get(p.Id).Ladder ? new[] { (fx, fz), (-fz, fx), (fz, -fx), (-fx, -fz) } : new[] { (fx, fz), (-fz, fx), (fz, -fx) };
+                ways.Add(onFrom.Select(d => (foot.X + d.Item1, foot.Z + d.Item2)).Where(tiles.Contains).ToHashSet());
             }
             // the tiles below the stairwell above
             foreach (var t in m.StairHoles(level)) reserved.Add(t);
@@ -96,6 +97,12 @@ namespace Hearthwick.Building.Model
             {
                 var (fx, fz) = LotModel.PropFront(p);
                 var top = m.FootprintTiles(p).OrderBy(t => t.X * fx + t.Z * fz).First();
+                if (PropInfos.Get(p.Id).Ladder)
+                {
+                    // (a ladder: where one steps off it)
+                    if (m.LadderExit(p) is (int X, int Z) exit) { reserved.Add(exit); if (tiles.Contains(exit)) ways.Add(new HashSet<(int X, int Z)> { exit }); }
+                    continue;
+                }
                 foreach (var (dx, dz) in new[] { (-fx, -fz), (-fz, fx), (fz, -fx) }) reserved.Add((top.X + dx, top.Z + dz));
                 ways.Add(new[] { (-fx, -fz), (-fz, fx), (fz, -fx) }.Select(d => (top.X + d.Item1, top.Z + d.Item2)).Where(tiles.Contains).ToHashSet());
             }

@@ -146,7 +146,8 @@ namespace Hearthwick.UI
             bool show = ShowHud && w != null && w.Mode is GameMode.Play or GameMode.Build or GameMode.Plot;
             clockPanel.Visible = show;
             region.Visible = play;
-            help.Visible = play && helpT > 0;
+            // (the help line also shows on a ladder: how it is climbed)
+            help.Visible = play && (helpT > 0 || w.Player.OnLadder != null);
             if (w == null) return;
             clock.Text = $"Day {w.Time.Day}   {w.Time.Clock}";
 
@@ -170,6 +171,8 @@ namespace Hearthwick.UI
                 bool riding = w.Player.Riding != null;
                 help.Text = w.Player.Riding is IRideHelp rh ? rh.RideHelp : riding
                     ? "W/S speed up / slow down    A/D steer    Shift gallop    Space jump    E dismount    Right-drag camera    F1 help"
+                    : w.Player.OnLadder != null
+                    ? "Keep going to climb    The other way to turn back    Shift faster    Space let go"
                     : w.Player.Swimming
                     ? "WASD swim    Shift crawl    Ctrl paddle slowly    Space climb out / hop    G wave    Right-drag camera    Esc menu    F1 help"
                     : "WASD move    Shift sprint    Space jump    E interact    P new plot    H call horse    M map    C change look    Right-drag camera    Esc menu    F1 help";

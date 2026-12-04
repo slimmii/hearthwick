@@ -72,6 +72,7 @@ namespace Hearthwick.Building
             ["rug_small"] = (b, c, s) => RugImpl(b, c, 1.25f, 0.9f, 0.32f, 3),
             ["washtub"] = Washtub,
             ["stairs"] = Stairs,
+            ["ladder"] = Ladder,
             ["table"] = Table,
             ["table_round"] = TableRound,
             ["chair"] = Chair,
@@ -752,6 +753,31 @@ namespace Hearthwick.Building
                 b.RoundBox(V(0, 0.2f, 0), V(0.3f, 0.5f, 0.03f), 0.015f, Palette.Wood, 2);
                 for (int i = 0; i < 5; i++) b.Box(V(0, 0.08f + i * 0.06f, -0.02f), V(0.22f, 0.02f, 0.015f), Steel);
             }
+        }
+
+        /// <summary>How far a ladder's rails stand on above the floor upstairs (handholds), and where its rails' feet and
+        /// tops are behind the middle of its tile (the back of the tile is 0.75, a wall's face 0.63).</summary>
+        public const float LadderAbove = 0.95f, LadderFootZ = 0.36f, LadderTopZ = 0.6f;
+
+        /// <summary>A ladder (sketched in tools/blender_sketch/ladder.py): it leans on the back of its tile and reaches up
+        /// through the hatch in the floor above; the climber stands in front of it.</summary>
+        static void Ladder(MeshBuilder b, int color, int seed)
+        {
+            const float railX = 0.25f, rungGap = 0.3f;
+            float top = BuildingDims.StoryH + LadderAbove;
+            var wood = Pick(color, Palette.Wood);
+            var rung = wood.Lightened(0.2f); var dk = wood.Darkened(0.12f);
+            float ZAt(float y) => LadderFootZ + (LadderTopZ - LadderFootZ) * y / top;
+            foreach (float s in new[] { -1f, 1f })
+            {
+                b.Beam(V(s * railX, 0, LadderFootZ), V(s * railX, top, LadderTopZ), 0.07f, 0.05f, wood);
+                b.Sphere(V(s * railX, top + 0.01f, LadderTopZ), 0.05f, dk, 4, 6);
+                b.Box(V(s * railX, 0.03f, LadderFootZ), V(0.1f, 0.06f, 0.09f), dk);
+                // a hook holding it to the edge of the hatch
+                b.Box(V(s * railX, BuildingDims.StoryH - 0.06f, ZAt(BuildingDims.StoryH) + 0.08f), V(0.05f, 0.05f, 0.16f), Palette.Iron);
+            }
+            for (float y = rungGap; y < top - 0.1f; y += rungGap)
+                b.Beam(V(-railX, y, ZAt(y)), V(railX, y, ZAt(y)), 0.045f, 0.045f, rung);
         }
 
         static void Stairs(MeshBuilder b, int color, int seed)

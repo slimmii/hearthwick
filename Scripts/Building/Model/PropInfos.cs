@@ -32,6 +32,9 @@ namespace Hearthwick.Building.Model
         /// <summary>Collision height in metres.</summary>
         public float Height { get; init; } = 0.9f;
         public bool Stairs { get; init; }
+        /// <summary>Stairs of one tile, climbed hand over hand: the hatch in the floor above is its own tile (LotModel.LadderExit
+        /// is where the climber steps off).</summary>
+        public bool Ladder { get; init; }
         /// <summary>Gives light at night.</summary>
         public bool Light { get; init; }
         /// <summary>Tall: kept away from windows by the furnisher.</summary>
@@ -61,6 +64,7 @@ namespace Hearthwick.Building.Model
             Add(new PropInfo { Id = "rug_small", Name = "Small Rug", W = 1, D = 1, Flat = true, Solid = false, Height = 0.02f, Category = "Decor" });
             Add(new PropInfo { Id = "washtub", Name = "Wash Tub", Height = 0.6f, Category = "Decor" });
             Add(new PropInfo { Id = "stairs", Name = "Stairs", W = 1, D = 3, Height = 0.2f, Stairs = true, Solid = false, Category = "Structure" });
+            Add(new PropInfo { Id = "ladder", Name = "Ladder", Height = 0.2f, Stairs = true, Ladder = true, Solid = false, Category = "Structure" });
 
             // tables and seats
             Add(new PropInfo { Id = "table", Name = "Table", W = 2, D = 1, Height = 0.8f });

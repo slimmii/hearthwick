@@ -1,7 +1,7 @@
 // Draws the world plan (WorldPlan.cs): the props (merged into one mesh per chunk and draw distance, so a whole yard of
 // crates is a couple of draw calls and far chunks are culled), the fence / hedge / wall runs and the field crops
 // (MultiMeshes), collision for what you would bump into (physics-server boxes, no nodes), night lights for campfires and
-// lanterns, and the set pieces: the windmill (its sails turn), the shepherd's hut, the lake dock with a bobbing rowboat,
+// lanterns, and the set pieces: the windmill (WorldDecor.Windmill.cs, you can walk in), the shepherd's hut, the lake dock with a bobbing rowboat,
 // and bunting over the plaza.
 using System;
 using System.Collections.Generic;
@@ -56,7 +56,7 @@ namespace Hearthwick.World
             GD.Print($"[decor] {PropCount} props, {plan.Segments.Count} fence pieces, {CropCount} crops, {shapes.Count} shapes, {lights.Count} lights, {nodes} multimeshes in {sw.ElapsedMilliseconds} ms");
         }
 
-        public override void _ExitTree() => shapes?.Free();
+        public override void _ExitTree() { shapes?.Free(); Ladders.RemoveOf(this); }
 
         // ------------------------------------------------------------------ props
 
@@ -262,88 +262,6 @@ namespace Hearthwick.World
                     }
                 }
             }
-        }
-
-        // ------------------------------------------------------------------ the windmill
-
-        void Windmill()
-        {
-            var site = WorldLayout.FindSite("windmill");
-            var c = site.Center;
-            float y0 = world.HF.Height(c.X, c.Z);
-            float yawDeg = WorldPlan.YawToward(c, new P2(0, 0));
-            var root = new Node3D { Name = "Windmill", Position = new Vector3(c.X, y0, c.Z), RotationDegrees = new Vector3(0, yawDeg, 0) };
-            AddChild(root);
-            var b = new MeshBuilder();
-            var plaster = Palette.Hex("#f4ead6");
-            // a stone foot, a tapered white tower, a thatched cap
-            b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");
-            b.Cylinder(new Vector3(0, -0.6f, 0), new Vector3(0, 0.5f, 0), 3.0f, 2.9f, Palette.Stone, 14);
-            b.Use(Mat.Pattern("plaster")); b.UvScale = ProcTex.Metres("plaster");
-            b.Cylinder(new Vector3(0, 0.5f, 0), new Vector3(0, 8.2f, 0), 2.65f, 1.95f, plaster, 14, false, true);
-            b.Use(Mat.Pattern("thatch")); b.UvScale = ProcTex.Metres("thatch") * 0.6f;
-            b.Cylinder(new Vector3(0, 8.0f, 0), new Vector3(0, 10.6f, 0), 2.45f, 0.35f, Palette.Straw.Darkened(0.05f), 14);
-            b.Use(Mat.Toon); b.UvScale = 1f;
-            b.Sphere(new Vector3(0, 10.7f, 0), 0.38f, Palette.Straw.Darkened(0.15f), 6, 10);
-            b.Cylinder(new Vector3(0, 7.9f, 0), new Vector3(0, 8.15f, 0), 2.1f, 2.1f, Palette.WoodDark, 14);
-            // a door, windows, a lantern by the door
-            b.RoundBox(new Vector3(0, 1.45f, -2.75f), new Vector3(1.25f, 2.1f, 0.42f), 0.05f, Palette.WoodDark, 2);
-            b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
-            b.Box(new Vector3(0, 1.4f, -2.97f), new Vector3(0.95f, 1.85f, 0.06f), Palette.Wood);
-            b.Use(Mat.Toon); b.UvScale = 1f;
-            b.Sphere(new Vector3(0.3f, 1.3f, -3.02f), 0.05f, Palette.Gold, 4, 6);
-            b.Box(new Vector3(0.95f, 2.45f, -2.75f), new Vector3(0.06f, 0.06f, 0.5f), Palette.Iron);
-            b.Box(new Vector3(0.95f, 2.25f, -3.0f), new Vector3(0.22f, 0.04f, 0.22f), Palette.Iron);
-            b.Use(Mat.NightGlow);
-            b.Box(new Vector3(0.95f, 2.1f, -3.0f), new Vector3(0.16f, 0.24f, 0.16f), Palette.Glass);
-            b.Use(Mat.Toon);
-            b.Box(new Vector3(0.95f, 1.97f, -3.0f), new Vector3(0.2f, 0.04f, 0.2f), Palette.Iron);
-            foreach (var (wy, wa) in new[] { (4.4f, 0f), (6.4f, 0.7f), (5.2f, 2.6f), (3.6f, -2.2f) })
-            {
-                float r = 2.65f - (wy - 0.5f) / 7.7f * 0.7f;
-                var p = new Vector3(Mathf.Sin(wa) * -r, wy, Mathf.Cos(wa) * -r);
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, wa), p)))
-                {
-                    b.RoundBox(Vector3.Zero, new Vector3(0.7f, 0.9f, 0.16f), 0.05f, Palette.WoodDark, 2);
-                    b.Use(Mat.NightGlow);
-                    b.Box(new Vector3(0, 0, -0.05f), new Vector3(0.5f, 0.68f, 0.1f), Palette.Glass);
-                    b.Use(Mat.Toon);
-                    b.Box(new Vector3(0, 0, -0.11f), new Vector3(0.06f, 0.7f, 0.04f), Palette.WoodDark);
-                }
-            }
-            // the axle housing toward the sails
-            b.Cylinder(new Vector3(0, 8.9f, -1.6f), new Vector3(0, 8.9f, -2.75f), 0.32f, 0.28f, Palette.WoodDark, 10);
-            root.AddChild(b.ToInstance("WindmillMesh"));
-            shapes.Cylinder(c.X, y0 - 0.5f, c.Z, 2.9f, 9f);
-            // the lantern by the door
-            AddLight(root.Transform * new Vector3(0.95f, 2.1f, -3.3f), new PropMeshes.PropLight(Vector3.Zero, new Color(1f, 0.75f, 0.45f), 1.4f, 6f));
-
-            // the sails: four lattice arms with cloth, turning on the axle
-            sails = new Node3D { Name = "Sails", Position = new Vector3(0, 8.9f, -2.85f) };
-            root.AddChild(sails);
-            var sb = new MeshBuilder();
-            var cloth = Palette.Hex("#f6efe0");
-            sb.Cylinder(new Vector3(0, 0, 0.1f), new Vector3(0, 0, -0.35f), 0.38f, 0.32f, Palette.WoodDark, 10);
-            sb.Sphere(new Vector3(0, 0, -0.38f), 0.2f, Palette.Gold, 6, 8);
-            for (int i = 0; i < 4; i++)
-            {
-                using (sb.PushXf(new Transform3D(new Basis(Vector3.Back, i * Mathf.Pi * 0.5f), Vector3.Zero)))
-                {
-                    sb.Beam(new Vector3(0, 0.2f, -0.2f), new Vector3(0, 6.6f, -0.2f), 0.18f, 0.14f, Palette.Wood);
-                    // the lattice frame on one side of the stock
-                    float x0 = 0.12f, x1 = 1.35f;
-                    for (int k = 0; k <= 9; k++)
-                    {
-                        float yy = 1.0f + k * 0.62f;
-                        sb.Beam(new Vector3(x0, yy, -0.22f), new Vector3(x1, yy, -0.22f), 0.05f, 0.05f, Palette.WoodLight);
-                    }
-                    sb.Beam(new Vector3(x1, 1.0f, -0.22f), new Vector3(x1, 6.6f, -0.22f), 0.06f, 0.06f, Palette.WoodLight);
-                    sb.Quad(new Vector3(x0, 1.0f, -0.18f), new Vector3(x1 - 0.03f, 1.0f, -0.18f), new Vector3(x1 - 0.03f, 6.55f, -0.18f), new Vector3(x0, 6.55f, -0.18f), cloth, Vector3.Forward);
-                    sb.Quad(new Vector3(x0, 1.0f, -0.17f), new Vector3(x1 - 0.03f, 1.0f, -0.17f), new Vector3(x1 - 0.03f, 6.55f, -0.17f), new Vector3(x0, 6.55f, -0.17f), cloth.Darkened(0.1f), Vector3.Back);
-                }
-            }
-            var smi = sb.ToInstance("SailsMesh");
-            sails.AddChild(smi);
         }
 
         // ------------------------------------------------------------------ the shepherd's hut
@@ -859,7 +777,7 @@ namespace Hearthwick.World
         public void Tick(double dt)
         {
             time += (float)dt;
-            if (sails != null) sails.Rotation = new Vector3(0, 0, time * 0.55f);
+            TickWindmill((float)dt);
             if (boat != null)
             {
                 boat.Position = boatRest + new Vector3(0, Mathf.Sin(time * 1.3f) * 0.05f, 0);

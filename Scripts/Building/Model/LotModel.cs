@@ -443,9 +443,11 @@ namespace Hearthwick.Building.Model
             var set = new HashSet<(int, int)>();
             foreach (var p in Props)
             {
-                if (p.Level != upperLevel - 1 || PropInfos.Get(p.Id)?.Stairs != true) continue;
-                // the stairs climb toward the prop's back; the hole covers all but the first (lowest) tile
+                if (p.Level != upperLevel - 1 || PropInfos.Get(p.Id) is not { Stairs: true } info) continue;
                 var tiles = FootprintTiles(p).ToList();
+                // (a ladder goes straight up: the hatch is its own tile)
+                if (info.Ladder) { foreach (var t in tiles) set.Add(t); continue; }
+                // the stairs climb toward the prop's back; the hole covers all but the first (lowest) tile
                 var front = PropFront(p);
                 foreach (var t in tiles)
                 {
@@ -455,6 +457,26 @@ namespace Hearthwick.Building.Model
                 }
             }
             return set;
+        }
+
+        /// <summary>Where one steps off the top of a ladder: a tile next to its hatch on the floor above, in the hatch's own
+        /// room, with floor and nothing solid on it (behind the ladder first, then beside it, then in front). Null when the
+        /// ladder leads nowhere: no room above, or nowhere to stand.</summary>
+        public (int X, int Z)? LadderExit(Prop p)
+        {
+            if (PropInfos.Get(p.Id)?.Ladder != true || p.Level + 1 >= MaxLevels) return null;
+            int up = p.Level + 1, room = RoomAt(up, p.X, p.Z);
+            if (room == 0) return null;
+            var holes = StairHoles(up);
+            var (fx, fz) = PropFront(p);
+            foreach (var (dx, dz) in new[] { (-fx, -fz), (-fz, fx), (fz, -fx), (fx, fz) })
+            {
+                var t = (X: p.X + dx, Z: p.Z + dz);
+                if (!InBounds(t.X, t.Z) || RoomAt(up, t.X, t.Z) != room || holes.Contains(t)) continue;
+                if (PropAt(up, t.X, t.Z, includeFlat: false) is Prop o && PropInfos.Get(o.Id)?.Solid == true) continue;
+                return t;
+            }
+            return null;
         }
 
         /// <summary>The direction a prop's front faces in lot tiles (rot 0: -z).</summary>

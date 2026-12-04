@@ -393,6 +393,47 @@ static class Program
         var ts = tn.Search(tn.Street[5]);
         Check(tr != 0 && tn.Nodes(NavKind.Door).Any(), "a tower's round door is a way in");
         Check(tn.Nodes(NavKind.Room).All(n => HomeNav.PathTo(ts, n) != null), "the tower can be walked into through its round door");
+
+        // a ladder: one tile, a hatch above it, the only way up
+        var lh = new LotModel(12, 12);
+        lh.AddRoom(0, new Rect(3, 3, 4, 4), "living");
+        var lad = lh.AddProp("ladder", 0, 4, 6, 0);
+        Check(lad != null && PropInfos.Get("ladder") is { Ladder: true, Stairs: true, Solid: false }, "a ladder stands in a room");
+        Check(lh.AddProp("ladder", 0, 1, 1, 0) == null, "but not out in the garden");
+        Check(lh.LadderExit(lad) == null && !HomeNav.Build(lh).Nodes(NavKind.Ladder).Any(), "with no room above, a ladder leads nowhere");
+        lh.AddRoom(1, new Rect(3, 3, 4, 4), "bedroom");
+        var hatch = lh.StairHoles(1);
+        Check(hatch.Count == 1 && hatch.Contains((4, 6)), "the hatch is the ladder's own tile");
+        var off = lh.LadderExit(lad);
+        Check(off is (int, int) e && lh.RoomAt(1, e.Item1, e.Item2) == lh.RoomAt(1, 4, 6) && !hatch.Contains(e) && Math.Abs(e.Item1 - 4) + Math.Abs(e.Item2 - 6) == 1,
+            $"one steps off a ladder onto the floor next to its hatch ({off})");
+        // (its back is to the wall, so: beside it)
+        Check(off == (3, 6) || off == (5, 6), $"with a wall behind it, off to the side ({off})");
+        lh.AddProp("bed", 1, 5, 3, 0);
+        var ln = HomeNav.Build(lh);
+        var ls = ln.Search(ln.Street[5]);
+        Check(ln.Nodes(NavKind.Ladder).Count() == 2, "a ladder is two nodes, foot and top");
+        Check(ln.TileNode(0, 4, 6) < 0 && ln.TileNode(1, 4, 6) < 0, "nobody walks across a ladder's tile or its hatch");
+        var up = ln.Nodes(NavKind.Room).Where(n => ln.Pos(n).Level == 1).ToList();
+        Check(up.Count > 0 && up.All(n => HomeNav.PathTo(ls, n) is List<int> path && path.Count(k => ln.Kind(k) == NavKind.Ladder) == 2), "the floor above is reached up the ladder");
+        Check(ln.Beds.Count == 1 && HomeNav.PathTo(ls, ln.Beds[0].ApproachIn(ls)) != null, "and so is the bed up there");
+        // furnishing keeps the ladder, its foot and the floor one steps off onto free
+        Furnisher.Furnish(lh, lh.RoomAt(0, 4, 4), 3);
+        Furnisher.Furnish(lh, lh.RoomAt(1, 4, 4), 3);
+        Check(lh.Props.Any(p => p.Uid == lad.Uid), "furnishing a room keeps its ladder");
+        var fn = HomeNav.Build(lh);
+        var fs = fn.Search(fn.Street[5]);
+        Check(lh.LadderExit(lad) != null && fn.Nodes(NavKind.Room).Any(n => fn.Pos(n).Level == 1 && HomeNav.PathTo(fs, n) != null), "and the way up it stays open\n" + Plan(lh, fn));
+        var back = lh.Clone();
+        Check(back.Props.Any(p => p.Id == "ladder") && back.LadderExit(back.Props.First(p => p.Id == "ladder")) == lh.LadderExit(lad), "a ladder survives the save round trip");
+        // the hatch boxed in upstairs: nowhere to step off
+        var boxed = new LotModel(12, 12);
+        boxed.AddRoom(0, new Rect(3, 3, 4, 4), "living");
+        boxed.AddRoom(1, new Rect(3, 3, 4, 4), "bedroom");
+        var bl = boxed.AddProp("ladder", 0, 3, 6, 0);
+        boxed.AddProp("wardrobe", 1, 4, 6, 0, check: false);
+        boxed.AddProp("wardrobe", 1, 3, 5, 0, check: false);
+        Check(bl != null && boxed.LadderExit(bl) == null, "a hatch boxed in by cupboards leads nowhere");
     }
 
     static void Furnishing()

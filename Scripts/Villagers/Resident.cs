@@ -18,6 +18,7 @@ using Hearthwick.Building.Model;
 using Hearthwick.Characters;
 using Hearthwick.Core;
 using Hearthwick.Player;
+using Hearthwick.World;
 using static Hearthwick.Building.BuildingDims;
 
 namespace Hearthwick.Villagers
@@ -164,6 +165,8 @@ namespace Hearthwick.Villagers
         List<NavPoint> path;
         int pathI;
         Vector3 legFrom;
+        bool onLadder;
+        const float LadderSpeed = 1.2f;
         double pauseT, blockedT;
         // using a spot: blending onto it (1) or off it again (back toward 0)
         float useBlend;
@@ -267,6 +270,8 @@ namespace Hearthwick.Villagers
             TickLabels(delta);
             // (this game has just taken over walking them: whoever lay or sat in another game's copy gets up)
             if (Act != ResidentAct.Use && Rig.Pose is RigPose.Sleep or RigPose.Sit) Rig.Pose = RigPose.Normal;
+            // (the walk was called off halfway up a ladder)
+            if (Act != ResidentAct.Walk && (onLadder || Rig.Pose == RigPose.Ladder)) { onLadder = false; Rig.Pose = RigPose.Normal; }
             if (talkT > 0 && Act != ResidentAct.Use)
             {
                 talkT -= delta;
@@ -390,6 +395,8 @@ namespace Hearthwick.Villagers
             var tw = W(target);
             var to = tw - GlobalPosition; to.Y = 0;
             float d = to.Length();
+            // a ladder: the next point is (all but) straight above or below
+            if (onLadder || (d < 0.5f && Mathf.Abs(tw.Y - GlobalPosition.Y) > 1f)) { StepLadder(dt, tw); return; }
             if (d < 0.08f)
             {
                 GlobalPosition = tw;
@@ -417,6 +424,32 @@ namespace Hearthwick.Villagers
             float k = len < 1e-3f ? 1f : Mathf.Clamp(1f - (d - step) / len, 0f, 1f);
             p.Y = Mathf.Lerp(legFrom.Y, tw.Y, k);
             GlobalPosition = p;
+        }
+
+        /// <summary>Up or down a ladder to the path's next point, hand over hand, facing it.</summary>
+        void StepLadder(float dt, Vector3 to)
+        {
+            if (!onLadder) { onLadder = true; legFrom = GlobalPosition; }
+            Speed = 0;
+            Rig.Pose = RigPose.Ladder;
+            var here = GlobalPosition;
+            foreach (var l in Ladders.All)
+                if (ReferenceEquals(l.Owner, Lot) && (l.Foot.DistanceSquaredTo(legFrom) < 0.09f || l.Top.DistanceSquaredTo(legFrom) < 0.09f))
+                {
+                    Yaw = Mathf.LerpAngle(Yaw, l.Yaw, 1f - Mathf.Exp(-dt * 10f));
+                    break;
+                }
+            float rise = to.Y - here.Y, y = here.Y + Mathf.Sign(rise) * Mathf.Min(LadderSpeed * dt, Mathf.Abs(rise));
+            float k = Mathf.Abs(to.Y - legFrom.Y) < 1e-3f ? 1f : Mathf.Clamp((y - legFrom.Y) / (to.Y - legFrom.Y), 0f, 1f);
+            GlobalPosition = new Vector3(Mathf.Lerp(legFrom.X, to.X, k), y, Mathf.Lerp(legFrom.Z, to.Z, k));
+            if (Mathf.Abs(to.Y - y) > 1e-3f) return;
+            // off the ladder: the walk carries on from here
+            onLadder = false;
+            Rig.Pose = RigPose.Normal;
+            GlobalPosition = to;
+            pathI++;
+            legFrom = to;
+            if (pathI >= path.Count) Arrive();
         }
 
         /// <summary>A player in the way: wait a moment (then squeeze past: someone standing in the doorway must not keep them

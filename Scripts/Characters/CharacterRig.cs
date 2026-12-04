@@ -14,7 +14,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder }
 
     public sealed partial class CharacterRig : Node3D
     {
@@ -234,7 +234,7 @@ namespace Hearthwick.Characters
             // ---- the gait: each foot steps along a path (flat on the floor while it carries the body, lifted on the way
             // forward) and the legs reach it by IK; the stride grows with the speed as far as the short legs allow, the
             // cadence (cycles per second) does the rest
-            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Sleep && !Swimming && Climb <= 0f;
+            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Sleep && Pose != RigPose.Ladder && !Swimming && Climb <= 0f;
             float want = canWalk ? Mathf.Clamp(Speed / 0.6f, 0f, 1f) : 0f;
             gait = Mathf.MoveToward(gait, want, dt * (want > gait ? 7f : 5f));
             float run = Mathf.Clamp((Speed - 2.6f) / (RunSpeed - 2.6f), 0f, 1.25f);
@@ -371,6 +371,22 @@ namespace Hearthwick.Characters
                     skX = 0f; skZ = 0f; capeX = 0f;
                     asleep = true;
                     break;
+                case RigPose.Ladder:
+                {
+                    // on a ladder (World/Ladders.cs): hand over hand, a hand and the other foot reaching up together; the
+                    // height drives it, so it stops when the climber does and looks the same on every screen
+                    float ph = GlobalPosition.Y / (0.6f * Mathf.Max(Scale.Y, 0.01f)) * Mathf.Tau, cs = Mathf.Sin(ph);
+                    aL = 1.85f + 0.32f * cs; aR = 1.85f - 0.32f * cs; aLz = -0.1f; aRz = 0.1f; aLy = 0f; aRy = 0f;
+                    eL = 0.28f - 0.2f * cs; eR = 0.28f + 0.2f * cs; eLz = 0f; eRz = 0f;
+                    lL = 0.6f - 0.42f * cs; lR = 0.6f + 0.42f * cs; lLz = 0f; lRz = 0f;
+                    kL = -(0.8f - 0.55f * cs); kR = -(0.8f + 0.55f * cs);
+                    fL = -(lL + kL) * 0.85f; fR = -(lR + kR) * 0.85f;
+                    bodyPitch = -0.1f; bodyYaw = 0f; bodyRoll = 0.03f * cs;
+                    headPitch = -0.22f; headYaw = 0f;
+                    bodyY = HipY; bodyZ = 0f;
+                    skX = 0f; skZ = 0f; capeX = -0.08f;
+                    break;
+                }
                 case RigPose.Hammer:
                     float hs = Mathf.Sin(time * 9f);
                     aR = 1.5f + hs * 0.75f; aRz = 0.2f;

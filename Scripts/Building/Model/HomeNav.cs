@@ -1,7 +1,8 @@
 // Where a lot's residents can walk (engine-free, so the tests check it): a graph over the lot's tiles. Floor tiles of
 // the rooms on every level and the open ground of the lot are nodes; neighbours are joined where no wall stands between
 // them (a door lets them through, a fence does not, a gate does), diagonally only across open floor. Stairs join the
-// tile in front of their foot to a tile beside their top on the floor above, a tower's door joins the tiles on either
+// tile in front of their foot to a tile beside their top on the floor above (a ladder: two Ladder nodes, one above
+// the other, in its tile and its hatch), a tower's door joins the tiles on either
 // side of its round wall, and a row of street nodes runs along the lot's front edge (the way out). Solid furniture
 // blocks its tiles. Beds and seats are spots: where a resident lies down or sits, and the tile to walk to first.
 //
@@ -14,7 +15,7 @@ namespace Hearthwick.Building.Model
 {
     public readonly record struct NavPoint(float X, float Y, float Z, int Level);
 
-    public enum NavKind : byte { Room, Yard, Street, Stair, Door }
+    public enum NavKind : byte { Room, Yard, Street, Stair, Door, Ladder }
 
     /// <summary>A bed or a seat: where the body goes (feet for a bed, the floor under the seat for a seat) and the node to
     /// walk to before getting in.</summary>
@@ -55,7 +56,7 @@ namespace Hearthwick.Building.Model
         public NavPoint Pos(int n) => pos[n];
         public NavKind Kind(int n) => kind[n];
         public IEnumerable<int> Nodes(NavKind k) { for (int i = 0; i < pos.Count; i++) if (kind[i] == k) yield return i; }
-        public bool Indoors(int n) => kind[n] is NavKind.Room or NavKind.Stair || (kind[n] == NavKind.Door && pos[n].Level > 0);
+        public bool Indoors(int n) => kind[n] is NavKind.Room or NavKind.Stair or NavKind.Ladder || (kind[n] == NavKind.Door && pos[n].Level > 0);
         public int TileNode(int level, int x, int z) => level < 0 || level >= LotModel.MaxLevels || !Model.InBounds(x, z) ? -1 : tileNode[level][z * Model.W + x];
 
         /// <summary>The prop ids residents sit on, with the seat places along the prop's width (metres from its middle)
@@ -187,6 +188,28 @@ namespace Hearthwick.Building.Model
                 int lo = p.Level, hi = p.Level + 1;
                 var tiles = m.FootprintTiles(p).ToList();
                 var (fx, fz) = LotModel.PropFront(p);
+                if (PropInfos.Get(p.Id).Ladder)
+                {
+                    // a ladder: on at its foot from any side one can step in from, straight up, off onto the floor by the hatch
+                    if (m.LadderExit(p) is not (int X, int Z) exit || TileNode(hi, exit.X, exit.Z) < 0) continue;
+                    var at = (p.X, p.Z);
+                    var feet = new List<int>();
+                    foreach (var (dx, dz) in new[] { (fx, fz), (-fz, fx), (fz, -fx), (-fx, -fz) })
+                    {
+                        int n = TileNode(lo, p.X + dx, p.Z + dz);
+                        if (n >= 0 && Pass(lo, at, (p.X + dx, p.Z + dz))) feet.Add(n);
+                    }
+                    if (feet.Count == 0) continue;
+                    var (lx, lz) = LadderStand(p, false);
+                    var (hx, hz) = LadderStand(p, true);
+                    var footP = new NavPoint(lx, FloorY(lo), lz, lo);
+                    var headP = new NavPoint(hx, FloorY(hi), hz, hi);
+                    int lf = Add(footP, NavKind.Ladder), lh = Add(headP, NavKind.Ladder);
+                    Link(lf, lh, Dist(footP, headP) * 1.5f);
+                    foreach (var n in feet) Link(n, lf, Dist(pos[n], footP));
+                    Link(lh, TileNode(hi, exit.X, exit.Z), Dist(headP, pos[TileNode(hi, exit.X, exit.Z)]));
+                    continue;
+                }
                 // the foot of the stairs is the tile furthest toward its front, the top the one furthest back
                 var foot = tiles.OrderByDescending(t => t.X * fx + t.Z * fz).First();
                 var top = tiles.OrderBy(t => t.X * fx + t.Z * fz).First();
@@ -215,6 +238,18 @@ namespace Hearthwick.Building.Model
                 foreach (var n in ins) Link(n, b, Dist(pos[n], bottomP));
                 foreach (var n in outs) Link(t, n, Dist(topP, pos[n]));
             }
+        }
+
+        /// <summary>How far behind the middle of a ladder's tile (toward the prop's back, where the ladder leans) the
+        /// climber's feet are at its foot and at its top: an arm's length in front of the leaning ladder.</summary>
+        public const float LadderFootBack = 0.10f, LadderTopBack = 0.28f;
+
+        /// <summary>Where one stands on a ladder (lot-local x, z), at its foot or at its top.</summary>
+        public static (float X, float Z) LadderStand(Prop p, bool top)
+        {
+            var (fx, fz) = LotModel.PropFront(p);
+            float back = top ? LadderTopBack : LadderFootBack;
+            return ((p.X + 0.5f) * Tile - fx * back, (p.Z + 0.5f) * Tile - fz * back);
         }
 
         void TowerDoors()

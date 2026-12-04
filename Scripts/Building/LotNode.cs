@@ -107,6 +107,15 @@ namespace Hearthwick.Building
                 var cs = new CollisionShape3D { Shape = new BoxShape3D { Size = s.Size }, Transform = new Transform3D(s.Basis, s.Center) };
                 bodies[Math.Clamp(s.Level, 0, bodies.Count - 1)].AddChild(cs);
             }
+            // ladders to climb (World/Ladders.cs)
+            Ladders.RemoveOf(this);
+            float turn = GlobalRotation.Y;
+            foreach (var ld in meshes.Ladders)
+                Ladders.Add(new Ladder
+                {
+                    Owner = this, Name = $"{Site.Id}:{ld.PropUid}", Foot = LocalToWorld(ld.Foot), Top = LocalToWorld(ld.Top), Exit = LocalToWorld(ld.Exit),
+                    Yaw = ld.Yaw + turn, TopReach = Tile * 0.5f + 0.05f, Usable = () => !Editing,
+                });
             // props could be on their own layer; one body is enough (the camera ignores nothing small anyway)
             // doors
             foreach (var d in doors) d.Hinge.QueueFree();
@@ -248,7 +257,7 @@ namespace Hearthwick.Building
             gates.Clear();
         }
 
-        public override void _ExitTree() => ClearGates();
+        public override void _ExitTree() { ClearGates(); Ladders.RemoveOf(this); }
 
         /// <summary>Opens or shuts a gate (open: null flips it). It swings away from whoever stands at from. Not an undo step:
         /// it is playing, not building.</summary>

@@ -33,6 +33,10 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off.
 
+**Ladders:** walk into a ladder to climb it, or toward its hatch from the floor above to climb down. The key that got
+you on keeps you going and the opposite one turns back; letting go hangs on, Shift climbs faster, Space drops off. The
+windmill has one up to its loft, and you can stand them in your own houses (build mode, **Ladders**).
+
 **Swimming:** walk into water deeper than you are tall and you swim (the lake, the rivers, the sea). Standing still you
 tread water; WASD swims breaststroke, Shift sprints into a front crawl and Ctrl paddles slowly. You turn round in arcs and
 glide on when you let go. By a dock, a quay or a steep bank the HUD shows *[Space] Climb out*; anywhere else Space hops
@@ -48,6 +52,8 @@ it pulls in.
 - **Rooms** drags out rooms: the walls, a front door, connecting doors and windows appear by themselves.
 - **Erase**, **Door**, **Window** and **Remove** edit what you built.
 - **Furniture** places props from the catalogue (R rotates).
+- **Ladders** stands a ladder on a tile of a room (R turns it; its back goes against the wall). It takes one tile, where
+  stairs take three, and climbs through a hatch into the room above. The panel says when one leads nowhere.
 - **Fence** (a picket fence or a hedge) draws a pen like a room: drag a rectangle of open ground, and one drawn next to or over another pen joins
   it (Erase cuts a piece out again; a click puts up, or takes away, one piece on a grid line);
   **Gate** turns a fence piece into a gate.
@@ -55,10 +61,10 @@ it pulls in.
 - **Furnish** fills a room to suit its type.
 - **Roof** sets its shape, material and colour.
 - **Residents** moves villagers into the house (up to six; rename them, give them a new look or let them move out).
-- **+ / -** (or PgUp / PgDn) switch floors. Upper floors go on top of rooms; stairs open the floor above.
+- **+ / -** (or PgUp / PgDn) switch floors. Upper floors go on top of rooms; stairs and ladders open the floor above.
 - Ctrl+Z / Ctrl+Y undo and redo, and Esc leaves build mode.
 
-**Residents:** the people you move into a house live there. By day they potter from room to room, climb the stairs, sit
+**Residents:** the people you move into a house live there. By day they potter from room to room, climb the stairs and ladders, sit
 on the chairs and benches, step out into the garden and now and then go for a stroll through the town. In the evening
 they come home, and at bedtime they go to bed: each sleeps in a bed of the house (a double bed takes two, in the order
 they moved in), or stays indoors when there is none for them, and they get up in the morning. Talk to them with E. The
@@ -198,12 +204,13 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | room types and what furnishes them | `Scripts/Building/Model/RoomTypes.cs` |
 | wall / floor / roof styles | `Styles` in `RoomTypes.cs`, patterns in `Scripts/Art/ProcTex.cs` |
 | ready-made houses | `Scripts/Building/Model/Templates.cs` |
+| something to climb (a ladder anywhere in the world) | register a `Ladder` in `Scripts/World/Ladders.cs` (foot, top, facing, where one steps off); the player's climbing is `Scripts/Player/PlayerCharacter.Ladder.cs`, a lot's ladder props are `PropInfo.Ladder` (`LotModel.LadderExit`, `HomeNav`'s `NavKind.Ladder` for residents) |
 | seats and beds residents use | `HomeNav.SeatProps` / `IsBed` in `Scripts/Building/Model/HomeNav.cs` |
 | Hearthwick's lots, lanes, river, lake, fields and set pieces | `Scripts/World/WorldLayout.cs` (authored) |
 | where the player's plots may go, their facing and levelled pads | `Scripts/World/Plots.cs` (plot mode: `Scripts/Building/PlotController.cs`) |
 | the generated towns, rivers, roads, railway, stations, farms, harbour, pastures and pig pens | `Scripts/World/WorldLayout.Gen.cs` (from the seed) |
 | the train, the track, stations, rail bridges, level crossings | `Scripts/Railway/` (`TrainMeshes.cs` for the looks) |
-| village clutter, fences, crops, set pieces (windmill, barn, docks...), what is in the pens and pastures | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing) |
+| village clutter, fences, crops, set pieces (windmill, barn, docks...), what is in the pens and pastures | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing; the windmill with its ground floor and loft is `WorldDecor.Windmill.cs`) |
 | plants and nature | `Scripts/World/Vegetation.cs`, meshes in `NatureMeshes.cs` |
 | swim strokes (treading water, breaststroke, crawl, climbing out) | `Scripts/Characters/CharacterRig.Swim.cs` (keyframe tracks per stroke); the swimming itself in `Scripts/Player/PlayerCharacter.cs` |
 | ripples and splashes | `Scripts/Player/WaterFx.cs` (`water_fx`; reacts to `Events.Splash`) |
@@ -222,7 +229,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Railway` | the railway feature, the train and its meshes |
 | `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, butterflies, fireflies, bees, birds; leading animals on a rope into pens |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
-| `Scripts/Player` | player controller (walking, wading, swimming, climbing out), camera, ripples and splashes |
+| `Scripts/Player` | player controller (walking, wading, swimming, climbing out, ladders), camera, ripples and splashes |
 | `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, the player's plots and plot mode, props |
 | `Scripts/Horses`, `Scripts/Villagers` | creatures |
 | `Scripts/UI` | theme, HUD, title, creator, pause, the world map |

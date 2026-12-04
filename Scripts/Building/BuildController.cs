@@ -15,7 +15,7 @@ using static Hearthwick.Building.BuildingDims;
 
 namespace Hearthwick.Building
 {
-    public enum BuildTool { Room, Erase, Door, Window, Prop, Remove, PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate, Residents }
+    public enum BuildTool { Room, Erase, Door, Window, Prop, Remove, PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate, Residents, Ladder }
 
     public sealed partial class BuildController : Node3D
     {
@@ -26,6 +26,8 @@ namespace Hearthwick.Building
         /// <summary>Draw round rooms (towers) with the Room tool: the drag gives the square the circle fills.</summary>
         public bool RoundRoom;
         public string PropId = "table";
+        /// <summary>What a click places: the Ladders tool always a ladder, the Furniture tool the prop picked.</summary>
+        string PlaceId => Tool == BuildTool.Ladder ? "ladder" : PropId;
         public int PropRot;
         public int PropColor = -1;
         public string WallStyle = "timber";
@@ -350,12 +352,13 @@ namespace Hearthwick.Building
                     break;
                 }
                 case BuildTool.Prop:
+                case BuildTool.Ladder:
                 {
-                    var info = PropInfos.Get(PropId);
+                    var info = PropInfos.Get(PlaceId);
                     if (info == null) break;
                     var (w, d) = LotModel.Footprint(info, PropRot);
                     int x0 = hoverTile.X - (w - 1) / 2, z0 = hoverTile.Z - (d - 1) / 2;
-                    var pr = new Prop { Uid = -5, Id = PropId, Level = Level, X = x0, Z = z0, Rot = PropRot };
+                    var pr = new Prop { Uid = -5, Id = PlaceId, Level = Level, X = x0, Z = z0, Rot = PropRot };
                     hoverValid = m.PropFits(pr);
                     ShowGhost(pr, hoverValid);
                     ShowRect(new Rect(x0, z0, w, d), hoverValid ? new Color(0.55f, 0.95f, 0.5f, 0.3f) : new Color(1f, 0.45f, 0.4f, 0.4f));
@@ -456,12 +459,19 @@ namespace Hearthwick.Building
                     break;
                 }
                 case BuildTool.Prop:
+                case BuildTool.Ladder:
                 {
-                    var info = PropInfos.Get(PropId);
+                    string id = PlaceId;
+                    var info = PropInfos.Get(id);
                     if (info == null) return;
                     var (w, d) = LotModel.Footprint(info, PropRot);
                     int x0 = tile.X - (w - 1) / 2, z0 = tile.Z - (d - 1) / 2;
-                    Apply(mm => mm.AddProp(PropId, Level, x0, z0, PropRot, PropColor) != null, info.Place == PropPlace.Outdoor ? "That goes outside, on open ground" : "It doesn't fit there");
+                    Prop made = null;
+                    string no = info.Ladder ? "A ladder stands on a room's floor, on a free tile" : info.Place == PropPlace.Outdoor ? "That goes outside, on open ground" : "It doesn't fit there";
+                    if (Apply(mm => (made = mm.AddProp(id, Level, x0, z0, PropRot, PropColor)) != null, no) && info.Ladder && Lot.Model.LadderExit(made) == null)
+                        GameWorld.Current.Toast(Level + 1 >= LotModel.MaxLevels ? "There is no floor above this one: the ladder leads nowhere"
+                            : "The ladder leads nowhere yet: it needs a room above (go up with +), with floor next to its hatch");
+                    if (info.Ladder) panel.ShowOptions();
                     break;
                 }
                 case BuildTool.PaintWall:

@@ -7,6 +7,7 @@
 // so jumping in plunges and bobs back up. The swimmer turns toward the stick and swims along its facing (gliding round in
 // arcs, slow to start, long glides), Shift for the crawl, Ctrl to paddle slowly. Space climbs out onto a ledge in reach
 // (a dock, a quay, a steep bank: Ledge), or hops up out of the water. Landing in water emits Events.Splash.
+// Ladders are climbed in PlayerCharacter.Ladder.cs.
 using System;
 using Godot;
 using Hearthwick.Characters;
@@ -77,6 +78,7 @@ namespace Hearthwick.Player
             GlobalPosition = p;
             Velocity = Vector3.Zero;
             climbT = -1f; Rig.Climb = 0f; hopped = false;
+            LeaveLadder(); ladderLeft = null; ladderWait = 0f; ladderDropped = false;
             if (facing.HasValue) { Facing = facing.Value; Rig.Rotation = new Vector3(0, Facing, 0); }
         }
 
@@ -86,6 +88,7 @@ namespace Hearthwick.Player
             {
                 Swimming = false; Immersion = 0f; Ledge = null;
                 Rig.Swimming = false; Rig.WaterLine = float.NaN;
+                LeaveLadder();
                 return;
             }
             float dt = (float)delta;
@@ -101,6 +104,7 @@ namespace Hearthwick.Player
             bool jump = controls && Input.IsActionJustPressed(GameInput.Jump);
             bool sprint = controls && Input.IsActionPressed(GameInput.Sprint);
             bool slow = controls && Input.IsActionPressed(GameInput.Walk);
+            if (OnLadder != null) { LadderStep(dt, wish, jump, sprint); return; }
 
             // ---- water: how deep it is here, how deep we are in it
             float water = w != null ? w.Terrain.WaterAt(GlobalPosition.X, GlobalPosition.Z) : float.NaN;
@@ -124,6 +128,7 @@ namespace Hearthwick.Player
             // (afloat near the bottom, don't get pulled down onto it)
             FloorSnapLength = Swimming ? 0f : 0.4f;
             if (Swimming) Swim(dt, wish, water, jump, sprint, slow);
+            else if (TryLadder(ref wish, controls)) return;
             else Walk(dt, wish, jump, sprint, slow, wet ? Immersion / size : 0f);
 
             // never fall through the world

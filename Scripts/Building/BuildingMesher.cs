@@ -47,8 +47,19 @@ namespace Hearthwick.Building
         public int Level;
     }
 
+    /// <summary>A ladder that can be climbed (lot-local): where the climber's feet are at its foot and at its top, the yaw
+    /// they face, where they step off upstairs.</summary>
+    public sealed class LadderSpec
+    {
+        public Vector3 Foot, Top, Exit;
+        public float Yaw;
+        public int Level;
+        public long PropUid;
+    }
+
     public sealed class BuildingMeshes
     {
+        public readonly List<LadderSpec> Ladders = new();
         public readonly List<LevelMeshes> Levels = new();
         public readonly List<BoxShapeSpec> Boxes = new();
         public readonly List<DoorLeaf> Doors = new();
@@ -491,7 +502,26 @@ namespace Hearthwick.Building
                 }
                 if (r == null) continue;
                 var (w, d) = LotModel.Footprint(info, p.Rot);
-                if (info.Stairs)
+                if (info.Ladder)
+                {
+                    // climbed, not walked: no collision, but a ladder for World/Ladders.cs when it leads somewhere
+                    if (m.LadderExit(p) is (int X, int Z) exit)
+                    {
+                        var (lx, lz) = HomeNav.LadderStand(p, false);
+                        var (hx, hz) = HomeNav.LadderStand(p, true);
+                        var (fx, fz) = LotModel.PropFront(p);
+                        // (stepping off: far enough onto the next tile to stand clear of the hatch)
+                        var off = new Vector3(exit.X - p.X, 0, exit.Z - p.Z) * (T * 0.5f + 0.5f);
+                        r.Ladders.Add(new LadderSpec
+                        {
+                            Foot = new Vector3(lx, FloorY(level), lz), Top = new Vector3(hx, FloorY(level + 1), hz),
+                            Exit = new Vector3((p.X + 0.5f) * T, FloorY(level + 1), (p.Z + 0.5f) * T) + off,
+                            // the climber faces the prop's back
+                            Yaw = Mathf.Atan2(fx, fz), Level = level, PropUid = p.Uid,
+                        });
+                    }
+                }
+                else if (info.Stairs)
                 {
                     // a ramp from the front (low) to the back (top, one storey up)
                     float len = info.D * T, rise = StoryH;
