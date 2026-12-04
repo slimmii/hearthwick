@@ -564,7 +564,9 @@ namespace Hearthwick.Building
                 var xf = PropTransform(m, p);
                 var info = PropInfos.Get(p.Id);
                 var back = xf.Basis * Vector3.Back;
-                var basePos = xf.Origin + back * (info.D * T * 0.5f) + Vector3.Up * FloorY(level + 1);
+                // (from the top of this floor's walls: the prop's own height is its floor's, so it is not added to that)
+                var basePos = xf.Origin + back * (info.D * T * 0.5f);
+                basePos.Y = FloorY(level + 1) + Foundation;
                 float roofH = 0;
                 foreach (var rc in m.RoofRects(level)) roofH = Math.Max(roofH, Math.Min(rc.W, rc.D) * T * 0.5f * RoofPitch);
                 // (in a tower: as high as its cone is there)

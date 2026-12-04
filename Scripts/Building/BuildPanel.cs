@@ -24,7 +24,7 @@ namespace Hearthwick.Building
 
         static readonly (BuildTool Tool, string Label, string Hint)[] ToolDefs =
         {
-            (BuildTool.Templates, "Houses", "Pick a ready-made building (it replaces what is on the lot)"),
+            (BuildTool.Templates, "Houses", "Roll a random building or pick a ready-made one (it replaces what is on the lot)"),
             (BuildTool.Room, "Rooms", "Drag on the grid to draw a room. Walls, a door and windows come by themselves"),
             (BuildTool.Erase, "Erase", "Drag to remove floor tiles and walls with everything standing there, garden furniture too, or to cut a piece out of a pen"),
             (BuildTool.Door, "Door", "Click a wall to put a door in it"),
@@ -243,9 +243,18 @@ namespace Hearthwick.Building
                     break;
                 }
                 case BuildTool.Templates:
+                    Heading("Surprise me");
+                    Choice("Roll a random building", false, () =>
+                    {
+                        if (!c.Apply(mm => Templates.Apply(mm, RandomBuilding.Id, lookRnd.Next()))) return;
+                        RoofOn();
+                        GameWorld.Current.Toast($"A new building: {RandomBuilding.Describe(c.Lot.Model)}. Not it? Roll again.");
+                    });
+                    Note("All of it is left to chance: the shape, the floors and towers, the rooms, the colours, the roof, the furniture and the garden. Every roll is another building.");
                     Heading("Ready-made buildings");
                     foreach (var t in Templates.All.All)
                     {
+                        if (t.Id == RandomBuilding.Id) continue;
                         var id = t.Id;
                         Choice(t.Name, false, () =>
                         {
@@ -255,7 +264,7 @@ namespace Hearthwick.Building
                         });
                     }
                     Choice("Empty the lot", false, () => c.Apply(mm => { mm.Clear(); return true; }));
-                    Note("Templates replace everything on the lot. Undo brings it back.");
+                    Note("A building replaces everything on the lot. Undo brings it back.");
                     break;
                 case BuildTool.Residents:
                     ResidentOptions();

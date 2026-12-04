@@ -1,5 +1,5 @@
 // Engine-free checks: the lot model (rooms, walls, openings, props, roofs, save round trip), the furnisher, every
-// template on every lot size of the world, and the world generator (flat lots above water, rivers that only flow
+// template on every lot size of the world, hundreds of random buildings on lots of every size, and the world generator (flat lots above water, rivers that only flow
 // downhill, towns with houses, a railway that is gentle, level at its stations and only crosses water on bridges, pig
 // pens and pastures on dry, gentle ground clear of everything else).
 // `dotnet run -c Release` in this folder; tools/ci.sh runs it. Exit code 1 on any failure.
@@ -61,6 +61,7 @@ static class Program
         Furnishing();
         Residents();
         TemplatesOnEveryLot();
+        RandomBuildings();
         World();
         Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed");
         return failed == 0 ? 0 : 1;
@@ -464,10 +465,12 @@ static class Program
                 catch (Exception e) { Check(false, $"{t.Id} on {size}: {e.Message}"); continue; }
                 string tag = $"{t.Id} on {size.Width}x{size.Depth}";
                 Check(m.Rooms.Count > 0, $"{tag}: has rooms");
-                Check(m.Openings.Any(o => o.Value.Kind == "door" && o.Key.Level == 0 && m.IsExterior(o.Key)), $"{tag}: has a front door");
+                // (a tower's front door is in its round wall)
+                Check(m.Openings.Any(o => o.Value.Kind == "door" && o.Key.Level == 0 && m.IsExterior(o.Key)) || m.ArcOpenings.Any(o => o.Value.Kind == "door" && o.Key.Level == 0), $"{tag}: has a front door");
                 Check(m.Props.All(p => m.PropFits(p, ignoreOverlap: true)), $"{tag}: every prop stands somewhere valid");
-                foreach (var st in m.Props.Where(p => PropInfos.Get(p.Id).Stairs))
-                    Check(m.StairHoles(st.Level + 1).Count == 2, $"{tag}: stairs open the floor above");
+                // (stairs open two tiles of the floor above, a ladder its own)
+                for (int l = 1; l < LotModel.MaxLevels; l++)
+                    Check(m.StairHoles(l).Count == m.Props.Where(p => p.Level == l - 1).Sum(p => PropInfos.Get(p.Id) is { Stairs: true } si ? (si.Ladder ? 1 : 2) : 0), $"{tag}: stairs open the floor above");
                 var round = LotModel.FromJson(m.ToJson());
                 Check(round.ToJson().ToJsonString() == m.ToJson().ToJsonString(), $"{tag}: save round trip");
             }
@@ -486,6 +489,89 @@ static class Program
                     Check(shut.Count == 0, $"{tag}: residents reach every room (not {string.Join(",", shut.Select(id => m.Rooms[id].Type))})\n{nav.Describe(nav.Street[nav.Street.Count / 2])}");
                     Check(nav.Beds.All(b => b.ApproachIn(s) >= 0), $"{tag}: residents reach every bed\n{nav.Describe(nav.Street[nav.Street.Count / 2])}");
                 }
+    }
+
+    /// <summary>The random building (the "random" template): whatever the roll, on lots from the smallest plot to the
+    /// biggest, one can live in it, and the rolls differ.</summary>
+    static void RandomBuildings()
+    {
+        var sizes = new[] { (6, 6), (7, 9), (8, 8), (10, 7), (12, 12), (14, 12), (16, 14), (20, 16), (24, 24) };
+        var seen = new HashSet<string>();
+        int n = 0, storeys = 0, towers = 0, ladders = 0, stairs = 0, wings = 0, fenced = 0, round = 0, rooms = 0, most = 0;
+        var types = new HashSet<string>();
+        var walls = new HashSet<string>();
+        var roofs = new HashSet<string>();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var (w, d) in sizes)
+            for (int seed = 1; seed <= 60; seed++)
+            {
+                var m = new LotModel(w, d);
+                string tag = $"random building {seed} on {w}x{d}";
+                try { Templates.Apply(m, RandomBuilding.Id, seed); }
+                catch (Exception e) { Check(false, $"{tag}: {e}"); continue; }
+                n++;
+                var nav = HomeNav.Build(m);
+                var s = nav.Search(nav.Street[nav.Street.Count / 2]);
+                string plan = nav.Describe(nav.Street[nav.Street.Count / 2]);
+                Check(m.Rooms.Count > 0, $"{tag}: has rooms");
+                var reached = nav.Nodes(NavKind.Room).Where(k => s.Cost[k] < float.MaxValue).Select(k => nav.Pos(k)).ToList();
+                var shut = m.Rooms.Keys.Where(id => !reached.Any(p => m.RoomAt(p.Level, (int)(p.X / 1.5f), (int)(p.Z / 1.5f)) == id)).ToList();
+                Check(shut.Count == 0, $"{tag}: every room can be walked to from the street (not {string.Join(",", shut.Select(id => m.Rooms[id].Type))})\n{plan}");
+                Check(m.Props.Where(p => HomeNav.IsBed(p.Id)).All(p => nav.Beds.Any(b => b.PropUid == p.Uid && b.ApproachIn(s) >= 0)), $"{tag}: every bed can be walked to\n{plan}");
+                Check(RandomBuilding.Livable(m), $"{tag}: livable");
+                Check(m.Props.All(p => m.PropFits(p)), $"{tag}: every prop stands somewhere valid, none on another ({string.Join(",", m.Props.Where(p => !m.PropFits(p)).Select(p => $"{p.Id}@{p.Level}:{p.X},{p.Z}"))})");
+                Check(m.Openings.Keys.All(e => m.CanOpen(e, m.Openings[e].Kind)) && m.ArcOpenings.Keys.All(a => m.CanOpenArc(a, null)), $"{tag}: every door and window is in a wall");
+                Check(m.Fences.Keys.All(m.CanFence), $"{tag}: every fence stands on open ground");
+                // every way up leads somewhere
+                foreach (var p in m.Props.Where(p => PropInfos.Get(p.Id) is { Stairs: true }))
+                {
+                    var info = PropInfos.Get(p.Id);
+                    if (info.Ladder) { ladders++; Check(m.LadderExit(p) != null, $"{tag}: the ladder on floor {p.Level} leads somewhere"); }
+                    else stairs++;
+                    Check(m.FootprintTiles(p).Any(t => m.RoomAt(p.Level + 1, t.X, t.Z) != 0), $"{tag}: a room above the {p.Id} on floor {p.Level}");
+                }
+                Check(nav.Nodes(NavKind.Stair).All(k => s.Cost[k] < float.MaxValue) && nav.Nodes(NavKind.Ladder).All(k => s.Cost[k] < float.MaxValue), $"{tag}: every stair and ladder is in use\n{plan}");
+                // rooms are rooms: in one piece, not a sliver
+                foreach (var id in m.Rooms.Keys)
+                    Check(m.TileCount(id) >= 4 && m.Bounds(id) is Rect b && Math.Min(b.W, b.D) >= 2, $"{tag}: room {id} is at least 2x2");
+                var back = LotModel.FromJson(m.ToJson());
+                Check(back.ToJson().ToJsonString() == m.ToJson().ToJsonString(), $"{tag}: save round trip");
+                var again = new LotModel(w, d);
+                Templates.Apply(again, RandomBuilding.Id, seed);
+                Check(again.ToJson().ToJsonString() == m.ToJson().ToJsonString(), $"{tag}: the same seed builds the same building");
+                seen.Add(m.ToJson().ToJsonString());
+                if (m.TopLevel > 0) storeys++;
+                if (m.Rounds.Count > 0) towers++;
+                if (m.Rounds.Any(r => r.Level == 0) && m.Rooms.Keys.Count(id => m.LevelOf(id) == 0) == 1) round++;
+                if (m.RoofRects(Math.Max(0, m.TopLevel)).Count > 1 || m.TopLevel > 0 && m.RoofRects(0).Count > 0) wings++;
+                if (m.Fences.Count > 0) fenced++;
+                rooms += m.Rooms.Count; most = Math.Max(most, m.Rooms.Count);
+                foreach (var r in m.Rooms.Values) { types.Add(r.Type); walls.Add(r.WallStyle); }
+                roofs.Add(m.RoofShape + " " + m.RoofMaterial);
+            }
+        Console.WriteLine($"random buildings: {n} in {sw.ElapsedMilliseconds} ms ({seen.Count} different): {storeys} with an upper floor, {towers} with a tower " +
+            $"({round} only a tower), {wings} with more than one roof, {stairs} stairs, {ladders} ladders, {fenced} fenced, {rooms / (float)n:0.0} rooms on average (most: {most})");
+        Check(seen.Count >= n * 0.98f, $"random buildings differ ({seen.Count} of {n})");
+        Check(storeys > n / 4 && storeys < n, $"some random buildings have an upper floor ({storeys} of {n})");
+        Check(towers > n / 10 && towers < n, $"some random buildings have a tower ({towers} of {n})");
+        Check(stairs > 0 && ladders > 0, $"they use stairs and ladders ({stairs}, {ladders})");
+        Check(fenced > n / 4 && fenced < n, $"some have a fence or a hedge ({fenced} of {n})");
+        Check(types.Count == RoomTypes.All.Count, $"every room type turns up ({types.Count} of {RoomTypes.All.Count})");
+        Check(walls.Count == Styles.Walls.Length, $"every wall style turns up ({walls.Count} of {Styles.Walls.Length})");
+        Check(roofs.Count == Styles.RoofShapes.Length * Styles.RoofMaterials.Length, $"every roof turns up ({roofs.Count})");
+        // a lot too small for a house still gets something, and nothing breaks
+        foreach (var (w, d) in new[] { (1, 1), (2, 5), (3, 3), (4, 4), (5, 4) })
+        {
+            var m = new LotModel(w, d);
+            try { Templates.Apply(m, RandomBuilding.Id, 7); Check(m.Rooms.Count > 0, $"random building on {w}x{d}: has a room"); }
+            catch (Exception e) { Check(false, $"random building on {w}x{d}: {e.Message}"); }
+        }
+        // the lot's residents stay through a roll
+        var home = new LotModel(14, 12);
+        home.AddResident("Pip", null);
+        Templates.Apply(home, RandomBuilding.Id, 11);
+        Check(home.Residents.Count == 1, "a random building keeps the lot's residents");
+        Check(RandomBuilding.Describe(home).Contains("room"), $"a roll can be described ({RandomBuilding.Describe(home)})");
     }
 
     static void World()

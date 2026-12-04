@@ -4,7 +4,7 @@ A cozy medieval village builder in Godot 4.7 (C#). Make a chunky, big-headed vil
 horses and a little steam train between the towns, chat with the neighbours, fence in a pen and lead sheep, cows
 and pigs into it on a rope, and build homes on the towns' lots (or on
 plots you mark out yourself): draw rooms and get walls, doors, windows, furniture and roofs, or start from a ready-made
-house and change anything.
+house (or roll a random one) and change anything.
 
 The world is 2 km across: Hearthwick, the hand-made home village, sits in the middle. Around it the game generates (from a
 seed) four more towns, among them a port on the coast with a harbour and a lighthouse. It also generates rivers running
@@ -48,7 +48,9 @@ next stop (the clock moves on). If the train isn't there, press E at the station
 it pulls in.
 
 **Build mode** (press E at a lot's sign):
-- **Houses** places a ready-made building.
+- **Houses** places a ready-made building, or rolls a random one (*Roll a random building*): its shape, wings and
+  towers, the floors, the rooms, the colours, the roof, the furniture and the garden are all left to chance, bigger on a
+  bigger plot, and every roll is another building you can walk into. Not it? Roll again (Undo brings the last one back).
 - **Rooms** drags out rooms: the walls, a front door, connecting doors and windows appear by themselves.
 - **Erase**, **Door**, **Window** and **Remove** edit what you built.
 - **Furniture** places props from the catalogue (R rotates).
@@ -204,6 +206,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | room types and what furnishes them | `Scripts/Building/Model/RoomTypes.cs` |
 | wall / floor / roof styles | `Styles` in `RoomTypes.cs`, patterns in `Scripts/Art/ProcTex.cs` |
 | ready-made houses | `Scripts/Building/Model/Templates.cs` |
+| what a random building may come out as | `Scripts/Building/Model/RandomBuilding.cs` (the `random` template; new room types, wall and roof styles and outdoor props join in by themselves) |
 | something to climb (a ladder anywhere in the world) | register a `Ladder` in `Scripts/World/Ladders.cs` (foot, top, facing, where one steps off); the player's climbing is `Scripts/Player/PlayerCharacter.Ladder.cs`, a lot's ladder props are `PropInfo.Ladder` (`LotModel.LadderExit`, `HomeNav`'s `NavKind.Ladder` for residents) |
 | seats and beds residents use | `HomeNav.SeatProps` / `IsBed` in `Scripts/Building/Model/HomeNav.cs` |
 | Hearthwick's lots, lanes, river, lake, fields and set pieces | `Scripts/World/WorldLayout.cs` (authored) |

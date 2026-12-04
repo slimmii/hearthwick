@@ -383,11 +383,16 @@ namespace Hearthwick.Building
                     });
                 }, mutates: true);
 
-            r.AddSync("build_template", "Replaces what is on the lot with a ready-made building (build_catalog templates).", S.Object(
-                ("lot", S.Str("Lot id.")), ("template", S.Str("Template id.")), ("seed", S.Int("Furnishing seed."))), (c, a) =>
+            r.AddSync("build_template", "Replaces what is on the lot with a ready-made building (build_catalog templates). The template 'random' rolls " +
+                "a whole building by chance (shape, floors, towers, rooms, looks, furniture, garden): another one for every seed, any seed when omitted.", S.Object(
+                ("lot", S.Str("Lot id.")), ("template", S.Str("Template id.")), ("seed", S.Int("Furnishing seed; for 'random', which building."))), (c, a) =>
                 {
                     var lot = Lot(a);
-                    return Edit(lot, m => Templates.Apply(m, a.ReqStr("template"), a.Int("seed", 1)) ? a.Str("template") : throw new McpToolException("unknown template"));
+                    string id = a.ReqStr("template");
+                    bool random = string.Equals(id, RandomBuilding.Id, StringComparison.OrdinalIgnoreCase);
+                    int seed = a.OptInt("seed") ?? (random ? System.Environment.TickCount : 1);
+                    return Edit(lot, m => !Templates.Apply(m, id, seed) ? throw new McpToolException("unknown template")
+                        : random ? new JsonObject { ["template"] = id, ["seed"] = seed, ["built"] = RandomBuilding.Describe(m) } : (JsonNode)id);
                 }, mutates: true);
 
             r.AddSync("build_clear", "Empties a lot.", S.Object(("lot", S.Str("Lot id."))), (c, a) =>

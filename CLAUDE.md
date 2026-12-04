@@ -86,6 +86,9 @@ README.md has the overview, controls and the extension points.
   teleport in front of the foot, `camera_set` the yaw to the ladder's and `input_hold` move_forward. In build mode,
   `build_tool` `Ladder` (or `build_prop` id `ladder`).
   Towers: `build_room` with `shape: round`; `build_opening` with `slot` (x, z = the tower's centre, from `lot_get`).
+  Random buildings (`Building/Model/RandomBuilding.cs`, the build menu's *Roll a random building*): `build_template` with
+  `template: random` and a `seed` (the same seed on the same lot is the same building). `Tests/ModelTest` rolls hundreds
+  on every lot size and walks them with `HomeNav`.
   Multiplayer: two sessions (`DEV_NAME=host MCP_PORT=8771 ... --host=7781`, `DEV_NAME=guest MCP_PORT=8772`), then
   `net_join {"address": "127.0.0.1:7781"}` on the guest; `net_state`, `net_chat`, `net_leave`.
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an

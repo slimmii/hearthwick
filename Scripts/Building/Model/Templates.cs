@@ -154,6 +154,8 @@ namespace Hearthwick.Building.Model
                 m.AddProp("haystack", 0, m.W - 2, 1, 0);
                 m.AddProp("tree_fruit", 0, 0, m.D - 2, 0);
             }));
+            // not ready-made at all: a new building for every seed (the build menu has it apart, on top)
+            Add(new Template(RandomBuilding.Id, "Random Building", RandomBuilding.Build));
         }
 
         static void Paint(LotModel m, string wall, int color)
