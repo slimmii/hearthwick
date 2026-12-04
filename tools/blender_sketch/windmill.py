@@ -14,11 +14,13 @@ Cut = 3.2            # the tower is split here: everything above is hidden while
 Loft = Cut + 0.12    # the loft's floor
 Cut2 = 5.4           # and here: everything above is hidden while the player is in the loft
 # the ladder stands along the back wall, leaning toward -x; one climbs it from its +x side, facing -x
-LadZ = 1.62; LadFootX = 0.2; LadTopX = -0.17; LadTop = Loft + 0.95
-Hatch = (-0.2, 0.75, 1.22)     # the hatch in the loft's floor: x0, x1, z0 (it runs on to the wall)
+LadZ = 2.3; LadFootX = 0.2; LadTopX = -0.17; LadTop = Loft + 0.95
+Hatch = (-0.2, 0.75, 1.9)      # the hatch in the loft's floor: x0, x1, z0 (it runs on to the wall)
 WallT = 0.3
-DoorW = 1.1; DoorH = 2.05
-Y0, Y1, R0, R1 = 0.5, 8.2, 2.65, 1.95
+DoorW = 1.6; DoorH = 2.35
+Y0, Y1, R0, R1 = 0.5, 9.0, 3.4, 2.5
+FootR = R0 + 0.35   # the stone foot at the ground
+AxleY = Y1 + 0.7
 
 def outer(y): return R0 + (R1 - R0) * (y - Y0) / (Y1 - Y0)
 def ydir(a): return V(-math.sin(a), 0, -math.cos(a))    # the game's yaw: 0 faces -z (the door), a quarter turn faces -x
@@ -41,12 +43,12 @@ def door_half():
 def tower_lower(b):
     """The stone foot, the walls up to Cut with the doorway, the floor, the step, the low windows."""
     h = door_half()
-    foot = lambda y: 3.0 - 0.1 * (y + 0.6) / 1.1
+    foot = lambda y: FootR - 0.1 * (y + 0.6) / 1.1
     shell(b, 0, math.tau, -0.6, Floor, P.Stone, t=0.55, rad=foot, caps=False, top=True)
-    b.cyl((0, Floor - 0.12, 0), (0, Floor, 0), 2.5, 2.5, P.WoodLight, 20)             # plank floor
-    for i in range(-4, 5):                                                          # plank seams
-        b.box((i * 0.5, Floor + 0.002, 0), (0.025, 0.004, 2 * math.sqrt(max(0.1, 2.45 ** 2 - (i * 0.5) ** 2))), dark(P.WoodLight, 0.2))
-    b.box((0, Floor - 0.25, -3.2), (1.5, 0.5, 0.7), P.StoneDark)                    # the doorstep, a quarter below the floor
+    b.cyl((0, Floor - 0.12, 0), (0, Floor, 0), R0 - 0.15, R0 - 0.15, P.WoodLight, 24)             # plank floor
+    for i in range(-6, 7):                                                          # plank seams
+        b.box((i * 0.5, Floor + 0.002, 0), (0.025, 0.004, 2 * math.sqrt(max(0.1, (R0 - 0.2) ** 2 - (i * 0.5) ** 2))), dark(P.WoodLight, 0.2))
+    b.box((0, Floor - 0.25, -(R0 + 0.55)), (DoorW + 0.4, 0.5, 0.7), P.StoneDark)                    # the doorstep, a quarter below the floor
     shell(b, h, math.tau - h, Floor, Floor + DoorH, Plaster)                        # beside the doorway
     shell(b, -h, h, Floor + DoorH, Cut, Plaster, caps=False)                        # over the doorway
     shell(b, h, math.tau - h, Floor + DoorH, Cut, Plaster, caps=False)
@@ -59,7 +61,8 @@ def tower_lower(b):
     for a in (1.9, -2.2):
         window(b, a, 1.95)
     # a lantern by the door outside
-    b.box((0.95, 2.45, -2.75), (0.06, 0.06, 0.5), P.Iron); b.box((0.95, 2.1, -3.0), (0.16, 0.24, 0.16), P.Glass)
+    lx = DoorW / 2 + 0.45; lz = -(R0 + 0.3); wz = -math.sqrt(outer(2.45) ** 2 - lx * lx) + 0.05
+    b.box((lx, 2.45, (wz + lz) / 2), (0.06, 0.06, wz - lz), P.Iron); b.box((lx, 2.1, lz), (0.16, 0.24, 0.16), P.Glass)
 
 def window(b, a, wy):
     r = outer(wy)
@@ -99,11 +102,11 @@ def tower_mid(b):
 def tower_top(b):
     """Above Cut2: the walls, a window, the cap and the axle housing."""
     shell(b, 0, math.tau, Cut2, Y1, Plaster, caps=False)
-    window(b, 0.7, 6.4)
-    b.cyl((0, 8.0, 0), (0, 10.6, 0), 2.45, 0.35, dark(Straw, 0.05), 14)
-    b.sphere((0, 10.7, 0), 0.38, dark(Straw, 0.15), 6, 10)
-    b.cyl((0, 7.9, 0), (0, 8.15, 0), 2.1, 2.1, P.WoodDark, 14)
-    b.cyl((0, 8.9, -1.6), (0, 8.9, -2.75), 0.32, 0.28, P.WoodDark, 10)
+    window(b, 0.7, 6.6)
+    b.cyl((0, Y1 - 0.2, 0), (0, Y1 + 2.6, 0), R1 + 0.5, 0.38, dark(Straw, 0.05), 16)
+    b.sphere((0, Y1 + 2.7, 0), 0.4, dark(Straw, 0.15), 6, 10)
+    b.cyl((0, Y1 - 0.3, 0), (0, Y1 - 0.05, 0), R1 + 0.15, R1 + 0.15, P.WoodDark, 16)
+    b.cyl((0, AxleY, -(R1 - 0.35)), (0, AxleY, -(R1 + 0.8)), 0.34, 0.3, P.WoodDark, 10)
 
 def loft(b):
     """The loft: the grain bin with its chute down to the hopper, sacks, a crate, a lantern."""
@@ -111,10 +114,10 @@ def loft(b):
     b.box((-0.72, f + 0.35, -0.15), (0.7, 0.7, 0.9), P.Wood)                         # the grain bin
     b.box((-0.72, f + 0.71, -0.15), (0.6, 0.02, 0.8), Straw)
     b.beam((-0.4, f + 0.25, -0.15), (-0.12, f + 0.02, -0.15), 0.16, 0.12, P.WoodDark) # its chute into the floor
-    for x, z, yaw in ((-1.25, 1.0, 0.4), (-1.55, 0.4, 1.3), (1.3, -0.95, 2.2)):
+    for x, z, yaw in ((-1.6, 1.35, 0.4), (-2.0, 0.5, 1.3), (1.7, -1.3, 2.2)):
         sack(b, x, z, yaw, f)
-    b.box((1.45, f + 0.3, 0.1), (0.6, 0.6, 0.6), P.WoodLight)                        # a crate
-    for s in (-1, 1): b.box((1.45, f + 0.3, 0.1 + s * 0.2), (0.62, 0.62, 0.05), P.Wood)
+    b.box((1.9, f + 0.3, 0.1), (0.6, 0.6, 0.6), P.WoodLight)                         # a crate
+    for s in (-1, 1): b.box((1.9, f + 0.3, 0.1 + s * 0.2), (0.62, 0.62, 0.05), P.Wood)
     p = ydir(-0.9) * (outer(f + 1.8) - WallT - 0.2)
     b.box((p.x, f + 1.75, p.z), (0.16, 0.24, 0.16), P.Glass)
     b.box((p.x, f + 1.9, p.z), (0.2, 0.04, 0.2), P.Iron)
@@ -145,8 +148,8 @@ def interior(b):
     b.beam((0.85, f + 0.4, 0), (1.15, f + 0.25, 0), 0.12, 0.08, P.WoodDark)
     sack(b, 1.35, -0.1, 0.0)
     # sacks along the wall, left of the ladder
-    for a, k in ((2.1, 0), (2.45, 1), (2.8, 2)):
-        p = ydir(a) * 1.85
+    for a, k in ((2.05, 0), (2.35, 1), (2.65, 2)):
+        p = ydir(a) * 2.55
         sack(b, p.x, p.z, a + k * 0.4)
     # the ladder along the back wall, up through the hatch (its rails stand on above the loft's floor)
     for s in (-0.25, 0.25):
@@ -158,11 +161,11 @@ def interior(b):
         b.beam((x, f + k * 0.3, LadZ - 0.25), (x, f + k * 0.3, LadZ + 0.25), 0.045, 0.045, P.WoodLight)
         k += 1
     # a bench and a barrel by the left wall
-    p = ydir(1.35) * 1.9
+    p = ydir(1.35) * 2.55
     with b.push(offset=(p.x, f, p.z), yaw=math.degrees(1.35) + 90):
         b.box((0, 0.42, 0), (1.2, 0.07, 0.36), P.Wood)
         for s in (-0.5, 0.5): b.box((s, 0.2, 0), (0.08, 0.4, 0.3), P.WoodDark)
-    p = ydir(0.75) * 1.95
+    p = ydir(0.75) * 2.6
     b.cyl((p.x, f, p.z), (p.x, f + 0.85, p.z), 0.32, 0.32, P.Wood, 10)
     # a lantern on a bracket inside, right of the door
     p = ydir(-0.75) * (outer(2.3) - WallT - 0.2)
@@ -189,14 +192,14 @@ def figure(b, at):
     b.sphere((at[0], at[1] + 1.2, at[2]), 0.25, hexc('#f2c9a0'), 8, 12)
 
 def build():
-    sc = sketch_scene('Windmill', (22, 10, 10))
+    sc = sketch_scene('Windmill', (26, 12, 12))
     lower = (('lower', tower_lower), ('interior', interior), ('shaft', shaft))
     mid = (('mid', tower_mid), ('loft', loft), ('shaft_mid', shaft_mid))
     # whole; as the player sees it from the ground floor; and from the loft (a figure on the ladder and one upstairs)
-    for tag, x, parts in (('wm', -12, lower + mid + (('top', tower_top),)), ('wm_in', 0, lower), ('wm_loft', 12, lower + mid)):
+    for tag, x, parts in (('wm', -14, lower + mid + (('top', tower_top),)), ('wm_in', 0, lower), ('wm_loft', 14, lower + mid)):
         for name, fn in parts:
             b = FB(); fn(b); b.build(tag + '_' + name, x, 0, sc)
     b = FB(); figure(b, (0.4, 1.6, LadZ)); b.build('wm_in_climber', 0, 0, sc)
-    b = FB(); figure(b, (0.25, Loft, 0.78)); b.build('wm_loft_figure', 12, 0, sc)
+    b = FB(); figure(b, (0.25, Loft, Hatch[2] - 0.45)); b.build('wm_loft_figure', 14, 0, sc)
 
 build()
