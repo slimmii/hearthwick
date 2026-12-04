@@ -175,7 +175,7 @@ namespace Hearthwick.UI
                     ? "Keep going to climb    The other way to turn back    Shift faster    Space let go"
                     : w.Player.Swimming
                     ? "WASD swim    Shift crawl    Ctrl paddle slowly    Space climb out / hop    G wave    Right-drag camera    Esc menu    F1 help"
-                    : "WASD move    Shift sprint    Space jump    E interact    P new plot    H call horse    M map    C change look    Right-drag camera    Esc menu    F1 help";
+                    : "WASD move    Shift sprint    Space jump (again in the air: flip)    E interact    P new plot    H call horse    M map    C change look    Right-drag camera    Esc menu    F1 help";
             }
             bannerT -= delta;
             float a = bannerT > 3.4 ? (float)((4.0 - bannerT) / 0.6) : bannerT > 0.8 ? 1f : (float)Math.Max(0, bannerT / 0.8);

@@ -24,6 +24,8 @@ namespace Hearthwick.Characters
         public float Speed;
         public bool Grounded = true;
         public float VerticalSpeed;
+        /// <summary>A front flip in the air (the second jump): 0..1 through the turn, 0 when not flipping.</summary>
+        public float Flip;
         public RigPose Pose = RigPose.Normal;
         /// <summary>Gait of a ridden horse 0..1 (bounces the rider).</summary>
         public float RideBounce;
@@ -43,6 +45,9 @@ namespace Hearthwick.Characters
         float freeY = HipY;  // the hip height the poses ask for, before planting the feet
         float freeZ;         // and how far behind the origin (a swimmer lying flat is centred over it)
         float lastYaw, turnLean;
+        float flipAng, flipWas;   // the flip's turn (forward: a negative pitch), and what of it is in the body's rotation
+        /// <summary>The height above the hips the figure turns about in a flip (its middle, legs tucked).</summary>
+        const float FlipPivot = 0.4f;
         readonly Vector3[] gaitWas = new Vector3[11];
         readonly Random rnd = new();
         float tw, legX;
@@ -297,6 +302,20 @@ namespace Hearthwick.Characters
                 bodyPitch = -0.05f; bodyRoll = 0f; bodyYaw = 0f;
                 bodyY = HipY;
                 capeX = -0.35f + up * 0.25f;
+                if (Flip > 0f)
+                {
+                    // tucked for the flip: knees to the chest, hands on the shins, chin down; opening out again to land
+                    float tuck = Smooth(Mathf.Min(Flip / 0.18f, (1f - Flip) / 0.28f));
+                    aL = Mathf.Lerp(aL, 0.75f, tuck); aR = Mathf.Lerp(aR, 0.75f, tuck);
+                    aLz = Mathf.Lerp(aLz, -0.15f, tuck); aRz = Mathf.Lerp(aRz, 0.15f, tuck);
+                    eL = Mathf.Lerp(eL, 0.5f, tuck); eR = eL;
+                    lL = Mathf.Lerp(lL, 1.75f, tuck); lR = Mathf.Lerp(lR, 1.75f, tuck);
+                    kL = Mathf.Lerp(kL, -2.0f, tuck); kR = Mathf.Lerp(kR, -2.0f, tuck);
+                    fL = -(lL + kL) * 0.85f; fR = -(lR + kR) * 0.85f;
+                    bodyPitch = Mathf.Lerp(bodyPitch, -0.3f, tuck);
+                    headPitch = Mathf.Lerp(headPitch, -0.3f, tuck);
+                    capeX = Mathf.Lerp(capeX, -0.5f, tuck);
+                }
             }
 
             // swimming and climbing out of the water lay their own pose over all of that
@@ -404,6 +423,8 @@ namespace Hearthwick.Characters
                 if (glanceT > 0) { glanceT -= dt; headYaw = glanceYaw * Mathf.Sin(Mathf.Clamp(glanceT / 1.4f, 0, 1) * Mathf.Pi); }
             }
 
+            // (the flip's turn is laid over the body after the joints are driven: taken out again here)
+            if (flipWas != 0f) body.Rotation -= new Vector3(flipWas, 0, 0);
             Drive(0, legL, gLegL, new Vector3(lL, 0, lLz), k); Drive(1, legR, gLegR, new Vector3(lR, 0, lRz), k);
             Drive(2, kneeL, gKneeL, new Vector3(kL, 0, kLz), k); Drive(3, kneeR, gKneeR, new Vector3(kR, 0, kRz), k);
             Drive(4, ankleL, gAnkleL, new Vector3(fL, 0, fLz), k); Drive(5, ankleR, gAnkleR, new Vector3(fR, 0, fRz), k);
@@ -423,6 +444,16 @@ namespace Hearthwick.Characters
             freeZ = Mathf.Lerp(freeZ, bodyZ, k);
             float y = plant > 0f ? Mathf.Lerp(freeY, -LowestSole() + idle, plant) : freeY;
             body.Position = new Vector3(0, y, freeZ);
+            // a front flip: the whole figure turns once about its middle, slow into the turn and out of it. Cut short (into
+            // the water, onto a ladder), it comes upright the short way
+            if (Flip > 0f) flipAng = -(Mathf.Tau * Flip - 0.6f * Mathf.Sin(Mathf.Tau * Flip));
+            else if (flipAng != 0f) flipAng = Mathf.MoveToward(Mathf.Wrap(flipAng, -Mathf.Pi, Mathf.Pi), 0f, dt * 16f);
+            if (flipAng != 0f)
+            {
+                body.Rotation += new Vector3(flipAng, 0, 0);
+                body.Position += new Vector3(0, FlipPivot * (1f - Mathf.Cos(flipAng)), -FlipPivot * Mathf.Sin(flipAng));
+            }
+            flipWas = flipAng;
 
             // blink (closed lids), happy eyes while waving or cheering
             if (!Still)

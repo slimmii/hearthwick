@@ -47,6 +47,7 @@ namespace Hearthwick.Net
         readonly List<Sample> samples = new();
         Label3D tag, bubble;
         double bubbleT;
+        bool flipping; float flipT = -1f;   // their front flip, played here
         Horse horse;
 
         public void Setup(int id, string name, Appearance look)
@@ -157,6 +158,16 @@ namespace Hearthwick.Net
             Rig.Swimming = (s.Flags & StateFlags.Swimming) != 0;
             Rig.WaterLine = s.WaterLine;
             Rig.Climb = s.Climb > 0 ? Mathf.Max(s.Climb, 1e-3f) : 0f;
+            // a front flip plays here from when they started it (hurried up when theirs is already over)
+            bool flip = (s.Flags & StateFlags.Flipping) != 0;
+            if (flip && !flipping) flipT = 0f;
+            flipping = flip;
+            if (flipT >= 0f)
+            {
+                flipT += (float)GetProcessDeltaTime() / Hearthwick.Player.PlayerCharacter.FlipTime * (flip ? 1f : 2.5f);
+                if (flipT >= 1f) flipT = -1f;
+            }
+            Rig.Flip = flipT >= 0f ? Mathf.Max(flipT, 1e-3f) : 0f;
             Rig.Pose = (RigPose)s.Pose;
             Rig.RideBounce = s.RideBounce;
             Ride(s, pos, facing, Mathf.Lerp(a.HorseSpeed, b.HorseSpeed, t));

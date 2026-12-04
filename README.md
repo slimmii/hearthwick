@@ -19,7 +19,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | | |
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
-| Space | jump (in the water: climb out onto a dock or bank, or hop) |
+| Space | jump; again in the air: a second jump with a front flip (in the water: climb out onto a dock or bank, or hop) |
 | E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, open a gate, put a rope on an animal |
 | P | mark out a new plot |
 | H | whistle for your horse |

@@ -117,6 +117,8 @@ namespace Hearthwick.Net
         Building = 8,
         /// <summary>On the train: a car and a seat (the others seat them on their own copy of the train).</summary>
         OnTrain = 16,
+        /// <summary>Turning a front flip (the second jump): the others play the flip on their copy from when it is set.</summary>
+        Flipping = 32,
     }
 
     /// <summary>What everyone else needs to draw a player: where they are and what their rig is doing.</summary>

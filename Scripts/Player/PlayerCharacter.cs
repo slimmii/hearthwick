@@ -7,6 +7,7 @@
 // so jumping in plunges and bobs back up. The swimmer turns toward the stick and swims along its facing (gliding round in
 // arcs, slow to start, long glides), Shift for the crawl, Ctrl to paddle slowly. Space climbs out onto a ledge in reach
 // (a dock, a quay, a steep bank: Ledge), or hops up out of the water. Landing in water emits Events.Splash.
+// Space again in the air is a second jump with a front flip (one a jump; the rig turns: CharacterRig.Flip).
 // Ladders are climbed in PlayerCharacter.Ladder.cs.
 using System;
 using Godot;
@@ -37,6 +38,9 @@ namespace Hearthwick.Player
         public float WalkSpeed = 2.6f, RunSpeed = 5.6f, SprintSpeed = 8.2f;
         public float SwimSpeed = 2.4f, SwimSprintSpeed = 3.8f, SwimSlowSpeed = 1.2f;
         public float JumpSpeed = 6.2f, Gravity = 18f;
+        /// <summary>The second jump, in the air (with a front flip), and how long the flip takes.</summary>
+        public float AirJumpSpeed = 6.0f;
+        public const float FlipTime = 0.62f;
         /// <summary>How far under the surface the body's origin floats (the head and shoulders stay above it).</summary>
         public const float FloatDepth = 0.9f;
         // water depth over the ground (scaled by the character's height) where swimming starts / stops
@@ -45,6 +49,8 @@ namespace Hearthwick.Player
         float moveSpeed, rigDrop;
         float hopLock, ledgeIn, climbT = -1f;
         bool hopped;                  // in the air after hopping out of the water
+        bool airJumped;               // the second jump is spent (until standing on something again)
+        float flipT = -1f;            // 0..1 through the flip
         Vector3 climbFrom, climbTo;
         const uint FloorMask = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerProp | Terrain.LayerHidden;
         readonly CapsuleShape3D capsule = new() { Radius = 0.3f, Height = 1.35f };
@@ -78,12 +84,23 @@ namespace Hearthwick.Player
             GlobalPosition = p;
             Velocity = Vector3.Zero;
             climbT = -1f; Rig.Climb = 0f; hopped = false;
+            airJumped = false; flipT = -1f; Rig.Flip = 0f;
             LeaveLadder(); ladderLeft = null; ladderWait = 0f; ladderDropped = false;
             if (facing.HasValue) { Facing = facing.Value; Rig.Rotation = new Vector3(0, Facing, 0); }
         }
 
         public override void _PhysicsProcess(double delta)
         {
+            float dt = (float)delta;
+            // the flip turns on through whatever comes (landing early hurries it up); getting on or into something ends it
+            bool held = Riding != null || climbT >= 0f || OnLadder != null || Swimming;
+            if (held) airJumped = false;
+            if (flipT >= 0f)
+            {
+                flipT += dt / FlipTime * (IsOnFloor() ? 2.5f : 1f);
+                if (flipT >= 1f || held) flipT = -1f;
+            }
+            Rig.Flip = flipT >= 0f ? Math.Max(flipT, 1e-3f) : 0f;
             if (Riding != null)
             {
                 Swimming = false; Immersion = 0f; Ledge = null;
@@ -91,7 +108,6 @@ namespace Hearthwick.Player
                 LeaveLadder();
                 return;
             }
-            float dt = (float)delta;
             var w = GameWorld.Current;
             if (climbT >= 0f) { ClimbStep(dt); return; }
             var cam = w?.Cam;
@@ -180,9 +196,16 @@ namespace Hearthwick.Player
             v.X = hv.X; v.Z = hv.Z;
             if (IsOnFloor())
             {
-                hopped = false;
+                hopped = false; airJumped = false;
                 if (jump) v.Y = JumpSpeed;
                 else v.Y = Math.Min(v.Y, 0);
+            }
+            else if (jump && !airJumped)
+            {
+                // the second jump: up again from wherever the first one got to, turning a front flip
+                airJumped = true;
+                v.Y = AirJumpSpeed;
+                flipT = 0f;
             }
             v.Y -= Gravity * dt;
             Velocity = v;

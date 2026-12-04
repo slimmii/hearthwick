@@ -325,6 +325,7 @@ namespace Hearthwick.Net
             };
             if (p.Rig.Grounded) s.Flags |= StateFlags.Grounded;
             if (p.Rig.Swimming) s.Flags |= StateFlags.Swimming;
+            if (p.Rig.Flip > 0f) s.Flags |= StateFlags.Flipping;
             if (p.Riding is Horse h) { s.Flags |= StateFlags.OnHorse; s.Horse = h.Id; s.HorseSpeed = h.Speed; }
             if (p.Riding is Trains.TrainCar car && world.Feature<Trains.RailwayFeature>() is Trains.RailwayFeature rail)
             {
