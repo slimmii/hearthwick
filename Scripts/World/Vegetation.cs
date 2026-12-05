@@ -7,6 +7,10 @@
 // (WorldPlan: props, fence runs, fields, set pieces). Forests grow where a noise says so, with ferns, mushrooms, stumps
 // and fallen logs under the trees; meadows of tall grass and wildflowers elsewhere; flowers line the road verges; reeds,
 // cattails and lily pads grow at the water's edge. The candidates are tested in parallel (rows with their own seeds).
+//
+// In the snowy north (WorldLayout.Snow) other things grow: thicker woods of spruce, fir and pine with snow on their
+// boughs, frosted birches, leafless trees, snow on the bushes, the rocks and the dead wood, drifts of snow, dry tufts of
+// grass poking through, and no flowers. A thing is of the north when the ground under it is white.
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -94,16 +98,25 @@ namespace Hearthwick.World
         static readonly Color[] GrassTints = Hexes("#78c255", "#93cf60", "#62b04c", "#86c45a");
         static readonly Color[] TallTints = Hexes("#86c25a", "#9ccb62", "#b2c868");
         static readonly Color[] FernTints = Hexes("#5cae52", "#4c9a48", "#6ab85a");
+        // the north: bluer conifers, birches white with frost (a few still gold), dark bushes, straw-dry grass
+        static readonly Color[] SpruceTints = Lit(Hexes("#3f8a5c", "#4a9463", "#3a8050", "#448a52"), 0.1f);
+        static readonly Color[] FrostTints = Hexes("#e6eff6", "#d6e4f0", "#e6eff6", "#dbe8f2", "#d6e4f0", "#e6eff6", "#e8c95a");
+        static readonly Color[] SnowBushTints = Hexes("#3f7f4d", "#4a8a55", "#35743f");
+        static readonly Color[] DryTints = Hexes("#d8d2a8", "#cfc79a", "#e2dcba");
+
+        /// <summary>How much lower the forest noise has to be for a wood in the far north than in the valley: the woods
+        /// are thicker there (the terrain paints its forest floor by the same number).</summary>
+        public const float NorthWoods = 0.1f;
 
         void MakeKinds()
         {
             // trees: a detailed near version (wind, shadows) and a simple far version of the same shape that is always
             // drawn (in big chunks; it sits just inside the near one, so up close it is hidden)
             const float near = 140f;
-            Kind Tree(string id, NatureMeshes.TreeShape shape, Color[] tints, float radius, float minScale = 0.8f, float maxScale = 1.25f, InstKind far = null, Color? fruit = null)
+            Kind Tree(string id, NatureMeshes.TreeShape shape, Color[] tints, float radius, float minScale = 0.8f, float maxScale = 1.25f, InstKind far = null, Color? fruit = null, bool snow = false)
             {
-                far ??= new InstKind { Id = id + "_far", Mesh = NatureMeshes.Tree(shape, NatureMeshes.TintLeaf, true), VisibleTo = 950f, Chunk = 256f, Shadow = false, Tinted = true };
-                var mesh = fruit is Color fc ? NatureMeshes.Tree(shape, NatureMeshes.Leaves(AppleLeaf), false, fc) : NatureMeshes.Tree(shape, NatureMeshes.TintLeaf);
+                far ??= new InstKind { Id = id + "_far", Mesh = NatureMeshes.Tree(shape, NatureMeshes.TintLeaf, true, null, snow), VisibleTo = 950f, Chunk = 256f, Shadow = false, Tinted = true };
+                var mesh = fruit is Color fc ? NatureMeshes.Tree(shape, NatureMeshes.Leaves(AppleLeaf), false, fc) : NatureMeshes.Tree(shape, NatureMeshes.TintLeaf, false, null, snow);
                 var k = Add(id, mesh, near, 64f, true, far, tints);
                 k.CollideRadius = radius; k.MinScale = minScale; k.MaxScale = maxScale;
                 return k;
@@ -112,9 +125,23 @@ namespace Hearthwick.World
             Tree("tree_apple", NatureMeshes.TreeShape.Oak, null, 0.35f, far: oak.Far, fruit: Palette.Hex("#e8483a"));
             Tree("tree_poplar", NatureMeshes.TreeShape.Poplar, GreenTints, 0.27f, 0.8f, 1.2f);
             Tree("tree_umbrella", NatureMeshes.TreeShape.Umbrella, TreeTints, 0.32f, 0.85f, 1.3f);
-            Tree("birch", NatureMeshes.TreeShape.Birch, BirchTints, 0.22f, 0.85f, 1.3f);
+            var birch = Tree("birch", NatureMeshes.TreeShape.Birch, BirchTints, 0.22f, 0.85f, 1.3f);
             Tree("pine", NatureMeshes.TreeShape.Fir, PineTints, 0.32f, 0.85f, 1.5f);
             Tree("pine_tall", NatureMeshes.TreeShape.TallPine, PineTints, 0.28f, 0.8f, 1.25f);
+            // the trees of the north: snow lies on them. The young spruce is the spruce, small; the frosted birch is the
+            // birch in other colours (both draw with the meshes of the kind they are made from)
+            Kind Like(string id, Kind of, Color[] tints, float minScale, float maxScale)
+            {
+                var k = new Kind { Id = id, Near = of.Near, Far = of.Far, Tints = tints, MinScale = minScale, MaxScale = maxScale, CollideRadius = of.CollideRadius, CollideHeight = of.CollideHeight };
+                kinds[id] = k;
+                return k;
+            }
+            var spruce = Tree("spruce", NatureMeshes.TreeShape.Spruce, SpruceTints, 0.26f, 0.85f, 1.45f, snow: true);
+            Like("spruce_young", spruce, SpruceTints, 0.36f, 0.62f);
+            Tree("fir_snow", NatureMeshes.TreeShape.Fir, SpruceTints, 0.32f, 0.85f, 1.5f, snow: true);
+            Tree("pine_snow", NatureMeshes.TreeShape.TallPine, SpruceTints, 0.28f, 0.8f, 1.25f, snow: true);
+            Like("birch_frost", birch, FrostTints, 0.85f, 1.3f);
+            Tree("tree_bare", NatureMeshes.TreeShape.Bare, null, 0.3f, 0.85f, 1.35f, snow: true);
             // bushes
             var leafGrey = Foliage.Tint(new Color(0.9f, 0.9f, 0.9f));
             foreach (var (id, mesh) in new[]
@@ -133,6 +160,15 @@ namespace Hearthwick.World
                 k.MinScale = 0.8f; k.CollideRadius = 0.4f; k.CollideHeight = 1.6f;
             }
             Add("sapling", NatureMeshes.Sapling(leafGrey, 1), 220f, 128f, true, null, BushTints);
+            foreach (var (id, mesh) in new[]
+            {
+                ("bush_snow", NatureMeshes.Bush(leafGrey, 1, null, true)),
+                ("bush_holly", NatureMeshes.Bush(leafGrey, 3, Palette.Hex("#d9334a"), true)),
+            })
+            {
+                var k = Add(id, mesh, 280f, 128f, true, null, SnowBushTints);
+                k.MinScale = 0.7f; k.MaxScale = 1.1f;
+            }
             // flowers
             var white = Foliage.Tint(Palette.White);
             Add("flowers", NatureMeshes.FlowerPatch(white, 3), 115f, 64f, false, null, Hexes("#f3a6b8", "#fbf7ee", "#f2c14e", "#7aa6e8", "#f08cb4"));
@@ -157,6 +193,24 @@ namespace Hearthwick.World
                 var k = Add("stump", NatureMeshes.Stump(1), 200f, 128f);
                 k.CollideRadius = 0.38f; k.CollideHeight = 0.5f; k.MinScale = 0.8f; k.MaxScale = 1.25f;
             }
+            // the same under snow, and drifts of it
+            foreach (var (id, seed) in new[] { ("rock_snow_a", 1), ("rock_snow_b", 2) })
+            {
+                var k = Add(id, NatureMeshes.Rock(seed, snow: true), 350f, 128f);
+                k.CollideRadius = 0.6f; k.CollideHeight = 0.8f; k.MinScale = 0.6f; k.MaxScale = 1.8f; k.AlignToSlope = true;
+            }
+            {
+                var k = Add("log_snow", NatureMeshes.FallenLog(1, true), 220f, 128f);
+                k.CollideRadius = 0.5f; k.CollideHeight = 0.6f; k.MinScale = 0.85f; k.MaxScale = 1.15f; k.AlignToSlope = true;
+            }
+            {
+                var k = Add("stump_snow", NatureMeshes.Stump(1, true), 200f, 128f);
+                k.CollideRadius = 0.38f; k.CollideHeight = 0.5f; k.MinScale = 0.8f; k.MaxScale = 1.25f;
+            }
+            {
+                var k = Add("snow_drift", NatureMeshes.SnowDrift(1), 260f, 128f, false);
+                k.MinScale = 0.7f; k.MaxScale = 1.7f; k.AlignToSlope = true;
+            }
             // ground cover
             var grassGrey = Foliage.Tint(new Color(0.92f, 0.92f, 0.92f));
             {
@@ -169,6 +223,7 @@ namespace Hearthwick.World
             Add("mushroom", NatureMeshes.Mushrooms(), 80f, 64f, false);
             // the water's edge
             Add("reeds", NatureMeshes.Reeds(2, true), 150f, 64f, false).MaxScale = 1.2f;
+            Add("reeds_dry", NatureMeshes.Reeds(2, true, NatureMeshes.ReedDry), 150f, 64f, false).MaxScale = 1.2f;
             Add("lilypads", NatureMeshes.LilyPads(1), 140f, 64f, false).OnWater = true;
         }
 
@@ -181,7 +236,8 @@ namespace Hearthwick.World
             foreach (var k in v.kinds.Values)
             {
                 list.Add((k.Id, k.Near.Mesh, k.Tints?[0]));
-                if (k.Far != null && k.Id != "tree_apple") list.Add((k.Far.Id, k.Far.Mesh, k.Tints?[0]));
+                // (a far tree stands once: the apple tree, the young spruce and the frosted birch share another kind's)
+                if (k.Far != null && k.Far.Id == k.Id + "_far") list.Add((k.Far.Id, k.Far.Mesh, k.Tints?[0]));
             }
             v.Free();
             return list;
@@ -222,8 +278,13 @@ namespace Hearthwick.World
                 clear = MathF.Min(clear, Noise.Smooth(t.Authored ? 70f : t.Radius * 0.6f, t.Authored ? 140f : t.Radius + 50f, (p - t.Center).Length));
             // the sea air: fewer trees right behind the beaches
             clear *= Noise.Smooth(30f, 110f, WorldLayout.CoastDist(x, z));
-            return Noise.Smooth(0.5f, 0.68f, n) * clear;
+            // (the woods of the north are thicker)
+            float at = 0.5f - WorldLayout.North(x, z) * NorthWoods;
+            return Noise.Smooth(at, at + 0.18f, n) * clear;
         }
+
+        /// <summary>Does what grows at (x, z) grow in the snow? (As the ground is painted: Terrain.GroundColor.)</summary>
+        static bool Snowy(float x, float z) => WorldLayout.Snow(x, z) > 0.5f;
 
         /// <summary>0..1: open meadows (tall grass, wildflowers).</summary>
         static float Meadow(float x, float z) => Noise.Smooth(0.52f, 0.72f, Noise.Fbm(x / 60f, z / 60f, 31, 3) * 0.5f + 0.5f);
@@ -301,6 +362,7 @@ namespace Hearthwick.World
             float half = WorldLayout.HalfSize;
             string[] bushes = { "bush", "bush", "bush", "bush_berry", "bush_flower" };
             string[] flowerKinds = { "flowers", "wild_round", "wild_spike", "wild_cup" };
+            string SnowBush(Random rnd) => rnd.NextDouble() < 0.3 ? "bush_holly" : "bush_snow";
 
             // trees: a jittered grid, denser in forests (a second, finer grid fills the forests in); birches in groves
             void TreeAt(float x, float z, Random rnd, List<Spot> o, float f)
@@ -310,7 +372,13 @@ namespace Hearthwick.World
                 bool high = h > 28f || Noise.Fbm(x / 90f, z / 90f, 99, 2) > 0.25f;
                 bool grove = Noise.Fbm(x / 70f, z / 70f, 123, 2) > 0.3f;
                 double pick = rnd.NextDouble();
-                string kind = high ? (pick < 0.24 ? "pine_tall" : "pine")
+                bool snowy = Snowy(x, z);
+                // (the north: spruces above all, firs and pines among them, birches in their groves, the odd bare tree;
+                // out in the open more of the trees are young or bare)
+                string kind = snowy ? (grove && pick < 0.45 ? "birch_frost"
+                        : pick < 0.5 ? "spruce" : pick < 0.66 ? "fir_snow" : pick < 0.78 ? "pine_snow"
+                        : pick < (f > 0.35f ? 0.92 : 0.86) ? "spruce_young" : "tree_bare")
+                    : high ? (pick < 0.24 ? "pine_tall" : "pine")
                     : grove && pick < 0.6 ? "birch"
                     : pick < 0.62 ? "tree" : pick < 0.82 ? "tree_umbrella" : "tree_poplar";
                 o.Add(S(kind, x, z, rnd));
@@ -322,7 +390,8 @@ namespace Hearthwick.World
                         double roll = rnd.NextDouble();
                         float a = (float)rnd.NextDouble() * 6.28f, d = 1.4f + (float)rnd.NextDouble() * 2.8f;
                         float mx = x + Mathf.Cos(a) * d, mz = z + Mathf.Sin(a) * d;
-                        string under = roll < 0.5 ? "fern" : roll < 0.62 ? "mushroom" : roll < 0.74 ? bushes[rnd.Next(bushes.Length)] : null;
+                        string under = snowy ? (roll < 0.14 ? SnowBush(rnd) : roll < 0.3 ? "snow_drift" : null)
+                            : roll < 0.5 ? "fern" : roll < 0.62 ? "mushroom" : roll < 0.74 ? bushes[rnd.Next(bushes.Length)] : null;
                         if (under != null && !Blocked(mx, mz, 0.3f)) o.Add(S(under, mx, mz, rnd));
                     }
                 }
@@ -356,6 +425,16 @@ namespace Hearthwick.World
                 double roll = rnd.NextDouble();
                 float bushChance = 0.14f + MathF.Max(0, edge) * 0.3f;
                 bool hill = world.HF.Height(x, z) > 25f;
+                if (Snowy(x, z))
+                {
+                    // the north: fewer bushes (snow on them), the stones and the dead wood under snow, drifts of it
+                    bushChance *= 0.6f;
+                    if (roll < bushChance) { if (!Blocked(x, z, 1f)) o.Add(S(SnowBush(rnd), x, z, rnd)); }
+                    else if (roll < bushChance + 0.05 + (hill ? 0.15 : 0)) { if (!Blocked(x, z, 1f)) o.Add(S(rnd.NextDouble() < 0.5 ? "rock_snow_a" : "rock_snow_b", x, z, rnd)); }
+                    else if (roll < bushChance + 0.09 + f * 0.08) { if (!Blocked(x, z, 1.8f)) o.Add(S(rnd.NextDouble() < 0.45 ? "log_snow" : "stump_snow", x, z, rnd)); }
+                    else if (roll < bushChance + 0.23 + f * 0.08) { if (!Blocked(x, z, 0.8f)) o.Add(S("snow_drift", x, z, rnd)); }
+                    return;
+                }
                 if (roll < bushChance) { if (!Blocked(x, z, 1f)) o.Add(S(rnd.NextDouble() < 0.12 ? "bush_tall" : rnd.NextDouble() < 0.1 ? "sapling" : bushes[rnd.Next(bushes.Length)], x, z, rnd)); }
                 else if (roll < bushChance + 0.05 + (hill ? 0.15 : 0)) { if (!Blocked(x, z, 1f)) o.Add(S(f > 0.4f || rnd.NextDouble() < 0.3 ? "rock_moss" : rnd.NextDouble() < 0.5 ? "rock_a" : "rock_b", x, z, rnd)); }
                 else if (roll < bushChance + 0.09 + f * 0.08) { if (!Blocked(x, z, 1.8f)) o.Add(S(rnd.NextDouble() < 0.45 ? "log" : "stump", x, z, rnd)); }
@@ -369,7 +448,8 @@ namespace Hearthwick.World
                 bool nearRoad = verge > 2.0f && verge < 6.5f;
                 float chance = meadow * 0.8f + (nearRoad ? 0.4f : 0f) + Forest(x, z) * 0.05f + 0.03f;
                 if (rnd.NextDouble() > chance) return;
-                if (Blocked(x, z, 0.2f)) return;
+                // (nothing flowers in the snow)
+                if (Snowy(x, z) || Blocked(x, z, 0.2f)) return;
                 float pick = Noise.Fbm(x / 22f, z / 22f, 5, 2) * 0.5f + 0.5f;
                 float hue = Noise.Fbm(x / 17f, z / 17f, 6, 2) * 0.5f + 0.5f;
                 var k = kinds[flowerKinds[(int)(pick * 3.99f) % 4]];
@@ -384,13 +464,22 @@ namespace Hearthwick.World
                 float f = Forest(x, z);
                 double roll = rnd.NextDouble();
                 string kind;
+                Color? tint = null;
+                if (Snowy(x, z))
+                {
+                    // the north: here and there a dry tuft through the snow, more of them in the meadows
+                    if (roll > 0.05 + meadow * 0.09) return;
+                    kind = rnd.NextDouble() < 0.35 + meadow * 0.4 ? "grass_tall" : "grass";
+                    if (Blocked(x, z, 0f)) return;
+                    o.Add(S(kind, x, z, rnd, DryTints[rnd.Next(DryTints.Length)]));
+                    return;
+                }
                 if (roll < 0.62) kind = meadow > 0.3f && rnd.NextDouble() < meadow * 0.8f ? "grass_tall" : "grass";
                 else if (roll < 0.68) kind = "clover";
                 else if (roll < 0.68 + f * 0.25f) kind = "fern";
                 else return;
                 if (Blocked(x, z, 0f)) return;
                 // grass colour drifts in big patches
-                Color? tint = null;
                 if (kind == "grass")
                 {
                     float n = Noise.Fbm(x / 40f, z / 40f, 9, 2) * 0.5f + 0.5f;
@@ -413,6 +502,13 @@ namespace Hearthwick.World
                     if (roll > 0.05f + n * 0.12f) return;
                     bool tree = roll < 0.05f;
                     if (Blocked(x, z, tree ? 2.5f : 1.2f) || plan.InCorridor(x, z, tree ? 1.5f : 0.8f)) return;
+                    if (Snowy(x, z))
+                    {
+                        // a town in the snow: spruces, frosted birches and bare trees between the houses, no flowers
+                        double pick = rnd.NextDouble();
+                        o.Add(S(!tree ? SnowBush(rnd) : pick < 0.4 ? "spruce" : pick < 0.6 ? "birch_frost" : pick < 0.8 ? "tree_bare" : "spruce_young", x, z, rnd));
+                        return;
+                    }
                     if (tree)
                     {
                         double pick = rnd.NextDouble();
@@ -452,13 +548,15 @@ namespace Hearthwick.World
                     // dry bank: reeds only right at the edge
                     float level = nearRiver && !nearLake ? world.HF.RiverLevelAt(river, along) : spring != null ? world.HF.SpringLevel(spring) : lake;
                     if (ground - level > 0.55f || world.HF.Slope(x, z) > 0.45f) return;
-                    if (rnd.NextDouble() < 0.55) o.Add(S("reeds", x, z, rnd));
+                    if (rnd.NextDouble() < 0.55) o.Add(S(Snowy(x, z) ? "reeds_dry" : "reeds", x, z, rnd));
                 }
                 else
                 {
+                    // (in the north the reeds stand dry and there are no lily pads)
+                    bool snowy = Snowy(x, z);
                     float depth = water - ground;
-                    if (depth < 0.35f && rnd.NextDouble() < 0.45) o.Add(S("reeds", x, z, rnd));
-                    else if (depth > 0.3f && depth < 2.6f && (nearLake || spring != null) && rnd.NextDouble() < 0.12) o.Add(S("lilypads", x, z, rnd));
+                    if (depth < 0.35f && rnd.NextDouble() < 0.45) o.Add(S(snowy ? "reeds_dry" : "reeds", x, z, rnd));
+                    else if (!snowy && depth > 0.3f && depth < 2.6f && (nearLake || spring != null) && rnd.NextDouble() < 0.12) o.Add(S("lilypads", x, z, rnd));
                 }
             });
         }

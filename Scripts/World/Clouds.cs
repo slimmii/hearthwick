@@ -161,12 +161,14 @@ namespace Hearthwick.World
         {
             r.Add("sky_debug", "Sky performance and settings: measures the GPU / CPU render time over some frames (frames), and can " +
                 "change the sky's process mode (automatic / quality / incremental / realtime), radiance size (32..2048), the background " +
-                "(sky / color), show or hide the 3D clouds, or try another sky shader.", S.Object(
+                "(sky / color), show or hide the 3D clouds, try another sky shader, or make the northern lights play (aurora: " +
+                "0..1 every night wherever the camera is, -1 as the night and the place have it).", S.Object(
                 ("frames", S.Int("Frames to average the render time over (0: no measurement).", 0, 2000)),
                 ("process_mode", S.Str("Sky process mode.", "automatic", "quality", "incremental", "realtime")),
                 ("radiance", S.Int("Radiance size.", 32, 2048)),
                 ("background", S.Str("Background.", "sky", "color")),
                 ("clouds3d", S.Bool("Show the 3D clouds.")),
+                ("aurora", S.Num("The northern lights' strength, forced (0..1), or -1 to let the night decide.", -1, 1)),
                 ("shader_file", S.Str("A sky shader file to try instead (absolute path; empty restores the game's)."))), async (c, a) =>
                 {
                     var env = world.Time.Env.Environment;
@@ -199,11 +201,16 @@ namespace Hearthwick.World
                     if (a.Has("background"))
                         env.BackgroundMode = a.Str("background") == "color" ? Godot.Environment.BGMode.Color : Godot.Environment.BGMode.Sky;
                     if (a.Has("clouds3d")) Visible = a.Bool("clouds3d", true);
+                    if (a.Has("aurora")) world.Time.AuroraForce = (float)a.Num("aurora", -1);
                     var o = new JsonObject
                     {
                         ["process_mode"] = sky.ProcessMode.ToString(), ["radiance"] = sky.RadianceSize.ToString(),
                         ["background"] = env.BackgroundMode.ToString(), ["clouds3d"] = Visible,
                         ["cloudiness"] = Math.Round(world.Time.Cloudiness, 2),
+                        // (the lights in the sky now; what the clock has for this hour wherever one stands; forced)
+                        ["aurora"] = Math.Round(world.Time.Aurora, 2),
+                        ["aurora_tonight"] = Math.Round(WorldLayout.NorthernLights(world.Time.Day, world.Time.Hour), 2),
+                        ["aurora_forced"] = world.Time.AuroraForce >= 0f,
                     };
                     int frames = a.Int("frames", 0);
                     if (frames > 0)

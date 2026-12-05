@@ -93,10 +93,13 @@ namespace Hearthwick.UI
                         c = new Color("#a8d47a").Lerp(new Color("#7fb35a"), Mathf.Clamp(t * 2f, 0f, 1f)).Lerp(new Color("#c9c0a8"), Mathf.Clamp((t - 0.45f) * 2.2f, 0f, 1f));
                         if (h > 70f) c = c.Lerp(new Color("#f4f2ea"), Mathf.Clamp((h - 70f) / 15f, 0f, 1f));
                         if (h < 2.2f && WorldLayout.CoastDist(wx, wz) < 50f) c = new Color("#eedfae");
+                        // the snowy north: white (its fields too, lying fallow)
+                        float snow = WorldLayout.Snow(wx, wz);
+                        c = c.Lerp(new Color("#eef2f6"), snow);
                         var n = hf.Normal(wx, wz);
                         float shade = 0.82f + 0.5f * (-n.X * 0.55f + n.Y * 0.35f - n.Z * 0.55f);
                         c = new Color(c.R * shade, c.G * shade, c.B * shade);
-                        if (WorldLayout.FieldAt(p, 0) != null) c = new Color("#e2c66e");
+                        if (WorldLayout.FieldAt(p, 0) != null) c = new Color("#e2c66e").Lerp(new Color("#dfe3e2"), snow);
                         if (WorldLayout.RoadEdgeDist(p) < 0.8f) c = new Color("#b98a55");
                         if (WorldLayout.PlazaEdgeDist(p, out _) < 0) c = new Color("#d9d2c2");
                         if (WorldLayout.NearLot(p, 0.01f)) c = new Color("#c0573f");

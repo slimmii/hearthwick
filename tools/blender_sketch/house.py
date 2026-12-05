@@ -2,7 +2,10 @@
 # with the soft, rounded farm animals. Chunky rounded timbers, fat corner posts, a stone plinth that bulges out at the
 # foot, thick window and door frames, and a thick roof whose slopes puff up between the eave and the ridge, with
 # rolled edges all round and a fat ridge roll. Ports to Scripts/Building/BuildingMesher.cs (+ BuildingMesher.Pudgy.cs).
-# Run in Blender: exec(open('<repo>/tools/blender_sketch/house.py').read()). It builds its own scene ("House").
+# In the snowy north the roofs lie under snow (snow=True: a thick white blanket over each slope, slid off above the
+# eaves, a white ridge, a cap on the chimney).
+# Run in Blender: exec(open('<repo>/tools/blender_sketch/house.py').read()). It builds its own scenes ("House", and
+# "HouseSnow" on white ground; SNOW_ONLY = True before the exec builds only the second).
 import os; S = os.path.dirname(os.path.abspath(__file__)) + '/' if '__file__' in dir() else '/home/slimmii/Git/dungeon-alchemist/fungeon/tools/blender_sketch/'
 exec(open(S + 'faceted.py').read())
 
@@ -16,6 +19,8 @@ CornerR = 0.22      # the fat round post at an outside corner
 PlinthOut = 0.18; PlinthTop = 0.5; PlinthR = 0.15
 Plaster = hexc('#f1e6cf'); BeamC = P.WoodDark; StoneC = hexc('#9c968c'); RoofC = P.Roof; Glass = hexc('#bfe3f0'); Shutter = hexc('#3fa7b8')
 FrameC = P.Wood
+SnowTh = 0.15      # how thick the snow lies on a roof
+SnowC = hexc('#f4f7fa'); SnowEdgeC = hexc('#dbe6f2')
 
 def floor_y(l): return Foundation + l * StoryH
 
@@ -132,11 +137,34 @@ def puff_sheet(b, P_, nu, nt, col):
     b.quad(pts[0][0], pts[0][nu], pts[nt][nu], pts[nt][0], dark(P.Wood, 0.1))
     return nrm
 
+def ease(a, b_, x):
+    t = max(0.0, min(1.0, (x - a) / (b_ - a))); return t * t * (3 - 2 * t)
+
+def snow_sheet(b, P_, nrm, nu, seed):
+    """Snow on a roof slope (BuildingMesher.SnowSheet): a second sheet over the slope from a scalloped line above the
+    eave (where it slid off in rounded tongues) up to the ridge, a rounded lip at its lower edge, thinning to nothing
+    at the slope's two ends so the rolled edges of the roof show through."""
+    ns = nu * 4; nk = 6
+    verts = []
+    def lip(x):   # rounded tongues: a smooth noise along the eave, one tongue to a tile or so
+        i = math.floor(x); f = x - i; f = f * f * (3 - 2 * f)
+        return H(seed, i) + (H(seed, i + 1) - H(seed, i)) * f
+    for k in range(nk + 1):
+        for i in range(ns + 1):
+            u = i / ns
+            low = 0.1 + 0.17 * lip(u * nu * 1.3)
+            t = min(1.0, low + (1 - low) * k / nk)
+            ends = ease(0.0, 0.08, u) * ease(1.0, 0.92, u)
+            depth = SnowTh * (1 - (1 - k / nk) ** 3) * ends
+            verts.append(P_(u, t) + nrm * (RoofTh + bump(t) + depth + 0.006))
+    faces = [(k * (ns + 1) + i, k * (ns + 1) + i + 1, (k + 1) * (ns + 1) + i + 1, (k + 1) * (ns + 1) + i) for k in range(nk) for i in range(ns)]
+    b._emit(verts, faces, SnowC, True)
+
 def roll(b, path, rad, col):
     """A rolled edge: a round section of radius rad[i] along path (MeshBuilder.Sweep)."""
     b.sweep(path, rad, rad, col, 12)
 
-def pitched_roof(b, x0, z0, x1, z1, yb, col, hip, wall, timber):
+def pitched_roof(b, x0, z0, x1, z1, yb, col, hip, wall, timber, snow=False):
     wx = x1 - x0; wz = z1 - z0; alongX = wx >= wz
     ln = wx if alongX else wz; span = wz if alongX else wx
     centre = V((x0 + x1) / 2, yb, (z0 + z1) / 2)
@@ -151,12 +179,14 @@ def pitched_roof(b, x0, z0, x1, z1, yb, col, hip, wall, timber):
     for sd in (-1, 1):
         e0 = V(-L, eaveY, sd * Sd); e1 = V(L, eaveY, sd * Sd)
         nrm = puff_sheet(b, lambda u, t: (e0.lerp(e1, u)).lerp(r0.lerp(r1, u), t), max(2, int(ln / 1.5)), nt, col)
+        if snow: snow_sheet(b, lambda u, t: (e0.lerp(e1, u)).lerp(r0.lerp(r1, u), t), nrm, max(2, int(ln / 1.5)), 11 + sd)
         mid = RoofTh * 0.5
         roll(b, [e0 + nrm * mid, e1 + nrm * mid], [mid + 0.05] * 2, edge)
     if hip:
         for sd in (-1, 1):
             a = V(sd * L, eaveY, -Sd); d = V(sd * L, eaveY, Sd); rp = r0 if sd < 0 else r1
             nrm = puff_sheet(b, lambda u, t: (a.lerp(d, u)).lerp(rp, t), 4, nt, col)
+            if snow: snow_sheet(b, lambda u, t: (a.lerp(d, u)).lerp(rp, t), nrm, 4, 15 + sd)
             roll(b, [a + nrm * (RoofTh / 2), d + nrm * (RoofTh / 2)], [RoofTh / 2 + 0.03] * 2, edge)
             # the hip lines: rolls from each corner up to the ridge's end
             for cz in (-1, 1):
@@ -188,23 +218,25 @@ def pitched_roof(b, x0, z0, x1, z1, yb, col, hip, wall, timber):
                 for j in range(nt + 1):
                     tt = j / nt; th = RoofTh + bump(tt); path.append(e.lerp(rr, tt) + nrm * (th * 0.5)); rad.append(th * 0.5 + 0.03)
                 roll(b, path, rad, edge)
-    # a fat ridge roll
+    # a fat ridge roll (under snow: white, and fatter)
     top = V(0, RoofTh / Pitch * 0.8 + 0.02, 0)
-    if (r1 - r0).length > 0.05: roll(b, [r0 + top - V(0 if hip else 0.08, 0, 0), r1 + top + V(0 if hip else 0.08, 0, 0)], [0.26, 0.26], edge)
-    else: b.sphere(r0 + top, 0.3, edge, 8, 12)
+    rr_ = 0.32 if snow else 0.26; rc_ = SnowC if snow else edge
+    if (r1 - r0).length > 0.05: roll(b, [r0 + top - V(0 if hip else 0.08, 0, 0), r1 + top + V(0 if hip else 0.08, 0, 0)], [rr_, rr_], rc_)
+    else: b.sphere(r0 + top, rr_ + 0.04, rc_, 8, 12)
     b.pop()
     return rh
 
-def chimney(b, x, z, ybase, ytop):
-    """A chubby chimney: a rounded stack that narrows a little, a fat rounded cap."""
+def chimney(b, x, z, ybase, ytop, snow=False):
+    """A chubby chimney: a rounded stack that narrows a little, a fat rounded cap (under a cushion of snow)."""
     h = ytop - ybase
     b.round_box(V(x, ybase + h * 0.35, z), (0.95, h * 0.7, 0.95), 0.2, P.Stone, 3)
     b.round_box(V(x, ybase + h * 0.72, z), (0.82, h * 0.56, 0.82), 0.18, P.Stone, 3)
     b.round_box(V(x, ytop - 0.08, z), (1.08, 0.3, 1.08), 0.14, P.StoneDark, 3)
+    if snow: b.round_box(V(x, ytop + 0.11, z), (1.0, 0.2, 1.0), 0.1, SnowC, 3)
 
 # ------------------------------------------------------------------ a whole house
 
-def house(name, x_at, W, D, levels, roof, timber, wall, openings, chim=None, sc=None):
+def house(name, x_at, W, D, levels, roof, timber, wall, openings, chim=None, sc=None, snow=False):
     b = FB()
     # walls: front (z = 0, outside -z), back (z = D), left (x = 0, outside -x), right (x = W)
     sides = [((False, i, 0), -1) for i in range(W)] + [((False, i, D), 1) for i in range(W)] + \
@@ -227,17 +259,18 @@ def house(name, x_at, W, D, levels, roof, timber, wall, openings, chim=None, sc=
     # the floor slab top so it reads closed
     b.box(V(W * T / 2, Foundation - 0.05, D * T / 2), (W * T, 0.1, D * T), hexc('#c8a27a'))
     yb = floor_y(levels)
-    rh = pitched_roof(b, 0, 0, W * T, D * T, yb, RoofC, roof == 'hip', wall, timber)
-    if chim: chimney(b, chim[0], chim[1], yb - 0.4, yb + rh + 1.25)
+    rh = pitched_roof(b, 0, 0, W * T, D * T, yb, RoofC, roof == 'hip', wall, timber, snow)
+    if chim: chimney(b, chim[0], chim[1], yb - 0.4, yb + rh + 1.25, snow)
     b.build(name, x_at, 0, sc)
 
-def build_houses():
-    sc = sketch_scene('House', (20, 12, 14))
+def build_houses(snow=False):
+    sc = sketch_scene('HouseSnow', (20, 12, 14), (0.84, 0.88, 0.93), 'SnowGround') if snow else sketch_scene('House', (20, 12, 14))
     ops = {(0, False, 1, 0): 'window', (0, False, 2, 0): 'door', (0, False, 3, 0): 'window',
            (1, False, 1, 0): 'window', (1, False, 3, 0): 'window', (0, True, 0, 1): 'window', (1, True, 0, 2): 'window',
            (0, True, 5, 2): 'window', (1, True, 5, 1): 'window'}
-    house('timber_gable', -11, 5, 4, 2, 'gable', True, Plaster, ops, chim=(5.5, 4.4), sc=sc)
+    house('timber_gable', -11, 5, 4, 2, 'gable', True, Plaster, ops, chim=(5.5, 4.4), sc=sc, snow=snow)
     ops2 = {(0, False, 1, 0): 'door', (0, False, 2, 0): 'window', (0, True, 0, 1): 'window', (0, True, 3, 1): 'window'}
-    house('cottage_hip', 3, 3, 3, 1, 'hip', False, hexc('#f4d9a8'), ops2, chim=(1.2, 3.0), sc=sc)
+    house('cottage_hip', 3, 3, 3, 1, 'hip', False, hexc('#f4d9a8'), ops2, chim=(1.2, 3.0), sc=sc, snow=snow)
 
-build_houses()
+if not globals().get('SNOW_ONLY'): build_houses()
+build_houses(snow=True)

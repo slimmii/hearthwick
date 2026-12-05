@@ -1,7 +1,8 @@
 // A storybook sky: a soft gradient from the hazy horizon to a deeper zenith, a round sun with a warm glow that hugs the
 // horizon at sunrise / sunset, soft puffy clouds on a curved layer high above (lit from the sun's side, with silver
 // linings, getting smaller and flatter toward the horizon and fading into its haze), and at night round twinkling
-// stars and a moon. DayNight.cs sets the uniforms (ten times a second); the 3D clouds (Clouds.cs) share sky_common.
+// stars and a moon, and over the north, some nights, the northern lights. DayNight.cs sets the uniforms (ten times a
+// second); the 3D clouds (Clouds.cs) share sky_common.
 // Everything is smooth noise on an integer hash, so it stays continuous at any distance.
 shader_type sky;
 
@@ -22,7 +23,8 @@ uniform vec3 moon_dir = vec3(0.0, -1.0, 0.0);
 uniform vec3 light_dir = vec3(0.3, 0.85, 0.4);	// what lights the clouds: the sun, or the moon at night
 uniform float cloudiness = 0.5;
 uniform vec2 cloud_offset = vec2(0.0);		// the wind's drift, in layer units (DayNight)
-uniform float sky_clock = 0.0;				// seconds, wrapped (twinkling)
+uniform float sky_clock = 0.0;				// seconds, wrapped at an hour (twinkling)
+uniform float aurora = 0.0;					// the northern lights: 0 none .. 1 a strong night (DayNight)
 
 // The cloud layer: a shell at height 1 over a small stylised planet (radius 8), so the distance along a ray is 1 at the
 // zenith and ~4 at the horizon.
@@ -67,6 +69,44 @@ vec3 stars(vec3 d) {
 	return tint * s * tw * (0.5 + 1.5 * big);
 }
 
+// One curtain of the northern lights: a sheet of light standing east to west over the land to the north (at z = -dist,
+// waving), from its hem at height 1 up to top. The view ray is cut with the sheet (its waving counted in by one step),
+// and where it meets it the light is brightest just above the hem and fades upward, in upright rays (noise along the
+// sheet, so they crowd together toward the east and the west, where the sheet runs away from the eye): green at the
+// hem, teal and violet above. t turns once an hour (the sky clock wraps there), so everything moves in whole turns.
+vec3 curtain(vec3 d, float dist, float top, float seed, float t) {
+	if (d.z > -0.04) return vec3(0.0);
+	float x = dist * d.x / -d.z;
+	float wave = sin(x * 0.42 + seed * 2.1 + 1.3 * sin(t * 53.0 + seed)) * 0.3
+		+ sin(x * 1.07 - seed * 3.7 + 1.6 * cos(t * 37.0 + seed * 2.0)) * 0.13;
+	float s = dist * (1.0 + wave) / -d.z;
+	x = s * d.x;
+	float y = s * d.y;
+	// the rays: bright and dim strands that shimmer in place, and fringe the hem
+	vec2 shimmer = 1.6 * vec2(cos(t * 120.0 + seed), sin(t * 120.0 + seed));
+	float strand = hw_vnoise(vec2(x * 7.0 + seed * 31.0, seed * 9.0) + shimmer) * 0.7
+		+ hw_vnoise(vec2(x * 19.0 - seed * 17.0, seed * 4.0) - shimmer) * 0.3;
+	float v = (y - 1.0 - (strand - 0.5) * 0.16) / (top - 1.0);
+	if (v < -0.1 || v > 1.0) return vec3(0.0);
+	float glow = smoothstep(-0.08, 0.03, v) * (0.2 + 0.8 * pow(1.0 - clamp(v, 0.0, 1.0), 2.2)) * (1.0 - smoothstep(0.7, 1.0, v));
+	glow *= mix(1.0, 0.25 + 1.2 * smoothstep(0.2, 0.8, strand), 0.3 + 0.6 * clamp(v, 0.0, 1.0));
+	// stretches of the curtain flare up and die down
+	vec2 slow = 1.2 * vec2(cos(t * 23.0 + seed * 3.0), sin(t * 23.0 + seed * 3.0));
+	glow *= 0.2 + 0.8 * smoothstep(0.28, 0.66, hw_vnoise(vec2(x * 0.45 + seed * 13.0, seed * 5.0) + slow));
+	// far along the sheet it thins out (and the rays would get finer than a pixel)
+	glow *= 1.0 - smoothstep(2.6, 5.5, s / dist);
+	vec3 c = mix(vec3(0.09, 1.0, 0.26), vec3(0.05, 0.78, 0.6), smoothstep(0.2, 0.65, v));
+	c = mix(c, vec3(0.62, 0.2, 0.95), smoothstep(0.45, 0.95, v) * 0.92);
+	return c * glow;
+}
+
+// The northern lights: three curtains, the nearest high in the northern sky, the farthest low over the mountains.
+vec3 northern_lights(vec3 d) {
+	float t = sky_clock * (TAU / 3600.0);
+	vec3 c = curtain(d, 1.15, 2.2, 1.0, t) * 0.8 + curtain(d, 2.0, 2.3, 2.0, t) + curtain(d, 3.3, 2.1, 3.0, t) * 0.85;
+	return c * smoothstep(0.03, 0.14, d.y);
+}
+
 void sky() {
 	vec3 d = normalize(EYEDIR);
 	float h = d.y;
@@ -97,6 +137,11 @@ void sky() {
 		mcol *= 0.82 + 0.18 * sqrt(max(1.0 - dot(muv, muv), 0.0));
 		col = mix(col, mcol * 1.05, mdisc * night);
 		col += vec3(0.55, 0.65, 1.0) * (exp(-mang * 25.0) * 0.22 + exp(-mang * 5.0) * 0.06) * night * above;
+		// the northern lights (behind the clouds; the fog's radiance map makes do with a breath of their green)
+		if (aurora > 0.005) {
+			if (AT_CUBEMAP_PASS) col += vec3(0.02, 0.1, 0.06) * aurora * smoothstep(0.1, -0.6, d.z) * above;
+			else col += northern_lights(d) * aurora * 0.72;
+		}
 	}
 
 	// clouds

@@ -111,14 +111,16 @@ namespace Hearthwick.Building
 
         // ------------------------------------------------------------------ the chimney
 
-        /// <summary>A chubby chimney standing on foot: a rounded stack that narrows a little, under a fat rounded cap.</summary>
-        public static void Chimney(MeshBuilder b, Vector3 foot, float height)
+        /// <summary>A chubby chimney standing on foot: a rounded stack that narrows a little, under a fat rounded cap
+        /// (snow: a cushion of snow on that).</summary>
+        public static void Chimney(MeshBuilder b, Vector3 foot, float height, bool snow = false)
         {
             UsePattern(b, "stone");
             b.RoundBox(foot + Vector3.Up * (height * 0.35f), new Vector3(0.95f, height * 0.7f, 0.95f), 0.2f, Palette.Stone, 3);
             b.RoundBox(foot + Vector3.Up * (height * 0.72f), new Vector3(0.82f, height * 0.56f, 0.82f), 0.18f, Palette.Stone, 3);
             UseToon(b);
             b.RoundBox(foot + Vector3.Up * (height - 0.08f), new Vector3(1.08f, 0.3f, 1.08f), 0.14f, Palette.StoneDark, 3);
+            if (snow) b.RoundBox(foot + Vector3.Up * (height + 0.11f), new Vector3(1.0f, 0.2f, 1.0f), 0.1f, RoofSnow, 3);
         }
 
         // ------------------------------------------------------------------ the roof
@@ -146,6 +148,43 @@ namespace Hearthwick.Building
             return n;
         }
 
+        // ---- snow on the roofs (the houses of the north: LotNode, the station house)
+
+        /// <summary>How thick the snow lies on a roof.</summary>
+        const float SnowTh = 0.15f;
+        public static readonly Color RoofSnow = Palette.Hex("#f4f7fa");
+
+        /// <summary>A smooth noise along a line, 0..1 (rounded tongues where the snow slid off a roof).</summary>
+        static float Lip(int seed, float x)
+        {
+            int i = Mathf.FloorToInt(x);
+            float f = x - i;
+            f = f * f * (3f - 2f * f);
+            return Mathf.Lerp(Faceted.H(seed, i), Faceted.H(seed, i + 1), f);
+        }
+
+        /// <summary>Snow on a roof slope (at, n and nu as PuffSlope's): a second sheet over the slope, from a line above
+        /// the eave where it slid off in rounded tongues up to the ridge, with a rounded lip at its lower edge, thinning to
+        /// nothing at the slope's two ends so the rolled edges of the roof show through.</summary>
+        static void SnowSheet(MeshBuilder b, Func<float, float, Vector3> at, Vector3 n, int nu, int seed)
+        {
+            int ns = nu * 4;
+            const int nk = 6;
+            var g = new Vector3[nk + 1, ns + 1];
+            for (int k = 0; k <= nk; k++)
+                for (int i = 0; i <= ns; i++)
+                {
+                    float u = i / (float)ns, up = k / (float)nk;
+                    float low = 0.1f + 0.17f * Lip(seed, u * nu * 1.3f);
+                    float t = Mathf.Min(1f, low + (1f - low) * up);
+                    float ends = Mathf.SmoothStep(0f, 0.08f, u) * Mathf.SmoothStep(1f, 0.92f, u);
+                    float depth = SnowTh * (1f - Mathf.Pow(1f - up, 3f)) * ends;
+                    g[k, i] = at(u, t) + n * (RoofTh + Bump(t) + depth + 0.006f);
+                }
+            UseToon(b);
+            b.Grid(g, RoofSnow, inside: (k, i) => g[k, i] - n);
+        }
+
         /// <summary>A rolled edge along a slope edge (eave to ridge), as fat as the roof is there.</summary>
         static void EdgeRoll(MeshBuilder b, Vector3 from, Vector3 to, Vector3 n, Color c, int nt, float extra)
         {
@@ -159,16 +198,18 @@ namespace Hearthwick.Building
             b.Sweep(path, rad, rad, c, 12);
         }
 
-        static void PitchedRoof(MeshBuilder b, LotModel m, Rect rc, float yb, Color col, Room room, bool hip) =>
-            PitchedRoof(b, m.RoofMaterial, new Vector3((rc.X + rc.W * 0.5f) * T, yb, (rc.Z + rc.D * 0.5f) * T), rc.W * T, rc.D * T, col, room, hip);
+        static void PitchedRoof(MeshBuilder b, LotModel m, Rect rc, float yb, Color col, Room room, bool hip, bool snow) =>
+            PitchedRoof(b, m.RoofMaterial, new Vector3((rc.X + rc.W * 0.5f) * T, yb, (rc.Z + rc.D * 0.5f) * T), rc.W * T, rc.D * T, col, room, hip, snow, rc.X * 31 + rc.Z * 17);
 
         /// <summary>The houses' pudgy roof for buildings that are not lots (the station house): a hipped or gable roof over a
-        /// wx by wz rectangle of walls centred on centre (y = the top of the walls); gable ends are left open.</summary>
-        public static void PuffyRoof(MeshBuilder b, Vector3 centre, float wx, float wz, Color col, string mat, bool hip) =>
-            PitchedRoof(b, mat, centre, wx, wz, col, null, hip);
+        /// wx by wz rectangle of walls centred on centre (y = the top of the walls); gable ends are left open. snow: it
+        /// lies under snow.</summary>
+        public static void PuffyRoof(MeshBuilder b, Vector3 centre, float wx, float wz, Color col, string mat, bool hip, bool snow = false) =>
+            PitchedRoof(b, mat, centre, wx, wz, col, null, hip, snow, 5);
 
-        /// <summary>A gable or hipped roof over a rectangle, built in a frame where the ridge runs along local x.</summary>
-        static void PitchedRoof(MeshBuilder b, string mat, Vector3 center, float wx, float wz, Color col, Room room, bool hip)
+        /// <summary>A gable or hipped roof over a rectangle, built in a frame where the ridge runs along local x. snow: a
+        /// blanket of snow on every slope and a white ridge (seed: so no two roofs lose their snow alike).</summary>
+        static void PitchedRoof(MeshBuilder b, string mat, Vector3 center, float wx, float wz, Color col, Room room, bool hip, bool snow = false, int seed = 0)
         {
             bool alongX = wx >= wz;
             float len = alongX ? wx : wz, span = alongX ? wz : wx;
@@ -193,6 +234,7 @@ namespace Hearthwick.Building
                     var e0 = new Vector3(-L, eaveY, side * S);
                     var e1 = new Vector3(L, eaveY, side * S);
                     var n = PuffSlope(b, (u, t) => e0.Lerp(e1, u).Lerp(r0.Lerp(r1, u), t), nu, nt, col, mat);
+                    if (snow) SnowSheet(b, (u, t) => e0.Lerp(e1, u).Lerp(r0.Lerp(r1, u), t), n, nu, seed + 11 + side);
                     float mid = RoofTh * 0.5f;
                     b.Sweep(new[] { e0 + n * mid, e1 + n * mid }, new[] { mid + 0.05f, mid + 0.05f }, new[] { mid + 0.05f, mid + 0.05f }, edge, 12);
                 }
@@ -204,6 +246,7 @@ namespace Hearthwick.Building
                         var d = new Vector3(side * L, eaveY, S);
                         var rp = side < 0 ? r0 : r1;
                         var n = PuffSlope(b, (u, t) => a.Lerp(d, u).Lerp(rp, t), Math.Max(2, Mathf.CeilToInt(span / T)), nt, col, mat);
+                        if (snow) SnowSheet(b, (u, t) => a.Lerp(d, u).Lerp(rp, t), n, Math.Max(2, Mathf.CeilToInt(span / T)), seed + 15 + side);
                         float mid = RoofTh * 0.5f;
                         b.Sweep(new[] { a + n * mid, d + n * mid }, new[] { mid + 0.05f, mid + 0.05f }, new[] { mid + 0.05f, mid + 0.05f }, edge, 12);
                         // the hip lines: rolls from each corner up to the ridge's end, over the seam between the slopes
@@ -248,14 +291,16 @@ namespace Hearthwick.Building
                         }
                     }
                 }
-                // a fat ridge roll (where the two slopes' tops meet), a ball on a hipped point
+                // a fat ridge roll (where the two slopes' tops meet), a ball on a hipped point; under snow white, and fatter
                 var top = Vector3.Up * (RoofTh * Mathf.Sqrt(1f + RoofPitch * RoofPitch) * 0.85f);
+                float rr = snow ? 0.32f : 0.26f;
+                var ridge = snow ? RoofSnow : edge;
                 if ((r1 - r0).Length() > 0.05f)
                 {
                     var ext = new Vector3(hip ? 0 : 0.08f, 0, 0);
-                    b.Sweep(new[] { r0 + top - ext, r1 + top + ext }, new[] { 0.26f, 0.26f }, new[] { 0.26f, 0.26f }, edge, 12);
+                    b.Sweep(new[] { r0 + top - ext, r1 + top + ext }, new[] { rr, rr }, new[] { rr, rr }, ridge, 12);
                 }
-                else b.Sphere(r0 + top, 0.3f, edge, 8, 12);
+                else b.Sphere(r0 + top, rr + 0.04f, ridge, 8, 12);
                 // a little finial on hipped roofs
                 if (hip)
                 {

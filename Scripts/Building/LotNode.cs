@@ -91,7 +91,8 @@ namespace Hearthwick.Building
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildingMeshes meshes;
-            try { meshes = BuildingMesher.Build(Model); }
+            // (in the snowy north the roofs lie under snow)
+            try { meshes = BuildingMesher.Build(Model, WorldLayout.Snowy(Site.Center)); }
             catch (Exception e) { GD.PrintErr($"[lot] {Site.Id}: mesher failed: {e}"); return; }
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
@@ -188,6 +189,8 @@ namespace Hearthwick.Building
         }
 
         int insideLevel;
+        /// <summary>Is the player in one of this lot's rooms right now (its roof taken off)?</summary>
+        public bool PlayerInside => interior && !Editing;
 
         /// <summary>Is this floor shown right now? (Inside, the floors above the player's are hidden; in build mode the
         /// ones above the floor being worked on.)</summary>

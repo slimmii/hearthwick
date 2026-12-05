@@ -237,7 +237,7 @@ namespace Hearthwick.Trains
         /// <summary>The station house, its front (local -Z) toward the platform, in the houses' pudgy look (BuildingMesher.Pudgy.cs):
         /// plaster and chunky rounded timbers, fat round corner posts, a stone plinth, the puffed hip roof with rolled edges, a
         /// door between windows, a clock over the door, a chubby chimney; with a canopy reaching out over the platform.</summary>
-        public static Mesh StationHouse(float canopyDepth, int seed)
+        public static Mesh StationHouse(float canopyDepth, int seed, bool snow = false)
         {
             var b = new MeshBuilder();
             var rnd = new Random(seed);
@@ -307,10 +307,10 @@ namespace Hearthwick.Trains
                     }
                 }
             // the houses' puffed hip roof, a chubby chimney, and the clock over the door
-            BuildingMesher.PuffyRoof(b, new Vector3(0, ry, d * 0.5f), w, d, roofCol, "rooftiles", hip: true);
+            BuildingMesher.PuffyRoof(b, new Vector3(0, ry, d * 0.5f), w, d, roofCol, "rooftiles", hip: true, snow);
             b.Use(Mat.Toon); b.UvScale = 1f;
             float rise = d * 0.5f * BuildingDims.RoofPitch;
-            BuildingMesher.Chimney(b, new Vector3(w * 0.28f, ry - 0.4f, d * 0.7f), rise + BuildingMesher.RoofTh + 1.0f);
+            BuildingMesher.Chimney(b, new Vector3(w * 0.28f, ry - 0.4f, d * 0.7f), rise + BuildingMesher.RoofTh + 1.0f, snow);
             b.Use(Mat.Toon); b.UvScale = 1f;
             var clock = new Vector3(0, y0 + 2.95f, -bo - 0.08f);
             b.Cylinder(clock + new Vector3(0, 0, 0.06f), clock, 0.36f, 0.36f, beam, 18);

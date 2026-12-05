@@ -1,9 +1,10 @@
 // Meshes of the wild plants and crops, in the chunky faceted look of Art/Faceted.cs (few faces: they are drawn by the
 // thousand): trees (near and far, low-detail versions), bushes, grass patches, tall grass, ferns, wildflowers, clover,
 // reeds and cattails, lily pads, fallen logs, stumps, rocks and mushrooms, and the field crops (wheat, cabbages,
-// pumpkins, lavender, beans, lettuce). Local metres, standing on y = 0. Swaying plants are built with a Foliage
-// material (Instancer.cs). The shapes were sketched in Blender first: tools/blender_sketch/vegetation.py mirrors
-// this file plant by plant.
+// pumpkins, lavender, beans, lettuce), and what grows in the snowy north (spruces, firs and pines with snow lying on
+// their boughs, a leafless tree, snow on the bushes, rocks and dead wood, drifts of snow). Local metres, standing on
+// y = 0. Swaying plants are built with a Foliage material (Instancer.cs). The shapes were sketched in Blender first:
+// tools/blender_sketch/vegetation.py mirrors this file plant by plant.
 using System;
 using Godot;
 using Hearthwick.Art;
@@ -24,12 +25,14 @@ namespace Hearthwick.World
         public static readonly Color Cattail = C("#7a4a2e"), Reed = C("#7fae58"), LilyPad = C("#5aa844");
         public static readonly Color Birch = C("#f1ede2"), BirchMark = C("#3a3236"), BirchLeaf = C("#a9cf5a");
         public static readonly Color Gold = C("#f2c14e"), White = C("#fbf7ee"), Stone = C("#a7a59f");
+        /// <summary>Snow lying on things (bluer at its edges), the dark bark of the north's trees, reeds in winter.</summary>
+        public static readonly Color Snow = C("#f4f7fa"), SnowEdge = C("#dbe6f2"), BarkCold = C("#5d4636"), ReedDry = C("#c9b98a");
 
         static Mesh Done(MeshBuilder b) => b.ToMesh();
 
         // ------------------------------------------------------------------ trees
 
-        public enum TreeShape { Oak, Poplar, Umbrella, Birch, Fir, TallPine }
+        public enum TreeShape { Oak, Poplar, Umbrella, Birch, Fir, TallPine, Spruce, Bare }
 
         /// <summary>The leaf colour of a tree whose crown takes the per-instance tint: grey shades marked for it.</summary>
         public static Color TintLeaf(float v) => Foliage.Tint(new Color(v, v, v));
@@ -53,12 +56,21 @@ namespace Hearthwick.World
                 b.Lump(lumps[i].C, lumps[i].R, leaf(lumps[i].V), seed * 100 + i, far ? 0 : 1, rough, far ? 0.6f : 0.38f);
         }
 
+        /// <summary>One tier of a conifer, under snow in the north: near, the snow lies on it as a layer of its own; far,
+        /// the tier just runs from white at the trunk to green at its tips.</summary>
+        static void Bough(MeshBuilder b, bool far, bool snow, float yt, float rt, float yb, float rb, Color top, Color low, int sides, float yaw, float droop, int seed, float cover = 0.62f)
+        {
+            if (snow && far) { b.Tier(Vector3.Zero, yt, rt, yb, rb, Snow, low, sides, yaw, droop, seed, false); return; }
+            b.Tier(Vector3.Zero, yt, rt, yb, rb, top, low, sides, yaw, droop, seed, !far);
+            if (snow) b.SnowTier(Vector3.Zero, yt, rt, yb, rb, Snow, SnowEdge, sides, yaw, droop, seed, cover);
+        }
+
         /// <summary>A tree. leaf(shade) colours its crown (TintLeaf: by the per-instance tint; Leaves(c): one colour).
         /// far: the low-detail version that is always drawn; it sits just inside the near one, so up close it is hidden.
-        /// fruit: apples in the crown (the oak).</summary>
-        public static Mesh Tree(TreeShape shape, Func<float, Color> leaf, bool far = false, Color? fruit = null)
+        /// fruit: apples in the crown (the oak). snow: snow lies on it (the conifers, the bare tree).</summary>
+        public static Mesh Tree(TreeShape shape, Func<float, Color> leaf, bool far = false, Color? fruit = null, bool snow = false)
         {
-            bool conifer = shape == TreeShape.Fir || shape == TreeShape.TallPine;
+            bool conifer = shape is TreeShape.Fir or TreeShape.TallPine or TreeShape.Spruce;
             var b = new MeshBuilder(far ? Foliage.Still : conifer ? Foliage.Pine : Foliage.Tree);
             if (far) b.Xf = new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.97f), Vector3.Zero);
             int ts = far ? 4 : 7;
@@ -156,8 +168,52 @@ namespace Hearthwick.World
                     for (int i = 0; i < tiers.Length; i++)
                     {
                         var (yt, rt, yb, rb) = tiers[i];
-                        b.Tier(Vector3.Zero, yt, rt, yb, rb, leaf(0.9f + 0.033f * i), leaf(0.66f + 0.05f * i), 7, i * 0.45f, 0.3f - i * 0.04f, 30 + i, !far);
+                        Bough(b, far, snow, yt, rt, yb, rb, leaf(0.9f + 0.033f * i), leaf(0.66f + 0.05f * i), 7, i * 0.45f, 0.3f - i * 0.04f, 30 + i);
                     }
+                    break;
+                }
+                case TreeShape.Spruce:
+                {
+                    // the spruce of the north: a slim spire of six tiers, their boughs hanging low under the snow
+                    b.Limb(new[] { V(0, -0.3f, 0), V(0.02f, 1.2f, 0) }, new[] { 0.26f, 0.17f }, BarkCold, far ? 4 : 6, seed: 16);
+                    var tiers = new[] { (2.6f, 0.38f, 0.9f, 1.3f), (3.7f, 0.32f, 2.0f, 1.12f), (4.8f, 0.26f, 3.1f, 0.94f), (5.9f, 0.2f, 4.2f, 0.76f), (7.0f, 0.12f, 5.3f, 0.58f), (8.3f, 0f, 6.4f, 0.42f) };
+                    for (int i = 0; i < tiers.Length; i++)
+                    {
+                        var (yt, rt, yb, rb) = tiers[i];
+                        Bough(b, far, snow, yt, rt, yb, rb, leaf(0.86f + 0.028f * i), leaf(0.62f + 0.04f * i), 6, i * 0.55f, 0.42f - i * 0.04f, 110 + i, 0.66f);
+                    }
+                    break;
+                }
+                case TreeShape.Bare:
+                {
+                    // a leafless tree in winter: a dark, kinked trunk, five crooked boughs with twigs, snow lying on them
+                    var bark = BarkCold;
+                    b.Limb(new[] { V(0, -0.3f, 0), V(0.05f, 0.9f, 0.02f), V(-0.07f, 1.9f, -0.03f), V(0.03f, 2.9f, 0.02f), V(0, 3.5f, 0) }, new[] { 0.34f, 0.26f, 0.21f, 0.16f, 0.1f }, bark, far ? 4 : 7, seed: 17);
+                    if (!far) Roots(b, 0.28f, 4, 18, bark.Darkened(0.05f));
+                    var boughs = new[]
+                    {
+                        (V(-0.05f, 2.0f, 0), V(0.95f, 2.75f, 0.3f), V(1.5f, 3.7f, 0.45f)), (V(0, 2.3f, 0), V(-0.85f, 3.0f, -0.4f), V(-1.3f, 4.0f, -0.75f)), (V(0.02f, 2.8f, 0), V(0.3f, 3.7f, -0.9f), V(0.55f, 4.7f, -1.35f)),
+                        (V(0, 3.0f, 0), V(-0.45f, 3.9f, 0.85f), V(-0.6f, 4.9f, 1.3f)), (V(0, 3.4f, 0), V(0.12f, 4.5f, 0.1f), V(-0.05f, 5.6f, 0.05f)),
+                    };
+                    var rnd = new Random(7);
+                    for (int i = 0; i < boughs.Length; i++)
+                    {
+                        var (p0, p1, p2) = boughs[i];
+                        b.Limb(new[] { p0, p1, p2 }, new[] { 0.12f, 0.08f, 0.03f }, bark, far ? 3 : 5, seed: 20 + i);
+                        if (far) continue;
+                        // two twigs off each bough
+                        for (int k = 0; k < 2; k++)
+                        {
+                            var at = p1.Lerp(p2, 0.45f + 0.4f * k);
+                            float a = Rf(rnd, 0, Mathf.Tau);
+                            var o = V(Mathf.Cos(a), 0, Mathf.Sin(a)) * Rf(rnd, 0.35f, 0.6f) + Vector3.Up * Rf(rnd, 0.35f, 0.7f);
+                            b.Limb(at, at + o, 0.04f, 0f, bark, 3, seed: 40 + i * 2 + k);
+                        }
+                        if (!snow) continue;
+                        b.Lump(p1 + Vector3.Up * 0.1f, V(0.3f, 0.09f, 0.2f), Snow, 300 + i, 0, 0.18f);
+                        b.Lump(p1.Lerp(p2, 0.55f) + Vector3.Up * 0.07f, V(0.2f, 0.07f, 0.15f), Snow, 320 + i, 0, 0.18f);
+                    }
+                    if (snow && !far) b.Lump(V(0, 2.05f, 0), V(0.3f, 0.1f, 0.28f), Snow, 340, 0, 0.18f);
                     break;
                 }
                 default:
@@ -179,7 +235,7 @@ namespace Hearthwick.World
                     for (int i = 0; i < tufts.Length; i++)
                     {
                         var (yt, rt, yb, rb, yaw, v) = tufts[i];
-                        b.Tier(Vector3.Zero, yt, rt, yb, rb, leaf(v + 0.06f), leaf(v - 0.08f), 6, yaw, 0.32f, 60 + i, !far);
+                        Bough(b, far, snow, yt, rt, yb, rb, leaf(v + 0.06f), leaf(v - 0.08f), 6, yaw, 0.32f, 60 + i, 0.7f);
                     }
                     break;
                 }
@@ -189,8 +245,9 @@ namespace Hearthwick.World
 
         /// <summary>A low, loose bush to walk through: leafy clumps on a ring round a shallower middle, with smaller tufts on
         /// top, its crown below a villager's chin. Each clump carries its centre in the UVs, so Foliage.Bush leans whole
-        /// clumps aside round a body (branches pushed apart) rather than warping the leaves. dots: berries or blossom.</summary>
-        public static Mesh Bush(Color c, int seed, Color? dots = null)
+        /// clumps aside round a body (branches pushed apart) rather than warping the leaves. dots: berries or blossom.
+        /// snow: the tufts on top are snow.</summary>
+        public static Mesh Bush(Color c, int seed, Color? dots = null, bool snow = false)
         {
             var b = new MeshBuilder(Foliage.Bush);
             var rnd = new Random(seed);
@@ -212,6 +269,7 @@ namespace Hearthwick.World
             {
                 var (cc, rr) = clumps[i];
                 var col = i >= n ? c.Lightened(0.03f + 0.03f * (i - n)) : i % 2 == 0 ? c.Darkened(0.07f) : c.Darkened(0.01f);
+                if (snow && i >= n) col = Snow;
                 b.UvOverride = new Vector2(cc.X, cc.Z);
                 b.Lump(cc, rr, col, seed * 50 + i, 1, 0.2f);
                 if (dots is Color dc)
@@ -388,10 +446,12 @@ namespace Hearthwick.World
             return Done(b);
         }
 
-        public static Mesh Reeds(int seed, bool cattails)
+        /// <summary>A clump of reeds, with cattails or without; reed: their colour (dry and pale in the north).</summary>
+        public static Mesh Reeds(int seed, bool cattails, Color? reed = null)
         {
             var b = new MeshBuilder(Foliage.Tall);
             var rnd = new Random(seed);
+            var Reed = reed ?? NatureMeshes.Reed;
             for (int i = 0; i < 11; i++)
             {
                 float a = Rf(rnd, 0, Mathf.Tau), d = Rf(rnd, 0, 0.35f);
@@ -468,7 +528,8 @@ namespace Hearthwick.World
             return Done(b);
         }
 
-        public static Mesh FallenLog(int seed)
+        /// <summary>A fallen log, mossy with little mushrooms, or (snow) under a long cushion of snow.</summary>
+        public static Mesh FallenLog(int seed, bool snow = false)
         {
             var b = new MeshBuilder(Mat.Toon);
             var rnd = new Random(seed);
@@ -477,6 +538,12 @@ namespace Hearthwick.World
                 Bark, 7, seed: seed, capA: WoodCut, capB: WoodCut, capCore: WoodRing, twist: 0f);
             // a broken branch, moss on top, little mushrooms
             b.Limb(new[] { V(0.4f, r * 1.3f, 0.05f), V(0.62f, r * 2.3f, -0.12f), V(0.72f, r * 3.0f, -0.3f) }, new[] { 0.08f, 0.06f, 0f }, Bark, 5, seed: seed + 1);
+            if (snow)
+            {
+                for (int i = 0; i < 4; i++)
+                    b.Lump(V(-1.05f + i * 0.7f + Rf(rnd, -0.1f, 0.1f), r * 1.7f, Rf(rnd, -0.04f, 0.04f)), V(Rf(rnd, 0.42f, 0.52f), 0.13f, 0.25f), Snow, seed * 7 + i, 0, 0.16f);
+                return Done(b);
+            }
             for (int i = 0; i < 3; i++)
                 b.Lump(V(Rf(rnd, -1.1f, 1.1f), r * 1.62f, Rf(rnd, -0.08f, 0.08f)), V(Rf(rnd, 0.24f, 0.4f), 0.08f, 0.2f), Moss.Lightened(Rf(rnd, 0f, 0.08f)), seed * 7 + i, 0, 0.2f);
             for (int i = 0; i < 3; i++)
@@ -484,7 +551,8 @@ namespace Hearthwick.World
             return Done(b);
         }
 
-        public static Mesh Stump(int seed)
+        /// <summary>A tree stump; snow: under a cap of snow.</summary>
+        public static Mesh Stump(int seed, bool snow = false)
         {
             var b = new MeshBuilder(Mat.Toon);
             var rnd = new Random(seed);
@@ -497,21 +565,35 @@ namespace Hearthwick.World
                 float a = i * Mathf.Tau / 4 + Rf(rnd, -0.3f, 0.3f);
                 b.Limb(new[] { Ring(a, 0.22f, 0.24f), Ring(a, 0.48f, 0.08f), Ring(a, 0.72f, -0.06f) }, new[] { 0.13f, 0.09f, 0.02f }, Bark.Darkened(0.05f), 5, seed: seed + i);
             }
+            if (snow) { b.Lump(V(0, h + 0.07f, 0), V(0.37f, 0.14f, 0.36f), Snow, seed + 9, 0, 0.14f); return Done(b); }
             if (rnd.NextDouble() < 0.6) b.Lump(V(0.12f, h + 0.02f, -0.05f), V(0.15f, 0.05f, 0.13f), Moss, seed + 9, 0, 0.2f);
             if (rnd.NextDouble() < 0.5) Mushroom(b, V(0.36f, 0, 0.3f), 0.1f, 0.07f, ToadRed, seed, false);
             return Done(b);
         }
 
-        /// <summary>A boulder with a smaller one against it; moss: the faces looking up are overgrown.</summary>
-        public static Mesh Rock(int seed, bool moss = false)
+        /// <summary>A boulder with a smaller one against it; moss: the faces looking up are overgrown; snow: they are
+        /// under snow.</summary>
+        public static Mesh Rock(int seed, bool moss = false, bool snow = false)
         {
             var b = new MeshBuilder(Mat.Toon);
             var rnd = new Random(seed);
             var st = Vary(Stone, rnd, 0.06f, 0.04f);
-            Func<Vector3, Color> ca = moss ? fn => fn.Y > 0.62f ? Moss.Lightened(0.04f) : st : null;
-            b.Lump(V(0, 0.28f, 0), V(0.78f, 0.55f, 0.64f), st, seed * 13, 1, 0.26f, 0.12f, colorAt: ca);
-            b.Lump(V(0.56f, 0.16f, 0.36f), V(0.42f, 0.32f, 0.38f), st.Darkened(0.08f), seed * 13 + 1, 0, 0.24f, 0.12f, colorAt: moss ? fn => fn.Y > 0.62f ? Moss.Lightened(0.04f) : st.Darkened(0.08f) : null);
-            if (seed % 2 == 0) b.Lump(V(-0.5f, 0.1f, -0.34f), V(0.3f, 0.22f, 0.28f), st.Lightened(0.05f), seed * 13 + 2, 0, 0.24f, 0.12f);
+            // what lies on the faces of a stone of colour s that look up
+            Func<Vector3, Color> Top(Color s) => moss ? fn => fn.Y > 0.62f ? Moss.Lightened(0.04f) : s : snow ? fn => fn.Y > 0.45f ? Snow : s : null;
+            b.Lump(V(0, 0.28f, 0), V(0.78f, 0.55f, 0.64f), st, seed * 13, 1, 0.26f, 0.12f, colorAt: Top(st));
+            b.Lump(V(0.56f, 0.16f, 0.36f), V(0.42f, 0.32f, 0.38f), st.Darkened(0.08f), seed * 13 + 1, 0, 0.24f, 0.12f, colorAt: Top(st.Darkened(0.08f)));
+            if (seed % 2 == 0) b.Lump(V(-0.5f, 0.1f, -0.34f), V(0.3f, 0.22f, 0.28f), st.Lightened(0.05f), seed * 13 + 2, 0, 0.24f, 0.12f, colorAt: snow ? Top(st.Lightened(0.05f)) : null);
+            return Done(b);
+        }
+
+        /// <summary>A low drift of snow: a few flat cushions run together.</summary>
+        public static Mesh SnowDrift(int seed)
+        {
+            var b = new MeshBuilder(Mat.Toon);
+            var rnd = new Random(seed);
+            b.Lump(V(0, 0.02f, 0), V(Rf(rnd, 0.85f, 1.05f), 0.3f, Rf(rnd, 0.65f, 0.8f)), Snow, seed * 11, 1, 0.14f, 0.38f, 0.05f);
+            b.Lump(V(0.7f, 0, 0.3f), V(0.6f, 0.2f, 0.5f), Snow, seed * 11 + 1, 0, 0.14f, 0.38f, 0.05f);
+            b.Lump(V(-0.6f, 0, -0.3f), V(0.5f, 0.17f, 0.45f), Snow, seed * 11 + 2, 0, 0.14f, 0.38f, 0.05f);
             return Done(b);
         }
 

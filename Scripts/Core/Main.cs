@@ -10,6 +10,8 @@
 //   --screenshot=<png> [--screenshot-delay=s] [--quit]   save one screenshot then (with --quit) exit
 //   --disable=a,b        turn features off (FeatureCatalog ids)
 //   --world-seed=N       another generated world (towns, rivers, railway; default 1207)
+//   --aurora[=0..1]      the northern lights play every night, wherever you stand
+//   --snowfall[=0..1]    it snows wherever you stand (0: never)
 //   --host[=port]        open the game to the network once it runs (multiplayer, default UDP 7777)
 //   --join=address[:port]   join someone's multiplayer game instead of playing your own
 //   --mcp[=port] [--mcp-token=t]                             the MCP server (docs/mcp.md)

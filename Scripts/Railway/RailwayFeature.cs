@@ -255,7 +255,7 @@ namespace Hearthwick.Trains
             float houseD = back + 0.6f;
             var houseAt = new Vector3(mp.X, platY - 0.06f, mp.Z) + mr * houseD;
             var houseBasis = Basis.LookingAt(-mr, Vector3.Up);
-            var house = new MeshInstance3D { Mesh = TrainMeshes.StationHouse(houseD - StationSite.EdgeOffset - 0.75f, st.Town.Seed + 3), Name = "StationHouse_" + st.Id, Transform = new Transform3D(houseBasis, houseAt) };
+            var house = new MeshInstance3D { Mesh = TrainMeshes.StationHouse(houseD - StationSite.EdgeOffset - 0.75f, st.Town.Seed + 3, WorldLayout.Snowy(new P2(houseAt.X, houseAt.Z))), Name = "StationHouse_" + st.Id, Transform = new Transform3D(houseBasis, houseAt) };
             house.VisibilityRangeEnd = 900f;
             AddChild(house);
             shapes.Box(new Transform3D(houseBasis, houseAt + houseBasis * new Vector3(0, 2.1f, 2.5f)), new Vector3(8.6f, 4.2f, 5.2f));

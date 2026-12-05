@@ -239,6 +239,44 @@ namespace Hearthwick.Art
             }
         }
 
+        /// <summary>Snow lying on a conifer's tier (called with the tier's own numbers): the tier's upper part again a
+        /// little above it, down to about `cover` of the way to each bough's tip, the creases between the boughs half
+        /// filled. `snow` at the trunk, `edge` at its rim.</summary>
+        public static void SnowTier(this MeshBuilder b, Vector3 axis, float yTop, float rTop, float yBase, float rBase, Color snow, Color edge, int sides = 7,
+            float yaw = 0f, float droop = 0.25f, int seed = 0, float cover = 0.6f, float lift = 0.06f, float soft = 0.22f)
+        {
+            var T = new Vector3[sides]; var C = new Vector3[sides]; var M = new Vector3[sides];
+            float half = Mathf.Pi / sides;
+            var up = Vector3.Up * lift;
+            for (int i = 0; i < sides; i++)
+            {
+                float a = Mathf.Tau * i / sides + yaw;
+                var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                // (the tier's own corners: its ring at the trunk, its tips, its creases)
+                var t = axis + d * rTop + Vector3.Up * yTop;
+                var tip = axis + d * rBase * (0.92f + 0.16f * H(seed, i)) + Vector3.Up * (yBase - droop * (0.6f + 0.8f * H(seed, 50 + i)));
+                T[i] = t + up;
+                C[i] = t + (tip - t) * (cover * (0.8f + 0.4f * H(seed, 90 + i))) + up;
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                int i1 = (i + 1) % sides;
+                float a = Mathf.Tau * i / sides + yaw + half;
+                var crease = axis + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * rBase * 0.72f + Vector3.Up * (yBase + 0.03f);
+                var tm = (T[i] + T[i1]) * 0.5f - up;
+                M[i] = (tm + (crease - tm) * (cover * 0.9f) + up).Lerp((C[i] + C[i1]) * 0.5f, 0.5f);
+            }
+            var inside = axis + Vector3.Up * (yBase + (yTop - yBase) * 0.3f);
+            Vector3 Out(Vector3 q) { var d = new Vector3(q.X - axis.X, 0, q.Z - axis.Z); return d.LengthSquared() > 1e-10f ? (d.Normalized() + Vector3.Up * 0.5f).Normalized() : Vector3.Up; }
+            for (int i = 0; i < sides; i++)
+            {
+                int i1 = (i + 1) % sides;
+                if (Normal(T[i], C[i], M[i], inside, out var fn)) Face(b, T[i], C[i], M[i], fn, Out(T[i]), Out(C[i]), Out(M[i]), soft, snow, edge, edge);
+                if (Normal(T[i1], M[i], C[i1], inside, out fn)) Face(b, T[i1], M[i], C[i1], fn, Out(T[i1]), Out(M[i]), Out(C[i1]), soft, snow, edge, edge);
+                if (rTop > 0 && Normal(T[i], M[i], T[i1], inside, out fn)) Face(b, T[i], M[i], T[i1], fn, Out(T[i]), Out(M[i]), Out(T[i1]), soft, snow, edge, snow);
+            }
+        }
+
         /// <summary>A leaf blade from foot to tip: a wide flat face looking up and out with a keel behind it, `w` half
         /// its width at the foot, arched by `bow` (a fraction of its length), in `segs` pieces (1: three triangles).
         /// The colour runs from c at the foot to tipCol. upMix turns the normals to the sky (grass lit like the ground).</summary>

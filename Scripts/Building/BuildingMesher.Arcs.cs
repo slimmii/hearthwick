@@ -343,13 +343,34 @@ namespace Hearthwick.Building
 
         // ------------------------------------------------------------------ roofs
 
+        /// <summary>Snow on a stretch of a tower's roof: a sheet over it from a line of rounded tongues a third of the way
+        /// up to the point, lifted off the tiles by its thickness (a rounded lip below). line: the stretch's eaves line
+        /// (angle, distance from the centre c) at height y.</summary>
+        static void SnowCap(MeshBuilder b, Vector3 c, List<(float A, float R)> line, float y, Vector3 tip, int seed)
+        {
+            const int nk = 4;
+            var g = new Vector3[nk + 1, line.Count];
+            for (int k = 0; k <= nk; k++)
+                for (int i = 0; i < line.Count; i++)
+                {
+                    float up = k / (float)nk;
+                    // (by the angle, so neighbouring quarters' tongues meet)
+                    float low = 0.24f + 0.2f * Lip(seed / 4, line[i].A * 2.3f);
+                    float t = low + (0.97f - low) * up;
+                    var foot = c + ADir(line[i].A) * line[i].R + Vector3.Up * y;
+                    g[k, i] = foot.Lerp(tip, t) + Vector3.Up * (0.02f + 0.17f * (1f - Mathf.Pow(1f - up, 3f)));
+                }
+            UseToon(b);
+            b.Grid(g, RoofSnow, inside: (k, i) => g[k, i] - Vector3.Up);
+        }
+
         /// <summary>How high a tower's cone rises above its eaves line (steeper than a house roof: a pointed hat).</summary>
         public static float ConeRise(Round rd) => rd.R * T * RoofPitch * 1.6f + 0.4f;
 
         /// <summary>A tower's pointed roof: a cone over its round quarters, a pyramid corner over a quarter that is square
         /// and its own, the cone again over a neighbour's roof, nothing where something stands higher. One point, one
-        /// eaves line.</summary>
-        static void ConeRoof(MeshBuilder b, LotModel m, Round rd, float yb, Color col)
+        /// eaves line. snow: a cap of snow on it (SnowCap).</summary>
+        static void ConeRoof(MeshBuilder b, LotModel m, Round rd, float yb, Color col, bool snow = false)
         {
             var c = RoundCentre(rd);
             float rm = rd.R * T, over = WallT * 0.5f + RoofOverhang, re = rm + over;
@@ -392,10 +413,12 @@ namespace Hearthwick.Building
                 var ep = new Vector3[line.Count]; var er = new float[line.Count];
                 for (int i = 0; i < line.Count; i++) { ep[i] = c + ADir(line[i].A) * line[i].R + Vector3.Up * (eave + th * 0.5f); er[i] = th * 0.5f + 0.05f; }
                 b.Sweep(ep, er, er, col.Darkened(0.12f), 12);
+                if (snow) SnowCap(b, c, line, eave + th, tip, rd.Cx * 31 + rd.Cz * 17 + q);
             }
             if (!any) return;
             UseToon(b);
             b.Sphere(tip - Vector3.Up * 0.05f, 0.26f, col.Darkened(0.12f), 8, 12);
+            if (snow) b.Sphere(tip + Vector3.Up * 0.1f, 0.3f, RoofSnow, 6, 10);
             b.Cylinder(tip + Vector3.Up * 0.15f, tip + Vector3.Up * 0.55f, 0.07f, 0.04f, Palette.Gold.Darkened(0.2f), 8);
             b.Sphere(tip + Vector3.Up * 0.63f, 0.12f, Palette.Gold, 6, 10);
         }

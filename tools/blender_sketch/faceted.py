@@ -122,6 +122,28 @@ class FB(MB):
             if r_top > 0: s.tri(T[i], M[i], T[i1], top, crease, top)
             if underside: s.tri(up, C[i], M[i], dk); s.tri(up, M[i], C[i1], dk)
 
+    def snow_tier(s, axis, y_top, r_top, y_base, r_base, snow, edge, sides=7, yaw=0.0, droop=0.25, seed=0, cover=0.6, lift=0.06):
+        """Snow lying on a tier (called with the tier's own numbers): the tier's upper part again a little above it, down
+        to about `cover` of the way to each tip, the creases between the boughs half filled."""
+        axis = Vector(axis); half = math.pi / sides; T = []; C = []; M = []
+        for i in range(sides):
+            a = math.tau * i / sides + yaw
+            d = Vector((math.cos(a), 0, math.sin(a))); dm = Vector((math.cos(a + half), 0, math.sin(a + half)))
+            T.append(axis + d * r_top + UP * y_top)
+            C.append(axis + d * r_base * (0.92 + 0.16 * H(seed, i)) + UP * (y_base - droop * (0.6 + 0.8 * H(seed, 50 + i))))
+            M.append(axis + dm * r_base * 0.72 + UP * (y_base + 0.03))
+        up = UP * lift
+        Ts = [t + up for t in T]
+        Cs = [T[i] + (C[i] - T[i]) * (cover * (0.8 + 0.4 * H(seed, 90 + i))) + up for i in range(sides)]
+        Ms = []
+        for i in range(sides):
+            i1 = (i + 1) % sides; tm = (T[i] + T[i1]) * 0.5
+            Ms.append((tm + (M[i] - tm) * (cover * 0.9) + up).lerp((Cs[i] + Cs[i1]) * 0.5, 0.5))
+        for i in range(sides):
+            i1 = (i + 1) % sides
+            s.tri(Ts[i], Cs[i], Ms[i], snow, edge, edge); s.tri(Ts[i1], Ms[i], Cs[i1], snow, edge, edge)
+            if r_top > 0: s.tri(Ts[i], Ms[i], Ts[i1], snow, edge, snow)
+
     def blade(s, foot, tip, w, col, bow=0.2, segs=2, tip_col=None, keel=0.4):
         foot = Vector(foot); tip = Vector(tip); dr = tip - foot; ln = dr.length
         if ln < 1e-5: return
@@ -168,7 +190,7 @@ class FB(MB):
         return ob
 
 # ------------------------------------------------------------------ a scene of its own for the sketches
-def sketch_scene(name='Vegetation', half=(40, 22, 14)):
+def sketch_scene(name='Vegetation', half=(40, 22, 14), ground=(0.25, 0.55, 0.16), ground_name='Grass'):
     sc = bpy.data.scenes.get(name) or bpy.data.scenes.new(name)
     for o in list(sc.collection.objects): bpy.data.objects.remove(o, do_unlink=True)
     sun = bpy.data.lights.new('VegSun', 'SUN'); sun.energy = 3.5; so = bpy.data.objects.new('VegSun', sun); sc.collection.objects.link(so)
@@ -177,8 +199,8 @@ def sketch_scene(name='Vegetation', half=(40, 22, 14)):
     bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (0.75, 0.85, 1.0, 1); bg.inputs[1].default_value = 0.9
     me = bpy.data.meshes.new('VegGround'); me.from_pydata([(-half[0], -half[1], 0), (half[0], -half[1], 0), (half[0], half[2], 0), (-half[0], half[2], 0)], [], [(0, 1, 2, 3)])
     g = bpy.data.objects.new('VegGround', me); sc.collection.objects.link(g)
-    m = bpy.data.materials.get('Grass') or bpy.data.materials.new('Grass'); m.use_nodes = True
-    next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value = (0.25, 0.55, 0.16, 1); me.materials.append(m)
+    m = bpy.data.materials.get(ground_name) or bpy.data.materials.new(ground_name); m.use_nodes = True
+    next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value = (*ground, 1); me.materials.append(m)
     try: bpy.context.window.scene = sc
     except Exception as e: print('scene switch:', e)
     return sc

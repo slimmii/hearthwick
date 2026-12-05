@@ -98,7 +98,8 @@ namespace Hearthwick.Ambient
             parent.AddChild(birdSwarm.Node);
             for (int i = 0; i < butterflies.Length; i++) butterflies[i] = new Fly { Col = Wings[rnd.Next(Wings.Length)], Phase = (float)rnd.NextDouble() };
             for (int i = 0; i < fireflies.Length; i++) fireflies[i] = new Fly { Phase = (float)rnd.NextDouble() };
-            foreach (var pp in plan.Props) if (pp.Id == "beehive") hives.Add(new Vector3(pp.X, world.HF.Height(pp.X, pp.Z) + 0.6f, pp.Z));
+            // (no bees in the snowy north, nor butterflies or fireflies: Warm)
+            foreach (var pp in plan.Props) if (pp.Id == "beehive" && Warm(pp.X, pp.Z)) hives.Add(new Vector3(pp.X, world.HF.Height(pp.X, pp.Z) + 0.6f, pp.Z));
             MakeBirds();
         }
 
@@ -165,6 +166,9 @@ namespace Hearthwick.Ambient
             if (WorldLayout.NearLot(p, 1f)) return false;
             return true;
         }
+
+        /// <summary>Somewhere the insects of summer live: not in the snow of the north.</summary>
+        static bool Warm(float x, float z) => WorldLayout.Snow(x, z) < 0.5f;
 
         Vector3 Around(Vector3 c, float rMin, float rMax)
         {
@@ -343,7 +347,7 @@ namespace Hearthwick.Ambient
                     for (int k = 0; k < 6; k++)
                     {
                         var c = Around(player, 5f, 32f);
-                        if (!Open(c.X, c.Z)) continue;
+                        if (!Open(c.X, c.Z) || !Warm(c.X, c.Z)) continue;
                         float score = Meadow(c.X, c.Z) + (float)rnd.NextDouble() * 0.5f;
                         if (score > bestScore) { bestScore = score; best = c; }
                     }
@@ -386,7 +390,7 @@ namespace Hearthwick.Ambient
                 if (!f.Alive || new Vector2(f.Anchor.X - player.X, f.Anchor.Z - player.Z).Length() > 34f)
                 {
                     var c = Around(player, 3f, 28f);
-                    if (!Open(c.X, c.Z)) { fireflySwarm.Hide(i); continue; }
+                    if (!Open(c.X, c.Z) || !Warm(c.X, c.Z)) { fireflySwarm.Hide(i); continue; }
                     c.Y = world.HF.Height(c.X, c.Z) + 0.4f + (float)rnd.NextDouble() * 1.8f;
                     f.Anchor = c; f.Pos = c; f.Alive = true;
                     f.Wander = (float)rnd.NextDouble() * Mathf.Tau;

@@ -1,5 +1,5 @@
 // Draws the generated world as a PNG (one pixel per 4 m) for looking at a seed without starting the game: the ground
-// shaded by height, water, roads, the railway (bridges in red), lots, plazas, fields, set pieces and stations.
+// shaded by height (white under the snow of the north), water, roads, the railway (bridges in red), lots, plazas, fields, set pieces and stations.
 using System;
 using System.IO;
 using System.IO.Compression;
@@ -29,6 +29,9 @@ static class WorldMap
                 {
                     float t = Math.Clamp(h / 60f, 0, 1);
                     c = ((int)(110 + 120 * t), (int)(170 + 40 * t - 60 * t * t), (int)(90 + 120 * t * t));
+                    // the snowy north
+                    float snow = WorldLayout.Snow(wx, wz);
+                    c = ((int)(c.Item1 + (236 - c.Item1) * snow), (int)(c.Item2 + (240 - c.Item2) * snow), (int)(c.Item3 + (246 - c.Item3) * snow));
                     var n = hf.Normal(wx, wz);
                     float shade = 0.75f + 0.5f * (n.X * -0.5f + n.Y * 0.7f + n.Z * -0.5f);
                     c = ((int)Math.Clamp(c.Item1 * shade, 0, 255), (int)Math.Clamp(c.Item2 * shade, 0, 255), (int)Math.Clamp(c.Item3 * shade, 0, 255));

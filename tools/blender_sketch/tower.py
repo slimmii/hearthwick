@@ -1,7 +1,9 @@
 # Round room (tower) sketches (game metres, y up, front -Z): the round wall with its door and windows in slots, the
 # timber framing, the cone roof and the flat roof with battlements, and towers with squared quarters (against a house,
 # on its corner) under a roof that is cone over the round quarters and pyramid over the square ones. Ports to Scripts/Building/BuildingMesher.Arcs.cs.
-# Run in Blender: exec(open('<repo>/tools/blender_sketch/tower.py').read()). It builds its own scene ("Tower").
+# In the snowy north the cone carries a cap of snow (snow=True), like the house roofs (house.py).
+# Run in Blender: exec(open('<repo>/tools/blender_sketch/tower.py').read()). It builds its own scenes ("Tower",
+# "TowerJoined", and "TowerSnow" on white ground; SNOW_ONLY = True before the exec builds only the last).
 import os; S = os.path.dirname(os.path.abspath(__file__)) + '/' if '__file__' in dir() else '/home/slimmii/Git/dungeon-alchemist/fungeon/tools/blender_sketch/'
 exec(open(S + 'faceted.py').read())
 
@@ -105,7 +107,26 @@ def tower_floor(b, R, level=0):
         p = ring[i]; q = ring[(i + 1) % seg]
         b.quad(p + V(0, ya, 0), q + V(0, ya, 0), q + V(0, y, 0), p + V(0, y, 0), StoneC if level == 0 else P.WoodDark)
 
-def cone_roof(b, R, level, col=RoofC):
+SnowC = hexc('#f4f7fa')
+
+def snow_cap(b, pts, eave, apex, th, seed):
+    """Snow on a stretch of a tower's roof (BuildingMesher.SnowCap): a sheet over the roof from a line of rounded
+    tongues a third of the way up to the point, lifted off the tiles by its thickness (a rounded lip below). pts: the
+    eaves line of the stretch (a quarter, or the whole circle)."""
+    tip = V(0, apex + th, 0); nk = 4; n = len(pts)
+    def lip(x):
+        i = math.floor(x); f = x - i; f = f * f * (3 - 2 * f)
+        return H(seed, i) + (H(seed, i + 1) - H(seed, i)) * f
+    verts = []
+    for k in range(nk + 1):
+        for i in range(n):
+            low = 0.24 + 0.2 * lip(i * 0.45)
+            t = low + (0.97 - low) * k / nk
+            verts.append((pts[i] + V(0, eave + th, 0)).lerp(tip, t) + V(0, 0.02 + 0.17 * (1 - (1 - k / nk) ** 3), 0))
+    faces = [(k * n + i, k * n + i + 1, (k + 1) * n + i + 1, (k + 1) * n + i) for k in range(nk) for i in range(n - 1)]
+    b._emit(verts, faces, SnowC, True)
+
+def cone_roof(b, R, level, col=RoofC, snow=False):
     """The cone: eaves past the wall like the other roofs, a finial on the point."""
     rm = R * T; yb = Foundation + (level + 1) * StoryH; re = rm + WallT / 2 + Overhang
     rise = cone_rise(R); eave = yb - (WallT / 2 + Overhang) * rise / rm; apex = yb + rise; th = 0.14
@@ -115,6 +136,9 @@ def cone_roof(b, R, level, col=RoofC):
         b._emit([p + V(0, eave + th, 0), q + V(0, eave + th, 0), V(0, apex + th, 0)], [(0, 1, 2)], col if i % 2 else dark(col, 0.04), False)
         b._emit([p + V(0, eave, 0), q + V(0, eave, 0), V(0, apex, 0)], [(0, 1, 2)], dark(P.Wood, 0.1), False)     # underside
         b.quad(p + V(0, eave, 0), q + V(0, eave, 0), q + V(0, eave + th, 0), p + V(0, eave + th, 0), P.WoodDark)   # fascia
+    if snow:
+        snow_cap(b, [adir(math.tau * i / seg) * re for i in range(seg + 1)], eave, apex, th, 31)
+        b.sphere((0, apex + th + 0.1, 0), 0.3, SnowC, 6, 10)
     b.cyl((0, apex + th - 0.25, 0), (0, apex + th + 0.05, 0), 0.2, 0.06, dark(col, 0.2), 10)
     b.cyl((0, apex + th, 0), (0, apex + th + 0.5, 0), 0.05, 0.03, dark(P.Gold, 0.2), 6); b.sphere((0, apex + th + 0.55, 0), 0.08, P.Gold, 5, 8)
 
@@ -161,14 +185,14 @@ def flat_roof(b, R, level, wall=Plaster):
     n = max(6, round(math.tau * rm / 0.75)); da = math.tau / n     # battlements: a merlon and a gap, about 0.75 m a pair
     for i in range(n): arc_box(b, i * da, i * da + da * 0.48, yb + h, yb + h + 0.3, rm + WallT / 2 - t, rm + WallT / 2, wall)
 
-def tower(name, R, levels, roof, x, sc, timber=True, wall=Plaster):
+def tower(name, R, levels, roof, x, sc, timber=True, wall=Plaster, snow=False):
     b = FB()
     for l in range(levels):
         n = slots(R)
         ops = {k: 'window' for k in range(0, n, 2)}
         if l == 0: ops[0] = 'door'
         tower_walls(b, R, l, ops, timber, wall); tower_floor(b, R, l)
-    (cone_roof if roof == 'cone' else flat_roof)(b, R, levels - 1) if roof == 'cone' else flat_roof(b, R, levels - 1, wall)
+    cone_roof(b, R, levels - 1, snow=snow) if roof == 'cone' else flat_roof(b, R, levels - 1, wall)
     b.build(name, x, 0, sc)
 
 def build_towers():
@@ -194,5 +218,12 @@ def build_joined():
     house(b, 0, 0, 6 * T, 4 * T)
     b.build('tower_on_corner', 8, 0, sc)
 
-build_towers()
-build_joined()
+def build_snow():
+    sc = sketch_scene('TowerSnow', (14, 10, 10), (0.84, 0.88, 0.93), 'SnowGround')
+    tower('turret_snow', 1, 1, 'cone', -7, sc, snow=True)
+    tower('tower_r2_snow', 2, 2, 'cone', 2, sc, snow=True)
+
+if not globals().get('SNOW_ONLY'):
+    build_towers()
+    build_joined()
+build_snow()

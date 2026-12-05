@@ -198,6 +198,7 @@ namespace Hearthwick.World
             Rail = new Railway();
             AddHearthwick();
             Generate();
+            PlaceSnowLine();
             Index();
         }
 
@@ -582,6 +583,7 @@ namespace Hearthwick.World
             if (RiverDist(p, out var river, out _) < 25f) return river.Name;
             if (dc < 90f) return CoastName;
             if (MathF.Max(MathF.Abs(p.X), -p.Z) > 800f) return "The Highlands";
+            if (Snowy(p)) return SnowName;
             return "Countryside";
         }
     }

@@ -15,6 +15,14 @@ README.md has the overview, controls and the extension points.
 - Ask the spatial index (`RoadEdgeDist`, `RiverDist`, `RailSide`, `NearestLot`, `FieldAt`, `PlazaEdgeDist`...) instead
   of looping over `Roads` / `Lots` per sample. Polyline queries only see 48 m (rivers 96 m) and return
   `float.MaxValue` beyond that.
+- The north is a biome of its own, the Frostlands (`WorldLayout.Biome.cs`): snow beyond a snow line that the seed
+  places south of the northernmost town (never nearer Hearthwick than z = -400) and that bends round the towns, so a
+  town is wholly white or wholly green. Ask `WorldLayout.Snow(x, z)` (0..1 cover, patchy at the border), `North` (the
+  same, smooth) or `Snowy(point / town)` before putting something on the ground there: the terrain's colours, the
+  plants (`Vegetation.cs`: spruce, snowy fir and pine, frosted birch, bare trees, no flowers), crops, insects, the
+  roofs' snow (`BuildingMesher.Build(model, snow)`), the snowfall (`Snowfall.cs`) and the map all do. The northern
+  lights (`sky.gdshader`, `DayNight.Aurora`) play on the nights `WorldLayout.NorthernLights(day, hour)` says, seen by
+  `WorldLayout.Latitude`; both are functions of the seed and the shared clock, so every game sees the same.
 - Player plots (`Plots.cs`, `Building/PlotsFeature.cs`) are lots added at runtime (`WorldLayout.AddLot`, `LotSite.Custom`).
   Their pads are stamped into the heights from `Heightfield.Pristine`, `Terrain.Refresh` redraws only the touched chunks,
   and `Events.GroundChanged` (a `GroundChange`) tells features to lift, lower or hide what they put on the ground
@@ -70,14 +78,19 @@ README.md has the overview, controls and the extension points.
   `--prop-gallery[=ids]` lays out every prop; `--character-gallery[=hair|hats|outfits|eyes|random:n|poses...]` lines up
   characters. `--disable=clouds,ambient,...` turns features off; `--plan-debug` prints decor the world plan dropped.
   `--nature-gallery[=ids]` lines up every wild plant with its triangle count (best with `--disable=vegetation,decor`).
-  `--animal-gallery` stands a few of each farm animal in a row. `--faceted-characters` is a trial: characters and
+  `--animal-gallery` stands a few of each farm animal in a row. `--aurora[=0..1]` makes the northern lights play every
+  night wherever you stand, `--snowfall[=0..1]` makes it snow there (the north starts around z = -450: try
+  `--pos=-150,-640`, the snowy town Crowcross is at `--pos=75,-560`). `--faceted-characters` is a trial: characters and
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
   `animals.py` mirrors `Ambient/AnimalMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop (each
-  builds its own scene; `faceted.py` is the shared shapes), then port them.
+  builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
+  on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
-  instances share the GPU, so plain fps is noisy), `sky_debug`, `ambient_list`. Railway: `railway_info`, `train_board`
+  instances share the GPU, so plain fps is noisy), `sky_debug` (`aurora`: 0..1 forces the northern lights, -1 gives them
+  back to the night; it reports `aurora_tonight`), `snowfall` (`force`, and how snowy the camera's place is),
+  `ambient_list`. Railway: `railway_info`, `train_board`
   (`{"station": "<name>"}` teleports there and boards), `train_skip`, `train_alight`. The train waits about 25 s of real
   time at each stop, so chain board / skip / alight in one `--script`.
   Pens and herding: `build_fence` (a rect makes a pen; an edge with `kind: gate`), `gate_set`, `animal_lead`

@@ -233,6 +233,8 @@ namespace Hearthwick.World
             var lettuce = new[] { K("lettuce", NatureMeshes.Lettuce(1), 160f, false) };
             foreach (var f in WorldLayout.Fields)
             {
+                // (the fields of the north lie fallow under the snow: Terrain paints their furrows white)
+                if (WorldLayout.Snowy(WorldLayout.FieldWorld(new P2(0, 0), f))) continue;
                 float rowGap = f.Crop switch { "wheat" or "barley" => 0.95f, "pumpkin" => 1.6f, "beans" => 1.5f, "lavender" => 1.1f, _ => 1.0f };
                 float step = f.Crop switch { "wheat" or "barley" => 0.8f, "pumpkin" => 1.3f, "beans" => 1.3f, "lavender" => 0.85f, "cabbage" => 0.7f, _ => 0.7f };
                 int row = 0;

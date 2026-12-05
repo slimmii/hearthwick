@@ -143,8 +143,8 @@ namespace Hearthwick.World
                     float hx = HF.Sample(ix + 1, iz) - HF.Sample(ix - 1, iz), hz = HF.Sample(ix, iz + 1) - HF.Sample(ix, iz - 1);
                     var nrm = new Vector3(-hx, 2 * WorldLayout.Cell, -hz).Normalized();
                     norms[j * n + i] = nrm;
-                    cols[j * n + i] = GroundColor(x, z, h, 1f - nrm.Y, out float grass);
-                    uvs[j * n + i] = new Vector2(grass, 0f);
+                    cols[j * n + i] = GroundColor(x, z, h, 1f - nrm.Y, out float grass, out float snow);
+                    uvs[j * n + i] = new Vector2(grass, snow);
                 }
             var idx = new List<int>(ChunkCells * ChunkCells * 6);
             for (int j = 0; j < ChunkCells; j++)
@@ -184,16 +184,26 @@ namespace Hearthwick.World
         static readonly Color Olive = C("#8e9f58"), Teal = C("#5a9a7c"), Heath = C("#9c9a86");
         static readonly Color FieldSoil = C("#a37a50"), FieldSoilDark = C("#8a6442"), FieldGrain = C("#d8b866"), Trodden = C("#b9a06a");
         static readonly Color Ballast = C("#a89c8a"), BallastDark = C("#8e8476"), Paving = C("#c9bea9");
+        // the snowy north (WorldLayout.Snow): white drifting to a bluer white, blue hollows, a greyer floor under the
+        // trees, trodden slush on the roads, ice at the water's edge
+        // (not painted pure white: the noon sun would burn it out, and the drifts would not show)
+        static readonly Color SnowA = C("#d9dbdc"), SnowB = C("#c9d2dc"), SnowHollow = C("#b3c3d6"), SnowWood = C("#b9c6d4");
+        static readonly Color Slush = C("#aaa398"), Trampled = C("#c2c1bd"), Ice = C("#a9c8dc");
 
         /// <summary>The painted colour of the ground at a point; alpha &lt; 1 = cobbles.</summary>
-        public Color GroundColor(float x, float z, float h, float slope) => GroundColor(x, z, h, slope, out _);
+        public Color GroundColor(float x, float z, float h, float slope) => GroundColor(x, z, h, slope, out _, out _);
 
         /// <summary>The same, with how much of the point is grass (1: lawn or meadow .. 0: road, cobbles, soil, sand, rock,
-        /// snow): the ground shader stamps its grass pattern by it.</summary>
-        public Color GroundColor(float x, float z, float h, float slope, out float grass)
+        /// snow) and how much is open snow (the north's; 0 on its roads, fields and rock): the ground shader stamps its
+        /// grass pattern by the one and shades wind-blown drifts by the other.</summary>
+        public Color GroundColor(float x, float z, float h, float slope, out float grass, out float snow)
         {
             var p = new P2(x, z);
             grass = 1f;
+            // how much snow lies here (the north): the grass is painted first, the snow over it, and what is laid on
+            // the ground after that (roads, cobbles, fields, the railway, the banks) is laid in its winter colours
+            float cover = WorldLayout.Snow(x, z);
+            float thaw = 1f - cover;
             float n1 = Noise.Fbm(x / 90f, z / 90f, 77, 3) * 0.5f + 0.5f;
             float n2 = Noise.Fbm(x / 26f, z / 26f, 78, 2) * 0.5f + 0.5f;
             var c = GrassA.Lerp(GrassB, n1);
@@ -217,8 +227,21 @@ namespace Hearthwick.World
             float bare = Noise.Smooth(0.7f, 0.76f, Noise.Fbm(x / 11f, z / 11f, 87, 2) * 0.5f + 0.5f) * Noise.Smooth(0.5f, 0.62f, n5) * 0.6f;
             c = c.Lerp(Worn, bare);
             grass *= 1f - bare;
-            float wood = Noise.Smooth(0.5f, 0.68f, Noise.Fbm(x / 170f, z / 170f, 404, 4) * 0.5f + 0.5f) * Noise.Smooth(70f, 140f, p.Length);
+            // (the woods are thicker in the north: Vegetation.Forest)
+            float woodAt = 0.5f - WorldLayout.North(x, z) * Vegetation.NorthWoods;
+            float wood = Noise.Smooth(woodAt, woodAt + 0.18f, Noise.Fbm(x / 170f, z / 170f, 404, 4) * 0.5f + 0.5f) * Noise.Smooth(70f, 140f, p.Length);
             c = c.Lerp(ForestFloor, wood * 0.6f);
+            if (cover > 0f)
+            {
+                var s = SnowA.Lerp(SnowB, n1);
+                s = s.Lerp(SnowHollow, Noise.Smooth(0.54f, 0.72f, n3) * 0.55f + Noise.Smooth(0.6f, 0.74f, n6) * 0.25f);
+                s = s.Lerp(SnowA, Noise.Smooth(0.58f, 0.76f, 1f - n3) * 0.6f);
+                s = s.Lerp(SnowWood, wood * 0.55f);
+                c = c.Lerp(s, cover);
+                grass *= thaw;
+            }
+            // (what is left of the open ground once the roads, the fields and the rest are laid on it)
+            float open = 1f;
             float alpha = 1f;
 
             // roads and the plazas (town streets are cobbled)
@@ -227,8 +250,8 @@ namespace Hearthwick.World
             if (nearRoad != null && rd < 9f)
             {
                 // a lush darker verge along the road, and patches of worn earth beside it
-                c = c.Lerp(Lush, Noise.Smooth(5.5f, 2.2f, rd) * 0.5f);
-                c = c.Lerp(Worn, Noise.Smooth(0.6f, 0.76f, n3) * Noise.Smooth(7f, 2f, rd) * 0.55f);
+                c = c.Lerp(Lush, Noise.Smooth(5.5f, 2.2f, rd) * 0.5f * thaw);
+                c = c.Lerp(Worn, Noise.Smooth(0.6f, 0.76f, n3) * Noise.Smooth(7f, 2f, rd) * 0.55f * thaw);
             }
             if (nearRoad != null && rd < 1.5f)
             {
@@ -236,17 +259,19 @@ namespace Hearthwick.World
                 road = Noise.Smooth(0.9f, -0.3f, rd + wob);
                 if (nearRoad.Cobbled) cobble = Noise.Smooth(0.3f, -0.5f, rd);
             }
-            c = c.Lerp(Dirt, road);
+            // (in the snow the road is a trodden track, its ruts showing through; the cobbles are dusted white)
+            c = c.Lerp(Dirt.Lerp(Slush, cover * (0.65f + 0.3f * n3)), road);
             grass *= 1f - road;
+            open *= 1f - road;
             float pd = WorldLayout.PlazaEdgeDist(p, out _);
-            if (pd < 6f) c = c.Lerp(Lush, Noise.Smooth(5f, 1.5f, pd) * 0.5f);
+            if (pd < 6f) c = c.Lerp(Lush, Noise.Smooth(5f, 1.5f, pd) * 0.5f * thaw);
             float plaza = Noise.Smooth(0.6f, -0.6f, pd);
             cobble = MathF.Max(cobble, plaza);
-            if (cobble > 0) { c = c.Lerp(Cobble, cobble); alpha = 1f - cobble; grass *= 1f - cobble; }
+            if (cobble > 0) { c = c.Lerp(Cobble.Lerp(SnowB, cover * (0.3f + 0.4f * n3)), cobble); alpha = 1f - cobble; grass *= 1f - cobble; open *= 1f - cobble; }
 
             // lots: a tidier lawn
             var lot = WorldLayout.NearestLot(p, out float ld);
-            if (lot != null && ld < 3f) c = c.Lerp(LotGround, Noise.Smooth(3f, 0f, ld) * 0.6f * (1f - road));
+            if (lot != null && ld < 3f) c = c.Lerp(LotGround, Noise.Smooth(3f, 0f, ld) * 0.6f * (1f - road) * thaw);
 
             // farm fields: tilled earth (grain fields a golden stubble), soft at the edges; trodden earth on the set
             // pieces' yards (the windmill, the camp, the shepherd's hut, the harbour, the lighthouse)
@@ -260,11 +285,14 @@ namespace Hearthwick.World
                 // furrows along the field's width (wide enough for the 2 m terrain vertices to show)
                 float furrow = 0.5f + 0.5f * MathF.Cos(l.Z / 6f * MathF.Tau);
                 soil = soil.Lerp(grain ? FieldGrain.Darkened(0.12f) : FieldSoilDark.Darkened(0.1f), furrow * 0.35f);
+                // (a field under snow lies fallow: white ridges, the earth showing in the furrows)
+                soil = soil.Lerp(SnowA, cover * (0.92f - furrow * 0.5f));
                 // (inside < 0: the lush headland round the field)
-                c = c.Lerp(Lush, Noise.Smooth(-2.8f, -0.6f, inside) * Noise.Smooth(1.2f, 0f, inside) * 0.5f * (1f - road));
+                c = c.Lerp(Lush, Noise.Smooth(-2.8f, -0.6f, inside) * Noise.Smooth(1.2f, 0f, inside) * 0.5f * (1f - road) * thaw);
                 float sw = Noise.Smooth(0f, 2.2f, inside) * 0.9f * (1f - road);
                 c = c.Lerp(soil, sw);
                 grass *= 1f - sw;
+                open *= 1f - sw;
             }
             var site = WorldLayout.SiteAt(p, 0f);
             if (site != null && site.Kind is not ("pasture" or "cow_pasture" or "picnic" or "dock" or "duck_pond" or "harbour"))
@@ -273,8 +301,9 @@ namespace Hearthwick.World
                 if (d < site.Radius)
                 {
                     float tw = Noise.Smooth(site.Radius, site.Radius * 0.45f, d) * 0.7f;
-                    c = c.Lerp(Trodden, tw);
+                    c = c.Lerp(Trodden.Lerp(Trampled, cover), tw);
                     grass *= 1f - tw;
+                    open *= 1f - tw;
                 }
             }
 
@@ -284,15 +313,17 @@ namespace Hearthwick.World
                 var st = WorldGen.StationAt(along, WorldLayout.Rail);
                 if (st != null && side == st.Side && raild > StationSite.EdgeOffset - 0.2f && raild < StationSite.EdgeOffset + StationSite.PlatformWidth + 0.3f)
                 {
-                    c = c.Lerp(Paving, 0.95f);
+                    c = c.Lerp(Paving.Lerp(SnowB, cover * (0.25f + 0.35f * n3)), 0.95f);
                     grass = 0f;
+                    open = 0f;
                     alpha = MathF.Min(alpha, 0.15f);
                 }
                 else if (!HF.OnRailBridge(along))
                 {
                     float bed = Noise.Smooth(Railway.BedHalfWidth + 1.2f, Railway.BedHalfWidth - 0.2f, raild + (n2 - 0.5f) * 0.6f);
-                    c = c.Lerp(Ballast.Lerp(BallastDark, n1), bed * 0.9f);
+                    c = c.Lerp(Ballast.Lerp(BallastDark, n1).Lerp(SnowB, cover * 0.5f), bed * 0.9f);
                     grass *= 1f - bed;
+                    open *= 1f - bed;
                 }
             }
 
@@ -301,18 +332,22 @@ namespace Hearthwick.World
             float wl = float.IsNaN(water) ? Math.Max(WorldLayout.WaterLevel, NearRiverLevel(p)) : water;
             float above = h - wl;
             // (lush grass just above the sand)
-            if (above < 3.2f) c = c.Lerp(Lush, Noise.Smooth(3.2f, 1.6f, above) * 0.5f);
-            if (above < 1.2f) { float w = Noise.Smooth(1.2f, 0.3f, above); c = c.Lerp(Sand, w); grass *= 1f - w; }
+            if (above < 3.2f) c = c.Lerp(Lush, Noise.Smooth(3.2f, 1.6f, above) * 0.5f * thaw);
+            // (in the north the banks are rimmed with ice instead of sand)
+            if (above < 1.2f) { float w = Noise.Smooth(1.2f, 0.3f, above); c = c.Lerp(Sand.Lerp(Ice, cover), w); grass *= 1f - w; open *= 1f - w; }
             float coast = WorldLayout.CoastDist(x, z);
             if (coast < 55f && slope < 0.3f) { float w = Noise.Smooth(2.4f + n1 * 1.2f, 1.0f, h) * Noise.Smooth(55f, 20f, coast); c = c.Lerp(Sand, w); grass *= 1f - w; }
             if (above < -0.2f) c = c.Lerp(Bed, Noise.Smooth(-0.2f, -1.5f, above));
 
-            // rock and snow
-            float rock = Noise.Smooth(0.26f, 0.42f, slope + (n2 - 0.5f) * 0.08f);
+            // rock and snow (in the north the snow lies on all but the steepest rock, and the heights are white all the
+            // way up rather than bare)
+            float rock = Noise.Smooth(0.26f + 0.08f * cover, 0.42f + 0.1f * cover, slope + (n2 - 0.5f) * 0.08f);
             c = c.Lerp(Rock.Lerp(RockDark, n2), rock);
             grass *= 1f - rock;
-            if (h > 48f) { float w = Noise.Smooth(48f, 62f, h + n2 * 6f); c = c.Lerp(Rock.Lerp(RockDark, n1), w); grass *= 1f - w; }
+            open *= 1f - rock;
+            if (h > 48f) { float w = Noise.Smooth(48f, 62f, h + n2 * 6f) * (1f - cover * (1f - rock)); c = c.Lerp(Rock.Lerp(RockDark, n1), w); grass *= 1f - w; }
             if (h > 72f) c = c.Lerp(Snow, Noise.Smooth(72f, 80f, h + n1 * 8f) * (1f - rock * 0.6f));
+            snow = cover * open;
             c.A = alpha;
             return c;
         }

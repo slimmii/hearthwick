@@ -11,6 +11,12 @@ seed) four more towns, among them a port on the coast with a harbour and a light
 from ponds in the northern hills down to the sea, roads between the towns with bridges over the rivers, farms with
 pastures for sheep and cows and pig pens, and a railway loop with a station in every town.
 
+The north is another country: **the Frostlands**, beyond a snow line that wanders east to west (the northernmost town
+usually lies in it). The ground is white, the woods are thicker and made of spruce, fir and pine with snow on their
+boughs, frosted birches and leafless trees; the roofs, the rocks and the fallen logs lie under snow, the fields lie
+fallow, and it snows in spells. Some nights (about two in three, for a few hours) the northern lights play: green
+curtains with violet tops in the northern sky, seen from the snow line on and, fainter, from the road north.
+
 Everything you see is generated in code (no imported models or textures): characters, horses, houses, furniture,
 trees and the terrain are built from rounded shapes with a soft toon shader.
 
@@ -96,6 +102,7 @@ The game autosaves every two minutes and when you leave build mode (`user://save
 tools/run.sh                          # the game (finds the desktop display, also over SSH)
 tools/run.sh -- --new --hour=19       # straight into a new game at sunset (flags: Scripts/Core/Main.cs)
 tools/run.sh -- --world-seed=42       # another generated world (default 1207; saves remember theirs)
+tools/run.sh -- --new --pos=-150,-640 --hour=23 --aurora   # the snowy north at night, the northern lights playing
 tools/run.sh -- --new --host          # a new game, open to the network (multiplayer, below)
 tools/run.sh -- --join=192.168.1.20   # join someone's game
 tools/server.sh start                 # the dedicated multiplayer server (no game window)
@@ -215,6 +222,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the train, the track, stations, rail bridges, level crossings | `Scripts/Railway/` (`TrainMeshes.cs` for the looks) |
 | village clutter, fences, crops, set pieces (windmill, barn, docks...), what is in the pens and pastures | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing; the windmill with its ground floor and loft is `WorldDecor.Windmill.cs`) |
 | plants and nature | `Scripts/World/Vegetation.cs`, meshes in `NatureMeshes.cs` |
+| the snowy north: where the snow lies, and what follows it | `Scripts/World/WorldLayout.Biome.cs` (`Snow`, `North`, `Snowy`, `Latitude`, `NorthernLights`); the ground's colours in `Terrain.GroundColor`, what grows in `Vegetation.cs`, snow on roofs in `BuildingMesher.Pudgy.cs` (`SnowSheet`), the snowfall in `Snowfall.cs`, the northern lights in `Shaders/sky.gdshader` + `DayNight.cs` |
 | swim strokes (treading water, breaststroke, crawl, climbing out) | `Scripts/Characters/CharacterRig.Swim.cs` (keyframe tracks per stroke); the swimming itself in `Scripts/Player/PlayerCharacter.cs` |
 | ripples and splashes | `Scripts/Player/WaterFx.cs` (`water_fx`; reacts to `Events.Splash`) |
 | fences, gates and pens on lots | `Scripts/Building/Model/LotModel.Fences.cs` (model), `BuildingMesher.Fences.cs` (looks), gates in `LotNode.cs` |

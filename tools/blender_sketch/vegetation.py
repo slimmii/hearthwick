@@ -1,7 +1,7 @@
 # Vegetation sketches (game metres, y up): the chunky, faceted trees, bushes, ground cover, rocks and crops. Each plant
 # here ports to NatureMeshes almost line by line (FB mirrors Scripts/Art/Faceted.cs).
-# Run in Blender: exec(open('<repo>/tools/blender_sketch/vegetation.py').read()). It builds its own scene ("Vegetation")
-# and leaves the others alone.
+# Run in Blender: exec(open('<repo>/tools/blender_sketch/vegetation.py').read()). It builds its own scenes ("Vegetation",
+# and "North" on white ground for what grows in the snowy north) and leaves the others alone.
 import os; S = os.path.dirname(os.path.abspath(__file__)) + '/' if '__file__' in dir() else '/home/slimmii/Git/dungeon-alchemist/fungeon/tools/blender_sketch/'
 exec(open(S + 'faceted.py').read())
 
@@ -12,6 +12,7 @@ Birch = hexc('#f1ede2'); BirchMark = hexc('#3a3236'); Gold = hexc('#f2c14e'); Wh
 Wheat = hexc('#e8c46a'); Cabbage = hexc('#9ccc65'); CabbageDark = hexc('#6fa64a'); Pumpkin = hexc('#f08a2a')
 Lavender = hexc('#9a7fd6'); LavenderLeaf = hexc('#8fae86'); Cattail = hexc('#7a4a2e'); Reed = hexc('#7fae58'); LilyPad = hexc('#5aa844')
 Red = hexc('#e8483a')
+Snow = hexc('#f4f7fa'); SnowEdge = hexc('#dbe6f2'); BarkCold = hexc('#5d4636'); ReedDry = hexc('#c9b98a')
 def tint(t): return lambda v: tuple(t[i] * v for i in range(3))      # the per-instance tint times the mesh's grey
 
 # ------------------------------------------------------------------ trees
@@ -78,14 +79,29 @@ def birch(b, leaf, far=False):
              ((0.1, 3.35, -0.65), (0.62, 0.52, 0.6), 0.8), ((-0.2, 3.1, 0.62), (0.6, 0.5, 0.58), 0.84)]
     crown(b, lumps, leaf, 24, far, 0.18)
 
-def fir(b, leaf, far=False):
+def snowy(b, far, snow, yt, rt, yb, rb, top, low, sides, yaw, droop, seed, cover=0.62):
+    """One tier of a conifer, under snow in the north: near, the snow lies on it as a layer of its own; far, the tier
+    just runs from white at the trunk to green at its tips."""
+    if snow and far: b.tier((0, 0, 0), yt, rt, yb, rb, Snow, low, sides, yaw, droop, seed, False)
+    else:
+        b.tier((0, 0, 0), yt, rt, yb, rb, top, low, sides, yaw, droop, seed, not far)
+        if snow: b.snow_tier((0, 0, 0), yt, rt, yb, rb, Snow, SnowEdge, sides, yaw, droop, seed, cover)
+
+def fir(b, leaf, far=False, snow=False):
     """The conifer: four tiers of creased, drooping boughs."""
     b.limb([(0, -0.3, 0), (0, 1.3, 0)], [0.3, 0.2], P.WoodDark, 4 if far else 6, 14)
     tiers = [(2.7, 0.5, 1.0, 1.75), (3.75, 0.4, 2.2, 1.42), (4.8, 0.28, 3.4, 1.08), (6.0, 0.0, 4.5, 0.74)]
     for i, (yt, rt, yb, rb) in enumerate(tiers):
-        b.tier((0, 0, 0), yt, rt, yb, rb, leaf(0.9 + 0.033 * i), leaf(0.66 + 0.05 * i), 7, i * 0.45, 0.3 - i * 0.04, 30 + i, not far)
+        snowy(b, far, snow, yt, rt, yb, rb, leaf(0.9 + 0.033 * i), leaf(0.66 + 0.05 * i), 7, i * 0.45, 0.3 - i * 0.04, 30 + i)
 
-def pine_tall(b, leaf, far=False):
+def spruce(b, leaf, far=False, snow=True):
+    """The spruce of the north: a slim spire of six tiers, their boughs hanging low under the snow."""
+    b.limb([(0, -0.3, 0), (0.02, 1.2, 0)], [0.26, 0.17], BarkCold, 4 if far else 6, 16)
+    tiers = [(2.6, 0.38, 0.9, 1.3), (3.7, 0.32, 2.0, 1.12), (4.8, 0.26, 3.1, 0.94), (5.9, 0.2, 4.2, 0.76), (7.0, 0.12, 5.3, 0.58), (8.3, 0.0, 6.4, 0.42)]
+    for i, (yt, rt, yb, rb) in enumerate(tiers):
+        snowy(b, far, snow, yt, rt, yb, rb, leaf(0.86 + 0.028 * i), leaf(0.62 + 0.04 * i), 6, i * 0.55, 0.42 - i * 0.04, 110 + i, 0.66)
+
+def pine_tall(b, leaf, far=False, snow=False):
     """A tall bare trunk with snapped stubs, its boughs only near the top."""
     bark = hexc('#a5694a')
     b.limb([(0, -0.3, 0), (0.05, 2.5, 0.02), (-0.04, 5.2, 0), (0.02, 7.6, 0.02), (0, 8.9, 0)], [0.27, 0.2, 0.15, 0.09, 0.0], bark, 4 if far else 6, 15)
@@ -96,10 +112,32 @@ def pine_tall(b, leaf, far=False):
             b.limb([d * 0.12 + UP * y, d * rnd.uniform(0.5, 0.8) + UP * (y + rnd.uniform(0.1, 0.3))], [0.05, 0.0], bark, 4, 40 + i)
     tufts = [(5.3, 0.14, 4.6, 0.95, 0.5, 0.74), (6.5, 0.12, 5.7, 1.15, 0.0, 0.8), (7.6, 0.1, 6.8, 0.95, 0.9, 0.86), (8.9, 0.0, 7.8, 0.62, 0.3, 0.92)]
     for i, (yt, rt, yb, rb, yaw, v) in enumerate(tufts):
-        b.tier((0, 0, 0), yt, rt, yb, rb, leaf(v + 0.06), leaf(v - 0.08), 6, yaw, 0.32, 60 + i, not far)
+        snowy(b, far, snow, yt, rt, yb, rb, leaf(v + 0.06), leaf(v - 0.08), 6, yaw, 0.32, 60 + i, 0.7)
+
+def bare_tree(b, far=False, snow=True):
+    """A leafless tree in winter: a dark, kinked trunk, five crooked boughs with twigs, snow lying on them."""
+    bark = BarkCold
+    b.limb([(0, -0.3, 0), (0.05, 0.9, 0.02), (-0.07, 1.9, -0.03), (0.03, 2.9, 0.02), (0.0, 3.5, 0.0)], [0.34, 0.26, 0.21, 0.16, 0.1], bark, 4 if far else 7, 17)
+    if not far: roots(b, 0.28, 4, 18, dark(bark, 0.05))
+    boughs = [((-0.05, 2.0, 0), (0.95, 2.75, 0.3), (1.5, 3.7, 0.45)), ((0, 2.3, 0), (-0.85, 3.0, -0.4), (-1.3, 4.0, -0.75)), ((0.02, 2.8, 0), (0.3, 3.7, -0.9), (0.55, 4.7, -1.35)),
+              ((0, 3.0, 0), (-0.45, 3.9, 0.85), (-0.6, 4.9, 1.3)), ((0, 3.4, 0), (0.12, 4.5, 0.1), (-0.05, 5.6, 0.05))]
+    rnd = random.Random(7)
+    for i, pts in enumerate(boughs):
+        p0, p1, p2 = [Vector(p) for p in pts]
+        b.limb([p0, p1, p2], [0.12, 0.08, 0.03], bark, 3 if far else 5, 20 + i)
+        if far: continue
+        # two twigs off each bough
+        for k in range(2):
+            t = 0.45 + 0.4 * k; at = p1.lerp(p2, t); a = rnd.uniform(0, math.tau)
+            out = Vector((math.cos(a), 0, math.sin(a))) * rnd.uniform(0.35, 0.6) + UP * rnd.uniform(0.35, 0.7)
+            b.limb([at, at + out], [0.04, 0.0], bark, 3, 40 + i * 2 + k)
+        if snow:
+            b.lump(p1 + UP * 0.1, (0.3, 0.09, 0.2), Snow, 300 + i, 0, 0.18)
+            b.lump(p1.lerp(p2, 0.55) + UP * 0.07, (0.2, 0.07, 0.15), Snow, 320 + i, 0, 0.18)
+    if snow and not far: b.lump((0.0, 2.05, 0.0), (0.3, 0.1, 0.28), Snow, 340, 0, 0.18)
 
 # ------------------------------------------------------------------ shrubs
-def bush(b, col, seed, dots=None):
+def bush(b, col, seed, dots=None, snow=False):
     rnd = random.Random(seed); clumps = []; n = 6
     for i in range(n):
         a = math.tau * i / n + rnd.uniform(-0.2, 0.2); d = rnd.uniform(0.38, 0.48); r = rnd.uniform(0.32, 0.4)
@@ -109,6 +147,7 @@ def bush(b, col, seed, dots=None):
         clumps.append((Vector((math.cos(a) * d, 0.52 + rnd.uniform(-0.03, 0.04), math.sin(a) * d)), (r, r * 0.88, r)))
     for i, (c, r) in enumerate(clumps):
         cc = light(col, 0.03 + 0.03 * (i - n)) if i >= n else dark(col, 0.07) if i % 2 == 0 else dark(col, 0.01)
+        if snow and i >= n: cc = Snow       # the tufts on top are snow
         b.lump(c, r, cc, seed * 50 + i, 1, 0.2)
         if dots:
             for k in range(2):
@@ -189,17 +228,17 @@ def clover(b, seed):
         a = rnd.uniform(0, math.tau); r = rnd.uniform(0, 0.4); p = Vector((math.cos(a) * r, 0, math.sin(a) * r))
         b.limb([p, p + UP * 0.14], [0.01, 0.01], LeafDark, 3, i); b.lump(p + UP * 0.17, 0.04, White if i % 2 == 0 else hexc('#f3a6b8'), 90 + i, 0, 0.1)
 
-def reeds(b, seed, cattails=True):
+def reeds(b, seed, cattails=True, reed=Reed):
     rnd = random.Random(seed)
     for i in range(11):
         a = rnd.uniform(0, math.tau); d = rnd.uniform(0, 0.35); p = Vector((math.cos(a) * d, -0.1, math.sin(a) * d)); h = rnd.uniform(0.9, 1.5); ln = rnd.uniform(0.1, 0.45)
-        col = light(Reed, rnd.uniform(0, 0.08)) if i % 2 else dark(Reed, rnd.uniform(0, 0.08))
+        col = light(reed, rnd.uniform(0, 0.08)) if i % 2 else dark(reed, rnd.uniform(0, 0.08))
         b.blade(p, p + Vector((math.cos(a) * ln, h, math.sin(a) * ln)), rnd.uniform(0.04, 0.055), dark(col, 0.08), rnd.uniform(0.08, 0.22), 2, light(col, 0.15))
     if cattails:
         for i in range(4):
             a = rnd.uniform(0, math.tau); d = rnd.uniform(0, 0.25); p = Vector((math.cos(a) * d, -0.1, math.sin(a) * d))
             top = p + Vector((rnd.uniform(-0.05, 0.05), rnd.uniform(1.2, 1.6), rnd.uniform(-0.05, 0.05)))
-            b.limb([p, top], [0.016, 0.01], dark(Reed, 0.15), 3, i)
+            b.limb([p, top], [0.016, 0.01], dark(reed, 0.15), 3, i)
             b.turned(top, [(0, -0.26), (0.05, -0.22), (0.05, -0.03), (0.012, 0.0), (0, 0.1)], Cattail, 5, i)
 
 def lily_pads(b, seed):
@@ -226,29 +265,40 @@ def mushroom_one(b, p, h, r, cap, seed, spots=True):
 def mushrooms(b):
     mushroom_one(b, (0, 0, 0), 0.2, 0.17, Red, 1); mushroom_one(b, (0.26, 0, 0.1), 0.12, 0.11, Red, 2); mushroom_one(b, (-0.2, 0, 0.15), 0.09, 0.09, hexc('#c98b4a'), 3, False)
 
-def fallen_log(b, seed):
+def fallen_log(b, seed, snow=False):
     rnd = random.Random(seed); ln = 3.0; r = 0.3
     b.limb([(-ln / 2, r * 0.8, 0), (-0.4, r * 0.86, 0.04), (0.6, r * 0.8, -0.03), (ln / 2, r * 0.82, 0)], [r, r * 0.97, r * 0.92, r * 0.86], Bark, 7, seed, WoodCut, WoodCut, WoodRing, 0.0)
     b.limb([(0.4, r * 1.3, 0.05), (0.62, r * 2.3, -0.12), (0.72, r * 3.0, -0.3)], [0.08, 0.06, 0.0], Bark, 5, seed + 1)
+    if snow:     # a long cushion of snow along its back
+        for i in range(4): b.lump((-1.05 + i * 0.7 + rnd.uniform(-0.1, 0.1), r * 1.7, rnd.uniform(-0.04, 0.04)), (rnd.uniform(0.42, 0.52), 0.13, 0.25), Snow, seed * 7 + i, 0, 0.16)
+        return
     for i in range(3): b.lump((rnd.uniform(-1.1, 1.1), r * 1.62, rnd.uniform(-0.08, 0.08)), (rnd.uniform(0.24, 0.4), 0.08, 0.2), light(Moss, rnd.uniform(0, 0.08)), seed * 7 + i, 0, 0.2)
     for i in range(3): mushroom_one(b, (rnd.uniform(-1.2, 1.2), 0, r + 0.06), 0.11, 0.075, hexc('#c98b4a') if i == 1 else Red, seed + i, False)
 
-def stump(b, seed):
+def stump(b, seed, snow=False):
     rnd = random.Random(seed); h = rnd.uniform(0.35, 0.55)
     cols = [Bark, Bark, Bark, WoodCut, WoodRing]
     b.turned((0, 0, 0), [(0.46, -0.05), (0.38, 0.14), (0.34, h), (0.34, h), (0.0, h + 0.01)], Bark, 8, seed, row_color=lambda i: cols[i], wobble=0.06)
     for i in range(4):
         a = i * math.tau / 4 + rnd.uniform(-0.3, 0.3); d = Vector((math.cos(a), 0, math.sin(a)))
         b.limb([d * 0.22 + UP * 0.24, d * 0.48 + UP * 0.08, d * 0.72 + UP * -0.06], [0.13, 0.09, 0.02], dark(Bark, 0.05), 5, seed + i)
+    if snow: b.lump((0, h + 0.07, 0), (0.37, 0.14, 0.36), Snow, seed + 9, 0, 0.14); return     # a cap of snow
     if rnd.random() < 0.6: b.lump((0.12, h + 0.02, -0.05), (0.15, 0.05, 0.13), Moss, seed + 9, 0, 0.2)
     if rnd.random() < 0.5: mushroom_one(b, (0.36, 0, 0.3), 0.1, 0.07, Red, seed, False)
 
-def rock(b, seed, moss=False):
+def rock(b, seed, moss=False, snow=False):
     rnd = random.Random(seed); st = light(Stone, rnd.uniform(0, 0.04)) if seed % 2 else dark(Stone, rnd.uniform(0, 0.06))
-    ca = (lambda fn: light(Moss, 0.04) if fn.y > 0.62 else st) if moss else None
+    ca = (lambda fn: light(Moss, 0.04) if fn.y > 0.62 else st) if moss else (lambda fn: Snow if fn.y > 0.45 else st) if snow else None
     b.lump((0, 0.28, 0), (0.78, 0.55, 0.64), st, seed * 13, 1, 0.26, 0.12, ca)
     b.lump((0.56, 0.16, 0.36), (0.42, 0.32, 0.38), dark(st, 0.08), seed * 13 + 1, 0, 0.24, 0.12, ca)
-    if seed % 2 == 0: b.lump((-0.5, 0.1, -0.34), (0.3, 0.22, 0.28), light(st, 0.05), seed * 13 + 2, 0, 0.24, 0.12)
+    if seed % 2 == 0: b.lump((-0.5, 0.1, -0.34), (0.3, 0.22, 0.28), light(st, 0.05), seed * 13 + 2, 0, 0.24, 0.12, ca if snow else None)
+
+def snow_drift(b, seed):
+    """A low drift of snow: a few flat cushions run together."""
+    rnd = random.Random(seed)
+    b.lump((0, 0.02, 0), (rnd.uniform(0.85, 1.05), 0.3, rnd.uniform(0.65, 0.8)), Snow, seed * 11, 1, 0.14, 0.05)
+    b.lump((0.7, 0.0, 0.3), (0.6, 0.2, 0.5), Snow, seed * 11 + 1, 0, 0.14, 0.05)
+    b.lump((-0.6, 0.0, -0.3), (0.5, 0.17, 0.45), Snow, seed * 11 + 2, 0, 0.14, 0.05)
 
 # ------------------------------------------------------------------ crops
 def wheat(b, seed, c):
@@ -332,6 +382,30 @@ ROWS = [
 ]
 SPACING = [5.5, 5.5, 3.0, 2.2, 1.8]; ROWZ = [0, -9, 6, 10, 13]     # game z (south is towards the camera)
 
+# the snowy north (a scene of its own, "North", on white ground): the trees, their far versions behind them, the small things in front
+SPRUCE = hexc('#3f8a5c'); PINEN = hexc('#3a8050'); FROST = hexc('#e6eff6'); BUSHN = hexc('#3f7f4d'); DRY = hexc('#d8d2a8')
+NORTH = [
+    [('spruce', lambda b: spruce(b, tint(SPRUCE))), ('spruce_b', lambda b: spruce(b, tint(hexc('#4a9463')))), ('fir_snow', lambda b: fir(b, tint(PINEN), False, True)),
+     ('pine_snow', lambda b: pine_tall(b, tint(hexc('#448a52')), False, True)), ('birch_frost', lambda b: birch(b, tint(FROST))),
+     ('birch_gold', lambda b: birch(b, tint(hexc('#e8c95a')))), ('tree_bare', lambda b: bare_tree(b))],
+    [('spruce_far', lambda b: spruce(b, tint(SPRUCE), True)), ('fir_snow_far', lambda b: fir(b, tint(PINEN), True, True)), ('pine_snow_far', lambda b: pine_tall(b, tint(hexc('#448a52')), True, True)),
+     ('birch_frost_far', lambda b: birch(b, tint(FROST), True)), ('tree_bare_far', lambda b: bare_tree(b, True))],
+    [('bush_snow', lambda b: bush(b, BUSHN, 1, None, True)), ('bush_holly', lambda b: bush(b, hexc('#35743f'), 3, hexc('#d9334a'), True)), ('rock_snow_a', lambda b: rock(b, 1, False, True)),
+     ('rock_snow_b', lambda b: rock(b, 2, False, True)), ('log_snow', lambda b: fallen_log(b, 1, True)), ('stump_snow', lambda b: stump(b, 1, True)), ('snow_drift', lambda b: snow_drift(b, 1)),
+     ('grass_dry', lambda b: grass_patch(b, 9, DRY)), ('grass_tall_dry', lambda b: tall_grass(b, 1, hexc('#cfc79a'))), ('reeds_dry', lambda b: reeds(b, 2, True, ReedDry))],
+]
+NORTH_SPACING = [5.5, 5.5, 3.0]; NORTH_Z = [0, -9, 6]
+
+def build_north(only=None):
+    sc = sketch_scene('North', (26, 16, 12), (0.86, 0.9, 0.95), 'SnowGround'); out = []
+    for r, row in enumerate(NORTH):
+        x = -NORTH_SPACING[r] * (len(row) - 1) / 2
+        for name, fn in row:
+            if only is None or name in only:
+                b = FB(); fn(b); b.build(name, x, NORTH_Z[r], sc); out.append(f'{name} {b.tris + sum(1 for i in range(len(b.f)) if i not in b.flat) * 2}t')
+            x += NORTH_SPACING[r]
+    print(', '.join(out))
+
 def build_all(only=None):
     sc = sketch_scene('Vegetation'); out = []
     for r, row in enumerate(ROWS):
@@ -342,4 +416,6 @@ def build_all(only=None):
             x += SPACING[r]
     print(', '.join(out))
 
-build_all()
+# exec with NORTH_ONLY = True set beforehand to build only the northern scene
+if not globals().get('NORTH_ONLY'): build_all()
+build_north()

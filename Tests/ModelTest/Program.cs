@@ -585,7 +585,7 @@ static class Program
             $"railway {WorldLayout.Rail.Length:0} m with {WorldLayout.Rail.Stations.Count} stations, {hf.RailBridges.Count} rail bridges");
         foreach (var t in WorldLayout.Towns)
             Console.WriteLine($"  {t.Name}{(t.Port ? " (port)" : "")} at ({t.Center.X:0}, {t.Center.Z:0}) r {t.Radius:0}: {t.Lots.Count} lots, station {(t.Station != null ? $"at {t.Station.Along:0} m" : "NONE")}");
-        foreach (var r in WorldLayout.Rivers) Console.WriteLine($"  river {r.Name}: {r.Length:0} m");
+        foreach (var r in WorldLayout.Rivers) Console.WriteLine($"  river {r.Name}: {r.Length:0} m from ({r.Spring.X:0}, {r.Spring.Z:0}){(WorldLayout.Snowy(r.Spring) ? " in the snow" : "")}");
         foreach (var lot in WorldLayout.Lots)
         {
             var (ex, ez) = WorldLayout.LotExtent(lot);
@@ -622,6 +622,53 @@ static class Program
             Check(t.Lots.Any(l => l.Template == null), $"{t.Name} has an empty lot to build on");
             Check(t.Lots.Any(l => l.Template == "tavern"), $"{t.Name} has a tavern");
         }
+        // the snowy north (WorldLayout.Biome.cs): the valley green, the far north white, each town wholly one or the other
+        Check(WorldLayout.Snow(WorldLayout.Spawn.X, WorldLayout.Spawn.Z) == 0f && WorldLayout.North(0, 0) == 0f, "Hearthwick lies green");
+        Check(WorldLayout.Snow(0, -900) == 1f && WorldLayout.Snow(-700, -850) == 1f && WorldLayout.Snow(700, -850) == 1f, "the far north lies under snow");
+        Check(WorldLayout.Snow(0, 600) == 0f && WorldLayout.Snow(-800, 100) == 0f && WorldLayout.Snow(800, 100) == 0f, "the south, the east and the west are green");
+        Check(WorldLayout.Latitude(0) == 0f && WorldLayout.Latitude(WorldLayout.SnowLine - 60f) == 1f, "the northern lights are a sight of the north");
+        // (a town far enough north lies in the snow; where the northernmost one is too near the valley, none does)
+        Console.WriteLine($"  snow line at z = {WorldLayout.SnowLine:0}; in the snow: {string.Join(", ", gen.Where(WorldLayout.Snowy).Select(t => t.Name).DefaultIfEmpty("no town"))}");
+        Check(WorldLayout.SnowLine <= -400f && WorldLayout.SnowLine >= -560f, $"the snow line keeps clear of Hearthwick (z = {WorldLayout.SnowLine:0})");
+        Check(gen.All(t => WorldLayout.Snowy(t) == (t.Center.Z < WorldLayout.SnowLine)) && gen.Where(t => t.Center.Z + t.Radius < -480f).All(WorldLayout.Snowy), "the towns of the far north lie in the snow");
+        Check(!WorldLayout.Snowy(WorldLayout.Towns.First(t => t.Authored)) && gen.Count(WorldLayout.Snowy) < gen.Count, "not every town lies in the snow");
+        foreach (var t in WorldLayout.Towns)
+        {
+            bool white = WorldLayout.Snowy(t);
+            bool whole = WorldLayout.Snow(t.Center.X, t.Center.Z) == (white ? 1f : 0f);
+            foreach (var l in t.Lots) whole &= WorldLayout.Snow(l.Center.X, l.Center.Z) == (white ? 1f : 0f);
+            for (int i = 0; i < 24; i++)
+            {
+                var p = t.Center + new P2(MathF.Cos(i * MathF.Tau / 24), MathF.Sin(i * MathF.Tau / 24)) * t.Radius;
+                whole &= WorldLayout.Snow(p.X, p.Z) == (white ? 1f : 0f);
+            }
+            Check(whole, $"{t.Name} is wholly {(white ? "in the snow" : "green")}");
+        }
+        bool inRange = true, patchy = false;
+        for (float x = -1000; x <= 1000; x += 12.5f)
+            for (float z = -1000; z <= 1000; z += 12.5f)
+            {
+                float sn = WorldLayout.Snow(x, z), no = WorldLayout.North(x, z);
+                if (!(sn >= 0f && sn <= 1f && no >= 0f && no <= 1f)) inRange = false;
+                if (sn > 0.05f && sn < 0.95f) patchy = true;
+            }
+        Check(inRange, "snow cover is a number from 0 to 1 everywhere");
+        Check(patchy, "the snow has a border, not an edge");
+        // the northern lights: never by day, on most nights but not on all, for a part of the night
+        int lit = 0, dark = 0; bool byDay = false; float brightest = 0f;
+        for (int day = 1; day <= 300; day++)
+        {
+            bool any = false;
+            for (float h = 12.25f; h < 36f; h += 0.25f)
+            {
+                float a = WorldLayout.NorthernLights(h < 24f ? day : day + 1, h % 24f);
+                if (a < 0f || a > 1f) inRange = false;
+                if (a > 0f) { any = true; brightest = Math.Max(brightest, a); if (h % 24f > 6.5f && h % 24f < 20.5f) byDay = true; }
+            }
+            if (any) lit++; else dark++;
+        }
+        Check(!byDay && inRange, "the northern lights only play at night");
+        Check(lit > 150 && dark > 60 && brightest > 0.8f, $"the northern lights play on some nights ({lit} of 300, brightest {brightest:0.00})");
         // lots do not overlap each other or the roads
         var lots = WorldLayout.Lots;
         for (int i = 0; i < lots.Count; i++)

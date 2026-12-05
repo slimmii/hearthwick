@@ -78,7 +78,9 @@ namespace Hearthwick.Building
         static readonly Color FoundationC = Palette.Hex("#9c968c");
         static readonly Color Ceiling = Palette.Hex("#efe3c8");
 
-        public static BuildingMeshes Build(LotModel m)
+        /// <summary>Everything a lot's model draws. snow: the building stands in the snowy north, and its roofs lie under
+        /// snow.</summary>
+        public static BuildingMeshes Build(LotModel m, bool snow = false)
         {
             var r = new BuildingMeshes();
             for (int l = 0; l < LotModel.MaxLevels; l++)
@@ -90,7 +92,7 @@ namespace Hearthwick.Building
                     lm.WallsCut = Walls(m, l, cut: true, null);
                     lm.Floor = Floors(m, l, r);
                     lm.Props = Props(m, l, r);
-                    lm.Roof = Roofs(m, l);
+                    lm.Roof = Roofs(m, l, snow);
                 }
                 r.Levels.Add(lm);
             }
@@ -551,7 +553,7 @@ namespace Hearthwick.Building
 
         // ------------------------------------------------------------------ roofs
 
-        static ArrayMesh Roofs(LotModel m, int level)
+        static ArrayMesh Roofs(LotModel m, int level, bool snow)
         {
             var rects = m.RoofRects(level);
             var rounds = m.RoofRounds(level);
@@ -573,7 +575,7 @@ namespace Hearthwick.Building
                 foreach (var rd in rounds)
                     if (m.RoundRoofCovers(rd, p.X, p.Z)) roofH = ConeRise(rd) * Math.Max(0f, 1f - new Vector2(basePos.X - rd.Cx * T, basePos.Z - rd.Cz * T).Length() / (rd.R * T));
                 if (m.RoofShape == "flat") roofH = 0.6f;
-                Chimney(b, basePos - Vector3.Up * 0.4f, roofH + RoofTh + 1.25f);
+                Chimney(b, basePos - Vector3.Up * 0.4f, roofH + RoofTh + 1.25f, snow);
             }
             UseToon(b);
             float yb = FloorY(level + 1);
@@ -586,14 +588,14 @@ namespace Hearthwick.Building
                 switch (m.RoofShape)
                 {
                     case "flat": FlatRoof(b, m, rc, yb, room); break;
-                    case "hip": PitchedRoof(b, m, rc, yb, col, room, hip: true); break;
-                    default: PitchedRoof(b, m, rc, yb, col, room, hip: false); break;
+                    case "hip": PitchedRoof(b, m, rc, yb, col, room, hip: true, snow); break;
+                    default: PitchedRoof(b, m, rc, yb, col, room, hip: false, snow); break;
                 }
             }
             foreach (var rd in rounds)
             {
                 if (m.RoofShape == "flat") FlatRound(b, m, rd, yb, m.Rooms.GetValueOrDefault(m.RoomOf(rd)));
-                else ConeRoof(b, m, rd, yb, col);
+                else ConeRoof(b, m, rd, yb, col, snow);
             }
             return b.ToMesh();
         }

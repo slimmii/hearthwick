@@ -1,10 +1,12 @@
 // The time of day and everything it drives: the sun / moon light, the sky colours (sky.gdshader), the ambient light,
 // the fog and the global hw_night (windows and lanterns glow). One in-game hour lasts MinutesPerHour real minutes. Nights
 // stay bright and blue enough to keep playing. Also the wind that drifts the sky's cloud layer and the 3D clouds
-// (Clouds.cs), and the sky colours they read.
+// (Clouds.cs), and the sky colours they read. And the northern lights: some nights (WorldLayout.NorthernLights), seen
+// from the north of the world (WorldLayout.Latitude), in the sky and as a breath of green in the night's light.
 using System;
 using Godot;
 using Hearthwick.Art;
+using Hearthwick.Core;
 
 namespace Hearthwick.World
 {
@@ -147,6 +149,14 @@ namespace Hearthwick.World
         /// <summary>0 by day .. 1 at night.</summary>
         public float Night { get; private set; }
 
+        /// <summary>How bright the northern lights stand in the sky the camera sees (0 none .. 1): at night only, on the
+        /// nights they play, and only from the north.</summary>
+        public float Aurora { get; private set; }
+        /// <summary>0..1: the northern lights play this strongly every night, wherever the camera is (--aurora[=strength],
+        /// the sky_debug MCP tool). Negative: as the night and the place have it.</summary>
+        public float AuroraForce = Args.Has("aurora") ? Args.GetFloat("aurora", 1f) : -1f;
+        static readonly Color AuroraLight = new(0.45f, 0.95f, 0.72f);
+
         void Apply()
         {
             int i = 0;
@@ -198,6 +208,16 @@ namespace Hearthwick.World
             LightDir = cl.LengthSquared() > 1e-4f ? cl.Normalized() : Vector3.Up;
             float tDays = Day + Hour / 24f;
             Cloudiness = 0.5f + 0.1f * Mathf.Sin(tDays * 2.3f) + 0.05f * Mathf.Sin(tDays * 0.9f + 1f);
+            // the northern lights, and their glow on the land
+            if (AuroraForce >= 0f) Aurora = AuroraForce * Night;
+            else
+            {
+                var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
+                float lights = Night > 0f && cam != null ? WorldLayout.NorthernLights(Day, Hour) : 0f;
+                Aurora = lights > 0f ? lights * Night * WorldLayout.Latitude(cam.GlobalPosition.Z) : 0f;
+            }
+            amb = amb.Lerp(AuroraLight, Aurora * 0.22f);
+            ambE += Aurora * 0.05f;
 
             var env = Env.Environment;
             env.AmbientLightColor = amb;
@@ -230,6 +250,7 @@ namespace Hearthwick.World
             skyMat.SetShaderParameter("light_dir", LightDir);
             skyMat.SetShaderParameter("cloud_offset", new Vector2((float)driftX, (float)driftZ));
             skyMat.SetShaderParameter("sky_clock", (float)skyClock);
+            skyMat.SetShaderParameter("aurora", Aurora);
         }
 
         static Vector3 DirFrom(float azDeg, float elDeg)
