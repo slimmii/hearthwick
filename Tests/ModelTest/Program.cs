@@ -60,6 +60,7 @@ static class Program
         Fences();
         Furnishing();
         Residents();
+        Seats();
         TemplatesOnEveryLot();
         RandomBuildings();
         World();
@@ -435,6 +436,58 @@ static class Program
         boxed.AddProp("wardrobe", 1, 4, 6, 0, check: false);
         boxed.AddProp("wardrobe", 1, 3, 5, 0, check: false);
         Check(bl != null && boxed.LadderExit(bl) == null, "a hatch boxed in by cupboards leads nowhere");
+    }
+
+    /// <summary>The seats (Seating.cs): every place sits on its prop, one stands to sit down clear of the prop (the player's
+    /// capsule, 0.3 m round, fits there without touching its collision box), and in every house the residents can get from
+    /// the tile they walk to up to the seat over open floor.</summary>
+    static void Seats()
+    {
+        const float Capsule = 0.3f;
+        foreach (var id in new[] { "chair", "stool", "bench", "log_bench", "picnic_table" })
+            foreach (int color in new[] { -1, 3 })
+            {
+                var body = Seating.Body(id);
+                Check(body != null && Seating.IsSeat(id), $"{id} is a seat with a size");
+                if (body is not { } b) continue;
+                var info = PropInfos.Get(id);
+                Check(info != null && b.W <= info.W * HomeNav.Tile && b.D <= info.D * HomeNav.Tile, $"the {id} fits its tiles");
+                foreach (var pl in Seating.Of(id, color))
+                    foreach (var q in pl.TwoSided ? new[] { pl, pl.Turned } : new[] { pl })
+                    {
+                        string tag = $"{id} (colour {color}) place {q.X:0.00},{q.Z:0.00}{(q.Back ? " facing back" : "")}";
+                        Check(MathF.Abs(q.X) < b.W * 0.5f && MathF.Abs(q.Z) < b.D * 0.5f && q.Top > 0.3f && q.Top <= b.H, $"{tag}: on the {id}");
+                        Check(q.Reach > 0.05f && q.Reach < 0.45f, $"{tag}: a sensible reach ({q.Reach})");
+                        float sz = q.Z + (q.Back ? 1 : -1) * q.Stand;
+                        bool clear = MathF.Abs(sz) - Capsule >= b.D * 0.5f - 0.005f || MathF.Abs(q.X) - Capsule >= b.W * 0.5f;
+                        Check(clear, $"{tag}: one stands clear of the {id} to sit down (stand z {sz:0.00}, its half depth {b.D * 0.5f:0.00})");
+                        // (in a lot, on the prop's own tiles or the next one along)
+                        Check(MathF.Abs(sz) < info.D * HomeNav.Tile * 0.5f + HomeNav.Tile, $"{tag}: the stand point is on the tile in front at most");
+                    }
+            }
+        // a house with each kind of seat: the residents' seats are the same places, reached over open floor
+        int checkedSeats = 0;
+        foreach (var (w, d) in new[] { (8, 8), (12, 12), (16, 14) })
+            for (int seed = 1; seed <= 30; seed++)
+            {
+                var m = new LotModel(w, d);
+                try { Templates.Apply(m, RandomBuilding.Id, seed); } catch { continue; }
+                var nav = HomeNav.Build(m);
+                var lotSeats = Seating.InLot(m).ToList();
+                Check(nav.Seats.All(sp => lotSeats.Any(ls => ls.Key == sp.Key && ls.X == sp.X && ls.Z == sp.Z && ls.Top == sp.Y)), $"random building {seed} on {w}x{d}: the residents sit where Seating says");
+                foreach (var sp in nav.Seats)
+                {
+                    var prop = m.Props.First(p => p.Uid == sp.PropUid);
+                    var mine = m.FootprintTiles(prop).ToHashSet();
+                    var at = ((int)MathF.Floor(sp.StandX / HomeNav.Tile), (int)MathF.Floor(sp.StandZ / HomeNav.Tile));
+                    int node = nav.TileNode(sp.Level, at.Item1, at.Item2);
+                    // from the tile walked to, straight on up to the seat: that tile, or one of the seat's own
+                    bool ok = mine.Contains(at) || sp.Approaches.Contains(node);
+                    Check(ok, $"random building {seed} on {w}x{d}: the {prop.Id} at {prop.X},{prop.Z} (level {prop.Level}) is sat down on from its own tile or the one walked to (stand {at})");
+                    checkedSeats++;
+                }
+            }
+        Check(checkedSeats > 50, $"the random buildings have seats to check ({checkedSeats})");
     }
 
     static void Furnishing()

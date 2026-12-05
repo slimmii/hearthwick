@@ -21,6 +21,9 @@ namespace Hearthwick.Trains
         /// <summary>The bench rows of a carriage (local z of each row's seat) and the two seats of a row (local x).</summary>
         public static readonly float[] SeatRows = { -2.5f, -0.85f, 0.85f, 2.5f };
         public static readonly float[] SeatSide = { -0.48f, 0.48f };
+        /// <summary>Where a passenger's hips are on a bench (local z from its row: back against the backrest) and how far the
+        /// bench runs on in front of them (the legs lie out along it: CharacterRig.SitReach).</summary>
+        public const float SeatHipZ = 0.08f, SeatReach = 0.33f;
 
         public sealed class Vehicle
         {

@@ -25,7 +25,7 @@ namespace Hearthwick.Villagers
 {
     public enum ResidentAct : byte { Idle, Walk, Use, Stroll }
 
-    public sealed partial class Resident : Node3D, IInteractable
+    public sealed partial class Resident : Node3D, IInteractable, IBecomable
     {
         public LotNode Lot;
         public long Uid;
@@ -156,6 +156,18 @@ namespace Hearthwick.Villagers
             Rig.Pose = netPose;
             Rig.Rotation = new Vector3(netPose == RigPose.Sleep ? LieTilt : 0f, Yaw, 0);
             Rig.Speed = Speed;
+            // (sitting in the authority's game: on the same seat here, so nobody else sits on them)
+            if (netPose == RigPose.Sit)
+            {
+                var seat = Seats.Of(this);
+                if (seat == null || seat.Removed || seat.RigAt(Rig).DistanceSquaredTo(GlobalPosition) > 0.09f)
+                {
+                    seat = Seats.Under(GlobalPosition, Yaw, Rig);
+                    if (seat != null) Seats.Claim(seat, this); else Seats.Release(this);
+                }
+                if (seat != null) Rig.SitReach = seat.Reach;
+            }
+            else Seats.Release(this);
         }
 
         // ---- the authority's simulation
@@ -168,9 +180,10 @@ namespace Hearthwick.Villagers
         bool onLadder;
         const float LadderSpeed = 1.2f;
         double pauseT, blockedT;
-        // using a spot: blending onto it (1) or off it again (back toward 0)
+        // using a spot: blending onto it (1) or off it again (back toward 0); a seat is first stepped up to (stepIn)
         float useBlend;
-        bool leaving;
+        bool leaving, stepIn;
+        const float SitHop = 0.1f;
         Vector3 useFrom;
         float useYawFrom;
         // strolling out of the lot
@@ -270,6 +283,7 @@ namespace Hearthwick.Villagers
             TickLabels(delta);
             // (this game has just taken over walking them: whoever lay or sat in another game's copy gets up)
             if (Act != ResidentAct.Use && Rig.Pose is RigPose.Sleep or RigPose.Sit) Rig.Pose = RigPose.Normal;
+            if ((Act != ResidentAct.Use || Spot == null || Spot.Bed) && Seats.Of(this) != null) Seats.Release(this);
             // (the walk was called off halfway up a ladder)
             if (Act != ResidentAct.Walk && (onLadder || Rig.Pose == RigPose.Ladder)) { onLadder = false; Rig.Pose = RigPose.Normal; }
             if (talkT > 0 && Act != ResidentAct.Use)
@@ -472,11 +486,14 @@ namespace Hearthwick.Villagers
             Speed = 0;
             switch (goal)
             {
-                case Goal.Spot when Spot != null && (Spot.Bed ? f.BedFor(this)?.Key == Spot.Key : f.SeatFree(this, Spot)):
+                case Goal.Spot when Spot != null && (Spot.Bed ? f.BedFor(this)?.Key == Spot.Key : f.SeatFree(this, Spot) && Seats.Claim(Seats.Find(Lot, Spot.Key), this)):
                     Act = ResidentAct.Use;
                     useBlend = 0f; leaving = false;
                     useFrom = GlobalPosition; useYawFrom = Yaw;
-                    Rig.Pose = Spot.Bed ? RigPose.Sleep : RigPose.Sit;
+                    // a seat: up to it first, then turn round and sit down (StepUse); a bed: straight in
+                    stepIn = !Spot.Bed;
+                    if (Spot.Bed) Rig.Pose = RigPose.Sleep;
+                    else Rig.SitReach = Spot.Reach;
                     Doing = Spot.Bed ? "sleeping" : "sitting";
                     timer = 25 + rnd.NextDouble() * 50;
                     if (Spot.Bed) lastNight = f.Day;
@@ -498,16 +515,57 @@ namespace Hearthwick.Villagers
         {
             Speed = 0;
             if (Spot == null) { StandUp(true); return; }
+            if (!Spot.Bed)
+            {
+                // (the lot was rebuilt: the same seat again)
+                var seat = Seats.Of(this);
+                if (seat == null || seat.Removed) Seats.Claim(Seats.Find(Lot, Spot.Key), this);
+                Rig.SitReach = Spot.Reach;
+                if (stepIn)
+                {
+                    // the step from the tile walked to up to the seat, where one stands to sit down
+                    var st = W(new NavPoint(Spot.StandX, Spot.Floor, Spot.StandZ, Spot.Level));
+                    var to = st - GlobalPosition; to.Y = 0;
+                    float d = to.Length();
+                    if (d > 0.04f)
+                    {
+                        var dir = to / d;
+                        Yaw = Mathf.LerpAngle(Yaw, Mathf.Atan2(-dir.X, -dir.Z), 1f - Mathf.Exp(-dt * 10f));
+                        Speed = WalkIn * 0.8f;
+                        var p = GlobalPosition + dir * Mathf.Min(Speed * dt, d);
+                        p.Y = Mathf.Lerp(GlobalPosition.Y, st.Y, 1f - Mathf.Exp(-dt * 12f));
+                        GlobalPosition = p;
+                        return;
+                    }
+                    stepIn = false;
+                    GlobalPosition = useFrom = st;
+                    useYawFrom = Yaw;
+                    Speed = 0;
+                }
+            }
+            // a bed: the feet on the mattress; a seat: the rig's origin below it, so the thighs rest on it whatever their size
             var spotW = W(new NavPoint(Spot.X, Spot.Y, Spot.Z, Spot.Level));
+            if (!Spot.Bed) spotW -= Vector3.Up * Rig.SitDrop;
             float yawTo = Spot.Yaw + LotYaw;
-            useBlend = Mathf.MoveToward(useBlend, leaving ? 0f : 1f, dt * (Spot.Bed ? 1.3f : 2.2f));
+            useBlend = Mathf.MoveToward(useBlend, leaving ? 0f : 1f, dt * (Spot.Bed ? 1.3f : 2f));
             float k = Smooth(useBlend);
-            GlobalPosition = useFrom.Lerp(spotW, k);
-            Yaw = Mathf.LerpAngle(useYawFrom, yawTo, Mathf.Min(1f, k * 1.6f));
+            if (Spot.Bed)
+            {
+                GlobalPosition = useFrom.Lerp(spotW, k);
+                Yaw = Mathf.LerpAngle(useYawFrom, yawTo, Mathf.Min(1f, k * 1.6f));
+            }
+            else
+            {
+                // turn round first, then a little hop back up onto the seat (it is higher than their hips)
+                float move = Smooth((useBlend - 0.25f) / 0.75f);
+                GlobalPosition = useFrom.Lerp(spotW, move) + Vector3.Up * (Mathf.Sin(Mathf.Pi * move) * SitHop);
+                Yaw = Mathf.LerpAngle(useYawFrom, yawTo, Mathf.Min(1f, useBlend * 2.5f));
+                Rig.Pose = useBlend > 0.3f ? RigPose.Sit : RigPose.Normal;
+            }
             if (leaving)
             {
                 if (useBlend < (Spot.Bed ? 0.45f : 0.3f)) Rig.Pose = RigPose.Normal;
-                if (useBlend <= 0f) { Spot = null; goal = Goal.None; Rig.Pose = RigPose.Normal; Idle(0.6 + rnd.NextDouble() * 1.5, "getting up"); }
+                if (useBlend <= 0f) { Spot = null; goal = Goal.None; Rig.Pose = RigPose.Normal; Seats.Release(this); Idle(0.6 + rnd.NextDouble() * 1.5, "getting up"); }
                 return;
             }
             if (Spot.Bed)
@@ -522,10 +580,11 @@ namespace Hearthwick.Villagers
         /// <summary>Gets out of bed or up from the seat (now: straight onto the floor beside it).</summary>
         void StandUp(bool now)
         {
-            if (Spot == null || now)
+            if (Spot == null || now || stepIn)
             {
                 if (Spot != null && IsInstanceValid(Lot)) { int n = NodeHere(); if (n >= 0) GlobalPosition = W(Nav.Pos(n)); }
-                Spot = null; goal = Goal.None; useBlend = 0f; leaving = false;
+                Seats.Release(this);
+                Spot = null; goal = Goal.None; useBlend = 0f; leaving = false; stepIn = false;
                 Rig.Pose = RigPose.Normal;
                 Act = ResidentAct.Idle; timer = 0.5;
                 return;
@@ -625,6 +684,15 @@ namespace Hearthwick.Villagers
             p.Y = Mathf.Lerp(p.Y, w.Terrain.HeightAt(p), 1f - Mathf.Exp(-dt * 15f));
             GlobalPosition = p;
         }
+
+        // ---- becoming them (Player/BecomeFeature.cs): their new look is kept in their lot, like a look given in build mode
+
+        public Node3D Body => this;
+        public Appearance BecomeLook => Look;
+        public bool CanBecome(PlayerCharacter p) => Visible && !Sleeping && p.Riding == null && IsInstanceValid(Lot)
+            && GameWorld.Current?.Feature<LotsFeature>()?.BusyWith?.Invoke(Lot) == null;
+        public void Hold(IAvatar who, double seconds) { talkTo = who; talkT = Math.Max(talkT, seconds); }
+        public void TakeLook(Appearance look) => GetParent<ResidentsFeature>()?.Become(this, look);
 
         // ---- talking
 

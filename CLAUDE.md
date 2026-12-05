@@ -46,6 +46,12 @@ README.md has the overview, controls and the extension points.
   on by walking into it or toward its hatch (`Player/PlayerCharacter.Ladder.cs`, `RigPose.Ladder`). In a lot a ladder is
   a prop that counts as stairs of one tile (`PropInfo.Ladder`: the hatch is its own tile, `LotModel.LadderExit` the tile
   one steps off onto; residents climb it along `HomeNav`'s `NavKind.Ladder` nodes).
+- **Seats** (`World/Seats.cs`, places from `Building/Model/Seating.cs`): every chair, stool, bench and picnic table
+  someone puts in the world registers its places (`Seats.AddProp`, a lot's with `Seats.AddLot`; `Seats.RemoveOf` takes
+  them away). One sitter per place, claimed by whoever sits (player, resident, a remote copy), so nobody sits on anyone.
+  The rig sits at `Seat.RigAt(rig)` (the seat top less `CharacterRig.SitDrop`, which scales with the character) and
+  `SitReach` (how far the seat runs in front of the hips) bends the legs, so they never go through the front edge. A
+  new seat prop needs its places and its `Body` (collision, kept clear of the stand point) in `Seating`.
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
 - **New systems** are features (`[GameFeature]`) and **new content** goes in registries. Don't grow GameWorld or Main
@@ -78,6 +84,8 @@ README.md has the overview, controls and the extension points.
   `--prop-gallery[=ids]` lays out every prop; `--character-gallery[=hair|hats|outfits|eyes|random:n|poses...]` lines up
   characters. `--disable=clouds,ambient,...` turns features off; `--plan-debug` prints decor the world plan dropped.
   `--nature-gallery[=ids]` lines up every wild plant with its triangle count (best with `--disable=vegetation,decor`).
+  `--seat-gallery[=chair+stool+bench+...]` sits small, middling and big characters on every seat prop (`-view=deg`,
+  `-size=0|1|2` for side close-ups): check it after touching seats or the sit pose.
   `--animal-gallery` stands a few of each farm animal in a row. `--aurora[=0..1]` makes the northern lights play every
   night wherever you stand, `--snowfall[=0..1]` makes it snow there (the north starts around z = -450: try
   `--pos=-150,-640`, the snowy town Crowcross is at `--pos=75,-560`). `--faceted-characters` is a trial: characters and
@@ -102,6 +110,10 @@ README.md has the overview, controls and the extension points.
   Random buildings (`Building/Model/RandomBuilding.cs`, the build menu's *Roll a random building*): `build_template` with
   `template: random` and a `seed` (the same seed on the same lot is the same building). `Tests/ModelTest` rolls hundreds
   on every lot size and walks them with `HomeNav`.
+  Becoming someone (`Player/BecomeFeature.cs`, B in front of a villager or resident; anything `IBecomable` in the
+  interactables): `become` (`name`, `teleport: true`) swaps bodies; the whoosh is `Player/BecomeFx.cs` (the rig's own
+  `Whirl` / `Stretch`). Look at it in slow motion with `time_set` `time_scale` 0.3 and a fixed `camera_set` shot.
+  Seats: `seat_list` (places near the player, who sits where), `seat_sit` (`x`, `z`, `teleport: true`), `seat_stand`.
   Multiplayer: two sessions (`DEV_NAME=host MCP_PORT=8771 ... --host=7781`, `DEV_NAME=guest MCP_PORT=8772`), then
   `net_join {"address": "127.0.0.1:7781"}` on the guest; `net_state`, `net_chat`, `net_leave`.
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an

@@ -33,6 +33,17 @@ namespace Hearthwick.Characters
 
         public Appearance Clone() => FromJson(ToJson());
 
+        /// <summary>How many of the settings differ from another look's.</summary>
+        public int Differences(Appearance o)
+        {
+            if (o == null) return int.MaxValue;
+            var a = ToJson();
+            var b = o.ToJson();
+            int n = 0;
+            foreach (var (k, v) in a) if (v?.ToJsonString() != b[k]?.ToJsonString()) n++;
+            return n;
+        }
+
         public JsonObject ToJson() => new()
         {
             ["name"] = Name, ["skin"] = Skin, ["hair"] = Hair, ["hair_color"] = HairColor, ["eyes"] = Eyes, ["eye_color"] = EyeColor,
@@ -47,8 +58,8 @@ namespace Hearthwick.Characters
             var a = new Appearance();
             if (n is not JsonObject o) return a;
             string S(string k, string d) => o[k] is JsonValue v && v.TryGetValue(out string s) ? s : d;
-            int I(string k, int d) => o[k] is JsonValue v && v.TryGetValue(out double x) ? (int)x : d;
-            float F(string k, float d) => o[k] is JsonValue v && v.TryGetValue(out double x) ? (float)x : d;
+            int I(string k, int d) => Num(o[k], out double x) ? (int)Math.Round(x) : d;
+            float F(string k, float d) => Num(o[k], out double x) ? (float)x : d;
             bool B(string k, bool d) => o[k] is JsonValue v && v.TryGetValue(out bool x) ? x : d;
             a.Name = S("name", a.Name); a.Skin = I("skin", a.Skin); a.Hair = S("hair", a.Hair); a.HairColor = I("hair_color", a.HairColor);
             a.Eyes = S("eyes", a.Eyes); a.EyeColor = I("eye_color", a.EyeColor); a.Brows = S("brows", a.Brows); a.Mouth = S("mouth", a.Mouth);
@@ -57,6 +68,19 @@ namespace Hearthwick.Characters
             a.Hat = S("hat", a.Hat); a.HatColor = I("hat_color", a.HatColor); a.Extra = S("extra", a.Extra); a.ExtraColor = I("extra_color", a.ExtraColor);
             a.Height = F("height", a.Height); a.Build = F("build", a.Build); a.HeadSize = F("head_size", a.HeadSize);
             return a;
+        }
+
+        /// <summary>A number, whatever it was stored as: parsed JSON holds a JsonElement, but a JsonObject built in
+        /// memory (ToJson, so Clone) holds the int or float itself, which TryGetValue&lt;double&gt; does not convert.</summary>
+        static bool Num(JsonNode n, out double x)
+        {
+            x = 0;
+            if (n is not JsonValue v) return false;
+            if (v.TryGetValue(out double d)) { x = d; return true; }
+            if (v.TryGetValue(out float f)) { x = f; return true; }
+            if (v.TryGetValue(out int i)) { x = i; return true; }
+            if (v.TryGetValue(out long l)) { x = l; return true; }
+            return false;
         }
 
         static readonly string[] FirstNames =

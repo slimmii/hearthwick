@@ -64,9 +64,10 @@ How playing together works, and where to change it. For how to play it, see the 
   sends it (`Msg.Request`, forwarded to the authority as `PeerRequest` with who asked); alone it returns false and the
   feature does it itself. The authority's handlers are registered with `SharedWorld.On`:
   `train_skip`, `train_call`, `train_hold` (MCP `train_board`), `whistle`, `lead`, `lead_fetch`, `unlead`, `unlead_all`,
-  `talk`.
+  `talk`, `villager_look` (a player became a villager: it takes their old look; Player/BecomeFeature.cs).
 - **Events**: the authority tells one player or everyone (`SharedWorld.Tell` → `Msg.Event` → `PeerEvent`, handlers
-  with `SharedWorld.OnEvent`): `toast` (the rope went on, slipped off...), `villager_say`.
+  with `SharedWorld.OnEvent`): `toast` (the rope went on, slipped off...), `villager_say`, `villager_look` (the authority
+  keeps the swapped looks and saves them with the villagers; a resident's is in its lot, so `Msg.LotSet` carries it).
 - **The authority leaves** (dedicated server): the next game becomes the authority from its copies as they are. Herding
   adopts the ropes it knows of and keeps animals that stand in a pen or far from their yard where they are.
 

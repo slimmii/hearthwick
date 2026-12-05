@@ -117,6 +117,9 @@ namespace Hearthwick.Building
                     Owner = this, Name = $"{Site.Id}:{ld.PropUid}", Foot = LocalToWorld(ld.Foot), Top = LocalToWorld(ld.Top), Exit = LocalToWorld(ld.Exit),
                     Yaw = ld.Yaw + turn, TopReach = Tile * 0.5f + 0.05f, Usable = () => !Editing,
                 });
+            // seats to sit on (World/Seats.cs)
+            Seats.RemoveOf(this);
+            Seats.AddLot(this, Model, GlobalTransform, () => !Editing);
             // props could be on their own layer; one body is enough (the camera ignores nothing small anyway)
             // doors
             foreach (var d in doors) d.Hinge.QueueFree();
@@ -260,7 +263,7 @@ namespace Hearthwick.Building
             gates.Clear();
         }
 
-        public override void _ExitTree() { ClearGates(); Ladders.RemoveOf(this); }
+        public override void _ExitTree() { ClearGates(); Ladders.RemoveOf(this); Seats.RemoveOf(this); }
 
         /// <summary>Opens or shuts a gate (open: null flips it). It swings away from whoever stands at from. Not an undo step:
         /// it is playing, not building.</summary>

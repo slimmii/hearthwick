@@ -33,9 +33,10 @@ namespace Hearthwick.Trains
             ? $"Stopped at {Train.AtStation.Name}    E get off    Right-drag camera    F1 help"
             : $"Next stop: {Train.NextStop?.Name}    E get off at a stop    T skip to the stop    Right-drag camera";
 
-        /// <summary>A seat's transform in the world: (row, side) -> where the hips go, facing forward.</summary>
+        /// <summary>A seat's transform in the world: (row, side) -> where the hips go (on the bench, back against its
+        /// backrest), facing forward.</summary>
         public Transform3D Seat(int row, int side) =>
-            GlobalTransform * new Transform3D(Basis.Identity, new Vector3(TrainMeshes.SeatSide[side], TrainMeshes.SeatY, TrainMeshes.SeatRows[row] - 0.05f));
+            GlobalTransform * new Transform3D(Basis.Identity, new Vector3(TrainMeshes.SeatSide[side], TrainMeshes.SeatY, TrainMeshes.SeatRows[row] + TrainMeshes.SeatHipZ));
     }
 
     public sealed partial class Train : Node3D

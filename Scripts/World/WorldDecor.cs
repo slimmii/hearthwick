@@ -56,7 +56,7 @@ namespace Hearthwick.World
             GD.Print($"[decor] {PropCount} props, {plan.Segments.Count} fence pieces, {CropCount} crops, {shapes.Count} shapes, {lights.Count} lights, {nodes} multimeshes in {sw.ElapsedMilliseconds} ms");
         }
 
-        public override void _ExitTree() { shapes?.Free(); Ladders.RemoveOf(this); }
+        public override void _ExitTree() { shapes?.Free(); Ladders.RemoveOf(this); Seats.RemoveOf(this); if (plan != null) Seats.RemoveOf(plan); }
 
         // ------------------------------------------------------------------ props
 
@@ -129,6 +129,20 @@ namespace Hearthwick.World
                 if (light != null) AddLight(xf * light.Offset, light);
             }
             foreach (var key in propChunks.Keys) BuildPropChunk(key);
+            AddSeats();
+        }
+
+        /// <summary>The benches, stools and picnic tables to sit on (World/Seats.cs), standing on the ground as it is now;
+        /// the ones a plot covers can't be sat on.</summary>
+        void AddSeats()
+        {
+            Seats.RemoveOf(plan);
+            foreach (var p in plan.Props)
+            {
+                if (!Building.Model.Seating.IsSeat(p.Id)) continue;
+                var at = new P2(p.X, p.Z);
+                Seats.AddProp(plan, p.Id, p.Color, PropXf(p), () => !Plots.Covers(at, PropClear), v => world.HF.Height(v.X, v.Z));
+            }
         }
 
         Transform3D PropXf(PlanProp p) =>
@@ -166,6 +180,7 @@ namespace Hearthwick.World
             }
             inst.Adjust(ch, PropClear);
             shapes.Adjust(ch, PropClear);
+            AddSeats();
             foreach (var l in lights)
             {
                 var at = l.Position;
@@ -440,8 +455,11 @@ namespace Hearthwick.World
                 // a mooring post and rope at the end, a little bench
                 b.Cylinder(new Vector3(width * 0.5f - 0.2f, 0, -len * 0.5f + 0.4f), new Vector3(width * 0.5f - 0.2f, 0.6f, -len * 0.5f + 0.4f), 0.1f, 0.1f, Palette.WoodDark, 8);
                 b.Cylinder(new Vector3(width * 0.5f - 0.2f, 0.4f, -len * 0.5f + 0.4f), new Vector3(width * 0.5f - 0.2f, 0.48f, -len * 0.5f + 0.4f), 0.13f, 0.13f, Palette.Hex("#b08a5a"), 8);
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, Mathf.Pi * 0.5f), new Vector3(-width * 0.5f + 0.35f, 0, -len * 0.5f + 2.2f))))
+                var benchXf = new Transform3D(new Basis(Vector3.Up, Mathf.Pi * 0.5f), new Vector3(-width * 0.5f + 0.35f, 0, -len * 0.5f + 2.2f));
+                using (b.PushXf(benchXf))
                     PropMeshes.Build(b, "bench", -1, 5);
+                // (sat on from the deck: the other side is over the water, Seats finds no floor there)
+                Seats.AddProp(this, "bench", -1, new Transform3D(basis, new Vector3(mid.X, deck, mid.Z)) * benchXf);
                 using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(-width * 0.5f + 0.3f, 0, -len * 0.5f + 0.35f))))
                     PropMeshes.Build(b, "lantern_stand", -1, 9);
             }

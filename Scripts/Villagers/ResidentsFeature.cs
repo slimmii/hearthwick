@@ -16,6 +16,7 @@ using Hearthwick.Building.Model;
 using Hearthwick.Characters;
 using Hearthwick.Core;
 using Hearthwick.Mcp;
+using Hearthwick.Player;
 using Hearthwick.World;
 using S = Hearthwick.Mcp.McpSchema;
 
@@ -88,7 +89,12 @@ namespace Hearthwick.Villagers
                 look.Name = m.Name;
                 string text = look.ToJson().ToJsonString();
                 var r = here.FirstOrDefault(x => x.Uid == m.Uid);
-                if (r != null) { if (r.LookText != text) r.SetLook(look, text); continue; }
+                if (r != null)
+                {
+                    // (a new look before our eyes: build mode's, or someone became them)
+                    if (r.LookText != text) { r.SetLook(look, text); BecomeFeature.Poof(r, r.Rig); }
+                    continue;
+                }
                 int key = KeyOf(lot.Site.Id, m.Uid);
                 if (byKey.ContainsKey(key)) continue;
                 r = new Resident(key) { Name = $"Resident_{lot.Site.Id}_{m.Uid}", Lot = lot, Uid = m.Uid, Look = look, LookText = text };
@@ -104,10 +110,24 @@ namespace Hearthwick.Villagers
 
         void Remove(Resident r)
         {
+            Seats.Release(r);
             All.Remove(r);
             byKey.Remove(r.Key);
             world.Interactables.Remove(r);
             r.QueueFree();
+        }
+
+        /// <summary>Someone became this resident: they take that player's old look and name, in their lot (so it is
+        /// saved and sent on like any change to the lot, but is no build step to undo).</summary>
+        public void Become(Resident r, Appearance look)
+        {
+            var lot = r.Lot;
+            if (!IsInstanceValid(lot)) return;
+            lot.Model.SetResidentLook(r.Uid, look.ToJson());
+            lot.Model.RenameResident(r.Uid, look.Name);
+            // (the undo steps kept for this lot no longer fit it)
+            if (world.Mode != GameMode.Build) Lots?.Build.Forget(lot.Site.Id);
+            Events.Emit(Events.LotChanged, lot);
         }
 
         // ---- what the residents ask
@@ -139,7 +159,10 @@ namespace Hearthwick.Villagers
             return i >= 0 && i < beds.Count ? beds[i] : null;
         }
 
-        public bool SeatFree(Resident r, NavSpot seat) => !Housemates(r).Any(o => o != r && o.Spot != null && o.Spot.Key == seat.Key);
+        /// <summary>Nobody else in the house is on that seat or on the way to it, and no player (or anyone else) sits on it
+        /// (World/Seats.cs).</summary>
+        public bool SeatFree(Resident r, NavSpot seat) =>
+            !Housemates(r).Any(o => o != r && o.Spot != null && o.Spot.Key == seat.Key) && !Seats.Taken(r.Lot, seat.Key, except: r);
 
         /// <summary>A seat nobody is using or walking to, that can be reached (null: none).</summary>
         public NavSpot FreeSeat(Resident r, (float[] Cost, int[] From) search)

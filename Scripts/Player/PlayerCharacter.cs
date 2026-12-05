@@ -8,7 +8,7 @@
 // arcs, slow to start, long glides), Shift for the crawl, Ctrl to paddle slowly. Space climbs out onto a ledge in reach
 // (a dock, a quay, a steep bank: Ledge), or hops up out of the water. Landing in water emits Events.Splash.
 // Space again in the air is a second jump with a front flip (one a jump; the rig turns: CharacterRig.Flip).
-// Ladders are climbed in PlayerCharacter.Ladder.cs.
+// Ladders are climbed in PlayerCharacter.Ladder.cs, seats sat on in PlayerCharacter.Sit.cs.
 using System;
 using Godot;
 using Hearthwick.Characters;
@@ -86,6 +86,7 @@ namespace Hearthwick.Player
             climbT = -1f; Rig.Climb = 0f; hopped = false;
             airJumped = false; flipT = -1f; Rig.Flip = 0f;
             LeaveLadder(); ladderLeft = null; ladderWait = 0f; ladderDropped = false;
+            LeaveSeat(false);
             if (facing.HasValue) { Facing = facing.Value; Rig.Rotation = new Vector3(0, Facing, 0); }
         }
 
@@ -93,7 +94,7 @@ namespace Hearthwick.Player
         {
             float dt = (float)delta;
             // the flip turns on through whatever comes (landing early hurries it up); getting on or into something ends it
-            bool held = Riding != null || climbT >= 0f || OnLadder != null || Swimming;
+            bool held = Riding != null || climbT >= 0f || OnLadder != null || Swimming || Seated != null;
             if (held) airJumped = false;
             if (flipT >= 0f)
             {
@@ -105,7 +106,7 @@ namespace Hearthwick.Player
             {
                 Swimming = false; Immersion = 0f; Ledge = null;
                 Rig.Swimming = false; Rig.WaterLine = float.NaN;
-                LeaveLadder();
+                LeaveLadder(); LeaveSeat(false);
                 return;
             }
             var w = GameWorld.Current;
@@ -121,6 +122,7 @@ namespace Hearthwick.Player
             bool sprint = controls && Input.IsActionPressed(GameInput.Sprint);
             bool slow = controls && Input.IsActionPressed(GameInput.Walk);
             if (OnLadder != null) { LadderStep(dt, wish, jump, sprint); return; }
+            if (Seated != null) { SitStep(dt, wish, jump); return; }
 
             // ---- water: how deep it is here, how deep we are in it
             float water = w != null ? w.Terrain.WaterAt(GlobalPosition.X, GlobalPosition.Z) : float.NaN;

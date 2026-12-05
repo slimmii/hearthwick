@@ -4,7 +4,8 @@
 // tile in front of their foot to a tile beside their top on the floor above (a ladder: two Ladder nodes, one above
 // the other, in its tile and its hatch), a tower's door joins the tiles on either
 // side of its round wall, and a row of street nodes runs along the lot's front edge (the way out). Solid furniture
-// blocks its tiles. Beds and seats are spots: where a resident lies down or sits, and the tile to walk to first.
+// blocks its tiles. Beds and seats are spots: where a resident lies down or sits (the seats' places: Seating.cs), and
+// the tile to walk to first.
 //
 // Positions are lot-local metres (x along the lot's width, z from its front edge, y above the lot's ground).
 using System;
@@ -17,8 +18,8 @@ namespace Hearthwick.Building.Model
 
     public enum NavKind : byte { Room, Yard, Street, Stair, Door, Ladder }
 
-    /// <summary>A bed or a seat: where the body goes (feet for a bed, the floor under the seat for a seat) and the node to
-    /// walk to before getting in.</summary>
+    /// <summary>A bed or a seat: where the body goes (a bed: the rig's feet on the mattress; a seat: the point on it under
+    /// the hips, Y the seat's height, Building/Model/Seating.cs) and the node to walk to before getting in.</summary>
     public sealed class NavSpot
     {
         public long PropUid;
@@ -34,6 +35,9 @@ namespace Hearthwick.Building.Model
         /// <summary>Lot-local yaw of the rig (a yaw of y faces (-sin y, -cos y)). Lying in a bed, the head points the
         /// other way: toward the headboard.</summary>
         public float Yaw;
+        /// <summary>A seat: how far it runs on in front of the hips (the rig's legs follow it: CharacterRig.SitReach), where
+        /// one stands to sit down and gets up to (lot-local x, z) and the floor there.</summary>
+        public float Reach, StandX, StandZ, Floor;
         public (long, int) Key => (PropUid, Slot);
     }
 
@@ -58,14 +62,6 @@ namespace Hearthwick.Building.Model
         public IEnumerable<int> Nodes(NavKind k) { for (int i = 0; i < pos.Count; i++) if (kind[i] == k) yield return i; }
         public bool Indoors(int n) => kind[n] is NavKind.Room or NavKind.Stair or NavKind.Ladder || (kind[n] == NavKind.Door && pos[n].Level > 0);
         public int TileNode(int level, int x, int z) => level < 0 || level >= LotModel.MaxLevels || !Model.InBounds(x, z) ? -1 : tileNode[level][z * Model.W + x];
-
-        /// <summary>The prop ids residents sit on, with the seat places along the prop's width (metres from its middle)
-        /// and how high the rig stands under the seat (its hips sit at the rig's hip height).</summary>
-        static readonly Dictionary<string, (float[] Along, float Lift)> SeatProps = new()
-        {
-            ["chair"] = (new[] { 0f }, 0.17f), ["stool"] = (new[] { 0f }, 0.11f), ["bench"] = (new[] { -0.57f, 0.57f }, 0.10f),
-            ["log_bench"] = (new[] { -0.55f, 0.55f }, 0.08f), ["picnic_table"] = (new[] { -0.6f, 0.6f }, 0.08f),
-        };
 
         public static bool IsBed(string propId) => propId is "bed" or "bed_double";
 
@@ -285,8 +281,7 @@ namespace Hearthwick.Building.Model
             var m = Model;
             foreach (var p in m.Props)
             {
-                bool bed = IsBed(p.Id);
-                if (!bed && !SeatProps.ContainsKey(p.Id)) continue;
+                if (!IsBed(p.Id)) continue;
                 var tiles = m.FootprintTiles(p).ToList();
                 if (tiles.Count == 0) continue;
                 var (fx, fz) = LotModel.PropFront(p);
@@ -296,23 +291,47 @@ namespace Hearthwick.Building.Model
                 int room = m.RoomAt(p.Level, tiles[0].X, tiles[0].Z);
                 float floor = room != 0 ? FloorY(p.Level) : 0f;
                 float yaw = MathF.Atan2(-fx, -fz);
-                float[] along; float lift;
-                if (bed) { along = p.Id == "bed_double" ? new[] { -0.53f, 0.53f } : new[] { 0f }; lift = 0.68f; }
-                else (along, lift) = SeatProps[p.Id];
+                var along = p.Id == "bed_double" ? new[] { -0.53f, 0.53f } : new[] { 0f };
                 for (int i = 0; i < along.Length; i++)
                 {
-                    // a bed: the feet a little in front of the middle, so the head lies on the pillow at the back
-                    float ox = cx + sx * along[i] + (bed ? fx * 0.1f : fx * 0.02f), oz = cz + sz * along[i] + (bed ? fz * 0.1f : fz * 0.02f);
-                    var spot = new NavSpot { PropUid = p.Uid, Slot = i, Level = p.Level, Bed = bed, X = ox, Y = floor + lift, Z = oz, Yaw = yaw };
-                    spot.Approaches = ApproachesFor(p, tiles, (fx, fz), ox, oz, bed);
+                    // the feet a little in front of the middle, so the head lies on the pillow at the back
+                    float ox = cx + sx * along[i] + fx * 0.1f, oz = cz + sz * along[i] + fz * 0.1f;
+                    var spot = new NavSpot { PropUid = p.Uid, Slot = i, Level = p.Level, Bed = true, X = ox, Y = floor + 0.68f, Z = oz, Yaw = yaw, Floor = floor };
+                    spot.Approaches = ApproachesFor(p, tiles, (fx, fz), ox, oz, true);
                     if (spot.Approaches.Count == 0) continue;
-                    (bed ? Beds : Seats).Add(spot);
+                    Beds.Add(spot);
                 }
+            }
+            // seats: the places Seating gives (each the way it faces first), stepped onto from the tile nearest where one
+            // stands to sit down
+            foreach (var ls in Seating.InLot(m))
+            {
+                var p = m.Props.Find(q => q.Uid == ls.PropUid);
+                var tiles = p != null ? m.FootprintTiles(p).ToList() : null;
+                if (tiles == null || tiles.Count == 0) continue;
+                var (stx, stz) = ls.Stand;
+                var spot = new NavSpot
+                {
+                    PropUid = ls.PropUid, Slot = ls.Slot, Level = ls.Level, X = ls.X, Y = ls.Top, Z = ls.Z, Yaw = ls.Yaw,
+                    Reach = ls.Reach, StandX = stx, StandZ = stz, Floor = ls.Floor,
+                };
+                // standing on the seat's own tiles: from whichever tile next to it is nearest; on the next tile (a picnic
+                // table's, behind its bench): from that tile only, when it is open floor
+                var st = ((int)MathF.Floor(stx / Tile), (int)MathF.Floor(stz / Tile));
+                if (tiles.Contains(st)) spot.Approaches = ApproachesFor(p, tiles, LotModel.PropFront(p), stx, stz, false);
+                else
+                {
+                    int n = TileNode(ls.Level, st.Item1, st.Item2);
+                    var next = tiles.Where(t => Math.Abs(t.X - st.Item1) + Math.Abs(t.Z - st.Item2) == 1).ToList();
+                    if (n >= 0 && next.Count > 0 && Pass(ls.Level, next[0], st)) spot.Approaches.Add(n);
+                }
+                if (spot.Approaches.Count == 0) continue;
+                Seats.Add(spot);
             }
         }
 
-        /// <summary>The free tiles next to a prop to step in from, best first: in front of a seat, beside a bed, nearest the
-        /// place on it.</summary>
+        /// <summary>The free tiles next to a prop to step in from, best first: beside a bed, nearest the place on it; for a
+        /// seat, nearest where one stands to sit down (ox, oz).</summary>
         List<int> ApproachesFor(Prop p, List<(int X, int Z)> tiles, (int X, int Z) front, float ox, float oz, bool bed)
         {
             var set = tiles.ToHashSet();
@@ -326,10 +345,10 @@ namespace Hearthwick.Building.Model
                     if (n < 0 || !Pass(p.Level, t, c)) continue;
                     var np = pos[n];
                     float d = MathF.Sqrt((np.X - ox) * (np.X - ox) + (np.Z - oz) * (np.Z - oz));
-                    // a seat: from the front, a bed: from a side (its foot end next)
+                    // a bed: from a side (its foot end next); a seat: from the tile nearest its stand point
                     bool fromFront = dx == front.X && dz == front.Z;
                     bool fromBack = dx == -front.X && dz == -front.Z;
-                    float score = d + (bed ? (fromBack ? 9f : fromFront ? 1.5f : 0f) : (fromFront ? 0f : fromBack ? 4f : 1f));
+                    float score = bed ? d + (fromBack ? 9f : fromFront ? 1.5f : 0f) : d;
                     found.Add((n, score));
                 }
             return found.OrderBy(f => f.Score).Select(f => f.N).Distinct().ToList();

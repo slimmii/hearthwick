@@ -19,7 +19,7 @@ using S = Hearthwick.Mcp.McpSchema;
 
 namespace Hearthwick.Villagers
 {
-    public sealed partial class Villager : Node3D, IInteractable
+    public sealed partial class Villager : Node3D, IInteractable, IBecomable
     {
         public Appearance Look;
         public CharacterRig Rig { get; private set; }
@@ -27,7 +27,7 @@ namespace Hearthwick.Villagers
         public Vector3 Target;
         public float Yaw;
         public bool AtHome;
-        Label3D bubble;
+        Label3D bubble, nameLabel;
         double bubbleT, waitT, talkT;
         readonly Random rnd;
         float speed;
@@ -54,14 +54,31 @@ namespace Hearthwick.Villagers
                 Width = 520, AutowrapMode = TextServer.AutowrapMode.WordSmart, NoDepthTest = true, RenderPriority = 5,
             };
             AddChild(bubble);
-            var name = new Label3D
+            nameLabel = new Label3D
             {
                 Text = Look.Name, Position = new Vector3(0, 1.75f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.004f, FontSize = 32,
                 OutlineSize = 8, Modulate = Colors.White, OutlineModulate = new Color(0.2f, 0.12f, 0.06f, 0.9f), VisibilityRangeEnd = 9f,
             };
-            AddChild(name);
+            AddChild(nameLabel);
             AddToGroup("door_openers");
         }
+
+        /// <summary>A new look (someone became them: Player/BecomeFeature.cs): the rig is built again.</summary>
+        public void SetLook(Appearance a)
+        {
+            Look = a.Clone();
+            if (Rig == null) return;
+            Rig.Build(Look);
+            nameLabel.Text = Look.Name;
+        }
+
+        // ---- becoming them (Player/BecomeFeature.cs)
+
+        public Node3D Body => this;
+        public Appearance BecomeLook => Look;
+        public bool CanBecome(PlayerCharacter p) => Visible && !AtHome && p.Riding == null;
+        public void Hold(IAvatar who, double seconds) { talkTo = who; talkT = Math.Max(talkT, seconds); }
+        public void TakeLook(Appearance look) => GetParent<VillagersFeature>()?.Become(this, look);
 
         public void Say(string text, double seconds = 4)
         {
@@ -201,6 +218,8 @@ namespace Hearthwick.Villagers
     public sealed partial class VillagersFeature : Node3D, IGameFeature, IMcpState
     {
         public readonly List<Villager> All = new();
+        /// <summary>The looks someone swapped for theirs (by index): saved, and set by the authority in every game.</summary>
+        readonly Dictionary<int, Appearance> swapped = new();
         readonly List<Vector3> waypoints = new();
         GameWorld world;
         readonly Random rnd = new(7);
@@ -236,12 +255,58 @@ namespace Hearthwick.Villagers
             }
             // another player talks to one (their game asks ours), and what ours say reaches theirs
             SharedWorld.On("talk", (who, arg) => { if (int.TryParse(arg, out int i) && i >= 0 && i < All.Count) All[i].Talk(who); });
+            // a villager took someone's look (they became the villager): the authority keeps it and tells everyone
+            SharedWorld.On("villager_look", (who, arg) => { if (ApplyLook(arg, true)) SharedWorld.Tell(null, "villager_look", arg); });
+            SharedWorld.OnEvent("villager_look", data => ApplyLook(data, true));
             SharedWorld.OnEvent("villager_say", data =>
             {
                 var parts = data.Split('\n', 3);
                 if (parts.Length == 3 && int.TryParse(parts[0], out int i) && i >= 0 && i < All.Count)
                     All[i].Say(parts[2], double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sec) ? sec : 4);
             });
+        }
+
+        /// <summary>Someone became this villager: it takes their old look, here and in every game.</summary>
+        public void Become(Villager v, Appearance look)
+        {
+            string data = $"{v.Index}\n{look.ToJson().ToJsonString()}";
+            ApplyLook(data, false);
+            if (!SharedWorld.Ask("villager_look", data)) SharedWorld.Tell(null, "villager_look", data);
+        }
+
+        /// <summary>"index\nlook json": sets a villager's look (a puff when it changes before our eyes); false when
+        /// nothing changed.</summary>
+        bool ApplyLook(string data, bool poof)
+        {
+            var parts = data.Split('\n', 2);
+            if (parts.Length != 2 || !int.TryParse(parts[0], out int i) || i < 0 || i >= All.Count) return false;
+            var look = Appearance.FromJson(JsonNode.Parse(parts[1]));
+            var v = All[i];
+            if (v.Look.ToJson().ToJsonString() == look.ToJson().ToJsonString()) return false;
+            v.SetLook(look);
+            swapped[i] = look;
+            if (poof) BecomeFeature.Poof(v, v.Rig);
+            return true;
+        }
+
+        public JsonNode Save()
+        {
+            if (swapped.Count == 0) return null;
+            var looks = new JsonObject();
+            foreach (var (i, look) in swapped) looks[i.ToString()] = look.ToJson();
+            return new JsonObject { ["looks"] = looks };
+        }
+
+        public void Load(JsonNode data)
+        {
+            if (data?["looks"] is not JsonObject looks) return;
+            foreach (var (k, n) in looks)
+                if (int.TryParse(k, out int i) && i >= 0 && i < All.Count && n != null)
+                {
+                    var look = Appearance.FromJson(n);
+                    All[i].SetLook(look);
+                    swapped[i] = look;
+                }
         }
 
         Vector3 FrontOf(LotSite lot, float off)

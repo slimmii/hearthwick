@@ -26,9 +26,15 @@ namespace Hearthwick.Characters
         public float VerticalSpeed;
         /// <summary>A front flip in the air (the second jump): 0..1 through the turn, 0 when not flipping.</summary>
         public float Flip;
+        /// <summary>Becoming someone (Player/BecomeFx.cs): a whirl about the upright (extra yaw, radians) and a stretch
+        /// (1 none, more: taller and thinner, less: squashed), about the feet.</summary>
+        public float Whirl, Stretch = 1f;
         public RigPose Pose = RigPose.Normal;
         /// <summary>Gait of a ridden horse 0..1 (bounces the rider).</summary>
         public float RideBounce;
+        /// <summary>Sitting: how far the seat runs on in front of the hips (metres, Building/Model/Seating.cs). Short, the
+        /// shins hang down past its front edge; deep, the legs lie out along it.</summary>
+        public float SitReach = 0.11f;
         public float RunSpeed = 7.5f;
         public bool Animate = true;
         /// <summary>No random blinks or glances (galleries, screenshots).</summary>
@@ -46,6 +52,7 @@ namespace Hearthwick.Characters
         float freeZ;         // and how far behind the origin (a swimmer lying flat is centred over it)
         float lastYaw, turnLean;
         float flipAng, flipWas;   // the flip's turn (forward: a negative pitch), and what of it is in the body's rotation
+        float whirlWas, stretchWas = 1f;   // what of Whirl / Stretch is in the body's rotation / scale
         /// <summary>The height above the hips the figure turns about in a flip (its middle, legs tucked).</summary>
         const float FlipPivot = 0.4f;
         readonly Vector3[] gaitWas = new Vector3[11];
@@ -64,6 +71,7 @@ namespace Hearthwick.Characters
             foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
             Array.Clear(gaitWas);
             freeY = HipY; freeZ = 0f;
+            flipWas = 0f; whirlWas = 0f; stretchWas = 1f;
             tw = TorsoW * Mathf.Clamp(a.Build, 0.8f, 1.3f);
             float td = TorsoD * Mathf.Lerp(1f, a.Build, 0.5f);
             legX = 0.085f * Mathf.Clamp(a.Build, 0.8f, 1.3f);
@@ -219,6 +227,10 @@ namespace Hearthwick.Characters
         /// <summary>The point riders and carried things attach to (the hips), local to the rig.</summary>
         public float SeatHeight => HipY * Scale.Y;
 
+        /// <summary>Sitting, how far the rig's origin is below the seat it sits on: the undersides of the thighs rest on it
+        /// (sunk in a centimetre, as into a cushion).</summary>
+        public float SitDrop => (HipY + 0.02f - ThighR + 0.01f) * Scale.Y;
+
         public override void _Process(double delta)
         {
             if (!Animate || body == null) return;
@@ -361,12 +373,24 @@ namespace Hearthwick.Characters
                     capeX = -0.15f - 0.45f * RideBounce;
                     break;
                 case RigPose.Sit:
-                    lL = 1.5f; lR = 1.5f; kL = -1.5f; kR = -1.5f; aL = 0.35f; aR = 0.35f; eL = 0.75f; eR = 0.75f;
-                    fL = -(lL + kL) * 0.85f; fR = -(lR + kR) * 0.85f;
-                    bodyY = HipY;
+                {
+                    // thighs level on the seat; past its front edge the shins hang down a little forward of the knee, the
+                    // feet flat. The nearer the edge comes to the knee the further forward the shins swing to clear it, and
+                    // a seat that runs on past the knees (a deep chair) has the legs out along it, toes up
+                    float reach = SitReach / Mathf.Max(Scale.Y, 0.01f);
+                    float lo = Smooth((reach - (ThighLen - KneeR * 0.85f)) / 0.06f);
+                    lL = 1.52f; lR = 1.52f;
+                    kL = Mathf.Lerp(-1.3f, -0.1f, lo); kR = kL;
+                    fL = Mathf.Lerp(-(lL + kL) * 0.9f, 0.15f, lo); fR = fL;
+                    // hands in the lap (on the thighs)
+                    aL = 0.12f; aR = 0.12f; aLz = 0.08f; aRz = -0.08f; eL = 0.55f; eR = 0.55f; eLz = 0f; eRz = 0f;
+                    bodyPitch = 0.04f; bodyRoll = 0f; bodyYaw = 0f; headPitch = -0.04f;
+                    bodyY = HipY; bodyZ = 0f;
                     // the skirt drapes forward over the lap
                     skSY = 0.6f; skSXZ = 1.25f; skSX = 1.25f; skX = 0.45f; skZ = 0f;
+                    capeX = 0f;
                     break;
+                }
                 case RigPose.Wave:
                     aRz = 2.45f + Mathf.Sin(time * 11f) * 0.12f; aR = 0.15f;
                     eR = 0.1f; eRz = 0.45f + Mathf.Sin(time * 11f) * 0.4f;
@@ -425,6 +449,7 @@ namespace Hearthwick.Characters
 
             // (the flip's turn is laid over the body after the joints are driven: taken out again here)
             if (flipWas != 0f) body.Rotation -= new Vector3(flipWas, 0, 0);
+            if (whirlWas != 0f) body.Rotation -= new Vector3(0, whirlWas, 0);
             Drive(0, legL, gLegL, new Vector3(lL, 0, lLz), k); Drive(1, legR, gLegR, new Vector3(lR, 0, lRz), k);
             Drive(2, kneeL, gKneeL, new Vector3(kL, 0, kLz), k); Drive(3, kneeR, gKneeR, new Vector3(kR, 0, kRz), k);
             Drive(4, ankleL, gAnkleL, new Vector3(fL, 0, fLz), k); Drive(5, ankleR, gAnkleR, new Vector3(fR, 0, fRz), k);
@@ -454,6 +479,16 @@ namespace Hearthwick.Characters
                 body.Position += new Vector3(0, FlipPivot * (1f - Mathf.Cos(flipAng)), -FlipPivot * Mathf.Sin(flipAng));
             }
             flipWas = flipAng;
+            // becoming someone: the whole figure whirls round and stretches up (or squashes) about its feet
+            if (Whirl != 0f) body.Rotation += new Vector3(0, Whirl, 0);
+            whirlWas = Whirl;
+            if (Stretch != 1f || stretchWas != 1f)
+            {
+                float sy = Mathf.Clamp(Stretch, 0.5f, 2f), sxz = 1f / Mathf.Sqrt(sy);
+                body.Scale = new Vector3(sxz, sy, sxz);
+                body.Position = new Vector3(body.Position.X, body.Position.Y * sy, body.Position.Z);
+                stretchWas = sy;
+            }
 
             // blink (closed lids), happy eyes while waving or cheering
             if (!Still)

@@ -10,6 +10,7 @@ using Hearthwick.Characters;
 using Hearthwick.Core;
 using Hearthwick.Horses;
 using Hearthwick.Trains;
+using Hearthwick.World;
 
 namespace Hearthwick.Net
 {
@@ -81,8 +82,11 @@ namespace Hearthwick.Net
 
         public void SetLook(Appearance look)
         {
+            // (a whole new look, not a tweak in the creator: they became someone, and whirl in a puff)
+            bool poof = Look != null && Look.Differences(look) >= 5;
             Look = look;
             Rig.Build(look);
+            if (poof && Visible) global::Hearthwick.Player.BecomeFeature.Poof(this, Rig);
             Rig.RunSpeed = 5.6f;
             tag.Text = PlayerName;
             float h = 1.95f * Rig.Scale.Y;
@@ -128,6 +132,21 @@ namespace Hearthwick.Net
             if (rt >= b.T) { a = b; t = 0f; }
             Place(a.S, b.S, t);
             if (OnTrain) Seat(Latest);
+            else OnSeat();
+        }
+
+        /// <summary>Sitting (not on the train): on the seat here that would put them where they are, claimed so nobody else
+        /// sits on it, the legs as the seat has them (World/Seats.cs).</summary>
+        void OnSeat()
+        {
+            if (Rig.Pose != RigPose.Sit) { Seats.Release(this); return; }
+            var seat = Seats.Of(this);
+            if (seat == null || seat.Removed || seat.RigAt(Rig).DistanceSquaredTo(GlobalPosition) > 0.09f)
+            {
+                seat = Seats.Under(GlobalPosition, Rig.Rotation.Y, Rig);
+                if (seat != null) Seats.Claim(seat, this); else Seats.Release(this);
+            }
+            Rig.SitReach = seat?.Reach ?? 0.11f;
         }
 
         /// <summary>On the train: in their seat of our copy of it.</summary>
@@ -135,7 +154,9 @@ namespace Hearthwick.Net
         {
             var rail = GameWorld.Current?.Feature<RailwayFeature>();
             if (rail?.SeatTransform(s.TrainCar, s.TrainSeat) is not Transform3D seat) return;
-            GlobalPosition = seat.Origin + Vector3.Down * (Rig.SeatHeight - 0.04f);
+            GlobalPosition = seat.Origin + Vector3.Down * Rig.SitDrop;
+            Rig.SitReach = TrainMeshes.SeatReach;
+            Seats.Release(this);
             var yaw = seat.Basis.GetEuler().Y;
             Rig.Rotation = new Vector3(0, yaw, 0);
             Rig.Pose = RigPose.Sit;
@@ -207,6 +228,6 @@ namespace Hearthwick.Net
             horse = null;
         }
 
-        public override void _ExitTree() => ReleaseHorse();
+        public override void _ExitTree() { ReleaseHorse(); Seats.Release(this); }
     }
 }

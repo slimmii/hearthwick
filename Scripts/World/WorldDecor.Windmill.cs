@@ -276,6 +276,9 @@ namespace Hearthwick.World
                 Exit = root.Transform * new Vector3(0.25f, MillLoft, MillHatchZ0 - 0.45f),
             });
 
+            // the bench by the left wall (World/Seats.cs)
+            Seats.AddProp(this, "mill_bench", -1, root.Transform * new Transform3D(new Basis(Vector3.Up, 1.35f + Mathf.Pi / 2), bench + new Vector3(0, f, 0)));
+
             // the lanterns: by the door, inside it, in the loft
             AddLight(root.Transform * new Vector3(OutLampX, 2.1f, OutLampZ - 0.3f), new PropMeshes.PropLight(Vector3.Zero, new Color(1f, 0.75f, 0.45f), 1.4f, 6f));
             var lamp = YDir(-0.75f) * (MillOuter(2.3f) - MillWallT - 0.2f);

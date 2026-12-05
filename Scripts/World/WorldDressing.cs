@@ -41,6 +41,9 @@ namespace Hearthwick.World
                 PropMeshes.Build(props, id, -1, (int)(x * 13 + z * 7));
                 props.Use(Mat.Toon); props.UvScale = 1f;
             }
+            // a bench to sit on (World/Seats.cs), bumped into only where it is (room to stand in front of it)
+            Seats.AddProp(this, id, -1, xf, ground: v => world.Terrain.HeightAt(v.X, v.Z));
+            if (collide != null && Building.Model.Seating.Body(id) is { } seat) collide = new Vector3(seat.W, seat.H, seat.D);
             if (collide is Vector3 size)
                 body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size * scale }, Transform = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yawDeg)), new Vector3(x, y + size.Y * scale * 0.5f, z)) });
             var light = PropMeshes.Light(id);

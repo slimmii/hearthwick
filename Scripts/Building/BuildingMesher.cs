@@ -538,6 +538,11 @@ namespace Hearthwick.Building
                     if (y.Y < 0) { y = -y; x = -x; }
                     r.Boxes.Add(new BoxShapeSpec { Center = (start + end) * 0.5f - y * 0.15f, Size = new Vector3(info.W * T - 0.1f, 0.3f, l), Basis = new Basis(x, y, z), Level = level });
                 }
+                else if (Seating.Body(p.Id) is { } seat)
+                {
+                    // a seat: its own size (room to stand in front of it and sit down: World/Seats.cs)
+                    r.Boxes.Add(new BoxShapeSpec { Center = xf.Origin + Vector3.Up * (seat.H * 0.5f), Size = new Vector3(seat.W, seat.H, seat.D), Basis = xf.Basis, Level = level, Layer = World.Terrain.LayerProp });
+                }
                 else if (info.Solid && !info.Flat)
                 {
                     var c = xf.Origin + Vector3.Up * (info.Height * 0.5f);

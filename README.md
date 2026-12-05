@@ -27,6 +27,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip (in the water: climb out onto a dock or bank, or hop) |
 | E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, open a gate, put a rope on an animal |
+| B | become the villager (or resident) in front of you: you swap bodies |
 | P | mark out a new plot |
 | H | whistle for your horse |
 | G | wave |
@@ -42,6 +43,14 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 **Ladders:** walk into a ladder to climb it, or toward its hatch from the floor above to climb down. The key that got
 you on keeps you going and the opposite one turns back; letting go hangs on, Shift climbs faster, Space drops off. The
 windmill has one up to its loft, and you can stand them in your own houses (build mode, **Ladders**).
+
+**Sitting down:** walk up to a chair, stool, bench or picnic table and press E: you step in front of it, turn round and hop
+up. Any move key, Space or E gets you up again. Residents use the same seats, and nobody sits on anyone else.
+
+**Becoming someone else:** walk up to any villager, or anyone living in a house, and press B. You both whirl round in a
+tornado of sparkles, streams of them swirl across from each of you to the other, and in a puff of cloud you swap bodies:
+you take their look and name, and they take yours and carry on with their day in your old shoes. Find yourself again
+and press B to swap back. A swap is kept like everything else (saved, and in a multiplayer game everyone sees it).
 
 **Swimming:** walk into water deeper than you are tall and you swim (the lake, the rivers, the sea). Standing still you
 tread water; WASD swims breaststroke, Shift sprints into a front crawl and Ctrl paddles slowly. You turn round in arcs and
@@ -215,7 +224,8 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | ready-made houses | `Scripts/Building/Model/Templates.cs` |
 | what a random building may come out as | `Scripts/Building/Model/RandomBuilding.cs` (the `random` template; new room types, wall and roof styles and outdoor props join in by themselves) |
 | something to climb (a ladder anywhere in the world) | register a `Ladder` in `Scripts/World/Ladders.cs` (foot, top, facing, where one steps off); the player's climbing is `Scripts/Player/PlayerCharacter.Ladder.cs`, a lot's ladder props are `PropInfo.Ladder` (`LotModel.LadderExit`, `HomeNav`'s `NavKind.Ladder` for residents) |
-| seats and beds residents use | `HomeNav.SeatProps` / `IsBed` in `Scripts/Building/Model/HomeNav.cs` |
+| a new seat (where one sits on a prop, its collision) | `Scripts/Building/Model/Seating.cs` (places, `Body`); the registry players and residents claim them in is `Scripts/World/Seats.cs`, the player's sitting `Scripts/Player/PlayerCharacter.Sit.cs` |
+| beds residents use | `IsBed` in `Scripts/Building/Model/HomeNav.cs` |
 | Hearthwick's lots, lanes, river, lake, fields and set pieces | `Scripts/World/WorldLayout.cs` (authored) |
 | where the player's plots may go, their facing and levelled pads | `Scripts/World/Plots.cs` (plot mode: `Scripts/Building/PlotController.cs`) |
 | the generated towns, rivers, roads, railway, stations, farms, harbour, pastures and pig pens | `Scripts/World/WorldLayout.Gen.cs` (from the seed) |

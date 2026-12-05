@@ -69,7 +69,7 @@ namespace Hearthwick.Trains
             GD.Print($"[railway] {rail.Length:0} m of track, {rail.Stations.Count} stations, {hf.RailBridges.Count} bridges, {CrossingCount} level crossings, {nodes} multimeshes in {sw.ElapsedMilliseconds} ms");
         }
 
-        public override void _ExitTree() => shapes?.Free();
+        public override void _ExitTree() { shapes?.Free(); Seats.RemoveOf(this); }
 
         Vector3 P(float s) { var p = rail.At(s); return new Vector3(p.X, hf.RailAt(s), p.Z); }
         Vector3 Side(float s) { var d = rail.DirAt(s).Right; return new Vector3(d.X, 0, d.Z); }
@@ -285,6 +285,8 @@ namespace Hearthwick.Trains
                 var xf = new Transform3D(Basis.LookingAt(-r, Vector3.Up).Rotated(Vector3.Up, Mathf.DegToRad(yawExtra)).Scaled(Vector3.One * scale), at);
                 using (b.PushXf(xf)) PropMeshes.Build(b, id, -1, (int)(along * 7));
                 b.Use(Mat.Toon); b.UvScale = 1f;
+                // the platform's benches can be sat on (World/Seats.cs)
+                Seats.AddProp(this, id, -1, xf);
                 var light = PropMeshes.Light(id);
                 if (light != null)
                 {
@@ -445,7 +447,8 @@ namespace Hearthwick.Trains
             var p = world.Player;
             if (p.Riding is not TrainCar car) return;
             var seat = car.Seat(seatRow, seatSide);
-            p.GlobalPosition = seat.Origin + Vector3.Down * (p.Rig.SeatHeight - 0.04f);
+            p.GlobalPosition = seat.Origin + Vector3.Down * p.Rig.SitDrop;
+            p.Rig.SitReach = TrainMeshes.SeatReach;
             p.Facing = car.Rotation.Y;
             p.Rig.Rotation = new Vector3(0, car.Rotation.Y, 0);
         }

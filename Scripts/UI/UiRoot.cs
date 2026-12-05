@@ -152,12 +152,21 @@ namespace Hearthwick.UI
             clock.Text = $"Day {w.Time.Day}   {w.Time.Clock}";
 
             var f = play ? w.Focus : null;
+            // someone to become (Player/BecomeFeature.cs)
+            var become = play ? w.Feature<Player.BecomeFeature>()?.Focus : null;
             // in the water by a ledge: how to climb out
-            bool ledge = play && f == null && w.Player.Ledge != null;
-            promptPanel.Visible = f != null || ledge;
-            if (f != null || ledge)
+            bool ledge = play && f == null && become == null && w.Player.Ledge != null;
+            // on a seat (Player/PlayerCharacter.Sit.cs): how to get up
+            bool seated = play && f == null && w.Player.Sitting;
+            promptPanel.Visible = f != null || become != null || ledge || seated;
+            if (f != null || become != null || ledge || seated)
             {
-                prompt.Text = f != null ? $"[{GameInput.KeyName(GameInput.Interact)}]  {f.InteractPrompt}" : $"[{GameInput.KeyName(GameInput.Jump)}]  Climb out";
+                var lines = new List<string>();
+                if (f != null) lines.Add($"[{GameInput.KeyName(GameInput.Interact)}]  {f.InteractPrompt}");
+                if (become != null) lines.Add($"[{GameInput.KeyName(Player.BecomeFeature.Action)}]  Become {become.BecomeLook.Name}");
+                if (ledge) lines.Add($"[{GameInput.KeyName(GameInput.Jump)}]  Climb out");
+                if (seated) lines.Add($"[{GameInput.KeyName(GameInput.Interact)}]  Get up");
+                prompt.Text = string.Join("\n", lines);
                 promptPanel.ResetSize();
                 promptPanel.Position = new Vector2(GetViewportRect().Size.X * 0.5f - promptPanel.Size.X * 0.5f, GetViewportRect().Size.Y - 120);
             }
@@ -173,9 +182,11 @@ namespace Hearthwick.UI
                     ? "W/S speed up / slow down    A/D steer    Shift gallop    Space jump    E dismount    Right-drag camera    F1 help"
                     : w.Player.OnLadder != null
                     ? "Keep going to climb    The other way to turn back    Shift faster    Space let go"
+                    : w.Player.Seated != null
+                    ? "WASD / Space / E get up    Right-drag camera    Esc menu    F1 help"
                     : w.Player.Swimming
                     ? "WASD swim    Shift crawl    Ctrl paddle slowly    Space climb out / hop    G wave    Right-drag camera    Esc menu    F1 help"
-                    : "WASD move    Shift sprint    Space jump (again in the air: flip)    E interact    P new plot    H call horse    M map    C change look    Right-drag camera    Esc menu    F1 help";
+                    : "WASD move    Shift sprint    Space jump (again in the air: flip)    E interact    B become someone    P new plot    H call horse    M map    C change look    Right-drag camera    Esc menu    F1 help";
             }
             bannerT -= delta;
             float a = bannerT > 3.4 ? (float)((4.0 - bannerT) / 0.6) : bannerT > 0.8 ? 1f : (float)Math.Max(0, bannerT / 0.8);

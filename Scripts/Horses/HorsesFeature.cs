@@ -204,7 +204,7 @@ namespace Hearthwick.Horses
             if (h == null) { world.Toast("You don't have a horse yet. Visit Clover Ranch!"); return; }
             var p = world.Player;
             if (!SharedWorld.Ask("whistle", h.Id)) Call(h, p);
-            p.Rig.Pose = Characters.RigPose.Wave;
+            if (p.Seated == null) p.Rig.Pose = Characters.RigPose.Wave;
             GetTree().CreateTimer(1.0).Timeout += () => { if (p.Rig.Pose == Characters.RigPose.Wave) p.Rig.Pose = Characters.RigPose.Normal; };
             world.Toast($"*whistle* {h.Look.Name} is coming!");
         }
@@ -225,6 +225,7 @@ namespace Hearthwick.Horses
         void Wave()
         {
             var p = world.Player;
+            if (p.Seated != null) return;
             p.Rig.Pose = Characters.RigPose.Wave;
             GetTree().CreateTimer(1.6).Timeout += () => { if (p.Rig.Pose == Characters.RigPose.Wave) p.Rig.Pose = Characters.RigPose.Normal; };
         }
