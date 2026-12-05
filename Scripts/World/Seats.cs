@@ -247,7 +247,7 @@ namespace Hearthwick.World
         }
 
         static bool CanSit(PlayerCharacter p) =>
-            p.Seated == null && p.Riding == null && !p.Swimming && p.OnLadder == null && !p.Climbing && p.IsOnFloor() && p.ControlsEnabled;
+            p.Seated == null && p.Riding == null && !p.Swimming && p.OnLadder == null && !p.Climbing && !p.OnCliff && p.IsOnFloor() && p.ControlsEnabled;
 
         /// <summary>The free seat the player would sit on: the nearest by where one stands to sit down, a little in favour of
         /// the ones ahead.</summary>

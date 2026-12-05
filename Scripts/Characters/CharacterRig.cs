@@ -14,7 +14,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show.</summary>
     public enum RigHold { None, Rod, RodBack, RodPull, Show }
 
@@ -56,6 +56,7 @@ namespace Hearthwick.Characters
         float freeY = HipY;  // the hip height the poses ask for, before planting the feet
         float freeZ;         // and how far behind the origin (a swimmer lying flat is centred over it)
         float lastYaw, turnLean;
+        Vector3 cliffWas; float cliffPh;   // where the rig was last frame, and the climbing cycle that turns
         float flipAng, flipWas;   // the flip's turn (forward: a negative pitch), and what of it is in the body's rotation
         float whirlWas, stretchWas = 1f;   // what of Whirl / Stretch is in the body's rotation / scale
         /// <summary>The height above the hips the figure turns about in a flip (its middle, legs tucked).</summary>
@@ -256,7 +257,12 @@ namespace Hearthwick.Characters
             // ---- the gait: each foot steps along a path (flat on the floor while it carries the body, lifted on the way
             // forward) and the legs reach it by IK; the stride grows with the speed as far as the short legs allow, the
             // cadence (cycles per second) does the rest
-            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Sleep && Pose != RigPose.Ladder && !Swimming && Climb <= 0f;
+            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && !Swimming && Climb <= 0f;
+            // on rock, the way travelled turns the climb's cycle
+            var here = GlobalPosition;
+            float went = here.DistanceTo(cliffWas);
+            cliffWas = here;
+            if (Pose == RigPose.Cliff && went < 0.8f) cliffPh += went / (0.95f * Mathf.Max(Scale.Y, 0.01f)) * Mathf.Tau;
             float want = canWalk ? Mathf.Clamp(Speed / 0.6f, 0f, 1f) : 0f;
             gait = Mathf.MoveToward(gait, want, dt * (want > gait ? 7f : 5f));
             float run = Mathf.Clamp((Speed - 2.6f) / (RunSpeed - 2.6f), 0f, 1.25f);
@@ -433,6 +439,23 @@ namespace Hearthwick.Characters
                     headPitch = -0.22f; headYaw = 0f;
                     bodyY = HipY; bodyZ = 0f;
                     skX = 0f; skZ = 0f; capeX = -0.08f;
+                    break;
+                }
+                case RigPose.Cliff:
+                {
+                    // on rock (Player/PlayerCharacter.Cliff.cs; whoever climbs tips the whole rig in against it): spread
+                    // against the rock, knees out, a hand and the other foot reaching on together. The way travelled
+                    // drives it, so it stops when the climber does and looks the same on every screen
+                    float cs = Mathf.Sin(cliffPh), cc = Mathf.Cos(cliffPh), hang = Mathf.Sin(time * 1.9f);
+                    aL = 2.3f + 0.42f * cs; aR = 2.3f - 0.42f * cs; aLz = -0.5f + 0.1f * cs; aRz = 0.5f + 0.1f * cs; aLy = 0f; aRy = 0f;
+                    eL = 0.75f - 0.4f * cs; eR = 0.75f + 0.4f * cs; eLz = 0f; eRz = 0f;
+                    lL = 1.0f - 0.38f * cs; lR = 1.0f + 0.38f * cs; lLz = -0.62f; lRz = 0.62f;
+                    kL = -(1.4f - 0.5f * cs); kR = -(1.4f + 0.5f * cs);
+                    fL = -(lL + kL) * 0.6f; fR = -(lR + kR) * 0.6f;
+                    bodyPitch = 0.02f * hang; bodyYaw = 0.07f * cs; bodyRoll = 0.05f * cc;
+                    headPitch = 0.32f; headYaw = -0.1f * cs;
+                    bodyY = HipY - 0.05f; bodyZ = 0f;
+                    skX = 0f; skZ = 0f; capeX = -0.04f;
                     break;
                 }
                 case RigPose.Hammer:

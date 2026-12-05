@@ -97,6 +97,7 @@ namespace Hearthwick.World
             var (x0, z0, x1, z1) = Bounds(s);
             float edge = WorldLayout.HalfSize - 100f;
             if (x0 < -edge || x1 > edge || z0 < -edge || z1 > edge) return "Too far out: the land ends here";
+            if (WorldLayout.InMountains(new P2(x0, z0 - 12f)) || WorldLayout.InMountains(new P2(x1, z0 - 12f))) return "Too wild: nobody builds in the mountains";
             var (ex, ez) = WorldLayout.LotExtent(s);
             foreach (var o in WorldLayout.Lots)
             {
@@ -187,7 +188,7 @@ namespace Hearthwick.World
         {
             var (x0, z0, x1, z1) = Bounds(s);
             float g = Blend + WorldLayout.Cell;
-            return (hf.SampleIndex(x0 - g), hf.SampleIndex(z0 - g), Math.Min(hf.N - 1, hf.SampleIndex(x1 + g) + 1), Math.Min(hf.N - 1, hf.SampleIndex(z1 + g) + 1));
+            return (hf.SampleX(x0 - g), hf.SampleZ(z0 - g), Math.Min(hf.NX - 1, hf.SampleX(x1 + g) + 1), Math.Min(hf.NZ - 1, hf.SampleZ(z1 + g) + 1));
         }
 
         /// <summary>Stamps the pads of `plots` (heights in hf.LotHeight) over a range of samples, starting each sample from
@@ -195,14 +196,14 @@ namespace Hearthwick.World
         public static void Stamp(Heightfield hf, IReadOnlyList<LotSite> plots, (int X0, int Z0, int X1, int Z1) range)
         {
             var near = new List<(LotSite S, float Pad)>();
-            float rx0 = Heightfield.ToWorld(range.X0), rz0 = Heightfield.ToWorld(range.Z0), rx1 = Heightfield.ToWorld(range.X1), rz1 = Heightfield.ToWorld(range.Z1);
+            float rx0 = Heightfield.WorldX(range.X0), rz0 = Heightfield.WorldZ(range.Z0), rx1 = Heightfield.WorldX(range.X1), rz1 = Heightfield.WorldZ(range.Z1);
             foreach (var s in plots)
             {
                 var (a0, b0, a1, b1) = Bounds(s);
                 if (a1 + Blend < rx0 || a0 - Blend > rx1 || b1 + Blend < rz0 || b0 - Blend > rz1) continue;
                 near.Add((s, hf.LotHeight[s.Id]));
             }
-            int n = hf.N;
+            int n = hf.NX;
             for (int iz = range.Z0; iz <= range.Z1; iz++)
                 for (int ix = range.X0; ix <= range.X1; ix++)
                 {
@@ -212,7 +213,7 @@ namespace Hearthwick.World
                         if (near.Count == 0) continue;
                         hf.Pristine[i] = h = hf.H[i];
                     }
-                    var p = new P2(Heightfield.ToWorld(ix), Heightfield.ToWorld(iz));
+                    var p = new P2(Heightfield.WorldX(ix), Heightfield.WorldZ(iz));
                     foreach (var (s, pad) in near)
                     {
                         float w = Weight(p, s);
@@ -237,11 +238,11 @@ namespace Hearthwick.World
         {
             HF = hf;
             (IX0, IZ0, IX1, IZ1) = r;
-            X0 = Heightfield.ToWorld(IX0); Z0 = Heightfield.ToWorld(IZ0); X1 = Heightfield.ToWorld(IX1); Z1 = Heightfield.ToWorld(IZ1);
+            X0 = Heightfield.WorldX(IX0); Z0 = Heightfield.WorldZ(IZ0); X1 = Heightfield.WorldX(IX1); Z1 = Heightfield.WorldZ(IZ1);
             w = IX1 - IX0 + 1;
             old = new float[w * (IZ1 - IZ0 + 1)];
             for (int iz = IZ0; iz <= IZ1; iz++)
-                Array.Copy(hf.H, iz * hf.N + IX0, old, (iz - IZ0) * w, w);
+                Array.Copy(hf.H, iz * hf.NX + IX0, old, (iz - IZ0) * w, w);
         }
 
         public bool Overlaps(float minX, float minZ, float maxX, float maxZ) => maxX >= X0 && minX <= X1 && maxZ >= Z0 && minZ <= Z1;
@@ -253,7 +254,7 @@ namespace Hearthwick.World
         public float OldHeight(float x, float z)
         {
             if (!Contains(x, z)) return HF.Height(x, z);
-            float fx = (x + WorldLayout.HalfSize) / WorldLayout.Cell, fz = (z + WorldLayout.HalfSize) / WorldLayout.Cell;
+            float fx = (x + WorldLayout.HalfSize) / WorldLayout.Cell, fz = (z - WorldLayout.MinZ) / WorldLayout.Cell;
             int ix = (int)MathF.Floor(fx), iz = (int)MathF.Floor(fz);
             float tx = fx - ix, tz = fz - iz;
             float h00 = Old(ix, iz), h10 = Old(ix + 1, iz), h01 = Old(ix, iz + 1), h11 = Old(ix + 1, iz + 1);

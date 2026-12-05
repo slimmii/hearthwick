@@ -326,6 +326,7 @@ namespace Hearthwick.Net
             if (p.Rig.Grounded) s.Flags |= StateFlags.Grounded;
             if (p.Rig.Swimming) s.Flags |= StateFlags.Swimming;
             if (p.Rig.Flip > 0f) s.Flags |= StateFlags.Flipping;
+            if (p.CliffLean > 0.01f) { s.Flags |= StateFlags.Leaning; s.Lean = p.CliffLean; }
             if (p.Riding is Horse h) { s.Flags |= StateFlags.OnHorse; s.Horse = h.Id; s.HorseSpeed = h.Speed; }
             if (p.Riding is Trains.TrainCar car && world.Feature<Trains.RailwayFeature>() is Trains.RailwayFeature rail)
             {
@@ -346,7 +347,7 @@ namespace Hearthwick.Net
                 || s.TrainCar != lastSent.TrainCar || s.TrainSeat != lastSent.TrainSeat
                 || new Vector3(s.X - lastSent.X, s.Y - lastSent.Y, s.Z - lastSent.Z).LengthSquared() > 1e-4f
                 || Mathf.Abs(Mathf.AngleDifference(s.Facing, lastSent.Facing)) > 0.01f || Mathf.Abs(s.Speed - lastSent.Speed) > 0.05f
-                || Mathf.Abs(s.Climb - lastSent.Climb) > 0.01f;
+                || Mathf.Abs(s.Climb - lastSent.Climb) > 0.01f || Mathf.Abs(s.Lean - lastSent.Lean) > 0.01f;
             // standing still: twice a second is enough
             if (!changed && sinceSent < 0.5) return;
             w.Begin(Msg.State); s.Write(w);

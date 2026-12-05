@@ -1,5 +1,6 @@
-// The terrain heights: gentle hills (flatter around Hearthwick), broad uplands farther out, mountains along the west,
-// north and east edges of the world, the sea along the south (sandy beaches and rocky cliffs), rivers carved down to a
+// The terrain heights: gentle hills (flatter around Hearthwick), broad uplands farther out, ridges along the west and
+// east edges of the world, the mountains in the north (Mountains: a wall of rock, and behind it terraces of cliffs and
+// ledges rising to the peaks), the sea along the south (sandy beaches and rocky cliffs), rivers carved down to a
 // water level that only falls downstream (in soft valleys), the lake, flat pads for every plaza and lot, and the railway's
 // bed (embankments and cuttings at a gentle grade, raised platforms at the stations; left alone where it crosses water or
 // a deep dip, which get bridges). Engine-free and deterministic (own noise), so tests can check it and every machine gets
@@ -63,7 +64,9 @@ namespace Hearthwick.World
 
     public sealed class Heightfield
     {
-        public readonly int N = WorldLayout.Samples;
+        /// <summary>Samples along x and along z (the world is longer north to south: the mountains). H is row by row from
+        /// the north edge: H[iz * NX + ix].</summary>
+        public readonly int NX = WorldLayout.SamplesX, NZ = WorldLayout.SamplesZ;
         public readonly float[] H;
         public readonly Dictionary<string, float> LotHeight = new();
         /// <summary>Each town's plaza height (by town id).</summary>
@@ -85,19 +88,21 @@ namespace Hearthwick.World
         /// <summary>The generated height of every sample something changed later (the player's plots), by sample index.</summary>
         public readonly Dictionary<int, float> Pristine = new();
 
-        public Heightfield() { H = new float[N * N]; }
+        public Heightfield() { H = new float[NX * NZ]; }
 
-        /// <summary>The index of the sample at or before world coordinate v (clamped).</summary>
-        public int SampleIndex(float v) => Math.Clamp((int)MathF.Floor((v + WorldLayout.HalfSize) / WorldLayout.Cell), 0, N - 1);
+        /// <summary>The index of the sample at or before world coordinate x / z (clamped).</summary>
+        public int SampleX(float x) => Math.Clamp((int)MathF.Floor((x + WorldLayout.HalfSize) / WorldLayout.Cell), 0, NX - 1);
+        public int SampleZ(float z) => Math.Clamp((int)MathF.Floor((z - WorldLayout.MinZ) / WorldLayout.Cell), 0, NZ - 1);
 
-        public static float ToWorld(int i) => -WorldLayout.HalfSize + i * WorldLayout.Cell;
+        public static float WorldX(int ix) => -WorldLayout.HalfSize + ix * WorldLayout.Cell;
+        public static float WorldZ(int iz) => WorldLayout.MinZ + iz * WorldLayout.Cell;
 
-        public float Sample(int ix, int iz) => H[Math.Clamp(iz, 0, N - 1) * N + Math.Clamp(ix, 0, N - 1)];
+        public float Sample(int ix, int iz) => H[Math.Clamp(iz, 0, NZ - 1) * NX + Math.Clamp(ix, 0, NX - 1)];
 
         /// <summary>Ground height at a world point (bilinear between samples).</summary>
         public float Height(float x, float z)
         {
-            float fx = (x + WorldLayout.HalfSize) / WorldLayout.Cell, fz = (z + WorldLayout.HalfSize) / WorldLayout.Cell;
+            float fx = (x + WorldLayout.HalfSize) / WorldLayout.Cell, fz = (z - WorldLayout.MinZ) / WorldLayout.Cell;
             int ix = (int)MathF.Floor(fx), iz = (int)MathF.Floor(fz);
             float tx = fx - ix, tz = fz - iz;
             // the same triangle split as the terrain mesh (diagonal from (0,0) to (1,1)) so things sit exactly on it
@@ -118,6 +123,24 @@ namespace Hearthwick.World
 
         /// <summary>Slope 0 (flat) .. 1 (vertical).</summary>
         public float Slope(float x, float z) => 1f - Normal(x, z).Y;
+
+        /// <summary>The ground's rise per metre east and south at a point: the slope of the very triangle the point is on
+        /// (the terrain mesh's and the collision's), where Normal looks two metres either way.</summary>
+        public (float X, float Z) Gradient(float x, float z)
+        {
+            float fx = (x + WorldLayout.HalfSize) / WorldLayout.Cell, fz = (z - WorldLayout.MinZ) / WorldLayout.Cell;
+            int ix = (int)MathF.Floor(fx), iz = (int)MathF.Floor(fz);
+            float h00 = Sample(ix, iz), h10 = Sample(ix + 1, iz), h01 = Sample(ix, iz + 1), h11 = Sample(ix + 1, iz + 1);
+            return fx - ix >= fz - iz ? ((h10 - h00) / WorldLayout.Cell, (h11 - h10) / WorldLayout.Cell) : ((h11 - h01) / WorldLayout.Cell, (h01 - h00) / WorldLayout.Cell);
+        }
+
+        /// <summary>How steep the ground is at a point, in degrees from level (0 flat .. 90 a wall): of the triangle the
+        /// point is on.</summary>
+        public float Steepness(float x, float z)
+        {
+            var (gx, gz) = Gradient(x, z);
+            return MathF.Atan(MathF.Sqrt(gx * gx + gz * gz)) * (180f / MathF.PI);
+        }
 
         public float RiverLevelAt(RiverPath r, float along)
         {
@@ -171,8 +194,85 @@ namespace Hearthwick.World
     {
         public static int Seed => WorldLayout.Seed;
 
-        /// <summary>The terrain before the roads, rivers, the lake and the flat pads (the coast included).</summary>
-        public static float BaseHeight(float x, float z) => Coast(x, z, Inland(x, z));
+        /// <summary>The terrain before the roads, rivers, the lake and the flat pads (the coast and the mountains included).</summary>
+        public static float BaseHeight(float x, float z) => Mountains(x, z, Coast(x, z, Inland(x, z)), true);
+
+        /// <summary>The mountains' ground without the summits' flat tops (the layout finds the summits on it).</summary>
+        public static float MountainGround(float x, float z) => Mountains(x, z, Inland(x, z), false);
+
+        /// <summary>The mountains' terraces: a band of rock every so many metres of height (a fifth more or less from
+        /// place to place), a ledge's share of each band (the rest is the cliff) and how much of the band's height the
+        /// ledge takes.</summary>
+        public const float TerraceStep = 22f, LedgeShare = 0.82f, LedgeRise = 0.2f;
+        /// <summary>The wall of rock the mountains begin with.</summary>
+        public const float FrontWall = 15f;
+
+        /// <summary>The ground of the mountains (north of WorldLayout.MountainFront), on top of the uplands h the valley's
+        /// noise makes there: the front wall, a massif that rises northward in swells and ridges to the peaks' cones, cut
+        /// into terraces (walkable ledges with cliffs between them, their levels wandering so ledges ramp into each
+        /// other), softened into gullies one can walk up here and there, craggy on the cliffs, and a rim round the world's
+        /// edge that stands above all of it. caps: the peaks' flat summits.</summary>
+        static float Mountains(float x, float z, float h, bool caps)
+        {
+            float into = WorldLayout.MountainFront(x) - z;
+            if (into <= 0f) return h;
+            int s = Seed;
+            float w = Noise.Smooth(0f, 160f, into);
+            // (the massif is laid out on a warped plan, so the peaks are not round cones and the ridges wind)
+            float wx = x + Noise.Fbm(x / 210f, z / 210f, s + 209, 3) * 70f, wz = z + Noise.Fbm(x / 210f, z / 210f, s + 210, 3) * 70f;
+            float m = 40f * Noise.Smooth(60f, 520f, into)
+                + Noise.Fbm(wx / 420f, wz / 420f, s + 201, 4) * 30f * w
+                + Noise.Ridge(wx / 240f, wz / 240f, s + 202, 4) * 55f * w;
+            float nearPeak = 0f;
+            foreach (var p in WorldLayout.Peaks)
+            {
+                // (each peak is longer one way than the other)
+                float dx = wx - p.Cone.X, dz = wz - p.Cone.Z;
+                float u = dx * p.AxisX + dz * p.AxisZ, v = (dz * p.AxisX - dx * p.AxisZ) * p.Stretch;
+                float d2 = u * u + v * v;
+                if (d2 >= p.Radius * p.Radius) continue;
+                float e = 1f - MathF.Sqrt(d2) / p.Radius;
+                m += p.Rise * MathF.Pow(e, 1.6f);
+                nearPeak = MathF.Max(nearPeak, Noise.Smooth(0.35f, 0.6f, e));
+            }
+            float rim = MathF.Max(Noise.Smooth(WorldLayout.HalfSize - 190f, WorldLayout.HalfSize - 40f, MathF.Abs(x)),
+                Noise.Smooth(WorldLayout.MinZ + 190f, WorldLayout.MinZ + 40f, z));
+            m += MathF.Pow(rim, 1.3f) * 120f * Noise.Smooth(0f, 60f, into);
+            float raw = h + m + FrontWall * Noise.Smooth(0f, 7f, into);
+            // the front: a wall up from the valley's ground at its foot (higher here, lower there), a shelf on top of it,
+            // and only behind that the massif. So the first climb is the wall and no more, wherever one starts, and the
+            // wall stands whatever the valley's ground does north of its foot (where that dips away there would be a way
+            // in on foot)
+            if (into < 70f)
+            {
+                float wall = FrontWall * (1f + 0.22f * Noise.Fbm(x / 90f, 3.3f, s + 212, 2));
+                float shelf = Inland(x, WorldLayout.MountainFront(x)) + wall * Noise.Smooth(0f, 7f, into) + 0.1f * into;
+                raw = shelf + (MathF.Max(raw, shelf) - shelf) * Noise.Smooth(12f, 70f, into);
+            }
+            float step = TerraceStep * (1f + 0.2f * Noise.Fbm(x / 560f, z / 560f, s + 211, 2));
+            float phase = Noise.Fbm(x / 150f, z / 150f, s + 203, 2) * 9f;
+            float broken = (Noise.Ridge(x / 26f, z / 26f, s + 207, 2) - 0.45f) * 9f + Noise.Fbm(x / 64f, z / 64f, s + 208, 2) * 12f;
+            float t = (raw + phase + broken * w) / step, k = MathF.Floor(t), f = t - k;
+            float g = f < LedgeShare ? LedgeRise * f / LedgeShare : LedgeRise + (1f - LedgeRise) * Noise.Smooth(LedgeShare, 1f, f);
+            float terraced = (k + g) * step - phase;
+            // (gullies: where this noise is low the bands melt into a slope one can walk; never right behind the front
+            // wall, and never on the last of a peak)
+            float sharp = Noise.Smooth(0.30f, 0.42f, Noise.Fbm(x / 130f, z / 130f, s + 204, 3) * 0.5f + 0.5f);
+            sharp = MathF.Max(sharp, nearPeak) * Noise.Smooth(8f, 40f, into);
+            float o = raw + (terraced - raw) * sharp;
+            // crags on the cliffs, small bumps everywhere
+            float cliff = Noise.Smooth(LedgeShare, LedgeShare + 0.05f, f) * Noise.Smooth(1f, 0.95f, f) * sharp;
+            o += (Noise.Ridge(x / 19f, z / 19f, s + 205, 3) - 0.4f) * 3f * cliff;
+            o += Noise.Fbm(x / 11f, z / 11f, s + 206, 2) * 0.35f * w;
+            if (caps)
+                foreach (var p in WorldLayout.Peaks)
+                {
+                    // (level a sample further out than the summit's radius, so the ground between the samples is level too)
+                    float dx = x - p.At.X, dz = z - p.At.Z, d2 = dx * dx + dz * dz, flat = WorldLayout.SummitRadius + 1.5f * WorldLayout.Cell, r = flat + WorldLayout.SummitRadius;
+                    if (d2 < r * r) o += (p.Height - o) * Noise.Smooth(r, flat, MathF.Sqrt(d2));
+                }
+            return o;
+        }
 
         static float Inland(float x, float z)
         {
@@ -183,7 +283,7 @@ namespace Hearthwick.World
             h += Noise.Fbm(x / 70f, z / 70f, Seed + 5, 3) * 2.8f * scale;
             // broad uplands and lowlands farther out
             h += Noise.Fbm(x / 700f, z / 700f, Seed + 3, 3) * 14f * Noise.Smooth(220, 520, r);
-            // the edge of the world: mountains (ridged) to the west, north and east, so nobody walks off the map
+            // the edge of the world: ridges to the west and east, and in the north the uplands the mountains stand on
             float edge = Noise.Smooth(790, 990, MathF.Max(MathF.Abs(x), -z));
             if (edge > 0) h += MathF.Pow(edge, 1.4f) * (55f + 55f * Noise.Ridge(x / 160f, z / 160f, Seed + 9));
             // a few hills inside, the Windy Ridge east of the village
@@ -213,14 +313,14 @@ namespace Hearthwick.World
         {
             WorldLayout.Ensure();
             var hf = new Heightfield();
-            int n = hf.N;
-            Parallel.For(0, n, iz =>
+            int n = hf.NX, nz = hf.NZ;
+            Parallel.For(0, nz, iz =>
             {
                 for (int ix = 0; ix < n; ix++)
-                    hf.H[iz * n + ix] = BaseHeight(Heightfield.ToWorld(ix), Heightfield.ToWorld(iz));
+                    hf.H[iz * n + ix] = BaseHeight(Heightfield.WorldX(ix), Heightfield.WorldZ(iz));
             });
             // the roads follow a smoothed ground (a box blur of 16 m) so they do not climb every bump
-            var blur = Blur(hf.H, n, 4);
+            var blur = Blur(hf.H, n, nz, 4);
 
             // flat pads: their heights from the base terrain
             foreach (var t in WorldLayout.Towns) hf.PlazaHeights[t.Id] = MathF.Max(1.8f, BaseHeight(t.Center.X, t.Center.Z));
@@ -250,13 +350,14 @@ namespace Hearthwick.World
             RailProfile(hf, blur);
 
             // everything but the railway: roads, pads, rivers, ponds, the lake
-            Parallel.For(0, n, iz =>
+            Parallel.For(0, nz, iz =>
             {
                 for (int ix = 0; ix < n; ix++)
                 {
-                    float x = Heightfield.ToWorld(ix), z = Heightfield.ToWorld(iz);
+                    float x = Heightfield.WorldX(ix), z = Heightfield.WorldZ(iz);
                     var p = new P2(x, z);
                     float h = hf.H[iz * n + ix];
+                    float mtn = WorldLayout.Mountains(x, z);
 
                     // roads: pull toward the smoothed ground (a mild cut / fill)
                     float rd = WorldLayout.RoadEdgeDist(p, out var road);
@@ -272,7 +373,8 @@ namespace Hearthwick.World
                     {
                         float hw = river.HalfWidthAt(along);
                         float valley = hf.RiverLevelAt(river, along) + 1.5f + MathF.Max(0f, rdist - hw) * 0.1f;
-                        if (h > valley) h += (valley - h) * Noise.Smooth(92f, 58f, rdist);
+                        // (the valleys stop at the mountains' wall: a spring under it would open a way in on foot)
+                        if (h > valley) h += (valley - h) * Noise.Smooth(92f, 58f, rdist) * (1f - mtn);
                     }
 
                     // the lake (a wobbly circle; before the pads, so the Lakeside lot stays level)
@@ -309,7 +411,7 @@ namespace Hearthwick.World
                             float target = rdist < hw
                                 ? lvl - river.Depth * (1f - (rdist / hw) * (rdist / hw)) - 0.15f
                                 : lvl - 0.15f + (rdist - hw) * 0.45f;
-                            if (h > target) h = target;
+                            if (h > target) h = mtn > 0f ? h + (target - h) * (1f - mtn) : target;
                         }
                     }
 
@@ -321,7 +423,7 @@ namespace Hearthwick.World
                         if (sp > spr + 20f) continue;
                         float lvl = hf.SpringLevel(r);
                         float target = sp < spr ? lvl - 0.15f - 2.2f * (1f - (sp / spr) * (sp / spr)) : lvl - 0.15f + (sp - spr) * 0.3f;
-                        if (h > target) h = target;
+                        if (h > target) h = mtn > 0f ? h + (target - h) * (1f - mtn) : target;
                     }
 
                     hf.H[iz * n + ix] = h;
@@ -335,11 +437,11 @@ namespace Hearthwick.World
             if (hf.RailTop.Length > 0)
             {
                 var src = (float[])hf.H.Clone();
-                Parallel.For(0, n, iz =>
+                Parallel.For(0, nz, iz =>
                 {
                     for (int ix = 0; ix < n; ix++)
                     {
-                        float x = Heightfield.ToWorld(ix), z = Heightfield.ToWorld(iz);
+                        float x = Heightfield.WorldX(ix), z = Heightfield.WorldZ(iz);
                         var p = new P2(x, z);
                         if (!WorldLayout.RailSide(p, out float d, out float along, out int side)) continue;
                         if (d > 34f || hf.OnRailBridge(along)) continue;
@@ -383,11 +485,11 @@ namespace Hearthwick.World
             return null;
         }
 
-        static float[] Blur(float[] src, int n, int r)
+        static float[] Blur(float[] src, int n, int nz, int r)
         {
             var tmp = new float[src.Length];
             var dst = new float[src.Length];
-            Parallel.For(0, n, z =>
+            Parallel.For(0, nz, z =>
             {
                 float acc = 0; int cnt = 0;
                 for (int x = -r; x <= r; x++) if (x >= 0 && x < n) { acc += src[z * n + x]; cnt++; }
@@ -402,12 +504,12 @@ namespace Hearthwick.World
             Parallel.For(0, n, x =>
             {
                 float acc = 0; int cnt = 0;
-                for (int z = -r; z <= r; z++) if (z >= 0 && z < n) { acc += tmp[z * n + x]; cnt++; }
-                for (int z = 0; z < n; z++)
+                for (int z = -r; z <= r; z++) if (z >= 0 && z < nz) { acc += tmp[z * n + x]; cnt++; }
+                for (int z = 0; z < nz; z++)
                 {
                     dst[z * n + x] = acc / cnt;
                     int add = z + r + 1, rem = z - r;
-                    if (add < n) { acc += tmp[add * n + x]; cnt++; }
+                    if (add < nz) { acc += tmp[add * n + x]; cnt++; }
                     if (rem >= 0) { acc -= tmp[rem * n + x]; cnt--; }
                 }
             });
@@ -416,7 +518,7 @@ namespace Hearthwick.World
 
         static float SampleGrid(float[] g, int n, float x, float z)
         {
-            float fx = Math.Clamp((x + WorldLayout.HalfSize) / WorldLayout.Cell, 0, n - 1.001f), fz = Math.Clamp((z + WorldLayout.HalfSize) / WorldLayout.Cell, 0, n - 1.001f);
+            float fx = Math.Clamp((x + WorldLayout.HalfSize) / WorldLayout.Cell, 0, n - 1.001f), fz = Math.Clamp((z - WorldLayout.MinZ) / WorldLayout.Cell, 0, WorldLayout.SamplesZ - 1.001f);
             int ix = (int)fx, iz = (int)fz;
             float tx = fx - ix, tz = fz - iz;
             float a = g[iz * n + ix], b = g[iz * n + ix + 1], c = g[(iz + 1) * n + ix], d = g[(iz + 1) * n + ix + 1];
@@ -435,7 +537,7 @@ namespace Hearthwick.World
             var rail = WorldLayout.Rail;
             int m = rail.Points.Count;
             if (m < 8) return;
-            int n = hf.N;
+            int n = hf.NX;
             float step = rail.StepLen;
             var raw = new float[m];
             var floor = new float[m];

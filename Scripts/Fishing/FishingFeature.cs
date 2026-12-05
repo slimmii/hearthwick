@@ -253,7 +253,7 @@ namespace Hearthwick.Fishing
 
         /// <summary>Can this player fish as they are now (reading: with the journal open, which holds the player still)?</summary>
         static bool Able(GameWorld w, PlayerCharacter p, bool reading = false) =>
-            w.Mode == GameMode.Play && p.Riding == null && !p.Swimming && p.OnLadder == null && !p.Climbing && (p.ControlsEnabled || reading) && (p.IsOnFloor() || p.Sitting);
+            w.Mode == GameMode.Play && p.Riding == null && !p.Swimming && p.OnLadder == null && !p.Climbing && !p.OnCliff && (p.ControlsEnabled || reading) && (p.IsOnFloor() || p.Sitting);
 
         /// <summary>Where a cast from here would land: out over the first water ahead (null: no water to fish in ahead).</summary>
         Vector3? FindSpot(PlayerCharacter p)

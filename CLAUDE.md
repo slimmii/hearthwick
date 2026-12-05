@@ -7,9 +7,19 @@ Hearthwick's own implementation rather than copying it. All art is procedural (`
 README.md has the overview, controls and the extension points.
 
 ## The world
-- 2048 m across (`WorldLayout.HalfSize` 1024). The sea is in the south, mountains on the other edges. Hearthwick sits in the
-  middle, authored in `WorldLayout.cs`; `WorldPlan.Places.cs` dresses it by hand. Everything else comes from the seed
+- The valley is 2048 m across (`WorldLayout.HalfSize` 1024), the sea in the south, ridges west and east. Hearthwick sits
+  in the middle, authored in `WorldLayout.cs`; `WorldPlan.Places.cs` dresses it by hand. Everything else comes from the seed
   (`WorldLayout.Gen.cs`, default 1207, `--world-seed=N`): towns, rivers, roads, the railway loop, stations, farms, harbour.
+- The world is not square: north of the valley come 768 m of mountains (`WorldLayout.MinZ` = -1792; x is ±1024, z runs
+  from `MinZ` to 1024). The heights are `Heightfield.NX` by `NZ` samples (1025 x 1409, row 0 in the north: `SampleX`,
+  `SampleZ`, `WorldX`, `WorldZ`), the terrain 32 x 44 chunks. Never assume ±`HalfSize` on z: ask `WorldLayout.Inside(x, z,
+  margin)`. Everything the seed lays out stays in the valley's square, so a seed's towns, roads and rivers are what they
+  were before the mountains (`Tests/ModelTest -- --layout-hash` prints a fingerprint to check that).
+- The mountains (`WorldLayout.Mountains.cs`, the ground in `WorldGen.Mountains`): a wall of rock along
+  `WorldLayout.MountainFront(x)` (never south of z = -903), a shelf on top of it, then terraces (a ledge and a cliff
+  to a band) up to the `WorldLayout.Peaks` (named, each with a flat summit, the highest first). `InMountains(p)` /
+  `Mountains(x, z)` say where they are; `RegionAt` names the range and the summits. Nothing is built there and no plot
+  can be marked there. Nobody walks in: what is too steep to walk (over 48 degrees, `Cliffs.WalkAngle`) is climbed.
 - `WorldLayout.Build(seed)` is explicit (`Ensure()` builds the default), not a static constructor: generation runs
   `Parallel.For`, and threads touching a type that is still initialising would deadlock.
 - Ask the spatial index (`RoadEdgeDist`, `RiverDist`, `RailSide`, `NearestLot`, `FieldAt`, `PlazaEdgeDist`...) instead
@@ -46,6 +56,14 @@ README.md has the overview, controls and the extension points.
   on by walking into it or toward its hatch (`Player/PlayerCharacter.Ladder.cs`, `RigPose.Ladder`). In a lot a ladder is
   a prop that counts as stairs of one tile (`PropInfo.Ladder`: the hatch is its own tile, `LotModel.LadderExit` the tile
   one steps off onto; residents climb it along `HomeNav`'s `NavKind.Ladder` nodes).
+- **Climbing** (`World/Cliffs.cs`, engine-free: what a cliff is, what it costs; `Player/PlayerCharacter.Cliff.cs`): only
+  the terrain is climbed, and there is no physics in it: the climber's feet are a point of the heights (`CliffAt`), moved
+  up the gradient or along the contour, the body held `Cliffs.Hold` off the rock and tipped in against it (`CliffLean`,
+  the rig's pitch; `RigPose.Cliff` turns with the way travelled, so remote copies climb the same; the lean is sent,
+  `StateFlags.Leaning`). Breath is `Stamina` (`Cliffs.PerMetre`, `LeapCost`, `Regain`; `Winded` after running out).
+  `Cliffs.Explore` walks and climbs the whole range cell by cell: `Tests/ModelTest` uses it to check that nobody walks
+  into the mountains and that every summit is climbed on 70 of 100 breath between two ledges, on every seed. So after
+  touching the mountains' shape or the costs, run it (`-- --climb` prints what share is reached on how much breath).
 - **Seats** (`World/Seats.cs`, places from `Building/Model/Seating.cs`): every chair, stool, bench and picnic table
   someone puts in the world registers its places (`Seats.AddProp`, a lot's with `Seats.AddLot`; `Seats.RemoveOf` takes
   them away). One sitter per place, claimed by whoever sits (player, resident, a remote copy), so nobody sits on anyone.
@@ -143,6 +161,11 @@ README.md has the overview, controls and the extension points.
   Journal: `journal_get` (`missing: true` lists what is not found yet), `journal_open` (`section` fish / animals / deeds,
   `page`; take the screenshot within a second to see the pencil writing), `journal_note` (writes a fish, an animal, a
   dog or a deed as if it had happened; `kind: everything` fills the book, `clear: true` empties it).
+  Climbing: `climb_state` (on the rock or not, breath, how steep the ground is, the peaks), `cliff_find` (the nearest
+  place to start a climb; `go: true` stands the player there facing the rock: then `input_hold` move_forward climbs,
+  move_left / move_right go along the rock, jump leaps, walk lets go). The mountains start around z = -925 (`--pos=0,-900`).
+  `--character-gallery=poses:cliff` shows the climbing pose. `Tests/ModelTest -- --profile=x0,z0,x1,z1` prints the ground
+  along a line.
   Multiplayer: two sessions (`DEV_NAME=host MCP_PORT=8771 ... --host=7781`, `DEV_NAME=guest MCP_PORT=8772`), then
   `net_join {"address": "127.0.0.1:7781"}` on the guest; `net_state`, `net_chat`, `net_leave`.
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an

@@ -8,7 +8,7 @@
 // arcs, slow to start, long glides), Shift for the crawl, Ctrl to paddle slowly. Space climbs out onto a ledge in reach
 // (a dock, a quay, a steep bank: Ledge), or hops up out of the water. Landing in water emits Events.Splash.
 // Space again in the air is a second jump with a front flip (one a jump; the rig turns: CharacterRig.Flip).
-// Ladders are climbed in PlayerCharacter.Ladder.cs, seats sat on in PlayerCharacter.Sit.cs.
+// Ladders are climbed in PlayerCharacter.Ladder.cs, rock in PlayerCharacter.Cliff.cs, seats sat on in PlayerCharacter.Sit.cs.
 using System;
 using Godot;
 using Hearthwick.Characters;
@@ -87,6 +87,7 @@ namespace Hearthwick.Player
             airJumped = false; flipT = -1f; Rig.Flip = 0f;
             LeaveLadder(); ladderLeft = null; ladderWait = 0f; ladderDropped = false;
             LeaveSeat(false);
+            EndCliff(); CliffLean = 0f; cliffPush = 0f;
             if (facing.HasValue) { Facing = facing.Value; Rig.Rotation = new Vector3(0, Facing, 0); }
         }
 
@@ -94,8 +95,9 @@ namespace Hearthwick.Player
         {
             float dt = (float)delta;
             // the flip turns on through whatever comes (landing early hurries it up); getting on or into something ends it
-            bool held = Riding != null || climbT >= 0f || OnLadder != null || Swimming || Seated != null;
+            bool held = Riding != null || climbT >= 0f || OnLadder != null || Swimming || Seated != null || OnCliff;
             if (held) airJumped = false;
+            Breathe(dt, !OnCliff && (held || IsOnFloor()));
             if (flipT >= 0f)
             {
                 flipT += dt / FlipTime * (IsOnFloor() ? 2.5f : 1f);
@@ -106,7 +108,7 @@ namespace Hearthwick.Player
             {
                 Swimming = false; Immersion = 0f; Ledge = null;
                 Rig.Swimming = false; Rig.WaterLine = float.NaN;
-                LeaveLadder(); LeaveSeat(false);
+                LeaveLadder(); LeaveSeat(false); EndCliff(); CliffLean = 0f;
                 return;
             }
             var w = GameWorld.Current;
@@ -123,6 +125,7 @@ namespace Hearthwick.Player
             bool slow = controls && Input.IsActionPressed(GameInput.Walk);
             if (OnLadder != null) { LadderStep(dt, wish, jump, sprint); return; }
             if (Seated != null) { SitStep(dt, wish, jump); return; }
+            if (OnCliff) { CliffStep(dt, input, jump, slow); return; }
 
             // ---- water: how deep it is here, how deep we are in it
             float water = w != null ? w.Terrain.WaterAt(GlobalPosition.X, GlobalPosition.Z) : float.NaN;
@@ -145,9 +148,16 @@ namespace Hearthwick.Player
 
             // (afloat near the bottom, don't get pulled down onto it)
             FloorSnapLength = Swimming ? 0f : 0.4f;
-            if (Swimming) Swim(dt, wish, water, jump, sprint, slow);
+            if (Swimming)
+            {
+                // (afloat under a cliff: up the rock out of the water)
+                if (TryCliff(dt, wish, controls, water)) return;
+                Swim(dt, wish, water, jump, sprint, slow);
+            }
             else if (TryLadder(ref wish, controls)) return;
+            else if (TryCliff(dt, wish, controls)) return;
             else Walk(dt, wish, jump, sprint, slow, wet ? Immersion / size : 0f);
+            StayInWorld();
 
             // never fall through the world
             if (w != null)
@@ -157,7 +167,9 @@ namespace Hearthwick.Player
             }
 
             moveSpeed = new Vector2(Velocity.X, Velocity.Z).Length();
-            Rig.Rotation = new Vector3(0, Facing, 0);
+            // (just off the rock: upright again, not at once)
+            CliffLean = Mathf.MoveToward(CliffLean, 0f, dt * 5f);
+            Rig.Rotation = new Vector3(-CliffLean, Facing, 0);
             Rig.Speed = moveSpeed;
             Rig.Grounded = IsOnFloor() || Swimming;
             Rig.VerticalSpeed = Velocity.Y;

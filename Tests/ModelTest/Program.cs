@@ -3,8 +3,11 @@
 // downhill, towns with houses, a railway that is gentle, level at its stations and only crosses water on bridges, pig
 // pens and pastures on dry, gentle ground clear of everything else).
 // `dotnet run -c Release` in this folder; tools/ci.sh runs it. Exit code 1 on any failure.
-//   --seed=N         another world        --map=out.png   also draws the generated map (WorldMap.cs)
+//   --seed=N         another world        --map=out.png   also draws the generated map (WorldMap.cs; --map-size=N pixels across)
 //   --world-only     only the world checks       --sites   lists the towns, set pieces and roads
+//   --profile=x0,z0,x1,z1[,step]   the ground's height and steepness along a line, and the peaks
+//   --layout-hash    a fingerprint of what the seed lays out (to see that a change left the valley alone)
+//   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -29,8 +32,71 @@ static class Program
         {
             if (a.StartsWith("--seed=")) seed = int.Parse(a[7..]);
             if (a.StartsWith("--map=")) mapPath = a[6..];
+            if (a.StartsWith("--map-size=")) mapSize = int.Parse(a[11..]);
         }
         WorldLayout.Build(seed);
+        if (args.FirstOrDefault(a => a.StartsWith("--profile=")) is string prof)
+        {
+            // the ground along a line: --profile=x0,z0,x1,z1[,step]
+            var v = prof[10..].Split(',').Select(t => float.Parse(t, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var hfp = WorldGen.Generate();
+            float len = new P2(v[2] - v[0], v[3] - v[1]).Length, st = v.Length > 4 ? v[4] : 2f;
+            for (float d = 0; d <= len; d += st)
+            {
+                float x = v[0] + (v[2] - v[0]) * d / len, z = v[1] + (v[3] - v[1]) * d / len;
+                Console.WriteLine($"{d,6:0} ({x,7:0.0}, {z,7:0.0})  h {hfp.Height(x, z),7:0.0}  steep {hfp.Steepness(x, z),4:0}");
+            }
+            foreach (var pk in WorldLayout.Peaks) Console.WriteLine($"peak {pk.Name} ({pk.At.X:0}, {pk.At.Z:0}) {pk.Height:0} m");
+            return 0;
+        }
+        if (args.Contains("--layout-hash")) { Console.WriteLine($"layout {seed}: {LayoutHash()}"); return 0; }
+        if (args.Contains("--climb"))
+        {
+            // how the mountains climb: what share of them is walked to, and the least breath every summit needs
+            var hfc = WorldGen.Generate();
+            {
+                // where the front is walked through: the way from the valley to the first cell walked to behind it
+                var r = Cliffs.Explore(hfc, 0f);
+                int w = r.W, d = r.D;
+                var from = new int[w * d]; Array.Fill(from, -2);
+                var q = new Queue<int>();
+                for (int ix = 0; ix < w; ix++) { int i = (d - 1) * w + ix; if (r.Steep[i] <= Cliffs.WalkAngle) { from[i] = -1; q.Enqueue(i); } }
+                int found = -1;
+                while (q.Count > 0 && found < 0)
+                {
+                    int i = q.Dequeue(), ix = i % w, iz = i / w;
+                    float x = -WorldLayout.HalfSize + (ix + 0.5f) * WorldLayout.Cell, z = WorldLayout.MinZ + (iz + 0.5f) * WorldLayout.Cell;
+                    if (WorldLayout.MountainFront(x) - z > 12f) { found = i; break; }
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int jx = ix + (k == 0 ? 1 : k == 1 ? -1 : 0), jz = iz + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                        if (jx < 0 || jz < 0 || jx >= w || jz >= d) continue;
+                        int j = jz * w + jx;
+                        if (from[j] != -2 || r.Steep[j] > Cliffs.WalkAngle) continue;
+                        from[j] = i; q.Enqueue(j);
+                    }
+                }
+                for (int i = found, n = 0; i >= 0 && n < 14; i = from[i], n++)
+                {
+                    float x = -WorldLayout.HalfSize + (i % w + 0.5f) * WorldLayout.Cell, z = WorldLayout.MinZ + (i / w + 0.5f) * WorldLayout.Cell;
+                    Console.WriteLine($"  walked: ({x:0}, {z:0}) into {WorldLayout.MountainFront(x) - z:0.0} h {hfc.Height(x, z):0.0} steep {r.Steep[i]:0}");
+                }
+            }
+            foreach (float st in new[] { 40f, 50f, 60f, 70f, 80f, 100f })
+            {
+                var r = Cliffs.Explore(hfc, st);
+                int all = 0, walked = 0, climbed = 0;
+                for (int i = 0; i < r.Walked.Length; i++)
+                {
+                    float z = WorldLayout.MinZ + (i / r.W + 0.5f) * WorldLayout.Cell, x = -WorldLayout.HalfSize + (i % r.W + 0.5f) * WorldLayout.Cell;
+                    if (!WorldLayout.InMountains(new P2(x, z + 16f))) continue;
+                    all++; if (r.Walked[i]) walked++; if (r.Breath[i] >= 0f) climbed++;
+                }
+                Console.WriteLine($"stamina {st,3:0}: walked {100f * walked / all:0.0}%  climbed {100f * climbed / all:0.0}%  summits " +
+                    string.Join(", ", WorldLayout.Peaks.Select(p => $"{p.Name} {(r.WalkedTo(p.At.X, p.At.Z) ? "WALKED" : r.ClimbedTo(p.At.X, p.At.Z) ? "yes" : "NO")}")));
+            }
+            return 0;
+        }
         if (args.Contains("--sites"))
         {
             foreach (var st in WorldLayout.Sites) Console.WriteLine($"site {st.Id} {st.Kind} ({st.Center.X:0}, {st.Center.Z:0}) r {st.Radius}");
@@ -69,6 +135,31 @@ static class Program
         World();
         Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed");
         return failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>A fingerprint of everything the seed lays out in the valley (towns, lots, roads, rivers, the railway,
+    /// fields, set pieces) and of the ground south of the mountains: the same before and after a change that must not
+    /// move anything there.</summary>
+    static string LayoutHash()
+    {
+        var sb = new System.Text.StringBuilder();
+        void P(P2 p) => sb.Append(p.X.ToString("R")).Append(',').Append(p.Z.ToString("R")).Append(';');
+        foreach (var t in WorldLayout.Towns) { sb.Append(t.Id).Append(t.Name); P(t.Center); sb.Append(t.Radius).Append(t.Station?.Along.ToString("R")); foreach (var g in t.Gates) P(g); }
+        foreach (var l in WorldLayout.Lots) { sb.Append(l.Id).Append(l.Name).Append(l.Width).Append(l.Depth).Append(l.Turns).Append(l.Template); P(l.Center); }
+        foreach (var r in WorldLayout.Roads) { sb.Append(r.Name).Append(r.Width); foreach (var q in r.Points) P(q); }
+        foreach (var r in WorldLayout.Rivers) { sb.Append(r.Name).Append(r.HalfWidth); foreach (var q in r.Points) P(q); }
+        foreach (var q in WorldLayout.Rail.Points) P(q);
+        foreach (var f in WorldLayout.Fields) { sb.Append(f.Id).Append(f.Crop).Append(f.W).Append(f.D).Append(f.YawDeg); P(f.Center); }
+        foreach (var s in WorldLayout.Sites) { sb.Append(s.Id).Append(s.Kind).Append(s.Radius); P(s.Center); }
+        sb.Append(WorldLayout.SnowLine.ToString("R"));
+        string layout = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(sb.ToString())))[..12];
+        // the finished ground of the valley (south of z = -880), every sample
+        var hf = WorldGen.Generate();
+        var hs = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA1);
+        for (float z = -880f; z <= WorldLayout.HalfSize; z += WorldLayout.Cell)
+            for (float x = -WorldLayout.HalfSize; x <= WorldLayout.HalfSize; x += WorldLayout.Cell)
+                hs.AppendData(BitConverter.GetBytes(hf.Height(x, z)));
+        return $"layout {layout} ground {Convert.ToHexString(hs.GetHashAndReset())[..12]}";
     }
 
     static void Rooms()
@@ -801,9 +892,60 @@ static class Program
             }), $"{s.Id} is clear of the fields");
             Check(WorldLayout.Sites.All(o => o == s || (o.Center - c).Length > o.Radius + s.Radius), $"{s.Id} is clear of the other set pieces");
         }
-        if (mapPath != null) WorldMap.Save(hf, mapPath);
+        if (mapPath != null) WorldMap.Save(hf, mapPath, mapSize);
+        Mountains(hf);
         PlayerPlots(hf);
         Fishing(hf);
+    }
+
+    /// <summary>The mountains (WorldLayout.Mountains.cs, Cliffs.cs): nobody lives there and nothing is built there; every
+    /// peak has a name and a flat summit; nobody walks in from the valley, and a climber gets to every summit on a good
+    /// deal less than a full breath between two ledges.</summary>
+    static void Mountains(Heightfield hf)
+    {
+        bool In(P2 p) => WorldLayout.InMountains(p);
+        Check(WorldLayout.Lots.All(l => !In(l.Center)) && WorldLayout.Towns.All(t => !In(t.Center + new P2(0, -t.Radius))), "no town or house in the mountains");
+        Check(WorldLayout.Roads.All(r => r.Points.All(p => !In(p))), "no road in the mountains");
+        Check(WorldLayout.Rivers.All(r => r.Points.All(p => !In(p))), "no river in the mountains");
+        bool railOut = true;
+        for (float s = 0; s < WorldLayout.Rail.Length; s += 8f) railOut &= !In(WorldLayout.Rail.At(s));
+        Check(railOut, "no railway in the mountains");
+        Check(WorldLayout.Fields.All(f => !In(f.Center)) && WorldLayout.Sites.All(st => !In(st.Center)), "no field or set piece in the mountains");
+        for (float x = -WorldLayout.HalfSize; x <= WorldLayout.HalfSize; x += 16f)
+            if (WorldLayout.MountainFront(x) > -903f) { Check(false, $"the mountains' front comes too far south at x = {x:0}"); break; }
+
+        var peaks = WorldLayout.Peaks;
+        Check(peaks.Count >= 3, $"the mountains have peaks ({peaks.Count})");
+        Check(peaks.Select(p => p.Name).Distinct().Count() == peaks.Count, "every peak has its own name");
+        var reach = Cliffs.Explore(hf, 70f);
+        foreach (var pk in peaks)
+        {
+            Check(In(pk.At) && WorldLayout.Inside(pk.At.X, pk.At.Z, 60f), $"{pk.Name} stands in the mountains, off the world's edge");
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (float a = 0; a < MathF.Tau; a += 0.4f)
+                for (float d = 0; d <= WorldLayout.SummitRadius - 1f; d += 1f)
+                {
+                    float h = hf.Height(pk.At.X + MathF.Cos(a) * d, pk.At.Z + MathF.Sin(a) * d);
+                    lo = Math.Min(lo, h); hi = Math.Max(hi, h);
+                }
+            Check(hi - lo < 0.4f && Math.Abs(hf.Height(pk.At.X, pk.At.Z) - pk.Height) < 0.3f, $"{pk.Name} has a flat summit at {pk.Height:0} m (spread {hi - lo:0.00})");
+            Check(pk.Height > 120f, $"{pk.Name} is a mountain ({pk.Height:0} m)");
+            Check(WorldLayout.RegionAt(pk.At) == pk.Name, $"the summit of {pk.Name} is called that");
+            Check(!reach.WalkedTo(pk.At.X, pk.At.Z), $"nobody walks up {pk.Name}");
+            Check(reach.ClimbedTo(pk.At.X, pk.At.Z), $"{pk.Name} can be climbed");
+        }
+        Check(peaks.Zip(peaks.Skip(1)).All(t => t.First.Height >= t.Second.Height), "the peaks are sorted, the highest first");
+        int all = 0, walked = 0, climbed = 0;
+        for (int i = 0; i < reach.Walked.Length; i++)
+        {
+            float z = WorldLayout.MinZ + (i / reach.W + 0.5f) * WorldLayout.Cell, x = -WorldLayout.HalfSize + (i % reach.W + 0.5f) * WorldLayout.Cell;
+            if (!WorldLayout.Inside(x, z, WorldLayout.EdgeMargin) || !In(new P2(x, z + 16f))) continue;
+            all++; if (reach.Walked[i]) walked++; if (reach.Breath[i] >= 0f) climbed++;
+        }
+        Check(walked < all * 0.005f, $"nobody walks into the mountains ({100f * walked / all:0.00}% walked to)");
+        Check(climbed > all * 0.97f, $"the mountains can be climbed all over ({100f * climbed / all:0.0}%)");
+        Console.WriteLine($"  mountains: {WorldLayout.MountainsName}, {peaks.Count} peaks ({string.Join(", ", peaks.Select(p => $"{p.Name} {p.Height:0} m"))}); " +
+            $"{100f * climbed / all:0.0}% climbed to on 70 of {Cliffs.Stamina:0} stamina");
     }
 
     /// <summary>The fish (Fishing/Model): species that make sense, and the fish the world puts in its waters: every water
@@ -953,13 +1095,13 @@ static class Program
             for (float x = x0; x <= x1; x += 0.5f) { float h = hf.Height(x, z); lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); }
         Check(hi - lo < 0.05f && MathF.Abs(lo - pad) < 0.05f, $"the plot's ground is level at its pad (spread {hi - lo:0.000} m, pad {pad:0.00}, ground {lo:0.00})");
         bool farSame = true, roadSame = true;
-        int n = hf.N;
-        for (int iz = 0; iz < n; iz++)
+        int n = hf.NX;
+        for (int iz = 0; iz < hf.NZ; iz++)
             for (int ix = 0; ix < n; ix++)
             {
                 int i = iz * n + ix;
                 if (hf.H[i] == before[i]) continue;
-                var p = new P2(Heightfield.ToWorld(ix), Heightfield.ToWorld(iz));
+                var p = new P2(Heightfield.WorldX(ix), Heightfield.WorldZ(iz));
                 if (WorldLayout.LotDist(p, free) > Plots.Blend) farSame = false;
                 if (WorldLayout.RoadEdgeDist(p) < 1f) roadSame = false;
             }
@@ -1019,4 +1161,5 @@ static class Program
 
     static int seed = WorldLayout.DefaultSeed;
     static string mapPath;
+    static int mapSize = 512;
 }

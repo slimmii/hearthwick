@@ -1,6 +1,7 @@
 // The ground: painted vertex colours, a soft world-space variation, stamped grass marks where UV.x says grass, the blue
 // hollows of wind-blown drifts where UV.y says snow (the north), cobbles where the vertex alpha says so (plaza),
-// drifting cloud shadows, and the same soft toon light as everything else.
+// drifting cloud shadows, and the same soft toon light as everything else. Ground too steep to walk on is bare rock, in
+// layers: what looks like rock is what one climbs (Player/PlayerCharacter.Cliff.cs).
 shader_type spatial;
 render_mode specular_disabled;
 
@@ -15,11 +16,19 @@ uniform float grass_marks = 1.0;
 uniform float cloud_shadow = 0.1;
 uniform float wrap = 0.3;
 uniform float softness = 0.6;
+// rock: where the ground's steepness (0 level .. 1 a wall: 1 - the normal's y) passes from the one to the other; its
+// two colours (sRGB), layered
+uniform float rock_from = 0.26;
+uniform float rock_to = 0.36;
+uniform vec3 rock_dark : source_color = vec3(0.37, 0.38, 0.42);
+uniform vec3 rock_light : source_color = vec3(0.60, 0.58, 0.56);
 
 varying vec3 world_pos;
+varying vec3 world_normal;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
 
 vec3 srgb_to_linear(vec3 c) {
@@ -47,6 +56,21 @@ void fragment() {
 		float d2 = texture(noise_tex, world_pos.xz * vec2(1.0 / 9.0, 1.0 / 4.0) + vec2(0.71, 0.29)).r;
 		float crest = smoothstep(0.76, 0.92, d1 * 0.75 + d2 * 0.25);
 		c *= mix(vec3(1.0), mix(vec3(0.74, 0.84, 0.97), vec3(1.03), crest), snow);
+	}
+	// rock on the steep: layers a few metres thick that dip and wobble along the face, cracks running down it
+	// (half by the smooth normal, half by the triangle's own: the rock's edge follows the faces without a saw's teeth)
+	vec3 face = normalize(cross(dFdx(world_pos), dFdy(world_pos)));
+	float steep = 1.0 - mix(normalize(world_normal).y, abs(face.y), 0.5);
+	float rock = smoothstep(rock_from, rock_to, steep + (n2 - 0.85) * 0.25);
+	if (rock > 0.001) {
+		float along = world_pos.x * 0.83 + world_pos.z * 0.56;
+		float dip = texture(noise_tex, vec2(along / 140.0, 0.37)).r * 9.0;
+		float layer = texture(noise_tex, vec2(along / 61.0, (world_pos.y + dip) / 9.5)).r;
+		float fine = texture(noise_tex, vec2(along / 17.0, (world_pos.y + dip) / 2.3)).r;
+		float crack = texture(noise_tex, vec2(along / 3.1, world_pos.y / 37.0)).r;
+		vec3 rc = mix(rock_dark, rock_light, smoothstep(0.76, 0.93, layer * 0.7 + fine * 0.3));
+		rc *= 0.88 + 0.3 * (crack - 0.7);
+		c = mix(c, rc, rock);
 	}
 	float cob = 1.0 - COLOR.a;
 	if (cob > 0.01) {

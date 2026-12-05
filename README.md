@@ -6,7 +6,7 @@ wherever you go, fence in a pen and lead sheep, cows and pigs into it on a rope,
 plots you mark out yourself): draw rooms and get walls, doors, windows, furniture and roofs, or start from a ready-made
 house (or roll a random one) and change anything.
 
-The world is 2 km across: Hearthwick, the hand-made home village, sits in the middle. Around it the game generates (from a
+The valley is 2 km across: Hearthwick, the hand-made home village, sits in the middle. Around it the game generates (from a
 seed) four more towns, among them a port on the coast with a harbour and a lighthouse. It also generates rivers running
 from ponds in the northern hills down to the sea, roads between the towns with bridges over the rivers, farms with
 pastures for sheep and cows and pig pens, and a railway loop with a station in every town. Packs of friendly wild dogs
@@ -17,6 +17,11 @@ usually lies in it). The ground is white, the woods are thicker and made of spru
 boughs, frosted birches and leafless trees; the roofs, the rocks and the fallen logs lie under snow, the fields lie
 fallow, and it snows in spells. Some nights (about two in three, for a few hours) the northern lights play: green
 curtains with violet tops in the northern sky, seen from the snow line on and, fainter, from the road north.
+
+North of that again, behind a wall of rock that runs across the whole map, stand **the mountains**: terraces of rock
+and snowy ledges stacked up to half a dozen named peaks, the highest well over 300 m. Nobody lives there, no road or
+railway leads in and there is no way to walk up: the mountains are climbed (see *Climbing*). Each seed has its own
+range, with its own name on the map.
 
 Everything you see is generated in code (no imported models or textures): characters, horses, houses, furniture,
 trees and the terrain are built from rounded shapes with a soft toon shader.
@@ -45,6 +50,15 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 **Ladders:** walk into a ladder to climb it, or toward its hatch from the floor above to climb down. The key that got
 you on keeps you going and the opposite one turns back; letting go hangs on, Shift climbs faster, Space drops off. The
 windmill has one up to its loft, and you can stand them in your own houses (build mode, **Ladders**).
+
+**Climbing:** ground too steep to walk on is rock, and rock is climbed. Run or jump at a cliff and keep going: you take
+hold of it. On the rock W / S climb up and down and A / D along it (whichever way the camera looks), Space leaps a good
+arm's length on (with S: pushes off), Ctrl lets go. Where the rock eases you get up on your feet again: over the edge
+onto a ledge, or back down on the ground. Climbing takes breath, shown as a ring beside you: a full ring is about 40 m
+of rock, a leap costs more than climbing the same way, hanging still costs nothing, and it comes back as soon as you
+stand somewhere. Out of breath you let go and slide down, and the ring turns red until some of it is back. Every cliff
+of the mountains can be climbed from one ledge to the next on a breath, so pick your way from ledge to ledge. The sea
+cliffs are climbed the same way, also straight out of the water.
 
 **Sitting down:** walk up to a chair, stool, bench or picnic table and press E: you step in front of it, turn round and hop
 up. Any move key, Space or E gets you up again. Residents use the same seats, and nobody sits on anyone else.
@@ -287,7 +301,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Railway` | the railway feature, the train and its meshes |
 | `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
-| `Scripts/Player` | player controller (walking, wading, swimming, climbing out, ladders), camera, ripples and splashes |
+| `Scripts/Player` | player controller (walking, wading, swimming, climbing out, ladders, climbing rock and the ring that shows one's breath), camera, ripples and splashes |
 | `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, the player's plots and plot mode, props |
 | `Scripts/Horses`, `Scripts/Villagers` | creatures |
 | `Scripts/Fishing` | the fish (engine-free, `Model/`: the species, and which fish swims where), fishing, the rod, float and fish meshes |

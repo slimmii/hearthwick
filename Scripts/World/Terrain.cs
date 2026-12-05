@@ -1,4 +1,4 @@
-// The ground's meshes (32 x 32 chunks of 64 m, painted with vertex colours: meadow greens, sand at the water and along
+// The ground's meshes (32 x 44 chunks of 64 m, painted with vertex colours: meadow greens, sand at the water and along
 // the beaches, rock on steep slopes and cliffs, snow on the peaks, dirt roads, cobbled plazas and streets, the railway's
 // gravel bed and paved platforms), its collision (one HeightMapShape3D) and the water (a sheet at sea level that runs on
 // to the horizon, and a ribbon along every river).
@@ -17,6 +17,8 @@ namespace Hearthwick.World
         public const int ChunkCells = 32;
 
         public Heightfield HF { get; private set; }
+        /// <summary>The ground's collision body (the heightmap).</summary>
+        public StaticBody3D Body { get; private set; }
         ShaderMaterial groundMat, waterMat;
         readonly Dictionary<(int, int), (MeshInstance3D Near, MeshInstance3D Far)> chunkNodes = new();
         HeightMapShape3D heightShape;
@@ -30,11 +32,11 @@ namespace Hearthwick.World
             groundMat.SetShaderParameter("cobble_tex", ProcTex.Get("cobble"));
             groundMat.SetShaderParameter("grass_tex", ProcTex.Get("grass"));
             if (Core.Args.Has("no-cloud-shadows")) groundMat.SetShaderParameter("cloud_shadow", 0f);
-            int chunks = (hf.N - 1) / ChunkCells;
+            int chunks = (hf.NX - 1) / ChunkCells, rows = (hf.NZ - 1) / ChunkCells;
             // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread
-            var data = new ChunkData[chunks * chunks];
-            var far = new ChunkData[chunks * chunks];
-            System.Threading.Tasks.Parallel.For(0, chunks * chunks, i => { data[i] = ChunkArrays(i % chunks, i / chunks); far[i] = FarArrays(data[i]); });
+            var data = new ChunkData[chunks * rows];
+            var far = new ChunkData[chunks * rows];
+            System.Threading.Tasks.Parallel.For(0, chunks * rows, i => { data[i] = ChunkArrays(i % chunks, i / chunks); far[i] = FarArrays(data[i]); });
             for (int i = 0; i < data.Length; i++)
             {
                 var near = ChunkMesh(data[i]);
@@ -56,9 +58,9 @@ namespace Hearthwick.World
         /// only once CommitCollision is called).</summary>
         public void Refresh((int X0, int Z0, int X1, int Z1) r, bool collision = true)
         {
-            int chunks = (HF.N - 1) / ChunkCells;
+            int chunks = (HF.NX - 1) / ChunkCells, rows = (HF.NZ - 1) / ChunkCells;
             int cx0 = Math.Max(0, (r.X0 - 2) / ChunkCells), cx1 = Math.Min(chunks - 1, (r.X1 + 1) / ChunkCells);
-            int cz0 = Math.Max(0, (r.Z0 - 2) / ChunkCells), cz1 = Math.Min(chunks - 1, (r.Z1 + 1) / ChunkCells);
+            int cz0 = Math.Max(0, (r.Z0 - 2) / ChunkCells), cz1 = Math.Min(rows - 1, (r.Z1 + 1) / ChunkCells);
             for (int cz = cz0; cz <= cz1; cz++)
                 for (int cx = cx0; cx <= cx1; cx++)
                 {
@@ -68,7 +70,7 @@ namespace Hearthwick.World
                     nodes.Far.Mesh = ChunkArrayMesh(FarArrays(d));
                 }
             if (heightShape == null) return;
-            int n = HF.N;
+            int n = HF.NX;
             for (int iz = r.Z0; iz <= r.Z1; iz++)
                 for (int ix = r.X0; ix <= r.X1; ix++) heightData[iz * n + ix] = HF.H[iz * n + ix] * 0.5f;
             if (collision) CommitCollision();
@@ -137,7 +139,7 @@ namespace Hearthwick.World
                 for (int i = 0; i < n; i++)
                 {
                     int ix = cx * ChunkCells + i, iz = cz * ChunkCells + j;
-                    float x = Heightfield.ToWorld(ix), z = Heightfield.ToWorld(iz);
+                    float x = Heightfield.WorldX(ix), z = Heightfield.WorldZ(iz);
                     float h = HF.Sample(ix, iz);
                     verts[j * n + i] = new Vector3(x, h, z);
                     float hx = HF.Sample(ix + 1, iz) - HF.Sample(ix - 1, iz), hz = HF.Sample(ix, iz + 1) - HF.Sample(ix, iz - 1);
@@ -360,14 +362,16 @@ namespace Hearthwick.World
 
         void BuildCollision()
         {
-            int n = HF.N;
-            var data = new float[n * n];
+            int n = HF.NX, nz = HF.NZ;
+            var data = new float[n * nz];
             // uniform scale 2 (a heightmap shape's cells are 1 unit): heights halved
             for (int i = 0; i < data.Length; i++) data[i] = HF.H[i] * 0.5f;
-            var shape = new HeightMapShape3D { MapWidth = n, MapDepth = n, MapData = data };
+            var shape = new HeightMapShape3D { MapWidth = n, MapDepth = nz, MapData = data };
             heightShape = shape;
             heightData = data;
-            var body = new StaticBody3D { Name = "TerrainBody", CollisionLayer = LayerWorld, CollisionMask = 0 };
+            // (the shape is centred on its body: the world's middle lies north of the origin, by half the mountains)
+            var body = new StaticBody3D { Name = "TerrainBody", CollisionLayer = LayerWorld, CollisionMask = 0, Position = new Vector3(0, 0, (WorldLayout.MinZ + WorldLayout.HalfSize) * 0.5f) };
+            Body = body;
             var cs = new CollisionShape3D { Shape = shape, Scale = new Vector3(WorldLayout.Cell, WorldLayout.Cell, WorldLayout.Cell) };
             body.AddChild(cs);
             AddChild(body);
@@ -379,6 +383,7 @@ namespace Hearthwick.World
             waterMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
             // the sea / lake / low ground sheet: a subdivided plane over the world at the water level, and a coarse one far
             // past the edges so the sea runs on to the horizon
+            // (the valley's square: north of it the mountains stand on the uplands, far above any water)
             var plane = new PlaneMesh { Size = new Vector2(WorldLayout.HalfSize * 2.1f, WorldLayout.HalfSize * 2.1f), SubdivideWidth = 128, SubdivideDepth = 128 };
             var sheet = new MeshInstance3D { Mesh = plane, MaterialOverride = waterMat, Name = "WaterSheet", Position = new Vector3(0, HF.LakeLevel, 0) };
             sheet.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -389,6 +394,7 @@ namespace Hearthwick.World
             var noUv = new[] { Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero };
             void Q(float x0, float z0, float x1, float z1) =>
                 ob.Quad(new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), new Vector3(x1, y0, z1), new Vector3(x0, y0, z1), Colors.White, Vector3.Up, noUv);
+            // (in the north it lies under the mountains, out of sight, and shows again behind them)
             Q(-o, -o, o, -a); Q(-o, a, o, o); Q(-o, -a, -a, a); Q(a, -a, o, a);
             AddChild(ob.ToInstance("Ocean", shadows: false));
 

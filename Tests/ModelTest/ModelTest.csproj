@@ -16,6 +16,7 @@
     <Compile Include="../../Scripts/World/GeoIndex.cs" />
     <Compile Include="../../Scripts/World/WorldGen.cs" />
     <Compile Include="../../Scripts/World/Plots.cs" />
+    <Compile Include="../../Scripts/World/Cliffs.cs" />
     <Compile Include="../../Scripts/Fishing/Model/*.cs" />
     <Compile Include="../../Scripts/Journal/Model/*.cs" />
   </ItemGroup>

@@ -37,7 +37,7 @@ namespace Hearthwick.Player
 
         public override void _Ready()
         {
-            Camera = new Camera3D { Name = "Camera", Fov = 60f, Far = 1400f, Near = 0.08f, Current = true };
+            Camera = new Camera3D { Name = "Camera", Fov = 60f, Far = 3200f, Near = 0.08f, Current = true };   // (far: the mountains show from the valley)
             AddChild(Camera);
         }
 

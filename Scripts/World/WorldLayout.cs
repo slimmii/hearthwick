@@ -148,9 +148,21 @@ namespace Hearthwick.World
 
     public static partial class WorldLayout
     {
-        public const float HalfSize = 1024f;         // the world spans [-1024, 1024] on both axes
+        public const float HalfSize = 1024f;         // the valley spans [-1024, 1024] on both axes
+        /// <summary>The mountains: the world runs on this far north of the valley's square (WorldLayout.Mountains.cs).
+        /// Nothing is built there: the towns, roads, rivers and the railway all stay in the square.</summary>
+        public const float NorthSize = 768f;
+        /// <summary>The world's north edge (x spans [-HalfSize, HalfSize], z spans [MinZ, HalfSize]).</summary>
+        public const float MinZ = -(HalfSize + NorthSize);
         public const float Cell = 2f;                // terrain sample spacing
-        public const int Samples = 1025;             // (2 * HalfSize / Cell) + 1
+        public const int SamplesX = 1025;            // (2 * HalfSize / Cell) + 1
+        public const int SamplesZ = 1409;            // ((HalfSize - MinZ) / Cell) + 1
+        /// <summary>Nobody goes nearer the world's edge than this (the player is held there: Inside).</summary>
+        public const float EdgeMargin = 14f;
+
+        /// <summary>Is (x, z) in the world, at least margin from its edge?</summary>
+        public static bool Inside(float x, float z, float margin = 0f) =>
+            MathF.Abs(x) <= HalfSize - margin && z >= MinZ + margin && z <= HalfSize - margin;
         public const float WaterLevel = 0f;          // lake / sea level
         public const float Tile = 1.5f;              // building grid tile, metres
         public const int DefaultSeed = 1207;
@@ -201,6 +213,7 @@ namespace Hearthwick.World
             Roads.Clear(); Lots.Clear(); Fields.Clear(); Sites.Clear(); Rivers.Clear(); Towns.Clear();
             Rail = new Railway();
             AddHearthwick();
+            PlaceMountains();
             Generate();
             PlaceSnowLine();
             Index();
@@ -586,6 +599,11 @@ namespace Hearthwick.World
             if (dc < -40f) return "The Sea";
             if (RiverDist(p, out var river, out _) < 25f) return river.Name;
             if (dc < 90f) return CoastName;
+            if (Mountains(p.X, p.Z) > 0.5f)
+            {
+                foreach (var pk in Peaks) if ((p - pk.At).Length < 30f) return pk.Name;
+                return MountainsName;
+            }
             if (MathF.Max(MathF.Abs(p.X), -p.Z) > 800f) return "The Highlands";
             if (Snowy(p)) return SnowName;
             return "Countryside";

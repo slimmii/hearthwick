@@ -9,18 +9,19 @@ static class WorldMap
 {
     public static void Save(Heightfield hf, string path, int size = 512)
     {
-        var px = new byte[size * size * 3];
         float scale = 2 * WorldLayout.HalfSize / size;
+        int rows = (int)MathF.Round((WorldLayout.HalfSize - WorldLayout.MinZ) / scale);
+        var px = new byte[size * rows * 3];
         void Put(int x, int y, (int R, int G, int B) c)
         {
-            if (x < 0 || y < 0 || x >= size || y >= size) return;
+            if (x < 0 || y < 0 || x >= size || y >= rows) return;
             int o = (y * size + x) * 3; px[o] = (byte)c.R; px[o + 1] = (byte)c.G; px[o + 2] = (byte)c.B;
         }
-        (int, int) ToPx(P2 p) => ((int)((p.X + WorldLayout.HalfSize) / scale), (int)((p.Z + WorldLayout.HalfSize) / scale));
-        for (int y = 0; y < size; y++)
+        (int, int) ToPx(P2 p) => ((int)((p.X + WorldLayout.HalfSize) / scale), (int)((p.Z - WorldLayout.MinZ) / scale));
+        for (int y = 0; y < rows; y++)
             for (int x = 0; x < size; x++)
             {
-                float wx = -WorldLayout.HalfSize + (x + 0.5f) * scale, wz = -WorldLayout.HalfSize + (y + 0.5f) * scale;
+                float wx = -WorldLayout.HalfSize + (x + 0.5f) * scale, wz = WorldLayout.MinZ + (y + 0.5f) * scale;
                 float h = hf.Height(wx, wz);
                 var p = new P2(wx, wz);
                 (int, int, int) c;
@@ -28,6 +29,8 @@ static class WorldMap
                 else
                 {
                     float t = Math.Clamp(h / 60f, 0, 1);
+                    // cliffs (ground too steep to walk: it has to be climbed) in dark grey
+                    bool cliff = hf.Steepness(wx, wz) > 48f;
                     c = ((int)(110 + 120 * t), (int)(170 + 40 * t - 60 * t * t), (int)(90 + 120 * t * t));
                     // the snowy north
                     float snow = WorldLayout.Snow(wx, wz);
@@ -35,6 +38,7 @@ static class WorldMap
                     var n = hf.Normal(wx, wz);
                     float shade = 0.75f + 0.5f * (n.X * -0.5f + n.Y * 0.7f + n.Z * -0.5f);
                     c = ((int)Math.Clamp(c.Item1 * shade, 0, 255), (int)Math.Clamp(c.Item2 * shade, 0, 255), (int)Math.Clamp(c.Item3 * shade, 0, 255));
+                    if (cliff) c = ((int)(c.Item1 * 0.45f), (int)(c.Item2 * 0.45f), (int)(c.Item3 * 0.5f));
                     if (WorldLayout.FieldAt(p, 0) != null) c = (220, 200, 110);
                     if (WorldLayout.SiteAt(p, 0) != null) c = (180, 120, 200);
                     if (WorldLayout.RoadEdgeDist(p) < 0.5f) c = (150, 100, 60);
@@ -54,7 +58,12 @@ static class WorldMap
             var (x, y) = ToPx(st.PlatformCenter);
             for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) Put(x + dx, y + dy, (255, 255, 255));
         }
-        WritePng(path, size, size, px);
+        foreach (var pk in WorldLayout.Peaks)
+        {
+            var (x, y) = ToPx(pk.At);
+            for (int d = -3; d <= 3; d++) { Put(x + d, y, (220, 40, 40)); Put(x, y + d, (220, 40, 40)); }
+        }
+        WritePng(path, size, rows, px);
         Console.WriteLine($"map: {path}");
     }
 

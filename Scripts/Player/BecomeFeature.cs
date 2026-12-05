@@ -72,7 +72,7 @@ namespace Hearthwick.Player
         }
 
         bool PlayerFree(PlayerCharacter p) =>
-            world.Mode == GameMode.Play && p.ControlsEnabled && p.Riding == null && !p.Swimming && p.OnLadder == null && !p.Climbing
+            world.Mode == GameMode.Play && p.ControlsEnabled && p.Riding == null && !p.Swimming && p.OnLadder == null && !p.Climbing && !p.OnCliff
             && (p.IsOnFloor() || Mathf.Abs(p.Velocity.Y) < 0.01f);
 
         public void Tick(double delta)

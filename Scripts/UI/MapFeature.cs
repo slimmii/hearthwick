@@ -1,6 +1,6 @@
-// The world map (M): the whole valley painted from the heights (water, hills, roads, fields, the houses), the railway with
-// its stations, the town names, where the train is and where you are. Painted the first time it opens (again after a
-// plot came or went).
+// The world map (M): the whole world painted from the heights (water, hills, roads, fields, the houses, and in the north
+// the mountains: snow on the ledges, rock on the cliffs), the railway with its stations, the names of the towns, the range
+// and its peaks, where the train is and where you are. Painted the first time it opens (again after a plot came or went).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -41,6 +41,9 @@ namespace Hearthwick.UI
         public GameWorld World;
         ImageTexture tex;
         const int Px = 512;
+        /// <summary>The world is taller than it is wide (the mountains): rows of the painting, and its height over its width.</summary>
+        static readonly int PxZ = (int)MathF.Round(Px * Aspect);
+        public const float Aspect = (WorldLayout.HalfSize - WorldLayout.MinZ) / (2 * WorldLayout.HalfSize);
         MapCanvas canvas;
 
         public void Invalidate() => tex = null;
@@ -74,14 +77,14 @@ namespace Hearthwick.UI
         void Paint()
         {
             var hf = World.HF;
-            var img = Image.CreateEmpty(Px, Px, false, Image.Format.Rgb8);
-            var px = new byte[Px * Px * 3];
+            var img = Image.CreateEmpty(Px, PxZ, false, Image.Format.Rgb8);
+            var px = new byte[Px * PxZ * 3];
             float scale = 2 * WorldLayout.HalfSize / Px;
-            System.Threading.Tasks.Parallel.For(0, Px, y =>
+            System.Threading.Tasks.Parallel.For(0, PxZ, y =>
             {
                 for (int x = 0; x < Px; x++)
                 {
-                    float wx = -WorldLayout.HalfSize + (x + 0.5f) * scale, wz = -WorldLayout.HalfSize + (y + 0.5f) * scale;
+                    float wx = -WorldLayout.HalfSize + (x + 0.5f) * scale, wz = WorldLayout.MinZ + (y + 0.5f) * scale;
                     float h = hf.Height(wx, wz);
                     var p = new P2(wx, wz);
                     Color c;
@@ -96,6 +99,9 @@ namespace Hearthwick.UI
                         // the snowy north: white (its fields too, lying fallow)
                         float snow = WorldLayout.Snow(wx, wz);
                         c = c.Lerp(new Color("#eef2f6"), snow);
+                        // the mountains: bare rock where it is too steep for snow to lie (the cliffs one climbs)
+                        float mnt = WorldLayout.Mountains(wx, wz);
+                        if (mnt > 0f) c = c.Lerp(new Color("#8f8c8a"), mnt * Mathf.SmoothStep(38f, 56f, hf.Steepness(wx, wz)));
                         var n = hf.Normal(wx, wz);
                         float shade = 0.82f + 0.5f * (-n.X * 0.55f + n.Y * 0.35f - n.Z * 0.55f);
                         c = new Color(c.R * shade, c.G * shade, c.B * shade);
@@ -108,7 +114,7 @@ namespace Hearthwick.UI
                     px[o] = (byte)(Mathf.Clamp(c.R, 0, 1) * 255); px[o + 1] = (byte)(Mathf.Clamp(c.G, 0, 1) * 255); px[o + 2] = (byte)(Mathf.Clamp(c.B, 0, 1) * 255);
                 }
             });
-            img.SetData(Px, Px, false, Image.Format.Rgb8, px);
+            img.SetData(Px, PxZ, false, Image.Format.Rgb8, px);
             tex = ImageTexture.CreateFromImage(img);
         }
     }
@@ -122,13 +128,14 @@ namespace Hearthwick.UI
             var tex = Screen.Texture;
             if (tex == null) return;
             var vp = GetViewportRect().Size;
-            float side = Mathf.Min(vp.X, vp.Y) - 90f;
-            var origin = new Vector2((vp.X - side) * 0.5f, (vp.Y - side) * 0.5f + 10f);
-            Vector2 ToMap(float x, float z) => origin + new Vector2((x + WorldLayout.HalfSize) / (2 * WorldLayout.HalfSize), (z + WorldLayout.HalfSize) / (2 * WorldLayout.HalfSize)) * side;
+            // (side: the map's width on screen; it is taller than wide)
+            float side = Mathf.Min(vp.X - 90f, (vp.Y - 90f) / MapScreen.Aspect), tall = side * MapScreen.Aspect;
+            var origin = new Vector2((vp.X - side) * 0.5f, (vp.Y - tall) * 0.5f + 10f);
+            Vector2 ToMap(float x, float z) => origin + new Vector2((x + WorldLayout.HalfSize) / (2 * WorldLayout.HalfSize), (z - WorldLayout.MinZ) / (2 * WorldLayout.HalfSize)) * side;
             // a frame, the painted world
-            DrawRect(new Rect2(origin - new Vector2(10, 10), new Vector2(side + 20, side + 20)), UiTheme.Cream);
-            DrawRect(new Rect2(origin - new Vector2(10, 10), new Vector2(side + 20, side + 20)), UiTheme.Brown, false, 3f);
-            DrawTextureRect(tex, new Rect2(origin, new Vector2(side, side)), false);
+            DrawRect(new Rect2(origin - new Vector2(10, 10), new Vector2(side + 20, tall + 20)), UiTheme.Cream);
+            DrawRect(new Rect2(origin - new Vector2(10, 10), new Vector2(side + 20, tall + 20)), UiTheme.Brown, false, 3f);
+            DrawTextureRect(tex, new Rect2(origin, new Vector2(side, tall)), false);
             var font = GetThemeDefaultFont();
             // the railway (sleepers and rails), its stations
             var rail = WorldLayout.Rail;
@@ -158,10 +165,28 @@ namespace Hearthwick.UI
             {
                 var m = ToMap(t.Center.X, t.Center.Z) + new Vector2(0, -t.Radius / (2 * WorldLayout.HalfSize) * side - 8f);
                 string name = t.Name + (t.Port ? " (port)" : "");
-                int size = t.Authored ? 22 : 19;
+                int size = t.Authored ? 20 : 17;
                 var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, size);
                 DrawStringOutline(font, m - new Vector2(sz.X * 0.5f, 0), name, HorizontalAlignment.Left, -1, size, 6, new Color("#fbf3e0"));
                 DrawString(font, m - new Vector2(sz.X * 0.5f, 0), name, HorizontalAlignment.Left, -1, size, UiTheme.Ink);
+            }
+            // the mountains: the range's name along its foot, a little triangle on every peak with its name and height
+            {
+                void Label(Vector2 at, string text, int size, Color ink)
+                {
+                    var sz = font.GetStringSize(text, HorizontalAlignment.Left, -1, size);
+                    DrawStringOutline(font, at - new Vector2(sz.X * 0.5f, 0), text, HorizontalAlignment.Left, -1, size, 6, new Color("#fbf3e0"));
+                    DrawString(font, at - new Vector2(sz.X * 0.5f, 0), text, HorizontalAlignment.Left, -1, size, ink);
+                }
+                Label(ToMap(0, WorldLayout.MountainFront(0f) - 60f), WorldLayout.MountainsName, 19, new Color("#5b5f6b"));
+                foreach (var pk in WorldLayout.Peaks)
+                {
+                    var m = ToMap(pk.At.X, pk.At.Z);
+                    var tri = new[] { m + new Vector2(0, -8), m + new Vector2(7, 5), m + new Vector2(-7, 5) };
+                    DrawColoredPolygon(tri, pk.Index == 0 ? new Color("#d9553f") : new Color("#6b6f7b"));
+                    DrawPolyline(new[] { tri[0], tri[1], tri[2], tri[0] }, UiTheme.Ink, 1.5f, true);
+                    Label(m + new Vector2(0, -12), $"{pk.Name}  {pk.Height:0} m", 14, UiTheme.Ink);
+                }
             }
             // the coast and the sea's name
             {
@@ -189,10 +214,10 @@ namespace Hearthwick.UI
             DrawColoredPolygon(arrow, Colors.White);
             DrawPolyline(new[] { arrow[0], arrow[1], arrow[2], arrow[3], arrow[0] }, UiTheme.Ink, 2f, true);
             // a legend
-            string legend = "M / Esc close      You: arrow      Train: red dot      Stations: white squares";
+            string legend = "M / Esc close      You: arrow      Train: red dot      Stations: white squares      Peaks: triangles";
             var ls = font.GetStringSize(legend, HorizontalAlignment.Left, -1, 16);
-            DrawStringOutline(font, new Vector2(vp.X * 0.5f - ls.X * 0.5f, origin.Y + side - 14f), legend, HorizontalAlignment.Left, -1, 16, 6, UiTheme.Ink);
-            DrawString(font, new Vector2(vp.X * 0.5f - ls.X * 0.5f, origin.Y + side - 14f), legend, HorizontalAlignment.Left, -1, 16, UiTheme.Cream);
+            DrawStringOutline(font, new Vector2(vp.X * 0.5f - ls.X * 0.5f, origin.Y + tall - 14f), legend, HorizontalAlignment.Left, -1, 16, 6, UiTheme.Ink);
+            DrawString(font, new Vector2(vp.X * 0.5f - ls.X * 0.5f, origin.Y + tall - 14f), legend, HorizontalAlignment.Left, -1, 16, UiTheme.Cream);
         }
     }
 }
