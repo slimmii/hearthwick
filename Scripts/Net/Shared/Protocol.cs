@@ -18,7 +18,7 @@ namespace Hearthwick.Net
     public static class NetInfo
     {
         /// <summary>Bumped whenever a message changes shape; the server refuses another version.</summary>
-        public const int ProtocolVersion = 3;
+        public const int ProtocolVersion = 5;
         /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;
@@ -37,7 +37,7 @@ namespace Hearthwick.Net
     }
 
     /// <summary>The shared things one game simulates (the authority) and every other game copies.</summary>
-    public enum EntityKind : byte { Train = 1, Horse = 2, Animal = 3, Villager = 4, Resident = 5 }
+    public enum EntityKind : byte { Train = 1, Horse = 2, Animal = 3, Villager = 4, Resident = 5, Dog = 6 }
 
     /// <summary>One shared thing's latest state: which (kind, id), where (x, z: for who hears about it), and the rest as
     /// bytes only the game reads (at most 255).</summary>
@@ -119,6 +119,9 @@ namespace Hearthwick.Net
         OnTrain = 16,
         /// <summary>Turning a front flip (the second jump): the others play the flip on their copy from when it is set.</summary>
         Flipping = 32,
+        /// <summary>A line out in the water: the float, how far along the catch is and the fish (the others draw the rod,
+        /// the float and the fish from it, Fishing/FishingGear.cs).</summary>
+        Fishing = 64,
     }
 
     /// <summary>What everyone else needs to draw a player: where they are and what their rig is doing.</summary>
@@ -133,6 +136,11 @@ namespace Hearthwick.Net
         public float HorseSpeed;
         /// <summary>On the train: the car (its index) and the seat (row * 2 + side).</summary>
         public byte TrainCar, TrainSeat;
+        /// <summary>Fishing: where the float is, the phase (Fishing.FishPhase), and the fish at the float or on the line: its
+        /// place in the water (FishKey.Code, 0 none), its kind (its index among the species) and its length in cm.</summary>
+        public float FloatX, FloatZ;
+        public byte FishPhase, FishKind, FishCm;
+        public int FishCode;
 
         public void Write(NetWriter w)
         {
@@ -141,6 +149,7 @@ namespace Hearthwick.Net
             w.Byte(Pose); w.Byte((byte)Flags);
             if ((Flags & StateFlags.OnHorse) != 0) { w.Str(Horse ?? ""); w.Half(HorseSpeed); }
             if ((Flags & StateFlags.OnTrain) != 0) { w.Byte(TrainCar); w.Byte(TrainSeat); }
+            if ((Flags & StateFlags.Fishing) != 0) { w.Float(FloatX); w.Float(FloatZ); w.Byte(FishPhase); w.Int(FishCode); w.Byte(FishKind); w.Byte(FishCm); }
         }
 
         public static PlayerState Read(NetReader r)
@@ -153,6 +162,7 @@ namespace Hearthwick.Net
             };
             if ((s.Flags & StateFlags.OnHorse) != 0) { s.Horse = r.Str(); s.HorseSpeed = r.Half(); }
             if ((s.Flags & StateFlags.OnTrain) != 0) { s.TrainCar = r.Byte(); s.TrainSeat = r.Byte(); }
+            if ((s.Flags & StateFlags.Fishing) != 0) { s.FloatX = r.Float(); s.FloatZ = r.Float(); s.FishPhase = r.Byte(); s.FishCode = r.Int(); s.FishKind = r.Byte(); s.FishCm = r.Byte(); }
             return s;
         }
 

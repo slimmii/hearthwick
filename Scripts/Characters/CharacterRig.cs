@@ -15,6 +15,8 @@ using static Hearthwick.Characters.CharacterParts;
 namespace Hearthwick.Characters
 {
     public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder }
+    /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show.</summary>
+    public enum RigHold { None, Rod, RodBack, RodPull, Show }
 
     public sealed partial class CharacterRig : Node3D
     {
@@ -30,6 +32,9 @@ namespace Hearthwick.Characters
         /// (1 none, more: taller and thinner, less: squashed), about the feet.</summary>
         public float Whirl, Stretch = 1f;
         public RigPose Pose = RigPose.Normal;
+        /// <summary>Something held in the hands (the arms only, over whatever the rest of the pose is: standing or
+        /// sitting): a fishing rod, a fish one caught (Fishing/FishingFeature.cs).</summary>
+        public RigHold Hold = RigHold.None;
         /// <summary>Gait of a ridden horse 0..1 (bounces the rider).</summary>
         public float RideBounce;
         /// <summary>Sitting: how far the seat runs on in front of the hips (metres, Building/Model/Seating.cs). Short, the
@@ -436,6 +441,28 @@ namespace Hearthwick.Characters
                     eR = 0.55f + 0.45f * Mathf.Max(0f, hs);
                     aL = 0.6f; eL = 0.7f;
                     headPitch = 0.25f;
+                    break;
+            }
+
+            // something held: the arms only, over whatever the rest of the pose is
+            switch (Hold)
+            {
+                case RigHold.Rod:        // the rod out over the water, in the right hand
+                    aR = 0.95f + Mathf.Sin(time * 1.3f) * 0.03f; aRz = 0.06f; aRy = 0f; eR = 0.5f; eRz = 0f;
+                    break;
+                case RigHold.RodBack:    // swung back over the shoulder, about to cast
+                    aR = 3.2f; aRz = 0.15f; aRy = 0f; eR = 0.6f; eRz = 0f;
+                    bodyPitch += 0.08f;
+                    break;
+                case RigHold.RodPull:    // hauling on it with both hands
+                    aR = 1.5f + Mathf.Sin(time * 14f) * 0.06f; aRz = -0.1f; aRy = 0f; eR = 1.2f; eRz = 0f;
+                    aL = 1.3f + Mathf.Sin(time * 14f) * 0.06f; aLz = 0.35f; aLy = 0f; eL = 1.1f; eLz = 0f;
+                    bodyPitch += 0.14f; headPitch -= 0.05f;
+                    break;
+                case RigHold.Show:       // holding up what one caught, in both hands
+                    aR = 1.35f; aL = 1.35f; aRz = -0.28f; aLz = 0.28f; aRy = 0f; aLy = 0f; eR = 0.35f; eL = 0.35f; eRz = 0f; eLz = 0f;
+                    headPitch = -0.12f;
+                    happy = true;
                     break;
             }
 

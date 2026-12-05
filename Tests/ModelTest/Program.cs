@@ -9,6 +9,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Hearthwick.Building.Model;
+using Hearthwick.Fishing;
+using Hearthwick.Journal;
 using Hearthwick.World;
 
 static class Program
@@ -63,6 +65,7 @@ static class Program
         Seats();
         TemplatesOnEveryLot();
         RandomBuildings();
+        Journal();
         World();
         Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed");
         return failed == 0 ? 0 : 1;
@@ -800,6 +803,96 @@ static class Program
         }
         if (mapPath != null) WorldMap.Save(hf, mapPath);
         PlayerPlots(hf);
+        Fishing(hf);
+    }
+
+    /// <summary>The fish (Fishing/Model): species that make sense, and the fish the world puts in its waters: every water
+    /// has some, each lives where it is found, swims a loop that stays in the water, and is the same whoever asks.</summary>
+    static void Fishing(Heightfield hf)
+    {
+        var all = FishKinds.All.All;
+        Check(all.Count >= 12 && all.Select(s => s.Id).Distinct().Count() == all.Count, $"the fish have their own ids ({all.Count} species)");
+        foreach (var s in all)
+        {
+            bool colours = new[] { s.Back, s.Side, s.Belly, s.Fins, s.Mark }.All(c => c != null && c.Length == 7 && c[0] == '#' && c.Skip(1).All(Uri.IsHexDigit));
+            Check(s.MinCm > 0 && s.MaxCm > s.MinCm && s.Weight > 0 && s.Waters != Waters.None && s.Times != Times.None && colours && s.Note.Length > 0
+                && s.Deep is > 0.1f and < 0.5f && s.Wide is > 0.05f and < 0.25f, $"{s.Id} is a sound fish");
+            Check(FishKinds.Size(s, 0f) == s.MinCm && FishKinds.Size(s, 1f) == s.MaxCm && s.Whopper(s.MaxCm) && !s.Whopper(s.MinCm), $"{s.Id} grows from {s.MinCm} to {s.MaxCm} cm");
+            Check(s.Where.StartsWith("in "), $"{s.Id} is found somewhere ({s.Where})");
+        }
+        // every water has fish at every time of day, in the valley and (ponds and rivers) in the north
+        foreach (var w in new[] { Waters.Pond, Waters.Lake, Waters.River, Waters.Sea })
+            foreach (var t in new[] { Times.Dawn, Times.Day, Times.Dusk, Times.Night })
+            {
+                Check(FishKinds.Pick(w, false, t, 0.5f) != null, $"something swims in the valley's {w} at {t}");
+                if (w is Waters.Pond or Waters.River) Check(FishKinds.Pick(w, true, t, 0.5f) != null, $"something swims in the north's {w} at {t}");
+                for (int i = 0; i < 20; i++)
+                {
+                    var s = FishKinds.Pick(w, false, t, i / 20f);
+                    if (s != null && !FishKinds.Lives(s, w, false, t)) { Check(false, $"{s.Id} was picked for {w} at {t}, where it does not live"); break; }
+                }
+            }
+        Check(FishKinds.TimeOf(6f) == Times.Dawn && FishKinds.TimeOf(12f) == Times.Day && FishKinds.TimeOf(19f) == Times.Dusk && FishKinds.TimeOf(23f) == Times.Night && FishKinds.TimeOf(2f) == Times.Night,
+            "the hours fall into dawn, day, dusk and night");
+        var key = new FishKey(-37, 12, 1);
+        Check(FishKey.FromCode(key.Code) == key && FishKey.FromCode(0) == null, "a fish's key survives the trip over the network");
+
+        // the fish of the whole world, by day and by night
+        int half = (int)MathF.Ceiling(WorldLayout.HalfSize / FishSchool.Cell);
+        foreach (float hour in new[] { 10f, 23f })
+        {
+            var byWater = new Dictionary<Waters, int>();
+            var seen = new HashSet<string>();
+            int n = 0, shallowHomes = 0, strangers = 0, dry = 0, samples = 0, changed = 0;
+            for (int cz = -half; cz < half; cz++)
+                for (int cx = -half; cx < half; cx++)
+                    for (int slot = 0; slot < FishSchool.Slots; slot++)
+                    {
+                        var k = new FishKey(cx, cz, slot);
+                        var f = FishSchool.Make(hf, seed, k, 3, hour);
+                        if (f == null) continue;
+                        n++;
+                        byWater[f.Water] = byWater.GetValueOrDefault(f.Water) + 1;
+                        seen.Add(f.Species.Id);
+                        if (FishSchool.Depth(hf, f.HomeX, f.HomeZ) < FishSchool.HomeDepth) shallowHomes++;
+                        if (!FishKinds.Lives(f.Species, f.Water, f.Snowy, FishKinds.TimeOf(hour)) || f.Cm < f.Species.MinCm || f.Cm > f.Species.MaxCm) strangers++;
+                        if (n % 7 == 0)
+                        {
+                            for (int i = 0; i < 24; i++)
+                            {
+                                var (x, z, _) = f.At(1000.0 + i * 9.7);
+                                samples++;
+                                if (FishSchool.Depth(hf, x, z) <= 0.05f) dry++;
+                            }
+                            var again = FishSchool.Make(hf, seed, k, 3, hour);
+                            if (again == null || again.Species != f.Species || again.Cm != f.Cm || again.HomeX != f.HomeX || again.W1 != f.W1) changed++;
+                        }
+                    }
+            Console.WriteLine($"  fish at {hour:0}h: {n} ({string.Join(", ", byWater.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}"))}), {seen.Count} species; {dry} of {samples} loop samples out of the water");
+            Check(n > 200 && byWater.GetValueOrDefault(Waters.Lake) > 20 && byWater.GetValueOrDefault(Waters.River) > 20 && byWater.GetValueOrDefault(Waters.Sea) > 50 && byWater.GetValueOrDefault(Waters.Pond) > 0,
+                $"there are fish in the lake, the rivers, the sea and the ponds at {hour:0}h ({n})");
+            Check(shallowHomes == 0, $"every fish's home is in deep enough water at {hour:0}h");
+            Check(strangers == 0, $"every fish lives where and when it is found, at a size of its kind, at {hour:0}h");
+            Check(dry <= samples / 50, $"the fish stay in the water on their rounds at {hour:0}h ({dry} of {samples} samples dry)");
+            Check(changed == 0, $"a fish is the same whoever asks at {hour:0}h");
+            Check(seen.Count >= (hour < 21f ? 8 : 5), $"a good few kinds are about at {hour:0}h ({seen.Count})");
+        }
+        // the places one would fish: the duck pond, the lake by its dock, every river, the sea
+        int Near(P2 c, float r) => FishSchool.Near(c.X, c.Z, r).Select(k => FishSchool.Make(hf, seed, k, 1, 10f)).Count(f => f != null && new P2(f.HomeX - c.X, f.HomeZ - c.Z).Length < r);
+        var duckPond = WorldLayout.FindSite("duck_pond").Center;
+        Check(Near(duckPond, WorldLayout.DuckPondRadius) == FishSchool.Slots, "the duck pond always has its fish");
+        Check(FishSchool.KindAt(hf, duckPond.X, duckPond.Z) == Waters.Pond && FishSchool.Depth(hf, duckPond.X, duckPond.Z) >= FishSchool.HomeDepth
+            && MathF.Abs(FishSchool.Surface(hf, duckPond.X, duckPond.Z) - hf.Height(duckPond.X, duckPond.Z) - WorldLayout.DuckPondLift) < 1e-4f
+            && FishSchool.Depth(hf, duckPond.X + WorldLayout.DuckPondRadius + 0.5f, duckPond.Z) == 0f, "the duck pond is water one can fish in, and its bank is not");
+        Check(Near(WorldLayout.FindSite("dock").Center, 30f) > 2, "there are fish off the lake's dock");
+        foreach (var r in WorldLayout.Rivers)
+        {
+            int rf = 0;
+            for (float along = 20f; along < r.Length; along += 20f) { var p = WorldLayout.PolyAt(r.Points, along); rf += Near(p, 10f); }
+            Check(rf > 0, $"{r.Name} has fish in it ({rf})");
+        }
+        var night = FishSchool.Near(WorldLayout.LakeCenter.X, WorldLayout.LakeCenter.Z, 60f).Select(k => FishSchool.Make(hf, seed, k, 1, 23f)).Where(f => f != null).Select(f => f.Species.Id).ToHashSet();
+        Check(night.Contains("catfish") && !night.Contains("perch"), $"the lake's fish change at night ({string.Join(", ", night)})");
     }
 
     /// <summary>Plots the player marks out (World/Plots.cs): where they may go, which way they face, and the pad they get
@@ -881,6 +974,47 @@ static class Program
         for (int i = 0; i < hf.H.Length && restored; i++) if (hf.H[i] != before[i]) restored = false;
         Check(restored, "removing the plot gives the ground back exactly");
         Check(!Plots.Covers(free.Center, 0f), "and the land is open again");
+    }
+
+    /// <summary>The journal's book (Journal/Model): things are written down once and kept up to date, it survives a save,
+    /// and the deeds it shows itself come due once.</summary>
+    static void Journal()
+    {
+        var b = new JournalBook();
+        var first = b.Note(JournalBook.Fish, "perch", "Perch", 2, 10.5f, "Mirror Lake", 21f);
+        Check(first.New && !first.Record && first.Entry.Count == 1 && first.Entry.Best == 21f && !first.Entry.Seen, "a first perch is new in the journal");
+        var small = b.Note(JournalBook.Fish, "perch", "Perch", 3, 9f, "Willow River", 17f);
+        Check(!small.New && !small.Record && small.Entry.Count == 2 && small.Entry.Best == 21f && small.Entry.Day == 2 && small.Entry.Place == "Mirror Lake", "a smaller perch is one more, the first stays the first");
+        var big = b.Note(JournalBook.Fish, "perch", "Perch", 4, 9f, "Willow River", 27f);
+        Check(!big.New && big.Record && big.Entry.Count == 3 && big.Entry.Best == 27f, "a bigger perch is the biggest yet");
+        Check(b.Count(JournalBook.Fish) == 1 && b.Entries.Count == 1, "one kind of fish is one entry");
+        Check(Deeds.Due(b).SequenceEqual(new[] { "first_catch" }), $"a first fish is a deed ({string.Join(", ", Deeds.Due(b))})");
+        b.Note(JournalBook.Deed, "first_catch", "First catch", 2, 10.5f, "Mirror Lake");
+        Check(Deeds.Due(b).Count == 0, "a deed comes due once");
+        b.Note(JournalBook.Fish, "perch", "Perch", 5, 9f, "Mirror Lake", 35f);
+        Check(Deeds.Due(b).Contains("whopper"), "a really big perch is a whopper");
+        foreach (var id in new[] { "minnow", "carp", "trout", "herring" }) b.Note(JournalBook.Fish, id, id, 5, 12f, "somewhere", 10f);
+        Check(Deeds.Due(b).Contains("angler") && !Deeds.Due(b).Contains("every_fish"), "five kinds of fish make an angler");
+        foreach (var s in FishKinds.All.All) b.Note(JournalBook.Fish, s.Id, s.Name, 6, 12f, "somewhere", s.MinCm);
+        Check(Deeds.Due(b).Contains("every_fish"), "every fish in the book is a deed");
+        // animals and dogs
+        var dog = b.Note(JournalBook.Dog, "Biscuit", "Biscuit", 3, 15f, "Hearthwick Village", look: "2,pup");
+        var same = b.Note(JournalBook.Dog, "Biscuit", "Biscuit", 9, 8f, "The Sea", count: false);
+        Check(dog.New && !same.New && same.Entry.Count == 1 && same.Entry.Day == 3 && same.Entry.Look == "2,pup", "a dog is written down once");
+        Check(Deeds.Due(b).Contains("dog_friend"), "a dog is a friend for life");
+        b.Note(JournalBook.Animal, "sheep", "Sheep", 3, 15f, "Countryside", count: false);
+        Check(Deeds.Due(b).Contains("herder") && !Deeds.Due(b).Contains("barnyard") && !Deeds.Due(b).Contains("rider"), "leading a sheep makes a herder");
+        foreach (var a in JournalBook.Animals) b.Note(JournalBook.Animal, a, a, 4, 9f, "Countryside", count: false);
+        Check(Deeds.Due(b).Contains("barnyard") && Deeds.Due(b).Contains("rider"), "every farm animal, and a horse ridden");
+        // seen marks, and the trip through a save
+        int rev = b.Revision;
+        b.MarkSeen(dog.Entry); b.MarkSeen(dog.Entry);
+        Check(dog.Entry.Seen && b.Revision == rev + 1, "an entry is seen once");
+        var copy = JournalBook.FromJson(System.Text.Json.Nodes.JsonNode.Parse(b.ToJson().ToJsonString()));
+        Check(copy.Entries.Count == b.Entries.Count && copy.Entries.Zip(b.Entries).All(p => p.First.Kind == p.Second.Kind && p.First.Id == p.Second.Id && p.First.Name == p.Second.Name
+            && p.First.Count == p.Second.Count && p.First.Best == p.Second.Best && p.First.Day == p.Second.Day && p.First.Place == p.Second.Place && p.First.Look == p.Second.Look && p.First.Seen == p.Second.Seen),
+            "the journal survives a save");
+        Check(Deeds.All.All.Select(d => d.Id).Distinct().Count() == Deeds.All.Count && Deeds.All.All.All(d => d.Name.Length > 0 && d.How.Length > 0), "the deeds have names and say what it took");
     }
 
     static int seed = WorldLayout.DefaultSeed;

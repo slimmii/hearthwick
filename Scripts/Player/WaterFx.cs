@@ -103,6 +103,13 @@ namespace Hearthwick.Player
             }
         }
 
+        /// <summary>A ring spreading from a point on the water's surface (a float dipping, a fish turning away).</summary>
+        public void Ripple(Vector3 at, float r0, float r1, float life, float alpha, float delay = 0f) =>
+            AddRing(at + Vector3.Up * RingLift, r0, r1, life, alpha, delay);
+
+        /// <summary>A few droplets flicked up from a point on the surface (a fish thrashing on the line).</summary>
+        public void Flick(Vector3 at, int n, float power) => Spray(at, n, power);
+
         /// <summary>Something landing in the water: a crown of droplets and rings spreading one after another.</summary>
         public void Splash(Vector3 at, float strength)
         {

@@ -182,11 +182,13 @@ namespace Hearthwick.UI
                     ? "W/S speed up / slow down    A/D steer    Shift gallop    Space jump    E dismount    Right-drag camera    F1 help"
                     : w.Player.OnLadder != null
                     ? "Keep going to climb    The other way to turn back    Shift faster    Space let go"
+                    : Fishing.FishingFeature.Current?.Phase is Fishing.FishPhase ph && ph != Fishing.FishPhase.None
+                    ? (ph is Fishing.FishPhase.Show or Fishing.FishPhase.Release ? "E let it go    J journal" : "E pull when the float goes under    Walk off to wind in    J journal")
                     : w.Player.Seated != null
                     ? "WASD / Space / E get up    Right-drag camera    Esc menu    F1 help"
                     : w.Player.Swimming
                     ? "WASD swim    Shift crawl    Ctrl paddle slowly    Space climb out / hop    G wave    Right-drag camera    Esc menu    F1 help"
-                    : "WASD move    Shift sprint    Space jump (again in the air: flip)    E interact    B become someone    P new plot    H call horse    M map    C change look    Right-drag camera    Esc menu    F1 help";
+                    : "WASD move    Shift sprint    Space jump (again in the air: flip)    E interact / fish    B become someone    P new plot    H call horse    M map    J journal    C change look    Right-drag camera    Esc menu    F1 help";
             }
             bannerT -= delta;
             float a = bannerT > 3.4 ? (float)((4.0 - bannerT) / 0.6) : bannerT > 0.8 ? 1f : (float)Math.Max(0, bannerT / 0.8);

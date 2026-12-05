@@ -1,5 +1,7 @@
-// A debug view of the farm animals: run with --animal-gallery and a few of each kind (different seeds, so different
-// looks) stand still in a row near (40, 38), facing the camera. Best with --disable=vegetation,decor,ambient.
+// A debug view of the farm animals and the dogs: run with --animal-gallery and a few of each kind (different seeds, so
+// different looks) stand still in a row near (40, 38), facing the camera; the dogs in front, one of every coat, some
+// sitting, lying down, sniffing or mid stride, the tame ones with their collar, and a puppy. Best with
+// --disable=vegetation,decor,ambient,dogs. --animal-gallery=dogs looks at the dogs only, from close by.
 using System;
 using Godot;
 using Hearthwick.Core;
@@ -49,9 +51,35 @@ namespace Hearthwick.Ambient
                 }
                 z -= r == 0 ? 2.2f : 1.5f;
             }
+            // the dogs: every coat (Dog.cs), in their poses
+            var dogs = new (int Look, bool Pup, DogPose Pose, float Walk, bool Tame)[]
+            {
+                (0, false, DogPose.Stand, 0f, false), (1, false, DogPose.Sit, 0f, true), (2, false, DogPose.Stand, 4f, false), (3, false, DogPose.Sit, 0f, true),
+                (4, false, DogPose.Lie, 0f, false), (5, false, DogPose.Sniff, 0f, true), (5, true, DogPose.Stand, 0f, false), (1, true, DogPose.Sit, 0f, true),
+            };
+            float dx = origin.X + 1.15f * (dogs.Length - 1) * 0.5f;
+            for (int i = 0; i < dogs.Length; i++)
+            {
+                var (look, pup, pose, walk, tame) = dogs[i];
+                var d = new Dog();
+                AddChild(d);
+                d.Setup(i, look, pup, Dog.Names[i], pup ? 0.62f : 1f);
+                if (tame) d.SetOwner("someone", null);
+                d.ProcessMode = ProcessModeEnum.Disabled;
+                d.Position = new Vector3(dx, world.Terrain.HeightAt(dx, z), z);
+                d.Yaw = -0.5f;
+                d.Hold(pose, walk, tame);
+                dx -= 1.15f;
+            }
             float zoom = Mathf.Max(0.3f, Args.GetFloat("animal-gallery-zoom", 1f));
-            camTo = new Vector3(origin.X, world.Terrain.HeightAt(origin.X, origin.Y) + 0.5f, origin.Y + 0.3f);
-            camFrom = camTo + new Vector3(0, 3.6f, -7.5f) / zoom;
+            camTo = new Vector3(origin.X, world.Terrain.HeightAt(origin.X, origin.Y) + 0.5f, origin.Y - 0.3f);
+            camFrom = camTo + new Vector3(0, 4.3f, -8.8f) / zoom;
+            // --animal-gallery=dogs: only the dogs, from close by
+            if (Args.Get("animal-gallery", "") == "dogs")
+            {
+                camTo = new Vector3(origin.X, world.Terrain.HeightAt(origin.X, z) + 0.3f, z);
+                camFrom = camTo + new Vector3(0, 2.1f, -5.4f) / zoom;
+            }
             active = true;
         }
 

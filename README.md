@@ -1,15 +1,16 @@
 # Hearthwick
 
 A cozy medieval village builder in Godot 4.7 (C#). Make a chunky, big-headed villager, roam a big open valley, ride
-horses and a little steam train between the towns, chat with the neighbours, fence in a pen and lead sheep, cows
-and pigs into it on a rope, and build homes on the towns' lots (or on
+horses and a little steam train between the towns, chat with the neighbours, tame a wild dog that follows you
+wherever you go, fence in a pen and lead sheep, cows and pigs into it on a rope, and build homes on the towns' lots (or on
 plots you mark out yourself): draw rooms and get walls, doors, windows, furniture and roofs, or start from a ready-made
 house (or roll a random one) and change anything.
 
 The world is 2 km across: Hearthwick, the hand-made home village, sits in the middle. Around it the game generates (from a
 seed) four more towns, among them a port on the coast with a harbour and a lighthouse. It also generates rivers running
 from ponds in the northern hills down to the sea, roads between the towns with bridges over the rivers, farms with
-pastures for sheep and cows and pig pens, and a railway loop with a station in every town.
+pastures for sheep and cows and pig pens, and a railway loop with a station in every town. Packs of friendly wild dogs
+roam all of it.
 
 The north is another country: **the Frostlands**, beyond a snow line that wanders east to west (the northernmost town
 usually lies in it). The ground is white, the woods are thicker and made of spruce, fir and pine with snow on their
@@ -26,13 +27,14 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip (in the water: climb out onto a dock or bank, or hop) |
-| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, open a gate, put a rope on an animal |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
 | B | become the villager (or resident) in front of you: you swap bodies |
 | P | mark out a new plot |
 | H | whistle for your horse |
 | G | wave |
 | C | change your look |
 | M | world map |
+| J | your journal |
 | Right-drag, Q / Z, wheel | camera |
 | Enter | chat (in a multiplayer game) |
 | Esc | pause menu (camera mode, open to network, save, quit) |
@@ -95,6 +97,34 @@ again: inside a pen the animal settles there and stays inside the fence, anywher
 too far ahead and the rope slips off. Take a fence away and its animals are loose; fence them in again and they are
 penned again.
 
+**Dogs:** packs of wild dogs (one to three together, huskies in the Frostlands, a puppy now and then) roam the whole
+world; there is one at the edge of every town. They are friendly: a wild dog trots up to whoever comes near, sits down
+and wags. Press E in front of it to tame it. A tame dog wears a collar, shows its name and follows you everywhere: it
+runs to keep up (also with a horse), swims, leaps over fences, finds its way round what it cannot cross, and turns up
+behind you again after a train ride. It never goes into a building: when you go into a house (or the windmill) it sits
+down outside the door you went in and waits, and it comes along again when you come out, by whichever door. E facing a
+tame dog pets it. You can have as many as you like; they are saved with the game.
+
+**Fishing:** the dark shapes swimming in the duck pond, the lake, the rivers and the sea are fish (a bigger shape is a
+bigger fish, and a ring on the water now and then gives one away from afar). Stand on the bank facing the water, or sit
+on a bench by it, and the HUD shows *[E] Cast a line*. The float lands, a fish that is near swims up and nibbles (the
+float bobs: wait), and then it takes the float under with a splash and a **!**: press E. You have about a second and a
+half. Too late and it is off with the bait, too soon and it darts away, and either way the next one comes along:
+nothing is ever lost. You hold your catch up, it goes into the journal with its length, and E lets it go again, so no
+fish comes to harm. Walking off winds the line in. Which fish there are depends on the water and the time of day (some
+only show at dawn and dusk, some at night), and the snowy north has its own. In a multiplayer game everyone sees the
+same fish and each other's rods and catches.
+
+**The journal** (J) is a book you keep in pencil. *Fish* has a place for each of the sixteen kinds: drawn and coloured in
+once you caught one, with the biggest you landed, a tally of how many and a star for a whopper, and until then a faint
+outline with a hint where to look. *Animals* has the farm animals you led on a rope, the horse you rode and the dogs
+that became your friends, each as it looked. *Deeds* is the list of things done (a first catch, fishing by moonlight, a
+ride on the train, the northern lights...), ticked off with the day. Whatever is new since you last looked scribbles
+itself in while you watch (Space hurries the pencil), and a slip of paper in the corner of the screen shows each new
+entry as it happens. A / D turn the page, W / S change chapter, J or Esc shuts the book. The journal is yours, not the
+world's: it is kept in its own file next to the save (`save.journal.json`), and what you catch in someone else's game is
+written in your own.
+
 **Marking out a plot** (P, or *Mark out a new plot* in the pause menu): the camera looks down over the land around you
 (WASD moves it, right-drag turns, the wheel zooms). Drag over open ground to mark out a rectangle of tiles (6 to 24 a
 side): it shows green where a plot can go and red, with the reason, where it can't (water, roads, the railway, plazas,
@@ -156,8 +186,9 @@ in your world, and Enter opens the chat. **Close to network** ends it for everyo
   the plots, the gates and the clock. One player builds on a lot at a time; its sign says who.
 - **The living world is one world too:** one train (anyone may ride it, each in their own seat; T on board and the
   station timetable work for everyone and move everyone's clock on), the horses (whistle for one and it comes to you),
-  the farm animals (a sheep on someone's rope follows them in every game, and stays in the pen they leave it in) and
-  the villagers (they wave at whoever talks to them, and everyone sees what they say). The host's game runs all of it;
+  the farm animals (a sheep on someone's rope follows them in every game, and stays in the pen they leave it in), the
+  dogs (a tame dog follows its person in every game, and is still theirs, waiting where they left it, when they come
+  back another day) and the villagers (they wave at whoever talks to them, and everyone sees what they say). The host's game runs all of it;
   on a dedicated server the game of whoever has been there longest does, and the next one takes over when they leave.
 - **Each game's own:** only the birds, butterflies, bees and fireflies.
 - **Saving:** the host's game saves the world as always. A guest's own save is never touched while they play in someone
@@ -202,7 +233,7 @@ by default): `tools/stream.sh restart --stream-kbps=4000`.
 With `--mcp` (on by default in `stream.sh` and `dev.sh`), the game runs an MCP server on `127.0.0.1:8767`.
 `.mcp.json` registers it as `hearthwick`, so Claude Code can look (`get_screenshot`), move (`input_hold`,
 `player_teleport`), ride (`horse_mount`), build (`build_room`, `build_template`, `build_fence`, `build_pointer` with the real
-tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), move people into houses (`resident_add`, `resident_list`, `resident_nav`
+tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), tame a dog (`dog_list`, `dog_tame`, `dog_pet`), fish (`fish_list`, `fish_cast`, `fish_pull`), read the journal (`journal_get`, `journal_open`, `journal_note`), move people into houses (`resident_add`, `resident_list`, `resident_nav`
 shows where they can walk), change the time and click any UI button (`ui_list` / `ui_click`). `tools/mcp_call.py` calls the same
 tools from a shell.
 
@@ -238,6 +269,12 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | fences, gates and pens on lots | `Scripts/Building/Model/LotModel.Fences.cs` (model), `BuildingMesher.Fences.cs` (looks), gates in `LotNode.cs` |
 | leading animals on a rope, keeping them in pens | `Scripts/Ambient/HerdingFeature.cs` (`herding`; which animals: `Animal.Leadable`) |
 | animals and flying critters | `Scripts/Ambient/` (an animal class in `Animals.cs`, spawned per yard kind in `AmbientFeature.cs`; yards come from `WorldPlan*.cs`) |
+| dogs: wild packs, taming, following, waiting outside | `Scripts/Ambient/DogsFeature.cs` (`dogs`: where they live, what a wild and a tame dog does), `DogsFeature.Ways.cs` (where dogs do not go: `NoDogs`; the path they follow; the way round things), `Dog.cs` (the body, its poses and gaits); coats in `AnimalMeshes.Dog` |
+| a new fish | one entry in `FishKinds.All` (`Scripts/Fishing/Model/FishSpecies.cs`): where it lives, when it shows, its size, the numbers of its shape and its colours. The fish held up (`FishMeshes.Fish`) and its drawing in the journal (`Doodles.Fish`) are both made from those numbers |
+| where fish swim; a water to fish in that is not the terrain's | `Scripts/Fishing/Model/FishSchool.cs` (a few fish per cell of water, from the seed and the time of day; `Pools` for waters like the duck pond) |
+| fishing itself (the cast, the bite, the catch), the rod and the float | `Scripts/Fishing/FishingFeature.cs` (`fishing`), `FishingGear.cs` (what one sees of an angler, other players too), `FishMeshes.cs`, `Shaders/fish_shadow.gdshader` |
+| a new deed for the journal (an achievement) | one entry in `Deeds.All` (`Scripts/Journal/Model/JournalBook.cs`); say when it is done with `world.Feature<JournalFeature>()?.Deed("id")`, or with a line in `Deeds.Due` (when it follows from what the book holds) or in `JournalFeature.Poll`; its little drawing is a case in `Doodles.Icon` |
+| something else to write in the journal; its pages, drawings and handwriting | `JournalFeature.Note(kind, id, name)` (`Scripts/Journal/JournalFeature.cs`); the pages in `JournalScreen.cs`, the drawings in `Doodles.cs`, the pencil and its letters in `Scribble.cs` |
 | MCP tools | a feature's `RegisterMcp`, or `Scripts/Mcp/CoreTools.cs` |
 
 ## Layout
@@ -248,16 +285,18 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Art` | `MeshBuilder` (all geometry), materials, procedural textures, palette |
 | `Scripts/World` | layout (authored + generated, with a spatial index: `GeoIndex.cs`), terrain generation, terrain meshes and water, sky, clouds and day / night, vegetation, town dressing and decor |
 | `Scripts/Railway` | the railway feature, the train and its meshes |
-| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, butterflies, fireflies, bees, birds; leading animals on a rope into pens |
+| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
 | `Scripts/Player` | player controller (walking, wading, swimming, climbing out, ladders), camera, ripples and splashes |
 | `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, the player's plots and plot mode, props |
 | `Scripts/Horses`, `Scripts/Villagers` | creatures |
+| `Scripts/Fishing` | the fish (engine-free, `Model/`: the species, and which fish swims where), fishing, the rod, float and fish meshes |
+| `Scripts/Journal` | the journal: the book (engine-free, `Model/`: entries and deeds), what gets written in it, and the book on screen drawn in pencil |
 | `Scripts/UI` | theme, HUD, title, creator, pause, the world map |
 | `Scripts/Mcp`, `Scripts/Stream` | the MCP server and the browser stream |
 | `Scripts/Net` | multiplayer: the feature (`NetFeature.cs`), other players (`RemotePlayer.cs`), join panel and chat; `Shared/` is the engine-free protocol, transports and server |
 | `Server` | the dedicated server (a console program around `Scripts/Net/Shared`) |
-| `Shaders` | toon, terrain, water, sky and clouds, foliage (wind sway), critters |
+| `Shaders` | toon, terrain, water, sky and clouds, foliage (wind sway), critters, fish under water |
 | `Tests/NetTest` | engine-free multiplayer tests: joining (loopback and UDP), building and locks, gates, plots, chat, the clock, coming back, who simulates the living world and what reaches whom |
-| `Tests/ModelTest` | engine-free tests (building model, furnisher, templates, world generation: towns, rivers, railway); `dotnet run -c Release -- --world-only --seed=N --map=out.png` draws a seed's map |
+| `Tests/ModelTest` | engine-free tests (building model, furnisher, templates, world generation: towns, rivers, railway, the fish in every water, the journal); `dotnet run -c Release -- --world-only --seed=N --map=out.png` draws a seed's map |
 | `tools` | run / stream / dev / ci scripts, MCP client and smoke test |

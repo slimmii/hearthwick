@@ -458,6 +458,15 @@ namespace Hearthwick.World
             sails.AddChild(sb.ToInstance("SailsMesh"));
         }
 
+        /// <summary>Is this point in the windmill: within its walls (grown by margin), from under its floor up to the cap?
+        /// (The dogs stay out and wait at the door.)</summary>
+        public bool InWindmill(Vector3 p, float margin = 0f)
+        {
+            if (mill == null) return false;
+            var lp = mill.ToLocal(p);
+            return lp.Y > MillFloor - 0.6f && lp.Y < MillY1 && new Vector2(lp.X, lp.Z).Length() < MillOuter(MillFloor) - MillWallT + margin;
+        }
+
         /// <summary>Every frame: the sails and the shaft turn, the door swings open for anyone close, and what is above the
         /// player's floor (and the sails) hides while they are inside.</summary>
         void TickWindmill(float dt)

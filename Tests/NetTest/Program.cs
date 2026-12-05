@@ -160,6 +160,30 @@ static class Program
         guest.Poll();
         Check(guest.Count(Msg.States) == 0, "nobody gets their own state back");
 
+        // a line in the water travels with the state: the float, the phase and the fish on it
+        host.Inbox.Clear();
+        guest.Send(x => { x.Begin(Msg.State); new PlayerState { X = 3, Z = 4, Flags = StateFlags.Grounded | StateFlags.Fishing, FloatX = -21.25f, FloatZ = 53.5f, FishPhase = 5, FishCode = -70123, FishKind = 3, FishCm = 27 }.Write(x); return x; }, false);
+        server.Pump(0.06); host.Poll();
+        if (host.Take(Msg.States) is NetReader fs)
+        {
+            fs.Int(); fs.Int();
+            var s = PlayerState.Read(fs);
+            Check((s.Flags & StateFlags.Fishing) != 0 && s.FloatX == -21.25f && s.FloatZ == 53.5f && s.FishPhase == 5 && s.FishCode == -70123 && s.FishKind == 3 && s.FishCm == 27,
+                "a fishing line comes through with the state (float, phase, fish)");
+        }
+        else Check(false, "the host gets the guest's fishing state");
+        host.Inbox.Clear();
+        guest.Send(x => { x.Begin(Msg.State); new PlayerState { X = 10, Y = 1, Z = -4, Flags = StateFlags.Grounded }.Write(x); return x; }, false);
+        server.Pump(0.06); host.Poll();
+        bool woundIn = false;
+        if (host.Take(Msg.States) is NetReader ws)
+        {
+            ws.Int(); ws.Int();
+            var s = PlayerState.Read(ws);
+            woundIn = s.X == 10 && s.FishPhase == 0 && s.FishCode == 0 && (s.Flags & StateFlags.Fishing) == 0;
+        }
+        Check(woundIn, "and is gone from it when the line is wound in");
+
         // building: a lot edit reaches the others; the lock keeps a second builder off
         var edited = new LotModel(6, 6); edited.AddRoom(0, new Rect(0, 0, 3, 3), "kitchen");
         string editedJson = NetJson.Text(edited.ToJson());

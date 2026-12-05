@@ -1,8 +1,8 @@
 // The living world between games (Core/SharedWorld.cs): the game that simulates it writes the train, the horses, the farm
-// animals and the villagers near the other players as entity records (Net/Shared/Protocol.cs EntityRecord: kind, index,
+// animals, the dogs and the villagers near the other players as entity records (Net/Shared/Protocol.cs EntityRecord: kind, index,
 // x, z and a few bytes of its own), only the ones that changed (and all of them now and then); the server passes each
 // on to the players near it, and their games hand them to the copies, which follow (Train.Follow, Horse.NetTo,
-// Animal.NetTo, Villager.NetTo, Resident.NetTo). Things are found by their place in their feature's list, the same in every
+// Animal.NetTo, DogsFeature.NetDog, Villager.NetTo, Resident.NetTo). Things are found by their place in their feature's list, the same in every
 // game: they all load the same world (the residents of the houses by their lot and uid, ResidentsFeature.KeyOf).
 using System;
 using System.Collections.Generic;
@@ -67,6 +67,16 @@ namespace Hearthwick.Net
                     pw.Clear().Float(p.Y).Half(Mathf.Wrap(a.Yaw, -Mathf.Pi, Mathf.Pi)).Half(a.Speed).Byte((byte)a.State)
                         .Int(a.LedBy?.NetId ?? 0).Byte((byte)(a.Away ? 1 : 0));
                     Add(EntityKind.Animal, i, p, all);
+                }
+            if (world.Feature<DogsFeature>() is DogsFeature df)
+                for (int i = 0; i < df.Dogs.Count; i++)
+                {
+                    var d = df.Dogs[i];
+                    var p = d.GlobalPosition;
+                    if (!Near(p)) continue;
+                    pw.Clear().Float(p.Y).Half(Mathf.Wrap(d.Yaw, -Mathf.Pi, Mathf.Pi)).Half(d.Speed).Byte((byte)d.Pose).Byte(d.NetFlags)
+                        .Int(d.Person?.NetId ?? 0);
+                    Add(EntityKind.Dog, i, p, all);
                 }
             if (world.Feature<VillagersFeature>() is VillagersFeature vf)
                 for (int i = 0; i < vf.All.Count; i++)
@@ -163,6 +173,16 @@ namespace Hearthwick.Net
                     a.NetTo(new Vector3(e.X, y, e.Z), yaw, spd, st);
                     a.LedBy = SharedWorld.ById(world.Player, leader);
                     if (a.Away != ((flags & 1) != 0)) a.Away = (flags & 1) != 0;
+                    break;
+                }
+                case EntityKind.Dog:
+                {
+                    var df = world.Feature<DogsFeature>();
+                    if (df == null || e.Id < 0 || e.Id >= df.Dogs.Count) return;
+                    float y = r.Float(), yaw = r.Half(), spd = r.Half();
+                    var pose = (DogPose)r.Byte();
+                    byte flags = r.Byte();
+                    df.NetDog(df.Dogs[e.Id], new Vector3(e.X, y, e.Z), yaw, spd, pose, flags, r.Int());
                     break;
                 }
                 case EntityKind.Villager:

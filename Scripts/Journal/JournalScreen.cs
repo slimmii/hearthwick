@@ -1,0 +1,578 @@
+// The journal as one sees it: an open book, written and drawn in pencil (Scribble.cs, Doodles.cs). Three chapters with a
+// tab each: the fish (every kind there is: the ones not caught yet are faint outlines with a hint where to look), the
+// animals and the dogs, and the deeds. Whatever is new since the book was last open scribbles itself in, one entry after
+// the other, while one watches: the outline, the details, the colour, then the words.
+// JournalCard is the slip of paper in the corner of the screen that does the same for one entry, the moment it is
+// written down (a fish just caught, a new friend, a deed).
+// The book is drawn in "design pixels": 1200 x 800, two pages of 600, scaled to the window.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearthwick.Art;
+using Hearthwick.Core;
+using Hearthwick.Fishing;
+
+namespace Hearthwick.Journal
+{
+    public sealed partial class JournalScreen : Control
+    {
+        public JournalFeature Feature;
+        public static readonly string[] Sections = { "fish", "animals", "deeds" };
+        static readonly string[] TabNames = { "Fish", "Animals", "Deeds" };
+        public string Section { get; private set; } = "fish";
+        public int Spread { get; private set; }
+
+        const float BookW = 1200f, BookH = 800f, PageW = 600f, Margin = 56f;
+        /// <summary>How fast the pencil goes (design pixels of line a second).</summary>
+        const float WriteSpeed = 3000f;
+        static readonly Color Paper = Palette.Hex("#fbf3e0"), PaperEdge = Palette.Hex("#e6d7b6"), Cover = Palette.Hex("#7a4a2e"), CoverDark = Palette.Hex("#5a3420");
+        static readonly Color Lead = Doodles.Lead, Soft = new(Palette.Hex("#6b5a4a"), 0.8f), Blue = new(Palette.Hex("#3d4f7a"), 0.9f), Red = new(Palette.Hex("#c8452f"), 0.95f);
+        static readonly Color Faint = new(Palette.Hex("#8a7a66"), 0.5f);
+
+        float u = 1f;            // window pixels per design pixel
+        Vector2 origin;          // the book's top left corner in the window
+        float shownT, writeT;    // seconds this spread has been open; seconds the entry being written has been at it
+        bool skip;
+        JournalEntry writing, finished;
+        readonly HashSet<JournalEntry> fresh = new();     // new on this visit: they keep their "new!"
+        readonly Rect2[] tabRects = new Rect2[3];
+        Rect2 prevRect, nextRect;
+        Pencil pen;
+
+        JournalBook Book => Feature.Book;
+
+        public override void _Ready()
+        {
+            MouseFilter = MouseFilterEnum.Ignore;
+            pen = new Pencil(this);
+        }
+
+        // ---------------------------------------------------------------- turning pages
+
+        int Spreads(string section) => section switch
+        {
+            "fish" => Math.Max(1, (FishKinds.All.Count + 11) / 12),
+            "animals" => 1 + Math.Max(0, (Book.Count(JournalBook.Dog) - 6 + 11) / 12),
+            _ => Math.Max(1, (Deeds.All.Count + 9) / 10),
+        };
+
+        void Shown() { shownT = 0f; writeT = -0.35f; skip = false; writing = null; fresh.Clear(); QueueRedraw(); }
+
+        /// <summary>Opens the book: at a chapter, or where something new was written, or where it was left.</summary>
+        public void Open(string section = null)
+        {
+            Visible = true;
+            if (section == null)
+            {
+                foreach (var s in Sections)
+                    if (Unseen(s) > 0) { section = s; break; }
+            }
+            if (section != null && Sections.Contains(section) && section != Section) { Section = section; Spread = 0; }
+            Spread = Math.Clamp(Spread, 0, Spreads(Section) - 1);
+            // (turn to the spread that has the news)
+            if (Unseen(Section) > 0)
+                for (int i = 0; i < Spreads(Section); i++)
+                    if (OnSpread(Section, i).Any(e => e != null && !e.Seen)) { Spread = i; break; }
+            Shown();
+        }
+
+        public void Go(string section)
+        {
+            if (!Sections.Contains(section) || section == Section) return;
+            Section = section; Spread = 0;
+            Shown();
+        }
+
+        public void Turn(int by, bool absolute = false)
+        {
+            int to = Math.Clamp(absolute ? by : Spread + by, 0, Spreads(Section) - 1);
+            if (to == Spread) return;
+            Spread = to;
+            Shown();
+        }
+
+        public void Refresh() { if (Visible) { Spread = Math.Clamp(Spread, 0, Spreads(Section) - 1); QueueRedraw(); } }
+
+        int Unseen(string section) => section switch
+        {
+            "fish" => Book.Of(JournalBook.Fish).Count(e => !e.Seen),
+            "animals" => Book.Entries.Count(e => !e.Seen && (e.Kind == JournalBook.Animal || e.Kind == JournalBook.Dog)),
+            _ => Book.Of(JournalBook.Deed).Count(e => !e.Seen),
+        };
+
+        /// <summary>The entries a spread shows (null where the thing is not found yet).</summary>
+        IEnumerable<JournalEntry> OnSpread(string section, int spread)
+        {
+            switch (section)
+            {
+                case "fish":
+                    foreach (var s in FishKinds.All.All.Skip(spread * 12).Take(12)) yield return Book.Find(JournalBook.Fish, s.Id);
+                    break;
+                case "animals":
+                    if (spread == 0) foreach (var a in JournalBook.Animals) yield return Book.Find(JournalBook.Animal, a);
+                    foreach (var d in Dogs(spread)) yield return d;
+                    break;
+                default:
+                    foreach (var d in Deeds.All.All.Skip(spread * 10).Take(10)) yield return Book.Find(JournalBook.Deed, d.Id);
+                    break;
+            }
+        }
+
+        IEnumerable<JournalEntry> Dogs(int spread) =>
+            spread == 0 ? Book.Of(JournalBook.Dog).Take(6) : Book.Of(JournalBook.Dog).Skip(6 + (spread - 1) * 12).Take(12);
+
+        public override void _UnhandledInput(InputEvent e)
+        {
+            if (!Visible || e.IsEcho()) return;
+            bool used = true;
+            if (e.IsActionPressed(GameInput.Cancel)) Feature.Toggle(false);
+            else if (e.IsActionPressed(GameInput.Left)) Turn(-1);
+            else if (e.IsActionPressed(GameInput.Right)) Turn(1);
+            else if (e.IsActionPressed(GameInput.Forward)) Go(Sections[Math.Max(0, Array.IndexOf(Sections, Section) - 1)]);
+            else if (e.IsActionPressed(GameInput.Back)) Go(Sections[Math.Min(Sections.Length - 1, Array.IndexOf(Sections, Section) + 1)]);
+            else if (e.IsActionPressed(GameInput.Jump) || e.IsActionPressed(GameInput.Accept)) { skip = true; QueueRedraw(); }   // (hurries the pencil)
+            else used = false;
+            if (used) GetViewport().SetInputAsHandled();
+        }
+
+        public override void _Input(InputEvent e)
+        {
+            if (!Visible || e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb) return;
+            for (int i = 0; i < 3; i++)
+                if (tabRects[i].HasPoint(mb.Position)) { Go(Sections[i]); GetViewport().SetInputAsHandled(); return; }
+            if (prevRect.HasPoint(mb.Position)) { Turn(-1); GetViewport().SetInputAsHandled(); }
+            else if (nextRect.HasPoint(mb.Position)) { Turn(1); GetViewport().SetInputAsHandled(); }
+        }
+
+        public override void _Process(double delta)
+        {
+            if (!Visible) return;
+            shownT += (float)delta;
+            if (finished != null)
+            {
+                // the entry is written: it is part of the book now, and the pencil rests a moment before the next
+                Book.MarkSeen(finished);
+                finished = null; writeT = -0.3f;
+            }
+            if (writing != null || shownT < 0.5f) { writeT += (float)delta; QueueRedraw(); }
+        }
+
+        // ---------------------------------------------------------------- drawing
+
+        Vector2 D(float x, float y) => origin + new Vector2(x, y) * u;
+        Rect2 R(float x, float y, float w, float h) => new(D(x, y), new Vector2(w, h) * u);
+
+        void Box(Rect2 r, Color c, float radius, Color? border = null, float bw = 0f)
+        {
+            var sb = new StyleBoxFlat { BgColor = c, AntiAliasing = true };
+            sb.SetCornerRadiusAll((int)(radius * u));
+            if (border is Color bc) { sb.BorderColor = bc; sb.SetBorderWidthAll(Math.Max(1, (int)(bw * u))); }
+            DrawStyleBox(sb, r);
+        }
+
+        public override void _Draw()
+        {
+            var size = Size;
+            DrawRect(new Rect2(Vector2.Zero, size), new Color(0.08f, 0.06f, 0.04f, 0.6f));
+            u = Mathf.Min(size.X * 0.92f / (BookW + 52f), size.Y * 0.93f / (BookH + 140f));
+            origin = new Vector2((size.X - BookW * u) * 0.5f, (size.Y - BookH * u) * 0.5f + 16f * u);
+            pen.Scale = u;
+            pen.Alpha = Mathf.Clamp(shownT / 0.18f, 0f, 1f);
+            int sec = Array.IndexOf(Sections, Section);
+
+            // the tabs stick out over the top of the right page (the open chapter's is part of the page)
+            for (int i = 0; i < 3; i++)
+            {
+                var r = R(650f + i * 172f, i == sec ? -64f : -56f, 158f, 90f);
+                tabRects[i] = r;
+                Box(r, i == sec ? Paper : PaperEdge.Darkened(0.06f), 12f, CoverDark, 2f);
+            }
+            // the cover, the block of pages, the two pages, the fold
+            Box(R(-26f, -20f, BookW + 52f, BookH + 44f), CoverDark, 22f);
+            Box(R(-22f, -18f, BookW + 44f, BookH + 36f), Cover, 20f);
+            Box(R(-7f, -5f, BookW + 14f, BookH + 13f), PaperEdge.Darkened(0.12f), 9f);
+            Box(R(-3f, -2f, BookW + 6f, BookH + 7f), PaperEdge, 8f);
+            Box(R(0f, 0f, BookW, BookH), Paper, 7f);
+            for (int i = 0; i < 3; i++)
+                if (i == sec) DrawRect(R(652f + i * 172f, -4f, 154f, 12f), Paper);   // the open tab runs into the page
+            for (int i = 0; i < 16; i++)
+            {
+                float a = 0.11f * Mathf.Pow(1f - i / 16f, 2f);
+                DrawRect(R(PageW - (i + 1) * 3f, 0f, 3f, BookH), new Color(0.35f, 0.24f, 0.14f, a));
+                DrawRect(R(PageW + i * 3f, 0f, 3f, BookH), new Color(0.35f, 0.24f, 0.14f, a));
+            }
+            // ruled lines, printed faintly
+            for (float y = 150f; y < BookH - 40f; y += 30f)
+            {
+                DrawLine(D(Margin - 14f, y), D(PageW - 40f, y), new Color(0.45f, 0.58f, 0.72f, 0.13f), Math.Max(1f, u));
+                DrawLine(D(PageW + 40f, y), D(BookW - Margin + 14f, y), new Color(0.45f, 0.58f, 0.72f, 0.13f), Math.Max(1f, u));
+            }
+            // a ribbon to keep the place
+            DrawColoredPolygon(new[] { D(548f, -18f), D(574f, -18f), D(574f, 64f), D(561f, 50f), D(548f, 64f) }, Palette.Hex("#c8452f"));
+
+            // ---- everything from here on is pencil
+            pen.Begin();
+            for (int i = 0; i < 3; i++)
+            {
+                var r = tabRects[i];
+                float sz = 19f * u;
+                pen.TextCentred(TabNames[i], r.Position + new Vector2(r.Size.X * 0.5f, 31f * u), sz, i == sec ? Lead : Soft, 1.7f, 40 + i);
+                int nu = Unseen(Sections[i]);
+                if (nu > 0 && i != sec) pen.Stroke(Pencil.Ellipse(r.Position + new Vector2(r.Size.X - 18f * u, 14f * u), 7f * u, 7f * u), Red, 2.2f, 1f, 90 + i);
+            }
+            writing = null;
+            switch (Section)
+            {
+                case "fish": FishPages(); break;
+                case "animals": AnimalPages(); break;
+                default: DeedPages(); break;
+            }
+            pen.Begin();
+            // page numbers and how to get about
+            int spreads = Spreads(Section);
+            prevRect = Spread > 0 ? R(20f, BookH - 60f, 90f, 50f) : default;
+            nextRect = Spread < spreads - 1 ? R(BookW - 110f, BookH - 60f, 90f, 50f) : default;
+            if (Spread > 0) { pen.Text("<", D(34f, BookH - 26f), 18f * u, Soft, 1.6f, 7); pen.Stroke(new[] { D(36f, BookH - 34f), D(52f, BookH - 44f) }, Soft, 1.6f); pen.Stroke(new[] { D(36f, BookH - 34f), D(52f, BookH - 24f) }, Soft, 1.6f); }
+            if (Spread < spreads - 1) { pen.Stroke(new[] { D(BookW - 36f, BookH - 34f), D(BookW - 52f, BookH - 44f) }, Soft, 1.6f); pen.Stroke(new[] { D(BookW - 36f, BookH - 34f), D(BookW - 52f, BookH - 24f) }, Soft, 1.6f); }
+            pen.TextCentred((Spread * 2 + 1).ToString(), D(PageW * 0.5f, BookH - 24f), 12f * u, Faint, 1.3f, 11);
+            pen.TextCentred((Spread * 2 + 2).ToString(), D(PageW * 1.5f, BookH - 24f), 12f * u, Faint, 1.3f, 12);
+            string keys = $"{GameInput.KeyName(GameInput.Left)} / {GameInput.KeyName(GameInput.Right)} turn the page     {GameInput.KeyName(GameInput.Forward)} / {GameInput.KeyName(GameInput.Back)} chapter     {GameInput.KeyName(JournalFeature.Action)} close";
+            var font = ThemeDB.FallbackFont;
+            int fs = Math.Max(11, (int)(15f * u));
+            var ts = font.GetStringSize(keys, HorizontalAlignment.Left, -1, fs);
+            DrawString(font, new Vector2((size.X - ts.X) * 0.5f, origin.Y + (BookH + 58f) * u), keys, HorizontalAlignment.Left, -1, fs, new Color(Paper, 0.85f));
+        }
+
+        /// <summary>One entry of the page: drawn at once if it was seen before, scribbled in as far as the pencil has come if
+        /// it is the next new one, and left out if it is still to come.</summary>
+        void Entry(JournalEntry e, Action draw)
+        {
+            if (e == null || e.Seen || skip)
+            {
+                if (e != null && !e.Seen) { fresh.Add(e); Book.MarkSeen(e); }
+                pen.Begin();
+                draw();
+                return;
+            }
+            fresh.Add(e);
+            if (writing != null) return;                       // one at a time: this one waits its turn
+            writing = e;
+            pen.Begin(Math.Max(0f, writeT) * WriteSpeed * u);
+            draw();
+            if (!pen.Writing) { if (finished == null) finished = e; }
+            else if (pen.Limit > 0f) DrawPencil(pen.Point);       // (not before its first line: the point is still where the last entry ended)
+        }
+
+        /// <summary>The pencil itself, its point where the line ends.</summary>
+        void DrawPencil(Vector2 tip)
+        {
+            var dir = new Vector2(0.62f, -0.78f); var n = new Vector2(-dir.Y, dir.X);
+            float w = 6.5f * u;
+            Vector2 P(float along, float side) => tip + dir * along * u + n * side * w;
+            DrawColoredPolygon(new[] { tip, P(16f, -1f), P(16f, 1f) }, Palette.Hex("#e9c9a0"));
+            DrawColoredPolygon(new[] { tip, P(5f, -0.31f), P(5f, 0.31f) }, Palette.Hex("#3a3230"));
+            DrawColoredPolygon(new[] { P(16f, -1f), P(86f, -1f), P(86f, 1f), P(16f, 1f) }, Palette.Hex("#f2c14e"));
+            DrawColoredPolygon(new[] { P(86f, -1f), P(96f, -1f), P(96f, 1f), P(86f, 1f) }, Palette.Hex("#a7a59f"));
+            DrawColoredPolygon(new[] { P(96f, -1f), P(108f, -1f), P(108f, 1f), P(96f, 1f) }, Palette.Hex("#f09aa0"));
+            DrawLine(P(16f, 0f), P(86f, 0f), new Color(0.75f, 0.55f, 0.1f, 0.6f), Math.Max(1f, u));
+        }
+
+        /// <summary>A page's heading: the chapter in big letters, underlined twice in a hurry, and a few words beside it.</summary>
+        void Heading(int page, string title, string sub, int seed)
+        {
+            pen.Begin();
+            float x = page * PageW + Margin;
+            float w = pen.Text(title, D(x, 100f), 40f * u, Lead, 2.4f, seed);
+            pen.Stroke(Pencil.Curve(new[] { D(x - 6f, 114f), D(x + w / u * 0.5f, 110f), D(x + w / u + 14f, 115f) }), Lead, 2f, 1.2f, seed + 1);
+            pen.Stroke(Pencil.Curve(new[] { D(x + w / u + 6f, 121f), D(x + w / u * 0.4f, 119f), D(x + 4f, 123f) }), Lead, 1.6f, 1.2f, seed + 2);
+            if (!string.IsNullOrEmpty(sub))
+                pen.Text(sub, D(page * PageW + PageW - Margin - Pencil.Measure(sub, 15f), 100f), 15f * u, Soft, 1.5f, seed + 3);
+        }
+
+        void NewMark(Vector2 at, int seed)
+        {
+            float w = pen.Text("new!", at, 13f * u, Red, 1.8f, seed);
+            pen.Stroke(Pencil.Ellipse(at + new Vector2(w * 0.5f, -5f * u), w * 0.72f, 12f * u, -0.4f, Mathf.Tau + 0.5f), Red, 1.7f, 1.3f, seed + 1);
+        }
+
+        static string Cm(float cm) => ((int)MathF.Round(cm)).ToString() + " cm";
+
+        // ---- fish: two columns of three to a page
+
+        void FishPages()
+        {
+            var all = FishKinds.All.All;
+            int have = Book.Count(JournalBook.Fish);
+            Heading(0, Spread == 0 ? "Fish" : "More fish", $"{have} of {all.Count} kinds", 100);
+            pen.Begin();
+            string aside = "and every one of them is back in the water";
+            pen.Text(aside, D(PageW + PageW - Margin - Pencil.Measure(aside, 13f), 100f), 13f * u, Soft, 1.4f, 108);
+            int first = Spread * 12;
+            for (int i = 0; i < 12 && first + i < all.Count; i++)
+            {
+                var sp = all[first + i];
+                int page = i / 6, col = (i % 6) % 2, row = (i % 6) / 2;
+                float cx = page * PageW + Margin + col * 248f, cy = 138f + row * 204f;
+                var e = Book.Find(JournalBook.Fish, sp.Id);
+                int seed = 1000 + (first + i) * 31;
+                if (e == null)
+                {
+                    pen.Begin();
+                    Doodles.Fish(pen, sp, R(cx + 14f, cy + 8f, 200f, 100f), seed, false);
+                    pen.Text("?", D(cx + 104f, cy + 72f), 26f * u, Faint, 2f, seed + 1);
+                    float y = cy + 134f;
+                    foreach (var line in Pencil.Wrap("look " + sp.Where, 12.5f, 220f)) { pen.Text(line, D(cx + 12f, y), 12.5f * u, Faint, 1.3f, seed + 2); y += 18f; }
+                    continue;
+                }
+                Entry(e, () =>
+                {
+                    Doodles.Fish(pen, sp, R(cx + 10f, cy + 2f, 210f, 105f), seed);
+                    float w = pen.Text(e.Name, D(cx + 12f, cy + 128f), 19f * u, Lead, 1.9f, seed + 1);
+                    float y = cy + 147f;
+                    foreach (var line in Pencil.Wrap(sp.Note, 12.5f, 224f).Take(2)) { pen.Text(line, D(cx + 12f, y), 12.5f * u, Blue, 1.35f, seed + 2); y += 16f; }
+                    string stats = $"biggest {Cm(e.Best)}";
+                    float sw = pen.Text(stats, D(cx + 12f, y + 3f), 12.5f * u, Soft, 1.35f, seed + 3);
+                    Tally(D(cx + 12f, y + 3f) + new Vector2(sw + 12f * u, 0f), e.Count, seed + 4);
+                    if (sp.Whopper(e.Best)) Star(D(cx + 12f, cy + 128f) + new Vector2(w + 12f * u, -8f * u), 8f, seed + 5);
+                    if (fresh.Contains(e)) NewMark(D(cx + 190f, cy + 4f), seed + 6);
+                });
+            }
+        }
+
+        /// <summary>How many, the way one counts on paper: strokes in fives, the fifth across.</summary>
+        void Tally(Vector2 at, int n, int seed)
+        {
+            n = Math.Min(n, 20);
+            float x = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                if (i % 5 == 4) { pen.Stroke(new[] { at + new Vector2(x - 25f * u, -2f * u), at + new Vector2(x - 2f * u, -11f * u) }, Soft, 1.4f, 1f, seed + i); x += 7f * u; continue; }
+                pen.Stroke(new[] { at + new Vector2(x, 0f), at + new Vector2(x + 1.5f * u, -12f * u) }, Soft, 1.4f, 1f, seed + i);
+                x += 5.5f * u;
+            }
+        }
+
+        void Star(Vector2 c, float r, int seed)
+        {
+            var pts = new List<Vector2>();
+            for (int i = 0; i <= 10; i++)
+            {
+                float a = Mathf.DegToRad(-90f + 36f * i), rr = (i % 2 == 0 ? r : r * 0.45f) * u;
+                pts.Add(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr);
+            }
+            pen.Stroke(pts, new Color(Palette.Hex("#d99a1f"), 0.95f), 1.6f, 0.6f, seed);
+        }
+
+        // ---- animals on the left, dogs on the right (and on every page after)
+
+        void AnimalPages()
+        {
+            var dogs = Dogs(Spread).ToList();
+            int dogCount = Book.Count(JournalBook.Dog);
+            if (Spread == 0)
+            {
+                Heading(0, "Animals", $"{Book.Count(JournalBook.Animal)} of {JournalBook.Animals.Length}", 200);
+                for (int i = 0; i < JournalBook.Animals.Length; i++)
+                {
+                    string kind = JournalBook.Animals[i];
+                    float cx = Margin + (i % 2) * 248f, cy = 138f + (i / 2) * 204f;
+                    var e = Book.Find(JournalBook.Animal, kind);
+                    int seed = 2000 + i * 31;
+                    if (e == null)
+                    {
+                        pen.Begin();
+                        Doodles.Animal(pen, kind, R(cx + 52f, cy, 130f, 130f), seed, false);
+                        pen.TextCentred("?", D(cx + 117f, cy + 160f), 22f * u, Faint, 1.9f, seed + 1);
+                        continue;
+                    }
+                    Entry(e, () =>
+                    {
+                        Doodles.Animal(pen, kind, R(cx + 46f, cy - 6f, 142f, 142f), seed);
+                        pen.TextCentred(e.Name, D(cx + 117f, cy + 152f), 19f * u, Lead, 1.9f, seed + 1);
+                        pen.TextCentred(kind == "horse" ? $"rode one on day {e.Day}" : $"led one on day {e.Day}", D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
+                        if (!string.IsNullOrEmpty(e.Place)) pen.TextCentred(e.Place, D(cx + 117f, cy + 189f), 11.5f * u, Blue, 1.3f, seed + 3);
+                        if (fresh.Contains(e)) NewMark(D(cx + 180f, cy + 18f), seed + 6);
+                    });
+                }
+            }
+            int firstDogPage = Spread == 0 ? 1 : 0;
+            Heading(firstDogPage, Spread == 0 ? "Dogs" : "More dogs", dogCount == 1 ? "one friend" : $"{dogCount} friends", 300);
+            if (dogCount == 0)
+            {
+                pen.Begin();
+                Doodles.Icon(pen, "paw", R(PageW + 230f, 250f, 140f, 140f), 310, false);
+                float y = 440f;
+                foreach (var line in Pencil.Wrap("No dog is my friend yet. The wild ones like to be greeted, I hear.", 15f, 400f)) { pen.TextCentred(line, D(PageW * 1.5f, y), 15f * u, Faint, 1.5f, 311); y += 26f; }
+                return;
+            }
+            for (int i = 0; i < dogs.Count; i++)
+            {
+                var e = dogs[i];
+                int page = firstDogPage + i / 6;
+                float cx = page * PageW + Margin + ((i % 6) % 2) * 248f, cy = 138f + ((i % 6) / 2) * 204f;
+                int seed = 3000 + (Spread * 12 + i) * 31;
+                var (look, pup) = Doodles.DogLook(e.Look);
+                Entry(e, () =>
+                {
+                    Doodles.Dog(pen, look, pup, R(cx + 46f, cy - 6f, 142f, 142f), seed);
+                    pen.TextCentred(e.Name, D(cx + 117f, cy + 152f), 19f * u, Lead, 1.9f, seed + 1);
+                    pen.TextCentred($"my friend since day {e.Day}", D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
+                    if (!string.IsNullOrEmpty(e.Place)) pen.TextCentred(e.Place, D(cx + 117f, cy + 189f), 11.5f * u, Blue, 1.3f, seed + 3);
+                    if (fresh.Contains(e)) NewMark(D(cx + 180f, cy + 18f), seed + 6);
+                });
+            }
+        }
+
+        // ---- deeds: five to a page, a box to tick
+
+        void DeedPages()
+        {
+            var all = Deeds.All.All;
+            Heading(0, Spread == 0 ? "Deeds" : "More deeds", $"{Book.Count(JournalBook.Deed)} of {all.Count}", 400);
+            int first = Spread * 10;
+            for (int i = 0; i < 10 && first + i < all.Count; i++)
+            {
+                var d = all[first + i];
+                int page = i / 5;
+                float x = page * PageW + Margin, y = 140f + (i % 5) * 122f;
+                var e = Book.Find(JournalBook.Deed, d.Id);
+                int seed = 4000 + (first + i) * 31;
+                void Row(bool done)
+                {
+                    Doodles.Icon(pen, d.Doodle, R(x - 4f, y + 2f, 96f, 96f), seed, done);
+                    pen.Text(d.Name, D(x + 108f, y + 40f), 19f * u, done ? Lead : Faint, 1.9f, seed + 1);
+                    float ly = y + 62f;
+                    foreach (var line in Pencil.Wrap(d.How, 12.5f, 330f).Take(2)) { pen.Text(line, D(x + 108f, ly), 12.5f * u, done ? Blue : Faint, 1.35f, seed + 2); ly += 17f; }
+                    // the box, and the tick in it
+                    var b = D(x + 456f, y + 34f);
+                    pen.Stroke(new[] { b, b + new Vector2(24f, 1f) * u, b + new Vector2(25f, 25f) * u, b + new Vector2(0f, 24f) * u, b + new Vector2(0f, -1f) * u }, done ? Lead : Faint, 1.5f, 1f, seed + 3);
+                    if (!done) return;
+                    pen.Stroke(new[] { b + new Vector2(4f, 12f) * u, b + new Vector2(11f, 21f) * u, b + new Vector2(31f, -9f) * u }, Red, 2.6f, 0.8f, seed + 4);
+                    pen.TextCentred($"day {e.Day}", b + new Vector2(13f, 45f) * u, 11.5f * u, Soft, 1.3f, seed + 5);
+                }
+                if (e == null) { pen.Begin(); Row(false); continue; }
+                Entry(e, () =>
+                {
+                    Row(true);
+                    if (fresh.Contains(e)) NewMark(D(x + 392f, y + 26f), seed + 6);
+                });
+            }
+        }
+    }
+
+    /// <summary>The slip of paper in the corner of the screen: what was just written in the journal, drawn while one looks.
+    /// A fish's slip stays for as long as the fish is held up; the others go by themselves.</summary>
+    public sealed partial class JournalCard : Control
+    {
+        const float SlideIn = 0.28f, Stay = 4.4f, SlideOut = 0.35f, WriteSpeed = 2300f;
+        static readonly Color Paper = Palette.Hex("#fbf3e0"), Lead = Doodles.Lead, Soft = new(Palette.Hex("#6b5a4a"), 0.85f), Red = new(Palette.Hex("#c8452f"), 0.95f);
+
+        readonly Queue<(Noted N, bool Hold)> queue = new();
+        Noted cur; bool showing, hold;
+        float t, leaving = -1f;
+        Pencil pen;
+
+        public override void _Ready()
+        {
+            MouseFilter = MouseFilterEnum.Ignore;
+            pen = new Pencil(this);
+        }
+
+        /// <summary>The book is open: it shows what is new itself, so the slips stay away meanwhile (the one held for a fish
+        /// in hand comes back when the book shuts).</summary>
+        public bool BookOpen { get => bookOpen; set { if (bookOpen != value) { bookOpen = value; QueueRedraw(); } } }
+        bool bookOpen;
+
+        public void Show(Noted n, bool holdIt)
+        {
+            if (bookOpen && !holdIt) return;
+            if (showing)
+            {
+                if (!holdIt || hold) { queue.Enqueue((n, holdIt)); return; }
+                // a fish in hand does not wait behind older news: its slip goes on top, and the rest follows after it
+                var rest = queue.ToList();
+                queue.Clear();
+                if (leaving < 0f) queue.Enqueue((cur, false));
+                foreach (var q in rest) queue.Enqueue(q);
+            }
+            cur = n; hold = holdIt; showing = true; t = 0f; leaving = -1f;
+            QueueRedraw();
+        }
+
+        /// <summary>The held slip may go now (after it has been there long enough to read).</summary>
+        public void Release()
+        {
+            hold = false;
+            // (ones waiting that were to be held are for a fish no longer in hand)
+            if (queue.Count > 0) { var rest = queue.Select(q => (q.N, false)).ToList(); queue.Clear(); foreach (var q in rest) queue.Enqueue(q); }
+        }
+
+        public override void _Process(double delta)
+        {
+            if (bookOpen) { if (!hold) showing = false; queue.Clear(); return; }
+            if (!showing) return;
+            t += (float)delta;
+            if (leaving < 0f && !hold && t > Stay) leaving = 0f;
+            if (leaving >= 0f)
+            {
+                leaving += (float)delta;
+                if (leaving >= SlideOut)
+                {
+                    showing = false;
+                    if (queue.Count > 0) { var (n, h) = queue.Dequeue(); Show(n, h); }
+                }
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            if (!showing || bookOpen) return;
+            var e = cur.Entry;
+            float s = Mathf.Clamp(Size.Y / 1080f, 0.65f, 1.7f);
+            bool fish = e.Kind == JournalBook.Fish;
+            float w = 300f, h = fish ? 236f : 222f;
+            float slide = leaving >= 0f ? Mathf.Clamp(leaving / SlideOut, 0f, 1f) : 1f - Mathf.Clamp(t / SlideIn, 0f, 1f);
+            slide = slide * slide;
+            var pos = new Vector2(Size.X - (w + 34f) * s + slide * (w + 80f) * s, 150f * s);
+            float u = s;
+            DrawSetTransform(pos, Mathf.DegToRad(-3f + slide * 10f), Vector2.One);
+            DrawRect(new Rect2(5f * u, 7f * u, w * u, h * u), new Color(0f, 0f, 0f, 0.22f));
+            DrawRect(new Rect2(0f, 0f, w * u, h * u), Paper);
+            DrawRect(new Rect2(0f, 0f, w * u, h * u), Palette.Hex("#d9c8a4"), false, Math.Max(1f, 1.5f * u));
+            // a piece of tape holds it
+            DrawSetTransform(pos + new Vector2((w * 0.5f - 44f) * u, -13f * u).Rotated(Mathf.DegToRad(-3f)), Mathf.DegToRad(-7f), Vector2.One);
+            DrawRect(new Rect2(0f, 0f, 88f * u, 26f * u), new Color(0.96f, 0.9f, 0.62f, 0.72f));
+            DrawSetTransform(pos, Mathf.DegToRad(-3f + slide * 10f), Vector2.One);
+
+            pen.Scale = u; pen.Alpha = 1f;
+            pen.Begin(Math.Max(0f, t - SlideIn * 0.6f) * WriteSpeed * u);
+            Vector2 D(float x, float y) => new Vector2(x, y) * u;
+            int seed = 7000 + Math.Abs((e.Kind + e.Id).GetHashCode() % 5000);
+            string head = e.Kind switch
+            {
+                JournalBook.Fish => cur.New ? "a new fish!" : "caught one!",
+                JournalBook.Dog => "a new friend!",
+                JournalBook.Deed => "a deed done!",
+                _ => "for my journal:",
+            };
+            pen.Text(head, D(18f, 34f), 15f * u, cur.New || e.Kind != JournalBook.Fish ? Red : Soft, 1.7f, seed);
+            var box = fish ? new Rect2(D(40f, 44f), D(220f, 110f)) : new Rect2(D(92f, 42f), D(116f, 116f));
+            Doodles.Entry(pen, e, box, seed + 1);
+            pen.TextCentred(e.Name, D(w * 0.5f, h - 52f), 21f * u, Lead, 2f, seed + 2);
+            string line = e.Kind switch
+            {
+                JournalBook.Fish => $"{(int)MathF.Round(cur.Size)} cm" + (cur.Record ? "  - my biggest yet!" : !cur.New && e.Count > 1 ? $"  (number {e.Count})" : ""),
+                JournalBook.Deed => Deeds.All.Get(e.Id)?.How ?? "",
+                JournalBook.Dog => "we are friends now",
+                _ => e.Id == "horse" ? "I rode one!" : "I led one on a rope",
+            };
+            float size = 13.5f;
+            while (size > 9.5f && Pencil.Measure(line, size) > w - 24f) size -= 0.5f;
+            pen.TextCentred(line, D(w * 0.5f, h - 26f), size * u, fish && cur.Record ? Red : Soft, 1.45f, seed + 3);
+            pen.Text(GameInput.KeyName(JournalFeature.Action), D(w - 30f, 26f), 11f * u, Soft, 1.3f, seed + 4);
+            DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        }
+    }
+}

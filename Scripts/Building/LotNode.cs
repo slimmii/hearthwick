@@ -195,6 +195,17 @@ namespace Hearthwick.Building
         /// <summary>Is the player in one of this lot's rooms right now (its roof taken off)?</summary>
         public bool PlayerInside => interior && !Editing;
 
+        /// <summary>The floor of the room a point is in (the highest one whose floor is under it), or -1: not in a room.</summary>
+        public int LevelAt(Vector3 world)
+        {
+            var lp = WorldToLocal(world);
+            int tx = (int)Mathf.Floor(lp.X / Tile), tz = (int)Mathf.Floor(lp.Z / Tile);
+            if (!Model.InBounds(tx, tz)) return -1;
+            for (int l = LotModel.MaxLevels - 1; l >= 0; l--)
+                if (Model.RoomAt(l, tx, tz) != 0 && lp.Y >= FloorY(l) - 0.6f) return l;
+            return -1;
+        }
+
         /// <summary>Is this floor shown right now? (Inside, the floors above the player's are hidden; in build mode the
         /// ones above the floor being worked on.)</summary>
         public bool LevelShown(int level) => level < 0 || level >= levelNodes.Count || levelNodes[level].Visible;
@@ -211,11 +222,8 @@ namespace Hearthwick.Building
             bool nowInside = false; int lvl = 0;
             if (!Editing && w.Mode == GameMode.Play && player.Riding == null)
             {
-                var lp = WorldToLocal(player.GlobalPosition);
-                int tx = (int)Mathf.Floor(lp.X / Tile), tz = (int)Mathf.Floor(lp.Z / Tile);
-                if (Model.InBounds(tx, tz))
-                    for (int l = LotModel.MaxLevels - 1; l >= 0; l--)
-                        if (Model.RoomAt(l, tx, tz) != 0 && lp.Y >= FloorY(l) - 0.6f) { nowInside = true; lvl = l; break; }
+                int at = LevelAt(player.GlobalPosition);
+                if (at >= 0) { nowInside = true; lvl = at; }
             }
             if (nowInside != interior || (nowInside && lvl != insideLevel)) { interior = nowInside; insideLevel = lvl; ApplyView(); }
 

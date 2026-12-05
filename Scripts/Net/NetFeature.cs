@@ -334,7 +334,15 @@ namespace Hearthwick.Net
                 s.TrainSeat = (byte)rail.SeatIndex;
             }
             if (world.Mode is GameMode.Build or GameMode.Plot) s.Flags |= StateFlags.Building;
+            // a line out: the float, the phase and the fish, so the others see the rod, the float and the catch
+            if (Fishing.FishingFeature.Current?.NetState is { Phase: not Fishing.FishPhase.None } line)
+            {
+                s.Flags |= StateFlags.Fishing;
+                s.FloatX = line.FloatX; s.FloatZ = line.FloatZ; s.FishPhase = (byte)line.Phase; s.FishCode = line.FishCode;
+                s.FishKind = (byte)Math.Max(0, Fishing.FishKinds.IndexOf(line.Species)); s.FishCm = (byte)Math.Clamp((int)line.Cm, 0, 255);
+            }
             bool changed = !sentAny || s.Pose != lastSent.Pose || s.Flags != lastSent.Flags || s.Horse != lastSent.Horse
+                || s.FishPhase != lastSent.FishPhase || s.FishCode != lastSent.FishCode
                 || s.TrainCar != lastSent.TrainCar || s.TrainSeat != lastSent.TrainSeat
                 || new Vector3(s.X - lastSent.X, s.Y - lastSent.Y, s.Z - lastSent.Z).LengthSquared() > 1e-4f
                 || Mathf.Abs(Mathf.AngleDifference(s.Facing, lastSent.Facing)) > 0.01f || Mathf.Abs(s.Speed - lastSent.Speed) > 0.05f

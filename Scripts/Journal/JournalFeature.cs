@@ -1,0 +1,284 @@
+// The player's journal (J): the fish they caught (and let go), the farm animals they led, the dogs that became their
+// friends, and the deeds they did. The book itself is data (Model/JournalBook.cs); this feature keeps it, writes things
+// down as they happen, and shows it (JournalScreen.cs: the book; JournalCard: the slip of paper that scribbles a new
+// entry in the corner of the screen).
+// The journal is the player's own, so it is not part of the world's save (which a guest gets from the host, and which
+// the server keeps for everyone): it is one file next to the save, written whenever something is added. A new game
+// starts a new one.
+// To write something new down from another feature: world.Feature<JournalFeature>()?.Deed("id") for a deed (add it to
+// Deeds.All), or Note(kind, id, name) for a thing.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Godot;
+using Hearthwick.Ambient;
+using Hearthwick.Core;
+using Hearthwick.Fishing;
+using Hearthwick.Mcp;
+using Hearthwick.UI;
+using Hearthwick.World;
+using S = Hearthwick.Mcp.McpSchema;
+
+namespace Hearthwick.Journal
+{
+    [GameFeature("journal", 350)]
+    public sealed partial class JournalFeature : Node, IGameFeature, IMcpState
+    {
+        public const string Action = "journal";
+        /// <summary>The towns the player set foot in (for the traveller's deed): entries of this kind, not shown as a page.</summary>
+        public const string Place = "place";
+
+        public JournalBook Book { get; private set; } = new();
+        GameWorld world;
+        JournalScreen screen;
+        JournalCard card;
+        float pollIn;
+        int writtenRev = -1;
+        bool controlsWere = true;
+
+        static string FilePath => SaveSystem.InMemory ? null : System.IO.Path.ChangeExtension(SaveSystem.Path, ".journal.json");
+
+        public void Init(GameWorld w)
+        {
+            world = w;
+            GameInput.Define(Action, Key.J);
+            Read();
+        }
+
+        // the world's save only says there is a journal: so a game that is loaded keeps its book, and only a new game
+        // starts a new one (not a guest's "new game" on joining someone: their own save is suspended meanwhile)
+        public JsonNode Save() => new JsonObject { ["v"] = 1 };
+        public void Load(JsonNode data) { }
+        public void NewGame()
+        {
+            if (SaveSystem.Suspended) return;
+            Book.Clear();
+            Write();
+        }
+
+        void Read()
+        {
+            Book = new JournalBook();
+            try
+            {
+                if (FilePath is string path && System.IO.File.Exists(path)) Book = JournalBook.FromJson(JsonNode.Parse(System.IO.File.ReadAllText(path)));
+            }
+            catch (Exception e) { GD.PrintErr($"[journal] could not read the journal: {e.Message}"); }
+            writtenRev = Book.Revision;
+        }
+
+        void Write()
+        {
+            writtenRev = Book.Revision;
+            if (FilePath is not string path) return;
+            try { System.IO.File.WriteAllText(path, Book.ToJson().ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true })); }
+            catch (Exception e) { GD.PrintErr($"[journal] could not write the journal: {e.Message}"); }
+        }
+
+        string Here()
+        {
+            var p = world.Player.GlobalPosition;
+            return WorldLayout.RegionAt(new P2(p.X, p.Z));
+        }
+
+        // ---------------------------------------------------------------- writing things down
+
+        /// <summary>Writes a thing down (once: count false) and shows the slip of paper when it is new.</summary>
+        public Noted Note(string kind, string id, string name, string place = null, float size = 0f, string look = null, bool count = false, bool hold = false)
+        {
+            var n = Book.Note(kind, id, name, world.Time.Day, world.Time.Hour, place ?? Here(), size, look, count);
+            if (kind != Place && (n.New || hold)) card?.Show(n, hold);
+            return n;
+        }
+
+        /// <summary>A fish was caught: one more of its kind in the book, and whatever deeds that makes.</summary>
+        public Noted NoteFish(FishSpecies s, float cm, string place, bool snowy)
+        {
+            var n = Note(JournalBook.Fish, s.Id, s.Name, place, cm, count: true, hold: true);
+            if (FishKinds.TimeOf(world.Time.Hour) == Times.Night) Deed("night_fisher");
+            if (snowy) Deed("frost_fisher");
+            CheckDue();
+            return n;
+        }
+
+        /// <summary>Something was done (Deeds.All): written down the first time.</summary>
+        public void Deed(string id)
+        {
+            if (Book.Has(JournalBook.Deed, id) || Deeds.All.Get(id) is not Deed d) return;
+            Note(JournalBook.Deed, id, d.Name);
+        }
+
+        void CheckDue() { foreach (var id in Deeds.Due(Book)) Deed(id); }
+
+        /// <summary>The fish is back in the water: the slip that was held up while it was shown goes too.</summary>
+        public void HideCard() => card?.Release();
+
+        /// <summary>Looks at what the player is up to, once a second.</summary>
+        void Poll()
+        {
+            var p = world.Player;
+            if (world.Mode == GameMode.Build) Deed("builder");
+            if (world.Mode != GameMode.Play) return;
+            if (p.Swimming) Deed("swimmer");
+            if (p.Riding is Horses.Horse) Note(JournalBook.Animal, "horse", "Horse");
+            if (p.Riding is Trains.TrainCar) Deed("passenger");
+            // the animals on the player's rope
+            if (world.Feature<AmbientFeature>() is AmbientFeature amb)
+                foreach (var a in amb.Animals)
+                {
+                    if (a.LedBy != p) continue;
+                    string kind = a.Kind == "piglet" ? "pig" : a.Kind;
+                    if (JournalBook.Animals.Contains(kind)) Note(JournalBook.Animal, kind, char.ToUpperInvariant(kind[0]) + kind[1..]);
+                }
+            // the dogs that are the player's (by name, as the dogs themselves have it)
+            if (world.Feature<DogsFeature>() is DogsFeature dogs)
+                foreach (var d in dogs.Dogs)
+                    if (d.OwnerName != null && d.OwnerName == p.Appearance.Name && !string.IsNullOrEmpty(d.DogName))
+                        Note(JournalBook.Dog, d.DogName, d.DogName, look: d.Look + (d.Pup ? ",pup" : ""));
+            // towns
+            var at = new P2(p.GlobalPosition.X, p.GlobalPosition.Z);
+            foreach (var t in WorldLayout.Towns)
+                if ((at - t.Center).Length < t.Radius * 0.7f) Note(Place, t.Id, t.Name, t.Name);
+            if (WorldLayout.Towns.Count > 0 && WorldLayout.Towns.All(t => Book.Has(Place, t.Id))) Deed("traveller");
+            if (world.Time.Aurora > 0.35f) Deed("northern_lights");
+            CheckDue();
+        }
+
+        public void Tick(double dt)
+        {
+            if (UiRoot.Instance == null || world?.Player == null) return;
+            if (screen == null)
+            {
+                screen = new JournalScreen { Name = "Journal", Visible = false, Feature = this };
+                UiRoot.Instance.AddScreen(screen);
+                card = new JournalCard { Name = "JournalCard" };
+                UiRoot.Instance.AddScreen(card);
+            }
+            if (Input.IsActionJustPressed(Action) && !GameInput.Typing && (world.Mode == GameMode.Play || screen.Visible)) Toggle(!screen.Visible);
+            if (screen.Visible && world.Mode != GameMode.Play) Toggle(false);
+            if (screen.Visible) world.InteractUsed = true;         // (E turns no door handles while one reads)
+            card.BookOpen = screen.Visible;
+            pollIn -= (float)dt;
+            if (pollIn <= 0f)
+            {
+                pollIn = 1f;
+                Poll();
+                if (Book.Revision != writtenRev) Write();
+            }
+        }
+
+        /// <summary>Opens or shuts the book (the player stands still while reading).</summary>
+        public void Toggle(bool open, string section = null)
+        {
+            if (screen == null || open == screen.Visible) { if (open && section != null) screen?.Go(section); return; }
+            if (open) { controlsWere = world.Player.ControlsEnabled; world.Player.ControlsEnabled = false; screen.Open(section); }
+            else { world.Player.ControlsEnabled = controlsWere; screen.Visible = false; if (Book.Revision != writtenRev) Write(); }
+        }
+
+        public bool IsOpen => screen != null && screen.Visible;
+
+        // ---------------------------------------------------------------- MCP
+
+        public string StateKey => "journal";
+        public JsonNode McpState() => new JsonObject
+        {
+            ["open"] = IsOpen, ["section"] = screen?.Section, ["page"] = screen?.Spread ?? 0,
+            ["fish"] = Book.Count(JournalBook.Fish), ["animals"] = Book.Count(JournalBook.Animal), ["dogs"] = Book.Count(JournalBook.Dog),
+            ["deeds"] = Book.Count(JournalBook.Deed), ["unseen"] = Book.Entries.Count(e => !e.Seen && e.Kind != Place),
+        };
+
+        static JsonObject EntryJson(JournalEntry e)
+        {
+            var o = new JsonObject { ["kind"] = e.Kind, ["id"] = e.Id, ["name"] = e.Name, ["day"] = e.Day, ["hour"] = Math.Round(e.Hour, 1), ["place"] = e.Place, ["seen"] = e.Seen };
+            if (e.Kind == JournalBook.Fish) { o["count"] = e.Count; o["biggest_cm"] = e.Best; }
+            return o;
+        }
+
+        public void RegisterMcp(McpRegistry reg)
+        {
+            reg.AddSync("journal_get", "The player's journal: the fish caught (how many of each kind, the biggest, when and where first), the farm " +
+                "animals led on a rope (and the horse ridden), the dogs befriended, the towns visited and the deeds done. 'missing' lists what " +
+                "is not in it yet: the fish with where to look for them, the deeds with what they take.",
+                S.Object(("missing", S.Bool("also list what is not found yet (default false)"))), (c, a) =>
+            {
+                var o = (JsonObject)McpState();
+                foreach (var kind in new[] { JournalBook.Fish, JournalBook.Animal, JournalBook.Dog, JournalBook.Deed, Place })
+                {
+                    var arr = new JsonArray();
+                    foreach (var e in Book.Of(kind)) arr.Add(EntryJson(e));
+                    o[kind + "_entries"] = arr;
+                }
+                if (a.Bool("missing", false))
+                {
+                    var fish = new JsonArray();
+                    foreach (var s in FishKinds.All.All) if (!Book.Has(JournalBook.Fish, s.Id)) fish.Add(new JsonObject { ["id"] = s.Id, ["name"] = s.Name, ["where"] = s.Where });
+                    var deeds = new JsonArray();
+                    foreach (var d in Deeds.All.All) if (!Book.Has(JournalBook.Deed, d.Id)) deeds.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name, ["how"] = d.How });
+                    o["missing_fish"] = fish; o["missing_deeds"] = deeds;
+                }
+                return McpToolResult.Json(o);
+            });
+            reg.AddSync("journal_open", "Opens the journal (the J key) at a chapter, or shuts it. Chapters: fish, animals, deeds. 'page' turns to a " +
+                "spread of that chapter (0 is the first). Take a screenshot to see it: new entries scribble themselves in over a second or two.",
+                S.Object(("open", S.Bool("false shuts it (default true)")), ("section", S.Str("the chapter", "fish", "animals", "deeds")), ("page", S.Num("the spread, from 0", 0, 20))), (c, a) =>
+            {
+                if (screen == null) throw new McpToolException("the journal is not ready yet (the game has to be playing)");
+                bool open = a.Bool("open", true);
+                if (open && c.W.Mode != GameMode.Play) throw new McpToolException("the journal opens while playing (not in the title screen or build mode)");
+                Toggle(open, a.Str("section"));
+                if (open && a.Has("page")) screen.Turn((int)a.Num("page", 0), absolute: true);
+                return McpToolResult.Json(McpState());
+            });
+            reg.AddSync("journal_note", "Writes something in the journal as if it had happened (for looking at the journal's pages without playing " +
+                "for hours): a fish by its species id with a length, an animal (chicken, duck, sheep, pig, cow, horse), a dog by name, a deed " +
+                "by id, or 'everything'. 'clear' empties the journal first.",
+                S.Object(("kind", S.Str("what to write down", "fish", "animal", "dog", "deed", "everything")), ("id", S.Str("the species, animal kind, dog's name or deed id")),
+                    ("cm", S.Num("a fish's length (default: a middling one)", 1, 300)), ("clear", S.Bool("empty the journal first (default false)")),
+                    ("seen", S.Bool("mark what is written as already seen, so it does not scribble itself in (default false)"))), (c, a) =>
+            {
+                if (a.Bool("clear", false)) Book.Clear();
+                string kind = a.Str("kind", ""), id = a.Str("id", "");
+                var before = Book.Entries.Count;
+                void FishOf(FishSpecies s, float cm) => Book.Note(JournalBook.Fish, s.Id, s.Name, world.Time.Day, world.Time.Hour, Here(), cm);
+                switch (kind)
+                {
+                    case "fish":
+                        if (FishKinds.All.Get(id) is not FishSpecies sp) throw new McpToolException($"no fish '{id}' (fish_list with species: true lists them)");
+                        float cm = (float)a.Num("cm", MathF.Round((sp.MinCm + sp.MaxCm) * 0.5f));
+                        NoteFish(sp, cm, Here(), false);
+                        break;
+                    case "animal":
+                        if (!JournalBook.Animals.Contains(id)) throw new McpToolException("an animal is one of: " + string.Join(", ", JournalBook.Animals));
+                        Note(JournalBook.Animal, id, char.ToUpperInvariant(id[0]) + id[1..]);
+                        break;
+                    case "dog":
+                        if (id.Length == 0) throw new McpToolException("a dog needs a name (id)");
+                        Note(JournalBook.Dog, id, id, look: (Math.Abs(id.GetHashCode()) % AnimalMeshes.DogLooks) + (id.Length % 3 == 0 ? ",pup" : ""));
+                        break;
+                    case "deed":
+                        if (Deeds.All.Get(id) == null) throw new McpToolException("no deed '" + id + "': " + string.Join(", ", Deeds.All.All.Select(d => d.Id)));
+                        Deed(id);
+                        break;
+                    case "everything":
+                    {
+                        int i = 0;
+                        foreach (var s in FishKinds.All.All) { if (i++ % 4 != 3) FishOf(s, MathF.Round(s.MinCm + (s.MaxCm - s.MinCm) * (0.2f + 0.6f * ((i * 37) % 10) / 10f))); }
+                        foreach (var k in JournalBook.Animals.Take(3)) Book.Note(JournalBook.Animal, k, char.ToUpperInvariant(k[0]) + k[1..], world.Time.Day, world.Time.Hour, Here(), count: false);
+                        foreach (var (n, l) in new[] { ("Biscuit", "0"), ("Pepper", "1,pup"), ("Snowy", "3") }) Book.Note(JournalBook.Dog, n, n, world.Time.Day, world.Time.Hour, Here(), look: l, count: false);
+                        foreach (var d in Deeds.All.All.Take(9)) Book.Note(JournalBook.Deed, d.Id, d.Name, world.Time.Day, world.Time.Hour, Here(), count: false);
+                        break;
+                    }
+                    default:
+                        if (!a.Bool("clear", false)) throw new McpToolException("kind is one of: fish, animal, dog, deed, everything");
+                        break;
+                }
+                if (a.Bool("seen", false)) foreach (var e in Book.Entries.ToList()) Book.MarkSeen(e);
+                screen?.Refresh();
+                var o = (JsonObject)McpState();
+                o["added"] = Book.Entries.Count - before;
+                return McpToolResult.Json(o);
+            });
+        }
+    }
+}

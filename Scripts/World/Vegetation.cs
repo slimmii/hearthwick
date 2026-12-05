@@ -333,7 +333,7 @@ namespace Hearthwick.World
             {
                 float w = world.HF.WaterAt(s.X, s.Z);
                 if (float.IsNaN(w)) return;
-                y = w + 0.02f;
+                y = w + 0.065f;                 // over the water's highest wave (0.06): under it they would show as foam
             }
             else y = world.HF.Height(s.X, s.Z) - 0.05f;
             Vector3? n = k.AlignToSlope ? world.Terrain.NormalAt(s.X, s.Z) : null;

@@ -1,5 +1,5 @@
-# Farm animal sketches (game metres, y up, front -Z): cows, sheep, pigs, chickens and ducks, smooth and rounded like
-# the characters. Each animal
+# Farm animal sketches (game metres, y up, front -Z): cows, sheep, pigs, chickens and ducks, and the wild dogs, smooth
+# and rounded like the characters. Each animal
 # is a few parts (body, head, leg, tail) that the game hangs on nodes and animates; here they are put together standing
 # still. Ports to Scripts/Ambient/AnimalMeshes.cs part by part.
 # Run in Blender: exec(open('<repo>/tools/blender_sketch/animals.py').read()). It builds its own scene ("Animals").
@@ -190,6 +190,86 @@ def duck(look=0):
             b.sphere((sx * 0.07, 0.075, -0.035), 0.017, Ink, 5, 6); b.sphere((sx * 0.078, 0.083, -0.043), 0.006, White, 3, 4)
     return [((0, 0.0, 0), body), ((0, 0.16, -0.16), head)]
 
+# ---------------------------------------------------------------- dog (body at y 0.35; the head hangs on a neck pivot inside the chest at +(0, 0.07, -0.21);
+# hips (+-0.1, -0.05, +-0.19); tail +(0, 0.1, 0.26); a tamed one wears a collar, a part of its own on the head's pivot)
+# look: 0 a tan mutt, 1 black and tan, 2 white with brown patches, 3 a grey husky (pricked ears, a curled tail), 4 chocolate, 5 golden
+DOG_LOOKS = [
+    # coat, under (belly, chest, muzzle, paws), ears, patches, ears' kind, tail's kind
+    ('#c98b4a', '#f4e6cc', '#8a5a3a', None, 'flop', 'plume'),
+    ('#3a3236', '#c98b4a', '#2f2729', None, 'flop', 'whip'),
+    ('#fbf7ee', '#fbf7ee', '#8a5a3a', '#8a5a3a', 'flop', 'whip'),
+    ('#8a8d96', '#fbf7ee', '#6f727c', None, 'point', 'curl'),
+    ('#6b4630', '#7d5438', '#553623', None, 'flop', 'whip'),
+    ('#e2b060', '#f6e3b4', '#c98b4a', None, 'flop', 'plume'),
+]
+DOG_BODY_Y = 0.35
+def dog(look=0, collar=False):
+    coat, under, earc, patch, ears, tailk = DOG_LOOKS[look]
+    coat = hexc(coat); under = hexc(under); earc = hexc(earc); patch = hexc(patch) if patch else None
+    nose = hexc('#2f2729'); red = hexc('#c4473a'); gold = hexc('#f2c14e')
+    husky = look == 3
+    rnd = random.Random(look * 5 + 11)
+    patches = [(rnd.uniform(0.1, 0.9), (0.0 if i % 2 == 0 else 0.5) + rnd.uniform(-0.05, 0.16), rnd.uniform(0.12, 0.2), rnd.uniform(0.08, 0.13)) for i in range(5)] if patch else []
+    N = 24; SEG = 24
+    def belly(a, lo=0.6, hi=0.9):
+        """How much a point around the body (0..1, 0.75 underneath) is on the pale underside (a soft edge)."""
+        k = min(1.0, max(0.0, min(a - lo, hi - a) / 0.05)); return k * k * (3 - 2 * k)
+    def body_col(i, j):
+        t = i / N; a = j / SEG
+        c = mix(coat, patch, patch_k(patches, t, a)) if patch else coat
+        k = belly(a, 0.52, 0.98) if husky else belly(a)
+        if t < 0.25: k = max(k, belly(a, 0.5, 1.0) * (1 - t / 0.25))                    # a bib on the chest
+        return mix(c, under, k)
+    def body(b):
+        k = smooth([(0.03, -0.27, 0.125, 0.14), (0.0, -0.14, 0.165, 0.18), (0.005, 0.03, 0.158, 0.165), (0.03, 0.17, 0.142, 0.145), (0.04, 0.28, 0.115, 0.12)], N)
+        b.sweep([(0, r[0], r[1]) for r in k], [r[2] for r in k], [r[3] for r in k], coat, SEG, 2.3, body_col)
+    def head(b):
+        # the neck, from inside the chest up to the skull (the husky's white throat)
+        b.sweep([(0, -0.05, 0.08), (0, 0.05, -0.02), (0, 0.13, -0.09)], [0.125, 0.115, 0.105], [0.13, 0.118, 0.108], coat, 14, 2.2,
+                (lambda i, j: mix(coat, under, belly(j / 14, 0.55, 0.95))) if husky else None)
+        # a big round skull, the cheeks full, narrowing to the muzzle
+        k = smooth([(0.21, -0.02, 0.125, 0.12), (0.23, -0.13, 0.168, 0.155), (0.22, -0.24, 0.16, 0.14), (0.19, -0.32, 0.11, 0.092)], 10)
+        def skull_col(i, j):
+            a = j / 18
+            if husky: return mix(coat, under, max(belly(a, 0.5, 1.0), 1.0 if i >= 8 else 0.0))          # a white face under a grey cap
+            if patch: return patch if (i <= 6 and 1 <= j <= 6) else coat                                # a patch over one eye
+            return coat
+        b.sweep([(0, r[0], r[1]) for r in k], [r[2] for r in k], [r[3] for r in k], coat, 18, 2.4, skull_col)
+        # the muzzle: short and soft, the nose a dark button on its tip
+        b.sweep([(0, 0.172, -0.29), (0, 0.16, -0.39), (0, 0.155, -0.455)], [0.095, 0.084, 0.07], [0.08, 0.068, 0.058], under, 14, 2.3)
+        b.ellipsoid((0, 0.186, -0.502), (0.037, 0.028, 0.026), nose, 6, 10)
+        eyes(b, 0.086, 0.262, -0.318, 0.036)
+        if look == 1:                                                                    # tan brows
+            for sx in (-1, 1): b.sphere((sx * 0.078, 0.322, -0.305), 0.021, under, 5, 8)
+        for sx in (-1, 1):
+            if ears == 'flop':                                                           # ears hanging down beside the cheeks
+                with b.push((sx * 0.13, 0.33, -0.12), axis=(0, 0, 1), deg=sx * -72):
+                    b.ellipsoid((sx * 0.09, 0, 0), (0.115, 0.032, 0.078), earc, 6, 10)
+            else:                                                                        # pricked ears, pink inside
+                b.sweep([(sx * 0.095, 0.32, -0.1), (sx * 0.115, 0.42, -0.105), (sx * 0.125, 0.5, -0.11)], [0.062, 0.045, 0.0], [0.032, 0.024, 0.0], earc, 8)
+                b.sweep([(sx * 0.098, 0.345, -0.128), (sx * 0.114, 0.415, -0.128), (sx * 0.12, 0.465, -0.128)], [0.036, 0.026, 0.0], [0.012, 0.01, 0.0], Pink, 6)
+    def collar_part(b):
+        # (round the neck, at right angles to it; a gold tag hangs in front)
+        c = Vector((0, 0.055, -0.025)); n = Vector((0, 0.82, -0.57)).normalized(); u = Vector((1, 0, 0)); v = n.cross(u)
+        b.tube([c + (u * math.cos(math.tau * i / 16) + v * math.sin(math.tau * i / 16)) * 0.124 for i in range(17)], 0.021, red, 6, False)
+        b.sphere(c + v * 0.142 + Vector((0, -0.012, 0)), 0.027, gold, 5, 8)
+    def leg(b):
+        b.lathe((0, 0, 0), [(0.0, 0.08), (0.055, 0.064), (0.073, 0.0), (0.066, -0.09), (0.055, -0.17), (0.053, -0.24)], coat, 10)
+        b.ellipsoid((0, -0.262, -0.02), (0.065, 0.04, 0.082), under, 6, 10)              # the paw
+    def tail(b):
+        if tailk == 'curl':                                                               # bushy, curled up over the back
+            b.sweep([(0, -0.02, -0.05), (0, 0.06, 0.07), (0, 0.18, 0.1), (0, 0.26, 0.02), (0, 0.22, -0.07)], [0.045, 0.06, 0.066, 0.056, 0.03], [0.045, 0.06, 0.066, 0.056, 0.03], coat, 10, 2.0,
+                    lambda i, j: under if i >= 3 else coat)
+        else:
+            w = [0.038, 0.052, 0.05, 0.03] if tailk == 'plume' else [0.032, 0.03, 0.025, 0.017]
+            b.sweep([(0, -0.02, -0.05), (0, 0.04, 0.07), (0, 0.13, 0.14), (0, 0.23, 0.16)], w, w, coat, 8, 2.0,
+                    (lambda i, j: under if i >= 2 else coat) if tailk == 'plume' else None)
+    hips = [(-0.1, -0.05, -0.19), (0.1, -0.05, -0.19), (-0.1, -0.05, 0.19), (0.1, -0.05, 0.19)]
+    Y = DOG_BODY_Y
+    parts = [((0, Y, 0), body), ((0, Y + 0.07, -0.21), head), ((0, Y + 0.1, 0.26), tail)] + [((h[0], Y + h[1], h[2]), leg) for h in hips]
+    if collar: parts.insert(2, ((0, Y + 0.07, -0.21), collar_part))
+    return parts
+
 def assemble(name, parts, x, z, sc):
     b = FB()
     for off, fn in parts:
@@ -205,6 +285,9 @@ def build_animals():
     small = [('chicken_white', chicken(White)), ('chicken_brown', chicken(hexc('#c98b4a'))), ('chicken_black', chicken(hexc('#3a3236'))), ('duck_drake', duck(0)), ('duck_hen', duck(1)), ('duck_white', duck(2)), ('duckling', duck(3))]
     x = -3.0
     for n, p in small: out.append(assemble(n, p, x, 3, sc)); x += 1.0
+    dogs = [('dog_mutt', dog(0)), ('dog_black_tan', dog(1, True)), ('dog_patched', dog(2)), ('dog_husky', dog(3, True)), ('dog_chocolate', dog(4)), ('dog_golden', dog(5, True))]
+    x = -4.0
+    for n, p in dogs: out.append(assemble(n, p, x, 7, sc)); x += 1.6
     print(', '.join(out))
 
 build_animals()

@@ -41,6 +41,9 @@ How playing together works, and where to change it. For how to play it, see the 
 | the train, horses nobody rides, farm animals (and who leads which), villagers, residents walking about | the authority | below |
 | a horse being ridden | its rider's game | the rider's state names the horse; the others' copies follow the rider (`Horse.Puppet`) |
 | a seat on the train | the passenger's game | `StateFlags.OnTrain` with the car and seat; the others seat them in their own copy of the train, so they never lag behind it |
+| a fishing line: the rod, the float, the fish on it | the angler's game | `StateFlags.Fishing` with where the float is, the phase and the fish (`FishPhase`, `FishCode`, `FishKind`, `FishCm`); the others draw the rod, the float, the bite and the catch from it (`FishingFeature.Remote`), and their own float leaves that fish alone |
+| the fish in the water | nobody: every game works them out | which fish swims where is a function of the seed and the shared clock (`Fishing/Model/FishSchool.cs`), so everyone sees the same fish and nothing is sent |
+| the journal | each player's own game | not shared and not in the world's save: a file next to the player's own save (`Journal/JournalFeature.cs`), written also while a guest |
 | birds, butterflies, bees, fireflies | every game | decoration, each game its own |
 
 ## The living world
@@ -49,12 +52,14 @@ How playing together works, and where to change it. For how to play it, see the 
 
 - **`SharedWorld.Follower`**: another game simulates. The features skip their own logic and their copies follow:
   `Train.Follow` / `Coast` (the distance along the loop eased, stopping and leaving a station still fire `Arrived` /
-  `Departed`), `Horse.NetTo`, `Animal.NetTo` / `FollowNet`, `Villager.NetTo` / `FollowNet`, `Resident.NetTo` / `FollowNet` (`NetFollow`: ease
+  `Departed`), `Horse.NetTo`, `Animal.NetTo` / `FollowNet`, `DogsFeature.NetDog` (`Dog.NetTo` / `FollowNet`), `Villager.NetTo` / `FollowNet`, `Resident.NetTo` / `FollowNet` (`NetFollow`: ease
   toward the last state, carried on by its speed, snap after a jump). Residents are found by their lot and uid
   (`ResidentsFeature.KeyOf`) rather than a list index: every game makes them from its own copy of the lots.
 - **The authority simulates for everyone**: animals step when *any* player is near and shy from the nearest
   (`SharedWorld.Nearest`), villagers keep their distance from every player and face whoever talks to them, herding
-  keeps a trail per leader.
+  keeps a trail per leader. The dogs likewise: a wild dog greets the nearest player, and a tame one follows the trail
+  of its person, whichever player that is, and waits outside when *they* are indoors. Whose dog it is goes by the
+  player's name (the record carries their id while they are in the game), so it is theirs again when they rejoin.
 - **`Net/EntitySync.cs`** writes the records (`EntityRecord`: kind, index in its feature's list, x, z, a few bytes of
   its own), ten times a second, only what is within `NetInfo.EntityRange` (250 m) of another player and has changed,
   everything once a second. The server keeps the latest of each and sends each player what is near them (the train to
@@ -64,12 +69,15 @@ How playing together works, and where to change it. For how to play it, see the 
   sends it (`Msg.Request`, forwarded to the authority as `PeerRequest` with who asked); alone it returns false and the
   feature does it itself. The authority's handlers are registered with `SharedWorld.On`:
   `train_skip`, `train_call`, `train_hold` (MCP `train_board`), `whistle`, `lead`, `lead_fetch`, `unlead`, `unlead_all`,
-  `talk`, `villager_look` (a player became a villager: it takes their old look; Player/BecomeFeature.cs).
+  `talk`, `villager_look` (a player became a villager: it takes their old look; Player/BecomeFeature.cs), `dog_tame`,
+  `dog_fetch` (MCP `dog_tame` with `fetch`), `dog_pet`.
 - **Events**: the authority tells one player or everyone (`SharedWorld.Tell` → `Msg.Event` → `PeerEvent`, handlers
   with `SharedWorld.OnEvent`): `toast` (the rope went on, slipped off...), `villager_say`, `villager_look` (the authority
-  keeps the swapped looks and saves them with the villagers; a resident's is in its lot, so `Msg.LotSet` carries it).
+  keeps the swapped looks and saves them with the villagers; a resident's is in its lot, so `Msg.LotSet` carries it),
+  `dog_love` (hearts over a dog that was tamed or petted).
 - **The authority leaves** (dedicated server): the next game becomes the authority from its copies as they are. Herding
-  adopts the ropes it knows of and keeps animals that stand in a pen or far from their yard where they are.
+  adopts the ropes it knows of and keeps animals that stand in a pen or far from their yard where they are. The dogs
+  carry on from where they stand; a tame one finds its person again by name.
 
 Joining sends the guest the whole world as a save document (Brotli JSON): the host's world without the host's player
 (`WorldDoc.ForServer`), with the server's lots, plots and clock, and the guest's own look and remembered position. The
@@ -80,7 +88,10 @@ guest's own save untouched until they leave.
 
 For something that moves by itself (a creature, a cart), use the living world above instead: skip its logic when
 `SharedWorld.Follower`, add an `EntityKind` and its record in `EntitySync`, and route what players do to it through
-`Ask` / `On`. For a change the server keeps:
+`Ask` / `On`. For something a player holds or does that the others should only see (a fishing line, a seat on the
+train), let it ride on `PlayerState` behind a `StateFlags` bit: `NetFeature.SendState` fills it in, `RemotePlayer` hands
+it to the feature that draws it (`FishingFeature.Remote`), and the server passes it on without looking. For a change
+the server keeps:
 
 1. Raise an event where the world changes (`Events` in `Scripts/Core/Features.cs`), as `GateChanged` does.
 2. Add a message pair to `Msg` (client → server, server → client) and bump `NetInfo.ProtocolVersion`.

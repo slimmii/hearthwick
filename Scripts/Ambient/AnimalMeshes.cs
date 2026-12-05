@@ -1,4 +1,4 @@
-// The meshes of the farm animals, smooth and rounded like the characters and the horse: swept bodies, lathed legs whose
+// The meshes of the farm animals and the dogs, smooth and rounded like the characters and the horse: swept bodies, lathed legs whose
 // round tops sit inside the body, ellipsoid ears, round ink eyes with a glint. Each animal is a few parts (body, head,
 // leg, tail) in the local space of the node the game hangs them on and animates (Animals.cs). Sketched in Blender first:
 // tools/blender_sketch/animals.py mirrors this file part by part.
@@ -233,6 +233,128 @@ namespace Hearthwick.Ambient
             }
             tb.Tube(curl, 0.017f, skin, 6);
             return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
+        }
+
+        // ---------------------------------------------------------------- dog
+
+        /// <summary>The dogs' looks: 0 a tan mutt, 1 black and tan, 2 white with brown patches, 3 a grey husky (pricked ears,
+        /// a curled tail: the dog of the snowy north), 4 chocolate, 5 golden.</summary>
+        public const int DogLooks = 6, DogHusky = 3;
+
+        enum DogTail { Plume, Whip, Curl }
+
+        // coat, under (belly, chest, muzzle, paws), ears, patches, pricked ears, the tail
+        static readonly (string Coat, string Under, string Ears, string Patch, bool Pricked, DogTail Tail)[] DogCoats =
+        {
+            ("#c98b4a", "#f4e6cc", "#8a5a3a", null, false, DogTail.Plume),
+            ("#3a3236", "#c98b4a", "#2f2729", null, false, DogTail.Whip),
+            ("#fbf7ee", "#fbf7ee", "#8a5a3a", "#8a5a3a", false, DogTail.Whip),
+            ("#8a8d96", "#fbf7ee", "#6f727c", null, true, DogTail.Curl),
+            ("#6b4630", "#7d5438", "#553623", null, false, DogTail.Whip),
+            ("#e2b060", "#f6e3b4", "#c98b4a", null, false, DogTail.Plume),
+        };
+
+        /// <summary>A dog's colours by its look (the journal draws it from these): coat, underside, ears, and whether the
+        /// ears stand up.</summary>
+        public static (Color Coat, Color Under, Color Ears, bool Pricked) DogColours(int look)
+        {
+            var d = DogCoats[Mathf.PosMod(look, DogLooks)];
+            return (C(d.Coat), C(d.Under), C(d.Ears), d.Pricked);
+        }
+
+        /// <summary>How much a point around a body (0..1, 0.75 underneath) is on its pale underside (a soft edge).</summary>
+        static float Belly(float a, float lo = 0.6f, float hi = 0.9f)
+        {
+            float k = Mathf.Clamp(Mathf.Min(a - lo, hi - a) / 0.05f, 0f, 1f);
+            return k * k * (3f - 2f * k);
+        }
+
+        /// <summary>A dog, chunky and big headed: the body, the head on its neck (the head node is the neck's base inside
+        /// the chest), one leg, the tail, and the collar a tamed one wears (hung on the head node).</summary>
+        public static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail, Mesh Collar) Dog(int look)
+        {
+            var d = DogCoats[Mathf.PosMod(look, DogLooks)];
+            Color coat = C(d.Coat), under = C(d.Under), earC = C(d.Ears), nose = C("#2f2729"), red = C("#c4473a");
+            bool husky = look == DogHusky, patched = d.Patch != null;
+            var patch = patched ? C(d.Patch) : coat;
+            var rnd = new Random(look * 5 + 11);
+            var patches = new List<(float T, float A, float St, float Sa)>();
+            if (patched)
+                for (int i = 0; i < 5; i++) patches.Add((Rf(rnd, 0.1f, 0.9f), (i % 2 == 0 ? 0f : 0.5f) + Rf(rnd, -0.05f, 0.16f), Rf(rnd, 0.12f, 0.2f), Rf(rnd, 0.08f, 0.13f)));
+            const int N = 24, Seg = 24;
+            Color BodyCol(int i, int j)
+            {
+                float t = i / (float)N, a = j / (float)Seg;
+                var c = patched ? coat.Lerp(patch, PatchK(patches, t, a)) : coat;
+                float k = husky ? Belly(a, 0.52f, 0.98f) : Belly(a);
+                if (t < 0.25f) k = Mathf.Max(k, Belly(a, 0.5f, 1f) * (1f - t / 0.25f));                  // a bib on the chest
+                return c.Lerp(under, k);
+            }
+            var bb = new MeshBuilder();
+            SweepRows(bb, Smooth(new[] { new[] { 0.03f, -0.27f, 0.125f, 0.14f }, new[] { 0f, -0.14f, 0.165f, 0.18f }, new[] { 0.005f, 0.03f, 0.158f, 0.165f },
+                new[] { 0.03f, 0.17f, 0.142f, 0.145f }, new[] { 0.04f, 0.28f, 0.115f, 0.12f } }, N), coat, Seg, 2.3f, BodyCol);
+
+            var hb = new MeshBuilder();
+            // the neck, from inside the chest up to the skull (the husky's white throat)
+            hb.Sweep(new[] { V(0, -0.05f, 0.08f), V(0, 0.05f, -0.02f), V(0, 0.13f, -0.09f) }, new[] { 0.125f, 0.115f, 0.105f }, new[] { 0.13f, 0.118f, 0.108f }, coat, 14, null, 2.2f, true,
+                husky ? (i, j) => coat.Lerp(under, Belly(j / 14f, 0.55f, 0.95f)) : null);
+            // a big round skull, the cheeks full, narrowing to the muzzle
+            Color SkullCol(int i, int j)
+            {
+                if (husky) return coat.Lerp(under, Mathf.Max(Belly(j / 18f, 0.5f, 1f), i >= 8 ? 1f : 0f));   // a white face under a grey cap
+                if (patched) return i <= 6 && j >= 1 && j <= 6 ? patch : coat;                              // a patch over one eye
+                return coat;
+            }
+            SweepRows(hb, Smooth(new[] { new[] { 0.21f, -0.02f, 0.125f, 0.12f }, new[] { 0.23f, -0.13f, 0.168f, 0.155f }, new[] { 0.22f, -0.24f, 0.16f, 0.14f },
+                new[] { 0.19f, -0.32f, 0.11f, 0.092f } }, 10), coat, 18, 2.4f, SkullCol);
+            // the muzzle: short and soft, the nose a dark button on its tip
+            hb.Sweep(new[] { V(0, 0.172f, -0.29f), V(0, 0.16f, -0.39f), V(0, 0.155f, -0.455f) }, new[] { 0.095f, 0.084f, 0.07f }, new[] { 0.08f, 0.068f, 0.058f }, under, 14, null, 2.3f);
+            hb.Ellipsoid(V(0, 0.186f, -0.502f), V(0.037f, 0.028f, 0.026f), nose, 6, 10);
+            Eyes(hb, 0.086f, 0.262f, -0.318f, 0.036f);
+            if (look == 1)
+                foreach (float sx in Sides) hb.Sphere(V(sx * 0.078f, 0.322f, -0.305f), 0.021f, under, 5, 8);   // tan brows
+            foreach (float sx in Sides)
+            {
+                if (!d.Pricked)
+                {
+                    // ears hanging down beside the cheeks
+                    using (hb.PushXf(new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad(sx * -72f)), V(sx * 0.13f, 0.33f, -0.12f))))
+                        hb.Ellipsoid(V(sx * 0.09f, 0, 0), V(0.115f, 0.032f, 0.078f), earC, 6, 10);
+                }
+                else
+                {
+                    // pricked ears, pink inside
+                    hb.Sweep(new[] { V(sx * 0.095f, 0.32f, -0.1f), V(sx * 0.115f, 0.42f, -0.105f), V(sx * 0.125f, 0.5f, -0.11f) }, new[] { 0.062f, 0.045f, 0f }, new[] { 0.032f, 0.024f, 0f }, earC, 8);
+                    hb.Sweep(new[] { V(sx * 0.098f, 0.345f, -0.128f), V(sx * 0.114f, 0.415f, -0.128f), V(sx * 0.12f, 0.465f, -0.128f) }, new[] { 0.036f, 0.026f, 0f }, new[] { 0.012f, 0.01f, 0f }, Pink, 6);
+                }
+            }
+
+            // the collar: round the neck, at right angles to it; a gold tag hangs in front
+            var cb = new MeshBuilder();
+            Vector3 cc = V(0, 0.055f, -0.025f), cn = V(0, 0.82f, -0.57f).Normalized(), cu = Vector3.Right, cv = cn.Cross(cu);
+            var ring = new List<Vector3>();
+            for (int i = 0; i <= 16; i++) ring.Add(cc + (cu * Mathf.Cos(Mathf.Tau * i / 16f) + cv * Mathf.Sin(Mathf.Tau * i / 16f)) * 0.124f);
+            cb.Tube(ring, 0.021f, red, 6, false);
+            cb.Sphere(cc + cv * 0.142f + V(0, -0.012f, 0), 0.027f, Palette.Gold, 5, 8);
+
+            var lb = new MeshBuilder();
+            lb.Lathe(Vector3.Zero, Prof(0, 0.08f, 0.055f, 0.064f, 0.073f, 0, 0.066f, -0.09f, 0.055f, -0.17f, 0.053f, -0.24f), coat, 10);
+            lb.Ellipsoid(V(0, -0.262f, -0.02f), V(0.065f, 0.04f, 0.082f), under, 6, 10);                    // the paw
+
+            var tb = new MeshBuilder();
+            if (d.Tail == DogTail.Curl)
+            {
+                // bushy, curled up over the back
+                var w = new[] { 0.045f, 0.06f, 0.066f, 0.056f, 0.03f };
+                tb.Sweep(new[] { V(0, -0.02f, -0.05f), V(0, 0.06f, 0.07f), V(0, 0.18f, 0.1f), V(0, 0.26f, 0.02f), V(0, 0.22f, -0.07f) }, w, w, coat, 10, null, 2f, true, (i, j) => i >= 3 ? under : coat);
+            }
+            else
+            {
+                bool plume = d.Tail == DogTail.Plume;
+                var w = plume ? new[] { 0.038f, 0.052f, 0.05f, 0.03f } : new[] { 0.032f, 0.03f, 0.025f, 0.017f };
+                tb.Sweep(new[] { V(0, -0.02f, -0.05f), V(0, 0.04f, 0.07f), V(0, 0.13f, 0.14f), V(0, 0.23f, 0.16f) }, w, w, coat, 8, null, 2f, true, plume ? (i, j) => i >= 2 ? under : coat : null);
+            }
+            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh(), cb.ToMesh());
         }
 
         // ---------------------------------------------------------------- chicken

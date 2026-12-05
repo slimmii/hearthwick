@@ -365,8 +365,9 @@ namespace Hearthwick.World
                 float half = w * 0.5f + 0.5f, rise = ridge - (0.55f + wallH) + 0.25f;
                 float slope = Mathf.Sqrt(half * half + rise * rise);
                 float ang = Mathf.Atan2(rise, half);
+                // (each slab falls away from the ridge: turned about +z, the side at +x by -ang)
                 foreach (float sx in new[] { -1f, 1f })
-                    using (b.PushXf(new Transform3D(new Basis(Vector3.Back, sx * ang), new Vector3(sx * half * 0.5f, 0.55f + wallH - 0.25f + rise * 0.5f, 0))))
+                    using (b.PushXf(new Transform3D(new Basis(Vector3.Back, -sx * ang), new Vector3(sx * half * 0.5f, 0.55f + wallH - 0.25f + rise * 0.5f, 0))))
                         b.RoundBox(Vector3.Zero, new Vector3(slope + 0.1f, 0.16f, len + 0.9f), 0.04f, Palette.Hex("#5a5f6e"), 1);
                 b.Use(Mat.Toon); b.UvScale = 1f;
                 // white trim, the big doors with their cross braces, a hayloft door, a weather vane
@@ -488,7 +489,7 @@ namespace Hearthwick.World
         public static float PondLevel(Heightfield hf)
         {
             var c = WorldLayout.FindSite("duck_pond").Center;
-            return hf.Height(c.X, c.Z) + 0.14f;
+            return hf.Height(c.X, c.Z) + WorldLayout.DuckPondLift;
         }
 
         void DuckPond()
@@ -496,7 +497,7 @@ namespace Hearthwick.World
             var site = WorldLayout.FindSite("duck_pond");
             var c = site.Center;
             float y = PondLevel(world.HF);
-            float r = 4.6f;
+            float r = WorldLayout.DuckPondRadius;
             var rnd = new Random(77);
             var b = new MeshBuilder();
             var shallow = Palette.Hex("#6cc6d2");

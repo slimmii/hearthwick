@@ -52,6 +52,26 @@ README.md has the overview, controls and the extension points.
   The rig sits at `Seat.RigAt(rig)` (the seat top less `CharacterRig.SitDrop`, which scales with the character) and
   `SitReach` (how far the seat runs in front of the hips) bends the legs, so they never go through the front edge. A
   new seat prop needs its places and its `Body` (collision, kept clear of the stand point) in `Seating`.
+- **Dogs** (`Ambient/DogsFeature.cs`, `Dog.cs`) never go indoors: `DogsFeature.NoDogs` says where that is (a room of
+  a lot: `LotNode.LevelAt`; the windmill: `WorldDecor.InWindmill`), and `Indoors` whether a player is there, which is
+  when their dog waits at the door. A new place one can walk into belongs in both. Whose dog it is goes by the
+  player's name. Dogs are physics bodies on no layer (nothing bumps into them) that collide with the world, buildings
+  and props.
+- **Fish** (`Fishing/Model/`, engine-free) are never sent or saved: which fish swims in which cell of water is a
+  function of the seed and the period of the day (`FishSchool.Make`), and where it is now of the shared clock
+  (`SwimFish.At`), so every game sees the same ones. A fish under water would read as foam in `water.gdshader` (it looks
+  at the depth behind the surface), so they are drawn as soft shapes just over the waves (`fish_shadow.gdshader`), like
+  the ripples. Water that is not the heightfield's (the duck pond) is a `FishSchool.Pool`; ask `FishSchool.Surface` /
+  `Depth` / `KindAt`, not `WaterAt`, when it is about fishing. Fishing is one key (E): `FishingFeature` is an
+  interactable whose point is the cast spot, and with a line out a point under the player's nose so the key stays its
+  own. A new fish is one entry in `FishKinds.All`: its mesh and its drawing in the journal come from its numbers.
+- **The journal** (`Journal/`, J) is the player's own, not the world's: a file next to the save (`*.journal.json`), read
+  at start, written when the book changes, cleared by a real new game and kept as a guest. Write into it with
+  `JournalFeature.Note` / `Deed(id)` (deeds: `Deeds.All`; `Deeds.Due` for those that follow from what the book holds,
+  `JournalFeature.Poll` for those seen by looking at the world once a second). Everything on its pages is drawn with a
+  `Pencil` (`Scribble.cs`: wobbly strokes, hatching, its own single-stroke letters): what is drawn is counted in
+  lead, and a limit on the lead is what scribbles a new entry in, so draw new page content through the pen, in the
+  order it should appear.
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
 - **New systems** are features (`[GameFeature]`) and **new content** goes in registries. Don't grow GameWorld or Main
@@ -60,7 +80,7 @@ README.md has the overview, controls and the extension points.
   `Tests/NetTest` compile it without the engine. The host's game is a normal client of it (loopback link), so never
   read server state from the game directly. A change to shared world state needs an event the net feature sends and a
   message it applies with `applying` set (no echo). Game port UDP 7777; tests use other ports (e.g. 7781).
-  The living world (train, horses, farm animals, villagers) is simulated by one game, the authority
+  The living world (train, horses, farm animals, dogs, villagers) is simulated by one game, the authority
   (`Core/SharedWorld.cs`); in the others `SharedWorld.Follower` is set and their copies follow `Net/EntitySync.cs`.
   Anything new that moves on its own and matters to play goes the same way: skip its own logic when `Follower`, add an
   `EntityKind` record, and route what players do to it through `SharedWorld.Ask` / `On` (`Tell` for replies). Look for
@@ -86,13 +106,13 @@ README.md has the overview, controls and the extension points.
   `--nature-gallery[=ids]` lines up every wild plant with its triangle count (best with `--disable=vegetation,decor`).
   `--seat-gallery[=chair+stool+bench+...]` sits small, middling and big characters on every seat prop (`-view=deg`,
   `-size=0|1|2` for side close-ups): check it after touching seats or the sit pose.
-  `--animal-gallery` stands a few of each farm animal in a row. `--aurora[=0..1]` makes the northern lights play every
+  `--animal-gallery` stands a few of each farm animal and the dogs in a row (`=dogs`: the dogs only, from close by). `--aurora[=0..1]` makes the northern lights play every
   night wherever you stand, `--snowfall[=0..1]` makes it snow there (the north starts around z = -450: try
   `--pos=-150,-640`, the snowy town Crowcross is at `--pos=75,-560`). `--faceted-characters` is a trial: characters and
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop (each
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
@@ -103,6 +123,8 @@ README.md has the overview, controls and the extension points.
   time at each stop, so chain board / skip / alight in one `--script`.
   Pens and herding: `build_fence` (a rect makes a pen; an edge with `kind: gate`), `gate_set`, `animal_lead`
   (`fetch: true` brings the animal to the player; `release: true`), `herd_state`.
+  Dogs: `dog_list` (nearest first; `tamed: true` only the tame ones; `waiting_outside`, `in_a_room`, and whether the
+  player is indoors), `dog_tame` (`fetch: true` brings a wild dog to the player first), `dog_pet`.
   Ladders: `ladder_list` (every climbable ladder with its foot, top and yaw, and where the player is on one); to climb,
   teleport in front of the foot, `camera_set` the yaw to the ladder's and `input_hold` move_forward. In build mode,
   `build_tool` `Ladder` (or `build_prop` id `ladder`).
@@ -114,6 +136,13 @@ README.md has the overview, controls and the extension points.
   interactables): `become` (`name`, `teleport: true`) swaps bodies; the whoosh is `Player/BecomeFx.cs` (the rig's own
   `Whirl` / `Stretch`). Look at it in slow motion with `time_set` `time_scale` 0.3 and a fixed `camera_set` shot.
   Seats: `seat_list` (places near the player, who sits where), `seat_sit` (`x`, `z`, `teleport: true`), `seat_stand`.
+  Fishing: `fish_list` (the fish near the player: species, cm, where), `fish_cast` (`x`, `z` of a fish stands the player
+  on the bank facing it; `quick: true` brings a fish at once, `auto: true` pulls and lets go by itself), `fish_pull` (the
+  key: pull at the bite, let go while it is held up). `game_state`'s `fishing.phase` goes cast, wait, nibble, bite,
+  hooked, show, release. The duck pond (`x: -22, z: 53`) always has two goldfish; fish change with the hour (`time_set`).
+  Journal: `journal_get` (`missing: true` lists what is not found yet), `journal_open` (`section` fish / animals / deeds,
+  `page`; take the screenshot within a second to see the pencil writing), `journal_note` (writes a fish, an animal, a
+  dog or a deed as if it had happened; `kind: everything` fills the book, `clear: true` empties it).
   Multiplayer: two sessions (`DEV_NAME=host MCP_PORT=8771 ... --host=7781`, `DEV_NAME=guest MCP_PORT=8772`), then
   `net_join {"address": "127.0.0.1:7781"}` on the guest; `net_state`, `net_chat`, `net_leave`.
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an

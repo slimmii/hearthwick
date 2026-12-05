@@ -55,7 +55,9 @@ namespace Hearthwick.UI
                 "WASD / arrows   move\n" +
                 "Shift   sprint     Ctrl   walk\n" +
                 "Space   jump (again in the air: a front flip)\n" +
-                "E   interact (build, ride, talk, board the train)\n" +
+                "E   interact (build, ride, talk, board the train, tame a dog)\n" +
+                "E   facing water: cast a line, pull when the float goes under\n" +
+                "J   journal\n" +
                 "P   mark out a new plot\n" +
                 "H   whistle for your horse\n" +
                 "M   world map\n" +

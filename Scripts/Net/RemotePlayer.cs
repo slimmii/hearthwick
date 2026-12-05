@@ -133,6 +133,19 @@ namespace Hearthwick.Net
             Place(a.S, b.S, t);
             if (OnTrain) Seat(Latest);
             else OnSeat();
+            Line(Latest);
+        }
+
+        /// <summary>Their fishing line, as their state has it (Fishing/FishingFeature.cs draws the rod, the float and the fish).</summary>
+        void Line(in PlayerState s)
+        {
+            if (Fishing.FishingFeature.Current is not Fishing.FishingFeature f) return;
+            bool on = (s.Flags & StateFlags.Fishing) != 0;
+            f.Remote(Id, Rig, on ? new Fishing.AnglerState
+            {
+                Phase = (Fishing.FishPhase)s.FishPhase, FloatX = s.FloatX, FloatZ = s.FloatZ, FishCode = s.FishCode,
+                Species = Fishing.FishKinds.ByIndex(s.FishKind), Cm = s.FishCm,
+            } : default);
         }
 
         /// <summary>Sitting (not on the train): on the seat here that would put them where they are, claimed so nobody else

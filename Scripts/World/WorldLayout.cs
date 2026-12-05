@@ -167,6 +167,10 @@ namespace Hearthwick.World
         public static readonly P2 RanchCenter = new(-190, 78);
         public const float RanchRadius = 34f;
 
+        /// <summary>The village duck pond (the site "duck_pond"): the water's radius, and how far it lies above the ground
+        /// at its centre. It is drawn on the ground (WorldDecor.DuckPond), not dug into the heights.</summary>
+        public const float DuckPondRadius = 4.6f, DuckPondLift = 0.14f;
+
         /// <summary>The Willow River (Rivers[0]) springs from a pond in the hills north-west of Hearthwick.</summary>
         public static P2 SpringPond => Rivers[0].Points[0];
         public const float SpringPondRadius = 15f;

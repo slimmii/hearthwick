@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """An end-to-end play session over MCP (tools/ci.sh --render): starts the game with --mcp on a free port and a memory
-save, then walks, talks, builds (a template, a room, furniture, undo), rides a horse, changes the time and saves,
+save, then walks, talks, builds (a template, a room, furniture, undo), rides a horse, tames a dog, changes the time and saves,
 checking each result and keeping screenshots.   DISPLAY=:0 tools/mcp_smoke.py --out /tmp/smoke
 """
 import argparse
@@ -147,6 +147,62 @@ def main():
         check(h["moved"][0]["pen"] is None and not h["pens"], "without its fence the sheep is loose")
         call("camera_set", {"follow": True, "yaw_deg": 0})
 
+        # a wild dog, tamed (as E in front of it): it comes along, and waits outside the house the player goes into
+        d = text(call("dog_tame", {"fetch": True}))
+        check(d["tamed"] and d["owner_here"], f"taming a wild dog ({d['name']})")
+        lot = next(x for x in text(call("lot_list"))["lots"] if x["id"] == "rosehip")
+        # (Rosehip Cottage faces south; its front door is on tile 4 of the wall on grid line 3)
+        door = (lot["center"][0] + lot["w"] * 0.75 - 6.75, lot["center"][2] + lot["d"] * 0.75 - 4.5)
+        call("player_teleport", {"point": [door[0], door[1] + 7], "facing_deg": 0})
+        call("wait", {"seconds": 5})
+        d = text(call("dog_list", {"tamed": True}))["nearest"][0]
+        check(d["distance"] < 4, f"the dog comes along ({d['distance']} m behind after a teleport)")
+        call("input_hold", {"actions": ["move_forward"], "seconds": 1.8})
+        call("wait", {"seconds": 2})
+        dl = text(call("dog_list", {"tamed": True}))
+        d = dl["nearest"][0]
+        check(dl["player_indoors"] and d["waiting_outside"] and not d["in_a_room"] and d["pose"] == "Sit", f"indoors, the dog sits down outside the door ({d['distance']} m away)")
+        call("get_screenshot", {"max_width": 1280}, "04c_dog_waits.png")
+        call("camera_set", {"follow": True, "yaw_deg": 180})
+        call("input_hold", {"actions": ["move_forward"], "seconds": 2.2})
+        call("wait", {"seconds": 2})
+        d = text(call("dog_list", {"tamed": True}))["nearest"][0]
+        check(not d["waiting_outside"] and d["distance"] < 4, f"and comes along again when the player comes out ({d['distance']} m)")
+        call("camera_set", {"follow": True, "yaw_deg": 0})
+
+        # fishing in the duck pond: cast, pull when the float goes under, the catch goes in the journal and the fish goes back
+        def fishing_until(phase, tries=150):
+            for _ in range(tries):
+                f = text(call("game_state"))["fishing"]
+                if f["phase"] == phase:
+                    return f
+                time.sleep(0.1)
+            return text(call("game_state"))["fishing"]
+
+        r = text(call("fish_cast", {"x": -22, "z": 53, "quick": True}))
+        check(r["phase"] == "cast", "casting a line into the duck pond")
+        f = fishing_until("bite")
+        check(f["phase"] == "bite" and f["prompt"] == "PULL!", f"a fish takes the float under ({f['phase']}, {f['last']})")
+        call("fish_pull")
+        f = fishing_until("show")
+        check(f["phase"] == "show" and f["caught"]["species"] == "goldfish", f"pulling in time lands it ({f.get('caught')})")
+        call("wait", {"seconds": 1.2})
+        call("get_screenshot", {"max_width": 1280}, "04d_catch.png")
+        call("fish_pull")
+        f = fishing_until("none")
+        check(f["phase"] == "none" and f["last"] == "let go" and f["catches"] == 1, "and it goes back in the water")
+        j = text(call("journal_get"))
+        fish = {e["id"]: e for e in j["fish_entries"]}
+        deeds = [e["id"] for e in j["deed_entries"]]
+        check("goldfish" in fish and fish["goldfish"]["count"] == 1 and "first_catch" in deeds, f"the catch is in the journal ({list(fish)}, deeds {deeds})")
+        animals = [e["id"] for e in j["animal_entries"]]
+        check("sheep" in animals and "horse" in animals and j["dogs"] == 1 and "dog_friend" in deeds and "herder" in deeds and "rider" in deeds,
+              f"so are the sheep that was led, the horse that was ridden and the dog that was tamed ({animals}, {j['dogs']} dog, deeds {deeds})")
+        call("journal_open", {"section": "fish"})
+        call("wait", {"seconds": 3})
+        call("get_screenshot", {"max_width": 1280}, "04e_journal.png")
+        check(text(call("journal_open", {"open": False}))["unseen"] < j["unseen"], "reading the journal's page marks its new entries as seen")
+
         call("player_teleport", {"point": [6, -4], "facing_deg": 0})
         call("time_set", {"hour": 21.5, "frozen": True})
         call("camera_set", {"yaw_deg": 200, "pitch_deg": 18, "distance": 9})
@@ -160,6 +216,8 @@ def main():
         import json as _json
         ok = os.path.exists(save) and _json.load(open(save)).get("game") == "Hearthwick"
         check(not r.get("isError") and ok, "saving writes a save file")
+        book = os.path.join(a.out, "save.journal.json")
+        check(os.path.exists(book) and "goldfish" in open(book).read(), "the journal is kept in a file of its own next to it")
         r = c.call("player_appearance", {"set": {"hair": "braid", "hat": "strawhat"}})
         check(text(r)["hair"] == "braid", "changing the look")
     except Exception as e:
