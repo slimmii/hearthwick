@@ -194,11 +194,28 @@ func _fail(why: String, can_retry: bool) -> void:
 
 func _on_play() -> void:
 	var path := _game_executable()
+	_gpu_workarounds()
 	var pid := OS.create_process(path, [])
 	if pid <= 0:
 		_fail("Could not start %s." % path, true)
 		return
 	get_tree().quit()
+
+
+## The game inherits the launcher's environment, so this is where a GPU that needs the renderer told something
+## before it starts gets it (the game's own scripts run only after the renderer is up). On a Mac with Intel graphics
+## the game renders through MoltenVK (Vulkan on Metal), which by default puts every allocation in a placement MTLHeap;
+## the Intel drivers of older Macs (Haswell: HD 5000, Iris, Iris Pro) refuse such a heap and the game aborts at
+## start. MoltenVK already leaves heaps alone on AMD for the same kind of reason, so do the same for Intel. Apple
+## Silicon renders with Godot's Metal driver (no MoltenVK), and Windows and Linux never get here: nothing changes there.
+## The Info.plist of the game says the same for a start from Finder (export_presets.cfg, additional_plist_content).
+func _gpu_workarounds() -> void:
+	if OS.get_name() != "macOS" or OS.has_environment("MVK_CONFIG_USE_MTLHEAP"):
+		return
+	var gpu := "%s %s" % [RenderingServer.get_video_adapter_vendor(), RenderingServer.get_video_adapter_name()]
+	if "intel" in gpu.to_lower():
+		OS.set_environment("MVK_CONFIG_USE_MTLHEAP", "0")
+		print("[launcher] %s: MoltenVK without MTLHeap" % gpu.strip_edges())
 
 
 # --- files -----------------------------------------------------------------------------------------------------
