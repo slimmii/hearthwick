@@ -40,7 +40,16 @@ namespace Hearthwick.UI
     {
         public GameWorld World;
         ImageTexture tex;
-        const int Px = 512;
+        const int Px = 1024;
+        /// <summary>The map is drawn as one sheet: height lines over all the land, valley and mountains alike, one every
+        /// so many metres and every fifth of them heavier. Where the ground is too steep for the fine ones to be told
+        /// apart they are left out and the heavy ones carry on, as on a printed map, so the gentle valley and the
+        /// mountains come out about as densely lined.</summary>
+        public const float ContourEvery = 5f;
+        const int ContourIndex = 5;
+        static readonly Color ContourInk = new("#75553a");
+        /// <summary>The sheet's paper (the frame's colour): what shows where the storm hides the world.</summary>
+        static readonly Color Paper = UiTheme.Cream;
         /// <summary>The world is taller than it is wide (the mountains): rows of the painting, and its height over its width.</summary>
         static readonly int PxZ = (int)MathF.Round(Px * Aspect);
         public const float Aspect = (WorldLayout.HalfSize - WorldLayout.MinZ) / (2 * WorldLayout.HalfSize);
@@ -60,7 +69,7 @@ namespace Hearthwick.UI
             var dim = new ColorRect { Color = new Color(0.1f, 0.08f, 0.05f, 0.45f), MouseFilter = MouseFilterEnum.Ignore };
             dim.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(dim);
-            canvas = new MapCanvas { Screen = this, MouseFilter = MouseFilterEnum.Ignore };
+            canvas = new MapCanvas { Screen = this, MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.LinearWithMipmaps };
             canvas.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(canvas);
         }
@@ -76,6 +85,7 @@ namespace Hearthwick.UI
 
         void Paint()
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var hf = World.HF;
             var img = Image.CreateEmpty(Px, PxZ, false, Image.Format.Rgb8);
             var px = new byte[Px * PxZ * 3];
@@ -99,23 +109,60 @@ namespace Hearthwick.UI
                         // the snowy north: white (its fields too, lying fallow)
                         float snow = WorldLayout.Snow(wx, wz);
                         c = c.Lerp(new Color("#eef2f6"), snow);
-                        // the mountains: bare rock where it is too steep for snow to lie (the cliffs one climbs)
+                        // the mountains: bare rock where it is too steep for snow to lie (the cliffs one climbs), and the
+                        // snow a shade bluer the higher it lies, so the range has a body under its lines
                         float mnt = WorldLayout.Mountains(wx, wz);
-                        if (mnt > 0f) c = c.Lerp(new Color("#8f8c8a"), mnt * Mathf.SmoothStep(38f, 56f, hf.Steepness(wx, wz)));
+                        if (mnt > 0f)
+                        {
+                            c = c.Lerp(new Color("#dfe7f0"), mnt * 0.7f * Mathf.SmoothStep(60f, 300f, h));
+                            c = c.Lerp(new Color("#b4ada3"), mnt * 0.8f * Mathf.SmoothStep(38f, 56f, hf.Steepness(wx, wz)));
+                        }
+                        // the same light on all of it, soft enough that a cliff's shadow side stays paper
                         var n = hf.Normal(wx, wz);
-                        float shade = 0.82f + 0.5f * (-n.X * 0.55f + n.Y * 0.35f - n.Z * 0.55f);
+                        float shade = Mathf.Clamp(0.82f + 0.5f * (-n.X * 0.55f + n.Y * 0.35f - n.Z * 0.55f), 0.8f, 1.1f);
                         c = new Color(c.R * shade, c.G * shade, c.B * shade);
+                        // the height lines: how many pixels from here to the nearest one, by the ground's rise per pixel
+                        {
+                            float gx = hf.Height(wx + scale, wz) - h, gz = hf.Height(wx, wz + scale) - h;
+                            float rise = MathF.Max(MathF.Sqrt(gx * gx + gz * gz), 1e-3f);
+                            // (a line of this spacing: left out where its neighbours come nearer than `apart` pixels)
+                            float Line(float every, float width, float apart)
+                            {
+                                float off = MathF.Abs(h - MathF.Round(h / every) * every) / rise;
+                                return (1f - Mathf.SmoothStep(width * 0.5f, width * 0.5f + 1f, off)) * Mathf.SmoothStep(apart, apart * 1.8f, every / rise);
+                            }
+                            float ink = MathF.Max(Line(ContourEvery, 1.5f, 4.5f) * 0.36f, Line(ContourEvery * ContourIndex, 2.4f, 2f) * 0.62f);
+                            // (a cliff: the heavy lines run together into a band of their own)
+                            ink = MathF.Max(ink, 0.5f * Mathf.SmoothStep(2.2f, 5f, rise));
+                            // (no line round the beaches: the shore is drawn by the water)
+                            ink *= Mathf.SmoothStep(1.5f, 3.5f, h);
+                            c = c.Lerp(ContourInk, ink);
+                        }
                         if (WorldLayout.FieldAt(p, 0) != null) c = new Color("#e2c66e").Lerp(new Color("#dfe3e2"), snow);
                         if (WorldLayout.RoadEdgeDist(p) < 0.8f) c = new Color("#b98a55");
                         if (WorldLayout.PlazaEdgeDist(p, out _) < 0) c = new Color("#d9d2c2");
                         if (WorldLayout.NearLot(p, 0.01f)) c = new Color("#c0573f");
+                    }
+                    // the storm at the world's end: the sheet goes blank there, the paper showing through in billows with a
+                    // pencilled edge, so the map ends where the known world does and not along a ruler
+                    float storm = WorldLayout.Storm(wx, wz);
+                    if (storm > 0f)
+                    {
+                        float billow = Hearthwick.World.Noise.Fbm(wx / 46f, wz / 46f, WorldLayout.Seed + 331, 3);
+                        float veil = Mathf.SmoothStep(0.22f, 0.62f, storm + billow * 0.42f * Mathf.SmoothStep(0f, 0.25f, storm));
+                        c = c.Lerp(ContourInk, 0.3f * Mathf.Clamp(1f - Mathf.Abs(veil - 0.5f) * 5f, 0f, 1f));
+                        c = c.Lerp(Paper, veil);
                     }
                     int o = (y * Px + x) * 3;
                     px[o] = (byte)(Mathf.Clamp(c.R, 0, 1) * 255); px[o + 1] = (byte)(Mathf.Clamp(c.G, 0, 1) * 255); px[o + 2] = (byte)(Mathf.Clamp(c.B, 0, 1) * 255);
                 }
             });
             img.SetData(Px, PxZ, false, Image.Format.Rgb8, px);
+            // (--map-png=<file>: the painted sheet as it is, to look at outside the game)
+            if (Args.Get("map-png") is string file && file.Length > 0) img.SavePng(file);
+            img.GenerateMipmaps();
             tex = ImageTexture.CreateFromImage(img);
+            GD.Print($"[map] {Px} x {PxZ} painted in {sw.ElapsedMilliseconds} ms");
         }
     }
 
@@ -129,8 +176,8 @@ namespace Hearthwick.UI
             if (tex == null) return;
             var vp = GetViewportRect().Size;
             // (side: the map's width on screen; it is taller than wide)
-            float side = Mathf.Min(vp.X - 90f, (vp.Y - 90f) / MapScreen.Aspect), tall = side * MapScreen.Aspect;
-            var origin = new Vector2((vp.X - side) * 0.5f, (vp.Y - tall) * 0.5f + 10f);
+            float side = Mathf.Min(vp.X - 90f, (vp.Y - 150f) / MapScreen.Aspect), tall = side * MapScreen.Aspect;
+            var origin = new Vector2((vp.X - side) * 0.5f, (vp.Y - tall) * 0.5f - 14f);
             Vector2 ToMap(float x, float z) => origin + new Vector2((x + WorldLayout.HalfSize) / (2 * WorldLayout.HalfSize), (z - WorldLayout.MinZ) / (2 * WorldLayout.HalfSize)) * side;
             // a frame, the painted world
             DrawRect(new Rect2(origin - new Vector2(10, 10), new Vector2(side + 20, tall + 20)), UiTheme.Cream);
@@ -214,10 +261,22 @@ namespace Hearthwick.UI
             DrawColoredPolygon(arrow, Colors.White);
             DrawPolyline(new[] { arrow[0], arrow[1], arrow[2], arrow[3], arrow[0] }, UiTheme.Ink, 2f, true);
             // a legend
-            string legend = "M / Esc close      You: arrow      Train: red dot      Stations: white squares      Peaks: triangles";
-            var ls = font.GetStringSize(legend, HorizontalAlignment.Left, -1, 16);
-            DrawStringOutline(font, new Vector2(vp.X * 0.5f - ls.X * 0.5f, origin.Y + tall - 14f), legend, HorizontalAlignment.Left, -1, 16, 6, UiTheme.Ink);
-            DrawString(font, new Vector2(vp.X * 0.5f - ls.X * 0.5f, origin.Y + tall - 14f), legend, HorizontalAlignment.Left, -1, 16, UiTheme.Cream);
+            // (under the sheet, in as many lines as it takes to stay as wide as it)
+            var lines = new List<string>();
+            const string gap = "      ";
+            foreach (var item in new[] { "M / Esc close", "You: arrow", "Train: red dot", "Stations: white squares", "Peaks: triangles", $"Height lines: every {MapScreen.ContourEvery:0} m", "Blank: the storm at the world's end" })
+            {
+                string longer = lines.Count == 0 ? item : lines[^1] + gap + item;
+                if (lines.Count > 0 && font.GetStringSize(longer, HorizontalAlignment.Left, -1, 16).X <= side + 20f) lines[^1] = longer;
+                else lines.Add(item);
+            }
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var ls = font.GetStringSize(lines[i], HorizontalAlignment.Left, -1, 16);
+                var at = new Vector2(vp.X * 0.5f - ls.X * 0.5f, origin.Y + tall + 34f + i * 22f);
+                DrawStringOutline(font, at, lines[i], HorizontalAlignment.Left, -1, 16, 6, UiTheme.Ink);
+                DrawString(font, at, lines[i], HorizontalAlignment.Left, -1, 16, UiTheme.Cream);
+            }
         }
     }
 }

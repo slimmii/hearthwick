@@ -45,6 +45,7 @@ namespace Hearthwick.World
             Barn();
             Dock();
             DuckPond();
+            Summits();
             foreach (var t in WorldLayout.Towns) Bunting(t.Center, t.PlazaRadius - 0.1f, t.Authored ? 0 : t.Seed);
             foreach (var site in WorldLayout.Sites)
             {

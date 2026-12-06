@@ -36,6 +36,17 @@ namespace Hearthwick.World
         /// <summary>What lights the clouds: the sun, or the moon once the sun is well below the horizon.</summary>
         public Vector3 LightDir { get; private set; } = Vector3.Up;
 
+        /// <summary>The storm at the world's end around the player (World/Storm.cs sets it): 0 none .. 1 nothing to be
+        /// seen but white.</summary>
+        public float Mist;
+        bool misty;
+        /// <summary>What the storm adds to the fog's density right now, and the colour it turns the fog (for what is
+        /// drawn without the world's fog: the clouds).</summary>
+        public float MistDensity { get; private set; }
+        public Color MistColor { get; private set; } = new(0.9f, 0.93f, 0.97f);
+        /// <summary>The fog's density on a clear day and in the thick of the storm.</summary>
+        const float ClearFog = 0.0006f, StormFog = 0.085f;
+
         /// <summary>The wind (m/s, x east / y south) that drifts the clouds.</summary>
         public Vector2 Wind = new(4.2f, -1.6f);
         /// <summary>How cloudy the sky's cloud layer is (0 clear .. 1 overcast), drifting slowly from day to day.</summary>
@@ -94,7 +105,7 @@ namespace Hearthwick.World
                 GlowBloom = 0.04f,
                 GlowHdrThreshold = 1.3f,
                 FogEnabled = true,
-                FogDensity = 0.0006f,
+                FogDensity = ClearFog,
                 FogSkyAffect = 0.0f,
                 // the far terrain takes the colour of the sky behind it, so the mountains melt into the horizon
                 FogAerialPerspective = 0.6f,
@@ -224,6 +235,18 @@ namespace Hearthwick.World
             env.AmbientLightEnergy = ambE;
             env.FogLightColor = hor.Lerp(top, 0.12f);
             env.FogLightEnergy = Mathf.Lerp(1f, 0.6f, Night);
+            // the storm at the world's end (World/Storm.cs): the fog closes in, white, and takes the sky too
+            if (Mist > 0f || misty)
+            {
+                misty = Mist > 0f;
+                var white = new Color(0.9f, 0.93f, 0.97f).Lerp(new Color(0.2f, 0.24f, 0.36f), Night * 0.85f);
+                env.FogLightColor = env.FogLightColor.Lerp(white, Mathf.Min(1f, Mist * 2f));
+                env.FogDensity = Mathf.Lerp(ClearFog, StormFog, Mist * Mist);
+                MistDensity = env.FogDensity - ClearFog;
+                MistColor = env.FogLightColor * env.FogLightEnergy;
+                env.FogAerialPerspective = Mathf.Lerp(0.6f, 0f, Mathf.Min(1f, Mist * 2.5f));
+                env.FogSkyAffect = Mathf.Min(1f, Mist * 1.5f);
+            }
             if (sinceSkyPush >= SkyPushInterval) { sinceSkyPush = 0; PushSky(top, hor, light.Lightened(0.3f)); }
             RenderingServer.GlobalShaderParameterSet("hw_night", Night);
             RenderingServer.GlobalShaderParameterSet("hw_time", (float)Time.GetTicksMsec() / 1000f);

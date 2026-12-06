@@ -1,5 +1,5 @@
-# Farm animal sketches (game metres, y up, front -Z): cows, sheep, pigs, chickens and ducks, and the wild dogs, smooth
-# and rounded like the characters. Each animal
+# Farm animal sketches (game metres, y up, front -Z): cows, sheep, pigs, chickens and ducks, the wild dogs and the mountain
+# goats (on white ground in a scene of their own, "Goat"), smooth and rounded like the characters. Each animal
 # is a few parts (body, head, leg, tail) that the game hangs on nodes and animates; here they are put together standing
 # still. Ports to Scripts/Ambient/AnimalMeshes.cs part by part.
 # Run in Blender: exec(open('<repo>/tools/blender_sketch/animals.py').read()). It builds its own scene ("Animals").
@@ -270,6 +270,71 @@ def dog(look=0, collar=False):
     if collar: parts.insert(2, ((0, Y + 0.07, -0.21), collar_part))
     return parts
 
+# ---------------------------------------------------------------- mountain goat (body at y 0.62; the head hangs on a neck pivot inside the chest at
+# +(0, 0.1, -0.33); hips (+-0.15, -0.14, +-0.27); tail +(0, 0.13, 0.42)): white and shaggy, a hump over the shoulders, a
+# beard, short dark horns swept back, dark hooves. A kid is the same goat smaller, with buds for horns and no beard.
+GOAT_BODY_Y = 0.62
+def goat(kid=False):
+    coat = hexc('#ebe3d0'); under = dark(coat, 0.09); horn = hexc('#3a3236'); hoof = hexc('#4a3d3a'); nose = hexc('#2f2729')
+    N = 26; SEG = 26
+    def body(b):
+        # a deep chest and a hump over the shoulders, slimmer behind; the coat a shade darker under the belly
+        k = smooth([(0.02, -0.4, 0.2, 0.25), (0.08, -0.25, 0.27, 0.35), (0.03, 0.0, 0.27, 0.31), (0.0, 0.24, 0.25, 0.28), (0.03, 0.42, 0.17, 0.19)], N)
+        b.sweep([(0, r[0], r[1]) for r in k], [r[2] for r in k], [r[3] for r in k], coat, SEG, 2.3, lambda i, j: under if 0.62 < j / SEG < 0.88 else coat)
+        # shaggy: the coat hangs down over the belly in a scalloped skirt, longest at the chest
+        for i in range(6):
+            t = i / 5; z = -0.3 + t * 0.6
+            for sx in (-1, 1):
+                b.ellipsoid((sx * (0.185 - 0.02 * t), -0.15 - 0.03 * (1 - t), z), (0.09, 0.15 - 0.05 * t, 0.095), coat if i % 2 else under, 6, 10)
+        b.sweep([(0, -0.16, -0.36), (0, -0.3, -0.34), (0, -0.4, -0.3)], [0.13, 0.1, 0.0], [0.1, 0.08, 0.0], coat, 8)       # the chest's bib
+    def head(b):
+        # the neck, from inside the chest up to the poll, shaggy in front
+        b.sweep([(0, -0.07, 0.1), (0, 0.06, -0.04), (0, 0.17, -0.14)], [0.17, 0.15, 0.125], [0.2, 0.17, 0.14], coat, 14, 2.2)
+        # a long face, broad between the eyes, narrowing to the muzzle
+        k = smooth([(0.23, -0.1, 0.125, 0.12), (0.22, -0.2, 0.13, 0.12), (0.17, -0.31, 0.1, 0.09), (0.125, -0.4, 0.078, 0.066)], 9)
+        b.sweep([(0, r[0], r[1]) for r in k], [r[2] for r in k], [r[3] for r in k], coat, 16, 2.4)
+        b.ellipsoid((0, 0.14, -0.455), (0.04, 0.028, 0.022), nose, 5, 8)                                    # nose
+        if not kid:
+            b.sweep([(0, 0.08, -0.37), (0, -0.03, -0.36), (0, -0.15, -0.33)], [0.045, 0.05, 0.0], [0.04, 0.045, 0.0], coat, 8)   # the beard
+        for sx in (-1, 1):
+            if kid:                                                                                         # buds
+                b.sweep([(sx * 0.055, 0.31, -0.13), (sx * 0.06, 0.37, -0.12)], [0.024, 0.0], [0.024, 0.0], horn, 7)
+            else:                                                                                           # horns: up and swept back to a point
+                b.sweep([(sx * 0.055, 0.31, -0.14), (sx * 0.065, 0.42, -0.13), (sx * 0.078, 0.51, -0.08), (sx * 0.09, 0.56, 0.0)], [0.034, 0.03, 0.022, 0.0], [0.034, 0.03, 0.022, 0.0], horn, 8)
+            with b.push((sx * 0.115, 0.27, -0.09), axis=(0, 0, 1), deg=sx * -12):                            # ears: leaves held out to the sides, pink inside
+                b.ellipsoid((sx * 0.08, 0, 0), (0.095, 0.03, 0.05), coat, 6, 8)
+                b.ellipsoid((sx * 0.085, 0, -0.028), (0.06, 0.016, 0.03), Pink, 5, 8)
+        eyes(b, 0.114, 0.235, -0.25, 0.04)
+    def leg(b):
+        # sturdy, with shaggy breeches at the top; cloven hooves (two toes)
+        b.lathe((0, 0, 0), [(0.0, 0.12), (0.085, 0.1), (0.115, 0.0), (0.11, -0.1), (0.075, -0.2), (0.058, -0.3), (0.056, -0.385)], coat, 12)
+        for sx in (-1, 1):
+            b.lathe((sx * 0.028, 0, -0.012), [(0.04, -0.375), (0.05, -0.39), (0.054, -0.47), (0.0, -0.48)], hoof, 8, 1.35)
+    def tail(b):
+        b.sweep([(0, -0.03, -0.05), (0, 0.04, 0.03), (0, 0.12, 0.05)], [0.05, 0.055, 0.0], [0.04, 0.045, 0.0], coat, 8)
+    hips = [(-0.15, -0.14, -0.27), (0.15, -0.14, -0.27), (-0.15, -0.14, 0.27), (0.15, -0.14, 0.27)]
+    Y = GOAT_BODY_Y
+    def big_head(b):
+        # (the head a little bigger than life, like the other animals')
+        with b.push((0, 0, 0)):
+            b.stack[-1] = b.stack[-1] @ Matrix.Scale(1.14, 4); head(b)
+    return [((0, Y, 0), body), ((0, Y + 0.1, -0.33), big_head), ((0, Y + 0.13, 0.42), tail)] + [((h[0], Y + h[1], h[2]), leg) for h in hips]
+
+def build_goats():
+    """The mountain goats, on white ground in a scene of their own ("Goat"): a billy, a nanny's kid (the same parts at 0.58)."""
+    sc = sketch_scene('Goat', (5, 4, 4), (0.86, 0.9, 0.95), 'SnowGround'); out = []
+    out.append(assemble('goat', goat(), -0.9, 0, sc))
+    kid = assemble_ob('goat_kid', goat(True), 0.7, 0, sc); kid[0].scale = (0.58, 0.58, 0.58); out.append(kid[1])
+    # a grey rock to stand it against
+    b = FB(); b.lump((0, 0.3, 0), (0.9, 0.5, 0.7), hexc('#8d8a86'), 5, 1, 0.2, 0.1); b.build('goat_rock', 0.2, -1.6, sc)
+    print(', '.join(out))
+
+def assemble_ob(name, parts, x, z, sc):
+    b = FB()
+    for off, fn in parts:
+        with b.push(off): fn(b)
+    return b.build(name, x, z, sc), f'{name} {b.tris}t'
+
 def assemble(name, parts, x, z, sc):
     b = FB()
     for off, fn in parts:
@@ -290,4 +355,6 @@ def build_animals():
     for n, p in dogs: out.append(assemble(n, p, x, 7, sc)); x += 1.6
     print(', '.join(out))
 
-build_animals()
+# exec with GOAT_ONLY = True set beforehand to build only the goats' scene
+if not globals().get('GOAT_ONLY'): build_animals()
+build_goats()

@@ -52,9 +52,16 @@ namespace Hearthwick.World
             Countryside();
             Livestock();
             Roadsides();
+            Mountains();
         }
 
         // ------------------------------------------------------------------ the village
+
+        /// <summary>The mountains: nothing is built there, but goats live on the ledges (Cliffs.Herds, Ambient/Goat.cs).</summary>
+        void Mountains()
+        {
+            foreach (var h in Cliffs.Herds(hf)) Yard("goats", h.At, h.Radius, h.Count);
+        }
 
         void Village()
         {

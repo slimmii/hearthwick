@@ -183,6 +183,72 @@ namespace Hearthwick.Ambient
             return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh());
         }
 
+        // ---------------------------------------------------------------- mountain goat
+
+        /// <summary>The goat's body rides this high (the head hangs on a neck pivot inside the chest at +(0, 0.1, -0.33), the
+        /// tail at +(0, 0.13, 0.42), the legs at GoatHips).</summary>
+        public const float GoatBodyY = 0.62f;
+        public static readonly Vector3[] GoatHips = { new(-0.15f, -0.14f, -0.27f), new(0.15f, -0.14f, -0.27f), new(-0.15f, -0.14f, 0.27f), new(0.15f, -0.14f, 0.27f) };
+
+        /// <summary>The mountain goat (tools/blender_sketch/animals.py, scene "Goat"): white and shaggy, a hump over the
+        /// shoulders, a beard, short dark horns swept back, cloven hooves. A kid is the same goat (drawn smaller) with buds
+        /// for horns and no beard.</summary>
+        public static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail) Goat(bool kid)
+        {
+            Color coat = C("#ebe3d0"), under = coat.Darkened(0.09f), horn = C("#3a3236"), hoof = C("#4a3d3a"), nose = C("#2f2729");
+            const int N = 26, Seg = 26;
+            var bb = new MeshBuilder();
+            // a deep chest and a hump over the shoulders, slimmer behind; the coat a shade darker under the belly
+            SweepRows(bb, Smooth(new[] { new[] { 0.02f, -0.4f, 0.2f, 0.25f }, new[] { 0.08f, -0.25f, 0.27f, 0.35f }, new[] { 0.03f, 0f, 0.27f, 0.31f },
+                new[] { 0f, 0.24f, 0.25f, 0.28f }, new[] { 0.03f, 0.42f, 0.17f, 0.19f } }, N), coat, Seg, 2.3f, (i, j) => j / (float)Seg is > 0.62f and < 0.88f ? under : coat);
+            // shaggy: the coat hangs down over the belly in a scalloped skirt, longest at the chest
+            for (int i = 0; i < 6; i++)
+            {
+                float t = i / 5f, z = -0.3f + t * 0.6f;
+                foreach (float sx in Sides)
+                    bb.Ellipsoid(V(sx * (0.185f - 0.02f * t), -0.15f - 0.03f * (1f - t), z), V(0.09f, 0.15f - 0.05f * t, 0.095f), i % 2 != 0 ? coat : under, 6, 10);
+            }
+            bb.Sweep(new[] { V(0, -0.16f, -0.36f), V(0, -0.3f, -0.34f), V(0, -0.4f, -0.3f) }, new[] { 0.13f, 0.1f, 0f }, new[] { 0.1f, 0.08f, 0f }, coat, 8);   // the chest's bib
+
+            var hb = new MeshBuilder();
+            // (the head a little bigger than life, like the other animals')
+            using (hb.PushXf(new Transform3D(Basis.Identity.Scaled(Vector3.One * 1.14f), Vector3.Zero)))
+            {
+                // the neck, from inside the chest up to the poll
+                hb.Sweep(new[] { V(0, -0.07f, 0.1f), V(0, 0.06f, -0.04f), V(0, 0.17f, -0.14f) }, new[] { 0.17f, 0.15f, 0.125f }, new[] { 0.2f, 0.17f, 0.14f }, coat, 14, null, 2.2f);
+                // a long face, broad between the eyes, narrowing to the muzzle
+                SweepRows(hb, Smooth(new[] { new[] { 0.23f, -0.1f, 0.125f, 0.12f }, new[] { 0.22f, -0.2f, 0.13f, 0.12f }, new[] { 0.17f, -0.31f, 0.1f, 0.09f },
+                    new[] { 0.125f, -0.4f, 0.078f, 0.066f } }, 9), coat, 16, 2.4f, null);
+                hb.Ellipsoid(V(0, 0.14f, -0.455f), V(0.04f, 0.028f, 0.022f), nose, 5, 8);                                 // nose
+                if (!kid)
+                    hb.Sweep(new[] { V(0, 0.08f, -0.37f), V(0, -0.03f, -0.36f), V(0, -0.15f, -0.33f) }, new[] { 0.045f, 0.05f, 0f }, new[] { 0.04f, 0.045f, 0f }, coat, 8);   // the beard
+                foreach (float sx in Sides)
+                {
+                    if (kid)                                                                                              // buds
+                        hb.Sweep(new[] { V(sx * 0.055f, 0.31f, -0.13f), V(sx * 0.06f, 0.37f, -0.12f) }, new[] { 0.024f, 0f }, new[] { 0.024f, 0f }, horn, 7);
+                    else                                                                                                  // horns: up and swept back to a point
+                        hb.Sweep(new[] { V(sx * 0.055f, 0.31f, -0.14f), V(sx * 0.065f, 0.42f, -0.13f), V(sx * 0.078f, 0.51f, -0.08f), V(sx * 0.09f, 0.56f, 0f) },
+                            new[] { 0.034f, 0.03f, 0.022f, 0f }, new[] { 0.034f, 0.03f, 0.022f, 0f }, horn, 8);
+                    using (hb.PushXf(new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad(sx * -12f)), V(sx * 0.115f, 0.27f, -0.09f))))   // ears: leaves held out to the sides, pink inside
+                    {
+                        hb.Ellipsoid(V(sx * 0.08f, 0, 0), V(0.095f, 0.03f, 0.05f), coat, 6, 8);
+                        hb.Ellipsoid(V(sx * 0.085f, 0, -0.028f), V(0.06f, 0.016f, 0.03f), Pink, 5, 8);
+                    }
+                }
+                Eyes(hb, 0.114f, 0.235f, -0.25f, 0.04f);
+            }
+
+            // sturdy legs with shaggy breeches at the top; cloven hooves (two toes)
+            var lb = new MeshBuilder();
+            lb.Lathe(Vector3.Zero, Prof(0, 0.12f, 0.085f, 0.1f, 0.115f, 0, 0.11f, -0.1f, 0.075f, -0.2f, 0.058f, -0.3f, 0.056f, -0.385f), coat, 12);
+            foreach (float sx in Sides)
+                lb.Lathe(V(sx * 0.028f, 0, -0.012f), Prof(0.04f, -0.375f, 0.05f, -0.39f, 0.054f, -0.47f, 0, -0.48f), hoof, 8, 1.35f);
+
+            var tb = new MeshBuilder();
+            tb.Sweep(new[] { V(0, -0.03f, -0.05f), V(0, 0.04f, 0.03f), V(0, 0.12f, 0.05f) }, new[] { 0.05f, 0.055f, 0f }, new[] { 0.04f, 0.045f, 0f }, coat, 8);
+            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
+        }
+
         // ---------------------------------------------------------------- pig
 
         /// <summary>look: 0 pink, 1 pink with dark spots, 2 ginger, 3 black with a pink saddle.</summary>

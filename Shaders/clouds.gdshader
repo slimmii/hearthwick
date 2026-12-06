@@ -18,6 +18,9 @@ uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec3 light_dir = vec3(0.0, 1.0, 0.0);
 uniform float haze_near = 300.0;
 uniform float haze_far = 1350.0;
+// the storm at the world's end (the fog the camera stands in there): its density and colour
+uniform float mist_density = 0.0;
+uniform vec3 mist_color : source_color = vec3(0.9, 0.93, 0.97);
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -46,5 +49,7 @@ void fragment() {
 	// haze with distance, toward the sky behind
 	vec3 sky = hw_sky_base(-v, sky_top, sky_horizon, sky_ground, glow_color, glow_amount, normalize(sun_dir));
 	col = mix(col, sky, smoothstep(haze_near, haze_far, dist) * 0.82);
+	// (this shader takes no fog of its own, so the storm's mist is put on here: as thick as the world's)
+	col = mix(col, mist_color, 1.0 - exp(-dist * mist_density));
 	ALBEDO = col;
 }

@@ -1,4 +1,4 @@
-// The mountains: the country north of the valley's square, behind a wall of rock that runs east to west (the front). No
+// The mountains: the country north of the valley, behind a wall of rock that winds from west to east (the front). No
 // town, road, river or railway goes there, and nobody walks in: the front is a cliff and so is every band of rock behind
 // it, so the only way up is to climb (Player/PlayerCharacter.Cliff.cs). The seed puts a handful of peaks in it, each
 // with a name and a flat summit; the ground itself is WorldGen.Mountains. Engine-free and a pure function of the seed,
@@ -31,12 +31,97 @@ namespace Hearthwick.World
         public static string MountainsName { get; private set; } = "The Mountains";
         /// <summary>A summit's flat top is this wide (its rim eases into the rock over as much again).</summary>
         public const float SummitRadius = 5f;
-        /// <summary>The front's z before it wanders.</summary>
-        const float FrontBase = -925f;
+        /// <summary>How far south the front comes (its spurs), how deep its bays go and how far north at most.</summary>
+        const float FrontSouth = -906f, FrontBay = 330f, FrontNorth = -1270f;
+        /// <summary>How far the front stands from the straight MassifLine (north: negative) at every metre of x from the
+        /// west edge, and how far the uplands under it begin further north there (Bay). WindFront fills them in, once the
+        /// seed has laid out the valley: they depend on the peaks and on what is laid out in the north. (The offset and
+        /// not the front itself, so that where it is nought the front is the straight line to the last bit, also between
+        /// two entries.)</summary>
+        static float[] frontOff, bayOff;
 
-        /// <summary>The z of the foot of the mountains' front wall at this x (the range lies north of it, z smaller).
-        /// Never south of z = -900: the valley's ground, its springs included, is what it was without the mountains.</summary>
-        public static float MountainFront(float x) => FrontBase + Noise.Fbm(x / 210f, 0.5f, Seed + 301, 2) * 22f;
+        /// <summary>The z of the foot of the mountains' front wall at this x (the range lies north of it, z smaller). It
+        /// winds: bays reach in between spurs of rock; where a peak stands near it, it is a spur. Never south of
+        /// z = -906. While the seed lays out the valley it is still the straight MassifLine, so the towns, roads and
+        /// rivers of a seed are what they would be behind a straight wall.</summary>
+        public static float MountainFront(float x)
+        {
+            var t = frontOff;
+            float straight = MassifLine(x);
+            if (t == null) return straight;
+            float u = Math.Clamp(x + HalfSize, 0f, t.Length - 1.001f);
+            int i = (int)u;
+            float off = t[i] + (t[i + 1] - t[i]) * (u - i);
+            return off == 0f ? straight : straight + off;
+        }
+
+        static float Table(float[] t, float x)
+        {
+            float u = Math.Clamp(x + HalfSize, 0f, t.Length - 1.001f);
+            int i = (int)u;
+            return t[i] + (t[i + 1] - t[i]) * (u - i);
+        }
+
+        /// <summary>The line the massif is laid out from: nearly straight across the map (where the front ran before it
+        /// wound). The swells, the ridges and the rim grow northward from this one and not from the front, so the bays
+        /// cut into the massif and every peak stands as high as it would behind a straight wall.</summary>
+        public static float MassifLine(float x) => -925f + Noise.Fbm(x / 210f, 0.5f, Seed + 301, 2) * 22f;
+
+        /// <summary>How far the uplands the wall stands on begin further north here (WorldGen.Inland): in a bay of the
+        /// front with nothing laid out near it, as far as the wall stands back from the straight line, so the bay is the
+        /// valley's floor reaching in. Nought where something is laid out in the north (a river's upper course, a road, a
+        /// farm): there the uplands are what they were, and the wall only stands further back on them.</summary>
+        public static float Bay(float x) => bayOff == null ? 0f : Table(bayOff, x);
+
+        /// <summary>Winds the front, once the peaks and the rivers are there.</summary>
+        static void WindFront()
+        {
+            if (StraightRim) return;
+            var off = new float[(int)(2 * HalfSize) + 2];
+            var bay = new float[off.Length];
+            for (int i = 0; i < off.Length; i++)
+            {
+                float x = -HalfSize + i;
+                // how near anything laid out comes to this line from the north of the valley to the front: within 110 m
+                // of it the ground south of the straight line stays what it was. So no spur there (it would stand on
+                // that ground), and a bay there is only the wall standing back, on the uplands as they were
+                // (looked for 60 m to either side as well, and eased in over a long way: a narrow gap between two things
+                // laid out is no place for a bay)
+                float hold = float.MaxValue;
+                for (float dx = -60f; dx <= 60f; dx += 20f)
+                    for (float z = -HalfSize; z <= -770f; z += RimCell) hold = MathF.Min(hold, LaidOutDist(x + dx, z));
+                float free = Noise.Smooth(110f, 330f, hold);
+                float o = FrontAt(x) - MassifLine(x);
+                off[i] = o > 0f ? o * free : o;
+                bay[i] = MathF.Max(0f, -o) * free;
+            }
+            frontOff = off; bayOff = bay;
+        }
+
+        static float FrontAt(float x)
+        {
+            // a slow swing: bays reaching far into the range, between spurs that stay near the straight line
+            float f = MassifLine(x) + 10f - FrontBay * Noise.Smooth(-0.25f, 0.85f, Noise.Fbm(x / 430f, 0.5f, Seed + 303, 2) * 2.4f);
+            // no bay runs up to a peak: the front keeps well south of a cone, less so the further to its side (in a
+            // curve, and the curves of two peaks run into each other: no straight stretch anywhere)
+            float north = FrontNorth;
+            foreach (var p in Peaks)
+            {
+                float dx = x - p.Cone.X;
+                north = -SoftMin(-north, -(p.Cone.Z + 240f - 0.0016f * dx * dx), 40f);
+            }
+            f = -SoftMin(-f, -north, 30f);
+            // a quicker swing on all of it
+            f += Noise.Fbm(x / 150f, 0.5f, Seed + 304, 2) * 40f;
+            return SoftMin(f, FrontSouth, 30f);
+        }
+
+        /// <summary>The smaller of two, rounded off where they are within k of each other (never more than either).</summary>
+        static float SoftMin(float a, float b, float k)
+        {
+            float h = Math.Clamp(0.5f + 0.5f * (b - a) / k, 0f, 1f);
+            return b + (a - b) * h - k * h * (1f - h);
+        }
 
         /// <summary>How far into the mountains a point is: 0 in the valley, 1 from the top of the front wall on.</summary>
         public static float Mountains(float x, float z) => Noise.Smooth(0f, 14f, MountainFront(x) - z);
@@ -67,6 +152,7 @@ namespace Hearthwick.World
         static void PlaceMountains()
         {
             Peaks.Clear();
+            frontOff = null; bayOff = null;
             var rnd = new Random(Seed * 6151 + 77);
             MountainsName = $"The {Pick(rnd, RangeA)} {Pick(rnd, RangeB)}";
             var used = new HashSet<string>();

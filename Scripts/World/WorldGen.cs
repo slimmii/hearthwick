@@ -217,15 +217,18 @@ namespace Hearthwick.World
             float into = WorldLayout.MountainFront(x) - z;
             if (into <= 0f) return h;
             int s = Seed;
-            float w = Noise.Smooth(0f, 160f, into);
+            // (how far into the massif: from the straight line it is laid out from, not from the winding front)
+            float deep = MathF.Max(0f, WorldLayout.MassifLine(x) - z);
+            float w = Noise.Smooth(0f, 160f, deep);
             // (the massif is laid out on a warped plan, so the peaks are not round cones and the ridges wind)
             float wx = x + Noise.Fbm(x / 210f, z / 210f, s + 209, 3) * 70f, wz = z + Noise.Fbm(x / 210f, z / 210f, s + 210, 3) * 70f;
-            float m = 40f * Noise.Smooth(60f, 520f, into)
+            float m = 40f * Noise.Smooth(60f, 520f, deep)
                 + Noise.Fbm(wx / 420f, wz / 420f, s + 201, 4) * 30f * w
                 + Noise.Ridge(wx / 240f, wz / 240f, s + 202, 4) * 55f * w;
-            float nearPeak = 0f;
+            float nearPeak = 0f, byPeak = 0f;
             foreach (var p in WorldLayout.Peaks)
             {
+                byPeak = MathF.Max(byPeak, Noise.Smooth(280f, 140f, new P2(x - p.Cone.X, z - p.Cone.Z).Length));
                 // (each peak is longer one way than the other)
                 float dx = wx - p.Cone.X, dz = wz - p.Cone.Z;
                 float u = dx * p.AxisX + dz * p.AxisZ, v = (dz * p.AxisX - dx * p.AxisZ) * p.Stretch;
@@ -235,9 +238,14 @@ namespace Hearthwick.World
                 m += p.Rise * MathF.Pow(e, 1.6f);
                 nearPeak = MathF.Max(nearPeak, Noise.Smooth(0.35f, 0.6f, e));
             }
-            float rim = MathF.Max(Noise.Smooth(WorldLayout.HalfSize - 190f, WorldLayout.HalfSize - 40f, MathF.Abs(x)),
-                Noise.Smooth(WorldLayout.MinZ + 190f, WorldLayout.MinZ + 40f, z));
-            m += MathF.Pow(rim, 1.3f) * 120f * Noise.Smooth(0f, 60f, into);
+            // (the rim follows the world's outline, corners rounded, and stands further in where the storm does. Round a
+            // peak it is the plain one along the world's straight edges instead: it would stand above a peak near the
+            // edge otherwise, and the summit would be on the rim)
+            float rim = Noise.Smooth(190f, 40f, WorldLayout.EdgeDist(x, z) - (WorldLayout.StormReach(x, z) - 60f));
+            if (byPeak > 0f)
+                rim += (MathF.Max(Noise.Smooth(WorldLayout.HalfSize - 190f, WorldLayout.HalfSize - 40f, MathF.Abs(x)),
+                    Noise.Smooth(WorldLayout.MinZ + 190f, WorldLayout.MinZ + 40f, z)) - rim) * byPeak;
+            m += MathF.Pow(rim, 1.3f) * 120f * Noise.Smooth(0f, 60f, deep);
             float raw = h + m + FrontWall * Noise.Smooth(0f, 7f, into);
             // the front: a wall up from the valley's ground at its foot (higher here, lower there), a shelf on top of it,
             // and only behind that the massif. So the first climb is the wall and no more, wherever one starts, and the
@@ -284,7 +292,9 @@ namespace Hearthwick.World
             // broad uplands and lowlands farther out
             h += Noise.Fbm(x / 700f, z / 700f, Seed + 3, 3) * 14f * Noise.Smooth(220, 520, r);
             // the edge of the world: ridges to the west and east, and in the north the uplands the mountains stand on
-            float edge = Noise.Smooth(790, 990, MathF.Max(MathF.Abs(x), -z));
+            // (they begin further north where the front has a bay, so they wind with it)
+            // (and the rim winds: spurs into the valley and bays out of it, where nothing is laid out)
+            float edge = Noise.Smooth(790, 990, MathF.Max(MathF.Abs(x), -z - WorldLayout.Bay(x)) + WorldLayout.RimShift(x, z));
             if (edge > 0) h += MathF.Pow(edge, 1.4f) * (55f + 55f * Noise.Ridge(x / 160f, z / 160f, Seed + 9));
             // a few hills inside, the Windy Ridge east of the village
             float ridgeD = new P2(x - 270, z + 70).Length;
@@ -485,17 +495,19 @@ namespace Hearthwick.World
             return null;
         }
 
+        /// <summary>A box blur of r samples either way. The running sums are doubles: in floats their rounding carried down
+        /// a whole column, so the mountains' heights nudged the valley's road beds (by a tenth of a millimetre).</summary>
         static float[] Blur(float[] src, int n, int nz, int r)
         {
             var tmp = new float[src.Length];
             var dst = new float[src.Length];
             Parallel.For(0, nz, z =>
             {
-                float acc = 0; int cnt = 0;
+                double acc = 0; int cnt = 0;
                 for (int x = -r; x <= r; x++) if (x >= 0 && x < n) { acc += src[z * n + x]; cnt++; }
                 for (int x = 0; x < n; x++)
                 {
-                    tmp[z * n + x] = acc / cnt;
+                    tmp[z * n + x] = (float)(acc / cnt);
                     int add = x + r + 1, rem = x - r;
                     if (add < n) { acc += src[z * n + add]; cnt++; }
                     if (rem >= 0) { acc -= src[z * n + rem]; cnt--; }
@@ -503,11 +515,11 @@ namespace Hearthwick.World
             });
             Parallel.For(0, n, x =>
             {
-                float acc = 0; int cnt = 0;
+                double acc = 0; int cnt = 0;
                 for (int z = -r; z <= r; z++) if (z >= 0 && z < nz) { acc += tmp[z * n + x]; cnt++; }
                 for (int z = 0; z < nz; z++)
                 {
-                    dst[z * n + x] = acc / cnt;
+                    dst[z * n + x] = (float)(acc / cnt);
                     int add = z + r + 1, rem = z - r;
                     if (add < nz) { acc += tmp[add * n + x]; cnt++; }
                     if (rem >= 0) { acc -= tmp[rem * n + x]; cnt--; }

@@ -49,7 +49,16 @@ static class Program
             foreach (var pk in WorldLayout.Peaks) Console.WriteLine($"peak {pk.Name} ({pk.At.X:0}, {pk.At.Z:0}) {pk.Height:0} m");
             return 0;
         }
-        if (args.Contains("--layout-hash")) { Console.WriteLine($"layout {seed}: {LayoutHash()}"); return 0; }
+        if (args.Contains("--layout-hash"))
+        {
+            // with the rim and the front straight, and winding as they are: the same valley either way
+            WorldLayout.StraightRim = true; WorldLayout.Build(seed);
+            string straight = LayoutHash(WorldGen.Generate());
+            WorldLayout.StraightRim = false; WorldLayout.Build(seed);
+            string winding = LayoutHash(WorldGen.Generate());
+            Console.WriteLine($"layout {seed}: {winding}" + (straight == winding ? "" : $"  DIFFERENT with a straight rim: {straight}"));
+            return straight == winding ? 0 : 1;
+        }
         if (args.Contains("--climb"))
         {
             // how the mountains climb: what share of them is walked to, and the least breath every summit needs
@@ -89,7 +98,8 @@ static class Program
                 for (int i = 0; i < r.Walked.Length; i++)
                 {
                     float z = WorldLayout.MinZ + (i / r.W + 0.5f) * WorldLayout.Cell, x = -WorldLayout.HalfSize + (i % r.W + 0.5f) * WorldLayout.Cell;
-                    if (!WorldLayout.InMountains(new P2(x, z + 16f))) continue;
+                    // (not counting what lies in the storm at the world's end)
+                    if (WorldLayout.Lost(x, z) || !WorldLayout.InMountains(new P2(x, z + 16f))) continue;
                     all++; if (r.Walked[i]) walked++; if (r.Breath[i] >= 0f) climbed++;
                 }
                 Console.WriteLine($"stamina {st,3:0}: walked {100f * walked / all:0.0}%  climbed {100f * climbed / all:0.0}%  summits " +
@@ -140,7 +150,7 @@ static class Program
     /// <summary>A fingerprint of everything the seed lays out in the valley (towns, lots, roads, rivers, the railway,
     /// fields, set pieces) and of the ground south of the mountains: the same before and after a change that must not
     /// move anything there.</summary>
-    static string LayoutHash()
+    static string LayoutHash(Heightfield hf)
     {
         var sb = new System.Text.StringBuilder();
         void P(P2 p) => sb.Append(p.X.ToString("R")).Append(',').Append(p.Z.ToString("R")).Append(';');
@@ -153,13 +163,15 @@ static class Program
         foreach (var s in WorldLayout.Sites) { sb.Append(s.Id).Append(s.Kind).Append(s.Radius); P(s.Center); }
         sb.Append(WorldLayout.SnowLine.ToString("R"));
         string layout = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(sb.ToString())))[..12];
-        // the finished ground of the valley (south of z = -880), every sample
-        var hf = WorldGen.Generate();
+        // the finished ground under and around everything laid out (within 60 m of it, as far north as the line the
+        // mountains were laid out from): every sample. The rim of the valley and the front of the mountains wind, but
+        // not there (where the wall stands back from a river's spring, it does so on the uplands as they were)
         var hs = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA1);
-        for (float z = -880f; z <= WorldLayout.HalfSize; z += WorldLayout.Cell)
+        int count = 0;
+        for (float z = -WorldLayout.HalfSize; z <= WorldLayout.HalfSize; z += WorldLayout.Cell)
             for (float x = -WorldLayout.HalfSize; x <= WorldLayout.HalfSize; x += WorldLayout.Cell)
-                hs.AppendData(BitConverter.GetBytes(hf.Height(x, z)));
-        return $"layout {layout} ground {Convert.ToHexString(hs.GetHashAndReset())[..12]}";
+                if (WorldLayout.LaidOutDist(x, z) < 60f && z > WorldLayout.MassifLine(x) + 2f) { hs.AppendData(BitConverter.GetBytes(hf.Height(x, z))); count++; }
+        return $"layout {layout} ground {Convert.ToHexString(hs.GetHashAndReset())[..12]} ({count} samples)";
     }
 
     static void Rooms()
@@ -894,8 +906,98 @@ static class Program
         }
         if (mapPath != null) WorldMap.Save(hf, mapPath, mapSize);
         Mountains(hf);
+        WorldsEnd(hf);
         PlayerPlots(hf);
         Fishing(hf);
+        // the rim of the valley and the front of the mountains wind, but not under anything laid out: with both
+        // straight (as they are while the seed lays out the valley) the layout and the ground under it are the same
+        string winding = LayoutHash(hf);
+        WorldLayout.StraightRim = true; WorldLayout.Build(seed);
+        string straight = LayoutHash(WorldGen.Generate());
+        WorldLayout.StraightRim = false; WorldLayout.Build(seed);
+        Check(straight == winding, $"the winding rim leaves everything laid out, and the ground under it, as it was ({winding}; straight: {straight})");
+    }
+
+    /// <summary>The world's end (WorldLayout.Edge.cs): the storm stands all round the world and off the coast, so nobody
+    /// comes to the hard stop at its edge; it stands on nothing the seed laid out and on no summit; its wind blows out
+    /// of it; and the goats keep out of it.</summary>
+    static void WorldsEnd(Heightfield hf)
+    {
+        float S(P2 p) => WorldLayout.Storm(p.X, p.Z);
+        bool Ring(P2 c, float r)
+        {
+            if (S(c) > 0f) return false;
+            for (float a = 0; a < MathF.Tau; a += 0.3f) if (S(c + new P2(MathF.Cos(a), MathF.Sin(a)) * r) > 0f) return false;
+            return true;
+        }
+        foreach (var t in WorldLayout.Towns) Check(Ring(t.Center, t.Radius), $"{t.Name} is clear of the storm");
+        Check(WorldLayout.Lots.All(l => { var (ex, ez) = WorldLayout.LotExtent(l); return Ring(l.Center, MathF.Max(ex, ez) * 0.75f); }), "no lot in the storm");
+        foreach (var r in WorldLayout.Roads) Check(r.Points.All(q => S(q) == 0f), $"{r.Name} keeps out of the storm");
+        bool railClear = true;
+        for (float d = 0; d < WorldLayout.Rail.Length; d += 8f) railClear &= S(WorldLayout.Rail.At(d)) == 0f;
+        Check(railClear, "the railway keeps out of the storm");
+        Check(WorldLayout.Rail.Stations.All(st => Ring(st.Center, StationSite.PlatformLength * 0.5f)), "no station in the storm");
+        Check(WorldLayout.Fields.All(f => Ring(f.Center, MathF.Max(f.W, f.D) * 0.6f)), "no field in the storm");
+        foreach (var st in WorldLayout.Sites) Check(Ring(st.Center, st.Radius), $"{st.Id} is clear of the storm");
+        Check(S(WorldLayout.Spawn) == 0f && Ring(WorldLayout.LakeCenter, WorldLayout.LakeRadius), "the spawn point and the lake are clear of the storm");
+        foreach (var pk in WorldLayout.Peaks) Check(Ring(pk.At, WorldLayout.SummitRadius + 20f), $"{pk.Name} stands clear of the storm");
+
+        // nobody comes to the hard stop: all along it (EdgeMargin in from the edge) the storm throws one down
+        int open = 0, border = 0;
+        float m = WorldLayout.EdgeMargin;
+        void Edge(float x, float z) { border++; if (!WorldLayout.Lost(x, z)) open++; }
+        for (float x = -WorldLayout.HalfSize + m; x <= WorldLayout.HalfSize - m; x += 4f) { Edge(x, WorldLayout.MinZ + m); Edge(x, WorldLayout.HalfSize - m); }
+        for (float z = WorldLayout.MinZ + m; z <= WorldLayout.HalfSize - m; z += 4f) { Edge(-WorldLayout.HalfSize + m, z); Edge(WorldLayout.HalfSize - m, z); }
+        Check(open == 0, $"the storm stands all round the world ({open} of {border} places along its edge are open)");
+        // and it does not begin as a wall: from the first mist to where one is thrown down it is a good walk
+        int sudden = 0;
+        for (float z = WorldLayout.MinZ + 8f; z < WorldLayout.HalfSize; z += 8f)
+            for (float x = -WorldLayout.HalfSize + 8f; x < WorldLayout.HalfSize; x += 8f)
+                if (WorldLayout.Lost(x, z))
+                    foreach (var (dx, dz) in new[] { (30f, 0f), (-30f, 0f), (0f, 30f), (0f, -30f) })
+                        if (WorldLayout.Inside(x + dx, z + dz) && WorldLayout.Storm(x + dx, z + dz) <= 0f) { sudden++; break; }
+        Check(sudden == 0, $"the storm closes in slowly ({sudden} places go from clear to lost within 30 m)");
+        // at sea: nobody swims far out, and the water near the shore is clear
+        int far = 0, near = 0;
+        for (float x = -WorldLayout.HalfSize + 20f; x <= WorldLayout.HalfSize - 20f; x += 8f)
+        {
+            float coast = WorldLayout.CoastZ(x);
+            if (coast + 245f < WorldLayout.HalfSize && !WorldLayout.Lost(x, coast + 245f)) far++;
+            if (MathF.Abs(x) < 700f && WorldLayout.Storm(x, coast + 60f) > 0f) near++;
+        }
+        Check(far == 0, $"nobody swims far out to sea ({far} places 245 m off the coast are open)");
+        Check(near == 0, $"the water near the shore is clear of the mist ({near} places 60 m off the coast are not)");
+        // the wind blows out of the storm: a step along it and the storm is thinner
+        int wind = 0, against = 0;
+        for (float z = WorldLayout.MinZ + 30f; z < WorldLayout.HalfSize - 30f; z += 24f)
+            for (float x = -WorldLayout.HalfSize + 30f; x < WorldLayout.HalfSize - 30f; x += 24f)
+            {
+                float here = WorldLayout.Storm(x, z);
+                if (here < 0.2f || here > 0.8f) continue;
+                var w = WorldLayout.StormWind(x, z);
+                wind++;
+                if (MathF.Abs(w.Length - 1f) > 0.01f || WorldLayout.Storm(x + w.X * 10f, z + w.Z * 10f) >= here) against++;
+            }
+        Check(wind > 100 && against < wind * 0.02f, $"the storm's wind blows out of it ({against} of {wind} places not)");
+        Check(WorldLayout.NearestTown(new P2(-WorldLayout.HalfSize, WorldLayout.MinZ)) != null && WorldLayout.Towns.All(t => WorldLayout.NearestTown(t.Center) == t), "the nearest town is found");
+        Check(WorldLayout.RegionAt(new P2(0f, WorldLayout.HalfSize - 20f)) == WorldLayout.StormSeaName, "far out at sea is the Misty Deep");
+        Check(WorldLayout.RegionAt(new P2(WorldLayout.HalfSize - 20f, 0f)) == WorldLayout.StormName && WorldLayout.RegionAt(new P2(-600f, WorldLayout.MinZ + 18f)) == WorldLayout.StormName, "the edge of the land is the World's End");
+        Check(Cliffs.Herds(hf).All(h => S(h.At) == 0f), "no goats in the storm");
+        float land = 0, lostLand = 0;
+        for (float z = WorldLayout.MinZ + 8f; z < WorldLayout.HalfSize; z += 16f)
+            for (float x = -WorldLayout.HalfSize + 8f; x < WorldLayout.HalfSize; x += 16f)
+                if (float.IsNaN(hf.WaterAt(x, z))) { land++; if (WorldLayout.Lost(x, z)) lostLand++; }
+        Check(lostLand < land * 0.2f, $"the storm leaves most of the land alone ({100f * lostLand / land:0.0}% of it is lost in it)");
+        // (how near the world's edge the seed laid anything out)
+        float nearest = float.MaxValue; string what = "";
+        void Near(P2 q, float r, string name) { float e = WorldLayout.EdgeDist(q.X, q.Z) - r; if (e < nearest) { nearest = e; what = name; } }
+        foreach (var t in WorldLayout.Towns) Near(t.Center, t.Radius, t.Name);
+        foreach (var l in WorldLayout.Lots) Near(l.Center, 0f, l.Id);
+        foreach (var r in WorldLayout.Roads) foreach (var q in r.Points) Near(q, 0f, r.Name);
+        for (float d = 0; d < WorldLayout.Rail.Length; d += 8f) Near(WorldLayout.Rail.At(d), 0f, "the railway");
+        foreach (var f in WorldLayout.Fields) Near(f.Center, 0f, f.Id);
+        foreach (var st in WorldLayout.Sites) Near(st.Center, st.Radius, st.Id);
+        Console.WriteLine($"  world's end: {100f * lostLand / land:0.0}% of the land lost in the storm; the nearest thing laid out is {what}, {nearest:0} m from the world's edge");
     }
 
     /// <summary>The mountains (WorldLayout.Mountains.cs, Cliffs.cs): nobody lives there and nothing is built there; every
@@ -912,7 +1014,7 @@ static class Program
         Check(railOut, "no railway in the mountains");
         Check(WorldLayout.Fields.All(f => !In(f.Center)) && WorldLayout.Sites.All(st => !In(st.Center)), "no field or set piece in the mountains");
         for (float x = -WorldLayout.HalfSize; x <= WorldLayout.HalfSize; x += 16f)
-            if (WorldLayout.MountainFront(x) > -903f) { Check(false, $"the mountains' front comes too far south at x = {x:0}"); break; }
+            if (WorldLayout.MountainFront(x) > -906f) { Check(false, $"the mountains' front comes too far south at x = {x:0}"); break; }
 
         var peaks = WorldLayout.Peaks;
         Check(peaks.Count >= 3, $"the mountains have peaks ({peaks.Count})");
@@ -930,6 +1032,9 @@ static class Program
                 }
             Check(hi - lo < 0.4f && Math.Abs(hf.Height(pk.At.X, pk.At.Z) - pk.Height) < 0.3f, $"{pk.Name} has a flat summit at {pk.Height:0} m (spread {hi - lo:0.00})");
             Check(pk.Height > 120f, $"{pk.Name} is a mountain ({pk.Height:0} m)");
+            // (the top of its own cone: a summit on the border of where it was looked for would be a place on the way up
+            // something else, such as the rim round the world's edge)
+            Check(MathF.Max(MathF.Abs(pk.At.X - pk.Cone.X), MathF.Abs(pk.At.Z - pk.Cone.Z)) < 88f, $"{pk.Name} is the top of its own cone");
             Check(WorldLayout.RegionAt(pk.At) == pk.Name, $"the summit of {pk.Name} is called that");
             Check(!reach.WalkedTo(pk.At.X, pk.At.Z), $"nobody walks up {pk.Name}");
             Check(reach.ClimbedTo(pk.At.X, pk.At.Z), $"{pk.Name} can be climbed");
@@ -939,13 +1044,23 @@ static class Program
         for (int i = 0; i < reach.Walked.Length; i++)
         {
             float z = WorldLayout.MinZ + (i / reach.W + 0.5f) * WorldLayout.Cell, x = -WorldLayout.HalfSize + (i % reach.W + 0.5f) * WorldLayout.Cell;
-            if (!WorldLayout.Inside(x, z, WorldLayout.EdgeMargin) || !In(new P2(x, z + 16f))) continue;
+            // (not counting what lies in the storm at the world's end: nobody gets there)
+            if (WorldLayout.Lost(x, z) || !In(new P2(x, z + 16f))) continue;
             all++; if (reach.Walked[i]) walked++; if (reach.Breath[i] >= 0f) climbed++;
         }
         Check(walked < all * 0.005f, $"nobody walks into the mountains ({100f * walked / all:0.00}% walked to)");
         Check(climbed > all * 0.97f, $"the mountains can be climbed all over ({100f * climbed / all:0.0}%)");
+        // the goats' ledges
+        var herds = Cliffs.Herds(hf);
+        var again = Cliffs.Herds(hf);
+        Check(herds.Count >= 12, $"mountain goats live in the mountains ({herds.Count} herds, {herds.Sum(h => h.Count)} goats)");
+        Check(herds.Count == again.Count && herds.Zip(again).All(t => t.First == t.Second), "the herds are where they were (a function of the seed)");
+        int badHerd = herds.Count(h => !In(h.At) || !WorldLayout.Inside(h.At.X, h.At.Z, 30f) || Cliffs.Angle(hf, h.At.X, h.At.Z, 2f) > 20f || !float.IsNaN(hf.WaterAt(h.At.X, h.At.Z)));
+        Check(badHerd == 0, $"every herd has a level ledge in the mountains ({badHerd} have not)");
+        Check(herds.All(h => h.Count >= 2 && h.Count <= 5 && h.Radius > 4f), "a herd is a handful of goats");
+        Check(herds.Any(h => h.At.Z > WorldLayout.MountainFront(h.At.X) - 140f), "some goats can be seen from the valley");
         Console.WriteLine($"  mountains: {WorldLayout.MountainsName}, {peaks.Count} peaks ({string.Join(", ", peaks.Select(p => $"{p.Name} {p.Height:0} m"))}); " +
-            $"{100f * climbed / all:0.0}% climbed to on 70 of {Cliffs.Stamina:0} stamina");
+            $"{100f * climbed / all:0.0}% climbed to on 70 of {Cliffs.Stamina:0} stamina; {herds.Count} herds of goats");
     }
 
     /// <summary>The fish (Fishing/Model): species that make sense, and the fish the world puts in its waters: every water
@@ -1146,8 +1261,13 @@ static class Program
         Check(Deeds.Due(b).Contains("dog_friend"), "a dog is a friend for life");
         b.Note(JournalBook.Animal, "sheep", "Sheep", 3, 15f, "Countryside", count: false);
         Check(Deeds.Due(b).Contains("herder") && !Deeds.Due(b).Contains("barnyard") && !Deeds.Due(b).Contains("rider"), "leading a sheep makes a herder");
-        foreach (var a in JournalBook.Animals) b.Note(JournalBook.Animal, a, a, 4, 9f, "Countryside", count: false);
-        Check(Deeds.Due(b).Contains("barnyard") && Deeds.Due(b).Contains("rider"), "every farm animal, and a horse ridden");
+        b.Note(JournalBook.Animal, "horse", "Horse", 4, 9f, "Countryside", count: false);
+        Check(Deeds.Due(b).Contains("rider") && !Deeds.Due(b).Contains("barnyard"), "a horse ridden is no barnyard");
+        foreach (var a in JournalBook.Led) b.Note(JournalBook.Animal, a, JournalBook.AnimalName(a), 4, 9f, "Countryside", count: false);
+        Check(Deeds.Due(b).Contains("barnyard") && !Deeds.Due(b).Contains("goat_company"), "every farm animal on a rope, without the wild goat");
+        b.Note(JournalBook.Animal, "goat", JournalBook.AnimalName("goat"), 5, 9f, "The Mountains", count: false);
+        Check(Deeds.Due(b).Contains("goat_company") && JournalBook.AnimalName("goat") == "Mountain goat" && JournalBook.Animals.Contains("goat")
+            && JournalBook.Led.All(a => JournalBook.Animals.Contains(a)), "a mountain goat met is a deed");
         // seen marks, and the trip through a save
         int rev = b.Revision;
         b.MarkSeen(dog.Entry); b.MarkSeen(dog.Entry);

@@ -214,7 +214,10 @@ namespace Hearthwick.World
             Rail = new Railway();
             AddHearthwick();
             PlaceMountains();
+            laidOut = null;
             Generate();
+            MarkLaidOut();
+            WindFront();
             PlaceSnowLine();
             Index();
         }
@@ -587,6 +590,8 @@ namespace Hearthwick.World
         /// <summary>What the HUD calls the place at p.</summary>
         public static string RegionAt(P2 p)
         {
+            // (the storm at the world's end, before anything else: nothing else is there)
+            if (Storm(p.X, p.Z) > 0.3f) return p.Z - CoastZ(p.X) > 40f ? StormSeaName : StormName;
             foreach (var t in Towns)
                 if (t.Station != null && (p - t.Station.Center).Length < 35f) return t.Name + " Station";
             if ((p - Hearthwick.Center).Length < 95f) return "Hearthwick Village";
@@ -604,7 +609,7 @@ namespace Hearthwick.World
                 foreach (var pk in Peaks) if ((p - pk.At).Length < 30f) return pk.Name;
                 return MountainsName;
             }
-            if (MathF.Max(MathF.Abs(p.X), -p.Z) > 800f) return "The Highlands";
+            if (MathF.Max(MathF.Abs(p.X), -p.Z - Bay(p.X)) + RimShift(p.X, p.Z) > 800f) return "The Highlands";
             if (Snowy(p)) return SnowName;
             return "Countryside";
         }

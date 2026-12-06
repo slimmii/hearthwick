@@ -129,8 +129,21 @@ namespace Hearthwick.Journal
                 {
                     if (a.LedBy != p) continue;
                     string kind = a.Kind == "piglet" ? "pig" : a.Kind;
-                    if (JournalBook.Animals.Contains(kind)) Note(JournalBook.Animal, kind, char.ToUpperInvariant(kind[0]) + kind[1..]);
+                    if (JournalBook.Led.Contains(kind)) Note(JournalBook.Animal, kind, JournalBook.AnimalName(kind));
                 }
+            // a mountain goat one got close to (they are wild: no rope)
+            if (!Book.Has(JournalBook.Animal, "goat") && world.Feature<AmbientFeature>() is AmbientFeature wild)
+                foreach (var a in wild.Animals)
+                    if (a is Goat && a.Visible && a.GlobalPosition.DistanceSquaredTo(p.GlobalPosition) < 6.5f * 6.5f) { Note(JournalBook.Animal, "goat", JournalBook.AnimalName("goat")); break; }
+            // climbing, and the summits (a place each, like the towns)
+            if (p.OnCliff && p.Climbed > 4f) Deed("climber");
+            if (WorldLayout.NearestPeak(new P2(p.GlobalPosition.X, p.GlobalPosition.Z), out float toPeak) is Peak pk && toPeak < WorldLayout.SummitRadius + 2f
+                && p.GlobalPosition.Y > pk.Height - 1.5f && p.IsOnFloor())
+            {
+                if (Note(Place, JournalBook.PeakId(pk.Name), pk.Name, pk.Name).New) world.Toast($"The summit of {pk.Name}: {pk.Height:0} m");
+                Deed("summit");
+                if (WorldLayout.Peaks.All(q => Book.Has(Place, JournalBook.PeakId(q.Name)))) Deed("every_peak");
+            }
             // the dogs that are the player's (by name, as the dogs themselves have it)
             if (world.Feature<DogsFeature>() is DogsFeature dogs)
                 foreach (var d in dogs.Dogs)
@@ -231,7 +244,7 @@ namespace Hearthwick.Journal
                 return McpToolResult.Json(McpState());
             });
             reg.AddSync("journal_note", "Writes something in the journal as if it had happened (for looking at the journal's pages without playing " +
-                "for hours): a fish by its species id with a length, an animal (chicken, duck, sheep, pig, cow, horse), a dog by name, a deed " +
+                "for hours): a fish by its species id with a length, an animal (sheep, pig, cow, horse, goat), a dog by name, a deed " +
                 "by id, or 'everything'. 'clear' empties the journal first.",
                 S.Object(("kind", S.Str("what to write down", "fish", "animal", "dog", "deed", "everything")), ("id", S.Str("the species, animal kind, dog's name or deed id")),
                     ("cm", S.Num("a fish's length (default: a middling one)", 1, 300)), ("clear", S.Bool("empty the journal first (default false)")),
@@ -250,7 +263,7 @@ namespace Hearthwick.Journal
                         break;
                     case "animal":
                         if (!JournalBook.Animals.Contains(id)) throw new McpToolException("an animal is one of: " + string.Join(", ", JournalBook.Animals));
-                        Note(JournalBook.Animal, id, char.ToUpperInvariant(id[0]) + id[1..]);
+                        Note(JournalBook.Animal, id, JournalBook.AnimalName(id));
                         break;
                     case "dog":
                         if (id.Length == 0) throw new McpToolException("a dog needs a name (id)");
@@ -264,7 +277,7 @@ namespace Hearthwick.Journal
                     {
                         int i = 0;
                         foreach (var s in FishKinds.All.All) { if (i++ % 4 != 3) FishOf(s, MathF.Round(s.MinCm + (s.MaxCm - s.MinCm) * (0.2f + 0.6f * ((i * 37) % 10) / 10f))); }
-                        foreach (var k in JournalBook.Animals.Take(3)) Book.Note(JournalBook.Animal, k, char.ToUpperInvariant(k[0]) + k[1..], world.Time.Day, world.Time.Hour, Here(), count: false);
+                        foreach (var k in JournalBook.Animals.Take(3)) Book.Note(JournalBook.Animal, k, JournalBook.AnimalName(k), world.Time.Day, world.Time.Hour, Here(), count: false);
                         foreach (var (n, l) in new[] { ("Biscuit", "0"), ("Pepper", "1,pup"), ("Snowy", "3") }) Book.Note(JournalBook.Dog, n, n, world.Time.Day, world.Time.Hour, Here(), look: l, count: false);
                         foreach (var d in Deeds.All.All.Take(9)) Book.Note(JournalBook.Deed, d.Id, d.Name, world.Time.Day, world.Time.Hour, Here(), count: false);
                         break;

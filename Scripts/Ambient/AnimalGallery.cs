@@ -26,6 +26,7 @@ namespace Hearthwick.Ambient
             {
                 (i => new Cow(), 5, 2.0f), (i => i < 4 ? new Pig { Look = i } : new Sheep(), 7, 1.5f),
                 (i => i < 5 ? new Chicken() : new Duck { Duckling = i == 8, PondLevel = world.Terrain.HeightAt(origin.X, origin.Y) + 0.02f }, 9, 0.8f),
+                (i => new Goat { Kid = i >= 4 }, 6, 1.5f),
             };
             float z = origin.Y + 2.4f;
             for (int r = 0; r < rows.Length; r++)
@@ -43,6 +44,7 @@ namespace Hearthwick.Ambient
                     else if (a is Pig && i == 1 || a is Chicken && i == 1) a.Pose(AnimalState.Graze);
                     else if (a is Pig && i == 2 || a is Chicken && i == 3) a.Pose(AnimalState.Walk);
                     else if (a is Sheep && i > 4) a.Pose(i == 5 ? AnimalState.Graze : AnimalState.Rest);
+                    else if (a is Goat) a.Pose(i == 1 ? AnimalState.Graze : i == 2 ? AnimalState.Walk : i == 3 || i == 5 ? AnimalState.Rest : AnimalState.Idle);
                     float y = a is Duck d && d.PondLevel is float lv ? lv + 0.05f : world.Terrain.HeightAt(x, z);
                     a.Position = new Vector3(x, y, z);
                     a.Rotation = new Vector3(0, -0.5f, 0);   // (front is -Z: towards the camera, turned a little)

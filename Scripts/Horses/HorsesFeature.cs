@@ -188,6 +188,7 @@ namespace Hearthwick.Horses
             whistleCooldown -= dt;
             if (world.Mode != GameMode.Play) return;
             var p = world.Player;
+            if (p.Fainted) return;
             if (p.Riding != null)
             {
                 if (Input.IsActionJustPressed(GameInput.Interact) && world.Focus == null) { Dismount(); world.InteractUsed = true; }
@@ -207,6 +208,13 @@ namespace Hearthwick.Horses
             if (p.Seated == null) p.Rig.Pose = Characters.RigPose.Wave;
             GetTree().CreateTimer(1.0).Timeout += () => { if (p.Rig.Pose == Characters.RigPose.Wave) p.Rig.Pose = Characters.RigPose.Normal; };
             world.Toast($"*whistle* {h.Look.Name} is coming!");
+        }
+
+        /// <summary>The horse comes after the player without being called (they were carried off: World/Storm.cs).</summary>
+        public void Bring(Horse h)
+        {
+            if (h == null || world.Player.Riding != null) return;
+            if (!SharedWorld.Ask("whistle", h.Id)) Call(h, world.Player);
         }
 
         /// <summary>The horse comes to this player (too far to hear: it arrives from just out of sight).</summary>

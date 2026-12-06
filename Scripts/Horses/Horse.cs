@@ -379,6 +379,11 @@ namespace Hearthwick.Horses
             {
                 float g = w.Terrain.HeightAt(GlobalPosition);
                 if (GlobalPosition.Y < g - 2f) GlobalPosition = new Vector3(GlobalPosition.X, g + 0.3f, GlobalPosition.Z);
+                // (the world's edge: no horse leaves it either)
+                const float m = WorldLayout.EdgeMargin;
+                var q = GlobalPosition;
+                float ex = Math.Clamp(q.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m), ez = Math.Clamp(q.Z, WorldLayout.MinZ + m, WorldLayout.HalfSize - m);
+                if (ex != q.X || ez != q.Z) { GlobalPosition = new Vector3(ex, q.Y, ez); speed = 0f; }
             }
             if (rig != null) rig.Rotation = new Vector3(0, Yaw, 0);
             // the rider sits in the saddle

@@ -559,6 +559,53 @@ namespace Hearthwick.World
                     else if (!snowy && depth > 0.3f && depth < 2.6f && (nearLake || spring != null) && rnd.NextDouble() < 0.12) o.Add(S("lilypads", x, z, rnd));
                 }
             });
+            Heights();
+        }
+
+        /// <summary>The mountains, and the uplands in the bays of their front: what the passes above leave bare (they stop
+        /// at the valley's square and at 70 m). Little grows up there: spruces, firs and bare trees in clumps on the
+        /// ledges, thinning out to nothing at the tree line; stones and drifts of snow all the way up. Passes of their
+        /// own, so the valley's plants stay where they were.</summary>
+        void Heights()
+        {
+            float half = WorldLayout.HalfSize, edge = half - 29f;
+            const float treeLine = 215f;
+            bool Bare(float x, float z, float margin, out float h)
+            {
+                h = world.HF.Height(x, z);
+                var p = new P2(x, z);
+                if (!WorldLayout.Inside(x, z, 29f)) return true;
+                if (Math.Abs(z) <= edge && h <= 70f) return true;            // the valley's passes have been here
+                if (Cliffs.Angle(world.HF, x, z, 1f + margin) > 24f || !float.IsNaN(world.HF.WaterAt(x, z))) return true;
+                // the summits stay clear: one stands there and looks
+                WorldLayout.NearestPeak(p, out float toPeak);
+                return toPeak < WorldLayout.SummitRadius + 5f || plan.Blocks(x, z, margin);
+            }
+            Pass(11, 8f, -half, half, WorldLayout.MinZ, -900f, (x, z, rnd, o) =>
+            {
+                // (clumps: where the noise says wood, and then only some of it; on the floor of a bay the valley's woods
+                // go on as they are)
+                bool bay = !WorldLayout.InMountains(new P2(x, z));
+                float wood = bay ? Forest(x, z) * 1.5f : Noise.Smooth(0.5f, 0.72f, Noise.Fbm(x / 110f, z / 110f, 517, 3) * 0.5f + 0.5f);
+                if (rnd.NextDouble() > 0.03f + wood * 0.5f) return;
+                double pick = rnd.NextDouble();
+                if (Bare(x, z, 1.5f, out float h)) return;
+                float thin = Noise.Smooth(treeLine, treeLine - 80f, h);
+                if (rnd.NextDouble() > thin) return;
+                // (the higher, the smaller and barer)
+                string kind = thin < 0.45f ? (pick < 0.55 ? "spruce_young" : pick < 0.8 ? "tree_bare" : "pine_snow")
+                    : pick < 0.4 ? "spruce" : pick < 0.58 ? "fir_snow" : pick < 0.72 ? "pine_snow" : pick < 0.9 ? "spruce_young" : "tree_bare";
+                o.Add(S(kind, x, z, rnd));
+            });
+            Pass(12, 8f, -half, half, WorldLayout.MinZ, -900f, (x, z, rnd, o) =>
+            {
+                double roll = rnd.NextDouble();
+                if (roll > 0.3) return;
+                if (Bare(x, z, 0.8f, out float h)) return;
+                if (roll < 0.11) o.Add(S(rnd.NextDouble() < 0.5 ? "rock_snow_a" : "rock_snow_b", x, z, rnd));
+                else if (roll < 0.23) o.Add(S("snow_drift", x, z, rnd));
+                else if (h < treeLine - 30f) o.Add(S(roll < 0.25 ? "bush_holly" : roll < 0.28 ? "bush_snow" : rnd.NextDouble() < 0.5 ? "log_snow" : "stump_snow", x, z, rnd));
+            });
         }
     }
 }

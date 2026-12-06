@@ -381,21 +381,23 @@ namespace Hearthwick.World
         {
             waterMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/water.gdshader") };
             waterMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
-            // the sea / lake / low ground sheet: a subdivided plane over the world at the water level, and a coarse one far
-            // past the edges so the sea runs on to the horizon
-            // (the valley's square: north of it the mountains stand on the uplands, far above any water)
-            var plane = new PlaneMesh { Size = new Vector2(WorldLayout.HalfSize * 2.1f, WorldLayout.HalfSize * 2.1f), SubdivideWidth = 128, SubdivideDepth = 128 };
-            var sheet = new MeshInstance3D { Mesh = plane, MaterialOverride = waterMat, Name = "WaterSheet", Position = new Vector3(0, HF.LakeLevel, 0) };
+            // the sea / lake / low ground sheet: a subdivided plane over the valley's square at the water level (north of
+            // it the mountains stand on the uplands, far above any water), and a coarse one far past the south edge so
+            // the sea runs on to the horizon. Only there: west, east and north of the land there is no sea to be seen
+            // through a gap in the ridges, the world ends in the storm's clouds (Clouds.Wall.cs)
+            float half = WorldLayout.HalfSize, south = half * 1.05f;
+            var plane = new PlaneMesh { Size = new Vector2(half * 2f, half + south), SubdivideWidth = 128, SubdivideDepth = 128 };
+            var sheet = new MeshInstance3D { Mesh = plane, MaterialOverride = waterMat, Name = "WaterSheet", Position = new Vector3(0, HF.LakeLevel, (south - half) * 0.5f) };
             sheet.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             AddChild(sheet);
-            // the far sea: a frame around the sheet (not under it, so the two never fight over the same pixels)
+            // the far sea: beyond the sheet to the south, and west and east of it from a little north of the coast on
+            // (not under the sheet, so the two never fight over the same pixels)
             var ob = new MeshBuilder(waterMat);
-            float a = WorldLayout.HalfSize * 1.05f, o = 5000f, y0 = HF.LakeLevel;
+            float o = 5000f, y0 = HF.LakeLevel, coast = WorldLayout.CoastBase - 180f;
             var noUv = new[] { Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero };
             void Q(float x0, float z0, float x1, float z1) =>
                 ob.Quad(new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), new Vector3(x1, y0, z1), new Vector3(x0, y0, z1), Colors.White, Vector3.Up, noUv);
-            // (in the north it lies under the mountains, out of sight, and shows again behind them)
-            Q(-o, -o, o, -a); Q(-o, a, o, o); Q(-o, -a, -a, a); Q(a, -a, o, a);
+            Q(-o, south, o, o); Q(-o, coast, -half, south); Q(half, coast, o, south);
             AddChild(ob.ToInstance("Ocean", shadows: false));
 
             // the rivers: ribbons at their water level (where it is above the lake / sea, which the sheet already covers)

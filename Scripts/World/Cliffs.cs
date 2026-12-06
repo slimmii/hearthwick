@@ -2,7 +2,7 @@
 // the metre, with one's breath back on the next ledge (the player's side of it is Player/PlayerCharacter.Cliff.cs). This
 // is the part of it that only needs the heights: what counts as a cliff, where it faces, what climbing costs, and how far
 // a climber gets from the valley (Explore: the tests ask it whether every summit can be reached, and that none can be
-// walked up to). Engine-free.
+// walked up to), and the ledges where the mountain goats live (Herds). Engine-free.
 using System;
 using System.Collections.Generic;
 
@@ -53,6 +53,52 @@ namespace Hearthwick.World
             return hf.Height(x + up.X * run, z + up.Z * run) - h0 >= rise;
         }
 
+        /// <summary>A ledge where mountain goats live: its middle, how far from it they roam, how many of them.</summary>
+        public readonly record struct Herd(P2 At, float Radius, int Count);
+
+        /// <summary>The steepest ground a mountain goat stands on, degrees (a climber already needs hands there).</summary>
+        public const float GoatAngle = 52f;
+
+        /// <summary>Where the mountain goats live: level ledges all over the range, picked by the seed (about one square
+        /// in three of a grid over the mountains has a herd, on the level spot nearest a point of it).</summary>
+        public static List<Herd> Herds(Heightfield hf)
+        {
+            var herds = new List<Herd>();
+            var rnd = new Random(WorldLayout.Seed * 7919 + 13);
+            const float sq = 96f;
+            for (float z = WorldLayout.MinZ + 40f; z < -900f; z += sq)
+                for (float x = -WorldLayout.HalfSize + 40f; x < WorldLayout.HalfSize - 40f; x += sq)
+                {
+                    // (the dice are thrown for every square, so one herd's ledge never moves another herd)
+                    float cx = x + (float)rnd.NextDouble() * sq, cz = z + (float)rnd.NextDouble() * sq;
+                    bool keep = rnd.NextDouble() < 0.32;
+                    int count = 2 + rnd.Next(4);
+                    if (keep && Ledge(hf, cx, cz, 30f, out var at)) herds.Add(new Herd(at, 11f, count));
+                }
+            return herds;
+        }
+
+        /// <summary>The level spot nearest (x, z), within so far of it: room for a few goats, in the mountains, off the
+        /// world's edge.</summary>
+        static bool Ledge(Heightfield hf, float x, float z, float within, out P2 at)
+        {
+            for (float r = 0f; r <= within; r += 4f)
+            {
+                int n = Math.Max(1, (int)(MathF.Tau * r / 4f));
+                for (int i = 0; i < n; i++)
+                {
+                    float a = MathF.Tau * i / n, qx = x + MathF.Cos(a) * r, qz = z + MathF.Sin(a) * r;
+                    if (!WorldLayout.Inside(qx, qz, 40f) || WorldLayout.Storm(qx, qz) > 0f || !WorldLayout.InMountains(new P2(qx, qz + 12f)) || Angle(hf, qx, qz, 2f) > 20f) continue;
+                    bool level = true;
+                    for (int k = 0; k < 6 && level; k++)
+                        level = Angle(hf, qx + MathF.Cos(k * 1.047f) * 5f, qz + MathF.Sin(k * 1.047f) * 5f, 1.5f) < 30f;
+                    if (level) { at = new P2(qx, qz); return true; }
+                }
+            }
+            at = default;
+            return false;
+        }
+
         /// <summary>What Explore found: for every cell of the heights (NX - 1 by NZ - 1, row 0 in the north) whether it
         /// is walked to from the valley, and the most breath a climber can have left on getting there (-1: never).</summary>
         public sealed class Reach
@@ -69,15 +115,19 @@ namespace Hearthwick.World
 
         /// <summary>How far one gets into the mountains from the valley: on foot alone (ground no steeper than WalkAngle),
         /// and climbing with `stamina` to spend between two places to rest (ground no steeper than `rest`), a cell of the
-        /// heights at a time. Only looks north of `south` (the valley is taken as walked: it starts from that line).</summary>
+        /// heights at a time. Only looks north of `south` (the valley is taken as walked: it starts from that line), and
+        /// never goes where the storm at the world's end throws one down.</summary>
         public static Reach Explore(Heightfield hf, float stamina = Stamina, float rest = 44f, float south = -880f)
         {
             int w = hf.NX - 1, d = Math.Min(hf.NZ - 1, hf.SampleZ(south) + 1);
             var r = new Reach { W = w, D = d, Walked = new bool[w * d], Breath = new float[w * d], Steep = new float[w * d] };
             var mid = new float[w * d];
+            // (where the storm at the world's end throws one down, nobody gets through: WorldLayout.Lost)
+            var lost = new bool[w * d];
             for (int iz = 0; iz < d; iz++)
                 for (int ix = 0; ix < w; ix++)
                 {
+                    lost[iz * w + ix] = WorldLayout.Lost(-WorldLayout.HalfSize + (ix + 0.5f) * WorldLayout.Cell, WorldLayout.MinZ + (iz + 0.5f) * WorldLayout.Cell);
                     float h00 = hf.Sample(ix, iz), h10 = hf.Sample(ix + 1, iz), h01 = hf.Sample(ix, iz + 1), h11 = hf.Sample(ix + 1, iz + 1);
                     float c = WorldLayout.Cell;
                     // the two triangles of the cell (split as the mesh is): the steeper one counts
@@ -91,7 +141,7 @@ namespace Hearthwick.World
             for (int ix = 0; ix < w; ix++)
             {
                 int i = (d - 1) * w + ix;
-                if (r.Steep[i] <= WalkAngle) { r.Walked[i] = true; queue.Enqueue(i); }
+                if (r.Steep[i] <= WalkAngle && !lost[i]) { r.Walked[i] = true; queue.Enqueue(i); }
             }
             while (queue.Count > 0)
             {
@@ -101,7 +151,7 @@ namespace Hearthwick.World
                     int jx = ix + (k == 0 ? 1 : k == 1 ? -1 : 0), jz = iz + (k == 2 ? 1 : k == 3 ? -1 : 0);
                     if (jx < 0 || jz < 0 || jx >= w || jz >= d) continue;
                     int j = jz * w + jx;
-                    if (r.Walked[j] || r.Steep[j] > WalkAngle) continue;
+                    if (r.Walked[j] || lost[j] || r.Steep[j] > WalkAngle) continue;
                     r.Walked[j] = true; queue.Enqueue(j);
                 }
             }
@@ -121,6 +171,7 @@ namespace Hearthwick.World
                         int jx = ix + dx, jz = iz + dz;
                         if (jx < 0 || jz < 0 || jx >= w || jz >= d) continue;
                         int j = jz * w + jx;
+                        if (lost[j]) continue;
                         float run = WorldLayout.Cell * (dx != 0 && dz != 0 ? 1.41421356f : 1f), dh = mid[j] - mid[i];
                         float len = MathF.Sqrt(run * run + dh * dh);
                         // (half the way is on this cell, half on the next: only the rock costs)

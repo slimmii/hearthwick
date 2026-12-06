@@ -51,6 +51,18 @@ namespace Hearthwick.Ambient
                             for (int i = adults; i < y.Count; i++) Spawn(new Pig { Look = look, Piglet = true, Leader = sow, Spot = y.Spot }, y, rnd.Next());
                             break;
                         }
+                    case "goats":
+                        {
+                            // grown goats, and from three on a kid (two in a big herd) that follows the first of them
+                            int kids = y.Count >= 5 ? 2 : y.Count >= 3 ? 1 : 0;
+                            Animal nanny = null;
+                            for (int i = 0; i < y.Count; i++)
+                            {
+                                var g = Spawn(new Goat { Kid = i >= y.Count - kids, Leader = i >= y.Count - kids ? nanny : null }, y, rnd.Next());
+                                nanny ??= g;
+                            }
+                            break;
+                        }
                     case "pondducks":
                         {
                             var mother = Spawn(new Duck { PondLevel = WorldDecor.PondLevel(w.HF) }, y, rnd.Next());

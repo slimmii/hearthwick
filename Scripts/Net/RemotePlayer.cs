@@ -185,8 +185,12 @@ namespace Hearthwick.Net
             float facing = Mathf.LerpAngle(a.Facing, b.Facing, t);
             GlobalPosition = pos;
             var s = t < 0.5f ? a : b;
-            // (on rock they lean in against it: Player/PlayerCharacter.Cliff.cs)
-            Rig.Rotation = new Vector3(-Mathf.Lerp(a.Lean, b.Lean, t), facing, 0);
+            // (on rock they lean in against it: Player/PlayerCharacter.Cliff.cs; thrown down by the storm they lie on
+            // their back, tipped the other way and lifted so the back rests on the ground: PlayerCharacter.Faint.cs)
+            float lean = Mathf.Lerp(a.Lean, b.Lean, t);
+            bool lying = (RigPose)s.Pose == RigPose.Sleep;
+            Rig.Rotation = new Vector3(lying ? lean : -lean, facing, 0);
+            Rig.Position = lying ? new Vector3(0, Player.PlayerCharacter.LieLift * Rig.Scale.Y * lean / Player.PlayerCharacter.LieTilt, 0) : Vector3.Zero;
             Rig.Speed = Mathf.Lerp(a.Speed, b.Speed, t);
             Rig.VerticalSpeed = s.VerticalSpeed;
             Rig.Grounded = (s.Flags & StateFlags.Grounded) != 0;

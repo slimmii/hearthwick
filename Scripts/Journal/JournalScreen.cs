@@ -376,7 +376,9 @@ namespace Hearthwick.Journal
                 for (int i = 0; i < JournalBook.Animals.Length; i++)
                 {
                     string kind = JournalBook.Animals[i];
-                    float cx = Margin + (i % 2) * 248f, cy = 138f + (i / 2) * 204f;
+                    // (an odd one out stands in the middle of its row)
+                    bool alone = i == JournalBook.Animals.Length - 1 && i % 2 == 0;
+                    float cx = Margin + (alone ? 124f : (i % 2) * 248f), cy = 138f + (i / 2) * 204f;
                     var e = Book.Find(JournalBook.Animal, kind);
                     int seed = 2000 + i * 31;
                     if (e == null)
@@ -390,7 +392,7 @@ namespace Hearthwick.Journal
                     {
                         Doodles.Animal(pen, kind, R(cx + 46f, cy - 6f, 142f, 142f), seed);
                         pen.TextCentred(e.Name, D(cx + 117f, cy + 152f), 19f * u, Lead, 1.9f, seed + 1);
-                        pen.TextCentred(kind == "horse" ? $"rode one on day {e.Day}" : $"led one on day {e.Day}", D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
+                        pen.TextCentred(kind == "horse" ? $"rode one on day {e.Day}" : kind == "goat" ? $"met one on day {e.Day}" : $"led one on day {e.Day}", D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
                         if (!string.IsNullOrEmpty(e.Place)) pen.TextCentred(e.Place, D(cx + 117f, cy + 189f), 11.5f * u, Blue, 1.3f, seed + 3);
                         if (fresh.Contains(e)) NewMark(D(cx + 180f, cy + 18f), seed + 6);
                     });

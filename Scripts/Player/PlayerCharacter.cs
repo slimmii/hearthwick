@@ -85,6 +85,7 @@ namespace Hearthwick.Player
             Velocity = Vector3.Zero;
             climbT = -1f; Rig.Climb = 0f; hopped = false;
             airJumped = false; flipT = -1f; Rig.Flip = 0f;
+            Swimming = false; Immersion = 0f; Ledge = null;
             LeaveLadder(); ladderLeft = null; ladderWait = 0f; ladderDropped = false;
             LeaveSeat(false);
             EndCliff(); CliffLean = 0f; cliffPush = 0f;
@@ -112,6 +113,7 @@ namespace Hearthwick.Player
                 return;
             }
             var w = GameWorld.Current;
+            if (FaintStep(dt)) return;
             if (climbT >= 0f) { ClimbStep(dt); return; }
             var cam = w?.Cam;
             bool controls = ControlsEnabled && !GameInput.Typing;
@@ -200,6 +202,8 @@ namespace Hearthwick.Player
             if (slow) speed = WalkSpeed;
             // knee deep and more: wading slows down to half
             speed *= Mathf.Lerp(1f, 0.5f, Mathf.SmoothStep(0.25f, 0.85f, wade));
+            // (against the storm's wind)
+            speed *= 1f - 0.55f * Hindered;
             // hopping out of the water is no quicker than swimming
             if (hopped) speed = Math.Min(speed, SwimSprintSpeed);
 
@@ -236,7 +240,7 @@ namespace Hearthwick.Player
             if (ledgeIn <= 0f) { ledgeIn = 0.1f; Ledge = FindLedge(water); }
             if (jump && Ledge is Vector3 to) { StartClimb(to, water); return; }
 
-            float speed = sprint ? SwimSprintSpeed : slow ? SwimSlowSpeed : SwimSpeed;
+            float speed = (sprint ? SwimSprintSpeed : slow ? SwimSlowSpeed : SwimSpeed) * (1f - 0.5f * Hindered);
             float amount = wish.Length();
             float along = 0f;
             if (amount > 0.01f)

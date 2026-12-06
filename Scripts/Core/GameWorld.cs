@@ -159,7 +159,7 @@ namespace Hearthwick.Core
         void UpdateFocus()
         {
             Focus = null;
-            if (Mode != GameMode.Play) return;
+            if (Mode != GameMode.Play || Player.Fainted) return;
             var p = Player.GlobalPosition;
             bool riding = Player.Riding != null;
             if (riding) p = Player.Riding.GlobalPosition;

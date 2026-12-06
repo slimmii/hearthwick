@@ -18,10 +18,21 @@ boughs, frosted birches and leafless trees; the roofs, the rocks and the fallen 
 fallow, and it snows in spells. Some nights (about two in three, for a few hours) the northern lights play: green
 curtains with violet tops in the northern sky, seen from the snow line on and, fainter, from the road north.
 
-North of that again, behind a wall of rock that runs across the whole map, stand **the mountains**: terraces of rock
+North of that again, behind a wall of rock that winds across the whole map in bays and spurs, stand **the mountains**: terraces of rock
 and snowy ledges stacked up to half a dozen named peaks, the highest well over 300 m. Nobody lives there, no road or
 railway leads in and there is no way to walk up: the mountains are climbed (see *Climbing*). Each seed has its own
-range, with its own name on the map.
+range, with its own name on the map. Spruces and bare trees stand in clumps on the lower ledges and thin out to nothing
+higher up, and on every summit stands a cairn with a pennant, to be seen from below. **Mountain goats** live up there,
+in herds of two to five on ledges all over the range, kids at their mother's heels: white, shaggy, bearded and at home
+on ground where a climber already needs hands. They are wild (no rope goes on them), but get close to one and it goes
+into the journal.
+
+The world has no edge to walk to. The ridges west and east of the valley wind in spurs and bays and open here and
+there, and all round the world, and far out at sea, stands **a storm**: from the valley and from the peaks you see
+it as a wall of cloud. Walk, ride, climb or swim toward it and the mist closes in, snow drives across, and the wind
+holds you back; go on regardless and it throws you down. You wake up on the plaza of the nearest town, where somebody
+carried you, your horse trotting in after you. On the map the storm is the blank paper round the sheet, so the map
+has no straight border either.
 
 Everything you see is generated in code (no imported models or textures): characters, horses, houses, furniture,
 trees and the terrain are built from rounded shapes with a soft toon shader.
@@ -38,7 +49,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | H | whistle for your horse |
 | G | wave |
 | C | change your look |
-| M | world map |
+| M | world map: one sheet with height lines over valley and mountains alike (every 5 m, every fifth heavier), towns, roads, the railway, the peaks with their heights, and where you are |
 | J | your journal |
 | Right-drag, Q / Z, wheel | camera |
 | Enter | chat (in a multiplayer game) |
@@ -131,9 +142,10 @@ same fish and each other's rods and catches.
 
 **The journal** (J) is a book you keep in pencil. *Fish* has a place for each of the sixteen kinds: drawn and coloured in
 once you caught one, with the biggest you landed, a tally of how many and a star for a whopper, and until then a faint
-outline with a hint where to look. *Animals* has the farm animals you led on a rope, the horse you rode and the dogs
-that became your friends, each as it looked. *Deeds* is the list of things done (a first catch, fishing by moonlight, a
-ride on the train, the northern lights...), ticked off with the day. Whatever is new since you last looked scribbles
+outline with a hint where to look. *Animals* has the farm animals you led on a rope, the horse you rode, the mountain
+goat you met and the dogs that became your friends, each as it looked. *Deeds* is the list of things done (a first
+catch, fishing by moonlight, a ride on the train, the northern lights, a first cliff climbed, a summit, every summit of
+the range, waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
 itself in while you watch (Space hurries the pencil), and a slip of paper in the corner of the screen shows each new
 entry as it happens. A / D turn the page, W / S change chapter, J or Esc shuts the book. The journal is yours, not the
 world's: it is kept in its own file next to the save (`save.journal.json`), and what you catch in someone else's game is
@@ -156,6 +168,7 @@ tools/run.sh                          # the game (finds the desktop display, als
 tools/run.sh -- --new --hour=19       # straight into a new game at sunset (flags: Scripts/Core/Main.cs)
 tools/run.sh -- --world-seed=42       # another generated world (default 1207; saves remember theirs)
 tools/run.sh -- --new --pos=-150,-640 --hour=23 --aurora   # the snowy north at night, the northern lights playing
+tools/run.sh -- --new --pos=-700,-330 --storm=0.8          # the look of the storm at the world's end (the real one stands a walk west of here)
 tools/run.sh -- --new --host          # a new game, open to the network (multiplayer, below)
 tools/run.sh -- --join=192.168.1.20   # join someone's game
 tools/server.sh start                 # the dedicated multiplayer server (no game window)
@@ -283,6 +296,9 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | fences, gates and pens on lots | `Scripts/Building/Model/LotModel.Fences.cs` (model), `BuildingMesher.Fences.cs` (looks), gates in `LotNode.cs` |
 | leading animals on a rope, keeping them in pens | `Scripts/Ambient/HerdingFeature.cs` (`herding`; which animals: `Animal.Leadable`) |
 | animals and flying critters | `Scripts/Ambient/` (an animal class in `Animals.cs`, spawned per yard kind in `AmbientFeature.cs`; yards come from `WorldPlan*.cs`) |
+| the mountains: their shape and peaks, what a cliff is, what climbing costs | `Scripts/World/WorldLayout.Mountains.cs` (the front, the peaks and their names), `WorldGen.Mountains` (the ground), `Scripts/World/Cliffs.cs` (engine-free: the angles, the breath, `Explore`, which the tests use to check every summit can be climbed); the player's side is `Scripts/Player/PlayerCharacter.Cliff.cs` and `ClimbingFeature.cs` (the ring, the MCP tools) |
+| the world's end: where the storm stands, what it does to a player, how the land's rim winds | `Scripts/World/WorldLayout.Edge.cs` (engine-free: `Storm`, `Lost`, `EdgeDist`, the rim's `RimShift`), `Scripts/World/Storm.cs` (`storm`: the mist, the snow, the fall and the waking in town), `Scripts/Player/PlayerCharacter.Faint.cs` (lying down and getting up), `Scripts/World/Clouds.Wall.cs` (the wall of cloud) |
+| what lives and stands in the mountains | the goats' ledges are `Cliffs.Herds` (yards of kind `goats`, `Scripts/Ambient/Goat.cs`), the plants `Vegetation.Heights`, the summit cairns `Scripts/World/WorldDecor.Summits.cs` |
 | dogs: wild packs, taming, following, waiting outside | `Scripts/Ambient/DogsFeature.cs` (`dogs`: where they live, what a wild and a tame dog does), `DogsFeature.Ways.cs` (where dogs do not go: `NoDogs`; the path they follow; the way round things), `Dog.cs` (the body, its poses and gaits); coats in `AnimalMeshes.Dog` |
 | a new fish | one entry in `FishKinds.All` (`Scripts/Fishing/Model/FishSpecies.cs`): where it lives, when it shows, its size, the numbers of its shape and its colours. The fish held up (`FishMeshes.Fish`) and its drawing in the journal (`Doodles.Fish`) are both made from those numbers |
 | where fish swim; a water to fish in that is not the terrain's | `Scripts/Fishing/Model/FishSchool.cs` (a few fish per cell of water, from the seed and the time of day; `Pools` for waters like the duck pond) |
@@ -297,9 +313,9 @@ Content lives in **registries**, so menus pick new entries up automatically:
 |---|---|
 | `Scripts/Core` | entry (`Main`), world, features, input, save |
 | `Scripts/Art` | `MeshBuilder` (all geometry), materials, procedural textures, palette |
-| `Scripts/World` | layout (authored + generated, with a spatial index: `GeoIndex.cs`), terrain generation, terrain meshes and water, sky, clouds and day / night, vegetation, town dressing and decor |
+| `Scripts/World` | layout (authored + generated, with a spatial index: `GeoIndex.cs`), terrain generation, the mountains and what a cliff is, terrain meshes and water, sky, clouds and day / night, vegetation, town dressing and decor |
 | `Scripts/Railway` | the railway feature, the train and its meshes |
-| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
+| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, mountain goats, butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
 | `Scripts/Player` | player controller (walking, wading, swimming, climbing out, ladders, climbing rock and the ring that shows one's breath), camera, ripples and splashes |
 | `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, the player's plots and plot mode, props |

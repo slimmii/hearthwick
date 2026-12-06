@@ -14,12 +14,38 @@ README.md has the overview, controls and the extension points.
   from `MinZ` to 1024). The heights are `Heightfield.NX` by `NZ` samples (1025 x 1409, row 0 in the north: `SampleX`,
   `SampleZ`, `WorldX`, `WorldZ`), the terrain 32 x 44 chunks. Never assume ±`HalfSize` on z: ask `WorldLayout.Inside(x, z,
   margin)`. Everything the seed lays out stays in the valley's square, so a seed's towns, roads and rivers are what they
-  were before the mountains (`Tests/ModelTest -- --layout-hash` prints a fingerprint to check that).
+  were before the mountains (`Tests/ModelTest -- --layout-hash` prints a fingerprint of the layout and of the ground
+  under it to check that).
 - The mountains (`WorldLayout.Mountains.cs`, the ground in `WorldGen.Mountains`): a wall of rock along
-  `WorldLayout.MountainFront(x)` (never south of z = -903), a shelf on top of it, then terraces (a ledge and a cliff
+  `WorldLayout.MountainFront(x)` (it winds in bays and spurs, never south of z = -906; the massif behind it is laid
+  out from the straighter `MassifLine`, so the peaks do not move with it), a shelf on top of it, then terraces (a ledge and a cliff
   to a band) up to the `WorldLayout.Peaks` (named, each with a flat summit, the highest first). `InMountains(p)` /
   `Mountains(x, z)` say where they are; `RegionAt` names the range and the summits. Nothing is built there and no plot
   can be marked there. Nobody walks in: what is too steep to walk (over 48 degrees, `Cliffs.WalkAngle`) is climbed.
+  What is up there comes from the seed too: mountain goats (`Ambient/Goat.cs`) in herds on level ledges (`Cliffs.Herds`,
+  yards of kind `goats`; they are wild, stand on ground up to `Cliffs.GoatAngle` and tip with the slope), sparse
+  plants up to a tree line (`Vegetation.Heights`: passes of their own, so the valley's plants stay where they were), a
+  cairn with a pennant on every summit (`WorldDecor.Summits.cs`), and clouds that fly higher there (`Clouds.MountainLift`).
+- The world's end (`WorldLayout.Edge.cs`, engine-free): nobody comes to the edge of the world. A storm stands all round
+  it: `Storm(x, z)` is 0 where the weather is the valley's and 1 where it throws one down (`Lost`), thickening over
+  `StormWidth`. It follows the world's outline (`EdgeDist`: the rectangle with its corners rounded off) `StormReach`
+  in (22 to 150 m, by a noise, so its front winds), stands off the coast as well (`OffCoast`), never on a summit and
+  never within `StormClear` of anything the seed laid out. `World/Storm.cs` (`storm`) is what the player gets of it:
+  mist (`DayNight.Mist`), driving snow, a wind that holds them back (`PlayerCharacter.Hindered`), and where they are
+  `Lost` they faint (`Player/PlayerCharacter.Faint.cs`: `Faint`, `WakeUp`, `Down`; off their horse first, a led animal
+  runs off) and wake up on the plaza of `NearestTown`, their horse brought after (`HorsesFeature.Bring`), with a deed
+  in the journal (`storm`, at sea `adrift`). `EdgeMargin` is still the hard stop behind it (for horses too). Ask
+  `Storm` before putting something where a player should get to: plots (`Plots.Problem`), the goats' ledges
+  (`Cliffs.Ledge`) and `Cliffs.Explore` keep out of it. Seen from afar the world ends in a wall of cloud
+  (`Clouds.Wall.cs`), the far sea lies only in the south (`Terrain.BuildWater`), and the map leaves the storm blank.
+- The land does not end in straight lines either: the valley's rim (`RimShift`, read by `WorldGen.Inland`) and the
+  mountains' front (`WindFront`: `MountainFront`, and `Bay` where the uplands stand back with it) wind in spurs and
+  bays. They do so only once the seed has laid out the valley (`Build`: `Generate`, `MarkLaidOut`, `WindFront`) and
+  only away from what it laid out (`LaidOutDist`): while the layout is generated both are straight, and the ground
+  under and around everything laid out stays what it was. `WorldLayout.StraightRim` builds a world that way, and
+  `--layout-hash` and the world checks compare the two; a change to the rim, the front or the storm must keep them
+  equal, and must keep every seed's peaks (the rim of rock round the mountains follows the storm, but is the plain
+  one round a peak: `WorldGen.Mountains`).
 - `WorldLayout.Build(seed)` is explicit (`Ensure()` builds the default), not a static constructor: generation runs
   `Parallel.For`, and threads touching a type that is still initialising would deadlock.
 - Ask the spatial index (`RoadEdgeDist`, `RiverDist`, `RailSide`, `NearestLot`, `FieldAt`, `PlazaEdgeDist`...) instead
@@ -124,13 +150,14 @@ README.md has the overview, controls and the extension points.
   `--nature-gallery[=ids]` lines up every wild plant with its triangle count (best with `--disable=vegetation,decor`).
   `--seat-gallery[=chair+stool+bench+...]` sits small, middling and big characters on every seat prop (`-view=deg`,
   `-size=0|1|2` for side close-ups): check it after touching seats or the sit pose.
-  `--animal-gallery` stands a few of each farm animal and the dogs in a row (`=dogs`: the dogs only, from close by). `--aurora[=0..1]` makes the northern lights play every
+  `--animal-gallery` stands a few of each farm animal, the mountain goats and the dogs in a row (`=dogs`: the dogs only, from close by). `--aurora[=0..1]` makes the northern lights play every
   night wherever you stand, `--snowfall[=0..1]` makes it snow there (the north starts around z = -450: try
-  `--pos=-150,-640`, the snowy town Crowcross is at `--pos=75,-560`). `--faceted-characters` is a trial: characters and
+  `--pos=-150,-640`, the snowy town Crowcross is at `--pos=75,-560`). `--storm[=0..1]` shows the storm of the world's
+  end wherever you stand (its look only: the wind holds nobody back, and one faints only where the real one is), `--map-png=<file>` saves the map's sheet when it is painted. `--faceted-characters` is a trial: characters and
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` (each
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
@@ -160,10 +187,19 @@ README.md has the overview, controls and the extension points.
   hooked, show, release. The duck pond (`x: -22, z: 53`) always has two goldfish; fish change with the hour (`time_set`).
   Journal: `journal_get` (`missing: true` lists what is not found yet), `journal_open` (`section` fish / animals / deeds,
   `page`; take the screenshot within a second to see the pencil writing), `journal_note` (writes a fish, an animal, a
-  dog or a deed as if it had happened; `kind: everything` fills the book, `clear: true` empties it).
+  dog or a deed as if it had happened; `kind: everything` fills the book, `clear: true` empties it). The mountains write
+  themselves in by looking (`JournalFeature.Poll`): a goat within a few metres, a cliff climbed, standing on a summit
+  (a place `peak:<name>` each, like the towns; all of them is the deed `every_peak`).
   Climbing: `climb_state` (on the rock or not, breath, how steep the ground is, the peaks), `cliff_find` (the nearest
   place to start a climb; `go: true` stands the player there facing the rock: then `input_hold` move_forward climbs,
   move_left / move_right go along the rock, jump leaps, walk lets go). The mountains start around z = -925 (`--pos=0,-900`).
+  `climb_state` lists the peaks (teleport onto one with `player_teleport`); `ambient_list` shows the nearest goats.
+  The world's end: `storm_state` (how thick the storm is here, the phase None / Falling / Out / Waking, the nearest
+  town; `go: land` or `sea` stands the player where the storm begins, facing into it (`strength`: how thick there):
+  then `input_hold` move_forward walks or swims in until it throws them down; `faint: true` throws them down on the
+  spot; `force`: 0..1 shows the storm here, -1 gives it back). The fall and the waking take seconds: watch them with
+  `time_set` `time_scale` 0.3 kept low the whole way. `Tests/ModelTest` checks that the storm stands all round the
+  world and on nothing laid out, on every seed.
   `--character-gallery=poses:cliff` shows the climbing pose. `Tests/ModelTest -- --profile=x0,z0,x1,z1` prints the ground
   along a line.
   Multiplayer: two sessions (`DEV_NAME=host MCP_PORT=8771 ... --host=7781`, `DEV_NAME=guest MCP_PORT=8772`), then

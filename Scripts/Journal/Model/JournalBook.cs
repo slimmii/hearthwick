@@ -41,10 +41,17 @@ namespace Hearthwick.Journal
     public sealed class JournalBook
     {
         public const string Fish = "fish", Animal = "animal", Dog = "dog", Deed = "deed";
-        /// <summary>The farm animals one can lead on a rope (and the horse one rides), in the book's order. Chickens and
-        /// ducks cannot be caught in any way yet: their drawings are ready (Doodles.Animal), so the day they can, they
-        /// are a word here and a Note where it happens.</summary>
-        public static readonly string[] Animals = { "sheep", "pig", "cow", "horse" };
+        /// <summary>The animals of the book, in its order: the farm animals one can lead on a rope (Led), the horse one
+        /// rides, and the mountain goat, which is wild and is written down by getting close to one. Chickens and ducks
+        /// cannot be caught in any way yet: their drawings are ready (Doodles.Animal), so the day they can, they are a
+        /// word here and a Note where it happens.</summary>
+        public static readonly string[] Animals = { "sheep", "pig", "cow", "horse", "goat" };
+        /// <summary>The ones that go on a rope.</summary>
+        public static readonly string[] Led = { "sheep", "pig", "cow" };
+        /// <summary>An animal as the book calls it.</summary>
+        public static string AnimalName(string kind) => kind == "goat" ? "Mountain goat" : char.ToUpperInvariant(kind[0]) + kind[1..];
+        /// <summary>The id of a summit among the places (JournalFeature.Place) the player has been.</summary>
+        public static string PeakId(string name) => "peak:" + name;
 
         public readonly List<JournalEntry> Entries = new();
         /// <summary>Goes up with every change (the screen draws again, the file is written).</summary>
@@ -152,6 +159,12 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "swimmer", Name = "A dip", How = "Went for a swim.", Doodle = "waves" });
             All.Add(new Deed { Id = "traveller", Name = "Traveller", How = "Set foot in every town.", Doodle = "signpost" });
             All.Add(new Deed { Id = "northern_lights", Name = "Northern lights", How = "Watched the sky dance.", Doodle = "aurora" });
+            All.Add(new Deed { Id = "climber", Name = "Up the rock", How = "Climbed a cliff, hand over hand.", Doodle = "cliff" });
+            All.Add(new Deed { Id = "summit", Name = "On top of the world", How = "Stood on a summit of the mountains.", Doodle = "peak" });
+            All.Add(new Deed { Id = "every_peak", Name = "Every peak", How = "Stood on every summit of the range.", Doodle = "flag" });
+            All.Add(new Deed { Id = "goat_company", Name = "Sure-footed company", How = "Got close to a mountain goat.", Doodle = "horns" });
+            All.Add(new Deed { Id = "storm", Name = "The world's end", How = "Walked into the storm, and woke up in town.", Doodle = "storm" });
+            All.Add(new Deed { Id = "adrift", Name = "Too far out", How = "Swam out into the mist, and woke up on dry land.", Doodle = "mist" });
         }
 
         /// <summary>The deeds the book itself shows were done and that are not written down yet.</summary>
@@ -165,8 +178,9 @@ namespace Hearthwick.Journal
             If("every_fish", FishKinds.All.All.All(s => b.Has(JournalBook.Fish, s.Id)));
             If("whopper", fish.Any(e => FishKinds.All.Get(e.Id) is FishSpecies s && s.Whopper(e.Best)));
             If("dog_friend", b.Count(JournalBook.Dog) > 0);
-            If("herder", b.Of(JournalBook.Animal).Any(e => e.Id != "horse"));
-            If("barnyard", JournalBook.Animals.Where(a => a != "horse").All(a => b.Has(JournalBook.Animal, a)));
+            If("herder", JournalBook.Led.Any(a => b.Has(JournalBook.Animal, a)));
+            If("barnyard", JournalBook.Led.All(a => b.Has(JournalBook.Animal, a)));
+            If("goat_company", b.Has(JournalBook.Animal, "goat"));
             If("rider", b.Has(JournalBook.Animal, "horse"));
             return due;
         }

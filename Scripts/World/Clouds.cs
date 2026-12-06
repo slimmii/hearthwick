@@ -18,9 +18,11 @@ namespace Hearthwick.World
     [GameFeature("clouds", 5)]
     public sealed partial class Clouds : Node3D, IGameFeature
     {
+        // (the wall of cloud round the world's end is Clouds.Wall.cs)
         const int Count = 36, Variants = 10;
         const float Range = 2700f;                      // the clouds wrap around the camera in a square this wide
         const float FadeFrom = 1080f, FadeTo = 1330f;   // and shrink away before the camera's far plane (1400 m)
+        const float MountainLift = 210f;                // how much higher they fly over the mountains
 
         sealed class Puff
         {
@@ -41,6 +43,7 @@ namespace Hearthwick.World
             var rng = new Random(5150);
             var meshes = new ArrayMesh[Variants];
             for (int i = 0; i < Variants; i++) meshes[i] = BuildCloud(rng);
+            BuildWall(rng);
             // a jittered grid, so they never clump
             int grid = (int)Math.Ceiling(Math.Sqrt(Count));
             float cell = Range / grid;
@@ -69,7 +72,7 @@ namespace Hearthwick.World
         }
 
         /// <summary>One cumulus, in model units: the flat base at y = 0, the top at y = 1, about 2 long (x) and 1 deep.</summary>
-        ArrayMesh BuildCloud(Random rng)
+        ArrayMesh BuildCloud(Random rng, bool coarse = false)
         {
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
             var blobs = new List<(Vector3 C, Vector3 Rad)>();
@@ -112,6 +115,8 @@ namespace Hearthwick.World
                 float cut = c.Y - rad.Y < 0f ? Mathf.Clamp(-c.Y / rad.Y, -0.95f, 0.9f) : -1f;
                 // the round heads finest (their outline is what you see), the flat base and the shoulders a little coarser
                 int lat = rad.Y > 0.33f ? 12 : rad.X > 0.3f ? 10 : 9, lon = rad.Y > 0.33f ? 22 : rad.X > 0.3f ? 18 : 16;
+                // (the wall round the world's end is only ever seen from afar, and there is a lot of it)
+                if (coarse) { lat = lat * 3 / 5; lon = lon * 3 / 5; }
                 mb.Ellipsoid(c, rad, Colors.White, lat, lon, cut);
             }
             return mb.ToMesh();
@@ -140,8 +145,10 @@ namespace Hearthwick.World
                 p.Node.Visible = vis;
                 if (!vis) continue;
                 float size = p.Size * s;
+                // (over the mountains they fly higher, clear of the peaks)
+                float lift = MountainLift * Noise.Smooth(-150f, 150f, WorldLayout.MountainFront(c.X + rx) - (c.Z + rz));
                 p.Node.Transform = new Transform3D(new Basis(Vector3.Up, p.Yaw).Scaled(new Vector3(size, size * p.Flat, size)),
-                    new Vector3(c.X + rx, p.Y, c.Z + rz));
+                    new Vector3(c.X + rx, p.Y + lift, c.Z + rz));
             }
             mat.SetShaderParameter("lit_color", time.CloudLit);
             mat.SetShaderParameter("shade_color", time.CloudShade);
@@ -153,6 +160,9 @@ namespace Hearthwick.World
             mat.SetShaderParameter("glow_amount", time.SkyGlowAmount);
             mat.SetShaderParameter("sun_dir", time.SunDir);
             mat.SetShaderParameter("light_dir", time.LightDir);
+            // (in the storm at the world's end the clouds go into the mist like everything else)
+            mat.SetShaderParameter("mist_density", time.MistDensity);
+            mat.SetShaderParameter("mist_color", time.MistColor);
         }
 
         static float Wrap(float v) => v - Range * Mathf.Floor(v / Range + 0.5f);
