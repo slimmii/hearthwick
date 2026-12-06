@@ -166,6 +166,8 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "goat_company", Name = "Sure-footed company", How = "Got close to a mountain goat.", Doodle = "horns" });
             All.Add(new Deed { Id = "storm", Name = "The world's end", How = "Walked into the storm, and woke up in town.", Doodle = "storm" });
             All.Add(new Deed { Id = "adrift", Name = "Too far out", How = "Swam out into the mist, and woke up on dry land.", Doodle = "mist" });
+            All.Add(new Deed { Id = "campfire", Name = "By the fire", How = "Sat down by a campfire to rest.", Doodle = "campfire" });
+            All.Add(new Deed { Id = "campfire_song", Name = "A song by the fire", How = "Played the guitar by a campfire.", Doodle = "guitar" });
         }
 
         /// <summary>The deeds the book itself shows were done and that are not written down yet.</summary>

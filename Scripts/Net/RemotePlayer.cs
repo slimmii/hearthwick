@@ -152,7 +152,7 @@ namespace Hearthwick.Net
         /// sits on it, the legs as the seat has them (World/Seats.cs).</summary>
         void OnSeat()
         {
-            if (Rig.Pose != RigPose.Sit) { Seats.Release(this); return; }
+            if (Rig.Pose is not (RigPose.Sit or RigPose.Guitar)) { Seats.Release(this); return; }
             var seat = Seats.Of(this);
             if (seat == null || seat.Removed || seat.RigAt(Rig).DistanceSquaredTo(GlobalPosition) > 0.09f)
             {

@@ -12,7 +12,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Diagnostics;
 using Hearthwick.Building.Model;
+using Hearthwick.Campfire.Model;
 using Hearthwick.CableCar;
 using Hearthwick.Fishing;
 using Hearthwick.Journal;
@@ -168,6 +170,8 @@ static class Program
         Furnishing();
         Residents();
         Seats();
+        CampfireChecks();
+        GuitarChecks();
         TemplatesOnEveryLot();
         RandomBuildings();
         Journal();
@@ -571,6 +575,71 @@ static class Program
         boxed.AddProp("wardrobe", 1, 4, 6, 0, check: false);
         boxed.AddProp("wardrobe", 1, 3, 5, 0, check: false);
         Check(bl != null && boxed.LadderExit(bl) == null, "a hatch boxed in by cupboards leads nowhere");
+    }
+
+    /// <summary>Campfires (Campfire/Model/Campfires.cs): they burn, glow and go out by the clock; the list survives the
+    /// trip over the net; the logs and the pets' spots round a fire keep clear of each other and of the stones.</summary>
+    static void CampfireChecks()
+    {
+        var f = new Fire { Id = 3, X = 12.5f, Z = -40.25f, Yaw = 0.7f, Owner = "Ann Smith; the 2nd", LitAt = Campfires.Minutes(2, 21.5f) };
+        double lit = f.LitAt;
+        Check(f.State(lit + 1) == FireState.Burning && f.Flame(lit + 60) > 0.9f && f.Glow(lit + 60) > 0.9f, "a new fire blazes");
+        Check(f.Flame(lit + Campfires.Burn - 10) < 0.5f && f.Flame(lit + Campfires.Burn - 10) > 0f, "a fire burns low at the end");
+        Check(f.State(lit + Campfires.Burn + 10) == FireState.Embers && f.Flame(lit + Campfires.Burn + 10) == 0f && f.Glow(lit + Campfires.Burn + 10) > 0f, "then glows as embers");
+        Check(f.State(lit + Campfires.Burn + Campfires.Embers + 10) == FireState.Ash && f.Glow(lit + Campfires.Burn + Campfires.Embers + 10) == 0f, "then lies there as ash");
+        Check(f.State(lit + Campfires.Burn + Campfires.Embers + Campfires.Ash + 1) == FireState.Gone, "and is gone");
+        var back = Campfires.Unpack(Campfires.Pack(new[] { f, new Fire { Id = 4, Owner = "" } }));
+        Check(back.Count == 2 && back[0].Id == 3 && MathF.Abs(back[0].X - f.X) < 1e-3f && MathF.Abs(back[0].Z - f.Z) < 1e-3f && back[0].Owner == f.Owner
+            && Math.Abs(back[0].LitAt - lit) < 1e-2 && back[1].Owner == "", "the fires go over the net and come back the same");
+        // the one who lit it stood on the side the yaw points away from: the logs lie to their left and right
+        float side = Campfires.SideAngle(f);
+        Check(MathF.Abs(MathF.Cos(side) - MathF.Sin(f.Yaw)) < 1e-4f && MathF.Abs(MathF.Sin(side) - MathF.Cos(f.Yaw)) < 1e-4f, "the side one lit it from is behind the fire");
+        (float, float) At(float a, float r) => (MathF.Cos(a) * r, MathF.Sin(a) * r);
+        var logs = new[] { At(Campfires.LogAngle(f, 0), Campfires.LogDist), At(Campfires.LogAngle(f, 1), Campfires.LogDist) };
+        float half = (Seating.Body("camp_log")?.W ?? 1f) * 0.5f;
+        for (int slot = 0; slot < 6; slot++)
+        {
+            var (px, pz) = At(Campfires.PetAngle(f, slot), Campfires.PetDist);
+            Check(MathF.Sqrt(px * px + pz * pz) > Campfires.RingRadius + 0.2f, $"pet {slot} sits outside the stones");
+            foreach (var (lx, lz) in logs)
+            {
+                // distance from the pet to the log (a segment across the radius, half its length either side)
+                float len = MathF.Sqrt(lx * lx + lz * lz); float tx = -lz / len, tz = lx / len;
+                float along = Math.Clamp((px - lx) * tx + (pz - lz) * tz, -half, half);
+                float dx = px - (lx + tx * along), dz = pz - (lz + tz * along);
+                Check(MathF.Sqrt(dx * dx + dz * dz) > 0.35f, $"pet {slot} sits clear of the logs");
+            }
+        }
+        var place = Seating.Of("camp_log")[0];
+        Check(Campfires.LogDist - place.Z - place.Stand > Campfires.RingRadius + 0.15f, "one stands to sit down on a log clear of the stones");
+    }
+
+    /// <summary>The campfire tune (Campfire/Model/GuitarSong.cs): it is made the same every time, fits in -1..1, is never
+    /// silent for long, loops without a click, and its notes are in tune and on the guitar.</summary>
+    static void GuitarChecks()
+    {
+        var sw = Stopwatch.StartNew();
+        var a = GuitarSong.Render();
+        long ms = sw.ElapsedMilliseconds;
+        var b = GuitarSong.Render();
+        Check(a.Length == (int)(GuitarSong.Length * GuitarSong.Rate) && GuitarSong.Length > 60 && GuitarSong.Length < 240, "the tune is a minute or few long");
+        bool same = a.Length == b.Length, finite = true;
+        float peak = 0;
+        for (int i = 0; i < a.Length; i++) { if (a[i] != b[i]) same = false; if (!float.IsFinite(a[i])) finite = false; peak = MathF.Max(peak, MathF.Abs(a[i])); }
+        Check(same, "the tune is the same every time");
+        Check(finite && peak <= 0.91f && peak > 0.5f, $"the tune fits (peak {peak:F2})");
+        int win = GuitarSong.Rate * 2, quiet = 0;
+        for (int i = 0; i + win <= a.Length; i += win)
+        {
+            double r = 0; for (int j = 0; j < win; j++) r += a[i + j] * a[i + j];
+            if (Math.Sqrt(r / win) < 0.01) quiet++;
+        }
+        Check(quiet == 0, $"the tune never goes silent ({quiet} quiet stretches)");
+        Check(MathF.Abs(a[^1] - a[0]) < 0.05f, "the tune loops without a click");
+        Check(GuitarSong.Notes.TrueForAll(n => n.Fret >= 0 && n.Fret <= 12 && n.String is >= 0 and < 6 && n.T >= 0 && n.T < GuitarSong.Length), "every note is on the guitar");
+        Check(Math.Abs(new GuitarSong.Note(0, 5, 5, 1).Hz - 440) < 0.01 && Math.Abs(new GuitarSong.Note(0, 0, 0, 1).Hz - 82.41) < 0.01, "the strings are tuned (A440)");
+        Check(GuitarSong.ChordAt(0) == "Em7" && GuitarSong.ChordAt(GuitarSong.Length + 0.1) == "Em7", "it starts on Em7, and so again when it loops");
+        Console.WriteLine($"  guitar tune {GuitarSong.Length:F0} s, {GuitarSong.Notes.Count} notes, rendered in {ms} ms");
     }
 
     /// <summary>The seats (Seating.cs): every place sits on its prop, one stands to sit down clear of the prop (the player's

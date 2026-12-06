@@ -42,6 +42,8 @@ How playing together works, and where to change it. For how to play it, see the 
 | a horse being ridden | its rider's game | the rider's state names the horse; the others' copies follow the rider (`Horse.Puppet`) |
 | a seat on the train | the passenger's game | `StateFlags.OnTrain` with the car and seat; the others seat them in their own copy of the train, so they never lag behind it |
 | a fishing line: the rod, the float, the fish on it | the angler's game | `StateFlags.Fishing` with where the float is, the phase and the fish (`FishPhase`, `FishCode`, `FishKind`, `FishCm`); the others draw the rod, the float, the bite and the catch from it (`FishingFeature.Remote`), and their own float leaves that fish alone |
+| playing the guitar by a campfire | the player's game | the pose (`RigPose.Guitar`); every game puts a guitar in the hands of whoever sits in it and plays the tune from it (`Campfire/GuitarFeature.cs`), so nothing else is sent |
+| campfires | the authority | the whole list (where, whose, when lit) as the event `fires` on every change and to every newcomer; how a fire burns now follows from the shared clock (`Campfire/Model/Campfires.cs`); saved with the world |
 | the fish in the water | nobody: every game works them out | which fish swims where is a function of the seed and the shared clock (`Fishing/Model/FishSchool.cs`), so everyone sees the same fish and nothing is sent |
 | the journal | each player's own game | not shared and not in the world's save: a file next to the player's own save (`Journal/JournalFeature.cs`), written also while a guest |
 | birds, butterflies, bees, fireflies | every game | decoration, each game its own |
@@ -70,11 +72,11 @@ How playing together works, and where to change it. For how to play it, see the 
   feature does it itself. The authority's handlers are registered with `SharedWorld.On`:
   `train_skip`, `train_call`, `train_hold` (MCP `train_board`), `whistle`, `lead`, `lead_fetch`, `unlead`, `unlead_all`,
   `talk`, `villager_look` (a player became a villager: it takes their old look; Player/BecomeFeature.cs), `dog_tame`,
-  `dog_fetch` (MCP `dog_tame` with `fetch`), `dog_pet`.
+  `dog_fetch` (MCP `dog_tame` with `fetch`), `dog_pet`, `fire_make`, `fire_toggle`, `fire_rest` (resting by a campfire moves the clock on for everyone).
 - **Events**: the authority tells one player or everyone (`SharedWorld.Tell` → `Msg.Event` → `PeerEvent`, handlers
   with `SharedWorld.OnEvent`): `toast` (the rope went on, slipped off...), `villager_say`, `villager_look` (the authority
   keeps the swapped looks and saves them with the villagers; a resident's is in its lot, so `Msg.LotSet` carries it),
-  `dog_love` (hearts over a dog that was tamed or petted).
+  `dog_love` (hearts over a dog that was tamed or petted), `fires` (the campfires, the whole list).
 - **The authority leaves** (dedicated server): the next game becomes the authority from its copies as they are. Herding
   adopts the ropes it knows of and keeps animals that stand in a pen or far from their yard where they are. The dogs
   carry on from where they stand; a tame one finds its person again by name.

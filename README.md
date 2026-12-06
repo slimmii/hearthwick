@@ -51,9 +51,10 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | Space | jump; again in the air: a second jump with a front flip (in the water: climb out onto a dock or bank, or hop) |
 | E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, ride the cable car, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
 | B | become the villager (or resident) in front of you: you swap bodies |
+| K | light a campfire in front of you (by a fire: put it out, or light it again) |
 | P | mark out a new plot |
 | H | whistle for your horse |
-| G | wave |
+| G | wave (sitting by a campfire: play the guitar, and again to put it away) |
 | C | change your look |
 | M | world map: one sheet with height lines over valley and mountains alike (every 5 m, every fifth heavier), towns, roads, the railway, the peaks with their heights, and where you are |
 | J | your journal |
@@ -79,6 +80,17 @@ cliffs are climbed the same way, also straight out of the water.
 
 **Sitting down:** walk up to a chair, stool, bench or picnic table and press E: you step in front of it, turn round and hop
 up. Any move key, Space or E gets you up again. Residents use the same seats, and nobody sits on anyone else.
+
+**Campfires:** press K on open ground and you light a small campfire in front of you: a ring of stones, a teepee of
+logs and a log to sit on either side. It throws a warm, flickering glow round it (faint by day, the brightest thing
+about at night), sparks fly up and a thread of smoke drifts off on the wind. Sit on one of its logs (E) to rest: T lets
+the time pass, until morning at night or a couple of hours by day, and the fire is tended meanwhile. Your dogs come
+and sit round the fire with you, facing the flames, and after a while they lie down. A fire burns for six hours,
+the last of them low, glows as embers for a while and then lies there as cold ash for half a day. K by a fire stamps it
+out or lights it again; you can have three going at once. Not in the water, the crops, a town's plot or a house, and
+not too steep. Sitting by a burning fire, G brings out a guitar and you play a slow fingerpicked tune on it (made by
+the game itself, string by string: there are no recordings), heard all round the fire; others hear yours, and your
+dogs look up at you while you play. G again, or getting up, puts it away.
 
 **Becoming someone else:** walk up to any villager, or anyone living in a house, and press B. You both whirl round in a
 tornado of sparkles, streams of them swirl across from each of you to the other, and in a puff of cloud you swap bodies:

@@ -514,6 +514,32 @@ namespace Hearthwick.Journal
                     k.Fill(Palette.Hex("#d6d0c0"), -40f, true, 0.36f, 0.4f, 0.5f, 0.36f, 0.64f, 0.4f, 0.6f, 0.64f, 0.5f, 0.72f, 0.4f, 0.64f);
                     break;
                 }
+                case "campfire":
+                {
+                    // two logs crossed under a flame, and a spark or two over it
+                    k.L(0.16f, 0.86f, 0.8f, 0.68f); k.L(0.2f, 0.68f, 0.84f, 0.86f);
+                    k.E(0.17f, 0.86f, 0.035f, 0.05f); k.E(0.83f, 0.86f, 0.035f, 0.05f);
+                    k.C(0.5f, 0.74f, 0.32f, 0.66f, 0.34f, 0.46f, 0.46f, 0.3f, 0.46f, 0.42f, 0.54f, 0.46f, 0.56f, 0.2f, 0.68f, 0.42f, 0.66f, 0.62f, 0.5f, 0.74f);
+                    if (!done) break;
+                    k.C(0.5f, 0.7f, 0.42f, 0.64f, 0.44f, 0.54f, 0.5f, 0.46f, 0.56f, 0.56f, 0.58f, 0.64f, 0.5f, 0.7f);
+                    k.Dot(0.36f, 0.16f, 0.014f); k.Dot(0.66f, 0.1f, 0.012f); k.Dot(0.74f, 0.24f, 0.012f);
+                    k.Fill(Palette.Hex("#f78f2a"), -40f, true, 0.5f, 0.74f, 0.32f, 0.66f, 0.34f, 0.46f, 0.46f, 0.3f, 0.54f, 0.46f, 0.56f, 0.2f, 0.68f, 0.42f, 0.66f, 0.62f);
+                    k.Fill(wood, 50f, false, 0.16f, 0.82f, 0.8f, 0.64f, 0.84f, 0.72f, 0.2f, 0.9f);
+                    break;
+                }
+                case "guitar":
+                {
+                    // a guitar on the slant, its neck up to the right, a note floating off it
+                    k.E(0.35f, 0.67f, 0.17f, 0.15f); k.E(0.52f, 0.5f, 0.12f, 0.11f);
+                    k.L(0.6f, 0.44f, 0.8f, 0.22f); k.L(0.64f, 0.48f, 0.84f, 0.26f);
+                    k.L(0.8f, 0.22f, 0.86f, 0.12f, 0.92f, 0.18f, 0.84f, 0.26f);
+                    if (!done) break;
+                    k.E(0.45f, 0.58f, 0.045f, 0.045f);
+                    k.L(0.28f, 0.75f, 0.86f, 0.18f);
+                    k.L(0.17f, 0.3f, 0.17f, 0.1f, 0.25f, 0.13f); k.Dot(0.15f, 0.3f, 0.025f);
+                    k.FillE(wood, 50f, 0.35f, 0.67f, 0.17f, 0.15f); k.FillE(wood, 50f, 0.52f, 0.5f, 0.12f, 0.11f);
+                    break;
+                }
                 default:   // a star
                 {
                     var pts = new List<float>();

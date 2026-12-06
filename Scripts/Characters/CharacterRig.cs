@@ -14,7 +14,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show.</summary>
     public enum RigHold { None, Rod, RodBack, RodPull, Show }
 
@@ -257,7 +257,7 @@ namespace Hearthwick.Characters
             // ---- the gait: each foot steps along a path (flat on the floor while it carries the body, lifted on the way
             // forward) and the legs reach it by IK; the stride grows with the speed as far as the short legs allow, the
             // cadence (cycles per second) does the rest
-            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && !Swimming && Climb <= 0f;
+            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && !Swimming && Climb <= 0f;
             // on rock, the way travelled turns the climb's cycle
             var here = GlobalPosition;
             float went = here.DistanceTo(cliffWas);
@@ -384,6 +384,7 @@ namespace Hearthwick.Characters
                     capeX = -0.15f - 0.45f * RideBounce;
                     break;
                 case RigPose.Sit:
+                case RigPose.Guitar:
                 {
                     // thighs level on the seat; past its front edge the shins hang down a little forward of the knee, the
                     // feet flat. The nearer the edge comes to the knee the further forward the shins swing to clear it, and
@@ -400,6 +401,17 @@ namespace Hearthwick.Characters
                     // the skirt drapes forward over the lap
                     skSY = 0.6f; skSXZ = 1.25f; skSX = 1.25f; skX = 0.45f; skZ = 0f;
                     capeX = 0f;
+                    if (Pose == RigPose.Guitar)
+                    {
+                        // a guitar on the lap (CharacterRig.Guitar.cs): the hands on its neck and its strings, swaying a
+                        // little with the tune, looking down at it, now and then eyes shut
+                        (aL, aLy, aLz, eL) = GuitarArm(-1, dt);
+                        (aR, aRy, aRz, eR) = GuitarArm(1, dt);
+                        eLz = 0f; eRz = 0f;
+                        bodyRoll = 0.035f * Mathf.Sin(time * 1.25f); bodyPitch = 0.07f + 0.015f * Mathf.Sin(time * 2.5f);
+                        headPitch = -0.3f + 0.04f * Mathf.Sin(time * 2.5f); headYaw = 0.16f + 0.1f * Mathf.Sin(time * 0.37f);
+                        happy = Mathf.Sin(time * 0.31f) > 0.55f;
+                    }
                     break;
                 }
                 case RigPose.Wave:

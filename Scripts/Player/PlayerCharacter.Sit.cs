@@ -16,6 +16,9 @@ namespace Hearthwick.Player
         public Seat Seated { get; private set; }
         /// <summary>Settled on the seat (not on the way to it, sitting down or getting up).</summary>
         public bool Sitting => Seated != null && sitPhase == SitPhase.On;
+        /// <summary>Playing the guitar on the seat (Campfire/GuitarFeature.cs): the rig sits with it (RigPose.Guitar).
+        /// Getting up puts it away.</summary>
+        public bool Strumming;
 
         enum SitPhase { None, Walk, Down, On, Up }
         SitPhase sitPhase;
@@ -40,6 +43,7 @@ namespace Hearthwick.Player
             if (Seated == null) return;
             if (now || sitPhase == SitPhase.Walk) { LeaveSeat(sitPhase != SitPhase.Walk); return; }
             if (sitPhase == SitPhase.Up) return;
+            Strumming = false;
             sitFrom = GlobalPosition; sitT = 0f;
             sitPhase = SitPhase.Up;
         }
@@ -49,9 +53,9 @@ namespace Hearthwick.Player
             if (Seated == null) return;
             if (toFront) GlobalPosition = Seated.Stand;
             Seats.Release(this);
-            Seated = null; sitPhase = SitPhase.None;
+            Seated = null; sitPhase = SitPhase.None; Strumming = false;
             Velocity = new Vector3(0, -1f, 0);
-            if (Rig.Pose == RigPose.Sit) Rig.Pose = RigPose.Normal;
+            if (Rig.Pose is RigPose.Sit or RigPose.Guitar) Rig.Pose = RigPose.Normal;
         }
 
         void SitStep(float dt, Vector3 wish, bool jump)
@@ -110,7 +114,7 @@ namespace Hearthwick.Player
                 case SitPhase.On:
                     GlobalPosition = seatAt;
                     Facing = Mathf.LerpAngle(Facing, s.Yaw, 1f - Mathf.Exp(-dt * 12f));
-                    Rig.Pose = RigPose.Sit;
+                    Rig.Pose = Strumming ? RigPose.Guitar : RigPose.Sit;
                     if (leave) StandUp();
                     break;
                 case SitPhase.Up:

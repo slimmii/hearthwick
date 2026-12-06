@@ -122,6 +122,20 @@ README.md has the overview, controls and the extension points.
   when their dog waits at the door. A new place one can walk into belongs in both. Whose dog it is goes by the
   player's name. Dogs are physics bodies on no layer (nothing bumps into them) that collide with the world, buildings
   and props.
+- **Campfires** (`Campfire/`): K lights one in front of the player (`CampfireFeature.Problem` says where not). A fire is
+  only where it is, whose and when it was lit on the shared clock (`Model/Campfires.cs`, engine-free): whether it
+  burns, glows or lies as ash, how big the flames are, follows from the clock, so only the list is sent (event `fires`,
+  whole, by the authority on every change and to a newcomer; requests `fire_make`, `fire_toggle`, `fire_rest`) and
+  saved. Its two logs are seats (`camp_log` in `Seating`); T on one rests (`fire_rest`: the clock moves on, the fire is
+  stoked). Tame dogs sit round their person's fire (`DogsFeature.ThinkTame` asks `RestingBy` / `PetSpot`). The flames
+  are wobbled by `Shaders/flame.gdshader` (UV.x a tongue's phase, UV.y how far up it). Sketched in
+  `tools/blender_sketch/campfire.py`. MCP: `fire_list`, `fire_make`, `fire_toggle`, `fire_rest` (`sit: true`).
+  On a log of a burning fire G (the emote key) plays the guitar (`GuitarFeature`; `PlayerCharacter.Strumming`, the rig's
+  `RigPose.Guitar`, which is all the others get): the game's only sound so far, made in code (`Model/GuitarSong.cs`:
+  a score and Karplus-Strong strings, a body, a reverb; rendered once off the main thread into a looping
+  `AudioStreamWav`, played from each guitar as a 3D sound). The guitar sits at `CharacterRig.GuitarAt` in the hips'
+  frame and the hands reach it by a small IK (`CharacterRig.Guitar.cs`). Sketched in `tools/blender_sketch/guitar.py`.
+  MCP: `guitar_play` (`sit`, `on`, `hold` tries another place on the lap), `game_state.guitar`.
 - **Fish** (`Fishing/Model/`, engine-free) are never sent or saved: which fish swims in which cell of water is a
   function of the seed and the period of the day (`FishSchool.Make`), and where it is now of the shared clock
   (`SwimFish.At`), so every game sees the same ones. A fish under water would read as foam in `water.gdshader` (it looks
@@ -178,7 +192,7 @@ README.md has the overview, controls and the extension points.
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` (each
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot

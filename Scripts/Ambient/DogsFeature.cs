@@ -47,6 +47,8 @@ namespace Hearthwick.Ambient
         int packs;
 
         IAvatar Me => world.Player;
+        Campfire.CampfireFeature fires;
+        Campfire.CampfireFeature Fires => fires ??= world?.Feature<Campfire.CampfireFeature>();
         float R(float max) => (float)rnd.NextDouble() * max;
         static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
         static float YawTo(Vector3 from, Vector3 to) => Mathf.Atan2(-(to.X - from.X), -(to.Z - from.Z));
@@ -412,11 +414,35 @@ namespace Hearthwick.Ambient
                 return;
             }
             if (d.Waiting) { d.Waiting = false; d.gladT = 4f; d.restT = 0f; }   // out they come: off it goes again
+            bool moving = tr.Speed > 0.5f;
+
+            // they rest by a campfire (sitting on its log, or standing by it): it comes and sits by the fire too, at its own
+            // place round it, facing the flames, glancing up at them now and then; after a while it lies down
+            if (!moving && !o.Mounted && Fires?.RestingBy(op) is Campfire.Model.Fire fire)
+            {
+                var spot = Fires.PetSpot(fire, d.slot);
+                var centre = Fires.Centre(fire);
+                float sd = Flat(spot - pos);
+                d.Push = Vector3.Zero;
+                if (sd > (d.Goal != null ? 0.3f : 0.75f)) Go(d, pos, spot, Mathf.Clamp(sd * 1.8f, Dog.WalkSpeed, Dog.TrotSpeed), 0f, dt);
+                else
+                {
+                    if (d.Goal != null) d.restT = 0f;
+                    d.Goal = null; d.Way.Clear();
+                    d.restT += dt;
+                    d.Face = YawTo(pos, centre);
+                    // (while their person plays the guitar they look at them more, and are glad of it)
+                    bool tune = o.Rig?.Pose == Characters.RigPose.Guitar;
+                    d.Watch = (tune ? (int)(d.restT / 4f) % 3 != 1 : (int)(d.restT / 5f) % 3 == 1) ? op : centre;
+                    d.Pose = d.restT > 30f ? DogPose.Lie : DogPose.Sit;
+                }
+                d.Happy = d.gladT > 0f || (d.restT > 0f && d.restT < 4f) || (o.Rig?.Pose == Characters.RigPose.Guitar && d.restT % 9f < 2.5f);
+                return;
+            }
 
             // at their heels: the spot a little way back along the path they walked
             var heel = Back(tr, (o.Mounted ? 2.8f : 1.4f) + d.slot * 0.8f) ?? op;
             float hd = Flat(heel - pos);
-            bool moving = tr.Speed > 0.5f;
             if (moving || hd > (d.Goal != null ? 0.35f : 1.1f))
             {
                 float pace = dist > 14f ? Dog.SprintSpeed : Mathf.Clamp(tr.Speed * 1.2f + hd * 1.8f, Dog.WalkSpeed, Dog.RunSpeed);

@@ -142,6 +142,7 @@ namespace Hearthwick.World
         {
             null => "seat",
             "log_bench" => "log bench",
+            "camp_log" => "log by the fire",
             "picnic_table" => "picnic bench",
             "mill_bench" => "bench",
             _ => id.Replace('_', ' '),

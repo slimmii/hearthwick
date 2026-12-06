@@ -2,6 +2,7 @@
 // (title, character creator, pause, plus whatever features add with AddScreen, e.g. the build panel).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearthwick.Core;
 
@@ -158,14 +159,18 @@ namespace Hearthwick.UI
             bool ledge = play && f == null && become == null && w.Player.Ledge != null;
             // on a seat (Player/PlayerCharacter.Sit.cs): how to get up
             bool seated = play && f == null && w.Player.Sitting;
-            promptPanel.Visible = f != null || become != null || ledge || seated;
-            if (f != null || become != null || ledge || seated)
+            // by a campfire (Campfire/CampfireFeature.cs): put it out or light it again; on its log: rest
+            var fire = play ? w.Feature<Campfire.CampfireFeature>()?.PromptLines().ToList() : null;
+            bool anyFire = fire != null && fire.Count > 0;
+            promptPanel.Visible = f != null || become != null || ledge || seated || anyFire;
+            if (f != null || become != null || ledge || seated || anyFire)
             {
                 var lines = new List<string>();
                 if (f != null) lines.Add($"[{GameInput.KeyName(GameInput.Interact)}]  {f.InteractPrompt}");
                 if (become != null) lines.Add($"[{GameInput.KeyName(Player.BecomeFeature.Action)}]  Become {become.BecomeLook.Name}");
                 if (ledge) lines.Add($"[{GameInput.KeyName(GameInput.Jump)}]  Climb out");
                 if (seated) lines.Add($"[{GameInput.KeyName(GameInput.Interact)}]  Get up");
+                if (anyFire) lines.AddRange(fire);
                 prompt.Text = string.Join("\n", lines);
                 promptPanel.ResetSize();
                 promptPanel.Position = new Vector2(GetViewportRect().Size.X * 0.5f - promptPanel.Size.X * 0.5f, GetViewportRect().Size.Y - 120);
@@ -187,10 +192,10 @@ namespace Hearthwick.UI
                     : Fishing.FishingFeature.Current?.Phase is Fishing.FishPhase ph && ph != Fishing.FishPhase.None
                     ? (ph is Fishing.FishPhase.Show or Fishing.FishPhase.Release ? "E let it go    J journal" : "E pull when the float goes under    Walk off to wind in    J journal")
                     : w.Player.Seated != null
-                    ? "WASD / Space / E get up    Right-drag camera    Esc menu    F1 help"
+                    ? (w.Feature<Campfire.CampfireFeature>() is Campfire.CampfireFeature cf && cf.SeatFire(w.Player) is Campfire.Model.Fire sf && sf.Lit(cf.Now) ? "WASD / Space / E get up    T rest by the fire    G play the guitar    Right-drag camera    Esc menu    F1 help" : "WASD / Space / E get up    Right-drag camera    Esc menu    F1 help")
                     : w.Player.Swimming
                     ? "WASD swim    Shift crawl    Ctrl paddle slowly    Space climb out / hop    G wave    Right-drag camera    Esc menu    F1 help"
-                    : "WASD move    Shift sprint    Space jump (again in the air: flip)    Run at a cliff to climb it    E interact / fish    B become someone    P new plot    H call horse    M map    J journal    C change look    Right-drag camera    Esc menu    F1 help";
+                    : "WASD move    Shift sprint    Space jump (again in the air: flip)    Run at a cliff to climb it    E interact / fish    B become someone    K campfire    P new plot    H call horse    M map    J journal    C change look    Right-drag camera    Esc menu    F1 help";
             }
             bannerT -= delta;
             float a = bannerT > 3.4 ? (float)((4.0 - bannerT) / 0.6) : bannerT > 0.8 ? 1f : (float)Math.Max(0, bannerT / 0.8);

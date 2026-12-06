@@ -51,6 +51,8 @@ namespace Hearthwick.Building.Model
                 case "bench": return color >= 0 ? BenchCushioned : Bench;
                 // a log on two stumps, a plank on top
                 case "log_bench": return LogBench;
+                // the log one sits on by a campfire (Campfire/CampfireMeshes.cs): lying on the ground, the top split flat
+                case "camp_log": return CampLog;
                 // a bench on either side of the table, facing it
                 case "picnic_table": return Picnic;
                 // (not a prop: the windmill's bench, World/WorldDecor.Windmill.cs; it stands out from the wall, its +x end
@@ -70,6 +72,7 @@ namespace Hearthwick.Building.Model
             "stool" => (0.56f, 0.56f, 0.52f),
             "bench" => (2.4f, 0.54f, 0.6f),
             "log_bench" => (2.25f, 0.44f, 0.65f),
+            "camp_log" => (0.95f, 0.36f, 0.36f),
             "picnic_table" => (2.3f, 1.42f, 0.78f),
             _ => null,
         };
@@ -79,6 +82,7 @@ namespace Hearthwick.Building.Model
         static readonly SeatPlace[] Bench = { new(-0.57f, -0.13f, 0.495f, 0.11f, TwoSided: true), new(0.57f, -0.13f, 0.495f, 0.11f, TwoSided: true) };
         static readonly SeatPlace[] BenchCushioned = { new(-0.57f, -0.11f, 0.585f, 0.11f, TwoSided: true), new(0.57f, -0.11f, 0.585f, 0.11f, TwoSided: true) };
         static readonly SeatPlace[] LogBench = { new(-0.55f, -0.08f, 0.625f, 0.12f, TwoSided: true), new(0.55f, -0.08f, 0.625f, 0.12f, TwoSided: true) };
+        static readonly SeatPlace[] CampLog = { new(0f, 0.02f, 0.36f, 0.12f) };
         static readonly SeatPlace[] MillBench = { new(-0.25f, -0.06f, 0.455f, 0.11f, TwoSided: true) };
         static readonly SeatPlace[] Picnic =
         {
