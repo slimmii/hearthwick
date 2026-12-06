@@ -66,7 +66,8 @@ README.md has the overview, controls and the extension points.
   town is wholly white or wholly green. Ask `WorldLayout.Snow(x, z)` (0..1 cover, patchy at the border), `North` (the
   same, smooth) or `Snowy(point / town)` before putting something on the ground there: the terrain's colours, the
   plants (`Vegetation.cs`: spruce, snowy fir and pine, frosted birch, bare trees, no flowers), crops, insects, the
-  roofs' snow (`BuildingMesher.Build(model, snow)`), the snowfall (`Snowfall.cs`) and the map all do. The northern
+  roofs' snow (`BuildingMesher.Build(model, snow)`), the snowfall (`Snowfall.cs`: flakes that fall at their own speed, drift with `Snowfall.Wind` and settle
+  and melt on a heightfield laid round the camera, `Shaders/snowflake.gdshader`) and the map all do. The northern
   lights (`sky.gdshader`, `DayNight.Aurora`) play on the nights `WorldLayout.NorthernLights(day, hour)` says, seen by
   `WorldLayout.Latitude`; both are functions of the seed and the shared clock, so every game sees the same.
 - Player plots (`Plots.cs`, `Building/PlotsFeature.cs`) are lots added at runtime (`WorldLayout.AddLot`, `LotSite.Custom`).
