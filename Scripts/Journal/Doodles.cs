@@ -392,6 +392,19 @@ namespace Hearthwick.Journal
                     k.Loop(0.5f, 0.12f, 0.58f, 0.05f, 0.68f, 0.09f, 0.64f, 0.16f, 0.55f, 0.17f);
                     k.Fill(red, -40f, false, 0.16f, 0.62f, 0.16f, 0.42f, 0.56f, 0.42f, 0.56f, 0.26f, 0.82f, 0.26f, 0.82f, 0.62f);
                     break;
+                case "gondola":
+                    // a cabin hanging from its rope, over a peak
+                    k.L(0.06f, 0.24f, 0.94f, 0.08f);
+                    k.L(0.5f, 0.16f, 0.5f, 0.33f);
+                    k.L(0.28f, 0.43f, 0.5f, 0.32f, 0.72f, 0.43f, 0.28f, 0.43f);
+                    k.L(0.33f, 0.43f, 0.33f, 0.74f, 0.67f, 0.74f, 0.67f, 0.43f);
+                    k.L(0.33f, 0.56f, 0.67f, 0.56f);
+                    if (!done) break;
+                    k.L(0.45f, 0.43f, 0.45f, 0.56f); k.L(0.55f, 0.43f, 0.55f, 0.56f);
+                    k.L(0.06f, 0.92f, 0.2f, 0.78f, 0.28f, 0.84f); k.L(0.72f, 0.84f, 0.82f, 0.72f, 0.94f, 0.9f);
+                    k.Fill(blue, -40f, false, 0.33f, 0.56f, 0.67f, 0.56f, 0.67f, 0.74f, 0.33f, 0.74f);
+                    k.Fill(red, 40f, false, 0.28f, 0.43f, 0.5f, 0.32f, 0.72f, 0.43f);
+                    break;
                 case "hammer":
                     k.L(0.26f, 0.84f, 0.56f, 0.42f); k.L(0.33f, 0.88f, 0.63f, 0.46f); k.L(0.26f, 0.84f, 0.33f, 0.88f);
                     k.L(0.44f, 0.36f, 0.5f, 0.24f, 0.8f, 0.42f, 0.74f, 0.54f, 0.44f, 0.36f);

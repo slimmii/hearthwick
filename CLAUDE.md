@@ -100,6 +100,17 @@ README.md has the overview, controls and the extension points.
   `Cliffs.Explore` walks and climbs the whole range cell by cell: `Tests/ModelTest` uses it to check that nobody walks
   into the mountains and that every summit is climbed on 70 of 100 breath between two ledges, on every seed. So after
   touching the mountains' shape or the costs, run it (`-- --climb` prints what share is reached on how much breath).
+- **The cable car** (`CableCar/`): a ropeway from the valley up to the highest peak (`WorldLayout.Peaks[0]`).
+  `Model/CableLine.cs` (engine-free) lays it out from the seed and the generated ground (`Pristine`, not what plots
+  stamped): the valley station on level ground in front of the wall, clear of what is laid out and as near a road as
+  it can be while the line stays short, the summit station with its back door on the summit's flat top, and towers
+  greedily wherever the cabins (hanging `Hang` under the rope, `Sag` between supports) would come within `Clear` of the
+  ground. The world plan keeps off its `Footprints` and `Clearings` (a lane to the road), plots off its footprints. The
+  cabins are a function of the shared clock (`CableLine.Cabin`, like the fish): nothing is sent or saved but whether
+  the player rides; the bell (`Call`) and T (`Skip`) move the clock on, through the authority when `Follower`. A rider
+  goes over the net as on the train (`StateFlags.OnTrain`, car `CableCarFeature.NetCar` + the cabin). Stations and
+  cabins are indoors for the dogs. `Tests/ModelTest -- --cable` lays out the line on 30 seeds and says what is wrong
+  with it; run it after touching the mountains' shape or the line. Sketched in `tools/blender_sketch/cablecar.py`.
 - **Seats** (`World/Seats.cs`, places from `Building/Model/Seating.cs`): every chair, stool, bench and picnic table
   someone puts in the world registers its places (`Seats.AddProp`, a lot's with `Seats.AddLot`; `Seats.RemoveOf` takes
   them away). One sitter per place, claimed by whoever sits (player, resident, a remote copy), so nobody sits on anyone.
@@ -167,7 +178,7 @@ README.md has the overview, controls and the extension points.
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` (each
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
@@ -190,6 +201,8 @@ README.md has the overview, controls and the extension points.
   Becoming someone (`Player/BecomeFeature.cs`, B in front of a villager or resident; anything `IBecomable` in the
   interactables): `become` (`name`, `teleport: true`) swaps bodies; the whoosh is `Player/BecomeFx.cs` (the rig's own
   `Whirl` / `Stretch`). Look at it in slow motion with `time_set` `time_scale` 0.3 and a fixed `camera_set` shot.
+  Cable car: `cablecar_info` (stations, towers, the cabins, when one is due), `cablecar_ride` (`from`: valley or
+  summit: onto the platform, rings for a cabin and gets in), `cablecar_skip` (to the end of the ride), `cablecar_alight`.
   Seats: `seat_list` (places near the player, who sits where), `seat_sit` (`x`, `z`, `teleport: true`), `seat_stand`.
   Fishing: `fish_list` (the fish near the player: species, cm, where), `fish_cast` (`x`, `z` of a fish stands the player
   on the bank facing it; `quick: true` brings a fish at once, `auto: true` pulls and lets go by itself), `fish_pull` (the

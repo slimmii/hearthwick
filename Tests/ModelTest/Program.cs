@@ -7,11 +7,13 @@
 //   --world-only     only the world checks       --sites   lists the towns, set pieces and roads
 //   --profile=x0,z0,x1,z1[,step]   the ground's height and steepness along a line, and the peaks
 //   --layout-hash    a fingerprint of what the seed lays out (to see that a change left the valley alone)
+//   --cable          the cable car's line on the first 30 seeds (or --seed=N): its stations, towers, and what is wrong with it
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using Hearthwick.Building.Model;
+using Hearthwick.CableCar;
 using Hearthwick.Fishing;
 using Hearthwick.Journal;
 using Hearthwick.World;
@@ -58,6 +60,27 @@ static class Program
             string winding = LayoutHash(WorldGen.Generate());
             Console.WriteLine($"layout {seed}: {winding}" + (straight == winding ? "" : $"  DIFFERENT with a straight rim: {straight}"));
             return straight == winding ? 0 : 1;
+        }
+        if (args.Contains("--cable"))
+        {
+            // the cable car's line on the first 30 seeds (or the one given): where it runs, its towers, how long a trip takes
+            bool one = args.Any(a => a.StartsWith("--seed="));
+            int bad = 0;
+            for (int sd = one ? seed : 1; sd <= (one ? seed : 30); sd++)
+            {
+                WorldLayout.Build(sd);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var hfc = WorldGen.Generate();
+                long gen = sw.ElapsedMilliseconds;
+                var line = CableLine.Get(hfc);
+                if (line == null) { bad++; Console.WriteLine($"seed {sd}: NO LINE ({CableLine.Report})"); continue; }
+                var problems = CableProblems(hfc, line);
+                if (problems.Count > 0) bad++;
+                Console.WriteLine($"seed {sd}: {line.Peak.Name} {line.Peak.Height:0} m from ({line.Bottom.X:0}, {line.Bottom.Z:0}) floor {line.BottomFloor:0.0}, " +
+                    $"{line.Length:0} m, {line.Towers.Count} towers [{string.Join(", ", line.Towers.Select(t => $"{t.Along:0}:{t.Height:0}"))}], trip {line.Travel:0} s, " +
+                    $"planned in {sw.ElapsedMilliseconds - gen} ms ({CableLine.Report}){(problems.Count > 0 ? "  " + string.Join("; ", problems) : "")}");
+            }
+            return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--climb"))
         {
@@ -913,6 +936,14 @@ static class Program
         if (mapPath != null) WorldMap.Save(hf, mapPath, mapSize);
         Mountains(hf);
         WorldsEnd(hf);
+        // the cable car up the highest peak (CableCar/Model/CableLine.cs)
+        var cable = CableLine.Get(hf);
+        Check(cable != null, $"there is a cable car up the highest peak ({CableLine.Report})");
+        if (cable != null)
+        {
+            foreach (var why in CableProblems(hf, cable)) Check(false, "cable car: " + why);
+            Console.WriteLine($"  cable car: up {cable.Peak.Name} from ({cable.Bottom.X:0}, {cable.Bottom.Z:0}), {cable.Length:0} m, {cable.Towers.Count} towers, a trip of {cable.Travel:0} s");
+        }
         PlayerPlots(hf);
         Fishing(hf);
         // the rim of the valley and the front of the mountains wind, but not under anything laid out: with both
@@ -927,6 +958,44 @@ static class Program
     /// <summary>The world's end (WorldLayout.Edge.cs): the storm stands all round the world and off the coast, so nobody
     /// comes to the hard stop at its edge; it stands on nothing the seed laid out and on no summit; its wind blows out
     /// of it; and the goats keep out of it.</summary>
+    /// <summary>What is wrong with a cable car line (CableCar/Model/CableLine.cs): empty when nothing.</summary>
+    static List<string> CableProblems(Heightfield hf, CableLine line)
+    {
+        var o = new List<string>();
+        var b = line.Bottom;
+        if (WorldLayout.Into(b.X, b.Z) > -14f || WorldLayout.Storm(b.X, b.Z) > 0f) o.Add("the valley station is not in the valley");
+        if (WorldLayout.LaidOutDist(b.X, b.Z) < 20f) o.Add("the valley station stands on something laid out");
+        if ((line.Top - line.Peak.At).Length > WorldLayout.SummitRadius + CableLine.HallHalfL) o.Add("the summit station is not by the summit");
+        if (line.Peak != WorldLayout.Peaks[0]) o.Add("it does not go up the highest peak");
+        // the cabins keep clear of the ground all the way (they hang Hang under the rope)
+        int low = 0;
+        for (float s = line.MouthBottom + 2f; s < line.MouthTop - 2f; s += 1f)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var p = line.At(s, side);
+                if (line.RopeY(s) - CableLine.Hang - CableLine.CabinBelow < hf.Height(p.X, p.Z) - 0.05f) low++;
+            }
+        if (low > 0) o.Add($"the cabins scrape the ground at {low} places");
+        foreach (var t in line.Towers)
+        {
+            if (!float.IsNaN(hf.WaterAt(t.At.X, t.At.Z))) o.Add($"tower {t.Index} stands in water");
+            if (t.Height < CableLine.MinTower - 0.01f || t.Height > CableLine.MaxTower + 0.01f) o.Add($"tower {t.Index} is {t.Height:0} m tall");
+        }
+        // the trip: the cabins pass each other, wait at the stations in turn, and a cabin is always due within a cycle
+        double P = line.Period;
+        var c0 = line.Cabin(0, 1.0); var c1 = line.Cabin(1, 1.0);
+        if (c0.Dock != 0 || c1.Dock != 1) o.Add("the cabins do not start at opposite stations");
+        var m0 = line.Cabin(0, CableLine.Dwell + line.Travel * 0.5); var m1 = line.Cabin(1, CableLine.Dwell + line.Travel * 0.5);
+        if (MathF.Abs(m0.Along - m1.Along) > 1f || m0.Dock != -1) o.Add("the cabins do not pass each other halfway");
+        if (line.Due(0, 5.0, out _) != 0f || line.Due(1, 5.0, out _) != 0f || line.Due(0, CableLine.Dwell + 3.0, out _) > line.Travel) o.Add("the timetable is off");
+        for (double t = 0; t < P; t += 0.5)
+        {
+            var c = line.Cabin(0, t);
+            if (c.Along < -0.01f || c.Along > line.Length + 0.01f) { o.Add("a cabin leaves the line"); break; }
+        }
+        return o;
+    }
+
     static void WorldsEnd(Heightfield hf)
     {
         float S(P2 p) => WorldLayout.Storm(p.X, p.Z);

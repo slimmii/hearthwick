@@ -165,10 +165,21 @@ namespace Hearthwick.Net
         /// <summary>On the train: in their seat of our copy of it.</summary>
         void Seat(in PlayerState s)
         {
-            var rail = GameWorld.Current?.Feature<RailwayFeature>();
-            if (rail?.SeatTransform(s.TrainCar, s.TrainSeat) is not Transform3D seat) return;
+            Transform3D seat;
+            bool cable = s.TrainCar >= CableCar.CableCarFeature.NetCar;
+            if (cable)
+            {
+                if (GameWorld.Current?.Feature<CableCar.CableCarFeature>()?.SeatTransform(s.TrainCar - CableCar.CableCarFeature.NetCar, s.TrainSeat) is not Transform3D cs) return;
+                seat = cs;
+            }
+            else
+            {
+                var rail = GameWorld.Current?.Feature<RailwayFeature>();
+                if (rail?.SeatTransform(s.TrainCar, s.TrainSeat) is not Transform3D ts) return;
+                seat = ts;
+            }
             GlobalPosition = seat.Origin + Vector3.Down * Rig.SitDrop;
-            Rig.SitReach = TrainMeshes.SeatReach;
+            Rig.SitReach = cable ? CableCar.CableCarMeshes.BenchReach : TrainMeshes.SeatReach;
             Seats.Release(this);
             var yaw = seat.Basis.GetEuler().Y;
             Rig.Rotation = new Vector3(0, yaw, 0);

@@ -42,16 +42,20 @@ namespace Hearthwick.Ambient
             return null;
         }
 
-        /// <summary>Is this point somewhere a dog never sets foot: in a room of a building, or in the windmill (its
-        /// walls too)?</summary>
+        /// <summary>Is this point somewhere a dog never sets foot: in a room of a building, in the windmill (its walls
+        /// too), in a cable car station or cabin?</summary>
         public bool NoDogs(Vector3 p)
         {
             if (decor != null && decor.InWindmill(p, 0.4f)) return true;
+            if (Cable?.Indoors(p, 0.4f) == true) return true;
             return LotAt(p) is LotNode lot && lot.LevelAt(p) >= 0;
         }
 
         /// <summary>Is someone standing here indoors?</summary>
-        public bool Indoors(Vector3 p) => (decor != null && decor.InWindmill(p)) || (LotAt(p) is LotNode lot && lot.LevelAt(p) >= 0);
+        public bool Indoors(Vector3 p) => (decor != null && decor.InWindmill(p)) || Cable?.Indoors(p) == true || (LotAt(p) is LotNode lot && lot.LevelAt(p) >= 0);
+
+        CableCar.CableCarFeature cable;
+        CableCar.CableCarFeature Cable => cable ??= world?.Feature<CableCar.CableCarFeature>();
 
         /// <summary>May a dog be put down here: dry, fairly level ground, not in a room, not on (or in) something? The
         /// spot on the ground comes back.</summary>

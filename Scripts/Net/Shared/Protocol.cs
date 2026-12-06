@@ -115,7 +115,8 @@ namespace Hearthwick.Net
         OnHorse = 4,
         /// <summary>In build or plot mode: standing by the lot, not walking about.</summary>
         Building = 8,
-        /// <summary>On the train: a car and a seat (the others seat them on their own copy of the train).</summary>
+        /// <summary>On the train: a car and a seat (the others seat them on their own copy of the train). In the cable car
+        /// as well: the car is CableCarFeature.NetCar (250) plus the cabin, the seat the place on its bench.</summary>
         OnTrain = 16,
         /// <summary>Turning a front flip (the second jump): the others play the flip on their copy from when it is set.</summary>
         Flipping = 32,

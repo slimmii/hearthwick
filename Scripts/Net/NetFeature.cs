@@ -96,6 +96,8 @@ namespace Hearthwick.Net
             sync = new EntitySync(gw);
             if (gw.Feature<Trains.RailwayFeature>() is Trains.RailwayFeature rail)
                 rail.SeatTaken = (car, seat) => Online && remotes.Values.Any(r => r.OnTrain && r.Latest.TrainCar == car && r.Latest.TrainSeat == seat);
+            if (gw.Feature<CableCar.CableCarFeature>() is CableCar.CableCarFeature cable)
+                cable.SeatTaken = (cab, seat) => Online && remotes.Values.Any(r => r.OnTrain && r.Latest.TrainCar == CableCar.CableCarFeature.NetCar + cab && r.Latest.TrainSeat == seat);
             // (the UI comes after the world)
             Callable.From(AddUi).CallDeferred();
         }
@@ -335,6 +337,13 @@ namespace Hearthwick.Net
                 s.Flags |= StateFlags.OnTrain;
                 s.TrainCar = (byte)car.Index;
                 s.TrainSeat = (byte)rail.SeatIndex;
+            }
+            // (in the cable car: as on the train, the car being CableCarFeature.NetCar + the cabin, the seat the bench place)
+            if (p.Riding is CableCar.CableCabin cab && world.Feature<CableCar.CableCarFeature>() is CableCar.CableCarFeature cable)
+            {
+                s.Flags |= StateFlags.OnTrain;
+                s.TrainCar = (byte)(CableCar.CableCarFeature.NetCar + cab.Index);
+                s.TrainSeat = (byte)cable.Place;
             }
             if (world.Mode is GameMode.Build or GameMode.Plot) s.Flags |= StateFlags.Building;
             // a line out: the float, the phase and the fish, so the others see the rod, the float and the catch

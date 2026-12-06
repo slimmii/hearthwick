@@ -155,6 +155,7 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "barnyard", Name = "The whole barnyard", How = "Led every kind of farm animal.", Doodle = "barn" });
             All.Add(new Deed { Id = "rider", Name = "In the saddle", How = "Rode a horse.", Doodle = "horseshoe" });
             All.Add(new Deed { Id = "passenger", Name = "All aboard", How = "Took the train.", Doodle = "train" });
+            All.Add(new Deed { Id = "cable_car", Name = "Up in the air", How = "Rode the cable car over the mountains.", Doodle = "gondola" });
             All.Add(new Deed { Id = "builder", Name = "Builder", How = "Picked up the builder's tools.", Doodle = "hammer" });
             All.Add(new Deed { Id = "swimmer", Name = "A dip", How = "Went for a swim.", Doodle = "waves" });
             All.Add(new Deed { Id = "traveller", Name = "Traveller", How = "Set foot in every town.", Doodle = "signpost" });

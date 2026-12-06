@@ -20,7 +20,8 @@ curtains with violet tops in the northern sky, seen from the snow line on and, f
 
 North of that again, behind a wall of rock that winds across the whole map in bays and spurs, stand **the mountains**: terraces of rock
 and snowy ledges stacked up to half a dozen named peaks, the highest well over 300 m. Nobody lives there, no road or
-railway leads in and there is no way to walk up: the mountains are climbed (see *Climbing*). Each seed has its own
+railway leads in and there is no way to walk up: the mountains are climbed (see *Climbing*), or you take the **cable
+car** up the highest peak. Each seed has its own
 range, with its own name on the map. Spruces and bare trees stand in clumps on the lower ledges and thin out to nothing
 higher up, and on every summit stands a cairn with a pennant, to be seen from below. **Mountain goats** live up there,
 in herds of two to five on ledges all over the range, kids at their mother's heels: white, shaggy, bearded and at home
@@ -48,7 +49,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip (in the water: climb out onto a dock or bank, or hop) |
-| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, ride the cable car, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
 | B | become the villager (or resident) in front of you: you swap bodies |
 | P | mark out a new plot |
 | H | whistle for your horse |
@@ -93,6 +94,13 @@ up out of the water. Jumping in makes a splash; wading slows you down and you ho
 to board: you sit in an open carriage and the camera follows the train. At a stop, E gets you off. T skips ahead to the
 next stop (the clock moves on). If the train isn't there, press E at the station house to wait for it: time passes and
 it pulls in.
+
+**The cable car** runs from a station at the foot of the mountains (a lane through the woods leads to it from the
+nearest road; the map draws it as a dashed line) up to the summit of the highest peak, over timber towers where the
+rock comes too near. Two cabins hang on two ropes: one goes up while the other comes down, and each waits about 16
+seconds at its station. Walk up to the waiting cabin and press E to get in (you sit on its bench and the camera
+follows it); E gets you out at the other end, where the summit station's back door opens onto the summit. T skips the
+rest of the ride. With no cabin there, E on the platform's bell rings for one (the clock moves on).
 
 **Build mode** (press E at a lot's sign):
 - **Houses** places a ready-made building, or rolls a random one (*Roll a random building*): its shape, wings and
@@ -149,7 +157,7 @@ same fish and each other's rods and catches.
 once you caught one, with the biggest you landed, a tally of how many and a star for a whopper, and until then a faint
 outline with a hint where to look. *Animals* has the farm animals you led on a rope, the horse you rode, the mountain
 goat you met and the dogs that became your friends, each as it looked. *Deeds* is the list of things done (a first
-catch, fishing by moonlight, a ride on the train, the northern lights, a first cliff climbed, a summit, every summit of
+catch, fishing by moonlight, a ride on the train, a ride in the cable car, the northern lights, a first cliff climbed, a summit, every summit of
 the range, waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
 itself in while you watch (Space hurries the pencil), and a slip of paper in the corner of the screen shows each new
 entry as it happens. A / D turn the page, W / S change chapter, J or Esc shuts the book. The journal is yours, not the
@@ -216,6 +224,8 @@ in your world, and Enter opens the chat. **Close to network** ends it for everyo
 
 - **Shared:** the players (where they are, their look, riding, swimming, waving, chat), everything built on the lots,
   the plots, the gates and the clock. One player builds on a lot at a time; its sign says who.
+- **The cable car** is where the shared clock says it is, so everyone sees the same cabins; a bell rung or a ride skipped
+  moves everyone's clock on, and a rider sits on the bench in every game.
 - **The living world is one world too:** one train (anyone may ride it, each in their own seat; T on board and the
   station timetable work for everyone and move everyone's clock on), the horses (whistle for one and it comes to you),
   the farm animals (a sheep on someone's rope follows them in every game, and stays in the pen they leave it in), the
@@ -293,6 +303,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | where the player's plots may go, their facing and levelled pads | `Scripts/World/Plots.cs` (plot mode: `Scripts/Building/PlotController.cs`) |
 | the generated towns, rivers, roads, railway, stations, farms, harbour, pastures and pig pens | `Scripts/World/WorldLayout.Gen.cs` (from the seed) |
 | the train, the track, stations, rail bridges, level crossings | `Scripts/Railway/` (`TrainMeshes.cs` for the looks) |
+| the cable car: where its line runs and its towers stand, the cabins' timetable | `Scripts/CableCar/Model/CableLine.cs` (`CableCarMeshes.cs` for the looks) |
 | village clutter, fences, crops, set pieces (windmill, barn, docks...), what is in the pens and pastures | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing; the windmill with its ground floor and loft is `WorldDecor.Windmill.cs`) |
 | plants and nature | `Scripts/World/Vegetation.cs`, meshes in `NatureMeshes.cs` |
 | the snowy north: where the snow lies, and what follows it | `Scripts/World/WorldLayout.Biome.cs` (`Snow`, `North`, `Snowy`, `Latitude`, `NorthernLights`); the ground's colours in `Terrain.GroundColor`, what grows in `Vegetation.cs`, snow on roofs in `BuildingMesher.Pudgy.cs` (`SnowSheet`), the snowfall in `Snowfall.cs`, the northern lights in `Shaders/sky.gdshader` + `DayNight.cs` |
@@ -320,6 +331,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Art` | `MeshBuilder` (all geometry), materials, procedural textures, palette |
 | `Scripts/World` | layout (authored + generated, with a spatial index: `GeoIndex.cs`), terrain generation, the mountains and what a cliff is, terrain meshes and water, sky, clouds and day / night, vegetation, town dressing and decor |
 | `Scripts/Railway` | the railway feature, the train and its meshes |
+| `Scripts/CableCar` | the cable car up the highest peak: its line (engine-free, `Model/`), the feature (riding, the bell), its meshes |
 | `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, mountain goats, butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
 | `Scripts/Player` | player controller (walking, wading, swimming, climbing out, ladders, climbing rock and the ring that shows one's breath), camera, ripples and splashes |

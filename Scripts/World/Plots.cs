@@ -113,6 +113,7 @@ namespace Hearthwick.World
             foreach (var st in WorldLayout.Rail.Stations)
                 if (WorldLayout.LotDist(st.PlatformCenter, s) < 32f) return $"Too close to {st.Name} Station";
             // every metre over the plot, its edges included: what is there and how high the ground is
+            var cable = Hearthwick.CableCar.CableLine.Get(hf);
             float lo = float.MaxValue, hi = float.MinValue, sum = 0;
             int nx = Math.Max(2, (int)MathF.Ceiling(x1 - x0) + 1), nz = Math.Max(2, (int)MathF.Ceiling(z1 - z0) + 1);
             for (int j = 0; j < nz; j++)
@@ -121,6 +122,7 @@ namespace Hearthwick.World
                     var p = new P2(x0 + (x1 - x0) * i / (nx - 1), z0 + (z1 - z0) * j / (nz - 1));
                     var why = PointProblem(p, hf);
                     if (why != null) return why;
+                    if (cable != null && cable.Blocks(p, 8f)) return "Too close to the cable car";
                     float h = hf.Height(p.X, p.Z);
                     lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); sum += h;
                 }

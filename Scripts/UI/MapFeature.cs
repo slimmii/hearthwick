@@ -207,6 +207,18 @@ namespace Hearthwick.UI
                     DrawRect(new Rect2(m - new Vector2(6, 6), new Vector2(12, 12)), new Color("#3b3330"), false, 2f);
                 }
             }
+            // the cable car: a dashed line up to the summit, a ring at each station
+            if (Screen.World.Feature<CableCar.CableCarFeature>()?.Line is CableCar.CableLine cable)
+            {
+                Vector2 a = ToMap(cable.Bottom.X, cable.Bottom.Z), b = ToMap(cable.Top.X, cable.Top.Z);
+                DrawLine(a, b, new Color("#f4eee0"), 4f, true);
+                DrawDashedLine(a, b, new Color("#3b3330"), 2f, 6f);
+                foreach (var m in new[] { a, b })
+                {
+                    DrawCircle(m, 6f, new Color("#3b3330"));
+                    DrawCircle(m, 4f, new Color("#3b8f8a"));
+                }
+            }
             // town names
             foreach (var t in WorldLayout.Towns)
             {
@@ -264,7 +276,7 @@ namespace Hearthwick.UI
             // (under the sheet, in as many lines as it takes to stay as wide as it)
             var lines = new List<string>();
             const string gap = "      ";
-            foreach (var item in new[] { "M / Esc close", "You: arrow", "Train: red dot", "Stations: white squares", "Peaks: triangles", $"Height lines: every {MapScreen.ContourEvery:0} m", "Blank: the storm at the world's end" })
+            foreach (var item in new[] { "M / Esc close", "You: arrow", "Train: red dot", "Stations: white squares", "Cable car: dashed line", "Peaks: triangles", $"Height lines: every {MapScreen.ContourEvery:0} m", "Blank: the storm at the world's end" })
             {
                 string longer = lines.Count == 0 ? item : lines[^1] + gap + item;
                 if (lines.Count > 0 && font.GetStringSize(longer, HorizontalAlignment.Left, -1, 16).X <= side + 20f) lines[^1] = longer;

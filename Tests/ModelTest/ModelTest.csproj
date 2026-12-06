@@ -19,5 +19,6 @@
     <Compile Include="../../Scripts/World/Cliffs.cs" />
     <Compile Include="../../Scripts/Fishing/Model/*.cs" />
     <Compile Include="../../Scripts/Journal/Model/*.cs" />
+    <Compile Include="../../Scripts/CableCar/Model/*.cs" />
   </ItemGroup>
 </Project>

@@ -123,6 +123,7 @@ namespace Hearthwick.Journal
             if (p.Swimming) Deed("swimmer");
             if (p.Riding is Horses.Horse) Note(JournalBook.Animal, "horse", "Horse");
             if (p.Riding is Trains.TrainCar) Deed("passenger");
+            if (p.Riding is CableCar.CableCabin) Deed("cable_car");
             // the animals on the player's rope
             if (world.Feature<AmbientFeature>() is AmbientFeature amb)
                 foreach (var a in amb.Animals)

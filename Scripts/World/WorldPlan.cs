@@ -268,6 +268,12 @@ namespace Hearthwick.World
             foreach (var p in WorldDressing.LampSpots()) Reserve(p.X, p.Z, 0.6f);
             foreach (var (p, _, _) in WorldDressing.SignSpots()) Reserve(p.X, p.Z, 0.7f);
             Reserve(0, -16.5f, 1.2f);   // the statue
+            // the cable car's stations and towers (CableCar/Model/CableLine.cs)
+            if (Hearthwick.CableCar.CableLine.Get(hf) is Hearthwick.CableCar.CableLine cable)
+            {
+                foreach (var (c, r) in cable.Footprints()) Reserve(c.X, c.Z, r);
+                foreach (var (c, r) in cable.Clearings()) Reserve(c.X, c.Z, r);
+            }
         }
 
         // ---- placing
