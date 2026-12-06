@@ -218,6 +218,7 @@ namespace Hearthwick.World
             Generate();
             MarkLaidOut();
             WindFront();
+            WindSides();
             PlaceSnowLine();
             Index();
         }
@@ -609,7 +610,7 @@ namespace Hearthwick.World
                 foreach (var pk in Peaks) if ((p - pk.At).Length < 30f) return pk.Name;
                 return MountainsName;
             }
-            if (MathF.Max(MathF.Abs(p.X), -p.Z - Bay(p.X)) + RimShift(p.X, p.Z) > 800f) return "The Highlands";
+            if (RimOut(p.X, p.Z) > 800f) return "The Highlands";
             if (Snowy(p)) return SnowName;
             return "Countryside";
         }

@@ -59,8 +59,9 @@ namespace Hearthwick.World
         /// <summary>The steepest ground a mountain goat stands on, degrees (a climber already needs hands there).</summary>
         public const float GoatAngle = 52f;
 
-        /// <summary>Where the mountain goats live: level ledges all over the range, picked by the seed (about one square
-        /// in three of a grid over the mountains has a herd, on the level spot nearest a point of it).</summary>
+        /// <summary>Where the mountain goats live: level ledges all over the mountains, the north's and the ranges on the
+        /// valley's sides, picked by the seed (about one square in three of a grid over them has a herd, on the level
+        /// spot nearest a point of it).</summary>
         public static List<Herd> Herds(Heightfield hf)
         {
             var herds = new List<Herd>();
@@ -75,6 +76,17 @@ namespace Hearthwick.World
                     int count = 2 + rnd.Next(4);
                     if (keep && Ledge(hf, cx, cz, 30f, out var at)) herds.Add(new Herd(at, 11f, count));
                 }
+            // the ranges west and east of the valley, down to the sea (dice of their own: the north's herds stay put)
+            var side = new Random(WorldLayout.Seed * 7919 + 14);
+            for (float z = -900f; z < WorldLayout.HalfSize - 40f; z += sq)
+                for (int k = 0; k < 2; k++)
+                    for (float ax = 430f; ax < WorldLayout.HalfSize - 40f; ax += sq)
+                    {
+                        float cx = (k == 0 ? -1f : 1f) * (ax + (float)side.NextDouble() * sq), cz = z + (float)side.NextDouble() * sq;
+                        bool keep = side.NextDouble() < 0.32;
+                        int count = 2 + side.Next(4);
+                        if (keep && Ledge(hf, cx, cz, 30f, out var at)) herds.Add(new Herd(at, 11f, count));
+                    }
             return herds;
         }
 
@@ -88,7 +100,7 @@ namespace Hearthwick.World
                 for (int i = 0; i < n; i++)
                 {
                     float a = MathF.Tau * i / n, qx = x + MathF.Cos(a) * r, qz = z + MathF.Sin(a) * r;
-                    if (!WorldLayout.Inside(qx, qz, 40f) || WorldLayout.Storm(qx, qz) > 0f || !WorldLayout.InMountains(new P2(qx, qz + 12f)) || Angle(hf, qx, qz, 2f) > 20f) continue;
+                    if (!WorldLayout.Inside(qx, qz, 40f) || WorldLayout.Storm(qx, qz) > 0f || WorldLayout.Into(qx, qz) <= 12f || Angle(hf, qx, qz, 2f) > 20f) continue;
                     bool level = true;
                     for (int k = 0; k < 6 && level; k++)
                         level = Angle(hf, qx + MathF.Cos(k * 1.047f) * 5f, qz + MathF.Sin(k * 1.047f) * 5f, 1.5f) < 30f;
@@ -115,34 +127,36 @@ namespace Hearthwick.World
 
         /// <summary>How far one gets into the mountains from the valley: on foot alone (ground no steeper than WalkAngle),
         /// and climbing with `stamina` to spend between two places to rest (ground no steeper than `rest`), a cell of the
-        /// heights at a time. Only looks north of `south` (the valley is taken as walked: it starts from that line), and
-        /// never goes where the storm at the world's end throws one down.</summary>
-        public static Reach Explore(Heightfield hf, float stamina = Stamina, float rest = 44f, float south = -880f)
+        /// heights at a time. The valley is taken as walked (every cell of it one can stand on, outside the mountains'
+        /// wall), and nobody goes where the storm at the world's end throws one down.</summary>
+        public static Reach Explore(Heightfield hf, float stamina = Stamina, float rest = 44f)
         {
-            int w = hf.NX - 1, d = Math.Min(hf.NZ - 1, hf.SampleZ(south) + 1);
+            int w = hf.NX - 1, d = hf.NZ - 1;
             var r = new Reach { W = w, D = d, Walked = new bool[w * d], Breath = new float[w * d], Steep = new float[w * d] };
             var mid = new float[w * d];
             // (where the storm at the world's end throws one down, nobody gets through: WorldLayout.Lost)
             var lost = new bool[w * d];
-            for (int iz = 0; iz < d; iz++)
+            System.Threading.Tasks.Parallel.For(0, d, iz =>
+            {
                 for (int ix = 0; ix < w; ix++)
                 {
-                    lost[iz * w + ix] = WorldLayout.Lost(-WorldLayout.HalfSize + (ix + 0.5f) * WorldLayout.Cell, WorldLayout.MinZ + (iz + 0.5f) * WorldLayout.Cell);
+                    float cx = -WorldLayout.HalfSize + (ix + 0.5f) * WorldLayout.Cell, cz = WorldLayout.MinZ + (iz + 0.5f) * WorldLayout.Cell;
+                    int i = iz * w + ix;
+                    lost[i] = WorldLayout.Lost(cx, cz);
                     float h00 = hf.Sample(ix, iz), h10 = hf.Sample(ix + 1, iz), h01 = hf.Sample(ix, iz + 1), h11 = hf.Sample(ix + 1, iz + 1);
                     float c = WorldLayout.Cell;
                     // the two triangles of the cell (split as the mesh is): the steeper one counts
                     float a = MathF.Sqrt((h10 - h00) * (h10 - h00) + (h11 - h10) * (h11 - h10)) / c, b = MathF.Sqrt((h11 - h01) * (h11 - h01) + (h01 - h00) * (h01 - h00)) / c;
-                    r.Steep[iz * w + ix] = MathF.Atan(MathF.Max(a, b)) * (180f / MathF.PI);
-                    mid[iz * w + ix] = (h00 + h10 + h01 + h11) * 0.25f;
-                    r.Breath[iz * w + ix] = -1f;
+                    r.Steep[i] = MathF.Atan(MathF.Max(a, b)) * (180f / MathF.PI);
+                    mid[i] = (h00 + h10 + h01 + h11) * 0.25f;
+                    r.Breath[i] = -1f;
+                    // on foot: the valley to begin with
+                    r.Walked[i] = !lost[i] && r.Steep[i] <= WalkAngle && WorldLayout.Into(cx, cz) <= 0f;
                 }
-            // on foot: from the valley's edge, cell to cell where both can be walked
+            });
+            // and from there, cell to cell where both can be walked
             var queue = new Queue<int>();
-            for (int ix = 0; ix < w; ix++)
-            {
-                int i = (d - 1) * w + ix;
-                if (r.Steep[i] <= WalkAngle && !lost[i]) { r.Walked[i] = true; queue.Enqueue(i); }
-            }
+            for (int i = 0; i < w * d; i++) if (r.Walked[i]) queue.Enqueue(i);
             while (queue.Count > 0)
             {
                 int i = queue.Dequeue(), ix = i % w, iz = i / w;

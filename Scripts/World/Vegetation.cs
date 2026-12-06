@@ -563,9 +563,10 @@ namespace Hearthwick.World
         }
 
         /// <summary>The mountains, and the uplands in the bays of their front: what the passes above leave bare (they stop
-        /// at the valley's square and at 70 m). Little grows up there: spruces, firs and bare trees in clumps on the
-        /// ledges, thinning out to nothing at the tree line; stones and drifts of snow all the way up. Passes of their
-        /// own, so the valley's plants stay where they were.</summary>
+        /// at the valley's square and at 70 m; so on the lower ledges of the ranges west and east the valley's own
+        /// plants grow). Little grows up there: spruces, firs and bare trees in clumps on the ledges, thinning out to
+        /// nothing at the tree line; stones and drifts of snow all the way up. Passes of their own, so the valley's
+        /// plants stay where they were.</summary>
         void Heights()
         {
             float half = WorldLayout.HalfSize, edge = half - 29f;
@@ -581,7 +582,7 @@ namespace Hearthwick.World
                 WorldLayout.NearestPeak(p, out float toPeak);
                 return toPeak < WorldLayout.SummitRadius + 5f || plan.Blocks(x, z, margin);
             }
-            Pass(11, 8f, -half, half, WorldLayout.MinZ, -900f, (x, z, rnd, o) =>
+            void Trees(float x, float z, Random rnd, List<Spot> o)
             {
                 // (clumps: where the noise says wood, and then only some of it; on the floor of a bay the valley's woods
                 // go on as they are)
@@ -596,8 +597,8 @@ namespace Hearthwick.World
                 string kind = thin < 0.45f ? (pick < 0.55 ? "spruce_young" : pick < 0.8 ? "tree_bare" : "pine_snow")
                     : pick < 0.4 ? "spruce" : pick < 0.58 ? "fir_snow" : pick < 0.72 ? "pine_snow" : pick < 0.9 ? "spruce_young" : "tree_bare";
                 o.Add(S(kind, x, z, rnd));
-            });
-            Pass(12, 8f, -half, half, WorldLayout.MinZ, -900f, (x, z, rnd, o) =>
+            }
+            void Stones(float x, float z, Random rnd, List<Spot> o)
             {
                 double roll = rnd.NextDouble();
                 if (roll > 0.3) return;
@@ -605,7 +606,14 @@ namespace Hearthwick.World
                 if (roll < 0.11) o.Add(S(rnd.NextDouble() < 0.5 ? "rock_snow_a" : "rock_snow_b", x, z, rnd));
                 else if (roll < 0.23) o.Add(S("snow_drift", x, z, rnd));
                 else if (h < treeLine - 30f) o.Add(S(roll < 0.25 ? "bush_holly" : roll < 0.28 ? "bush_snow" : rnd.NextDouble() < 0.5 ? "log_snow" : "stump_snow", x, z, rnd));
-            });
+            }
+            Pass(11, 8f, -half, half, WorldLayout.MinZ, -900f, Trees);
+            Pass(12, 8f, -half, half, WorldLayout.MinZ, -900f, Stones);
+            // the ranges on the valley's sides, above where the valley's plants stop (their heights are white as well)
+            Pass(13, 8f, -half, -430f, -900f, half, Trees);
+            Pass(14, 8f, -half, -430f, -900f, half, Stones);
+            Pass(15, 8f, 430f, half, -900f, half, Trees);
+            Pass(16, 8f, 430f, half, -900f, half, Stones);
         }
     }
 }

@@ -7,7 +7,7 @@ Hearthwick's own implementation rather than copying it. All art is procedural (`
 README.md has the overview, controls and the extension points.
 
 ## The world
-- The valley is 2048 m across (`WorldLayout.HalfSize` 1024), the sea in the south, ridges west and east. Hearthwick sits
+- The valley is 2048 m across (`WorldLayout.HalfSize` 1024), the sea in the south, mountains west, east and north. Hearthwick sits
   in the middle, authored in `WorldLayout.cs`; `WorldPlan.Places.cs` dresses it by hand. Everything else comes from the seed
   (`WorldLayout.Gen.cs`, default 1207, `--world-seed=N`): towns, rivers, roads, the railway loop, stations, farms, harbour.
 - The world is not square: north of the valley come 768 m of mountains (`WorldLayout.MinZ` = -1792; x is ±1024, z runs
@@ -22,6 +22,12 @@ README.md has the overview, controls and the extension points.
   to a band) up to the `WorldLayout.Peaks` (named, each with a flat summit, the highest first). `InMountains(p)` /
   `Mountains(x, z)` say where they are; `RegionAt` names the range and the summits. Nothing is built there and no plot
   can be marked there. Nobody walks in: what is too steep to walk (over 48 degrees, `Cliffs.WalkAngle`) is climbed.
+  The mountains go round the valley: a range runs down its west and its east side to the sea (`SideFront(z, east)`
+  is the foot of its wall, `WorldGen.Sides` the ground: the same wall, shelf and terraces, lower, and green below the
+  snow; no named peaks). `Into(x, z)` is how far past the wall's foot a point is, whichever wall (negative in the
+  valley), and `InMountains` / `Mountains` go by it: ask those, never `MountainFront(x) - z`, unless it is about the
+  north alone. Where a side range meets the sea it stands on a strand (`SideStrand`); behind the northern front it
+  runs out, and the north is what it was from its own shelf on.
   What is up there comes from the seed too: mountain goats (`Ambient/Goat.cs`) in herds on level ledges (`Cliffs.Herds`,
   yards of kind `goats`; they are wild, stand on ground up to `Cliffs.GoatAngle` and tip with the slope), sparse
   plants up to a tree line (`Vegetation.Heights`: passes of their own, so the valley's plants stay where they were), a
@@ -38,14 +44,18 @@ README.md has the overview, controls and the extension points.
   `Storm` before putting something where a player should get to: plots (`Plots.Problem`), the goats' ledges
   (`Cliffs.Ledge`) and `Cliffs.Explore` keep out of it. Seen from afar the world ends in a wall of cloud
   (`Clouds.Wall.cs`), the far sea lies only in the south (`Terrain.BuildWater`), and the map leaves the storm blank.
-- The land does not end in straight lines either: the valley's rim (`RimShift`, read by `WorldGen.Inland`) and the
-  mountains' front (`WindFront`: `MountainFront`, and `Bay` where the uplands stand back with it) wind in spurs and
-  bays. They do so only once the seed has laid out the valley (`Build`: `Generate`, `MarkLaidOut`, `WindFront`) and
-  only away from what it laid out (`LaidOutDist`): while the layout is generated both are straight, and the ground
-  under and around everything laid out stays what it was. `WorldLayout.StraightRim` builds a world that way, and
-  `--layout-hash` and the world checks compare the two; a change to the rim, the front or the storm must keep them
-  equal, and must keep every seed's peaks (the rim of rock round the mountains follows the storm, but is the plain
-  one round a peak: `WorldGen.Mountains`).
+- The land does not end in straight lines either: the valley's rim (`RimOut`, read by `WorldGen.RimAt`), the
+  mountains' front (`WindFront`: `MountainFront`, and `Bay` where the uplands stand back with it) and the side
+  ranges' feet (`WindSides`: `SideWind`, spurs into the valley and bays out of it) wind in spurs and bays. They do so
+  only once the seed has laid out the valley (`Build`: `Generate`, `MarkLaidOut`, `WindFront`, `WindSides`) and only
+  away from what it laid out (`LaidOutDist`; a side range keeps `SideHold` from it, so by a town near the world's
+  edge the range stands back or is not there): while the layout is generated the rim and the front are straight and
+  there are no side ranges, and the ground under and around everything laid out stays what it was.
+  `WorldLayout.StraightRim` builds a world that way, and `--layout-hash` and the world checks compare the two; a
+  change to the rim, the front, the side ranges or the storm must keep them equal, and must keep every seed's peaks
+  (the rim of rock round the mountains follows the storm, but is the plain one round a peak: `WorldGen.Mountains`).
+  The rim's ramp begins just in front of a side range's wall and does not rise under the range (`SideShift`,
+  `WorldGen.Rim`): a bare ramp is a steep slab of rock, which is what the valley's sides were before the ranges.
 - `WorldLayout.Build(seed)` is explicit (`Ensure()` builds the default), not a static constructor: generation runs
   `Parallel.For`, and threads touching a type that is still initialising would deadlock.
 - Ask the spatial index (`RoadEdgeDist`, `RiverDist`, `RailSide`, `NearestLot`, `FieldAt`, `PlazaEdgeDist`...) instead
@@ -192,7 +202,8 @@ README.md has the overview, controls and the extension points.
   (a place `peak:<name>` each, like the towns; all of them is the deed `every_peak`).
   Climbing: `climb_state` (on the rock or not, breath, how steep the ground is, the peaks), `cliff_find` (the nearest
   place to start a climb; `go: true` stands the player there facing the rock: then `input_hold` move_forward climbs,
-  move_left / move_right go along the rock, jump leaps, walk lets go). The mountains start around z = -925 (`--pos=0,-900`).
+  move_left / move_right go along the rock, jump leaps, walk lets go). The mountains start around z = -925 (`--pos=0,-900`),
+  the ranges on the valley's sides around |x| = 800 (`--pos=-770,150` on the default seed).
   `climb_state` lists the peaks (teleport onto one with `player_teleport`); `ambient_list` shows the nearest goats.
   The world's end: `storm_state` (how thick the storm is here, the phase None / Falling / Out / Waking, the nearest
   town; `go: land` or `sea` stands the player where the storm begins, facing into it (`strength`: how thick there):

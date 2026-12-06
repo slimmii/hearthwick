@@ -27,8 +27,13 @@ in herds of two to five on ledges all over the range, kids at their mother's hee
 on ground where a climber already needs hands. They are wild (no rope goes on them), but get close to one and it goes
 into the journal.
 
-The world has no edge to walk to. The ridges west and east of the valley wind in spurs and bays and open here and
-there, and all round the world, and far out at sea, stands **a storm**: from the valley and from the peaks you see
+The mountains go all round the valley: from the north a range runs down its west and its east side to the sea, where
+it ends in a cliff over a strand. The same wall of rock from the valley floor, the same shelves and terraces, lower
+than the north and green below the snow: meadows and woods on the ledges, goats on the shelves. Their feet wind in
+spurs that reach into the valley and bays that open away from it, and they keep their distance from every town, road
+and farm. They are climbed like the north, up into the storm.
+
+The world has no edge to walk to. All round the world, behind the mountains and far out at sea, stands **a storm**: from the valley and from the peaks you see
 it as a wall of cloud. Walk, ride, climb or swim toward it and the mist closes in, snow drives across, and the wind
 holds you back; go on regardless and it throws you down. You wake up on the plaza of the nearest town, where somebody
 carried you, your horse trotting in after you. On the map the storm is the blank paper round the sheet, so the map
@@ -296,8 +301,8 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | fences, gates and pens on lots | `Scripts/Building/Model/LotModel.Fences.cs` (model), `BuildingMesher.Fences.cs` (looks), gates in `LotNode.cs` |
 | leading animals on a rope, keeping them in pens | `Scripts/Ambient/HerdingFeature.cs` (`herding`; which animals: `Animal.Leadable`) |
 | animals and flying critters | `Scripts/Ambient/` (an animal class in `Animals.cs`, spawned per yard kind in `AmbientFeature.cs`; yards come from `WorldPlan*.cs`) |
-| the mountains: their shape and peaks, what a cliff is, what climbing costs | `Scripts/World/WorldLayout.Mountains.cs` (the front, the peaks and their names), `WorldGen.Mountains` (the ground), `Scripts/World/Cliffs.cs` (engine-free: the angles, the breath, `Explore`, which the tests use to check every summit can be climbed); the player's side is `Scripts/Player/PlayerCharacter.Cliff.cs` and `ClimbingFeature.cs` (the ring, the MCP tools) |
-| the world's end: where the storm stands, what it does to a player, how the land's rim winds | `Scripts/World/WorldLayout.Edge.cs` (engine-free: `Storm`, `Lost`, `EdgeDist`, the rim's `RimShift`), `Scripts/World/Storm.cs` (`storm`: the mist, the snow, the fall and the waking in town), `Scripts/Player/PlayerCharacter.Faint.cs` (lying down and getting up), `Scripts/World/Clouds.Wall.cs` (the wall of cloud) |
+| the mountains: their shape and peaks, what a cliff is, what climbing costs | `Scripts/World/WorldLayout.Mountains.cs` (the front, the peaks and their names, the feet of the ranges on the valley's sides: `SideFront`, `Into`), `WorldGen.Mountains` and `WorldGen.Sides` (the ground), `Scripts/World/Cliffs.cs` (engine-free: the angles, the breath, `Explore`, which the tests use to check every summit can be climbed); the player's side is `Scripts/Player/PlayerCharacter.Cliff.cs` and `ClimbingFeature.cs` (the ring, the MCP tools) |
+| the world's end: where the storm stands, what it does to a player, how the land's rim winds | `Scripts/World/WorldLayout.Edge.cs` (engine-free: `Storm`, `Lost`, `EdgeDist`, the rim's `RimOut`), `Scripts/World/Storm.cs` (`storm`: the mist, the snow, the fall and the waking in town), `Scripts/Player/PlayerCharacter.Faint.cs` (lying down and getting up), `Scripts/World/Clouds.Wall.cs` (the wall of cloud) |
 | what lives and stands in the mountains | the goats' ledges are `Cliffs.Herds` (yards of kind `goats`, `Scripts/Ambient/Goat.cs`), the plants `Vegetation.Heights`, the summit cairns `Scripts/World/WorldDecor.Summits.cs` |
 | dogs: wild packs, taming, following, waiting outside | `Scripts/Ambient/DogsFeature.cs` (`dogs`: where they live, what a wild and a tame dog does), `DogsFeature.Ways.cs` (where dogs do not go: `NoDogs`; the path they follow; the way round things), `Dog.cs` (the body, its poses and gaits); coats in `AnimalMeshes.Dog` |
 | a new fish | one entry in `FishKinds.All` (`Scripts/Fishing/Model/FishSpecies.cs`): where it lives, when it shows, its size, the numbers of its shape and its colours. The fish held up (`FishMeshes.Fish`) and its drawing in the journal (`Doodles.Fish`) are both made from those numbers |

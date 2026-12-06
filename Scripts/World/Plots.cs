@@ -99,7 +99,8 @@ namespace Hearthwick.World
             if (x0 < -edge || x1 > edge || z0 < -edge || z1 > edge) return "Too far out: the land ends here";
             if (WorldLayout.Storm(x0, z0) > 0f || WorldLayout.Storm(x1, z0) > 0f || WorldLayout.Storm(x0, z1) > 0f || WorldLayout.Storm(x1, z1) > 0f)
                 return "Too near the storm: the land ends here";
-            if (WorldLayout.InMountains(new P2(x0, z0 - 12f)) || WorldLayout.InMountains(new P2(x1, z0 - 12f))) return "Too wild: nobody builds in the mountains";
+            if (WorldLayout.Into(x0, z0) > -12f || WorldLayout.Into(x1, z0) > -12f || WorldLayout.Into(x0, z1) > -12f || WorldLayout.Into(x1, z1) > -12f)
+                return "Too wild: nobody builds in the mountains";
             var (ex, ez) = WorldLayout.LotExtent(s);
             foreach (var o in WorldLayout.Lots)
             {

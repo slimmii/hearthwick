@@ -23,6 +23,7 @@ namespace Hearthwick.World
         const float Range = 2700f;                      // the clouds wrap around the camera in a square this wide
         const float FadeFrom = 1080f, FadeTo = 1330f;   // and shrink away before the camera's far plane (1400 m)
         const float MountainLift = 210f;                // how much higher they fly over the mountains
+        const float SideLift = 70f;                     // and over the lower ranges on the valley's sides
 
         sealed class Puff
         {
@@ -146,7 +147,9 @@ namespace Hearthwick.World
                 if (!vis) continue;
                 float size = p.Size * s;
                 // (over the mountains they fly higher, clear of the peaks)
-                float lift = MountainLift * Noise.Smooth(-150f, 150f, WorldLayout.MountainFront(c.X + rx) - (c.Z + rz));
+                float cx = c.X + rx, cz = c.Z + rz;
+                float lift = MathF.Max(MountainLift * Noise.Smooth(-150f, 150f, WorldLayout.MountainFront(cx) - cz),
+                    SideLift * Noise.Smooth(-150f, 150f, WorldLayout.SideInto(cx, cz)));
                 p.Node.Transform = new Transform3D(new Basis(Vector3.Up, p.Yaw).Scaled(new Vector3(size, size * p.Flat, size)),
                     new Vector3(c.X + rx, p.Y + lift, c.Z + rz));
             }

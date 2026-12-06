@@ -195,7 +195,13 @@ namespace Hearthwick.World
         public static int Seed => WorldLayout.Seed;
 
         /// <summary>The terrain before the roads, rivers, the lake and the flat pads (the coast and the mountains included).</summary>
-        public static float BaseHeight(float x, float z) => Mountains(x, z, Coast(x, z, Inland(x, z)), true);
+        public static float BaseHeight(float x, float z) => Mountains(x, z, Lowland(x, z), true);
+
+        /// <summary>The ground the northern mountains stand on: the valley with its coast, and the ranges on its sides.</summary>
+        static float Lowland(float x, float z) => Sides(x, z, Shore(x, z));
+
+        /// <summary>The valley's ground with its coast, before any mountains.</summary>
+        static float Shore(float x, float z) => Coast(x, z, Inland(x, z));
 
         /// <summary>The mountains' ground without the summits' flat tops (the layout finds the summits on it).</summary>
         public static float MountainGround(float x, float z) => Mountains(x, z, Inland(x, z), false);
@@ -254,9 +260,27 @@ namespace Hearthwick.World
             if (into < 70f)
             {
                 float wall = FrontWall * (1f + 0.22f * Noise.Fbm(x / 90f, 3.3f, s + 212, 2));
-                float shelf = Inland(x, WorldLayout.MountainFront(x)) + wall * Noise.Smooth(0f, 7f, into) + 0.1f * into;
+                float shelf = Lowland(x, WorldLayout.MountainFront(x)) + wall * Noise.Smooth(0f, 7f, into) + 0.1f * into;
                 raw = shelf + (MathF.Max(raw, shelf) - shelf) * Noise.Smooth(12f, 70f, into);
             }
+            float o = Terraces(x, z, raw, into, w, nearPeak);
+            if (caps)
+                foreach (var p in WorldLayout.Peaks)
+                {
+                    // (level a sample further out than the summit's radius, so the ground between the samples is level too)
+                    float dx = x - p.At.X, dz = z - p.At.Z, d2 = dx * dx + dz * dz, flat = WorldLayout.SummitRadius + 1.5f * WorldLayout.Cell, r = flat + WorldLayout.SummitRadius;
+                    if (d2 < r * r) o += (p.Height - o) * Noise.Smooth(r, flat, MathF.Sqrt(d2));
+                }
+            return o;
+        }
+
+        /// <summary>Cuts a mountain's ground into terraces: bands of rock, each a walkable ledge and a cliff up to the
+        /// next (their levels wander, so ledges ramp into each other), melted into gullies one can walk up here and
+        /// there (never right behind the wall, into metres in, and never on the last of a peak), with crags on the
+        /// cliffs and small bumps everywhere. w: how much of the massif's roughness there is here (0 at its foot).</summary>
+        static float Terraces(float x, float z, float raw, float into, float w, float nearPeak)
+        {
+            int s = Seed;
             float step = TerraceStep * (1f + 0.2f * Noise.Fbm(x / 560f, z / 560f, s + 211, 2));
             float phase = Noise.Fbm(x / 150f, z / 150f, s + 203, 2) * 9f;
             float broken = (Noise.Ridge(x / 26f, z / 26f, s + 207, 2) - 0.45f) * 9f + Noise.Fbm(x / 64f, z / 64f, s + 208, 2) * 12f;
@@ -272,14 +296,50 @@ namespace Hearthwick.World
             float cliff = Noise.Smooth(LedgeShare, LedgeShare + 0.05f, f) * Noise.Smooth(1f, 0.95f, f) * sharp;
             o += (Noise.Ridge(x / 19f, z / 19f, s + 205, 3) - 0.4f) * 3f * cliff;
             o += Noise.Fbm(x / 11f, z / 11f, s + 206, 2) * 0.35f * w;
-            if (caps)
-                foreach (var p in WorldLayout.Peaks)
-                {
-                    // (level a sample further out than the summit's radius, so the ground between the samples is level too)
-                    float dx = x - p.At.X, dz = z - p.At.Z, d2 = dx * dx + dz * dz, flat = WorldLayout.SummitRadius + 1.5f * WorldLayout.Cell, r = flat + WorldLayout.SummitRadius;
-                    if (d2 < r * r) o += (p.Height - o) * Noise.Smooth(r, flat, MathF.Sqrt(d2));
-                }
             return o;
+        }
+
+        /// <summary>How much higher the side ranges get, a few hundred metres in from their wall (the rim's ramp does
+        /// not rise under them: Rim).</summary>
+        public const float SideRise = 95f;
+
+        /// <summary>The ranges on the valley's west and east side (WorldLayout.SideFront is their foot), on top of the
+        /// valley's ground h with its rim: what the north has, smaller. A wall of rock from the valley floor (or from the
+        /// strand, where the range meets the sea), a shelf on top of it, and behind that a massif that rises in swells
+        /// and ridges, cut into terraces, up into the storm at the world's end. Behind the northern front they run out:
+        /// the northern mountains stand on them there, and are what they were from their own shelf on.</summary>
+        static float Sides(float x, float z, float h)
+        {
+            bool east = x > 0f;
+            float foot = WorldLayout.SideFront(z, east);
+            float land = MathF.Abs(x) - foot;
+            if (land <= 0f) return h;
+            float shore = WorldLayout.CoastDist(x, z) - WorldLayout.SideStrand;
+            float into = MathF.Min(land, shore);
+            if (into <= 0f) return h;
+            float keep = Noise.Smooth(70f, 0f, WorldLayout.MountainFront(x) - z);
+            if (keep <= 0f) return h;
+            int s = Seed;
+            float w = Noise.Smooth(0f, 160f, into);
+            // (the same warped plan and the same swells and ridges as the north's massif)
+            float wx = x + Noise.Fbm(x / 210f, z / 210f, s + 209, 3) * 70f, wz = z + Noise.Fbm(x / 210f, z / 210f, s + 210, 3) * 70f;
+            float m = SideRise * Noise.Smooth(20f, 330f, into)
+                + Noise.Fbm(wx / 420f, wz / 420f, s + 201, 4) * 30f * w
+                + Noise.Ridge(wx / 240f, wz / 240f, s + 202, 4) * 45f * w;
+            float raw = h + m + FrontWall * Noise.Smooth(0f, 7f, into);
+            if (into < 70f)
+            {
+                // the ground at the wall's foot: straight in toward the valley, or straight down to the strand where the
+                // sea is nearer (and both near the corner, where the wall comes down to the water)
+                float footH = Shore(east ? foot : -foot, z);
+                float bySea = Noise.Smooth(-20f, 20f, land - shore);
+                if (bySea > 0f) footH += (Shore(x, z + shore) - footH) * bySea;
+                float wall = FrontWall * (1f + 0.22f * Noise.Fbm(z / 90f, east ? 5.3f : 9.7f, s + 213, 2));
+                float shelf = footH + wall * Noise.Smooth(0f, 7f, into) + 0.1f * into;
+                raw = shelf + (MathF.Max(raw, shelf) - shelf) * Noise.Smooth(12f, 70f, into);
+            }
+            float o = Terraces(x, z, raw, into, w, 0f);
+            return h + (o - h) * keep;
         }
 
         static float Inland(float x, float z)
@@ -291,17 +351,37 @@ namespace Hearthwick.World
             h += Noise.Fbm(x / 70f, z / 70f, Seed + 5, 3) * 2.8f * scale;
             // broad uplands and lowlands farther out
             h += Noise.Fbm(x / 700f, z / 700f, Seed + 3, 3) * 14f * Noise.Smooth(220, 520, r);
-            // the edge of the world: ridges to the west and east, and in the north the uplands the mountains stand on
-            // (they begin further north where the front has a bay, so they wind with it)
-            // (and the rim winds: spurs into the valley and bays out of it, where nothing is laid out)
-            float edge = Noise.Smooth(790, 990, MathF.Max(MathF.Abs(x), -z - WorldLayout.Bay(x)) + WorldLayout.RimShift(x, z));
-            if (edge > 0) h += MathF.Pow(edge, 1.4f) * (55f + 55f * Noise.Ridge(x / 160f, z / 160f, Seed + 9));
+            h += Rim(x, z);
             // a few hills inside, the Windy Ridge east of the village
             float ridgeD = new P2(x - 270, z + 70).Length;
             h += Noise.Smooth(120, 20, ridgeD) * 14f;
             // no stray lakes inland: low ground eases toward 2 m above the sea instead of dipping under it
             if (h < 4f) h = 2f + 2f * MathF.Exp((h - 4f) * 0.5f);
             return h;
+        }
+
+        /// <summary>The edge of the world: how much the rim lifts the ground. Ridges to the west and east, and in the
+        /// north the uplands the mountains stand on (they begin further north where the front has a bay, so they wind
+        /// with it; and the rim winds, where nothing is laid out: WorldLayout.RimOut).</summary>
+        static float RimAt(float x, float z)
+        {
+            float edge = Noise.Smooth(790, 990, WorldLayout.RimOut(x, z));
+            return edge > 0 ? MathF.Pow(edge, 1.4f) * (55f + 55f * Noise.Ridge(x / 160f, z / 160f, Seed + 9)) : 0f;
+        }
+
+        /// <summary>The same, but in a range on the valley's side the rim rises no further than at the foot of the
+        /// range's wall: the range is a massif of its own from there (Sides), not the rim's steep ramp. Behind the
+        /// northern front it is the rim again, where the northern mountains stand on it.</summary>
+        static float Rim(float x, float z)
+        {
+            float rim = RimAt(x, z);
+            float foot = WorldLayout.SideFront(z, x > 0f);
+            if (MathF.Abs(x) > foot)
+            {
+                float keep = Noise.Smooth(70f, 0f, WorldLayout.MountainFront(x) - z);
+                if (keep > 0f) rim += (RimAt(x > 0f ? foot : -foot, z) - rim) * keep;
+            }
+            return rim;
         }
 
         /// <summary>Shapes the ground toward the sea: a beach sloping into the water, or (where a noise says so) a cliff.</summary>

@@ -166,13 +166,15 @@ namespace Hearthwick.Ambient
 
         bool Dry(float x, float z) => float.IsNaN(hf.WaterAt(x, z)) && hf.Height(x, z) > hf.LakeLevel + 0.25f;
 
-        /// <summary>Somewhere a wild dog lives and strolls: dry, fairly level open ground, not on a lot, a field, the
-        /// railway, the horses' paddock or a set piece, and not on something. (spawning: only what the seed gives, so
+        /// <summary>Somewhere a wild dog lives and strolls: dry, fairly level open ground in the valley, not on a lot, a
+        /// field, the railway, the horses' paddock or a set piece, and not on something. (spawning: only what the seed gives, so
         /// every game puts the same dogs in the same places.)</summary>
         bool Wild(P2 p, float clear, bool spawning)
         {
             float edge = WorldLayout.HalfSize - 70f;
             if (Mathf.Abs(p.X) > edge || Mathf.Abs(p.Z) > edge) return false;
+            // (not up in the mountains, where a dog cannot follow anyone down, and not in the storm at the world's end)
+            if (WorldLayout.Into(p.X, p.Z) > -2f || WorldLayout.Storm(p.X, p.Z) > 0.3f) return false;
             if (!Dry(p.X, p.Z) || hf.Slope(p.X, p.Z) > 0.25f) return false;
             if (clear > 0.6f && !(Dry(p.X + clear, p.Z) && Dry(p.X - clear, p.Z) && Dry(p.X, p.Z + clear) && Dry(p.X, p.Z - clear))) return false;
             foreach (var l in WorldLayout.LotsAt(p))

@@ -64,45 +64,51 @@ static class Program
             // how the mountains climb: what share of them is walked to, and the least breath every summit needs
             var hfc = WorldGen.Generate();
             {
-                // where the front is walked through: the way from the valley to the first cell walked to behind it
+                // where the wall is walked through: the way from the valley to the first cell walked to behind it
                 var r = Cliffs.Explore(hfc, 0f);
                 int w = r.W, d = r.D;
+                (float X, float Z) At(int i) => (-WorldLayout.HalfSize + (i % w + 0.5f) * WorldLayout.Cell, WorldLayout.MinZ + (i / w + 0.5f) * WorldLayout.Cell);
                 var from = new int[w * d]; Array.Fill(from, -2);
                 var q = new Queue<int>();
-                for (int ix = 0; ix < w; ix++) { int i = (d - 1) * w + ix; if (r.Steep[i] <= Cliffs.WalkAngle) { from[i] = -1; q.Enqueue(i); } }
+                for (int i = 0; i < w * d; i++)
+                {
+                    var (x, z) = At(i);
+                    if (r.Walked[i] && WorldLayout.Into(x, z) <= 0f) { from[i] = -1; q.Enqueue(i); }
+                }
                 int found = -1;
                 while (q.Count > 0 && found < 0)
                 {
                     int i = q.Dequeue(), ix = i % w, iz = i / w;
-                    float x = -WorldLayout.HalfSize + (ix + 0.5f) * WorldLayout.Cell, z = WorldLayout.MinZ + (iz + 0.5f) * WorldLayout.Cell;
-                    if (WorldLayout.MountainFront(x) - z > 12f) { found = i; break; }
+                    var (x, z) = At(i);
+                    if (WorldLayout.Into(x, z) > 12f) { found = i; break; }
                     for (int k = 0; k < 4; k++)
                     {
                         int jx = ix + (k == 0 ? 1 : k == 1 ? -1 : 0), jz = iz + (k == 2 ? 1 : k == 3 ? -1 : 0);
                         if (jx < 0 || jz < 0 || jx >= w || jz >= d) continue;
                         int j = jz * w + jx;
-                        if (from[j] != -2 || r.Steep[j] > Cliffs.WalkAngle) continue;
+                        if (from[j] != -2 || !r.Walked[j]) continue;
                         from[j] = i; q.Enqueue(j);
                     }
                 }
                 for (int i = found, n = 0; i >= 0 && n < 14; i = from[i], n++)
                 {
-                    float x = -WorldLayout.HalfSize + (i % w + 0.5f) * WorldLayout.Cell, z = WorldLayout.MinZ + (i / w + 0.5f) * WorldLayout.Cell;
-                    Console.WriteLine($"  walked: ({x:0}, {z:0}) into {WorldLayout.MountainFront(x) - z:0.0} h {hfc.Height(x, z):0.0} steep {r.Steep[i]:0}");
+                    var (x, z) = At(i);
+                    Console.WriteLine($"  walked: ({x:0}, {z:0}) into {WorldLayout.Into(x, z):0.0} h {hfc.Height(x, z):0.0} steep {r.Steep[i]:0}");
                 }
             }
             foreach (float st in new[] { 40f, 50f, 60f, 70f, 80f, 100f })
             {
                 var r = Cliffs.Explore(hfc, st);
-                int all = 0, walked = 0, climbed = 0;
+                int all = 0, walked = 0, climbed = 0, sides = 0, sidesWalked = 0, sidesClimbed = 0;
                 for (int i = 0; i < r.Walked.Length; i++)
                 {
                     float z = WorldLayout.MinZ + (i / r.W + 0.5f) * WorldLayout.Cell, x = -WorldLayout.HalfSize + (i % r.W + 0.5f) * WorldLayout.Cell;
                     // (not counting what lies in the storm at the world's end)
-                    if (WorldLayout.Lost(x, z) || !WorldLayout.InMountains(new P2(x, z + 16f))) continue;
+                    if (WorldLayout.Lost(x, z) || WorldLayout.Into(x, z) <= 16f) continue;
                     all++; if (r.Walked[i]) walked++; if (r.Breath[i] >= 0f) climbed++;
+                    if (WorldLayout.MountainFront(x) - z <= 16f) { sides++; if (r.Walked[i]) sidesWalked++; if (r.Breath[i] >= 0f) sidesClimbed++; }
                 }
-                Console.WriteLine($"stamina {st,3:0}: walked {100f * walked / all:0.0}%  climbed {100f * climbed / all:0.0}%  summits " +
+                Console.WriteLine($"stamina {st,3:0}: walked {100f * walked / all:0.0}%  climbed {100f * climbed / all:0.0}%  (the side ranges, {100f * sides / all:0}% of it: walked {100f * sidesWalked / Math.Max(1, sides):0.0}%  climbed {100f * sidesClimbed / Math.Max(1, sides):0.0}%)  summits " +
                     string.Join(", ", WorldLayout.Peaks.Select(p => $"{p.Name} {(r.WalkedTo(p.At.X, p.At.Z) ? "WALKED" : r.ClimbedTo(p.At.X, p.At.Z) ? "yes" : "NO")}")));
             }
             return 0;
@@ -1000,9 +1006,9 @@ static class Program
         Console.WriteLine($"  world's end: {100f * lostLand / land:0.0}% of the land lost in the storm; the nearest thing laid out is {what}, {nearest:0} m from the world's edge");
     }
 
-    /// <summary>The mountains (WorldLayout.Mountains.cs, Cliffs.cs): nobody lives there and nothing is built there; every
-    /// peak has a name and a flat summit; nobody walks in from the valley, and a climber gets to every summit on a good
-    /// deal less than a full breath between two ledges.</summary>
+    /// <summary>The mountains (WorldLayout.Mountains.cs, Cliffs.cs), the north's and the ranges on the valley's sides:
+    /// nobody lives there and nothing is built there; every peak has a name and a flat summit; nobody walks in from the
+    /// valley, and a climber gets to every summit on a good deal less than a full breath between two ledges.</summary>
     static void Mountains(Heightfield hf)
     {
         bool In(P2 p) => WorldLayout.InMountains(p);
@@ -1045,7 +1051,7 @@ static class Program
         {
             float z = WorldLayout.MinZ + (i / reach.W + 0.5f) * WorldLayout.Cell, x = -WorldLayout.HalfSize + (i % reach.W + 0.5f) * WorldLayout.Cell;
             // (not counting what lies in the storm at the world's end: nobody gets there)
-            if (WorldLayout.Lost(x, z) || !In(new P2(x, z + 16f))) continue;
+            if (WorldLayout.Lost(x, z) || WorldLayout.Into(x, z) <= 16f) continue;
             all++; if (reach.Walked[i]) walked++; if (reach.Breath[i] >= 0f) climbed++;
         }
         Check(walked < all * 0.005f, $"nobody walks into the mountains ({100f * walked / all:0.00}% walked to)");
@@ -1059,8 +1065,58 @@ static class Program
         Check(badHerd == 0, $"every herd has a level ledge in the mountains ({badHerd} have not)");
         Check(herds.All(h => h.Count >= 2 && h.Count <= 5 && h.Radius > 4f), "a herd is a handful of goats");
         Check(herds.Any(h => h.At.Z > WorldLayout.MountainFront(h.At.X) - 140f), "some goats can be seen from the valley");
+        // the ranges on the valley's west and east side: a wall from the valley floor like the north's, clear of
+        // everything laid out, nothing built on them, and climbed like the rest
+        int rows = 0, ranged = 0, walls = 0, lowWalls = 0, sideCells = 0, sideClimbed = 0;
+        P2 inside = default;
+        bool foundInside = false;
+        for (float z = -760f; z < WorldLayout.CoastBase - 160f; z += 8f)
+            for (int k = 0; k < 2; k++)
+            {
+                rows++;
+                float foot = WorldLayout.SideFront(z, k == 1), sx = k == 0 ? -1f : 1f;
+                // (where the wall stands in the storm nobody sees or reaches it: a gap in the range)
+                if (foot > WorldLayout.HalfSize - 40f || WorldLayout.Storm(sx * (foot + 14f), z) > 0.6f) continue;
+                ranged++;
+                walls++;
+                if (hf.Height(sx * (foot + 14f), z) - hf.Height(sx * (foot - 1f), z) < 8f) lowWalls++;
+                var q = new P2(sx * (foot + 34f), z);
+                // (a place for a plot there: clear of the storm all round, away from the sea and from the northern front)
+                bool calm = true;
+                for (int c = 0; c < 4; c++) calm &= WorldLayout.Storm(q.X + (c % 2 == 0 ? -12f : 12f), q.Z + (c < 2 ? -12f : 12f)) <= 0f;
+                if (!foundInside && calm && WorldLayout.CoastDist(q.X, q.Z) > 120f && WorldLayout.MountainFront(q.X) - q.Z < -60f) { inside = q; foundInside = true; }
+            }
+        for (int i = 0; i < reach.Walked.Length; i++)
+        {
+            float z = WorldLayout.MinZ + (i / reach.W + 0.5f) * WorldLayout.Cell, x = -WorldLayout.HalfSize + (i % reach.W + 0.5f) * WorldLayout.Cell;
+            if (WorldLayout.SideInto(x, z) <= 16f || WorldLayout.MountainFront(x) - z > 0f || WorldLayout.Lost(x, z)) continue;
+            sideCells++; if (reach.Breath[i] >= 0f) sideClimbed++;
+        }
+        Check(lowWalls <= walls * 0.01f, $"the ranges on the valley's sides begin with a wall of rock ({lowWalls} of {walls} places without)");
+        if (sideCells > 2000) Check(sideClimbed > sideCells * 0.93f, $"the ranges on the valley's sides can be climbed all over ({100f * sideClimbed / sideCells:0.0}%)");
+        bool sidesKeepOff = true;
+        void Off(P2 p, float r) { if (WorldLayout.SideInto(p.X, p.Z) > -(r + 50f)) sidesKeepOff = false; }
+        foreach (var t in WorldLayout.Towns) Off(t.Center, t.Radius);
+        foreach (var l in WorldLayout.Lots) Off(l.Center, 8f);
+        foreach (var r in WorldLayout.Roads) foreach (var p in r.Points) Off(p, 0f);
+        foreach (var r in WorldLayout.Rivers) foreach (var p in r.Points) Off(p, 0f);
+        for (float s = 0; s < WorldLayout.Rail.Length; s += 8f) Off(WorldLayout.Rail.At(s), 0f);
+        foreach (var f in WorldLayout.Fields) Off(f.Center, 6f);
+        foreach (var st in WorldLayout.Sites) Off(st.Center, st.Radius);
+        Check(sidesKeepOff, "the ranges on the valley's sides keep 50 m from everything laid out");
+        if (foundInside)
+        {
+            const float T = WorldLayout.Tile;
+            var plot = Plots.Make((int)MathF.Floor((inside.X - 6f) / T), (int)MathF.Floor((inside.Z - 6f) / T), (int)MathF.Floor((inside.X + 6f) / T), (int)MathF.Floor((inside.Z + 6f) / T), 0);
+            Check(Plots.Problem(plot, hf, out _)?.Contains("mountains") == true, $"no plot in the range on the valley's side (at {inside.X:0}, {inside.Z:0}: '{Plots.Problem(plot, hf, out _)}')");
+            Check(WorldLayout.RegionAt(inside) == WorldLayout.MountainsName, $"the range on the valley's side is called {WorldLayout.MountainsName} (at {inside.X:0}, {inside.Z:0}: '{WorldLayout.RegionAt(inside)}')");
+        }
+        int sideHerds = herds.Count(h => WorldLayout.MountainFront(h.At.X) - h.At.Z <= 0f);
+        Check(ranged > rows * 0.35f, $"the ranges on the valley's sides stand clear of the storm along a good part of it ({100f * ranged / rows:0}%)");
+        if (ranged > rows * 0.5f) Check(sideHerds > 0, $"goats live in the ranges on the valley's sides too ({sideHerds} herds)");
         Console.WriteLine($"  mountains: {WorldLayout.MountainsName}, {peaks.Count} peaks ({string.Join(", ", peaks.Select(p => $"{p.Name} {p.Height:0} m"))}); " +
             $"{100f * climbed / all:0.0}% climbed to on 70 of {Cliffs.Stamina:0} stamina; {herds.Count} herds of goats");
+        Console.WriteLine($"  side ranges: their wall clear of the storm along {100f * ranged / rows:0}% of the valley's sides; {(sideCells > 0 ? 100f * sideClimbed / sideCells : 0f):0.0}% climbed to; {sideHerds} herds of goats");
     }
 
     /// <summary>The fish (Fishing/Model): species that make sense, and the fish the world puts in its waters: every water

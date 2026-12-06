@@ -347,7 +347,9 @@ namespace Hearthwick.World
             c = c.Lerp(Rock.Lerp(RockDark, n2), rock);
             grass *= 1f - rock;
             open *= 1f - rock;
-            if (h > 48f) { float w = Noise.Smooth(48f, 62f, h + n2 * 6f) * (1f - cover * (1f - rock)); c = c.Lerp(Rock.Lerp(RockDark, n1), w); grass *= 1f - w; }
+            // (the valley's high ground is bare rock; in the mountains the ledges stay green up to the snow, and only
+            // what is steep is rock)
+            if (h > 48f) { float w = Noise.Smooth(48f, 62f, h + n2 * 6f) * (1f - MathF.Max(cover, WorldLayout.Mountains(x, z)) * (1f - rock)); c = c.Lerp(Rock.Lerp(RockDark, n1), w); grass *= 1f - w; }
             if (h > 72f) c = c.Lerp(Snow, Noise.Smooth(72f, 80f, h + n1 * 8f) * (1f - rock * 0.6f));
             snow = cover * open;
             c.A = alpha;

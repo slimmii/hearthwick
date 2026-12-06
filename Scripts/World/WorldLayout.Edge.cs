@@ -2,8 +2,8 @@
 // whoever walks, rides, climbs or swims into it far enough is thrown down by it and wakes up in the nearest town
 // (World/Storm.cs). On land the storm stands along the world's outline (its rectangle with the corners rounded off), at
 // sea off the coast as well; its front winds, so there is no straight line to walk along. And the land does not end in
-// straight lines either: the ridges west and east of the valley and the uplands in its north wind in spurs and bays
-// (RimShift), wherever the seed has laid nothing out. Engine-free and a function of the seed, like the rest of the layout.
+// straight lines either: the ranges west and east of the valley and the uplands in its north wind in spurs and bays
+// (RimOut), wherever the seed has laid nothing out. Engine-free and a function of the seed, like the rest of the layout.
 using System;
 
 namespace Hearthwick.World
@@ -184,26 +184,51 @@ namespace Hearthwick.World
             return (a + (b - a) * tx) * (1f - tz) + (c + (e - c) * tx) * tz;
         }
 
-        /// <summary>How far the valley's rim is moved at (x, z): the ridges and the uplands begin this much nearer the
-        /// middle of the valley (a spur), or further out when negative (a bay: where it is deep there is no ridge at
-        /// all, and the valley runs out into the storm). Nought near anything laid out, on the summits, deep in the
-        /// mountains, and while the seed is still laying out the valley, so its towns, roads, rivers and peaks are what
-        /// they would be with a straight rim.</summary>
-        public static float RimShift(float x, float z)
+        /// <summary>How far out toward the world's rim (x, z) lies: what the rim's ramp rises by (WorldGen.RimAt, from 790
+        /// to 990 of it). West and east it is how far out one is, north how far north (less the front's bay), and the rim
+        /// winds: in the north by RimWind (spurs into the valley and bays out of it), on the sides with the foot of the
+        /// side range's wall, which the ramp begins just in front of (SideShift). No winding near anything laid out, on
+        /// the summits, deep in the mountains, and while the seed is still laying out the valley: then it is the plain
+        /// max of the two, so a seed's towns, roads, rivers and peaks are what they would be with a straight rim.</summary>
+        public static float RimOut(float x, float z)
         {
+            float a = MathF.Abs(x), b = -z - Bay(x);
+            float wind = RimWind(x, z, out float free), north = b, corner = 0f;
+            if (free > 0f)
+            {
+                // (the corner where a ridge meets the uplands of the north: rounded off)
+                corner = -SoftMin(-a, -b, 220f) - MathF.Max(a, b);
+                north = b + free * (wind + corner);
+            }
+            return MathF.Max(north, a + SideShift(x, z) + free * corner);
+        }
+
+        /// <summary>How far the rim's ramp is moved on the valley's sides at (x, z): it begins just in front of the foot
+        /// of the side range's wall (SideFront), wherever that winds to, so no bare ramp is left standing in front of the
+        /// wall. Nought near anything laid out (the ground there stays what it was), where there is no range, and
+        /// while the valley is laid out.</summary>
+        static float SideShift(float x, float z)
+        {
+            float foot = SideFront(z, x > 0f);
+            if (foot >= HalfSize) return 0f;
+            float k = Noise.Smooth(80f, 150f, LaidOutDist(x, z) + MathF.Max(0f, -HalfSize - z)) * Noise.Smooth(HalfSize, HalfSize - 60f, foot);
+            return k * (SideLine - foot);
+        }
+
+        /// <summary>The winding of the rim at (x, z), and how free it is to wind there (0 near anything laid out, on
+        /// the summits, deep in the mountains and while the valley is being laid out: then it returns 0 as well).</summary>
+        static float RimWind(float x, float z, out float free)
+        {
+            free = 0f;
             if (laidOut == null || StraightRim || z < -1250f) return 0f;
-            float free = Noise.Smooth(RimHold, RimFree, LaidOutDist(x, z)) * Noise.Smooth(-1250f, -1000f, z);
+            free = Noise.Smooth(RimHold, RimFree, LaidOutDist(x, z)) * Noise.Smooth(-1250f, -1000f, z);
             if (free <= 0f) return 0f;
             if (z < -950f)
                 foreach (var p in Peaks) free *= Noise.Smooth(40f, 180f, (new P2(x, z) - p.At).Length);
             // a slow swing, bold enough to open the rim altogether here and bring a spur far in there, a quicker one on it
             // (more often in than out, so a ridge is missing only here and there)
             float n = Noise.Fbm(x / 520f, z / 520f, Seed + 311, 2) * 1.1f + Noise.Fbm(x / 230f, z / 230f, Seed + 313, 2) * 1.8f + 0.12f;
-            float wind = n * (n > 0f ? 230f : 150f) + Noise.Fbm(x / 110f, z / 110f, Seed + 312, 2) * 50f;
-            // (the corner where a ridge meets the uplands of the north: rounded off)
-            float a = MathF.Abs(x), b = -z - Bay(x);
-            float corner = -SoftMin(-a, -b, 220f) - MathF.Max(a, b);
-            return free * (wind + corner);
+            return n * (n > 0f ? 230f : 150f) + Noise.Fbm(x / 110f, z / 110f, Seed + 312, 2) * 50f;
         }
     }
 }
