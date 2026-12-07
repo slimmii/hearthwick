@@ -290,21 +290,6 @@ namespace Hearthwick.Horses
                     await c.Frames(5);
                     return McpToolResult.Json(new JsonObject { ["riding"] = (world.Player.Riding as Horse)?.Id });
                 }, mutates: true);
-            r.AddSync("horse_probe_tmp", "debug", S.Object(("x0", S.Num("x")), ("z0", S.Num("z")), ("x1", S.Num("x")), ("z1", S.Num("z"))), (c, a) =>
-            {
-                var sb = new System.Text.StringBuilder();
-                float x0 = (float)a.Num("x0", 0), z0 = (float)a.Num("z0", 0), x1 = (float)a.Num("x1", 0), z1 = (float)a.Num("z1", 0);
-                for (float z = z0; z <= z1; z += 0.5f)
-                {
-                    for (float x = x0; x <= x1; x += 0.5f)
-                    {
-                        var m = HorseWay.Measure(world, x + 0.25f, z + 0.25f, world.Terrain.HeightAt(x, z));
-                        sb.Append(m.Cost < -1.5f ? '~' : m.Cost < 0 ? '#' : m.Cost > 1.5f ? 'w' : '.');
-                    }
-                    sb.Append('\n');
-                }
-                return McpToolResult.Text(sb.ToString());
-            });
             r.Add("horse_whistle", "Whistles for the last ridden horse (it comes to the player).", S.Object(), async (c, a) =>
             {
                 Whistle();

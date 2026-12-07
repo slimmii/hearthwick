@@ -149,6 +149,10 @@ README.md has the overview, controls and the extension points.
   when their dog waits at the door. A new place one can walk into belongs in both. Whose dog it is goes by the
   player's name. Dogs are physics bodies on no layer (nothing bumps into them) that collide with the world, buildings
   and props.
+- **Horses** find their way when whistled for (`Horses/HorseWay.cs`): the agents' `CoarseMap` for the long way (round
+  deep water, over the bridges: a road crosses a river only on one), then a stretch at a time on a half-metre grid probed
+  with the physics for a horse-sized body, worked out a few ms a frame (`GridRoute.Search`). What they bump into is
+  marked and planned round; with no way at all they stop as near as they get. Their collision box turns with them.
 - **Campfires** (`Campfire/`): K lights one in front of the player (`CampfireFeature.Problem` says where not). A fire is
   only where it is, whose and when it was lit on the shared clock (`Model/Campfires.cs`, engine-free): whether it
   burns, glows or lies as ash, how big the flames are, follows from the clock, so only the list is sent (event `fires`,
@@ -237,7 +241,7 @@ README.md has the overview, controls and the extension points.
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` (each
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot

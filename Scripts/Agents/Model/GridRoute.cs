@@ -16,71 +16,111 @@ namespace Hearthwick.Agents.Model
         public static List<(int X, int Z)> Find(int w, int h, (int X, int Z) start, (int X, int Z) goal, Func<int, int, float> cost,
             Func<int, int, int, int, bool> step, float minCost, int maxExpand, out bool reached)
         {
-            reached = false;
-            if (!In(w, h, start) || cost(start.X, start.Z) < 0f) return null;
-            goal = (Math.Clamp(goal.X, 0, w - 1), Math.Clamp(goal.Z, 0, h - 1));
-            var g = new Dictionary<int, float>();
-            var from = new Dictionary<int, int>();
-            var closed = new HashSet<int>();
-            var costs = new Dictionary<int, float>();
-            var open = new PriorityQueue<int, float>();
+            var s = new Search(w, h, start, goal, cost, step, minCost, maxExpand);
+            s.Run(int.MaxValue);
+            reached = s.Reached;
+            return s.Path;
+        }
+
+        /// <summary>Find a bit at a time (a walker that plans while the game runs: Run a few hundred cells a frame until
+        /// it says it is done, then Path and Reached are the route).</summary>
+        public sealed class Search
+        {
+            readonly int w, h, maxExpand, s, goalKey;
+            readonly (int X, int Z) goal;
+            readonly Func<int, int, float> cost;
+            readonly Func<int, int, int, int, bool> step;
+            readonly float minCost;
+            readonly Dictionary<int, float> g = new();
+            readonly Dictionary<int, int> from = new();
+            readonly HashSet<int> closed = new();
+            readonly Dictionary<int, float> costs = new();
+            readonly PriorityQueue<int, float> open = new();
+            int best, expanded;
+            float bestH;
+            public bool Done { get; private set; }
+            public bool Reached { get; private set; }
+            public List<(int X, int Z)> Path { get; private set; }
+
+            public Search(int w, int h, (int X, int Z) start, (int X, int Z) goal, Func<int, int, float> cost,
+                Func<int, int, int, int, bool> step, float minCost, int maxExpand)
+            {
+                this.w = w; this.h = h; this.cost = cost; this.step = step; this.minCost = minCost; this.maxExpand = maxExpand;
+                if (!In(w, h, start) || cost(start.X, start.Z) < 0f) { Done = true; return; }
+                this.goal = (Math.Clamp(goal.X, 0, w - 1), Math.Clamp(goal.Z, 0, h - 1));
+                s = Key(start.X, start.Z); goalKey = Key(this.goal.X, this.goal.Z);
+                g[s] = 0f;
+                open.Enqueue(s, H(start.X, start.Z));
+                best = s;
+                bestH = H(start.X, start.Z);
+            }
+
             int Key(int x, int z) => z * w + x;
+
             float Cost(int x, int z)
             {
                 int k = Key(x, z);
                 if (!costs.TryGetValue(k, out float c)) costs[k] = c = cost(x, z);
                 return c;
             }
+
             float H(int x, int z)
             {
                 int dx = Math.Abs(x - goal.X), dz = Math.Abs(z - goal.Z);
                 return (Math.Max(dx, dz) + 0.41421356f * Math.Min(dx, dz)) * minCost;
             }
-            int s = Key(start.X, start.Z), goalKey = Key(goal.X, goal.Z);
-            g[s] = 0f;
-            open.Enqueue(s, H(start.X, start.Z));
-            int best = s;
-            float bestH = H(start.X, start.Z);
-            int expanded = 0;
-            while (open.Count > 0 && expanded < maxExpand)
+
+            /// <summary>Looks at up to `cells` more cells; true when the search is over (Path is set).</summary>
+            public bool Run(int cells)
             {
-                int k = open.Dequeue();
-                if (!closed.Add(k)) continue;
-                expanded++;
-                int x = k % w, z = k / w;
-                float hk = H(x, z);
-                if (hk < bestH) { bestH = hk; best = k; }
-                if (k == goalKey) { reached = true; best = k; break; }
-                float gk = g[k];
-                for (int dz = -1; dz <= 1; dz++)
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        if (dx == 0 && dz == 0) continue;
-                        int nx = x + dx, nz = z + dz;
-                        if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
-                        int nk = Key(nx, nz);
-                        if (closed.Contains(nk)) continue;
-                        float c = Cost(nx, nz);
-                        if (c < 0f) continue;
-                        bool diag = dx != 0 && dz != 0;
-                        // (no squeezing diagonally between two blocked cells)
-                        if (diag && (Cost(x + dx, z) < 0f || Cost(x, z + dz) < 0f)) continue;
-                        if (step != null && !step(x, z, nx, nz)) continue;
-                        float ng = gk + (c + Cost(x, z)) * 0.5f * (diag ? 1.41421356f : 1f);
-                        if (g.TryGetValue(nk, out float old) && old <= ng) continue;
-                        g[nk] = ng;
-                        from[nk] = k;
-                        open.Enqueue(nk, ng + H(nx, nz));
-                    }
+                if (Done) return true;
+                for (int n = 0; n < cells; n++)
+                {
+                    if (open.Count == 0 || expanded >= maxExpand) { Finish(); return true; }
+                    int k = open.Dequeue();
+                    if (!closed.Add(k)) continue;
+                    expanded++;
+                    int x = k % w, z = k / w;
+                    float hk = H(x, z);
+                    if (hk < bestH) { bestH = hk; best = k; }
+                    if (k == goalKey) { Reached = true; best = k; Finish(); return true; }
+                    float gk = g[k];
+                    for (int dz = -1; dz <= 1; dz++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            if (dx == 0 && dz == 0) continue;
+                            int nx = x + dx, nz = z + dz;
+                            if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
+                            int nk = Key(nx, nz);
+                            if (closed.Contains(nk)) continue;
+                            float c = Cost(nx, nz);
+                            if (c < 0f) continue;
+                            bool diag = dx != 0 && dz != 0;
+                            // (no squeezing diagonally between two blocked cells)
+                            if (diag && (Cost(x + dx, z) < 0f || Cost(x, z + dz) < 0f)) continue;
+                            if (step != null && !step(x, z, nx, nz)) continue;
+                            float ng = gk + (c + Cost(x, z)) * 0.5f * (diag ? 1.41421356f : 1f);
+                            if (g.TryGetValue(nk, out float old) && old <= ng) continue;
+                            g[nk] = ng;
+                            from[nk] = k;
+                            open.Enqueue(nk, ng + H(nx, nz));
+                        }
+                }
+                return false;
             }
-            var path = new List<(int X, int Z)>();
-            for (int k = best; ; k = from[k])
+
+            void Finish()
             {
-                path.Add((k % w, k / w));
-                if (k == s || !from.ContainsKey(k)) break;
+                Done = true;
+                var path = new List<(int X, int Z)>();
+                for (int k = best; ; k = from[k])
+                {
+                    path.Add((k % w, k / w));
+                    if (k == s || !from.ContainsKey(k)) break;
+                }
+                path.Reverse();
+                Path = path;
             }
-            path.Reverse();
-            return path;
         }
 
         static bool In(int w, int h, (int X, int Z) c) => c.X >= 0 && c.Z >= 0 && c.X < w && c.Z < h;

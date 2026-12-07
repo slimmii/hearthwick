@@ -1,11 +1,14 @@
 // How a horse finds its way to someone who whistled for it, instead of running straight at them into the first barrel
 // or fence in between: the long way on the agents' coarse map of the world (Agents/Model/CoarseMap.cs, off the main
-// thread, round deep water: horses do not swim), then some 32 m at a time on a fine grid of half-metre cells that asks
-// the physics what stands there for a body as wide as a horse (houses, fences, stalls, barrels, trees). Whatever it
-// bumps into all the same (a stone too low for the probe, a gate shut since) is marked and planned round; when there is
-// no way at all it gives up and waits where it is.
+// thread; round deep water, horses do not swim, over the bridges), then some 32 m at a time on a fine grid of half-metre
+// cells that asks the physics what stands there for a body as wide as a horse (houses, fences, stalls, barrels, trees).
+// A stretch is worked out a few milliseconds a frame (GridRoute.Search), the next one while the horse still walks this
+// one. Whatever it bumps into all the same (a stone too low for the probe, a gate shut since) is marked and planned
+// round; where it finds no way through it looks wider (the gate on the far side of a field), then the long way round
+// another way, and when there is no way at all it gives up and waits where it is.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Godot;
 using Hearthwick.Agents;
@@ -33,21 +36,38 @@ namespace Hearthwick.Horses
         Task<List<P2>> planning;
         readonly List<Vector3> fine = new();
         int fineIdx, misses, stuck, detours;
+        bool fineToGoal, fineReached, hop;
+        float sampleT;
+        Vector3 lastSample;
+        Stretch next;
         P2 lastSub;
+        readonly Dictionary<long, (float Floor, float Cost)> probes = new();
         /// <summary>Coarse cells found hard to get through on this way: (x << 32 | z) -> surcharge.</summary>
         readonly Dictionary<long, float> detour = new();
-        bool fineToGoal, fineReached, hop;
-        float refY, sampleT;
-        Vector3 lastSample;
-        readonly Dictionary<long, (float Floor, float Cost)> probes = new();
+        static readonly Stopwatch clock = Stopwatch.StartNew();
 
         const float Cell = 0.5f, Ahead = 32f;
+        /// <summary>Planning time a frame, milliseconds.</summary>
+        const double Budget = 2.5;
         /// <summary>Deeper water than this is not waded (Horse turns back from 1.3 m).</summary>
         const float Deep = 1.1f;
         /// <summary>Measure's cost for deep water (blocked, but for the way out of it).</summary>
         public const float DeepCost = -2f;
+        /// <summary>How far round the straight way a stretch's plan looks: wider each time it finds no way through.</summary>
+        static readonly float[] Margins = { 8f, 24f, 40f };
+        static readonly (float, float)[] Round = { (0f, 0f), (1.4f, 0f), (-1.4f, 0f), (0f, 1.4f), (0f, -1.4f) };
         static readonly CapsuleShape3D body = new() { Radius = 0.6f, Height = 1.4f };
         public const uint Solid = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerProp | Terrain.LayerHidden;
+
+        /// <summary>A stretch of the way on the fine grid, being worked out.</summary>
+        sealed class Stretch
+        {
+            public GridRoute.Search Search;
+            public Func<int, int, float> Cost;
+            public Func<int, int, int, int, bool> Step;
+            public int Gx0, Gz0;
+            public bool End;
+        }
 
         public HorseWay(GameWorld w, Vector3 from, Vector3 goal, float within)
         {
@@ -58,10 +78,12 @@ namespace Hearthwick.Horses
             PlanCoarse(from);
         }
 
+        // ---- the long way
+
         void PlanCoarse(Vector3 from)
         {
             State = Phase.Planning;
-            fine.Clear(); fineIdx = 0; misses = 0;
+            fine.Clear(); fineIdx = 0; misses = 0; next = null;
             var a = new P2(from.X, from.Z); var b = new P2(goal.X, goal.Z);
             var hf = world.HF;
             if ((b - a).Length < Ahead * 1.2f && detour.Count == 0 && !WaterBetween(hf, a, b)) { coarse = new List<P2> { a, b }; State = Phase.Going; return; }
@@ -101,13 +123,11 @@ namespace Hearthwick.Horses
             return false;
         }
 
-        static readonly (float, float)[] Round = { (0f, 0f), (1.4f, 0f), (-1.4f, 0f), (0f, 1.4f), (0f, -1.4f) };
-
         /// <summary>No way through ahead: make the coarse cells between here and where it was going dear for this way,
-        /// and plan the whole way again (a few times; then give up).</summary>
+        /// and plan the whole way again (a couple of times; then give up).</summary>
         void Detour(Vector3 me)
         {
-            if (++detours > 3) { State = Phase.Failed; return; }
+            if (++detours > 2) { State = Phase.Failed; return; }
             var a = new P2(me.X, me.Z);
             var d = lastSub - a;
             float len = d.Length;
@@ -125,6 +145,8 @@ namespace Hearthwick.Horses
             PlanCoarse(me);
         }
 
+        // ---- walking it
+
         /// <summary>The point to head for now; null while it plans, or when it is done (State). trying: the horse
         /// meant to move since the last call (stopping to turn is not being stuck).</summary>
         public Vector3? Next(Vector3 me, float dt, bool trying)
@@ -132,8 +154,8 @@ namespace Hearthwick.Horses
             if (State == Phase.Planning)
             {
                 if (!planning.IsCompleted) return null;
-                if (planning.IsFaulted || planning.Result == null || planning.Result.Count == 0) coarse = new List<P2> { new(me.X, me.Z), new(goal.X, goal.Z) };
-                else coarse = planning.Result;
+                coarse = planning.IsFaulted || planning.Result == null || planning.Result.Count == 0
+                    ? new List<P2> { new(me.X, me.Z), new(goal.X, goal.Z) } : planning.Result;
                 planning = null;
                 State = Phase.Going;
                 lastSample = me; sampleT = 0;
@@ -141,32 +163,47 @@ namespace Hearthwick.Horses
             if (State != Phase.Going) return null;
             if (Flat(goal - me) <= within) { State = Phase.Arrived; return null; }
 
+            if (next != null) Work(next);
             if (fineIdx >= fine.Count)
             {
-                // a stretch walked to its end without getting where it was to go: look wider, then round another way
-                if (fine.Count > 0 && !fineReached) misses++;
-                if (misses >= 2) { GD.Print($"[horseway] detour at {me}"); Detour(me); return null; }
-                PlanFine(me, 8f + misses * 12f);
+                if (fine.Count > 0 && !fineReached)
+                {
+                    // a stretch walked to its end without getting where it was to go: look wider, then round another way
+                    misses++;
+                    next = null;
+                }
+                fine.Clear(); fineIdx = 0;
+                if (next == null)
+                {
+                    if (misses >= Margins.Length) { Detour(me); return null; }
+                    next = Begin(me, Margins[misses]);
+                    Work(next);
+                }
+                if (!next.Search.Done) return null;
+                Adopt(next);
+                next = null;
                 if (fine.Count == 0)
                 {
-                    // already as near as one gets
-                    if (fineToGoal) { State = Flat(goal - me) <= within * 2f + 2f ? Phase.Arrived : Phase.Failed; GD.Print($"[horseway] empty fine at {me} -> {State}"); return null; }
-                    GD.Print($"[horseway] empty window at {me}, miss {misses}");
-                    misses++;
+                    // as near as one gets already
+                    if (fineToGoal && fineReached) { State = Phase.Arrived; return null; }
+                    if (fineToGoal && Flat(goal - me) <= within * 2f + 2f) { State = Phase.Arrived; return null; }
+                    if (++misses >= Margins.Length) Detour(me);
                     return null;
                 }
             }
-            if (fineIdx >= fine.Count) return null;
 
             while (fineIdx < fine.Count - 1 && Flat(fine[fineIdx] - me) < 1.2f) fineIdx++;
             var target = fine[fineIdx];
             if (fineIdx == fine.Count - 1 && Flat(target - me) < (fineToGoal ? within : 1.5f))
             {
-                // the end of this stretch: on to the next one (planned on the next call)
+                // the end of this stretch: on to the next one
                 fineIdx = fine.Count;
-                if (fineToGoal) State = Phase.Arrived;
+                if (fineToGoal && fineReached) State = Phase.Arrived;
                 return null;
             }
+            // the next stretch is worked out while this one is still walked
+            if (next == null && fineReached && !fineToGoal && Left(me) < 14f) { next = Begin(fine[^1], Margins[0]); Work(next); }
+
             ToNext = Flat(target - me);
             Bend = 0f;
             if (fineIdx + 1 < fine.Count)
@@ -178,6 +215,14 @@ namespace Hearthwick.Horses
             return State == Phase.Going && fineIdx < fine.Count ? fine[fineIdx] : null;
         }
 
+        /// <summary>How far is left along this stretch.</summary>
+        float Left(Vector3 me)
+        {
+            float d = Flat(fine[fineIdx] - me);
+            for (int i = fineIdx; i < fine.Count - 1; i++) d += Flat(fine[i + 1] - fine[i]);
+            return d;
+        }
+
         void Unstick(Vector3 me, Vector3 target, float dt, bool trying)
         {
             sampleT += dt;
@@ -187,19 +232,18 @@ namespace Hearthwick.Horses
             if (!trying || moved > 0.6f) { stuck = Math.Max(0, stuck - 1); return; }
             stuck++;
             if (stuck == 1) { hop = true; return; }   // a root or a step: hop it
-            if (stuck >= 6) { State = Phase.Failed; GD.Print($"[horseway] stuck at {me}"); return; }
-            GD.Print($"[horseway] stuck {stuck} at {me} heading {target}");
+            if (stuck >= 6) { State = Phase.Failed; return; }
             // something the plan did not see: mark where it was heading as blocked and plan round it
             var dir = target - me; dir.Y = 0;
             if (dir.LengthSquared() > 1e-4f) MarkBlocked(me + dir.Normalized() * 1.4f, 0.7f);
             MarkBlocked(target, 0.6f);
-            fine.Clear(); fineIdx = 0;
+            fine.Clear(); fineIdx = 0; next = null;
         }
 
-        /// <summary>The point Ahead metres on along the coarse way from where the horse is (or its end).</summary>
-        (P2 P, bool End) SubGoal(Vector3 me)
+        /// <summary>The point Ahead metres on along the coarse way from p (or its end).</summary>
+        (P2 P, bool End) SubGoal(Vector3 from)
         {
-            var p = new P2(me.X, me.Z);
+            var p = new P2(from.X, from.Z);
             int ci = 0; float bd = float.MaxValue;
             for (int i = 0; i < coarse.Count - 1; i++)
             {
@@ -210,9 +254,9 @@ namespace Hearthwick.Horses
             float left = Ahead;
             for (int i = ci; i < coarse.Count - 1; i++)
             {
-                var from = i == ci ? cur : coarse[i];
-                float seg = (coarse[i + 1] - from).Length;
-                if (seg >= left) return (from + (coarse[i + 1] - from) * (left / seg), false);
+                var a = i == ci ? cur : coarse[i];
+                float seg = (coarse[i + 1] - a).Length;
+                if (seg >= left) return (a + (coarse[i + 1] - a) * (left / seg), false);
                 left -= seg;
             }
             return (coarse[^1], true);
@@ -226,54 +270,66 @@ namespace Hearthwick.Horses
             return (p - on).Length;
         }
 
-        // ---- the fine plan
+        // ---- a stretch on the fine grid
 
-        void PlanFine(Vector3 me, float margin)
+        Stretch Begin(Vector3 from, float margin)
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew(); int p0 = probes.Count;
-            var (sub, end) = coarse.Count >= 2 ? SubGoal(me) : (new P2(goal.X, goal.Z), true);
+            var (sub, end) = coarse.Count >= 2 ? SubGoal(from) : (new P2(goal.X, goal.Z), true);
             if (end) sub = new P2(goal.X, goal.Z);
             lastSub = sub;
-            fineToGoal = end;
-            float x0 = MathF.Min(me.X, sub.X) - margin, z0 = MathF.Min(me.Z, sub.Z) - margin;
-            float x1 = MathF.Max(me.X, sub.X) + margin, z1 = MathF.Max(me.Z, sub.Z) + margin;
+            float x0 = MathF.Min(from.X, sub.X) - margin, z0 = MathF.Min(from.Z, sub.Z) - margin;
+            float x1 = MathF.Max(from.X, sub.X) + margin, z1 = MathF.Max(from.Z, sub.Z) + margin;
             int gx0 = (int)MathF.Floor(x0 / Cell), gz0 = (int)MathF.Floor(z0 / Cell);
             int w = (int)MathF.Ceiling((x1 - x0) / Cell) + 1, h = (int)MathF.Ceiling((z1 - z0) / Cell) + 1;
-            refY = me.Y;
-            int sx = (int)MathF.Floor(me.X / Cell) - gx0, sz = (int)MathF.Floor(me.Z / Cell) - gz0;
+            float refY = from.Y;
+            int sx = (int)MathF.Floor(from.X / Cell) - gx0, sz = (int)MathF.Floor(from.Z / Cell) - gz0;
             float Cost(int x, int z)
             {
-                float c = Probe(gx0 + x, gz0 + z).Cost;
-                // (standing in a river, wading out of it: deep water only round where it stands)
+                float c = Probe(gx0 + x, gz0 + z, refY).Cost;
+                // (standing in a river, wading out of it: deep water only round where it starts)
                 if (c == DeepCost) return (x - sx) * (x - sx) + (z - sz) * (z - sz) < 100 ? 6f : -1f;
                 return c;
             }
             bool Step(int ax, int az, int bx, int bz)
             {
                 // a horse walks up slopes but not up steps: no more than a steep bank between two cells
-                var pa = Probe(gx0 + ax, gz0 + az); var pb = Probe(gx0 + bx, gz0 + bz);
+                var pa = Probe(gx0 + ax, gz0 + az, refY); var pb = Probe(gx0 + bx, gz0 + bz, refY);
                 float run = (ax != bx && az != bz ? 1.41421356f : 1f) * Cell;
                 return MathF.Abs(pa.Floor - pb.Floor) <= 0.7f * run + 0.05f;
             }
-            (int, int) At(float x, float z) => ((int)MathF.Floor(x / Cell) - gx0, (int)MathF.Floor(z / Cell) - gz0);
-            var s = At(me.X, me.Z);
+            var s = (sx, sz);
             // (pressed against something, or the probe finds no room where it stands: start from the nearest open cell)
             if (Cost(s.Item1, s.Item2) < 0) s = NearestOpen(s, w, h, Cost);
-            var g = At(sub.X, sub.Z);
+            var g = ((int)MathF.Floor(sub.X / Cell) - gx0, (int)MathF.Floor(sub.Z / Cell) - gz0);
             if (Cost(g.Item1, g.Item2) < 0) g = NearestOpen(g, w, h, Cost);
-            var cells = GridRoute.Find(w, h, s, g, Cost, Step, 1f, 12_000, out bool reached);
+            return new Stretch
+            {
+                Search = new GridRoute.Search(w, h, s, g, Cost, Step, 1f, margin > 10f ? 24_000 : 12_000),
+                Cost = Cost, Step = Step, Gx0 = gx0, Gz0 = gz0, End = end,
+            };
+        }
+
+        /// <summary>Works on a stretch for this frame's share of time.</summary>
+        static void Work(Stretch st)
+        {
+            double until = clock.Elapsed.TotalMilliseconds + Budget;
+            while (!st.Search.Done && clock.Elapsed.TotalMilliseconds < until) st.Search.Run(8);
+        }
+
+        void Adopt(Stretch st)
+        {
             fine.Clear(); fineIdx = 0;
-            fineReached = reached;
-            GD.Print($"[horseway] {sw.Elapsed.TotalMilliseconds:0.0} ms, {probes.Count - p0} new probes; plan {me} -> ({sub.X:0.0},{sub.Z:0.0}) end {end} reached {reached} cells {cells?.Count} probes {probes.Count} start {s} goal {g} w {w} h {h}");
-            if (cells == null || cells.Count < 2) { fineReached = false; return; }
-            cells = GridRoute.Smooth(cells, Cost, Step, 30);
+            fineReached = st.Search.Reached;
+            fineToGoal = st.End;
+            var cells = st.Search.Path;
+            if (cells == null || cells.Count < 2) return;
+            cells = GridRoute.Smooth(cells, st.Cost, st.Step, 30);
             for (int i = 1; i < cells.Count; i++)
             {
                 var (cx, cz) = cells[i];
-                fine.Add(new Vector3((gx0 + cx + 0.5f) * Cell, Probe(gx0 + cx, gz0 + cz).Floor, (gz0 + cz + 0.5f) * Cell));
+                fine.Add(new Vector3((st.Gx0 + cx + 0.5f) * Cell, probes.TryGetValue(Key(st.Gx0 + cx, st.Gz0 + cz), out var v) ? v.Floor : 0f, (st.Gz0 + cz + 0.5f) * Cell));
             }
-            if (end && reached) fine[^1] = new Vector3(goal.X, fine[^1].Y, goal.Z);
-            else fineToGoal = end && reached;
+            if (st.End && fineReached) fine[^1] = new Vector3(goal.X, fine[^1].Y, goal.Z);
         }
 
         static (int, int) NearestOpen((int X, int Z) c, int w, int h, Func<int, int, float> cost)
@@ -288,16 +344,18 @@ namespace Hearthwick.Horses
             return c;
         }
 
-        (float Floor, float Cost) Probe(int gx, int gz)
+        static long Key(int gx, int gz) => ((long)gx << 32) ^ (uint)gz;
+
+        (float Floor, float Cost) Probe(int gx, int gz, float refY)
         {
-            long key = ((long)gx << 32) ^ (uint)gz;
+            long key = Key(gx, gz);
             if (probes.TryGetValue(key, out var v)) return v;
             probes[key] = v = Measure(world, (gx + 0.5f) * Cell, (gz + 0.5f) * Cell, refY);
             return v;
         }
 
-        /// <summary>The floor at (x, z) and how dear it is for a horse to stand there (below 0: no room for one, or too deep:
-        /// DeepCost).</summary>
+        /// <summary>The floor at (x, z) and how dear it is for a horse to stand there (below 0: no room for one, or too
+        /// deep: DeepCost).</summary>
         public static (float Floor, float Cost) Measure(GameWorld world, float x, float z, float refY)
         {
             var t = world.Terrain;
@@ -325,8 +383,7 @@ namespace Hearthwick.Horses
             for (float dz = -r; dz <= r; dz += Cell)
                 for (float dx = -r; dx <= r; dx += Cell)
                 {
-                    int gx = (int)MathF.Floor((at.X + dx) / Cell), gz = (int)MathF.Floor((at.Z + dz) / Cell);
-                    long key = ((long)gx << 32) ^ (uint)gz;
+                    long key = Key((int)MathF.Floor((at.X + dx) / Cell), (int)MathF.Floor((at.Z + dz) / Cell));
                     probes[key] = (probes.TryGetValue(key, out var v) ? v.Floor : at.Y, -1f);
                 }
         }
