@@ -130,8 +130,9 @@ namespace Hearthwick.CableCar
                 w.Interactables.Add(new BellPoint(this, st));
             }
             w.Interactables.Add(new AlightPoint(this));
-            SharedWorld.On("cablecar_call", (_, st) => { if (int.TryParse(st, out int s)) Call(s); });
-            SharedWorld.On("cablecar_skip", (_, k) => { if (int.TryParse(k, out int c)) Skip(c); });
+            // (only when one plays alone: the clock is everyone's; refused, the one who asked is told)
+            SharedWorld.On("cablecar_call", (who, st) => { if (int.TryParse(st, out int s) && !Call(s)) SharedWorld.Tell(who, "toast", SharedWorld.NoSkip); });
+            SharedWorld.On("cablecar_skip", (who, k) => { if (int.TryParse(k, out int c) && !Skip(c)) SharedWorld.Tell(who, "toast", SharedWorld.NoSkip); });
             GD.Print($"[cablecar] up {Line.Peak.Name} from ({Line.Bottom.X:0}, {Line.Bottom.Z:0}): {Line.Length:0} m, {Line.Towers.Count} towers, " +
                 $"a trip of {Line.Travel:0} s, in {sw.ElapsedMilliseconds} ms ({CableLine.Report})");
         }
@@ -322,9 +323,13 @@ namespace Hearthwick.CableCar
                 SeatPlayer();
                 if (world.Mode == GameMode.Play && c.State.Dock < 0)
                 {
-                    if (Input.IsActionJustPressed(GameInput.Skip) && !SharedWorld.Ask("cablecar_skip", c.Index.ToString())) Skip(c.Index);
+                    if (Input.IsActionJustPressed(GameInput.Skip))
+                    {
+                        if (!SharedWorld.MaySkipTime) world.Toast(SharedWorld.NoSkip);
+                        else if (!SharedWorld.Ask("cablecar_skip", c.Index.ToString())) Skip(c.Index);
+                    }
                     if (Input.IsActionJustPressed(GameInput.Interact) && world.Focus == null)
-                        world.Toast("Hold on: the cable car is between stations. Press T to skip to the end of the ride.");
+                        world.Toast(SharedWorld.MaySkipTime ? "Hold on: the cable car is between stations. Press T to skip to the end of the ride." : "Hold on: the cable car is between stations.");
                 }
             }
             bool night = world.Time.Night > 0.35f;
@@ -425,20 +430,27 @@ namespace Hearthwick.CableCar
         public Transform3D? SeatTransform(int cabin, int at) => Line == null || cabin < 0 || cabin > 1 ? null : cabins[cabin].Seat(at);
 
         /// <summary>The cabin on its way to this station gets there now (the clock moves on by about as long as one
-        /// would have waited; the last few seconds of the ride are seen).</summary>
-        public void Call(int st)
+        /// would have waited; the last few seconds of the ride are seen). False when time may not be skipped (others are
+        /// playing).</summary>
+        public bool Call(int st)
         {
-            if (Line == null) return;
+            if (Line == null) return true;
             float due = Line.Due(st, Clock, out _);
-            if (due > 5f) AdvanceClock(due - 4f);
+            if (due <= 5f) return true;
+            if (!SharedWorld.MaySkipTime) return false;
+            AdvanceClock(due - 4f);
+            return true;
         }
 
-        /// <summary>A travelling cabin is at the end of its trip now.</summary>
-        public void Skip(int cabin)
+        /// <summary>A travelling cabin is at the end of its trip now. False when time may not be skipped.</summary>
+        public bool Skip(int cabin)
         {
-            if (Line == null) return;
+            if (Line == null) return true;
             var s = Line.Cabin(cabin, Clock);
-            if (s.Dock < 0) AdvanceClock(s.Left + 0.2f);
+            if (s.Dock >= 0) return true;
+            if (!SharedWorld.MaySkipTime) return false;
+            AdvanceClock(s.Left + 0.2f);
+            return true;
         }
 
         void AdvanceClock(float seconds)
@@ -472,7 +484,8 @@ namespace Hearthwick.CableCar
             public float InteractRadius => 2.2f;
             float Due => f.Line.Due(st, f.Clock, out _);
             public string InteractPrompt => $"Ring for the cable car (due in {Due:0} s)";
-            public bool CanInteract(PlayerCharacter p) => p.Riding == null && f.DockedAt(st) == null && Due > 8f;
+            // (ringing skips time: only for a player alone in the game)
+            public bool CanInteract(PlayerCharacter p) => p.Riding == null && f.DockedAt(st) == null && Due > 8f && SharedWorld.MaySkipTime;
             public void Interact(PlayerCharacter p)
             {
                 if (!SharedWorld.Ask("cablecar_call", st.ToString())) f.Call(st);
@@ -569,8 +582,10 @@ namespace Hearthwick.CableCar
                     null => (new P2(pp.X, pp.Z) - Line.Bottom).Length <= (new P2(pp.X, pp.Z) - Line.Top).Length ? 0 : 1,
                     var o => throw new McpToolException($"from must be valley or summit, not '{o}'"),
                 };
+                if (!SharedWorld.MaySkipTime && DockedAt(st) == null && Line.Due(st, Clock, out _) > 18f)
+                    throw new McpToolException($"others are playing: time can only be skipped alone, and the next cabin is due in {Line.Due(st, Clock, out _):0} s");
                 world.Player.Teleport(StationXf(st) * new Vector3(0, 0.3f, -1.5f));
-                if (DockedAt(st) == null && !SharedWorld.Ask("cablecar_call", st.ToString())) Call(st);
+                if (DockedAt(st) == null && SharedWorld.MaySkipTime && !SharedWorld.Ask("cablecar_call", st.ToString())) Call(st);
                 await c.WaitUntil(() => DockedAt(st) != null, 20, "the cable car");
                 Board(DockedAt(st));
                 await c.Frames(3);
@@ -579,6 +594,7 @@ namespace Hearthwick.CableCar
             r.Add("cablecar_skip", "Skips the rest of the ride: the cabin the player rides is at the end of its trip (as T while riding).", S.Object(), async (c, a) =>
             {
                 if (RidingCabin is not CableCabin cab) throw new McpToolException("not in the cable car");
+                if (!SharedWorld.MaySkipTime) throw new McpToolException($"others are playing: time can only be skipped alone ({cab.State.Left:0} s to go)");
                 if (cab.State.Dock >= 0)
                 {
                     // (still waiting to leave: let it go, then skip)

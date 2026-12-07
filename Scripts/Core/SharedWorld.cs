@@ -56,6 +56,23 @@ namespace Hearthwick.Core
             foreach (var o in Others) yield return o;
         }
 
+        /// <summary>How many players are in the game: the local one (not a hidden dedicated host) and the others.</summary>
+        public static int PlayerCount
+        {
+            get
+            {
+                int n = LocalAbsent ? 0 : 1;
+                foreach (var o in Others) if (o.Present) n++;
+                return n;
+            }
+        }
+
+        /// <summary>Time may be skipped (the train or the cable car skipped or called, a rest by a campfire) only by a
+        /// player alone in the game: the clock is everyone's. Asked where the key is pressed and again by the authority
+        /// that would move the clock.</summary>
+        public static bool MaySkipTime => PlayerCount <= 1;
+        public const string NoSkip = "Others are playing too: time can only be skipped when you play alone.";
+
         /// <summary>The player nearest to a point (flat distance), and how far.</summary>
         public static IAvatar Nearest(PlayerCharacter me, Vector3 p, out float dist)
         {

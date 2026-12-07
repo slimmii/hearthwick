@@ -162,7 +162,11 @@ namespace Hearthwick.Campfire
             if (world.Mode == GameMode.Play && !GameInput.Typing)
             {
                 if (Input.IsActionJustPressed(Action)) Press(p);
-                if (Input.IsActionJustPressed(GameInput.Skip) && SeatFire(p) is Fire rf && rf.Lit(Now) && fadeT < 0f) StartRest(rf);
+                if (Input.IsActionJustPressed(GameInput.Skip) && SeatFire(p) is Fire rf && rf.Lit(Now) && fadeT < 0f)
+                {
+                    if (SharedWorld.MaySkipTime) StartRest(rf);
+                    else world.Toast(SharedWorld.NoSkip);
+                }
             }
             Fade(dt);
             if (!SharedWorld.Follower)
@@ -252,6 +256,7 @@ namespace Hearthwick.Campfire
             if (f == null || !f.Lit(Now)) return;
             var t = world.Time;
             if (t.Frozen) { SharedWorld.Tell(who, "toast", "The clock is stopped: no time passes."); return; }
+            if (!SharedWorld.MaySkipTime) { SharedWorld.Tell(who, "toast", SharedWorld.NoSkip); return; }
             float hours = RestHours(t.Hour);
             // (stoked for the new hour first, and the others told: a clock that jumped before the fire did would show it
             // burnt out for a moment)
@@ -771,6 +776,7 @@ namespace Hearthwick.Campfire
                     if (SeatFire(p) == null && a.Bool("sit", false)) await SitByFire(c);
                     var fire = SeatFire(p) ?? throw new McpToolException("not sitting by a fire (sit=true sits down first)");
                     if (!fire.Lit(Now)) throw new McpToolException("the fire is out (fire_toggle lights it again)");
+                    if (!SharedWorld.MaySkipTime) throw new McpToolException("others are playing: time can only be skipped alone");
                     float from = world.Time.Hour;
                     StartRest(fire);
                     await c.WaitUntil(() => fadeT < 0f, 8, "the rest to end");

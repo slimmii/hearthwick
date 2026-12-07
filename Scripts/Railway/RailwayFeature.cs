@@ -54,8 +54,13 @@ namespace Hearthwick.Trains
             Train.Departed += OnDeparted;
             for (int i = 2; i < Train.Cars.Count; i++) w.Interactables.Add(new BoardPoint(this, Train.Cars[i]));
             // in a multiplayer game one game runs the train: the others ask it to skip or to come
-            SharedWorld.On("train_skip", (_, _) => SkipToNextStop());
-            SharedWorld.On("train_call", (_, id) => { var st = rail.Stations.FirstOrDefault(x => x.Id == id); if (st != null) CallTrain(st); });
+            // (only when one plays alone: the clock is everyone's; refused, the one who asked is told)
+            SharedWorld.On("train_skip", (who, _) => { if (!SkipToNextStop()) SharedWorld.Tell(who, "toast", SharedWorld.NoSkip); });
+            SharedWorld.On("train_call", (who, id) =>
+            {
+                var st = rail.Stations.FirstOrDefault(x => x.Id == id);
+                if (st != null && !CallTrain(st)) SharedWorld.Tell(who, "toast", SharedWorld.NoSkip);
+            });
             // (train_board, for testing: the train waits at that station now)
             SharedWorld.On("train_hold", (_, id) =>
             {
@@ -465,24 +470,30 @@ namespace Hearthwick.Trains
             if (Riding) world.Toast($"Next stop: {Train.NextStop?.Name}");
         }
 
-        /// <summary>Skips ahead: the train arrives at its next stop (the clock moves on by the time the ride takes).</summary>
-        public void SkipToNextStop()
+        /// <summary>Skips ahead: the train arrives at its next stop (the clock moves on by the time the ride takes). False
+        /// when time may not be skipped (others are playing).</summary>
+        public bool SkipToNextStop()
         {
-            if (Train == null) return;
+            if (Train == null) return true;
+            if (!SharedWorld.MaySkipTime) return false;
             var st = Train.State == TrainState.Dwelling ? NextAfterHere() : Train.NextStop;
             float d = Train.State == TrainState.Dwelling ? rail.Wrap(Train.StopAt(st) - Train.S) : Train.DistanceTo(st);
             AdvanceClock(d / 11f + (Train.State == TrainState.Dwelling ? (float)Train.Dwell : 0f));
             Train.Approach(st, 60f);
+            return true;
         }
 
-        /// <summary>The train comes to this station now (the clock moves on by about as long as you would have waited).</summary>
-        public void CallTrain(StationSite st)
+        /// <summary>The train comes to this station now (the clock moves on by about as long as you would have waited).
+        /// False when time may not be skipped (others are playing).</summary>
+        public bool CallTrain(StationSite st)
         {
-            if (Train == null) return;
+            if (Train == null) return true;
             float d = Train.DistanceTo(st);
-            if (Train.State == TrainState.Dwelling && Train.AtStation == st) return;
+            if (Train.State == TrainState.Dwelling && Train.AtStation == st) return true;
+            if (!SharedWorld.MaySkipTime) return false;
             AdvanceClock(MathF.Max(0f, d - 230f) / 11f);
             Train.Approach(st);
+            return true;
         }
 
         void AdvanceClock(float seconds)
@@ -513,9 +524,13 @@ namespace Hearthwick.Trains
             if (Riding)
             {
                 SeatPlayer();
-                if (world.Mode == GameMode.Play && Input.IsActionJustPressed(GameInput.Skip) && !SharedWorld.Ask("train_skip")) SkipToNextStop();
+                if (world.Mode == GameMode.Play && Input.IsActionJustPressed(GameInput.Skip))
+                {
+                    if (!SharedWorld.MaySkipTime) world.Toast(SharedWorld.NoSkip);
+                    else if (!SharedWorld.Ask("train_skip")) SkipToNextStop();
+                }
                 if (world.Mode == GameMode.Play && Input.IsActionJustPressed(GameInput.Interact) && Train.State != TrainState.Dwelling && world.Focus == null)
-                    world.Toast($"The train is moving! Wait for {Train.NextStop?.Name}, or press T to skip ahead.");
+                    world.Toast(SharedWorld.MaySkipTime ? $"The train is moving! Wait for {Train.NextStop?.Name}, or press T to skip ahead." : $"The train is moving! Wait for {Train.NextStop?.Name}.");
             }
             bool night = world.Time.Night > 0.35f;
             if (lamps.Count > 0 && lamps[0].Visible != night) foreach (var l in lamps) l.Visible = night;
@@ -575,7 +590,8 @@ namespace Hearthwick.Trains
                     return eta > 50f ? $"Wait for the train (due in about {Mathf.CeilToInt(eta / 60f)} min)" : "The train is almost here";
                 }
             }
-            public bool CanInteract(PlayerCharacter p) => p.Riding == null && !(f.Train.State == TrainState.Dwelling && f.Train.AtStation == st) && f.Eta(st) > 25f;
+            // (waiting skips time: only for a player alone in the game)
+            public bool CanInteract(PlayerCharacter p) => p.Riding == null && !(f.Train.State == TrainState.Dwelling && f.Train.AtStation == st) && f.Eta(st) > 25f && SharedWorld.MaySkipTime;
             public void Interact(PlayerCharacter p)
             {
                 if (!SharedWorld.Ask("train_call", st.Id)) f.CallTrain(st);
@@ -694,6 +710,7 @@ namespace Hearthwick.Trains
             r.Add("train_skip", "Skips ahead: the train pulls into its next stop (as pressing T while riding).", S.Object(), async (c, a) =>
             {
                 if (Train == null) throw new McpToolException("this world has no railway");
+                if (!SharedWorld.MaySkipTime) throw new McpToolException($"others are playing: time can only be skipped alone (the train is {Math.Round(Train.DistanceTo(Train.NextStop))} m from {Train.NextStop?.Name})");
                 if (SharedWorld.Ask("train_skip")) await c.Frames(30);
                 else SkipToNextStop();
                 await c.Frames(2);
