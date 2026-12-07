@@ -29,6 +29,9 @@ namespace Hearthwick.Net
         public string Name = "Hearthwick";
         /// <summary>Where the server remembers its guests (their look, where they left), or null.</summary>
         public string GuestsPath;
+        /// <summary>Nobody hosts it as a player (the console server, a headless game with --dedicated): what the network's
+        /// games list says (LanDiscovery).</summary>
+        public bool Dedicated;
         public Action<string> Log = Console.WriteLine;
     }
 
@@ -46,6 +49,9 @@ namespace Hearthwick.Net
         {
             public ServerConn Conn;
             public bool Admin, Joined;
+            /// <summary>The dedicated host's own game: it plays no player (nobody hears of it, it is on no roster) but
+            /// gets everything, simulates the living world and may set the clock.</summary>
+            public bool Hidden;
             public string Name = "?", Look = "";
             public PlayerState State;
             public bool HasState, Dirty;
@@ -84,7 +90,8 @@ namespace Hearthwick.Net
 
         public int Seed { get; private set; }
         public int Port => udp?.Port ?? 0;
-        public bool Full => players.Count >= NetInfo.MaxPlayers;
+        public bool Full => players.Values.Count(p => !p.Hidden) >= NetInfo.MaxPlayers;
+        public string Name => opt.Name;
         /// <summary>Who is playing (a copy, safe to read from any thread).</summary>
         public IReadOnlyList<PeerInfo> Roster { get; private set; } = Array.Empty<PeerInfo>();
         public double Hour => hour;
@@ -130,6 +137,8 @@ namespace Hearthwick.Net
             running = false;
             if (thread != null && thread != Thread.CurrentThread) thread.Join(2000);
             thread = null;
+            // (the guests still here come back where they are now, after a restart too)
+            foreach (var p in players.Values.ToList()) Remember(p);
             foreach (var p in players.Values.ToList()) if (!p.Conn.Remote) p.Conn.Kick(reason);
             udp?.Stop(reason);
             udp = null;
@@ -195,37 +204,46 @@ namespace Hearthwick.Net
 
         // ---- connections (the LiteNetLib listener calls these on the server thread; loopback links through the queue)
 
-        internal void ConnectLocal(ServerConn c, bool admin) => work.Enqueue(() => Connected(c, admin));
+        internal void ConnectLocal(ServerConn c, bool admin, bool hidden = false) => work.Enqueue(() => Connected(c, admin, hidden));
         internal void ReceiveLocal(ServerConn c, byte[] data) => work.Enqueue(() => Receive(c, data));
         internal void DisconnectLocal(ServerConn c) => work.Enqueue(() => Disconnected(c, "left"));
 
-        internal void Connected(ServerConn c, bool admin)
+        internal void Connected(ServerConn c, bool admin, bool hidden = false)
         {
             c.Id = nextId++;
-            players[c.Id] = new Player { Conn = c, Admin = admin };
+            players[c.Id] = new Player { Conn = c, Admin = admin, Hidden = hidden };
         }
+
+        /// <summary>What a game looking for games on the network is told (LanDiscovery; on the server's thread).</summary>
+        internal LanGame Advert() => new(null, Port, opt.Name, players.Values.Count(p => p.Joined && !p.Hidden), NetInfo.MaxPlayers, Seed,
+            NetInfo.ProtocolVersion, opt.Dedicated || players.Values.Any(p => p.Hidden));
 
         internal void Disconnected(ServerConn c, string why)
         {
             if (!players.Remove(c.Id, out var p)) return;
             if (!p.Joined) return;
             Log($"{p.Name} left ({why})");
-            if (!p.Admin && p.HasState)
-            {
-                guests[p.Name] = new JsonObject
-                {
-                    ["appearance"] = NetJson.Obj(p.Look),
-                    ["position"] = new JsonArray(p.State.X, p.State.Y, p.State.Z),
-                    ["facing"] = p.State.Facing,
-                };
-                SaveGuests();
-            }
+            if (p.Hidden) { PickAuthority(); UpdateRoster(); return; }
+            if (Remember(p)) SaveGuests();
             bool lockChanged = ReleaseLocks(p.Conn.Id, keep: null);
             Broadcast(w.Begin(Msg.Left).Int(c.Id).Bytes(), true);
             Broadcast(w.Begin(Msg.PeerChat).Int(0).Str($"{p.Name} left").Bytes(), true);
             if (lockChanged) SendLocks();
             PickAuthority();
             UpdateRoster();
+        }
+
+        /// <summary>Remembers where a guest left and their look (they come back there). False: nothing to remember.</summary>
+        bool Remember(Player p)
+        {
+            if (p.Admin || !p.Joined || !p.HasState) return false;
+            guests[p.Name] = new JsonObject
+            {
+                ["appearance"] = NetJson.Obj(p.Look),
+                ["position"] = new JsonArray(p.State.X, p.State.Y, p.State.Z),
+                ["facing"] = p.State.Facing,
+            };
+            return true;
         }
 
         internal void Receive(ServerConn c, byte[] data)
@@ -405,7 +423,7 @@ namespace Hearthwick.Net
             if (name.Length == 0) name = "Villager";
             if (name.Length > 24) name = name[..24];
             string unique = name;
-            for (int n = 2; players.Values.Any(o => o.Joined && string.Equals(o.Name, unique, StringComparison.OrdinalIgnoreCase)); n++) unique = $"{name} {n}";
+            for (int n = 2; players.Values.Any(o => o.Joined && !o.Hidden && string.Equals(o.Name, unique, StringComparison.OrdinalIgnoreCase)); n++) unique = $"{name} {n}";
             p.Name = unique; p.Look = look; p.Joined = true;
 
             JsonObject me = null;
@@ -416,16 +434,19 @@ namespace Hearthwick.Net
             }
             w.Begin(Msg.Welcome).Int(p.Conn.Id).Bool(p.Admin).Bool(!p.Admin).Str(opt.Name).Str(unique);
             w.Blob(p.Admin ? Array.Empty<byte>() : NetJson.Pack(Compose(me)));
-            var others = players.Values.Where(o => o.Joined && o != p).ToList();
+            var others = players.Values.Where(o => o.Joined && o != p && !o.Hidden).ToList();
             w.Int(others.Count);
             foreach (var o in others) w.Int(o.Conn.Id).Str(o.Name).Str(o.Look);
             p.Conn.Send(w.Bytes(), true);
             SendLocksTo(p);
             SendClockTo(p, true);
 
-            BroadcastExcept(p, w.Begin(Msg.Joined).Int(p.Conn.Id).Str(unique).Str(look).Bytes(), true);
-            BroadcastExcept(p, w.Begin(Msg.PeerChat).Int(0).Str($"{unique} joined").Bytes(), true);
-            Log($"{unique} joined from {p.Conn.Address}" + (p.Admin ? " (host)" : ""));
+            if (!p.Hidden)
+            {
+                BroadcastExcept(p, w.Begin(Msg.Joined).Int(p.Conn.Id).Str(unique).Str(look).Bytes(), true);
+                BroadcastExcept(p, w.Begin(Msg.PeerChat).Int(0).Str($"{unique} joined").Bytes(), true);
+            }
+            Log($"{unique} joined from {p.Conn.Address}" + (p.Hidden ? " (the dedicated host's game)" : p.Admin ? " (host)" : ""));
             int was = authority;
             PickAuthority();
             if (authority == was) p.Conn.Send(w.Begin(Msg.Authority).Int(authority).Bytes(), true);
@@ -497,7 +518,7 @@ namespace Hearthwick.Net
         /// players only come with the refresh.</summary>
         void SendStates(bool all)
         {
-            var movers = players.Values.Where(p => p.Joined && p.HasState && (all || p.Dirty)).ToList();
+            var movers = players.Values.Where(p => p.Joined && !p.Hidden && p.HasState && (all || p.Dirty)).ToList();
             if (movers.Count == 0) return;
             foreach (var to in players.Values)
             {
@@ -506,7 +527,8 @@ namespace Hearthwick.Net
                 foreach (var p in movers)
                 {
                     if (p == to) continue;
-                    if (!all && to.HasState)
+                    // (the dedicated host's game simulates for everyone: it hears of all of them)
+                    if (!all && to.HasState && !to.Hidden)
                     {
                         float dx = p.State.X - to.State.X, dz = p.State.Z - to.State.Z;
                         if (dx * dx + dz * dz > FarAway * FarAway) continue;
@@ -525,7 +547,7 @@ namespace Hearthwick.Net
             if (all) UpdateRoster();
         }
 
-        void UpdateRoster() => Roster = players.Values.Where(p => p.Joined)
+        void UpdateRoster() => Roster = players.Values.Where(p => p.Joined && !p.Hidden)
             .Select(p => new PeerInfo(p.Conn.Id, p.Name, p.Admin, p.Conn.Address, p.Conn.Ping, p.State.X, p.State.Z, p.Conn.Id == authority)).ToList();
 
         /// <summary>The living world to everyone but the authority: what changed since they last heard (or, with all, what

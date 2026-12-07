@@ -1,0 +1,762 @@
+// The agent's MCP tools (docs/agents.md): its senses (look, places, inbox), its legs (walk_to, face, stop), its hands
+// (interact, emote) and its voice (say); joining a game as someone (agent_join, agent_leave, agent_info); and in agent
+// mode the walked versions of the tools that would otherwise carry the player somewhere (Fair): they walk there like a
+// person and press E on the thing.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using Godot;
+using Hearthwick.Ambient;
+using Hearthwick.Building;
+using Hearthwick.Characters;
+using Hearthwick.Core;
+using Hearthwick.Horses;
+using Hearthwick.Mcp;
+using Hearthwick.Net;
+using Hearthwick.Player;
+using Hearthwick.Villagers;
+using Hearthwick.World;
+using S = Hearthwick.Mcp.McpSchema;
+
+namespace Hearthwick.Agents
+{
+    public static class AgentTools
+    {
+        public static readonly HashSet<string> Names = new()
+        {
+            "look", "places", "walk_to", "stop", "face", "climb", "interact", "say", "inbox", "emote", "agent_join", "agent_leave", "agent_info",
+        };
+
+        /// <summary>The tools an agent gets walked versions of (Fair).</summary>
+        public static readonly HashSet<string> Walked = new()
+        {
+            "train_board", "cablecar_ride", "horse_mount", "seat_sit", "cliff_find", "become", "dog_tame", "animal_lead",
+            "guitar_play", "fire_rest", "fish_cast",
+        };
+
+        static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
+        static double R(float v, int d = 1) => Math.Round(v, d);
+
+        // ---- words for where things are
+
+        static readonly string[] Compass = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+
+        /// <summary>The compass bearing (degrees, 0 north, 90 east) from a to b.</summary>
+        public static float Bearing(Vector3 a, Vector3 b) => (Mathf.RadToDeg(Mathf.Atan2(b.X - a.X, -(b.Z - a.Z))) + 360f) % 360f;
+        public static string CompassName(float bearing) => Compass[(int)MathF.Round(bearing / 45f) % 8];
+        /// <summary>The compass bearing a yaw faces.</summary>
+        public static float YawBearing(float yaw) => (Mathf.RadToDeg(-yaw) % 360f + 360f) % 360f;
+
+        static string Relative(float facing, Vector3 from, Vector3 to)
+        {
+            var d = to - from;
+            float diff = Mathf.RadToDeg(Mathf.AngleDifference(facing, Mathf.Atan2(-d.X, -d.Z)));
+            float a = MathF.Abs(diff);
+            string side = diff > 0 ? "left" : "right";
+            return a < 25 ? "ahead" : a < 70 ? "ahead-" + side : a < 115 ? side : a < 155 ? "behind-" + side : "behind";
+        }
+
+        /// <summary>Where p is from the agent: distance, compass direction, which way relative to its facing, x z.</summary>
+        static JsonObject Where(Vector3 me, float facing, Vector3 p)
+        {
+            float d = Flat(p - me);
+            var o = new JsonObject { ["dist"] = R(d) };
+            if (d > 0.3f) { o["dir"] = CompassName(Bearing(me, p)); o["rel"] = Relative(facing, me, p); }
+            o["at"] = new JsonArray(R(p.X), R(p.Z));
+            if (MathF.Abs(p.Y - me.Y) > 2.5f) o["up"] = R(p.Y - me.Y);
+            return o;
+        }
+
+        static string GroundAt(GameWorld w, float x, float z)
+        {
+            var p = new P2(x, z);
+            float h = w.Terrain.HeightAt(x, z), water = w.Terrain.WaterAt(x, z);
+            float depth = float.IsNaN(water) ? 0 : water - h;
+            if (depth > 0.9f) return "deep water";
+            if (depth > 0.15f) return "shallow water";
+            if (WorldLayout.InMountains(p)) return WorldLayout.Snowy(p) ? "snowy mountain rock" : "mountain rock";
+            if (w.HF.Steepness(x, z) > 40f) return "steep rock";
+            if (WorldLayout.PlazaEdgeDist(p, out _) < 0f) return "a plaza";
+            if (WorldLayout.RoadEdgeDist(p) < 0.5f) return "a road";
+            if (WorldLayout.NearestLot(p, out float ld) is LotSite l && ld < 0.3f) return $"the lot {l.Id} ({l.Name})";
+            return WorldLayout.Snow(x, z) > 0.5f ? "snow" : "grass";
+        }
+
+        // ---- the named places of the world
+
+        public sealed record Place(string Kind, string Name, string Id, Vector3 At, string Note);
+
+        static List<Place> places;
+
+        public static List<Place> Places(GameWorld w)
+        {
+            if (places != null) return places;
+            var l = new List<Place>();
+            Vector3 G(P2 p) => w.Terrain.OnGround(p.X, p.Z);
+            foreach (var t in WorldLayout.Towns)
+                l.Add(new Place("town", t.Name, t.Id, G(t.Center), WorldLayout.Snowy(t) ? "snowy, in the Frostlands" : null));
+            foreach (var s in WorldLayout.Rail.Stations)
+                l.Add(new Place("station", s.Name, s.Id, G(s.PlatformCenter), "the railway: train_board here"));
+            foreach (var pk in WorldLayout.Peaks)
+                l.Add(new Place("peak", pk.Name, "peak_" + pk.Index, new Vector3(pk.At.X, pk.Height, pk.At.Z), $"{pk.Height:0} m high: climbed, not walked"));
+            if (w.Feature<Caves.CavesFeature>()?.Layout is { } cl)
+                foreach (var c in cl.Caves) l.Add(new Place("cave", c.Name, null, G(c.Outside), "its mouth in the rock"));
+            if (w.Feature<CableCar.CableCarFeature>() is { Line: not null } cc)
+            {
+                l.Add(new Place("cable car", "cable car valley station", "cablecar_valley", cc.StationXf(0) * new Vector3(0, 0, CableCar.CableLine.HallHalfL + 2f), $"up to {cc.Line.Peak.Name}: cablecar_ride"));
+                l.Add(new Place("cable car", "cable car summit station", "cablecar_summit", cc.StationXf(1) * new Vector3(0, 0, CableCar.CableLine.HallHalfL + 2f), null));
+            }
+            foreach (var s in WorldLayout.Sites)
+            {
+                string name = s.Id.Replace('_', ' ');
+                if (s.Kind != null && s.Id.StartsWith(s.Kind + "_"))
+                {
+                    var town = WorldLayout.Towns.FirstOrDefault(t => t.Id == s.Id[(s.Kind.Length + 1)..]);
+                    name = town != null ? $"{town.Name} {s.Kind.Replace('_', ' ')}" : name;
+                }
+                l.Add(new Place("landmark", name, s.Id, G(s.Center), null));
+            }
+            l.Add(new Place("landmark", "the lake", "lake", G(WorldLayout.LakeCenter), "water: fish here"));
+            l.Add(new Place("landmark", "Clover Ranch", "ranch", G(WorldLayout.RanchCenter), "horses"));
+            return places = l;
+        }
+
+        /// <summary>A walk_to / face target by name: (where it is now, a name for it, how near is near enough).</summary>
+        static (Func<Vector3?> At, string Name, float Within)? Resolve(GameWorld w, string q)
+        {
+            q = q.Trim();
+            bool Is(string s) => s != null && string.Equals(s, q, StringComparison.OrdinalIgnoreCase);
+            bool Has(string s) => s != null && s.Contains(q, StringComparison.OrdinalIgnoreCase);
+            // players
+            if (NetFeature.Instance is NetFeature net)
+            {
+                var rp = net.Others.FirstOrDefault(o => Is(o.PlayerName)) ?? net.Others.FirstOrDefault(o => Has(o.PlayerName));
+                if (rp != null) return (() => IsLive(rp) ? rp.GlobalPosition : null, rp.PlayerName, 2.5f);
+            }
+            // someone or something one can walk up to (villagers, residents, horses, dogs)
+            foreach (var pass in new[] { true, false })
+                foreach (var it in w.Interactables)
+                {
+                    string n = it switch { Villager v => v.Look?.Name, Resident r => r.ResidentName, Horse h => h.Look.Name, Dog d => d.DogName, _ => null };
+                    if (n != null && (pass ? Is(n) : Has(n)))
+                    {
+                        var node = it as Node3D;
+                        return (() => node != null && GodotObject.IsInstanceValid(node) ? node.GlobalPosition : null, n, Math.Max(1.4f, it.InteractRadius * 0.6f));
+                    }
+                }
+            // lots: in front of the lot, by its sign
+            var site = WorldLayout.Lots.FirstOrDefault(l => Is(l.Id) || Is(l.Name)) ?? WorldLayout.Lots.FirstOrDefault(l => Has(l.Name) && q.Length > 3);
+            if (site != null)
+            {
+                var fr = WorldLayout.FrontDir(site.Turns);
+                var (ex, ez) = WorldLayout.LotExtent(site);
+                float off = ((site.Turns & 1) == 0 ? ez : ex) * 0.5f + 2.2f;
+                var left = new P2(fr.Z, -fr.X);
+                var at = w.Terrain.OnGround(site.Center.X + fr.X * off + left.X * 2.4f, site.Center.Z + fr.Z * off + left.Z * 2.4f);
+                return (() => at, $"the lot {site.Id} ({site.Name})", 1.5f);
+            }
+            var pl = Places(w);
+            var p = pl.FirstOrDefault(x => Is(x.Name) || Is(x.Id)) ?? pl.FirstOrDefault(x => Has(x.Name) || Has(x.Id));
+            if (p != null) return (() => p.At, p.Name, p.Kind == "town" ? 8f : p.Kind == "cave" ? 2f : 3f);
+            return null;
+        }
+
+        static bool IsLive(Node n) => n != null && GodotObject.IsInstanceValid(n) && n.IsInsideTree();
+
+        static Pace PaceArg(McpArgs a) => a.Str("pace", "run") switch { "walk" => Pace.Walk, "sprint" => Pace.Sprint, _ => Pace.Run };
+
+        public static void Register(McpRegistry r, AgentFeature f)
+        {
+            var w = f.World;
+
+            r.AddSync("look", "What you see and hear around you: yourself (where, which way you face, on what ground, riding, sitting, " +
+                "climbing, your breath), the time and weather, what the interact key would do right now (focus), who and what is near " +
+                "(players, villagers, animals, horses, dogs, lot signs, gates, seats, campfires, things to use: with distance, compass " +
+                "direction and which way from you: ahead, left, behind-right...), the nearest named places, and how many unread messages " +
+                "you have (inbox).", S.Object(("radius", S.Num("How far to look, metres (default 30).", 5, 150))), (c, a) =>
+                {
+                    float radius = (float)a.Num("radius", 30);
+                    var p = w.Player;
+                    var me = f.Me;
+                    float facing = p.Riding is Horse hr ? hr.Yaw : p.Facing;
+                    var mine = new JsonObject
+                    {
+                        ["name"] = p.Appearance.Name,
+                        ["position"] = McpCtx.V3(me),
+                        ["facing"] = CompassName(YawBearing(facing)),
+                        ["facing_bearing"] = R(YawBearing(facing), 0),
+                        ["where"] = WorldLayout.RegionAt(new P2(me.X, me.Z)),
+                        ["ground"] = GroundAt(w, me.X, me.Z),
+                        ["mode"] = w.Mode.ToString(),
+                    };
+                    if (p.Swimming) mine["swimming"] = true;
+                    if (p.Riding is Horse h) mine["riding"] = "horse " + h.Look.Name;
+                    else if (p.Riding is Trains.TrainCar) mine["riding"] = "the train";
+                    else if (p.Riding is CableCar.CableCabin) mine["riding"] = "the cable car";
+                    if (p.Seated != null) mine["sitting"] = true;
+                    if (p.OnLadder != null) mine["on_ladder"] = true;
+                    if (p.OnCliff) mine["climbing"] = true;
+                    if (p.OnCliff || p.Stamina < Cliffs.Stamina) mine["breath"] = $"{p.Stamina:0} of {Cliffs.Stamina:0}";
+                    if (p.Fainted) mine["fainted"] = true;
+                    if (w.Mode == GameMode.Build && w.Feature<LotsFeature>()?.Build.Lot is LotNode bl) mine["building_on"] = bl.Site.Id;
+                    if (f.Nav.Busy) mine["walking_to"] = new JsonObject { ["to"] = f.Nav.TargetName, ["remaining_m"] = R(f.Nav.Remaining, 0) };
+                    else if (f.Nav.State == NavState.Failed && f.Nav.Why != null) mine["last_walk"] = f.Nav.Why;
+
+                    float storm = WorldLayout.Storm(me.X, me.Z);
+                    var time = new JsonObject
+                    {
+                        ["clock"] = w.Time.Clock, ["day"] = w.Time.Day,
+                        ["light"] = w.Time.Night > 0.6f ? "night" : w.Time.Night > 0.15f ? (w.Time.Hour < 12 ? "dawn" : "dusk") : "day",
+                    };
+                    if (WorldLayout.Snow(me.X, me.Z) > 0.5f) time["snowy"] = true;
+                    if (storm > 0.05f) time["storm"] = storm > 0.6f ? "a storm throws you about: turn back" : "the wind rises: a storm ahead";
+
+                    var near = new List<(float D, JsonObject O)>();
+                    void Add(string kind, string name, Vector3 at, Action<JsonObject> more = null)
+                    {
+                        float d = Flat(at - me);
+                        if (d > radius) return;
+                        var o = new JsonObject { ["kind"] = kind };
+                        if (name != null) o["name"] = name;
+                        foreach (var kv in Where(me, facing, at)) o[kv.Key] = kv.Value?.DeepClone();
+                        more?.Invoke(o);
+                        near.Add((d, o));
+                    }
+                    if (NetFeature.Instance is NetFeature net)
+                        foreach (var o in net.Others)
+                            if (o.HasState) Add("player", o.PlayerName, o.GlobalPosition, j =>
+                            {
+                                if (o.OnTrain) j["doing"] = "on the train";
+                                else if (!string.IsNullOrEmpty(o.Latest.Horse)) j["doing"] = "riding";
+                                else if (o.Building) j["doing"] = "building";
+                                else if (o.Rig.Pose != RigPose.Normal) j["doing"] = o.Rig.Pose.ToString().ToLowerInvariant();
+                            });
+                    foreach (var it in w.Interactables)
+                    {
+                        string prompt;
+                        try { prompt = it.InteractPrompt; } catch { continue; }
+                        if (string.IsNullOrEmpty(prompt)) continue;
+                        var at = it.InteractPoint;
+                        if (at.Y < -500) continue;
+                        bool usable = it.CanInteract(p);
+                        // (what rides along with you and is of no use now: the horse under you, a "get off" that is not)
+                        if (!usable && Flat(at - me) < 0.6f) continue;
+                        var (kind, name) = it switch
+                        {
+                            Villager v => ("villager", (string)v.Look?.Name),
+                            Resident rs => ("resident", rs.ResidentName),
+                            Horse hh => ("horse", hh.Look.Name),
+                            Dog dg => (dg.Tamed ? "dog (tame)" : "dog", dg.DogName),
+                            LotNode ln => ("lot sign", $"{ln.Site.Id} ({ln.Site.Name}){(ln.Model.IsEmpty ? ", empty" : "")}"),
+                            GateSpot => ("gate", null),
+                            _ => ("thing", null),
+                        };
+                        Add(kind, name, at, j => { j["use"] = prompt; if (!usable) j["usable"] = false; else if (f.InReach(it)) j["in_reach"] = true; });
+                    }
+                    if (w.Feature<AmbientFeature>() is AmbientFeature amb)
+                        foreach (var an in amb.Animals)
+                            if (an.Visible) Add("animal", an.Kind, an.GlobalPosition, j => j["doing"] = an.State.ToString().ToLowerInvariant());
+                    if (w.Feature<Campfire.CampfireFeature>() is Campfire.CampfireFeature cf)
+                        foreach (var fire in cf.Fires)
+                            Add("campfire", string.IsNullOrEmpty(fire.Owner) ? null : fire.Owner + "'s", cf.Centre(fire), j => j["state"] = fire.State(cf.Now).ToString().ToLowerInvariant());
+                    near.Sort((x, y) => x.D.CompareTo(y.D));
+                    var arr = new JsonArray();
+                    foreach (var (_, o) in near.Take(a.Int("limit", 40))) arr.Add(o);
+
+                    var placesNear = new JsonArray();
+                    foreach (var pl in Places(w).OrderBy(x => Flat(x.At - me)).Take(4))
+                    {
+                        var o = new JsonObject { ["kind"] = pl.Kind, ["name"] = pl.Name };
+                        foreach (var kv in Where(me, facing, pl.At)) o[kv.Key] = kv.Value?.DeepClone();
+                        placesNear.Add(o);
+                    }
+                    var unread = f.Unread(false);
+                    var res = new JsonObject
+                    {
+                        ["me"] = mine, ["time"] = time,
+                        ["focus"] = w.Focus?.InteractPrompt,
+                        ["near"] = arr,
+                        ["places"] = placesNear,
+                        ["unread"] = unread.Count,
+                    };
+                    if (unread.Count > 0) res["latest"] = new JsonArray(unread.TakeLast(3).Select(h => (JsonNode)AgentFeature.Json(h)).ToArray());
+                    return McpToolResult.Compact(res);
+                });
+
+            r.AddSync("places", "The named places of the world, nearest first: towns, railway stations, mountain peaks, caves, the cable " +
+                "car's stations, landmarks (windmill, harbours, the lake...). kind narrows it (town, station, peak, cave, cable car, " +
+                "landmark). walk_to takes any of these names.", S.Object(("kind", S.Str("Only this kind.")), ("limit", S.Int("How many (default 40).", 1, 400))), (c, a) =>
+                {
+                    var me = f.Me;
+                    float facing = w.Player.Facing;
+                    var kind = a.Str("kind");
+                    var arr = new JsonArray();
+                    foreach (var pl in Places(w).Where(x => kind == null || x.Kind == kind).OrderBy(x => Flat(x.At - me)).Take(a.Int("limit", 40)))
+                    {
+                        var o = new JsonObject { ["kind"] = pl.Kind, ["name"] = pl.Name };
+                        if (pl.Id != null) o["id"] = pl.Id;
+                        foreach (var kv in Where(me, facing, pl.At)) o[kv.Key] = kv.Value?.DeepClone();
+                        if (pl.Note != null) o["note"] = pl.Note;
+                        arr.Add(o);
+                    }
+                    return McpToolResult.Compact(new JsonObject { ["places"] = arr, ["lots"] = "lot_list has the building lots" });
+                });
+
+            r.Add("walk_to", "Walks (runs by default) to a point or a named target, finding the way round houses, fences, water and " +
+                "cliffs, the way a player who knows the way would: x, z, or to (a place from places, a lot id or name, a player, " +
+                "a villager, a horse, a dog: it follows them if they move). Waits until there, or until wait_s (default 60): then it keeps " +
+                "walking in the background (call walk_to with no arguments to wait again, look to see how far, stop to stop). " +
+                "Riding a horse, it steers the horse. It does not climb: the mountains are climbed (cliff_find).",
+                S.Object(("x", S.Num("East-west, metres.")), ("z", S.Num("North-south, metres (north is -z).")),
+                    ("to", S.Str("A name: place, lot, player, villager, horse, dog.")),
+                    ("pace", S.Str("walk, run (default) or sprint.", "walk", "run", "sprint")),
+                    ("within", S.Num("How near is near enough, metres (default 1.5).", 0.3, 50)),
+                    ("wait_s", S.Num("How long to wait for it, seconds (default 60).", 0, 900))), async (c, a) =>
+                {
+                    if (w.Mode != GameMode.Play) throw new McpToolException($"you are in {w.Mode} mode (build_exit first)");
+                    if (w.Player.Seated != null) throw new McpToolException("you are sitting: seat_stand first");
+                    if (w.Player.Riding is Trains.TrainCar) throw new McpToolException("you are on the train: train_alight at a station");
+                    if (w.Player.Riding is CableCar.CableCabin) throw new McpToolException("you are in the cable car: cablecar_alight at a station");
+                    if (a.Has("to") || a.Has("x"))
+                    {
+                        (Func<Vector3?> At, string Name, float Within) t;
+                        if (a.Has("to")) t = Resolve(w, a.ReqStr("to")) ?? throw new McpToolException($"don't know '{a.Str("to")}' (places, lot_list, look)");
+                        else
+                        {
+                            float x = (float)a.ReqNum("x"), z = (float)a.ReqNum("z");
+                            var at = w.Terrain.OnGround(x, z);
+                            t = (() => at, $"({x:0}, {z:0})", 1.5f);
+                        }
+                        f.Nav.Go(t.At, (float)a.Num("within", t.Within), PaceArg(a), t.Name);
+                    }
+                    else if (!f.Nav.Busy)
+                        return McpToolResult.Compact(new JsonObject { ["state"] = f.Nav.State.ToString().ToLowerInvariant(), ["why"] = f.Nav.Why, ["at"] = McpCtx.V3(f.Me) });
+                    double wait = a.Num("wait_s", 60);
+                    ulong t0 = Godot.Time.GetTicksMsec();
+                    var start = f.Me;
+                    while (f.Nav.Busy && (Godot.Time.GetTicksMsec() - t0) / 1000.0 < wait) await c.Frames(1);
+                    var me = f.Me;
+                    var o = new JsonObject
+                    {
+                        ["state"] = f.Nav.State.ToString().ToLowerInvariant(),
+                        ["to"] = f.Nav.TargetName,
+                        ["at"] = McpCtx.V3(me),
+                        ["where"] = WorldLayout.RegionAt(new P2(me.X, me.Z)),
+                        ["walked_m"] = R(Flat(me - start), 0),
+                        ["seconds"] = R((Godot.Time.GetTicksMsec() - t0) / 1000f),
+                    };
+                    if (f.Nav.Busy) { o["remaining_m"] = R(f.Nav.Remaining, 0); o["note"] = "still walking: walk_to with no arguments waits for it, stop stops"; }
+                    if (f.Nav.Why != null && !f.Nav.Busy) o["why"] = f.Nav.Why;
+                    var heard = f.Unread(false);
+                    if (heard.Count > 0) o["unread"] = heard.Count;
+                    return McpToolResult.Compact(o);
+                }, mutates: true, timeout: 960);
+
+            r.AddSync("stop", "Stops walking (walk_to) where you are.", S.Object(), (c, a) =>
+            {
+                bool was = f.Nav.Busy;
+                f.Nav.Stop("stopped");
+                return McpToolResult.Compact(new JsonObject { ["stopped"] = was, ["at"] = McpCtx.V3(f.Me) });
+            }, mutates: true);
+
+            r.Add("face", "Turns to face something: x, z; or to (a name, as walk_to); or bearing (compass degrees: 0 north, 90 east, 180 " +
+                "south, 270 west). Then move_forward (input_hold) goes that way.", S.Object(("x", S.Num("x")), ("z", S.Num("z")),
+                    ("to", S.Str("A name.")), ("bearing", S.Num("Compass degrees.", 0, 360))), async (c, a) =>
+                {
+                    float yaw;
+                    var me = w.Player.GlobalPosition;
+                    if (a.OptNum("bearing") is double b) yaw = -Mathf.DegToRad((float)b);
+                    else
+                    {
+                        Vector3 at;
+                        if (a.Has("to")) at = (Resolve(w, a.ReqStr("to")) ?? throw new McpToolException($"don't know '{a.Str("to")}'")).At() ?? throw new McpToolException("gone");
+                        else at = new Vector3((float)a.ReqNum("x"), me.Y, (float)a.ReqNum("z"));
+                        var d = at - me;
+                        yaw = Mathf.Atan2(-d.X, -d.Z);
+                    }
+                    if (f.Nav.Busy) f.Nav.Stop("turned");
+                    f.Nav.Face(yaw);
+                    await c.WaitUntil(() => !f.Nav.Turning, 3, "turning");
+                    return McpToolResult.Compact(new JsonObject { ["facing"] = CompassName(YawBearing(w.Player.Facing)), ["bearing"] = R(YawBearing(w.Player.Facing), 0), ["focus"] = w.Focus?.InteractPrompt });
+                }, mutates: true);
+
+            r.Add("climb", "Climbs the rock you hold on to, holding the key a climber holds: up (move_forward), down, left or right " +
+                "along it, until you top out onto a ledge, your breath runs low (keep_breath, default 15 of 100: then rest on a ledge " +
+                "or come down), or seconds pass (default 20). Standing at the foot of a cliff facing it (cliff_find go=true), it grabs " +
+                "on first. jump leaps up a bit (input_hold jump, costs breath).", S.Object(
+                    ("dir", S.Str("up (default), down, left or right.", "up", "down", "left", "right")),
+                    ("seconds", S.Num("At most this long (default 20).", 0.5, 120)),
+                    ("keep_breath", S.Num("Stop when breath falls to this (default 15).", 0, 100))), async (c, a) =>
+                {
+                    var p = w.Player;
+                    if (w.Mode != GameMode.Play) throw new McpToolException($"you are in {w.Mode} mode");
+                    string key = a.Str("dir", "up") switch { "down" => GameInput.Back, "left" => GameInput.Left, "right" => GameInput.Right, _ => GameInput.Forward };
+                    float y0 = p.GlobalPosition.Y;
+                    if (f.Nav.Busy) f.Nav.Stop("climbing");
+                    if (!p.OnCliff)
+                    {
+                        // grab on: walk into the rock
+                        Input.ActionPress(GameInput.Forward);
+                        try { await c.WaitUntil(() => p.OnCliff, 4, "a hold on the rock"); }
+                        catch (McpToolException) { throw new McpToolException("there is no rock to climb in front of you (cliff_find go=true stands you at one)"); }
+                        finally { Input.ActionRelease(GameInput.Forward); }
+                    }
+                    double secs = a.Num("seconds", 20), keep = a.Num("keep_breath", 15);
+                    ulong t0 = Godot.Time.GetTicksMsec();
+                    string why = "time is up";
+                    Input.ActionPress(key);
+                    try
+                    {
+                        while (true)
+                        {
+                            await c.Frames(1);
+                            if (!p.OnCliff) { why = p.GlobalPosition.Y > y0 + 0.5f ? "topped out: off the rock, on top" : "off the rock"; break; }
+                            if (p.Stamina <= keep) { why = "out of breath: rest (a ledge, or let go with input_hold walk) before going on"; break; }
+                            if ((Godot.Time.GetTicksMsec() - t0) / 1000.0 >= secs) break;
+                        }
+                    }
+                    finally { Input.ActionRelease(key); }
+                    return McpToolResult.Compact(new JsonObject
+                    {
+                        ["why"] = why, ["on_rock"] = p.OnCliff, ["breath"] = R(p.Stamina, 0), ["winded"] = p.Winded,
+                        ["climbed_m"] = R(p.GlobalPosition.Y - y0), ["position"] = McpCtx.V3(p.GlobalPosition),
+                        ["ground"] = GroundAt(w, p.GlobalPosition.X, p.GlobalPosition.Z),
+                    });
+                }, mutates: true, timeout: 150);
+
+            r.Add("interact", "Presses the interact key (E), as a player does: on what is in focus (look's focus), or on a named thing " +
+                "near you (target: words from its name or what it does, as look lists them: 'Bram', 'Board the train', 'gate', " +
+                "'Sit'): you walk up to it and turn to it first. Talks to villagers, sits down, opens gates, mounts horses, boards the " +
+                "train, rings for the cable car, tames dogs, builds on a lot (its sign). Returns what happened and what was said.",
+                S.Object(("target", S.Str("What to use (optional: the thing in focus).")), ("radius", S.Num("How far to look for it (default 40 m).", 1, 150))), async (c, a) =>
+                {
+                    IInteractable it;
+                    string q = a.Str("target");
+                    if (string.IsNullOrWhiteSpace(q))
+                        it = w.Focus ?? throw new McpToolException("nothing in reach to use: look lists what is near (then interact with a target)");
+                    else
+                    {
+                        string Name(IInteractable x) => x switch { Villager v => v.Look?.Name, Resident rs => rs.ResidentName, Horse h => h.Look.Name, Dog d => d.DogName, LotNode ln => ln.Site.Id + " " + ln.Site.Name, GateSpot => "gate", _ => null };
+                        bool Match(IInteractable x) => (Name(x)?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) || (x.InteractPrompt?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false);
+                        float rad = (float)a.Num("radius", 40);
+                        it = f.FindNear(x => Match(x) && x.CanInteract(w.Player), f.Me, rad) ?? f.FindNear(Match, f.Me, rad)
+                             ?? throw new McpToolException($"nothing called '{q}' within {rad:0} m (look lists what is near)");
+                    }
+                    string prompt = it.InteractPrompt;
+                    long before = f.Seq;
+                    await f.Use(c, it, prompt);
+                    await c.Seconds(0.6);
+                    var o = new JsonObject
+                    {
+                        ["used"] = prompt, ["mode"] = w.Mode.ToString(),
+                        ["riding"] = w.Player.Riding switch { Horse h => "horse " + h.Look.Name, Trains.TrainCar => "the train", CableCar.CableCabin => "the cable car", _ => null },
+                        ["sitting"] = w.Player.Seated != null,
+                        ["heard"] = new JsonArray(f.Since(before).Select(h => (JsonNode)AgentFeature.Json(h)).ToArray()),
+                    };
+                    return McpToolResult.Compact(o);
+                }, mutates: true, timeout: 400);
+
+            r.AddSync("say", "Says something to everyone in the game (the chat; it shows over your head too). Be kind: others may be children.",
+                S.Object(("text", S.Str("What to say (up to 200 characters)."))), (c, a) =>
+                {
+                    var net = NetFeature.Instance;
+                    if (net == null || !net.Online) throw new McpToolException("you are not in a game with others (agent_join)");
+                    string text = a.ReqStr("text");
+                    net.Say(text);
+                    return McpToolResult.Compact(new JsonObject { ["said"] = text.Length > 200 ? text[..200] : text });
+                }, mutates: true);
+
+            r.AddSync("inbox", "What you heard and what happened since you last looked: chat from players, what villagers and residents " +
+                "near you said, notices (a train arriving, a rope slipping off, someone joining). peek=true leaves them unread.",
+                S.Object(("peek", S.Bool("Do not mark them read."))), (c, a) =>
+                {
+                    var l = f.Unread(!a.Bool("peek", false));
+                    return McpToolResult.Compact(new JsonObject { ["messages"] = new JsonArray(l.Select(h => (JsonNode)AgentFeature.Json(h)).ToArray()), ["clock"] = w.Time.Clock });
+                });
+
+            r.Add("emote", "Waves (the emote key, G). Sitting on a log of a burning fire it plays the guitar instead (guitar_play).", S.Object(), async (c, a) =>
+            {
+                Input.ParseInputEvent(new InputEventAction { Action = GameInput.Emote, Pressed = true, Strength = 1f });
+                await c.Frames(2);
+                Input.ParseInputEvent(new InputEventAction { Action = GameInput.Emote, Pressed = false });
+                await c.Frames(10);
+                return McpToolResult.Compact(new JsonObject { ["pose"] = w.Player.Rig.Pose.ToString() });
+            }, mutates: true);
+
+            // ---- who the agent is
+
+            r.Add("agent_join", "Joins a multiplayer game as a player (the agent gateway's join calls this): address (host[:port]), name, " +
+                "and a look: appearance (as player_appearance shows it) or look_seed; home is the folder that keeps who this player is (their " +
+                "look, their journal) between visits.", S.Object(
+                    ("address", S.Str("host[:port], e.g. 127.0.0.1:7777.")), ("name", S.Str("The player's name.")),
+                    ("look_seed", S.Int("A random look from this seed (default: from the name).")),
+                    ("appearance", S.Any("Appearance fields (player_appearance), over the remembered or random look.")),
+                    ("home", S.Str("Folder for the player's file and journal (default user://agents)."))), async (c, a) =>
+                {
+                    var net = NetFeature.Instance ?? throw new McpToolException("no multiplayer in this game");
+                    if (net.Online) throw new McpToolException($"already in {net.ServerName} as {net.MyName} (agent_leave first)");
+                    string name = CleanName(a.ReqStr("name"));
+                    string home = a.Str("home") is { Length: > 0 } hd ? hd : ProjectSettings.GlobalizePath("user://agents");
+                    string file = System.IO.Path.Combine(home, FileName(name) + ".json");
+                    Appearance look = null;
+                    if (!a.Has("look_seed") && System.IO.File.Exists(file))
+                    {
+                        try { look = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(file))?["player"]?["appearance"] is JsonNode an ? Appearance.FromJson(an) : null; }
+                        catch (Exception e) { GD.PrintErr($"[agent] {file}: {e.Message}"); }
+                    }
+                    look ??= Appearance.Random(new Random(a.OptInt("look_seed") ?? StableHash(name)));
+                    if (a.Obj("appearance") is JsonObject ap)
+                    {
+                        var j = look.ToJson();
+                        foreach (var kv in ap) j[kv.Key] = kv.Value?.DeepClone();
+                        look = Appearance.FromJson(j);
+                    }
+                    look.Name = name;
+                    f.IdentityFile = file;
+                    SaveSystem.PathOverride = file;
+                    w.Feature<Journal.JournalFeature>()?.Reload();
+                    w.Player.SetAppearance(look);
+                    f.SaveIdentity();
+                    f.Nav.Stop("joining");
+                    f.ClearInbox();
+                    net.Join(a.ReqStr("address"), look);
+                    await c.WaitUntil(() => net.Online || !net.Connecting, 30, "the game's world");
+                    if (!net.Online) throw new McpToolException(net.Status ?? "could not join");
+                    await c.Frames(10);
+                    var me = f.Me;
+                    return McpToolResult.Compact(new JsonObject
+                    {
+                        ["joined"] = net.ServerName, ["name"] = net.MyName, ["position"] = McpCtx.V3(me),
+                        ["where"] = WorldLayout.RegionAt(new P2(me.X, me.Z)),
+                        ["players"] = new JsonArray(net.Others.Select(o => (JsonNode)o.PlayerName).ToArray()),
+                        ["look"] = look.ToJson(),
+                        ["next"] = "look around (look), see the world (places), walk (walk_to), say hello (say)",
+                    });
+                }, mutates: true, timeout: 45);
+
+            r.AddSync("agent_leave", "Leaves the multiplayer game.", S.Object(), (c, a) =>
+            {
+                var net = NetFeature.Instance;
+                f.Nav.Stop("left");
+                if (net?.Online == true) net.Leave();
+                return McpToolResult.Compact(new JsonObject { ["left"] = true });
+            }, mutates: true);
+
+            r.AddSync("agent_info", "This game as an agent's body: whether it is in a game, as whom, and whether it plays by the rules.", S.Object(), (c, a) =>
+            {
+                var net = NetFeature.Instance;
+                return McpToolResult.Compact(new JsonObject
+                {
+                    ["ready"] = w.Ready, ["agent_mode"] = AgentMode.Active, ["fair"] = AgentMode.Fair,
+                    ["online"] = net?.Online ?? false, ["connecting"] = net?.Connecting ?? false, ["status"] = net?.Status,
+                    ["name"] = net?.Online == true ? net.MyName : w.Player.Appearance.Name, ["server"] = net?.ServerName,
+                    ["mode"] = w.Mode.ToString(),
+                });
+            });
+        }
+
+        static string CleanName(string n)
+        {
+            var s = new string((n ?? "").Trim().Where(ch => char.IsLetterOrDigit(ch) || ch is ' ' or '-' or '\'' or '_').ToArray()).Trim();
+            if (s.Length == 0) throw new McpToolException("give your player a name (letters)");
+            return s.Length > 24 ? s[..24] : s;
+        }
+
+        static string FileName(string name) => new string(name.ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());
+
+        static int StableHash(string s)
+        {
+            unchecked { int h = 23; foreach (char ch in s.ToLowerInvariant()) h = h * 31 + ch; return h & 0x7fffffff; }
+        }
+
+        // ---- the walked versions (agent mode): the tool's own job, done the way a player does it
+
+        public static void Fair(McpRegistry r)
+        {
+            var f = AgentFeature.Instance;
+            if (f == null) return;
+            var w = f.World;
+            McpArgs Without(McpArgs a, params string[] names)
+            {
+                var o = (JsonObject)a.Raw.DeepClone();
+                foreach (var n in names) o.Remove(n);
+                return new McpArgs(o);
+            }
+            void Walk(string name, string note, Func<Func<McpCtx, McpArgs, Task<McpToolResult>>, McpCtx, McpArgs, Task<McpToolResult>> run)
+            {
+                var t = r.Find(name);
+                if (t == null) return;
+                var orig = t.Run;
+                t.Run = (c, a) => run(orig, c, a);
+                t.TimeoutSec = Math.Max(t.TimeoutSec, 600);
+                t.Info.Description = (t.Info.Description ?? "") + " " + note;
+            }
+            Vector3 Ground(Vector3 v) => w.Terrain.OnGround(v.X, v.Z);
+
+            Walk("train_board", "(You walk to the station first, if it is near; you wait for the train, calling it at the timetable board, and board it.)", async (orig, c, a) =>
+            {
+                var rail = w.Feature<Trains.RailwayFeature>() ?? throw new McpToolException("this world has no railway");
+                var me = f.Me;
+                var want = a.Str("station");
+                var st = want != null
+                    ? WorldLayout.Rail.Stations.FirstOrDefault(x => string.Equals(x.Id, want, StringComparison.OrdinalIgnoreCase) || string.Equals(x.Name, want, StringComparison.OrdinalIgnoreCase))
+                      ?? throw new McpToolException($"no station '{want}' (railway_info)")
+                    : WorldLayout.Rail.Stations.OrderBy(x => (x.PlatformCenter - new P2(me.X, me.Z)).Length).First();
+                if (w.Player.Riding is Horse) w.Feature<HorsesFeature>()?.Dismount();
+                var pc = w.Terrain.OnGround(st.PlatformCenter.X, st.PlatformCenter.Z);
+                await f.WalkTo(c, () => pc, 4f, st.Name + "'s platform");
+                bool there() => rail.Train.State == Trains.TrainState.Dwelling && rail.Train.AtStation == st;
+                if (!there() && rail.Eta(st) > 25f)
+                {
+                    var tt = f.FindNear(i => i.InteractPrompt.StartsWith("Wait for the train") && i.CanInteract(w.Player), pc, 40f);
+                    if (tt != null) await f.Use(c, tt, "the timetable board");
+                }
+                await c.WaitUntil(there, 480, "the train to come in");
+                var board = f.FindNear(i => i.InteractPrompt.StartsWith("Board the train") && i.CanInteract(w.Player), f.Me, 60f)
+                            ?? throw new McpToolException("the train is in, but no door is in reach");
+                await f.Use(c, board, "the train");
+                await c.WaitUntil(() => w.Player.Riding is Trains.TrainCar, 5, "getting on");
+                return McpToolResult.Compact(new JsonObject { ["boarded"] = true, ["at"] = st.Name, ["note"] = "train_skip goes on to the next stop, train_alight gets off there" });
+            });
+
+            Walk("cablecar_ride", "(You walk into the station first, if it is near, ring for a cabin and get in.)", async (orig, c, a) =>
+            {
+                var cc = w.Feature<CableCar.CableCarFeature>();
+                if (cc?.Line == null) throw new McpToolException("this world has no cable car");
+                var me = f.Me;
+                int st = a.Str("from") switch { "valley" => 0, "summit" => 1, null => cc.StationXf(0).Origin.DistanceTo(me) <= cc.StationXf(1).Origin.DistanceTo(me) ? 0 : 1, var o => throw new McpToolException($"from must be valley or summit, not '{o}'") };
+                var xf = cc.StationXf(st);
+                var door = xf * new Vector3(0, 0, CableCar.CableLine.HallHalfL + 2f);
+                var platform = xf * new Vector3(0, 0.3f, -1.5f);
+                if (Flat(platform - me) > 6f) await f.WalkTo(c, () => door, 2f, cc.StationName(st));
+                await f.WalkTo(c, () => platform, 1.5f, "the platform");
+                IInteractable Board() => f.FindNear(i => i.InteractPrompt.StartsWith("Ride the cable car") && i.CanInteract(w.Player), platform, 20f);
+                if (Board() == null)
+                {
+                    var bell = f.FindNear(i => i.InteractPrompt.StartsWith("Ring for the cable car") && i.CanInteract(w.Player), platform, 20f);
+                    if (bell != null) await f.Use(c, bell, "the bell");
+                    await c.WaitUntil(() => Board() != null, 400, "a cabin");
+                }
+                await f.Use(c, Board(), "the cabin");
+                await c.WaitUntil(() => cc.Riding, 5, "getting in");
+                return McpToolResult.Compact(new JsonObject { ["riding"] = cc.RidingCabin?.Index, ["from"] = cc.StationName(st), ["note"] = "cablecar_skip to the end of the ride, cablecar_alight to get out" });
+            });
+
+            Walk("horse_mount", "(You walk up to the horse first.)", async (orig, c, a) =>
+            {
+                if (a.Bool("dismount", false)) return await orig(c, a);
+                var hf = w.Feature<HorsesFeature>() ?? throw new McpToolException("no horses");
+                var h = hf.Horses.FirstOrDefault(x => x.Id == a.Str("id")) ?? hf.LastRidden ?? throw new McpToolException("which horse? (horse_list)");
+                if (w.Player.Riding != null) hf.Dismount();
+                await f.Use(c, h, h.Look.Name);
+                await c.WaitUntil(() => w.Player.Riding == h, 4, "getting on");
+                return McpToolResult.Compact(new JsonObject { ["riding"] = h.Id, ["name"] = h.Look.Name, ["note"] = "walk_to steers it; horse_mount dismount=true gets off" });
+            });
+
+            Walk("seat_sit", "(You walk to the seat first.)", async (orig, c, a) =>
+            {
+                if (a.OptNum("x") is double x && a.OptNum("z") is double z)
+                {
+                    var at = w.Terrain.OnGround((float)x, (float)z);
+                    await f.WalkTo(c, () => at, 1.4f, "the seat");
+                }
+                return await orig(c, Without(a, "teleport"));
+            });
+
+            Walk("cliff_find", "(go=true: you walk to the place and turn to the rock.)", async (orig, c, a) =>
+            {
+                var res = await orig(c, Without(a, "go"));
+                if (!a.Bool("go", false) || res.IsError || res.Structured is not JsonObject o || o["found"]?.GetValue<bool>() != true) return res;
+                var s = o["stand"] as JsonArray;
+                var stand = new Vector3((float)s[0].GetValue<double>(), (float)s[1].GetValue<double>(), (float)s[2].GetValue<double>());
+                await f.WalkTo(c, () => stand, 0.6f, "the foot of the rock");
+                f.Nav.Face(Mathf.DegToRad((float)o["yaw_deg"].GetValue<double>()));
+                await c.WaitUntil(() => !f.Nav.Turning, 3, "turning");
+                o["position"] = McpCtx.V3(w.Player.GlobalPosition);
+                o["ready"] = "facing the rock: input_hold move_forward climbs";
+                return McpToolResult.Compact(o);
+            });
+
+            Walk("become", "(teleport=true: you walk up to them first.)", async (orig, c, a) =>
+            {
+                if (a.Bool("teleport", false) && a.Str("name") is string name)
+                {
+                    var who = w.Interactables.OfType<IBecomable>().Where(b => string.Equals(b.BecomeLook?.Name, name, StringComparison.OrdinalIgnoreCase) && b.CanBecome(w.Player))
+                        .OrderBy(b => b.Body.GlobalPosition.DistanceTo(f.Me)).FirstOrDefault() ?? throw new McpToolException($"nobody called {name} (villager_list, resident_list)");
+                    await f.WalkTo(c, () => who.Body.GlobalPosition, 1.8f, name);
+                    await f.FaceTowards(c, who.Body.GlobalPosition);
+                }
+                return await orig(c, Without(a, "teleport"));
+            });
+
+            Walk("dog_tame", "(fetch=true: you walk up to the dog first.)", async (orig, c, a) =>
+            {
+                if (a.Bool("fetch", false) && w.Feature<DogsFeature>() is DogsFeature df)
+                {
+                    var me = f.Me;
+                    var dog = a.OptInt("index") is int i && i >= 0 && i < df.Dogs.Count ? df.Dogs[i] : df.Dogs.Where(d => !d.Tamed).OrderBy(d => d.GlobalPosition.DistanceTo(me)).FirstOrDefault();
+                    if (dog == null) throw new McpToolException("no wild dog about");
+                    await f.WalkTo(c, () => dog.GlobalPosition, Dog.TameReach - 0.8f, "the " + dog.Kind);
+                    var o = Without(a, "fetch");
+                    o.Raw["index"] = dog.Index;
+                    return await orig(c, o);
+                }
+                return await orig(c, Without(a, "fetch"));
+            });
+
+            Walk("animal_lead", "(fetch=true: you walk up to the animal first.)", async (orig, c, a) =>
+            {
+                if (a.Bool("fetch", false) && !a.Bool("release", false) && w.Feature<AmbientFeature>() is AmbientFeature amb)
+                {
+                    string kind = a.Str("kind");
+                    var me = f.Me;
+                    var an = amb.Animals.Where(x => x.Leadable && !x.Away && x.LedBy == null && (kind == null || x.Kind == kind)).OrderBy(x => x.Position.DistanceTo(me)).FirstOrDefault()
+                             ?? throw new McpToolException("no animal to lead about");
+                    await f.WalkTo(c, () => an.GlobalPosition, 2f, "the " + an.Kind);
+                }
+                return await orig(c, Without(a, "fetch"));
+            });
+
+            async Task SitByFire(McpCtx c)
+            {
+                var cf = w.Feature<Campfire.CampfireFeature>() ?? throw new McpToolException("no campfires");
+                var me = f.Me;
+                var fire = cf.Fires.Where(x => x.Lit(cf.Now)).OrderBy(x => Flat(cf.Centre(x) - me)).FirstOrDefault() ?? throw new McpToolException("no fire burning (fire_make lights one)");
+                var at = cf.Centre(fire);
+                await f.WalkTo(c, () => at, 2.2f, "the fire");
+                var sit = r.Find("seat_sit") ?? throw new McpToolException("no seats");
+                var res = await sit.Run(c, new McpArgs(new JsonObject { ["x"] = at.X, ["z"] = at.Z }));
+                if (res.IsError) throw new McpToolException("could not sit by the fire: " + res.Content.FirstOrDefault()?["text"]);
+                await c.WaitUntil(() => w.Player.Seated != null, 6, "sitting down");
+            }
+            Walk("guitar_play", "(sit=true: you walk to the fire and sit on a log first.)", async (orig, c, a) =>
+            {
+                if (a.Bool("sit", false) && a.Bool("on", true) && w.Player.Seated == null) await SitByFire(c);
+                return await orig(c, Without(a, "sit"));
+            });
+            Walk("fire_rest", "(sit=true: you walk to the fire and sit on a log first.)", async (orig, c, a) =>
+            {
+                if (a.Bool("sit", false) && w.Player.Seated == null) await SitByFire(c);
+                return await orig(c, Without(a, "sit"));
+            });
+
+            Walk("fish_cast", "(With x, z you walk to the water's edge facing that point first.)", async (orig, c, a) =>
+            {
+                if (a.OptNum("x") is double x && a.OptNum("z") is double z)
+                {
+                    var at = new Vector3((float)x, w.Terrain.HeightAt((float)x, (float)z), (float)z);
+                    if (Flat(at - f.Me) > 9f)
+                    {
+                        f.Nav.Go(() => at, 6f, Pace.Run, "the water", stopAtWater: true);
+                        await c.WaitUntil(() => !f.Nav.Busy, 300, "walking to the water");
+                        if (f.Nav.State == NavState.Failed) throw new McpToolException("could not walk to the water: " + f.Nav.Why);
+                    }
+                    await f.FaceTowards(c, at);
+                }
+                return await orig(c, Without(a, "x", "z"));
+            });
+        }
+    }
+}

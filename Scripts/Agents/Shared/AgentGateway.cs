@@ -1,0 +1,438 @@
+// The agent gateway (docs/agents.md), engine-free: one MCP server where AI agents join a multiplayer game as players.
+// Each MCP session that calls join gets a body of its own: a headless copy of the game (--agent) that joins the game
+// like any other player, so it walks, climbs, rides, builds and fishes exactly as people do, and everyone sees it as
+// a player. Every other tool call of that session goes to that game's own MCP server and its answer comes back as it is.
+//
+//   gateway (host's game or Server/)          agents' games (headless, one each)
+//   MCP :8780 ── session A ─────────────────► game A (MCP 127.0.0.1:<port>, token) ──┐
+//             └─ session B ─────────────────► game B                                  ├─► the game server (UDP)
+//                                             (a spare, started ahead, waits)         ┘
+//
+// A spare body is started ahead (generating the world takes ~15 s), so a join is quick, and its tools/list is what every
+// session sees (kept in Dir/tools.json for the next start). A body leaves the game and quits when its session ends
+// (DELETE), when it has not been used for IdleMinutes, and when the gateway goes (each game watches its parent).
+// Who a player is (their look, their journal) is kept in Dir/players, so an agent that joins again as the same name
+// comes back as itself.
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Hearthwick.Mcp;
+
+namespace Hearthwick.Agents
+{
+    public sealed class GatewayOptions
+    {
+        /// <summary>The MCP port agents connect to, and the address it listens on (null: loopback only; another address or
+        /// "*" needs a Token).</summary>
+        public int Port = 8780;
+        public string Bind;
+        public string Token;
+        /// <summary>Where the agents' games join (the game server), and the world's seed (they must build the same world).</summary>
+        public string JoinAddress = "127.0.0.1:7777";
+        public int WorldSeed = 1207;
+        /// <summary>How to start a game: the program and the arguments before "--" (e.g. --path project --headless).</summary>
+        public string GameExe;
+        public List<string> GameArgs = new();
+        /// <summary>Extra game flags after "--" (e.g. --agent-cheats).</summary>
+        public List<string> GameFlags = new();
+        public int MaxAgents = 4;
+        /// <summary>Bodies started ahead of a join (each holds a whole world in memory, about a gigabyte).</summary>
+        public int Spares = 1;
+        public double IdleMinutes = 30;
+        /// <summary>The gateway's folder: tools.json, players/ (who each agent is), logs/.</summary>
+        public string Dir;
+        public Action<string> Log;
+    }
+
+    public sealed class AgentGateway : IDisposable
+    {
+        /// <summary>How to play, for the agents (the gateway's and each agent's game's MCP instructions).</summary>
+        public const string PlayInstructions =
+            "You are a player in Hearthwick, a cozy medieval village builder shared with other players (people and other agents). " +
+            "Play like a person would: walk, look around, talk, build, fish, ride; you move exactly as a player does (no teleporting). " +
+            "Coordinates are world metres: x east, z south (north is -z), y up. Start with look (what is around you, who is near, " +
+            "what the interact key would do) and places (towns, stations, peaks, caves). Move with walk_to (x, z or a name: a place, a " +
+            "lot, a player, a villager; it finds the way and returns when there, or after wait_s while it walks on: call it again " +
+            "with no arguments to keep waiting), face, and input_hold for the keys (jump, sprint, walk; move_forward goes the way you " +
+            "face). interact presses E on the thing in focus or walks up to a named one: talk to villagers, open gates, sit, board the " +
+            "train, ring for the cable car, mount a horse, tame a dog. say talks to everyone; inbox reads what others said and what " +
+            "happened. Building: walk to a lot (lot_list; or mark your own plot with plot_check / plot_create where you stand), " +
+            "build_enter, then build_template / build_room / build_opening / build_prop / build_roof, build_exit. Climbing: cliff_find " +
+            "go=true walks you to the rock, then climb (dir up, down, left or right; climb_state: your breath). The train: train_board at " +
+            "a station (walks onto the platform, waits, boards), train_skip to the next stop, train_alight. Fishing: fish_list, fish_cast " +
+            "with auto=true. Be kind in chat: other players may be children.";
+
+        public const string Instructions =
+            "Hearthwick: join the game first: join with a name (and a look_seed or appearance if you like). You then have a body in " +
+            "the world and every other tool acts as that player; leave when you are done. " + PlayInstructions;
+
+        /// <summary>The gateway's own tools; the agents' games' tools that sessions do not see (the gateway uses them).</summary>
+        static readonly HashSet<string> internalTools = new() { "agent_join", "agent_leave", "agent_info" };
+
+        sealed class Body
+        {
+            public Process Proc;
+            public int Port;
+            public string Token;
+            public McpClient Client;
+            public Task<string> Ready;   // null when ready, else why not
+            public string Session, Name;
+            public DateTime LastUsed = DateTime.UtcNow;
+            public string LogPath;
+            public bool Alive { get { try { return Proc != null && !Proc.HasExited; } catch { return false; } } }
+        }
+
+        readonly GatewayOptions o;
+        readonly McpServerRunner runner = new();
+        McpServerCore core;
+        readonly ConcurrentDictionary<string, Body> bySession = new();
+        readonly List<Body> spares = new();
+        readonly object gate = new();
+        readonly SemaphoreSlim joining = new(1, 1);
+        List<McpToolInfo> agentTools;
+        Timer reaper;
+        bool stopping;
+
+        public AgentGateway(GatewayOptions options) { o = options; }
+
+        public string Url => runner.Url;
+        public bool Running => runner.Running;
+        void Log(string m) => o.Log?.Invoke("[agents] " + m);
+
+        /// <summary>The players this gateway runs now: name, how long since their agent last did something.</summary>
+        public IReadOnlyList<(string Name, TimeSpan Idle, bool Alive)> Players =>
+            bySession.Values.Select(b => (b.Name, DateTime.UtcNow - b.LastUsed, b.Alive)).ToList();
+
+        static readonly List<McpToolInfo> gatewayTools = new()
+        {
+            new McpToolInfo
+            {
+                Name = "join", Destructive = false,
+                Description = "Joins the game as a player: you get a body in the world (it takes a few seconds; the first one up to a minute). " +
+                    "name: your player's name. look_seed: a random look from this number; appearance: look fields (player_appearance lists " +
+                    "them, appearance_options the choices). Joining again with the same name brings back the same look and journal.",
+                InputSchema = McpSchema.Object(
+                    ("name", McpSchema.Str("Your player's name (letters, up to 24).")),
+                    ("look_seed", McpSchema.Int("A random look from this seed.")),
+                    ("appearance", McpSchema.Any("Look fields, e.g. {\"hair\": \"braid\", \"hair_color\": 4}."))),
+            },
+            new McpToolInfo { Name = "leave", Description = "Leaves the game: your body goes home.", InputSchema = McpSchema.Object() },
+            new McpToolInfo { Name = "who", Description = "The agents playing through this gateway now.", InputSchema = McpSchema.Object(), ReadOnly = true },
+        };
+
+        /// <summary>Starts listening and starts the spare bodies. Null, or why not.</summary>
+        public string Start()
+        {
+            if (string.IsNullOrEmpty(o.GameExe)) return "no game to start for the agents (GameExe)";
+            if (!McpServerSettings.IsLoopback(o.Bind) && string.IsNullOrEmpty(o.Token)) return "on the network the agent gateway needs a token";
+            Directory.CreateDirectory(Path.Combine(o.Dir, "players"));
+            Directory.CreateDirectory(Path.Combine(o.Dir, "logs"));
+            LoadToolCache();
+            core = new McpServerCore
+            {
+                ServerName = "hearthwick-agents", ServerTitle = "Hearthwick (agents)", ServerVersion = "1",
+                Instructions = Instructions, Token = string.IsNullOrEmpty(o.Token) ? null : o.Token,
+                AnyHost = !McpServerSettings.IsLoopback(o.Bind),
+                Log = m => { if (!m.StartsWith("notification")) Log(m); },
+            };
+            core.Tools.AddRange(gatewayTools);
+            core.ToolsFor = ToolsFor;
+            core.InvokeIn = Invoke;
+            core.SessionEnded = sid => _ = Release(sid, "the session ended");
+            var err = runner.Start(core, o.Port, o.Bind);
+            if (err != null) return err;
+            reaper = new Timer(_ => Reap(), null, 30_000, 30_000);
+            TopUp();
+            Log($"agents join at {runner.Url} (game {o.JoinAddress}, up to {o.MaxAgents}{(core.Token != null ? ", bearer token" : "")})");
+            return null;
+        }
+
+        public void Stop()
+        {
+            stopping = true;
+            reaper?.Dispose();
+            runner.Stop();
+            List<Body> all;
+            lock (gate) { all = spares.Concat(bySession.Values).ToList(); spares.Clear(); }
+            bySession.Clear();
+            foreach (var b in all) Kill(b, leave: true);
+        }
+
+        public void Dispose() => Stop();
+
+        // ---- tools
+
+        async Task<IReadOnlyList<McpToolInfo>> ToolsFor(string sid)
+        {
+            if (agentTools == null)
+            {
+                // the first start ever: wait for a spare to say what an agent can do
+                Body spare;
+                lock (gate) spare = spares.FirstOrDefault();
+                if (spare != null) await Task.WhenAny(spare.Ready, Task.Delay(TimeSpan.FromSeconds(90)));
+            }
+            var l = new List<McpToolInfo>(gatewayTools);
+            if (agentTools != null) l.AddRange(agentTools.Where(t => !internalTools.Contains(t.Name)));
+            return l;
+        }
+
+        async Task<McpToolResult> Invoke(string sid, string name, JsonObject args)
+        {
+            if (stopping) return McpToolResult.Error("the gateway is shutting down");
+            switch (name)
+            {
+                case "join": return await Join(sid, new McpArgs(args));
+                case "leave":
+                {
+                    if (!bySession.ContainsKey(sid ?? "")) return McpToolResult.Error("you are not in the game");
+                    await Release(sid, "left");
+                    return McpToolResult.Text("You left the game. join to come back.");
+                }
+                case "who":
+                {
+                    var arr = new JsonArray();
+                    foreach (var b in bySession.Values) arr.Add(new JsonObject { ["name"] = b.Name, ["idle_s"] = Math.Round((DateTime.UtcNow - b.LastUsed).TotalSeconds), ["you"] = b.Session == sid });
+                    return McpToolResult.Json(new JsonObject { ["agents"] = arr, ["max"] = o.MaxAgents, ["game"] = o.JoinAddress });
+                }
+            }
+            if (sid == null || !bySession.TryGetValue(sid, out var body)) return McpToolResult.Error("you are not in the game yet: call join (with your player's name) first");
+            if (!body.Alive)
+            {
+                bySession.TryRemove(sid, out _);
+                return McpToolResult.Error($"your player's game stopped (see {body.LogPath}); call join again");
+            }
+            body.LastUsed = DateTime.UtcNow;
+            try { return await body.Client.Call(name, args); }
+            catch (Exception e) { return McpToolResult.Error($"{name}: {e.Message}"); }
+            finally { body.LastUsed = DateTime.UtcNow; }
+        }
+
+        async Task<McpToolResult> Join(string sid, McpArgs a)
+        {
+            if (sid == null) return McpToolResult.Error("no session");
+            string name = a.Str("name");
+            if (string.IsNullOrWhiteSpace(name)) return McpToolResult.Error("join needs your player's name");
+            await joining.WaitAsync();
+            Body body = null;
+            try
+            {
+                if (bySession.TryGetValue(sid, out var mine) && mine.Alive)
+                {
+                    // the same session again: their game may have dropped out of the server; join it again
+                    var info = await mine.Client.Call("agent_info", new JsonObject());
+                    if (info.Structured?["online"]?.GetValue<bool>() == true) return McpToolResult.Error($"you are already in the game as {mine.Name} (leave first to change)");
+                    body = mine;
+                }
+                else
+                {
+                    bySession.TryRemove(sid, out _);
+                    // the same name as a player already in: the agent came back in a new session (its client restarted):
+                    // it takes its body over, where it stands
+                    var old = bySession.FirstOrDefault(kv => string.Equals(kv.Value.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) && kv.Value.Alive);
+                    if (old.Value != null)
+                    {
+                        bySession.TryRemove(old.Key, out _);
+                        core?.EndSession(old.Key);
+                        old.Value.Session = sid;
+                        old.Value.LastUsed = DateTime.UtcNow;
+                        bySession[sid] = old.Value;
+                        Log($"{old.Value.Name} is taken over by a new session");
+                        var here = await old.Value.Client.Call("look", new JsonObject { ["radius"] = 15 });
+                        here.AddText($"You are back as {old.Value.Name}, where you were. Every tool acts as your player; leave when you are done.");
+                        return here;
+                    }
+                    if (bySession.Count >= o.MaxAgents) return McpToolResult.Error($"the game is full for agents ({o.MaxAgents}); try again later");
+                    lock (gate)
+                    {
+                        body = spares.FirstOrDefault(b => b.Alive && (!b.Ready.IsCompleted || b.Ready.Result == null));
+                        if (body != null) spares.Remove(body);
+                    }
+                    body ??= Spawn();
+                }
+                var ready = await Task.WhenAny(body.Ready, Task.Delay(TimeSpan.FromSeconds(150)));
+                if (ready != body.Ready || body.Ready.Result != null)
+                {
+                    Kill(body, false);
+                    return McpToolResult.Error("could not start your player's game: " + (ready == body.Ready ? body.Ready.Result : "it took too long") + $" (log: {body.LogPath})");
+                }
+                var join = new JsonObject { ["address"] = o.JoinAddress, ["name"] = name, ["home"] = Path.Combine(o.Dir, "players") };
+                if (a.OptInt("look_seed") is int seed) join["look_seed"] = seed;
+                if (a.Obj("appearance") is JsonObject ap) join["appearance"] = ap.DeepClone();
+                var r = await body.Client.Call("agent_join", join);
+                if (r.IsError)
+                {
+                    lock (gate) spares.Add(body);   // (still a good body for someone else)
+                    return r;
+                }
+                body.Session = sid;
+                body.Name = r.Structured?["name"]?.GetValue<string>() ?? name;
+                body.LastUsed = DateTime.UtcNow;
+                bySession[sid] = body;
+                Log($"{body.Name} joined (game pid {body.Proc.Id})");
+                r.AddText("You are in the world now. Every tool acts as your player; leave when you are done.");
+                return r;
+            }
+            finally
+            {
+                joining.Release();
+                TopUp();
+            }
+        }
+
+        async Task Release(string sid, string why)
+        {
+            if (sid == null || !bySession.TryRemove(sid, out var b)) return;
+            Log($"{b.Name} leaves ({why})");
+            if (b.Alive)
+            {
+                try { using var cts = new CancellationTokenSource(3000); await b.Client.Call("agent_leave", new JsonObject(), cts.Token); }
+                catch (Exception) { }
+            }
+            Kill(b, false);
+            TopUp();
+        }
+
+        void Reap()
+        {
+            try
+            {
+                foreach (var kv in bySession.ToArray())
+                {
+                    var b = kv.Value;
+                    if (!b.Alive) { bySession.TryRemove(kv.Key, out _); Log($"{b.Name}'s game stopped (log: {b.LogPath})"); continue; }
+                    if ((DateTime.UtcNow - b.LastUsed).TotalMinutes > o.IdleMinutes)
+                    {
+                        _ = Release(kv.Key, $"idle for {o.IdleMinutes:0} minutes");
+                        core?.EndSession(kv.Key);
+                    }
+                }
+                lock (gate) spares.RemoveAll(b => !b.Alive);
+                TopUp();
+            }
+            catch (Exception e) { Log("reaper: " + e.Message); }
+        }
+
+        // ---- bodies
+
+        void TopUp()
+        {
+            if (stopping) return;
+            lock (gate)
+            {
+                spares.RemoveAll(b => !b.Alive || (b.Ready.IsCompleted && b.Ready.Result != null && Kill(b, false)));
+                int want = Math.Min(o.Spares, Math.Max(0, o.MaxAgents - bySession.Count));
+                while (spares.Count < want) spares.Add(Spawn());
+            }
+        }
+
+        static int FreePort()
+        {
+            var l = new TcpListener(IPAddress.Loopback, 0);
+            l.Start();
+            int p = ((IPEndPoint)l.LocalEndpoint).Port;
+            l.Stop();
+            return p;
+        }
+
+        Body Spawn()
+        {
+            var b = new Body { Port = FreePort(), Token = McpServerSettings.GenerateToken() };
+            b.LogPath = Path.Combine(o.Dir, "logs", $"agent-{DateTime.Now:yyyyMMdd-HHmmss}-{b.Port}.log");
+            var psi = new ProcessStartInfo(o.GameExe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var x in o.GameArgs) psi.ArgumentList.Add(x);
+            psi.ArgumentList.Add("--");
+            foreach (var x in new[] { "--agent", "--new", "--save=memory", $"--mcp={b.Port}", $"--mcp-token={b.Token}", $"--agent-parent={Environment.ProcessId}", $"--world-seed={o.WorldSeed}" })
+                psi.ArgumentList.Add(x);
+            foreach (var x in o.GameFlags) psi.ArgumentList.Add(x);
+            var log = new StreamWriter(b.LogPath, true) { AutoFlush = true };
+            try
+            {
+                b.Proc = Process.Start(psi) ?? throw new InvalidOperationException("no process");
+            }
+            catch (Exception e)
+            {
+                log.WriteLine($"could not start {o.GameExe}: {e.Message}");
+                log.Dispose();
+                b.Ready = Task.FromResult($"could not start the game ({o.GameExe}): {e.Message}");
+                return b;
+            }
+            b.Proc.OutputDataReceived += (_, e) => { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
+            b.Proc.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
+            b.Proc.EnableRaisingEvents = true;
+            b.Proc.Exited += (_, _) => { lock (log) { log.WriteLine("[gateway] the game exited"); } };
+            b.Proc.BeginOutputReadLine();
+            b.Proc.BeginErrorReadLine();
+            b.Client = new McpClient($"http://127.0.0.1:{b.Port}/mcp", b.Token);
+            b.Ready = WaitReady(b);
+            Log($"starting a body (pid {b.Proc.Id}, MCP port {b.Port})");
+            return b;
+        }
+
+        async Task<string> WaitReady(Body b)
+        {
+            var t0 = DateTime.UtcNow;
+            while (!McpServerSettings.IsPortOpen(b.Port, 300))
+            {
+                if (!b.Alive) return "the game quit while starting";
+                if ((DateTime.UtcNow - t0).TotalSeconds > 120) return "the game did not open its MCP port";
+                await Task.Delay(400);
+            }
+            try
+            {
+                await b.Client.Initialize();
+                // (agent_info waits for the world to be generated)
+                var info = await b.Client.Call("agent_info", new JsonObject());
+                if (info.IsError) return "agent_info: " + info.Content.FirstOrDefault()?["text"];
+                var tools = await b.Client.ListTools();
+                if (tools.Count > 0) { agentTools = tools; SaveToolCache(tools); }
+                Log($"body ready (pid {b.Proc.Id}) in {(DateTime.UtcNow - t0).TotalSeconds:0} s");
+                return null;
+            }
+            catch (Exception e) { return e.Message; }
+        }
+
+        bool Kill(Body b, bool leave)
+        {
+            try
+            {
+                if (leave && b.Alive && b.Client != null)
+                {
+                    using var cts = new CancellationTokenSource(1500);
+                    try { b.Client.Call("agent_leave", new JsonObject(), cts.Token).Wait(2000); } catch { }
+                }
+                if (b.Alive) b.Proc.Kill(true);
+            }
+            catch (Exception) { }
+            return true;
+        }
+
+        // ---- the tools an agent has, kept for the next start (so tools/list answers at once)
+
+        string CachePath => Path.Combine(o.Dir, "tools.json");
+
+        void LoadToolCache()
+        {
+            try
+            {
+                if (!File.Exists(CachePath)) return;
+                if (JsonNode.Parse(File.ReadAllText(CachePath)) is JsonArray arr)
+                    agentTools = arr.OfType<JsonObject>().Select(McpToolInfo.FromJson).ToList();
+            }
+            catch (Exception e) { Log("tools.json: " + e.Message); }
+        }
+
+        void SaveToolCache(List<McpToolInfo> tools)
+        {
+            try { File.WriteAllText(CachePath, new JsonArray(tools.Select(t => (JsonNode)t.ToJson()).ToArray()).ToJsonString()); }
+            catch (Exception e) { Log("tools.json: " + e.Message); }
+        }
+    }
+}

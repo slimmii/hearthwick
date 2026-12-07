@@ -63,9 +63,20 @@ namespace Hearthwick.Mcp
 
         public readonly List<McpToolInfo> Tools = new();
         public readonly List<McpResourceInfo> Resources = new();
+        /// <summary>Accept any Host / Origin (a server bound to the network rather than the loopback interface, as the agent
+        /// gateway may be: docs/agents.md). Only with a Token: the token is then the lock.</summary>
+        public bool AnyHost;
 
         /// <summary>Runs a tool (name, arguments) and returns its result; exceptions become isError results.</summary>
         public Func<string, JsonObject, Task<McpToolResult>> Invoke;
+        /// <summary>Instead of Invoke, when set: runs a tool for one session (session id, name, arguments). The agent gateway
+        /// sends each session's calls to that agent's own game.</summary>
+        public Func<string, string, JsonObject, Task<McpToolResult>> InvokeIn;
+        /// <summary>When set, the tools a session sees (tools/list, and what tools/call accepts) instead of Tools.</summary>
+        public Func<string, Task<IReadOnlyList<McpToolInfo>>> ToolsFor;
+        /// <summary>A session began (its id, the client's clientInfo) or ended (DELETE, or EndSession).</summary>
+        public Action<string, JsonObject> SessionStarted;
+        public Action<string> SessionEnded;
         /// <summary>Reads a resource by URI (text content); null: none.</summary>
         public Func<string, Task<string>> ReadResource;
         /// <summary>Log sink (one line per message).</summary>
@@ -75,7 +86,16 @@ namespace Hearthwick.Mcp
         /// <summary>PORT-ONLY (File > MCP Server...): the open sessions.</summary>
         public int SessionCount => sessions.Count;
         /// <summary>PORT-ONLY: the server stops; every session ends (a client must initialize again after a restart).</summary>
-        public void EndAllSessions() => sessions.Clear();
+        public void EndAllSessions()
+        {
+            foreach (var sid in sessions.Keys.ToList()) EndSession(sid);
+        }
+
+        /// <summary>Forgets a session (the client must initialize again) and says so (SessionEnded).</summary>
+        public void EndSession(string sid)
+        {
+            if (sid != null && sessions.TryRemove(sid, out _)) SessionEnded?.Invoke(sid);
+        }
 
         public McpToolInfo FindTool(string name) => Tools.FirstOrDefault(t => t.Name == name);
 
@@ -102,8 +122,7 @@ namespace Hearthwick.Mcp
                     }
                 case "DELETE":
                     {
-                        var sid = req.Header("mcp-session-id");
-                        if (sid != null) sessions.TryRemove(sid, out _);
+                        EndSession(req.Header("mcp-session-id"));
                         return Plain(200, "session ended");
                     }
                 case "OPTIONS":
@@ -124,11 +143,12 @@ namespace Hearthwick.Mcp
         /// <summary>Host / Origin / token checks; null when the request may go on.</summary>
         public McpHttpResponse CheckSecurity(McpHttpRequest req)
         {
+            bool open = AnyHost && !string.IsNullOrEmpty(Token);
             var host = req.Header("host");
-            if (host != null && !IsLoopbackHost(host, Port))
+            if (!open && host != null && !IsLoopbackHost(host, Port))
                 return Plain(403, "forbidden: Host must be 127.0.0.1 / localhost (DNS rebinding protection)");
             var origin = req.Header("origin");
-            if (origin != null && !IsAllowedOrigin(origin))
+            if (!open && origin != null && !IsAllowedOrigin(origin))
                 return Plain(403, "forbidden: Origin " + origin + " is not a localhost origin");
             if (!string.IsNullOrEmpty(Token))
             {
@@ -231,6 +251,7 @@ namespace Hearthwick.Mcp
                             sessions[newSession] = DateTime.UtcNow;
                             headers["Mcp-Session-Id"] = newSession;
                             var client = prm["clientInfo"] as JsonObject;
+                            SessionStarted?.Invoke(newSession, client);
                             Log?.Invoke($"initialize: client {client?["name"]} {client?["version"]}, protocol {asked} -> {version}, session {newSession}");
                             var result = new JsonObject
                             {
@@ -256,7 +277,7 @@ namespace Hearthwick.Mcp
                     case "tools/list":
                         {
                             var arr = new JsonArray();
-                            foreach (var t in Tools) arr.Add(t.ToJson());
+                            foreach (var t in await ListTools(sid)) arr.Add(t.ToJson());
                             response = Result(id, new JsonObject { ["tools"] = arr });
                             break;
                         }
@@ -264,13 +285,13 @@ namespace Hearthwick.Mcp
                         {
                             string name = prm["name"] is JsonValue nv && nv.TryGetValue(out string n) ? n : null;
                             if (name == null) { response = Error(id, -32602, "tools/call needs params.name"); break; }
-                            if (FindTool(name) == null) { response = Error(id, -32602, "unknown tool: " + name); break; }
+                            if (!(await ListTools(sid)).Any(t => t.Name == name)) { response = Error(id, -32602, "unknown tool: " + name); break; }
                             JsonObject args;
                             if (prm["arguments"] == null) args = new JsonObject();
                             else if (prm["arguments"] is JsonObject ao) args = (JsonObject)ao.DeepClone();
                             else { response = Error(id, -32602, "params.arguments must be an object"); break; }
                             McpToolResult r;
-                            try { r = Invoke != null ? await Invoke(name, args) : McpToolResult.Error("no tool host"); }
+                            try { r = InvokeIn != null ? await InvokeIn(sid, name, args) : Invoke != null ? await Invoke(name, args) : McpToolResult.Error("no tool host"); }
                             catch (McpToolException e) { r = McpToolResult.Error(e.Message); }
                             catch (Exception e) { r = McpToolResult.Error($"{name} failed: {e.GetType().Name}: {e.Message}"); }
                             response = Result(id, r.ToJson());
@@ -314,6 +335,8 @@ namespace Hearthwick.Mcp
             foreach (var kv in headers) resp.Headers[kv.Key] = kv.Value;
             return resp;
         }
+
+        async Task<IReadOnlyList<McpToolInfo>> ListTools(string sid) => ToolsFor != null ? await ToolsFor(sid) : Tools;
 
         // ---------------------------------------------------------------- JSON-RPC helpers
 

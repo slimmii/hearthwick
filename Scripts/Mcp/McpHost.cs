@@ -63,6 +63,9 @@ namespace Hearthwick.Mcp
         public static bool Running => runner.Running;
         public static string Url => runner.Url;
         public static McpRegistry Registry { get; private set; }
+        /// <summary>Tool code is running right now (on the main thread, inside the pump): what it does, a tool does
+        /// (Agents.AgentMode.Guard tells a tool's teleport from the game's own).</summary>
+        public static bool InToolCode { get; private set; }
 
         sealed class Work
         {
@@ -99,11 +102,20 @@ namespace Hearthwick.Mcp
                 try { f.RegisterMcp(Registry); }
                 catch (Exception e) { GD.PrintErr($"[mcp] {f.GetType().Name}.RegisterMcp: {e}"); }
             }
+            bool agent = Agents.AgentMode.Active;
+            if (Agents.AgentMode.Fair)
+            {
+                // an agent's game: the tester's shortcuts go, the tools that would carry the player are walked instead
+                Registry.Tools.RemoveAll(t => !Agents.AgentMode.Visible(t.Name));
+                Agents.AgentTools.Fair(Registry);
+                var unreviewed = Agents.AgentMode.Unreviewed(Registry.Tools.Select(t => t.Name)).ToList();
+                if (unreviewed.Count > 0) GD.Print($"[agent] tools not yet looked at for fair play (let through): {string.Join(", ", unreviewed)}");
+            }
             var core = new McpServerCore
             {
                 Token = string.IsNullOrEmpty(token) ? null : token,
                 ServerVersion = GameInfo.Version,
-                Instructions = McpRegistry.Instructions,
+                Instructions = agent ? Agents.AgentMode.Instructions : McpRegistry.Instructions,
                 Log = m => GD.Print("[mcp] " + m),
             };
             foreach (var t in Registry.Tools) core.Tools.Add(t.Info);
@@ -153,10 +165,16 @@ namespace Hearthwick.Mcp
             {
                 if (frameWaiters.Count > 0) { due = new List<TaskCompletionSource<bool>>(frameWaiters); frameWaiters.Clear(); }
             }
-            if (due != null) foreach (var w in due) w.TrySetResult(true);
-            if (current != null || !queue.TryDequeue(out var work)) return;
-            current = work;
-            _ = Run(work);
+            // (the tools' continuations run inline here: while they do, InToolCode says so)
+            InToolCode = true;
+            try
+            {
+                if (due != null) foreach (var w in due) w.TrySetResult(true);
+                if (current != null || !queue.TryDequeue(out var work)) return;
+                current = work;
+                _ = Run(work);
+            }
+            finally { InToolCode = false; }
         }
 
         static async Task Run(Work work)
@@ -167,7 +185,9 @@ namespace Hearthwick.Mcp
             try
             {
                 if (GameWorld.Current == null || !GameWorld.Current.Ready) await ctx.WaitUntil(() => GameWorld.Current?.Ready == true, 60, "the world");
-                result = await work.Tool.Run(ctx, new McpArgs(work.Args)) ?? McpToolResult.Text("ok");
+                var args = new McpArgs(work.Args);
+                var why = Agents.AgentMode.Check(work.Name, args);
+                result = why != null ? McpToolResult.Error(why) : await work.Tool.Run(ctx, args) ?? McpToolResult.Text("ok");
             }
             catch (McpToolException e) { result = McpToolResult.Error(e.Message); }
             catch (OperationCanceledException) { result = McpToolResult.Error(work.Name + " was cancelled (timeout)"); }

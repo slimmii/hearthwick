@@ -46,6 +46,9 @@ namespace Hearthwick.Mcp
 
         public static string Url(int port) => $"http://127.0.0.1:{port}/mcp";
 
+        /// <summary>Is this bind address the loopback interface (null / empty counts)?</summary>
+        public static bool IsLoopback(string bind) => string.IsNullOrEmpty(bind) || bind == "127.0.0.1" || bind == "localhost" || bind == "::1";
+
         /// <summary>The Claude Code command that registers this server (with its bearer token when one is set).</summary>
         public static string ClaudeCommand(int port, string token)
         {
@@ -82,7 +85,7 @@ namespace Hearthwick.Mcp
 
         /// <summary>Listens on 127.0.0.1:port with this core (its Token decides whether a bearer token is required).
         /// Returns null, or the error (a port out of range, the port in use): then nothing runs.</summary>
-        public string Start(McpServerCore core, int port)
+        public string Start(McpServerCore core, int port, string bind = null)
         {
             if (server != null) Stop();
             LastError = null;
@@ -92,7 +95,7 @@ namespace Hearthwick.Mcp
             // then unregisters the first listener's prefix too (the managed HttpListener shares one endpoint per port).
             try
             {
-                var probe = new TcpListener(IPAddress.Loopback, port);
+                var probe = new TcpListener(McpServerSettings.IsLoopback(bind) ? IPAddress.Loopback : IPAddress.Any, port);
                 probe.Start();
                 probe.Stop();
             }
@@ -103,7 +106,7 @@ namespace Hearthwick.Mcp
             var s = new McpHttpServer(core);
             try
             {
-                s.Start(port);
+                s.Start(port, bind);
             }
             catch (Exception e)
             {

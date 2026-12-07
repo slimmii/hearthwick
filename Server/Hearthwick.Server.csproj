@@ -16,6 +16,9 @@
     <Compile Include="../Scripts/Net/Shared/*.cs" />
     <Compile Include="../Scripts/Building/Model/*.cs" />
     <Compile Include="../Scripts/Core/Registry.cs" />
+    <!-- the agent gateway (docs/agents.md): AI agents join this server as players -->
+    <Compile Include="../Scripts/Mcp/Protocol/*.cs" />
+    <Compile Include="../Scripts/Agents/Shared/*.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="LiteNetLib" Version="2.1.5" />

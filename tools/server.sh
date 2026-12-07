@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# The dedicated multiplayer server (Server/, the game's own server without the game): a world that stays up while
-# nobody hosts it. Players join it with "Join a game" at <this machine's LAN address>:<port>.
-#   tools/server.sh start [server flags...]   default: --world=dist/server/world.json --port=7777
+# A dedicated multiplayer server: a world that stays up while nobody hosts it. Players find it in the title screen's
+# "Join a game" (it answers games looking on the network) or type <this machine's LAN address>:<port>.
+#   tools/server.sh start [flags...]   default: --world=dist/server/world.json --port=7777
 #   tools/server.sh stop | restart [flags] | status | log
-# The world file is the server's own save (copy a user://save.json there to start from that world); it is written every
+# By default it is the game itself, headless, with --dedicated (Scripts/Net/DedicatedFeature.cs): it runs the living
+# world (the train, the horses, the animals, the villagers) for the players, and takes --name="My village", --bind=addr,
+# --world-seed=N (a new world), --agents (docs/agents.md). About 1 GB of memory. With --console it is the light console
+# server instead (Server/, ~50 MB, no game: the living world is run by one of the players' games).
+# The world file is the server's save (copy a user://save.json there to start from that world); it is written every
 # two minutes and on stop. Guests need the UDP port open: sudo ufw allow from 192.168.128.0/23 to any port 7777 proto udp
+# GODOT picks the game's binary (default godot-mono, on this project; an exported game works too: GODOT=./Hearthwick.x86_64).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.dotnet:$PATH"
@@ -16,20 +21,34 @@ case "${1:-start}" in
   start)
     running && { echo "already running (pid $(cat $PIDFILE))"; exit 0; }
     shift || true
-    FLAGS=("$@")
-    printf '%s\n' "${FLAGS[@]}" | grep -q -- '--world=' || FLAGS+=(--world=dist/server/world.json)
-    dotnet build -nologo -c Release Server > dist/server-build.log 2>&1 || { tail -20 dist/server-build.log; exit 1; }
-    setsid nohup dotnet Server/bin/Release/net8.0/hearthwick-server.dll "${FLAGS[@]}" > "$LOG" 2>&1 < /dev/null &
+    CONSOLE=0; FLAGS=()
+    for a in "$@"; do [ "$a" = "--console" ] && CONSOLE=1 || FLAGS+=("$a"); done
+    printf '%s\n' "${FLAGS[@]}" | grep -q -- '--world=' || FLAGS+=(--world="$PWD/dist/server/world.json")
+    if [ $CONSOLE = 1 ]; then
+      dotnet build -nologo -c Release Server > dist/server-build.log 2>&1 || { tail -20 dist/server-build.log; exit 1; }
+      setsid nohup dotnet Server/bin/Release/net8.0/hearthwick-server.dll "${FLAGS[@]}" > "$LOG" 2>&1 < /dev/null &
+      READY="listening on UDP"
+    else
+      GAME=${GODOT:-godot-mono}
+      if [ -z "${GODOT:-}" ]; then
+        dotnet build -nologo Hearthwick.csproj > dist/server-build.log 2>&1 || { tail -20 dist/server-build.log; exit 1; }
+        setsid nohup "$GAME" --headless --path . -- --dedicated "${FLAGS[@]}" > "$LOG" 2>&1 < /dev/null &
+      else
+        setsid nohup "$GAME" --headless -- --dedicated "${FLAGS[@]}" > "$LOG" 2>&1 < /dev/null &
+      fi
+      READY="is open: players join"
+    fi
     echo $! > "$PIDFILE"
-    for i in $(seq 1 40); do
-      grep -q "listening on UDP" "$LOG" 2>/dev/null && break
+    for i in $(seq 1 240); do
+      grep -q "$READY" "$LOG" 2>/dev/null && break
+      grep -q "could not open" "$LOG" 2>/dev/null && { tail -5 "$LOG"; "$0" stop > /dev/null; exit 1; }
       running || { tail -20 "$LOG"; rm -f "$PIDFILE"; exit 1; }; sleep 0.25
     done
-    grep "listening on UDP" "$LOG"; echo "started (pid $(cat $PIDFILE))" ;;
+    grep -E "$READY" "$LOG" | tail -1; echo "started (pid $(cat $PIDFILE))" ;;
   stop)
     if running; then
       kill -TERM "$(cat $PIDFILE)"
-      for i in $(seq 1 40); do running || break; sleep 0.25; done
+      for i in $(seq 1 60); do running || break; sleep 0.25; done
       running && kill -9 "$(cat $PIDFILE)"
       tail -2 "$LOG"; echo stopped
     else echo "not running"; fi

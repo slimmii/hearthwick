@@ -121,6 +121,7 @@ namespace Hearthwick.Villagers
             bubble.Text = text;
             bubble.Visible = true;
             bubbleT = seconds;
+            Events.Emit(Events.Spoke, new Speech(this, ResidentName, text));
             SharedWorld.Tell(null, "resident_say", $"{Key}\n{seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}\n{text}");
         }
 

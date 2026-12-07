@@ -11,6 +11,7 @@ How playing together works, and where to change it. For how to play it, see the 
  │   (a client like others) │   (a thread)    │  (LiteNetLib)        │
  └──────────────────────────┘                 └──────────────────────┘
                      Server/ (console): the same GameServer, no game
+          a headless game with --dedicated: a host whose own player is hidden
 ```
 
 - **`Scripts/Net/Shared/`** is engine-free (no Godot types): `Protocol.cs` (message ids, `PlayerState`, the binary
@@ -26,6 +27,20 @@ How playing together works, and where to change it. For how to play it, see the 
   The server picks it (`GameServer.PickAuthority`): the admin when there is one, else the player who has been there
   longest, and tells everyone (`Msg.Authority`) when it changes. The authority may also move the clock and refresh the
   world copy (`MaySetWorld`).
+
+- **A dedicated host** (`Net/DedicatedFeature.cs`, `--dedicated`, run with Godot's `--headless`; `tools/server.sh`)
+  is a host's game without a player: it loads its world file (`--world`, a save) or makes a new world there, hosts it
+  (`NetFeature.Host(port, name, hidden: true, …)`), saves it every two minutes and on SIGTERM / Ctrl+C. Its link is
+  *hidden* (`LoopbackLink(server, admin, hidden)`, `GameServer`'s `Player.Hidden`): it is the admin and the authority
+  and hears of everyone (every state, at any distance), but nobody hears of it (no `Joined`, no `Left`, no states, on
+  no roster, its name free, not counted as a player). Its game sends no state and parks its player frozen up in the
+  massif; `SharedWorld.LocalAbsent` leaves it out of `Everyone` / `Nearest`, so the living world goes by the real
+  players only. It leaves out what is only for the eye, as an agent's game does (`AgentMode.Unneeded`).
+- **Finding games** (`Shared/LanDiscovery.cs`): the join panel calls out ("HEARTHWICK?1", a LiteNetLib unconnected
+  message) every 1.5 s to the game port at 255.255.255.255, each network's own broadcast address, 127.0.0.1 and the
+  last address joined; every server's UDP listener answers with a `LanGame` (`GameServer.Advert`: name, players,
+  max, world seed, protocol, dedicated). The panel lists them (a game of another protocol cannot be joined) and drops
+  one that stops answering for 5 s. The console server answers too (`ServerOptions.Dedicated`).
 
 ## Who owns what
 
@@ -112,7 +127,15 @@ the server keeps:
   tools/mcp_call.py --port 8771 net_state
   ```
   MCP: `net_host`, `net_join`, `net_leave`, `net_state`, `net_chat`.
-- The dedicated server: `tools/server.sh start --world=/tmp/w.json --port=7790`, join it the same way.
+- The dedicated server: `tools/server.sh start --world=/tmp/w.json --port=7790 [--mcp=8796]` (the headless game;
+  `--console` the console one), join it the same way; its MCP's `net_state` shows the host's view (`players` lists
+  only the guests). `Tests/NetTest` checks the hidden host and discovery (a server found on a UDP port, and joined).
+- On the development machine a broadcast it sends does not come back to itself (not even to a plain UDP socket; most
+  likely its firewall), so there discovery finds a game through 127.0.0.1 or the last address joined. The broadcast
+  path is checked from a second machine (or with 127.255.255.255, which stays on the loopback).
+
+- AI agents (docs/agents.md) are guests too: each is a headless game joining over the loopback address, so the server
+  does not know them from people. `Tests/AgentTest` checks the gateway that starts them.
 
 ## Not done yet
 

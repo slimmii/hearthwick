@@ -247,8 +247,9 @@ hearthwick-releases only.
 
 ## Multiplayer
 
-Anyone's game can be opened to others: **Esc > Open to network**. The menu then shows the address the others type into
-the title screen's **Join a game** (this machine's LAN address and UDP port 7777). They walk, ride, swim, wave and build
+Anyone's game can be opened to others: **Esc > Open to network**. The others find it in the title screen's **Join a
+game**, which lists the games on the local network (and the last address joined), or type the address the menu shows
+(this machine's LAN address and UDP port 7777). They walk, ride, swim, wave and build
 in your world, and Enter opens the chat. **Close to network** ends it for everyone; a guest leaves from their menu.
 
 - **Shared:** the players (where they are, their look, riding, swimming, waving, chat), everything built on the lots,
@@ -268,8 +269,17 @@ in your world, and Enter opens the chat. **Close to network** ends it for everyo
 - **Both games need the same world seed** (the default 1207 unless started with `--world-seed`); a guest in another
   world is told which one to start.
 - **A dedicated server** keeps a world up without anyone hosting: `tools/server.sh start [--world=dist/server/world.json]
-  [--port=7777] [--name="My village"]` (stop, restart, status, log). The world file is the server's own save; copy a
-  `user://save.json` there to start from that world.
+  [--port=7777] [--name="My village"]` (stop, restart, status, log). It is the game itself, headless, with `--dedicated`:
+  it hosts without a player of its own (nobody sees it, it is on no list) and runs the train, the horses, the animals
+  and the villagers for whoever plays, so players on Windows and macOS just pick it in **Join a game**. Without the
+  script: `godot-mono --headless --path . -- --dedicated --world=world.json`, or an exported game:
+  `./Hearthwick.x86_64 --headless -- --dedicated --world=world.json`. It needs about 1 GB of memory; `--console` runs
+  the light console server instead (`Server/`, no game: then one of the players' games runs the living world). The
+  world file is the server's own save, written every two minutes and on stop; copy a `user://save.json` there to start
+  from that world. Players need the same version of the game as the server.
+- **Finding games:** a game looking (the open **Join a game** panel) calls out on UDP 7777 to the network's broadcast
+  address; every server that hears it answers with its name, its players and its world. A firewall must let the call
+  in on the server (the rule above does). Broadcasts stay inside one network: across networks, type the address.
 
 How it works (`Scripts/Net/`, and docs/multiplayer.md): a server owns the shared world and passes on what each player
 does; players move their own character, so moving never waits for the network. The host's game runs that server on a
@@ -277,6 +287,15 @@ thread and talks to it like any guest, over a loopback link instead of UDP; `Ser
 program. The server code (`Scripts/Net/Shared/`) never uses Godot. The train, horses, animals and villagers are
 simulated by one game (`Core/SharedWorld.cs`) that sends their states ten times a second to the players near them
 (`Net/EntitySync.cs`); the other games show copies that follow, and ask that game for what their players do.
+
+## AI agents playing along
+
+AI agents can join a game as players of their own: **Esc > Let AI agents join** (or start with `--host --agents`, or the
+server with `--agents`), then in Claude Code `claude mcp add --transport http hearthwick-agents http://127.0.0.1:8780/mcp`
+and ask it to play. The agent calls `join` with a name and gets a body: a headless copy of the game that joins yours.
+It walks, climbs, rides, takes the train and the cable car, fishes, talks and builds the way a player does: its route
+planning presses the same keys, and it cannot teleport or use the tester's tools (unless `--agents-cheats`). The pause
+menu shows who is playing and sends them home. docs/agents.md has the details.
 
 ## Playing in a browser: local network and remote
 

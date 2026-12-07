@@ -53,6 +53,19 @@ class Client:
             raise RuntimeError(json.dumps(r["error"]))
         return r["result"]
 
+    def close(self):
+        """Ends the session (the agent gateway sends that session's player home)."""
+        if not self.sid:
+            return
+        req = urllib.request.Request(self.url, method="DELETE")
+        req.add_header("Mcp-Session-Id", self.sid)
+        if self.token:
+            req.add_header("Authorization", "Bearer " + self.token)
+        try:
+            urllib.request.urlopen(req, timeout=10).read()
+        except Exception:
+            pass
+
     def tools(self):
         r, _ = self._post({"jsonrpc": "2.0", "id": self._id(), "method": "tools/list"})
         return r["result"]["tools"]
@@ -79,8 +92,17 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--script")
+    ap.add_argument("--keep", action="store_true", help="do not end the session at the end (an agent gateway keeps the player)")
     a = ap.parse_args()
     c = Client(a.port, a.token)
+    try:
+        run(c, a, ap)
+    finally:
+        if not a.keep:
+            c.close()
+
+
+def run(c, a, ap):
     if a.list:
         for t in c.tools():
             print(f"{t['name']}: {t['description'][:110]}")

@@ -28,6 +28,17 @@ namespace Hearthwick.Mcp
         public bool ReadOnly;
         public bool Destructive;
 
+        /// <summary>A tool as another MCP server's tools/list describes it.</summary>
+        public static McpToolInfo FromJson(JsonObject o) => new()
+        {
+            Name = o["name"]?.GetValue<string>(),
+            Title = o["title"] is JsonValue t && t.TryGetValue(out string ts) ? ts : null,
+            Description = o["description"] is JsonValue d && d.TryGetValue(out string ds) ? ds : "",
+            InputSchema = o["inputSchema"]?.DeepClone() as JsonObject,
+            ReadOnly = o["annotations"]?["readOnlyHint"] is JsonValue ro && ro.TryGetValue(out bool rb) && rb,
+            Destructive = o["annotations"]?["destructiveHint"] is JsonValue de && de.TryGetValue(out bool db) && db,
+        };
+
         public JsonObject ToJson()
         {
             var o = new JsonObject
@@ -62,6 +73,15 @@ namespace Hearthwick.Mcp
             return r;
         }
 
+        /// <summary>A JSON value on one line (fewer tokens for an agent that reads it often), plus structuredContent.</summary>
+        public static McpToolResult Compact(JsonNode value)
+        {
+            var r = new McpToolResult();
+            r.AddText(value?.ToJsonString(McpJson.Compact) ?? "null");
+            if (value is JsonObject) r.Structured = value.DeepClone();
+            return r;
+        }
+
         public static McpToolResult Error(string message)
         {
             var r = new McpToolResult { IsError = true };
@@ -79,6 +99,16 @@ namespace Hearthwick.Mcp
         {
             Content.Add(new JsonObject { ["type"] = "image", ["data"] = Convert.ToBase64String(data), ["mimeType"] = mimeType });
             return this;
+        }
+
+        /// <summary>A result as another MCP server returned it (the agent gateway passes its agents' results on).</summary>
+        public static McpToolResult FromJson(JsonObject o)
+        {
+            var r = new McpToolResult { IsError = o?["isError"] is JsonValue e && e.TryGetValue(out bool b) && b };
+            if (o?["content"] is JsonArray arr)
+                foreach (var c in arr) if (c is JsonObject co) r.Content.Add((JsonObject)co.DeepClone());
+            if (o?["structuredContent"] is JsonNode sc) r.Structured = sc.DeepClone();
+            return r;
         }
 
         public JsonObject ToJson()

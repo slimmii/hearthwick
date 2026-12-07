@@ -81,6 +81,8 @@ namespace Hearthwick.Player
 
         public void Teleport(Vector3 p, float? facing = null)
         {
+            // (an agent's tools may not carry it about: docs/agents.md)
+            Agents.AgentMode.Guard(GlobalPosition, p);
             GlobalPosition = p;
             Velocity = Vector3.Zero;
             climbT = -1f; Rig.Climb = 0f; hopped = false;

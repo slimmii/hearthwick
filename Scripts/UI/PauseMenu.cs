@@ -108,9 +108,33 @@ namespace Hearthwick.UI
                 var at = UiTheme.Label($"Others join at {net.JoinAddress}", 16, UiTheme.Ink);
                 at.HorizontalAlignment = HorizontalAlignment.Center;
                 col.AddChild(at);
-                col.AddChild(UiTheme.Button("Close to network", () => { net.Leave(); Open(); }, 21, size));
+                col.AddChild(UiTheme.Button("Close to network", () => { Agents.AgentGatewayFeature.Instance?.Close(); net.Leave(); Open(); }, 21, size));
+                AddAgents(size);
             }
             else col.AddChild(UiTheme.Button($"Leave {net.ServerName}", () => { Close(); net.Leave(); }, 21, size));
+        }
+
+        /// <summary>AI agents (docs/agents.md): open the gateway, or say where they join and close it.</summary>
+        void AddAgents(Vector2 size)
+        {
+            var ag = Agents.AgentGatewayFeature.Instance;
+            if (ag == null) return;
+            if (!ag.Open)
+            {
+                col.AddChild(UiTheme.Button("Let AI agents join", () =>
+                {
+                    var err = ag.OpenGateway();
+                    if (err == null) DisplayServer.ClipboardSet(ag.ClaudeCommand());
+                    GameWorld.Current.Toast(err ?? $"AI agents join at {ag.Url} (the command to add it is on the clipboard)");
+                    Open();
+                }, 21, size));
+                return;
+            }
+            var names = string.Join(", ", System.Linq.Enumerable.Select(ag.Players, p => p.Name));
+            var at = UiTheme.Label($"AI agents join at {ag.Url}" + (names.Length > 0 ? $"\nPlaying: {names}" : ""), 16, UiTheme.Ink);
+            at.HorizontalAlignment = HorizontalAlignment.Center;
+            col.AddChild(at);
+            col.AddChild(UiTheme.Button("Send the AI agents home", () => { ag.Close(); Open(); }, 21, size));
         }
 
         public void Close()

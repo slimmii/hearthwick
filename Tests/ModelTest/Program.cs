@@ -10,10 +10,12 @@
 //   --cable          the cable car's line on the first 30 seeds (or --seed=N): its stations, towers, and what is wrong with it
 //   --caves          the caves on the first 30 seeds (or --seed=N): their mouths, rooms, bears, meshes, and what is wrong with them
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
+//   (the world checks also find an agent's way from the spawn to every town and station: Agents/Model, docs/agents.md)
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
+using Hearthwick.Agents.Model;
 using Hearthwick.Building.Model;
 using Hearthwick.Campfire.Model;
 using Hearthwick.CableCar;
@@ -857,6 +859,51 @@ static class Program
         Check(RandomBuilding.Describe(home).Contains("room"), $"a roll can be described ({RandomBuilding.Describe(home)})");
     }
 
+    /// <summary>The agents' way finding (Scripts/Agents/Model): the grid search itself, then a walk from the spawn to every
+    /// town and station of this world on the coarse map, which never goes into the mountains or the storm.</summary>
+    static void AgentWays(Heightfield hf)
+    {
+        // a wall with a gap: round through the gap; a closed wall: as near as it gets
+        float Wall(int x, int z, int gapZ) => x == 10 && z != gapZ ? -1f : 1f;
+        var p = GridRoute.Find(21, 21, (2, 10), (18, 10), (x, z) => Wall(x, z, 3), null, 1f, 10_000, out bool ok);
+        Check(ok && p.Contains((10, 3)) && p[^1] == (18, 10), "an agent's way goes round a wall through its gap");
+        var q = GridRoute.Find(21, 21, (2, 10), (18, 10), (x, z) => Wall(x, z, -1), null, 1f, 10_000, out bool ok2);
+        Check(!ok2 && q[^1] == (9, 10), $"behind a closed wall the way ends at the wall ({q[^1]})");
+        var sm = GridRoute.Smooth(p, (x, z) => Wall(x, z, 3), null);
+        Check(sm.Count < p.Count && sm.Count >= 3, $"the way round the wall is smoothed ({p.Count} -> {sm.Count} points)");
+        for (int i = 1; i < sm.Count; i++) Check(GridRoute.Clear(sm[i - 1], sm[i], (x, z) => Wall(x, z, 3), null), "a smoothed leg is clear");
+        Check(!GridRoute.Clear((2, 10), (18, 10), (x, z) => Wall(x, z, 3), null), "a line through the wall is not clear");
+
+        var sw = Stopwatch.StartNew();
+        var map = new CoarseMap(hf);
+        long tMap = sw.ElapsedMilliseconds;
+        var from = WorldLayout.Spawn;
+        var goals = WorldLayout.Towns.Select(t => (t.Name, t.Center)).Concat(WorldLayout.Rail.Stations.Select(s => (s.Name + " station", s.PlatformCenter))).ToList();
+        float longest = 0;
+        foreach (var (name, at) in goals)
+        {
+            var way = map.Route(from, at, out bool reached);
+            Check(way != null && reached, $"an agent can walk from the spawn to {name}");
+            if (way == null) continue;
+            float len = 0;
+            for (int i = 1; i < way.Count; i++) len += (way[i] - way[i - 1]).Length;
+            longest = Math.Max(longest, len);
+            bool clear = true;
+            for (int i = 1; i < way.Count; i++)
+                for (float t = 0; t <= 1; t += 0.1f)
+                {
+                    var pt = way[i - 1] + (way[i] - way[i - 1]) * t;
+                    if (WorldLayout.InMountains(pt) || WorldLayout.Storm(pt.X, pt.Z) > 0.2f) clear = false;
+                }
+            Check(clear, $"the way to {name} keeps out of the mountains and the storm");
+            Check(len < (at - from).Length * 2.2f + 60f, $"the way to {name} is not a long detour ({len:0} m for {(at - from).Length:0} m)");
+        }
+        var peak = WorldLayout.Peaks[0];
+        map.Route(from, peak.At, out bool toPeak);
+        Check(!toPeak, $"nobody walks up {peak.Name} (it is climbed)");
+        Console.WriteLine($"  agents' ways: coarse map {tMap} ms, {goals.Count} towns and stations in {sw.ElapsedMilliseconds - tMap} ms, the longest {longest:0} m");
+    }
+
     static void World()
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -883,6 +930,7 @@ static class Program
             Check(float.IsNaN(hf.WaterAt(lot.Center.X, lot.Center.Z)), $"lot {lot.Id} is dry");
         }
         Check(float.IsNaN(hf.WaterAt(WorldLayout.Spawn.X, WorldLayout.Spawn.Z)), "the spawn point is dry");
+        AgentWays(hf);
         for (int r = 0; r < hf.RiverLevels.Count; r++)
         {
             var lv = hf.RiverLevels[r];

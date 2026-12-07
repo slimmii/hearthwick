@@ -125,19 +125,25 @@ namespace Hearthwick.Net
 
         // ---- hosting, joining, leaving
 
-        /// <summary>Opens this game to the network: starts the server with this world and joins it. Null, or why not.</summary>
-        public string Host(int port = NetInfo.DefaultPort)
+        /// <summary>This game hosts without playing (a headless --dedicated game, DedicatedFeature): its player is nobody
+        /// the others see, it sends no state, and the living world does not count it as someone near.</summary>
+        public bool Hidden { get; private set; }
+
+        /// <summary>Opens this game to the network: starts the server with this world and joins it. Null, or why not.
+        /// name: what the network's games list shows; hidden: a dedicated host (no player of its own); guests: where the
+        /// server remembers its guests.</summary>
+        public string Host(int port = NetInfo.DefaultPort, string name = null, bool hidden = false, string guests = null, string bind = null)
         {
             if (link != null) return "Already in a multiplayer game";
             var doc = WorldDoc.ForServer(world.SaveState());
-            var name = world.Player.Appearance.Name;
             try
             {
                 server = new GameServer(new ServerOptions
                 {
-                    Port = port,
-                    Name = $"{name}'s Hearthwick",
-                    GuestsPath = ProjectSettings.GlobalizePath("user://net_guests.json"),
+                    Port = port, Bind = bind,
+                    Name = name ?? $"{world.Player.Appearance.Name}'s Hearthwick",
+                    Dedicated = hidden,
+                    GuestsPath = guests ?? ProjectSettings.GlobalizePath("user://net_guests.json"),
                     Log = s => GD.Print(s),
                 }, doc);
                 server.Start();
@@ -149,8 +155,10 @@ namespace Hearthwick.Net
                 return $"Could not open the game: {e.Message}";
             }
             Role = NetRole.Host;
-            JoinAddress = $"{LanAddress()}:{server.Port}";
-            link = new LoopbackLink(server, admin: true);
+            Hidden = hidden;
+            SharedWorld.LocalAbsent = hidden;
+            JoinAddress = $"{(string.IsNullOrEmpty(bind) ? LanAddress() : bind)}:{server.Port}";
+            link = new LoopbackLink(server, admin: true, hidden: hidden);
             joinLook = world.Player.Appearance;
             SendHello();
             GD.Print($"[net] hosting on UDP {server.Port}: others join at {JoinAddress}");
@@ -202,6 +210,8 @@ namespace Hearthwick.Net
             if (Plots != null) Plots.NewId = null;
             joined = admin = false;
             Role = NetRole.None;
+            Hidden = false;
+            SharedWorld.LocalAbsent = false;
             Chat?.Clear();
             SharedWorld.Reset();
             authorityId = 0;
@@ -213,7 +223,7 @@ namespace Hearthwick.Net
             if (why != null) Status = why;
         }
 
-        static (string host, int port) ParseAddress(string a)
+        internal static (string host, int port) ParseAddress(string a)
         {
             a = (a ?? "").Trim();
             int port = NetInfo.DefaultPort;
@@ -287,7 +297,7 @@ namespace Hearthwick.Net
             if (!joined) return;
             SharedWorld.Others.Clear();
             foreach (var rp in remotes.Values) if (rp.HasState) SharedWorld.Others.Add(rp);
-            SendState(delta);
+            if (!Hidden) SendState(delta);
             TrackBuildLot();
             TrackClock(delta);
             SendEntities(delta);

@@ -85,6 +85,7 @@ namespace Hearthwick.Villagers
             bubble.Text = text;
             bubble.Visible = true;
             bubbleT = seconds;
+            Events.Emit(Events.Spoke, new Speech(this, Look.Name, text));
             // (the game that walks them: everyone hears it)
             SharedWorld.Tell(null, "villager_say", $"{Index}\n{seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}\n{text}");
         }

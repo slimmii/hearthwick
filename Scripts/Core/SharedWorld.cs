@@ -37,6 +37,9 @@ namespace Hearthwick.Core
         public static int MyId;
         /// <summary>The other players (the ones we have heard from).</summary>
         public static readonly List<IAvatar> Others = new();
+        /// <summary>The local player is not really in the world (a dedicated host: Net/DedicatedFeature.cs): only the
+        /// others count as players here.</summary>
+        public static bool LocalAbsent;
 
         /// <summary>Set by the net feature: sends a request to the authority (verb, arg).</summary>
         public static Action<string, string> SendRequest;
@@ -49,7 +52,7 @@ namespace Hearthwick.Core
         /// <summary>The local player and the others.</summary>
         public static IEnumerable<IAvatar> Everyone(PlayerCharacter me)
         {
-            yield return me;
+            if (!LocalAbsent) yield return me;
             foreach (var o in Others) yield return o;
         }
 
@@ -58,7 +61,7 @@ namespace Hearthwick.Core
         {
             IAvatar best = me;
             var g = ((IAvatar)me).Ground;
-            dist = new Vector2(g.X - p.X, g.Z - p.Z).Length();
+            dist = LocalAbsent ? float.MaxValue : new Vector2(g.X - p.X, g.Z - p.Z).Length();
             foreach (var o in Others)
             {
                 var q = o.Ground;

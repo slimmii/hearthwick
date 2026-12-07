@@ -1,0 +1,154 @@
+// Agent mode (--agent, docs/agents.md): this game is an AI agent's body in someone's multiplayer world, driven over MCP.
+// It usually runs headless (no window: the gateway starts one per agent), at a modest frame rate, without what is only
+// for the eye (clouds, splashes, footprints, the galleries).
+//
+// An agent plays fair and looks like any other player: what a player can do, it can do, the way a player does it, and
+// it never jumps from place to place. So the MCP tools that are a tester's shortcuts are hidden (teleporting, setting
+// the clock, filling the journal, the camera and the UI), the arguments that cheat are refused (a fish at once, the
+// storm on), and the tools that act on something far off want the agent there first (a lot's build mode, a gate). The
+// tools that would carry the player somewhere (train_board, cablecar_ride, horse_mount, seat_sit, fetch, go, teleport,
+// sit...) are walked instead: AgentTools.Fair replaces them with walking there (Navigator: it holds the keys like a
+// person) and pressing E on the thing. On top of that no tool may move the agent further than MaxNudge
+// (PlayerCharacter.Teleport asks Guard): the little snap of sitting down is all. --agent-cheats lifts all of it.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearthwick.Core;
+using Hearthwick.Mcp;
+using Hearthwick.World;
+
+namespace Hearthwick.Agents
+{
+    public static class AgentMode
+    {
+        /// <summary>This game is an agent's body (--agent).</summary>
+        public static bool Active => Args.Has("agent");
+        /// <summary>The agent plays by the rules (agent mode without --agent-cheats).</summary>
+        public static bool Fair => Active && !Args.Has("agent-cheats");
+        /// <summary>How far one tool may move the agent at most: the snaps a player gets too (off a horse, onto a seat or
+        /// a ladder, up onto a ledge); anything farther is walked.</summary>
+        public const float MaxNudge = 4f;
+        /// <summary>The features an agent's game does without (only for the eye; it has no window).</summary>
+        public static readonly string[] Unneeded =
+        {
+            "clouds", "foliage_push", "water_fx", "footprints", "snowfall", "world_perf",
+            "prop_gallery", "character_gallery", "nature_gallery", "animal_gallery", "seat_gallery",
+        };
+
+        /// <summary>Tools an agent never sees: a tester's shortcuts, the window, the camera and the UI, the network (the
+        /// agent's own game joins and leaves with agent_join / agent_leave).</summary>
+        public static readonly HashSet<string> Hidden = new()
+        {
+            "player_teleport", "time_set", "game_new", "game_save", "get_screenshot", "camera_set", "camera_focus",
+            "ui_list", "ui_click", "pointer", "plot_mode", "plot_pointer", "build_pointer", "build_tool", "sky_debug",
+            "snowfall", "footprints", "world_perf", "journal_note", "journal_open", "cave_go", "resident_nav",
+            "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state",
+        };
+
+        /// <summary>Arguments an agent may not pass, and why.</summary>
+        static readonly Dictionary<string, (string Arg, string Why)[]> refused = new()
+        {
+            ["fish_cast"] = new[] { ("quick", "fish bite in their own time: wait for one") },
+            ["train_alight"] = new[] { ("force", "the train stops at every station: get off there") },
+            ["storm_state"] = new[] { ("force", "the storm is where it is"), ("go", "walk there yourself, if you dare"), ("faint", "only the storm throws one down") },
+            ["horse_look"] = new[] { ("id", "only the horse you ride: leave id out") },
+        };
+
+        /// <summary>The build tools that work on a lot: an agent uses them in build mode on that lot (build_enter at the lot first).</summary>
+        static readonly HashSet<string> buildOnLot = new()
+        {
+            "build_room", "build_erase", "build_room_update", "build_opening", "build_fence", "build_prop", "build_prop_remove",
+            "build_furnish", "build_roof", "build_template", "build_clear", "build_undo",
+        };
+
+        /// <summary>Every tool these rules have looked at (the rest are let through as they are; the agent's game says
+        /// which at start, so a new tool gets a look).</summary>
+        static readonly HashSet<string> reviewed = new()
+        {
+            "game_state", "input_hold", "input_tap", "appearance_options", "player_appearance", "wait", "plot_check", "plot_create",
+            "plot_remove", "lot_list", "lot_get", "build_catalog", "build_enter", "build_exit", "gate_set", "cave_list", "cave_state",
+            "railway_info", "train_skip", "cablecar_info", "cablecar_skip", "cablecar_alight",
+            "horse_list", "horse_whistle", "villager_list", "resident_list", "resident_add", "resident_remove",
+            "ambient_list", "dog_list", "dog_pet", "herd_state", "ladder_list", "seat_list", "seat_stand", "climb_state", "train_alight", "storm_state",
+            "fire_list", "fire_make", "fire_toggle", "fish_list", "fish_pull", "journal_get", "net_state", "net_chat",
+        };
+
+        public static bool Visible(string tool) => !Fair || !Hidden.Contains(tool);
+
+        /// <summary>Says which tools nobody has looked at for agents yet (the log, at start).</summary>
+        public static IEnumerable<string> Unreviewed(IEnumerable<string> tools) =>
+            tools.Where(t => !Hidden.Contains(t) && !refused.ContainsKey(t) && !buildOnLot.Contains(t) && !reviewed.Contains(t) && !t.StartsWith("agent_")
+                             && !AgentTools.Names.Contains(t) && !AgentTools.Walked.Contains(t));
+
+        /// <summary>Why an agent may not call this tool so (null: it may). Runs on the main thread, before the tool.</summary>
+        public static string Check(string tool, McpArgs a)
+        {
+            if (!Fair) return null;
+            if (Hidden.Contains(tool)) return $"{tool} is not for players";
+            if (refused.TryGetValue(tool, out var rules))
+                foreach (var (arg, why) in rules)
+                    if (a.Has(arg) && !(a.Node(arg) is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out bool b) && !b))
+                        return $"{tool}: '{arg}' is not allowed: {why}";
+            var w = GameWorld.Current;
+            if (w == null) return null;
+            var me = w.Player.Riding?.GlobalPosition ?? w.Player.GlobalPosition;
+            var here = new P2(me.X, me.Z);
+            var lots = w.Feature<Building.LotsFeature>();
+            if (buildOnLot.Contains(tool))
+            {
+                var on = w.Mode == GameMode.Build ? lots?.Build.Lot : null;
+                if (on == null) return $"{tool}: open build mode on the lot first (walk to it, then build_enter)";
+                string id = a.Str("lot");
+                if (id != null && !string.Equals(id, on.Site.Id, StringComparison.OrdinalIgnoreCase))
+                    return $"{tool}: you are building on {on.Site.Id}, not {id} (build_exit, walk there, build_enter)";
+                return null;
+            }
+            switch (tool)
+            {
+                case "build_enter":
+                case "resident_add":
+                case "resident_remove":
+                {
+                    var site = WorldLayout.FindLot(a.Str("lot") ?? "") ?? WorldLayout.Lots.FirstOrDefault(l => string.Equals(l.Id, a.Str("lot"), StringComparison.OrdinalIgnoreCase));
+                    if (site == null) return null;   // (the tool says what is wrong)
+                    float d = WorldLayout.LotDist(here, site);
+                    return d > 12f ? $"{tool}: {site.Name} is {d:0} m away: walk to it first (walk_to {{\"to\": \"{site.Id}\"}})" : null;
+                }
+                case "gate_set":
+                {
+                    var site = WorldLayout.FindLot(a.Str("lot") ?? "");
+                    if (site == null) return null;
+                    float d = WorldLayout.LotDist(here, site);
+                    return d > 4f ? $"gate_set: walk up to the gate first ({site.Name} is {d:0} m away)" : null;
+                }
+                case "plot_create":
+                {
+                    var from = a.OptPoint("from"); var to = a.OptPoint("to");
+                    if (from == null || to == null) return null;
+                    var mid = new P2((float)(from.Value.X + to.Value.X) / 2f, (float)(from.Value.Y + to.Value.Y) / 2f);
+                    float d = (mid - here).Length;
+                    return d > 40f ? $"plot_create: stand by the ground you mark out (its middle is {d:0} m away)" : null;
+                }
+                case "fire_make":
+                {
+                    if (a.OptNum("x") is double fx && a.OptNum("z") is double fz && (new P2((float)fx, (float)fz) - here).Length > 5f)
+                        return "fire_make: light it where you stand (leave x, z out, or walk there)";
+                    return null;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>PlayerCharacter.Teleport asks this: a tool (running now) may not carry an agent far.</summary>
+        public static void Guard(Vector3 from, Vector3 to)
+        {
+            if (!Fair || !McpHost.InToolCode) return;
+            float d = new Vector2(to.X - from.X, to.Z - from.Z).Length();
+            if (d > MaxNudge) throw new McpToolException($"that is {d:0} m away: walk there first (walk_to), then try again");
+        }
+
+        /// <summary>The instructions an agent's MCP client gets.</summary>
+        public const string Instructions = AgentGateway.PlayInstructions;
+    }
+}

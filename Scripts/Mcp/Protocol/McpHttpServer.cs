@@ -17,24 +17,32 @@ namespace Hearthwick.Mcp
         Thread thread;
         volatile bool running;
         public int Port { get; private set; }
-        public string Url => $"http://127.0.0.1:{Port}{core.EndpointPath}";
+        /// <summary>The address it listens on: null for the loopback interface, else an address of this machine or "*"
+        /// for all of them (the agent gateway on the network; only with a token: docs/agents.md).</summary>
+        public string Bind { get; private set; }
+        public string Url => $"http://{(McpServerSettings.IsLoopback(Bind) ? "127.0.0.1" : Bind == "*" ? "0.0.0.0" : Bind)}:{Port}{core.EndpointPath}";
 
         public McpHttpServer(McpServerCore core) { this.core = core; }
 
-        /// <summary>Starts listening on 127.0.0.1:port (throws when the port is taken).</summary>
-        public void Start(int port)
+        /// <summary>Starts listening on 127.0.0.1:port, or on bind (throws when the port is taken).</summary>
+        public void Start(int port, string bind = null)
         {
             Port = port;
+            Bind = bind;
             core.Port = port;
             listener = new HttpListener();
-            // only the loopback address: nothing on the network can reach the editor
-            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            bool loopback = McpServerSettings.IsLoopback(bind);
+            // by default only the loopback address: nothing on the network can reach the game
+            listener.Prefixes.Add(loopback ? $"http://127.0.0.1:{port}/" : $"http://{(bind == "*" ? "+" : bind)}:{port}/");
             listener.IgnoreWriteExceptions = true;
             listener.Start();
             // the managed listener matches requests by their Host name: clients configured with http://localhost:<port>
             // need that prefix too (it resolves to the loopback interface; skipped when it cannot be bound)
-            try { listener.Prefixes.Add($"http://localhost:{port}/"); }
-            catch (Exception e) { core.Log?.Invoke("localhost prefix not available: " + e.Message); }
+            if (loopback)
+            {
+                try { listener.Prefixes.Add($"http://localhost:{port}/"); }
+                catch (Exception e) { core.Log?.Invoke("localhost prefix not available: " + e.Message); }
+            }
             running = true;
             thread = new Thread(Loop) { IsBackground = true, Name = "mcp-http" };
             thread.Start();

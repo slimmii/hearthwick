@@ -17,8 +17,10 @@ namespace Hearthwick.Core
     {
         static JsonObject memory;
 
-        public static bool InMemory => Args.Get("save") == "memory";
-        public static string Path => Args.Get("save") is { Length: > 0 } p && p != "memory" ? p : ProjectSettings.GlobalizePath("user://save.json");
+        /// <summary>Another save file from now on (an agent's game, once it knows who it plays: its own file and journal).</summary>
+        public static string PathOverride;
+        public static bool InMemory => PathOverride == null && Args.Get("save") == "memory";
+        public static string Path => PathOverride ?? (Args.Get("save") is { Length: > 0 } p && p != "memory" ? p : ProjectSettings.GlobalizePath("user://save.json"));
 
         public static bool Exists => InMemory ? memory != null : System.IO.File.Exists(Path);
 
@@ -32,6 +34,8 @@ namespace Hearthwick.Core
             if (InMemory) { memory = doc; return; }
             try
             {
+                var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path));
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
                 var tmp = Path + ".tmp";
                 // a JsonWriter, not ToJsonString(options): serializer options need a type resolver in this runtime
                 using (var fs = System.IO.File.Create(tmp))

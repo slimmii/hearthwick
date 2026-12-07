@@ -63,8 +63,20 @@ namespace Hearthwick.Core
         }
 
         /// <summary>Feature ids turned off with --disable=a,b (for testing one thing at a time).</summary>
-        public static HashSet<string> Disabled => new((Args.Get("disable", "") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));
+        public static HashSet<string> Disabled
+        {
+            get
+            {
+                var d = new HashSet<string>((Args.Get("disable", "") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));
+                // (an agent's game has no window: what is only for the eye is left out)
+                if (Agents.AgentMode.Active || Net.Dedicated.Active) d.UnionWith(Agents.AgentMode.Unneeded);
+                return d;
+            }
+        }
     }
+
+    /// <summary>Something a villager or a resident said (Events.Spoke): who (their body), their name, what.</summary>
+    public readonly record struct Speech(Node3D Who, string Name, string Text);
 
     /// <summary>A tiny publish / subscribe hub so features can react to each other without references.</summary>
     public static class Events
@@ -107,5 +119,6 @@ namespace Hearthwick.Core
         public const string PlotAdded = "plot_added";              // World.LotSite (the player marked out a plot; before its LotChanged)
         public const string PlotRemoved = "plot_removed";          // World.LotSite (the player took a plot away)
         public const string GateChanged = "gate_changed";          // Building.GateChange (a gate was opened or shut)
+        public const string Spoke = "spoke";                       // Core.Speech (a villager or a resident said something, in this game)
     }
 }

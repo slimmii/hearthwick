@@ -14,7 +14,11 @@
 //   --snowfall[=0..1]    it snows wherever you stand (0: never)
 //   --host[=port]        open the game to the network once it runs (multiplayer, default UDP 7777)
 //   --join=address[:port]   join someone's multiplayer game instead of playing your own
+//   --dedicated [--world=file] [--port=7777] [--bind=addr] [--name=n]   a dedicated host: hosts a world without
+//                        playing in it (run it with Godot's --headless; Net/DedicatedFeature.cs, docs/multiplayer.md)
 //   --mcp[=port] [--mcp-token=t]                             the MCP server (docs/mcp.md)
+//   --agents[=port]      let AI agents join over MCP (hosts the game if needed; docs/agents.md)
+//   --agent              this game is an AI agent's body (headless, started by the agent gateway; docs/agents.md)
 //   --stream[=port] [--stream-bind=addr] [--stream-token=t]  the browser stream (docs/streaming.md)
 using System;
 using Godot;
@@ -40,7 +44,10 @@ namespace Hearthwick.Core
             Mat.RegisterGlobals();
             GetTree().Root.CallDeferred(Node.MethodName.AddChild, new InputTracker { Name = "InputTracker" });
 
-            Hearthwick.World.WorldLayout.Build(Args.Has("world-seed") ? (int)Args.GetFloat("world-seed", Hearthwick.World.WorldLayout.DefaultSeed) : Hearthwick.World.WorldLayout.DefaultSeed);
+            // (a dedicated host generates the world of its world file)
+            int seed = Args.Has("world-seed") ? (int)Args.GetFloat("world-seed", Hearthwick.World.WorldLayout.DefaultSeed)
+                : (Net.Dedicated.Active ? Net.Dedicated.WorldSeed() : null) ?? Hearthwick.World.WorldLayout.DefaultSeed;
+            Hearthwick.World.WorldLayout.Build(seed);
             GD.Print($"[main] world seed {Hearthwick.World.WorldLayout.Seed}: {Hearthwick.World.WorldLayout.BuildReport}");
             World = new GameWorld { Name = "World" };
             AddChild(World);
@@ -59,6 +66,12 @@ namespace Hearthwick.Core
             if (Args.Has("hour")) World.Time.SetHour(Args.GetFloat("hour", 9));
             if (Args.Has("freeze-time")) World.Time.Frozen = true;
 
+            if (Net.Dedicated.Active)
+            {
+                if (Net.DedicatedFeature.Instance?.Begin() is string err) { GD.PrintErr($"[main] the dedicated host could not open: {err}"); GetTree().Quit(1); return; }
+                if (Args.Has("agents")) Agents.AgentGatewayFeature.Instance?.OpenFromArgs();
+                return;
+            }
             if (Args.Has("continue") && SaveSystem.Exists) ContinueGame();
             else if (Args.Has("new"))
             {
@@ -90,6 +103,7 @@ namespace Hearthwick.Core
                 var err = Net.NetFeature.Instance?.Host(port);
                 World.Toast(err ?? $"Open to the network: others join at {Net.NetFeature.Instance?.JoinAddress}");
             }
+            if (Args.Has("agents") && World.Mode == GameMode.Play) Agents.AgentGatewayFeature.Instance?.OpenFromArgs();
 
             if (Args.Get("screenshot") is { Length: > 0 } shot)
             {
@@ -188,7 +202,7 @@ namespace Hearthwick.Core
 
         public override void _Process(double delta)
         {
-            if (World.Mode == GameMode.Play && !GetTree().Paused)
+            if (World.Mode == GameMode.Play && !GetTree().Paused && !Agents.AgentMode.Active)
             {
                 autosave -= delta;
                 if (autosave <= 0) { autosave = 120; SaveSystem.Save(World); }

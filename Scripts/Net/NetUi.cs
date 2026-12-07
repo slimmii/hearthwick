@@ -1,5 +1,6 @@
-// The multiplayer screens: the join panel (the title screen's "Join a game") and the chat (Enter while playing with
-// others: a line to type in, and the last lines said, bottom left). NetFeature adds them once the UI exists.
+// The multiplayer screens: the join panel (the title screen's "Join a game": the games found on the network, LanDiscovery,
+// and an address to type) and the chat (Enter while playing with others: a line to type in, and the last lines said,
+// bottom left). NetFeature adds them once the UI exists.
 using System;
 using Godot;
 using Hearthwick.Core;
@@ -10,8 +11,12 @@ namespace Hearthwick.Net
     public sealed partial class JoinPanel : Control
     {
         LineEdit address;
-        Label status;
+        Label status, searching;
         Button join;
+        VBoxContainer found;
+        LanDiscovery lan;
+        string shown = "";
+        double looked;
         static string LastPath => ProjectSettings.GlobalizePath("user://net_last_join.txt");
 
         public override void _Ready()
@@ -22,7 +27,16 @@ namespace Hearthwick.Net
             var t = UiTheme.Label("Join a game", 34);
             t.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(t);
-            var hint = UiTheme.Label("The host opens their game from the pause menu\n(Open to network) and sees the address to type here.", 16, UiTheme.Ink);
+            var near = UiTheme.Label("On your network", 20, UiTheme.Brown);
+            near.HorizontalAlignment = HorizontalAlignment.Center;
+            col.AddChild(near);
+            found = UiTheme.VBox(6);
+            col.AddChild(found);
+            searching = UiTheme.Label("Looking for games...", 16, UiTheme.Ink);
+            searching.HorizontalAlignment = HorizontalAlignment.Center;
+            searching.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            col.AddChild(searching);
+            var hint = UiTheme.Label("Or type the address the host sees in their pause menu\n(Open to network):", 16, UiTheme.Ink);
             hint.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(hint);
             address = new LineEdit { PlaceholderText = "192.168.1.20", CustomMinimumSize = new Vector2(0, 44) };
@@ -53,18 +67,58 @@ namespace Hearthwick.Net
             catch (Exception) { }
             status.Text = "";
             Visible = true;
+            lan?.Dispose();
+            lan = new LanDiscovery();
+            if (address.Text.Length > 0) { var (h, pt) = NetFeature.ParseAddress(address.Text); lan.Also(h, pt); }
+            looked = 0;
+            shown = null;
+            Refresh();
             UiRoot.Instance?.Title.Close();
             address.GrabFocus();
             address.CaretColumn = address.Text.Length;
         }
 
-        public void Close() => Visible = false;
+        public void Close()
+        {
+            Visible = false;
+            lan?.Dispose();
+            lan = null;
+        }
 
-        void Go()
+        public override void _ExitTree() { lan?.Dispose(); lan = null; }
+
+        /// <summary>The games found, a row each (rebuilt only when what is found changes).</summary>
+        void Refresh()
+        {
+            var games = lan?.Games ?? new System.Collections.Generic.List<LanGame>();
+            string key = string.Join("|", System.Linq.Enumerable.Select(games, g => $"{g.Join}/{g.Name}/{g.Players}/{g.Seed}/{g.Protocol}"));
+            if (key == shown) return;
+            shown = key;
+            foreach (var c in found.GetChildren()) c.QueueFree();
+            foreach (var g in games)
+            {
+                var row = UiTheme.HBox(10);
+                var info = UiTheme.VBox(0);
+                info.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                info.AddChild(UiTheme.Label(g.Name, 20, UiTheme.Ink));
+                string what = $"{g.Players} of {g.Max} playing" + (g.Dedicated ? ", server" : "") + $" · {g.Join}";
+                if (!g.Compatible) what += " · another version of Hearthwick";
+                else if (g.Seed != World.WorldLayout.Seed) what += $" · world {g.Seed}";
+                info.AddChild(UiTheme.Label(what, 14, g.Compatible ? UiTheme.Brown : UiTheme.Accent));
+                row.AddChild(info);
+                var b = UiTheme.Button("Join", () => Go(g.Join), 18, new Vector2(100, 40));
+                b.Disabled = !g.Compatible;
+                row.AddChild(b);
+                found.AddChild(row);
+            }
+        }
+
+        void Go() => Go(address.Text.Trim());
+
+        void Go(string a)
         {
             var net = NetFeature.Instance;
             if (net == null || net.Connecting) return;
-            var a = address.Text.Trim();
             try { System.IO.File.WriteAllText(LastPath, a); } catch (Exception) { }
             var look = Main.SavedLook() ?? Characters.Appearance.Random(new Random());
             Main.Instance.Join(a, look);
@@ -82,6 +136,12 @@ namespace Hearthwick.Net
             var net = NetFeature.Instance;
             if (net == null) return;
             if (net.Online) { Close(); return; }
+            looked += delta;
+            lan?.Poll(delta);
+            Refresh();
+            int n = found.GetChildCount();
+            searching.Visible = n == 0;
+            searching.Text = lan == null || !lan.Started ? "Can't look on the network" : looked < 3 ? "Looking for games..." : "No games found on your network yet";
             status.Text = net.Status ?? "";
             status.AddThemeColorOverride("font_color", net.Connecting ? UiTheme.Ink : UiTheme.Accent);
             join.Disabled = net.Connecting;

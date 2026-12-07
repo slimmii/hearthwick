@@ -56,12 +56,13 @@ namespace Hearthwick.Net
             public override void Kick(string reason) { Link.Error = reason; Link.State = LinkState.Closed; }
         }
 
-        /// <summary>Connects to a server in this process. The host's link is the admin (it may set the clock, refresh the world).</summary>
-        public LoopbackLink(GameServer server, bool admin)
+        /// <summary>Connects to a server in this process. The host's link is the admin (it may set the clock, refresh the world);
+        /// a hidden one (the dedicated host's game) plays no player that the others see.</summary>
+        public LoopbackLink(GameServer server, bool admin, bool hidden = false)
         {
             this.server = server;
             conn = new Conn { Link = this };
-            server.ConnectLocal(conn, admin);
+            server.ConnectLocal(conn, admin, hidden);
         }
 
         public void Send(byte[] data, bool reliable) { if (State == LinkState.Connected) server.ReceiveLocal(conn, data); }
@@ -177,7 +178,14 @@ namespace Hearthwick.Net
 
         public LiteNetListener(GameServer server, int port, string bind)
         {
-            net = new NetManager(listener) { DisconnectTimeout = 8000, AutoRecycle = true, IPv6Enabled = false };
+            // (it answers the games looking for games on the network: LanDiscovery)
+            net = new NetManager(listener) { DisconnectTimeout = 8000, AutoRecycle = true, IPv6Enabled = false, UnconnectedMessagesEnabled = true, BroadcastReceiveEnabled = true };
+            listener.NetworkReceiveUnconnectedEvent += (from, reader, type) =>
+            {
+                if (!LanDiscovery.IsQuery(reader.GetRemainingBytes())) return;
+                try { net.SendUnconnectedMessage(LanDiscovery.Answer(server.Advert()), from); }
+                catch (Exception) { }
+            };
             listener.ConnectionRequestEvent += req =>
             {
                 if (server.Full) { var w = new LiteNetLib.Utils.NetDataWriter(); w.Put("The game is full"); req.Reject(w); return; }

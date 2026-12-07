@@ -191,6 +191,18 @@ README.md has the overview, controls and the extension points.
   Anything new that moves on its own and matters to play goes the same way: skip its own logic when `Follower`, add an
   `EntityKind` record, and route what players do to it through `SharedWorld.Ask` / `On` (`Tell` for replies). Look for
   "near any player" (`SharedWorld.Nearest`), not `world.Player`.
+  A dedicated host (`Net/DedicatedFeature.cs`, `--headless -- --dedicated --world=file`, `tools/server.sh`) is a host
+  whose own player is hidden (`GameServer` `Player.Hidden`, `SharedWorld.LocalAbsent`): never let it show up to the
+  others or count as a player. Servers answer games looking on the network (`Shared/LanDiscovery.cs`, the join panel).
+- **AI agents** (docs/agents.md, `Scripts/Agents/`): an agent's player is a headless game (`--agent`) that joins as a
+  guest; the gateway (`Shared/AgentGateway.cs`, engine-free, in the game and `Server/`; `--agents[=8780]`, the pause
+  menu's *Let AI agents join*, MCP `agents_open`) gives each MCP session that calls `join` a body of its own and passes
+  its calls through. Agents move exactly as players do: `walk_to` (`Navigator.cs`: a coarse 4 m map of the world,
+  `Model/CoarseMap.cs`, and a fine grid probed with the physics, `Model/GridRoute.cs`) holds the keys, and
+  `PlayerCharacter.Teleport` refuses more than 4 m while a tool's code runs (`AgentMode.Guard`). `AgentMode.cs` is the
+  fair-play policy: hidden tools, refused arguments, checks of how near the agent is, and the walked versions of tools
+  that teleport (`AgentTools.Fair`). A new MCP tool belongs in one of those or in `reviewed` (unreviewed ones are
+  logged at start). Something a player hears belongs in the agent's inbox (`Events.Spoke`, the toasts, the chat).
 - **Godot winding:** front faces are clockwise. `MeshBuilder.Tri` fixes the winding from the normals.
 
 ## Testing
@@ -274,7 +286,13 @@ README.md has the overview, controls and the extension points.
   `--character-gallery=poses:cliff` shows the climbing pose. `Tests/ModelTest -- --profile=x0,z0,x1,z1` prints the ground
   along a line.
   Multiplayer: two sessions (`DEV_NAME=host MCP_PORT=8771 ... --host=7781`, `DEV_NAME=guest MCP_PORT=8772`), then
-  `net_join {"address": "127.0.0.1:7781"}` on the guest; `net_state`, `net_chat`, `net_leave`.
+  `net_join {"address": "127.0.0.1:7781"}` on the guest; `net_state`, `net_chat`, `net_leave`. A dedicated host:
+  `tools/server.sh start --world=/tmp/w.json --port=7790 --mcp=8796` (stop it with `tools/server.sh stop`, which saves);
+  the title's *Join a game* lists it (`ui_click` "Join a game", then the row's Join by its `path` from `ui_list`).
+  AI agents: add `--agents=8781` to the host (or run one body alone: `--headless -- --agent --new --save=memory
+  --mcp=8795`), then `tools/mcp_call.py --port 8781 --script steps.json` with `join` first (one session is one player).
+  Agent tools: `look`, `places`, `walk_to`, `stop`, `face`, `climb`, `interact`, `say`, `inbox`, `emote`.
+  `Tests/AgentTest` checks the gateway with fake bodies.
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an
   RTX 2060 running Forward+.
 

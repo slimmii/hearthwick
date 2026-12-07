@@ -57,6 +57,9 @@ namespace Hearthwick.Journal
             Write();
         }
 
+        /// <summary>Reads the book again (the save file changed: an agent's game took on who it plays).</summary>
+        public void Reload() => Read();
+
         void Read()
         {
             Book = new JournalBook();

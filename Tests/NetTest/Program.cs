@@ -2,7 +2,8 @@
 // loopback links and over real UDP on localhost), the world a guest gets on joining (without the host's player, horse
 // or train seat), building and the build locks, gates, plots, chat, the clock (only the host sets it), looks, leaving
 // and being remembered on coming back; the living world: who simulates it (the host, else whoever has been there
-// longest, passed on when they leave), its entities passed on to the players near them, requests to it and its events.
+// longest, passed on when they leave), its entities passed on to the players near them, requests to it and its events;
+// a dedicated host (a headless game hosting without a player: nobody hears of it), and finding games on the network.
 // `dotnet run -c Release` in this folder; tools/ci.sh runs it. Exit code 1 on any failure.
 using System;
 using System.Collections.Generic;
@@ -105,7 +106,9 @@ static class Program
         var sw = Stopwatch.StartNew();
         Loopback();
         Living();
+        DedicatedHost();
         Udp();
+        Discovery();
         Console.WriteLine($"{passed} passed, {failed} failed ({sw.ElapsedMilliseconds} ms)");
         return failed == 0 ? 0 : 1;
     }
@@ -429,5 +432,84 @@ static class Program
         Check(Wait(() => guest.Link.State == LinkState.Closed) && (guest.Link.Error ?? "").Contains("closed"), $"a guest hears that the host closed the game ({guest.Link.Error})");
         guest.Link.Close();
         wrong.Link.Close();
+    }
+
+    /// <summary>A headless game hosting with --dedicated: its link is hidden. It simulates the living world and may set
+    /// the clock, but nobody hears of it, it is on no roster, takes no name and no place.</summary>
+    static void DedicatedHost()
+    {
+        string guestsPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hw-nettest-dedicated-{Environment.ProcessId}.json");
+        var server = new GameServer(new ServerOptions { Listen = false, Name = "Valley server", GuestsPath = guestsPath, Log = null }, WorldDoc.ForServer(SampleSave()));
+        var host = new Bot("Server", new LoopbackLink(server, admin: true, hidden: true));
+        host.Hello();
+        Pump(server, host);
+        Check(host.ReadWelcome() && host.World == null, "the dedicated host is welcomed (it has the world)");
+        Check(server.Roster.Count == 0, "the dedicated host is on no roster");
+        var guest = new Bot("Server", new LoopbackLink(server, admin: false));
+        guest.Hello();
+        Pump(server, host, guest);
+        Check(guest.ReadWelcome() && guest.GivenName == "Server", "its name is free for a player");
+        Check(host.Take(Msg.Joined) is NetReader j && j.Int() == guest.Id, "the dedicated host hears of the guest");
+        Check(guest.Count(Msg.Joined) == 0 && guest.Count(Msg.PeerChat) == 0, "the guest hears of nobody else joining");
+        Check(server.Authority == host.Id, "the dedicated host simulates the living world");
+        Check(server.Roster.Count == 1 && server.Roster[0].Name == "Server" && server.Roster[0].Id == guest.Id, "the roster lists only the guest");
+        guest.Send(x => { x.Begin(Msg.State); new PlayerState { X = 3, Z = 4, Flags = StateFlags.Grounded }.Write(x); return x; }, false);
+        host.Send(x => { x.Begin(Msg.State); new PlayerState { X = 0, Z = -1300 }.Write(x); return x; }, false);
+        Pump(server, host, guest);
+        Check(host.Take(Msg.States) is NetReader st && st.Int() == 1 && st.Int() == guest.Id, "it gets the guest's state");
+        Check(guest.Count(Msg.States) == 0, "the guest never gets a state of the dedicated host");
+        host.Send(x => x.Begin(Msg.ClockSet).Int(7).Float(6f).Float(1f).Bool(false));
+        Pump(server, host, guest);
+        Check(server.Day == 7, "the dedicated host sets the clock");
+        var adv = server.Advert();
+        Check(adv.Name == "Valley server" && adv.Players == 1 && adv.Dedicated && adv.Seed == Seed && adv.Protocol == NetInfo.ProtocolVersion, $"the network hears of it as a server with one player ({adv})");
+        host.Link.Close();
+        Pump(server, guest);
+        Check(guest.Count(Msg.Left) == 0 && guest.Count(Msg.PeerChat) == 0, "nobody hears the dedicated host leave");
+        server.Stop();
+        var kept = System.IO.File.Exists(guestsPath) ? JsonNode.Parse(System.IO.File.ReadAllText(guestsPath)) : null;
+        Check(kept?["Server"]?["position"] is JsonArray kp && (float)kp[0] == 3 && (float)kp[2] == 4, "a guest still there when the server stops comes back where they were");
+        try { System.IO.File.Delete(guestsPath); } catch { }
+    }
+
+    /// <summary>Finding games on the network (LanDiscovery): a server on a UDP port answers the call.</summary>
+    static void Discovery()
+    {
+        GameServer server;
+        try
+        {
+            server = new GameServer(new ServerOptions { Port = 0, Name = "Found me", Log = null }, WorldDoc.ForServer(SampleSave()));
+            server.Start();
+        }
+        catch (Exception e) { Check(false, $"the server opens a UDP port ({e.Message})"); return; }
+        var host = new Bot("Host", new LoopbackLink(server, admin: true));
+        host.Hello();
+        using var lan = new LanDiscovery(server.Port);
+        Check(lan.Started, "the search opens a socket");
+        var t = Stopwatch.StartNew();
+        LanGame g = null;
+        while (t.ElapsedMilliseconds < 4000 && g == null)
+        {
+            host.Poll();
+            lan.Poll(0.01);
+            g = lan.Games.FirstOrDefault(x => x.Name == "Found me");
+            Thread.Sleep(10);
+        }
+        Check(g != null, "a game on the network is found");
+        if (g != null)
+        {
+            Check(g.Port == server.Port && g.Seed == Seed && g.Compatible && !g.Dedicated && g.Players == 1, $"with its port, world, version and players ({g})");
+            var guest = new Bot("Found", new LiteNetClientLink(g.Address, g.Port));
+            var t2 = Stopwatch.StartNew();
+            while (t2.ElapsedMilliseconds < 4000 && guest.Link.State != LinkState.Connected) { guest.Poll(); Thread.Sleep(5); }
+            Check(guest.Link.State == LinkState.Connected, $"and joined at the address it answered from ({g.Join})");
+            guest.Link.Close();
+        }
+        Check(LanDiscovery.IsQuery(System.Text.Encoding.ASCII.GetBytes("HEARTHWICK?1")) && !LanDiscovery.IsQuery(new byte[] { 1, 2, 3 }), "only the call is answered");
+        server.Stop();
+        Thread.Sleep(50);
+        lan.Poll(LanDiscovery.Forget + 1);
+        lan.Poll(LanDiscovery.Forget + 1);
+        Check(lan.Games.Count == 0, "a game that stops answering is forgotten");
     }
 }
