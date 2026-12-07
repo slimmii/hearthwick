@@ -27,8 +27,12 @@ namespace Hearthwick.Ambient
             mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh, InstanceCount = count };
             buf = new float[count * Stride];
             Node = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat, CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
-            // instances move all over the place: never cull the node by its (stale) bounds
-            Node.CustomAabb = new Aabb(new Vector3(-600, -100, -600), new Vector3(1200, 400, 1200));
+            // instances move all over the place: never cull the node by its (stale) bounds. The box is the whole world,
+            // the mountains in the north and their peaks too (the footprints in the snow, a campfire up there): a smaller
+            // one hid them whenever the camera turned away from it
+            const float m = 64f;
+            Node.CustomAabb = new Aabb(new Vector3(-WorldLayout.HalfSize - m, -200f, WorldLayout.MinZ - m),
+                new Vector3(2f * (WorldLayout.HalfSize + m), 2400f, WorldLayout.HalfSize - WorldLayout.MinZ + 2f * m));
         }
 
         public void Set(int i, Transform3D t, Color c, Color custom)

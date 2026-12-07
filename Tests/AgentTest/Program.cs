@@ -41,18 +41,20 @@ static class Program
         int port = int.Parse(Arg(args, "mcp"));
         int parent = int.Parse(Arg(args, "agent-parent") ?? "0");
         string name = null;
+        JsonNode peers = new JsonArray();
         var core = new McpServerCore { Token = Arg(args, "mcp-token") };
         void Tool(string n) => core.Tools.Add(new McpToolInfo { Name = n, Description = n, InputSchema = McpSchema.Object() });
-        foreach (var n in new[] { "agent_info", "agent_join", "agent_leave", "look" }) Tool(n);
+        foreach (var n in new[] { "agent_info", "agent_join", "agent_leave", "agent_peers", "look" }) Tool(n);
         core.Invoke = (tool, a) =>
         {
             var r = tool switch
             {
-                "agent_info" => McpToolResult.Json(new JsonObject { ["ready"] = true, ["online"] = name != null, ["name"] = name }),
+                "agent_info" => McpToolResult.Json(new JsonObject { ["ready"] = true, ["online"] = name != null, ["name"] = name, ["chat_waiting"] = 0 }),
+                "agent_peers" => McpToolResult.Json(new JsonObject { ["peers"] = (peers = a["names"]?.DeepClone() ?? new JsonArray()).DeepClone() }),
                 "agent_join" when a["name"]?.GetValue<string>() == "Refused" => McpToolResult.Error("the server said no"),
                 "agent_join" => McpToolResult.Json(new JsonObject { ["joined"] = "Test", ["name"] = name = a["name"]?.GetValue<string>(), ["address"] = a["address"]?.DeepClone(), ["home"] = a["home"]?.DeepClone() }),
                 "agent_leave" => McpToolResult.Json(new JsonObject { ["left"] = name }),
-                "look" => McpToolResult.Json(new JsonObject { ["me"] = name, ["pid"] = Environment.ProcessId }),
+                "look" => McpToolResult.Json(new JsonObject { ["me"] = name, ["pid"] = Environment.ProcessId, ["peers"] = peers.DeepClone() }),
                 _ => McpToolResult.Error("no " + tool),
             };
             if (tool == "agent_leave") name = null;
@@ -141,6 +143,14 @@ static class Program
             Check(!jb.IsError, "a second agent joins: " + Text(jb));
             var lb = await b.Call("look", new JsonObject());
             Check(lb.Structured?["me"]?.GetValue<string>() == "Wren" && lb.Structured?["pid"]?.GetValue<int>() != pidA, "the second agent has its own game");
+            JsonNode peersA = null;
+            for (int i = 0; i < 20; i++)
+            {
+                peersA = (await a.Call("look", new JsonObject())).Structured?["peers"];
+                if (peersA is JsonArray pa && pa.Count == 1) break;
+                await Task.Delay(100);
+            }
+            Check(peersA is JsonArray pa1 && pa1.Count == 1 && pa1[0]?.GetValue<string>() == "Wren", $"each body is told the other agents' names ({peersA?.ToJsonString()})");
             var c = new McpClient(url, null);
             await c.Initialize();
             var full = await c.Call("join", new JsonObject { ["name"] = "Hazel" });
@@ -172,6 +182,7 @@ static class Program
             Check(!jc.IsError, "with room again the next agent joins: " + Text(jc));
             var who = await c.Call("who", new JsonObject());
             Check(who.Structured?["agents"] is JsonArray wa && wa.Count == 2, "who lists the agents playing");
+            Check(who.Structured?["agents"] is JsonArray wc && wc.All(x => x?["chat_waiting"]?.GetValue<int>() == 0), "who says how much chat waits for each idle body: " + who.Structured?.ToJsonString());
 
             // the end of a session (DELETE) sends its player home
             int pidB = lb.Structured?["pid"]?.GetValue<int>() ?? 0;

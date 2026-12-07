@@ -284,9 +284,17 @@ namespace Hearthwick.Mcp
                     return McpToolResult.Json(new JsonObject { ["mode"] = c.W.Mode.ToString(), ["player"] = look.Name });
                 }, mutates: true);
 
-            r.Add("wait", "Waits some seconds of game time (things move, the clock runs).", S.Object(("seconds", S.Num("Seconds.", 0, 120))), async (c, a) =>
+            r.Add("wait", "Waits some seconds of game time (things move, the clock runs). An agent stops waiting when someone speaks to it.",
+                S.Object(("seconds", S.Num("Seconds.", 0, 120))), async (c, a) =>
             {
-                await c.Seconds(a.Num("seconds", 1));
+                var heard = Agents.AgentMode.Active ? Agents.AgentFeature.Instance : null;
+                long since = heard?.Seq ?? 0;
+                ulong end = Godot.Time.GetTicksMsec() + (ulong)(a.Num("seconds", 1) * 1000);
+                while (Godot.Time.GetTicksMsec() < end)
+                {
+                    if (heard?.SpokenTo(since) == true) return McpToolResult.Text("someone spoke to you: stopped waiting");
+                    await c.Frames(1);
+                }
                 return McpToolResult.Text("ok");
             });
         }

@@ -1,10 +1,12 @@
 // An AI agent's player (docs/agents.md): what it hears (the inbox: chat, the toasts, what villagers and residents say near
-// it), how it walks (Navigator) and the agent's MCP tools (AgentTools.cs). In every game, so a tester can use look and
+// it; what players say in the chat also goes along with every tool's answer, Attach, and someone speaking to it ends a
+// wait, SpokenTo), how it walks (Navigator) and the agent's MCP tools (AgentTools.cs). In every game, so a tester can use look and
 // walk_to too; in agent mode (--agent) it also keeps the frame rate down and quits when the gateway that started it is gone.
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Godot;
 using Hearthwick.Core;
@@ -25,6 +27,11 @@ namespace Hearthwick.Agents
         public GameWorld World { get; private set; }
         readonly List<Heard> inbox = new();
         long seq, readUpTo;
+        long chatShown;    // the chat up to here went out with a tool's answer (or the inbox)
+        long spokenTo;     // the last line that was for this player
+        /// <summary>The other agents playing through the same gateway (it says so, agent_peers): their chat ends a wait
+        /// only when it names this player, so agents do not keep breaking off for each other.</summary>
+        public readonly HashSet<string> Peers = new(StringComparer.OrdinalIgnoreCase);
         double parentCheck;
         int parentPid;
         /// <summary>How far away a villager can be heard (metres).</summary>
@@ -90,27 +97,59 @@ namespace Hearthwick.Agents
 
         void Add(string kind, string from, string text, bool mine = false)
         {
-            inbox.Add(new Heard(++seq, World?.Time.Clock ?? "", kind, from, text, mine));
+            var h = new Heard(++seq, World?.Time.Clock ?? "", kind, from, text, mine);
+            inbox.Add(h);
             if (inbox.Count > InboxMax) inbox.RemoveRange(0, inbox.Count - InboxMax);
+            if (ForMe(h)) spokenTo = h.Seq;
         }
 
         /// <summary>What came in since the last read (not the agent's own lines); mark: they count as read now.</summary>
         public List<Heard> Unread(bool mark)
         {
             var l = inbox.Where(h => h.Seq > readUpTo && !h.Mine).ToList();
-            if (mark) readUpTo = seq;
+            if (mark) readUpTo = chatShown = seq;
             return l;
         }
 
         public long Seq => seq;
         /// <summary>Forgets what was heard (a new player: agent_join).</summary>
-        public void ClearInbox() { inbox.Clear(); readUpTo = seq; }
+        public void ClearInbox() { inbox.Clear(); readUpTo = chatShown = spokenTo = seq; }
         public IEnumerable<Heard> Since(long s) => inbox.Where(h => h.Seq > s && !h.Mine);
+
+        // ---- the chat
+
+        /// <summary>A chat line that wants this player's attention: a person's (not another agent's), or one naming it.</summary>
+        public bool ForMe(Heard h)
+        {
+            if (h.Kind != "chat" || h.Mine) return false;
+            if (!Peers.Contains(h.From ?? "")) return true;
+            string me = NetFeature.Instance?.MyName;
+            return !string.IsNullOrEmpty(me) && Regex.IsMatch(h.Text ?? "", $@"\b{Regex.Escape(me)}\b", RegexOptions.IgnoreCase);
+        }
+
+        /// <summary>Whether someone spoke to this player after the line `since` (Seq): a wait ends then.</summary>
+        public bool SpokenTo(long since) => spokenTo > since;
+
+        /// <summary>The chat lines for this player that it has not been shown yet (agent_info: the gateway asks between
+        /// turns).</summary>
+        public int ChatWaiting => inbox.Count(h => h.Seq > chatShown && ForMe(h));
+
+        /// <summary>After every tool an agent calls (McpHost): the players' chat since the last answer goes along with this
+        /// one, so the agent hears it without asking.</summary>
+        public void Attach(McpToolResult r)
+        {
+            var l = inbox.Where(h => h.Seq > chatShown && h.Kind == "chat" && !h.Mine).ToList();
+            chatShown = seq;
+            if (l.Count == 0) return;
+            var lines = l.Select(h => $"{h.From}{(Peers.Contains(h.From ?? "") ? " (an AI player)" : "")}: {h.Text}").ToList();
+            r.AddNote("chat", new JsonArray(lines.Select(x => (JsonNode)x).ToArray()), "Chat since your last step:\n" + string.Join("\n", lines));
+        }
 
         public static JsonObject Json(Heard h)
         {
             var o = new JsonObject { ["at"] = h.Clock, ["kind"] = h.Kind, ["text"] = h.Text };
             if (h.From != null) o["from"] = h.From;
+            if (h.Kind == "chat" && Instance?.Peers.Contains(h.From ?? "") == true) o["ai"] = true;
             return o;
         }
 
@@ -213,6 +252,8 @@ namespace Hearthwick.Agents
             ["walking"] = Nav.State.ToString(), ["to"] = Nav.TargetName, ["why"] = Nav.Why,
             ["remaining_m"] = Nav.Busy ? Math.Round(Nav.Remaining) : null,
             ["unread"] = Unread(false).Count,
+            ["chat_waiting"] = ChatWaiting,
+            ["peers"] = new JsonArray(Peers.Select(p => (JsonNode)p).ToArray()),
         };
 
         public void RegisterMcp(McpRegistry r) => AgentTools.Register(r, this);

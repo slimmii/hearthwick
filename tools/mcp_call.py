@@ -27,6 +27,7 @@ class Client:
         r, h = self._post({"jsonrpc": "2.0", "id": self._id(), "method": "initialize",
                            "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "mcp_call", "version": "1"}}})
         self.sid = h.get("Mcp-Session-Id")
+        self.instructions = (r or {}).get("result", {}).get("instructions", "")
         self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
     def _id(self):

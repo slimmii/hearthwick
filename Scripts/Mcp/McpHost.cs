@@ -197,6 +197,8 @@ namespace Hearthwick.Mcp
                 result = McpToolResult.Error($"{work.Name} failed: {e.GetType().Name}: {e.Message}");
             }
             finally { current = null; }
+            // an agent hears the chat with every answer (not with the gateway's own calls, agent_*)
+            if (Agents.AgentMode.Active && !work.Name.StartsWith("agent_")) Agents.AgentFeature.Instance?.Attach(result);
             string first = result.Content.Count > 0 && result.Content[0]["type"]?.GetValue<string>() == "text" ? result.Content[0]["text"]?.GetValue<string>() : "";
             if (first != null && first.Length > 160) first = first[..160] + "...";
             GD.Print($"[mcp] tool {work.Name} {McpJson.Short(work.Args)} -> {(result.IsError ? "error: " + first?.Replace('\n', ' ') : "ok")} ({sw.Elapsed.TotalMilliseconds:0} ms)");

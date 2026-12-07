@@ -27,6 +27,7 @@ namespace Hearthwick.Agents
         public static readonly HashSet<string> Names = new()
         {
             "look", "places", "walk_to", "stop", "face", "climb", "interact", "say", "inbox", "emote", "agent_join", "agent_leave", "agent_info",
+            "agent_peers",
         };
 
         /// <summary>The tools an agent gets walked versions of (Fair).</summary>
@@ -307,7 +308,8 @@ namespace Hearthwick.Agents
             r.Add("walk_to", "Walks (runs by default) to a point or a named target, finding the way round houses, fences, water and " +
                 "cliffs, the way a player who knows the way would: x, z, or to (a place from places, a lot id or name, a player, " +
                 "a villager, a horse, a dog: it follows them if they move). Waits until there, or until wait_s (default 60): then it keeps " +
-                "walking in the background (call walk_to with no arguments to wait again, look to see how far, stop to stop). " +
+                "walking in the background (call walk_to with no arguments to wait again, look to see how far, stop to stop); it also " +
+                "stops waiting when someone speaks to you, so you can answer (the walk goes on). " +
                 "Riding a horse, it steers the horse. It does not climb: the mountains are climbed (cliff_find).",
                 S.Object(("x", S.Num("East-west, metres.")), ("z", S.Num("North-south, metres (north is -z).")),
                     ("to", S.Str("A name: place, lot, player, villager, horse, dog.")),
@@ -336,7 +338,8 @@ namespace Hearthwick.Agents
                     double wait = a.Num("wait_s", 60);
                     ulong t0 = Godot.Time.GetTicksMsec();
                     var start = f.Me;
-                    while (f.Nav.Busy && (Godot.Time.GetTicksMsec() - t0) / 1000.0 < wait) await c.Frames(1);
+                    long since = f.Seq;
+                    while (f.Nav.Busy && (Godot.Time.GetTicksMsec() - t0) / 1000.0 < wait && !f.SpokenTo(since)) await c.Frames(1);
                     var me = f.Me;
                     var o = new JsonObject
                     {
@@ -347,7 +350,13 @@ namespace Hearthwick.Agents
                         ["walked_m"] = R(Flat(me - start), 0),
                         ["seconds"] = R((Godot.Time.GetTicksMsec() - t0) / 1000f),
                     };
-                    if (f.Nav.Busy) { o["remaining_m"] = R(f.Nav.Remaining, 0); o["note"] = "still walking: walk_to with no arguments waits for it, stop stops"; }
+                    if (f.Nav.Busy)
+                    {
+                        o["remaining_m"] = R(f.Nav.Remaining, 0);
+                        o["note"] = f.SpokenTo(since)
+                            ? "someone spoke to you (see chat): still walking; say to answer, walk_to with no arguments waits again, stop stops"
+                            : "still walking: walk_to with no arguments waits for it, stop stops";
+                    }
                     if (f.Nav.Why != null && !f.Nav.Busy) o["why"] = f.Nav.Why;
                     var heard = f.Unread(false);
                     if (heard.Count > 0) o["unread"] = heard.Count;
@@ -553,8 +562,20 @@ namespace Hearthwick.Agents
                     ["online"] = net?.Online ?? false, ["connecting"] = net?.Connecting ?? false, ["status"] = net?.Status,
                     ["name"] = net?.Online == true ? net.MyName : w.Player.Appearance.Name, ["server"] = net?.ServerName,
                     ["mode"] = w.Mode.ToString(),
+                    ["chat_waiting"] = f.ChatWaiting,
                 });
             });
+
+            r.AddSync("agent_peers", "The other agents playing through the same gateway (the gateway says, when one joins or leaves): " +
+                "what they say in the chat ends this agent's wait only when it names this player.",
+                S.Object(("names", S.Any("Their names (an array)."))), (c, a) =>
+                {
+                    f.Peers.Clear();
+                    if (a.Node("names") is JsonArray names)
+                        foreach (var n in names)
+                            if (n is JsonValue v && v.TryGetValue(out string name) && !string.IsNullOrWhiteSpace(name)) f.Peers.Add(name.Trim());
+                    return McpToolResult.Compact(new JsonObject { ["peers"] = new JsonArray(f.Peers.Select(p => (JsonNode)p).ToArray()) });
+                });
         }
 
         static string CleanName(string n)

@@ -224,8 +224,17 @@ namespace Hearthwick.Horses
             var at = who.Ground;
             if (h.GlobalPosition.DistanceTo(at) > 160f)
             {
-                var behind = at - who.FacingDir * 40f;
-                h.GlobalPosition = world.Terrain.OnGround(behind.X, behind.Z) + Vector3.Up * 0.3f;
+                // behind them, or else round about them: somewhere a horse has room to stand (not in a house, a hedge,
+                // the river)
+                var back = -who.FacingDir; back.Y = 0;
+                if (back.LengthSquared() < 1e-4f) back = Vector3.Back;
+                var spot = at + back.Normalized() * 40f;
+                for (int i = 0; i < 16; i++)
+                {
+                    var p = at + back.Normalized().Rotated(Vector3.Up, (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * Mathf.Pi / 8f) * 40f;
+                    if (HorseWay.Measure(world, p.X, p.Z, world.Terrain.HeightAt(p.X, p.Z)).Cost >= 0f) { spot = p; break; }
+                }
+                h.GlobalPosition = world.Terrain.OnGround(spot.X, spot.Z) + Vector3.Up * 0.3f;
             }
             h.CallTo(at);
         }
@@ -281,6 +290,21 @@ namespace Hearthwick.Horses
                     await c.Frames(5);
                     return McpToolResult.Json(new JsonObject { ["riding"] = (world.Player.Riding as Horse)?.Id });
                 }, mutates: true);
+            r.AddSync("horse_probe_tmp", "debug", S.Object(("x0", S.Num("x")), ("z0", S.Num("z")), ("x1", S.Num("x")), ("z1", S.Num("z"))), (c, a) =>
+            {
+                var sb = new System.Text.StringBuilder();
+                float x0 = (float)a.Num("x0", 0), z0 = (float)a.Num("z0", 0), x1 = (float)a.Num("x1", 0), z1 = (float)a.Num("z1", 0);
+                for (float z = z0; z <= z1; z += 0.5f)
+                {
+                    for (float x = x0; x <= x1; x += 0.5f)
+                    {
+                        var m = HorseWay.Measure(world, x + 0.25f, z + 0.25f, world.Terrain.HeightAt(x, z));
+                        sb.Append(m.Cost < -1.5f ? '~' : m.Cost < 0 ? '#' : m.Cost > 1.5f ? 'w' : '.');
+                    }
+                    sb.Append('\n');
+                }
+                return McpToolResult.Text(sb.ToString());
+            });
             r.Add("horse_whistle", "Whistles for the last ridden horse (it comes to the player).", S.Object(), async (c, a) =>
             {
                 Whistle();

@@ -20,8 +20,8 @@ README.md has the overview, controls and the extension points.
   `WorldLayout.MountainFront(x)` (it winds in bays and spurs, never south of z = -906; the massif behind it is laid
   out from the straighter `MassifLine`, so the peaks do not move with it), a shelf on top of it, then terraces (a ledge and a cliff
   to a band) up to the `WorldLayout.Peaks` (named, each with a flat summit, the highest first). `InMountains(p)` /
-  `Mountains(x, z)` say where they are; `RegionAt` names the range and the summits. Nothing is built there and no plot
-  can be marked there. Nobody walks in: what is too steep to walk (over 48 degrees, `Cliffs.WalkAngle`) is climbed.
+  `Mountains(x, z)` say where they are; `RegionAt` names the range and the summits. The seed builds nothing there, but a player
+  may mark a plot on ground level enough (`Plots.WildProblem`: off the caves, the goats' ledges and the cairns). Nobody walks in: what is too steep to walk (over 48 degrees, `Cliffs.WalkAngle`) is climbed.
   The mountains go round the valley: a range runs down its west and its east side to the sea (`SideFront(z, east)`
   is the foot of its wall, `WorldGen.Sides` the ground: the same wall, shelf and terraces, lower, and green below the
   snow; no named peaks). `Into(x, z)` is how far past the wall's foot a point is, whichever wall (negative in the
@@ -203,6 +203,12 @@ README.md has the overview, controls and the extension points.
   fair-play policy: hidden tools, refused arguments, checks of how near the agent is, and the walked versions of tools
   that teleport (`AgentTools.Fair`). A new MCP tool belongs in one of those or in `reviewed` (unreviewed ones are
   logged at start). Something a player hears belongs in the agent's inbox (`Events.Spoke`, the toasts, the chat).
+  The players' chat also goes along with every tool's answer (`AgentFeature.Attach`), and `walk_to` / `wait` stop
+  waiting when a person (or another agent naming it: the gateway tells bodies their peers, `agent_peers`) speaks to it
+  (`SpokenTo`). Claude Code shows the model only `structuredContent` when a result has one, so anything added to an
+  answer after it belongs in the structured object too (`McpToolResult.AddNote`), not only in a text block.
+  `tools/agents.py start [n]` runs a crew of Claude Code players (Sonnet, on the subscription) against the gateway
+  until `tools/agents.py stop`; `status`, `log -f`.
 - **Godot winding:** front faces are clockwise. `MeshBuilder.Tri` fixes the winding from the normals.
 
 ## Testing

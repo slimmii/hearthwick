@@ -12,7 +12,8 @@
 // session sees (kept in Dir/tools.json for the next start). A body leaves the game and quits when its session ends
 // (DELETE), when it has not been used for IdleMinutes, and when the gateway goes (each game watches its parent).
 // Who a player is (their look, their journal) is kept in Dir/players, so an agent that joins again as the same name
-// comes back as itself.
+// comes back as itself. Each body is told who the other agents are (agent_peers), so their chat does not keep breaking
+// off its waits; who says how much chat is waiting for each idle body (a runner between turns asks, tools/agents.py).
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -64,7 +65,8 @@ namespace Hearthwick.Agents
             "with no arguments to keep waiting), face, and input_hold for the keys (jump, sprint, walk; move_forward goes the way you " +
             "face). interact presses E on the thing in focus or walks up to a named one: talk to villagers, open gates, sit, board the " +
             "train, ring for the cable car, mount a horse, tame a dog. say talks to everyone; inbox reads what others said and what " +
-            "happened. Building: walk to a lot (lot_list; or mark your own plot with plot_check / plot_create where you stand), " +
+            "happened; what players say in the chat also comes with every tool's answer, and a wait (walk_to, wait) ends early when " +
+            "someone speaks to you, so answer people (say) and act on what they ask if it is kind. Building: walk to a lot (lot_list; or mark your own plot with plot_check / plot_create where you stand), " +
             "build_enter, then build_template / build_room / build_opening / build_prop / build_roof, build_exit. Climbing: cliff_find " +
             "go=true walks you to the rock, then climb (dir up, down, left or right; climb_state: your breath). The train: train_board at " +
             "a station (walks onto the platform, waits, boards), train_skip to the next stop, train_alight. Fishing: fish_list, fish_cast " +
@@ -75,7 +77,7 @@ namespace Hearthwick.Agents
             "the world and every other tool acts as that player; leave when you are done. " + PlayInstructions;
 
         /// <summary>The gateway's own tools; the agents' games' tools that sessions do not see (the gateway uses them).</summary>
-        static readonly HashSet<string> internalTools = new() { "agent_join", "agent_leave", "agent_info" };
+        static readonly HashSet<string> internalTools = new() { "agent_join", "agent_leave", "agent_info", "agent_peers" };
 
         sealed class Body
         {
@@ -86,6 +88,7 @@ namespace Hearthwick.Agents
             public Task<string> Ready;   // null when ready, else why not
             public string Session, Name;
             public DateTime LastUsed = DateTime.UtcNow;
+            public int Busy;   // the session's calls in flight
             public string LogPath;
             public bool Alive { get { try { return Proc != null && !Proc.HasExited; } catch { return false; } } }
         }
@@ -125,7 +128,7 @@ namespace Hearthwick.Agents
                     ("appearance", McpSchema.Any("Look fields, e.g. {\"hair\": \"braid\", \"hair_color\": 4}."))),
             },
             new McpToolInfo { Name = "leave", Description = "Leaves the game: your body goes home.", InputSchema = McpSchema.Object() },
-            new McpToolInfo { Name = "who", Description = "The agents playing through this gateway now.", InputSchema = McpSchema.Object(), ReadOnly = true },
+            new McpToolInfo { Name = "who", Description = "The agents playing through this gateway now (and, for those not busy, how many chat lines wait for them).", InputSchema = McpSchema.Object(), ReadOnly = true },
         };
 
         /// <summary>Starts listening and starts the spare bodies. Null, or why not.</summary>
@@ -198,8 +201,27 @@ namespace Hearthwick.Agents
                 }
                 case "who":
                 {
+                    var bodies = bySession.Values.ToList();
+                    // (only a body that is not running a tool answers at once: its game does one tool at a time)
+                    var waiting = await Task.WhenAll(bodies.Select(async b =>
+                    {
+                        if (Volatile.Read(ref b.Busy) > 0 || !b.Alive) return (int?)null;
+                        try
+                        {
+                            using var cts = new CancellationTokenSource(1500);
+                            var info = await b.Client.Call("agent_info", new JsonObject(), cts.Token);
+                            return info.Structured?["chat_waiting"] is JsonValue v && v.TryGetValue(out int n) ? n : null;
+                        }
+                        catch (Exception) { return null; }
+                    }));
                     var arr = new JsonArray();
-                    foreach (var b in bySession.Values) arr.Add(new JsonObject { ["name"] = b.Name, ["idle_s"] = Math.Round((DateTime.UtcNow - b.LastUsed).TotalSeconds), ["you"] = b.Session == sid });
+                    for (int i = 0; i < bodies.Count; i++)
+                    {
+                        var b = bodies[i];
+                        var e = new JsonObject { ["name"] = b.Name, ["idle_s"] = Math.Round((DateTime.UtcNow - b.LastUsed).TotalSeconds), ["you"] = b.Session == sid };
+                        if (waiting[i] is int n) e["chat_waiting"] = n;
+                        arr.Add(e);
+                    }
                     return McpToolResult.Json(new JsonObject { ["agents"] = arr, ["max"] = o.MaxAgents, ["game"] = o.JoinAddress });
                 }
             }
@@ -210,9 +232,10 @@ namespace Hearthwick.Agents
                 return McpToolResult.Error($"your player's game stopped (see {body.LogPath}); call join again");
             }
             body.LastUsed = DateTime.UtcNow;
+            Interlocked.Increment(ref body.Busy);
             try { return await body.Client.Call(name, args); }
             catch (Exception e) { return McpToolResult.Error($"{name}: {e.Message}"); }
-            finally { body.LastUsed = DateTime.UtcNow; }
+            finally { body.LastUsed = DateTime.UtcNow; Interlocked.Decrement(ref body.Busy); }
         }
 
         async Task<McpToolResult> Join(string sid, McpArgs a)
@@ -246,7 +269,8 @@ namespace Hearthwick.Agents
                         bySession[sid] = old.Value;
                         Log($"{old.Value.Name} is taken over by a new session");
                         var here = await old.Value.Client.Call("look", new JsonObject { ["radius"] = 15 });
-                        here.AddText($"You are back as {old.Value.Name}, where you were. Every tool acts as your player; leave when you are done.");
+                        string back = $"You are back as {old.Value.Name}, where you were. Every tool acts as your player; leave when you are done.";
+                        here.AddNote("note", back, back);
                         return here;
                     }
                     if (bySession.Count >= o.MaxAgents) return McpToolResult.Error($"the game is full for agents ({o.MaxAgents}); try again later");
@@ -277,13 +301,30 @@ namespace Hearthwick.Agents
                 body.LastUsed = DateTime.UtcNow;
                 bySession[sid] = body;
                 Log($"{body.Name} joined (game pid {body.Proc.Id})");
-                r.AddText("You are in the world now. Every tool acts as your player; leave when you are done.");
+                TellPeers();
+                const string inWorld = "You are in the world now. Every tool acts as your player; leave when you are done.";
+                r.AddNote("note", inWorld, inWorld);
                 return r;
             }
             finally
             {
                 joining.Release();
                 TopUp();
+            }
+        }
+
+        /// <summary>Tells every body who the other agents are (agent_peers), after one joins or leaves.</summary>
+        void TellPeers()
+        {
+            var all = bySession.Values.Where(b => b.Alive && b.Name != null).ToList();
+            foreach (var b in all)
+            {
+                var names = new JsonArray(all.Where(x => x != b).Select(x => (JsonNode)x.Name).ToArray());
+                _ = Task.Run(async () =>
+                {
+                    try { using var cts = new CancellationTokenSource(30000); await b.Client.Call("agent_peers", new JsonObject { ["names"] = names }, cts.Token); }
+                    catch (Exception) { }   // (a game without it, or gone: its agent just hears everyone)
+                });
             }
         }
 
@@ -298,6 +339,7 @@ namespace Hearthwick.Agents
             }
             Kill(b, false);
             TopUp();
+            TellPeers();
         }
 
         void Reap()

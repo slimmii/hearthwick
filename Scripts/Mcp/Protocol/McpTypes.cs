@@ -95,6 +95,15 @@ namespace Hearthwick.Mcp
             return this;
         }
 
+        /// <summary>Adds something for the reader both as text and into the structured content under key: a client that
+        /// has structuredContent may show only that (Claude Code does), and would miss a text added after it.</summary>
+        public McpToolResult AddNote(string key, JsonNode value, string text)
+        {
+            AddText(text);
+            if (Structured is JsonObject so) so[key] = value;
+            return this;
+        }
+
         public McpToolResult AddImage(byte[] data, string mimeType)
         {
             Content.Add(new JsonObject { ["type"] = "image", ["data"] = Convert.ToBase64String(data), ["mimeType"] = mimeType });

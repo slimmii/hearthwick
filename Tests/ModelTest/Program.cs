@@ -1433,12 +1433,37 @@ static class Program
         Check(climbed > all * 0.97f, $"the mountains can be climbed all over ({100f * climbed / all:0.0}%)");
         // the goats' ledges
         var herds = Cliffs.Herds(hf);
-        var again = Cliffs.Herds(hf);
+        var again = Cliffs.MakeHerds(hf);
         Check(herds.Count >= 12, $"mountain goats live in the mountains ({herds.Count} herds, {herds.Sum(h => h.Count)} goats)");
         Check(herds.Count == again.Count && herds.Zip(again).All(t => t.First == t.Second), "the herds are where they were (a function of the seed)");
         int badHerd = herds.Count(h => !In(h.At) || !WorldLayout.Inside(h.At.X, h.At.Z, 30f) || Cliffs.Angle(hf, h.At.X, h.At.Z, 2f) > 20f || !float.IsNaN(hf.WaterAt(h.At.X, h.At.Z)));
         Check(badHerd == 0, $"every herd has a level ledge in the mountains ({badHerd} have not)");
         Check(herds.All(h => h.Count >= 2 && h.Count <= 5 && h.Radius > 4f), "a herd is a handful of goats");
+        {
+            // plots may go up there, on ground level enough, but not on the goats' ledges, at a cave or by a cairn
+            const float Tl = WorldLayout.Tile;
+            LotSite Square(P2 c) => Plots.Make((int)MathF.Floor((c.X - 7f) / Tl), (int)MathF.Floor((c.Z - 7f) / Tl), (int)MathF.Floor((c.X + 7f) / Tl), (int)MathF.Floor((c.Z + 7f) / Tl), 0);
+            var onGoats = Plots.Problem(Square(herds[0].At), hf, out _);
+            Check(onGoats != null && onGoats.Contains("goats"), $"no plot on the goats' ledge (got '{onGoats}')");
+            var top = Plots.Problem(Square(WorldLayout.Peaks[0].At), hf, out _);
+            Check(top != null, "no plot on the summit's cairn");
+            var caves = Hearthwick.Caves.CaveLayout.Get(hf).Caves;
+            if (caves.Count > 0)
+            {
+                var atCave = Plots.Problem(Square(caves[0].Outside), hf, out _);
+                Check(atCave != null, $"no plot at a cave's mouth (got '{atCave}')");
+            }
+            int fits = 0, tried = 0;
+            for (float z = WorldLayout.MinZ + 120f; z < -940f; z += 23f)
+                for (float x = -WorldLayout.HalfSize + 120f; x < WorldLayout.HalfSize - 120f; x += 23f)
+                {
+                    if (!WorldLayout.InMountains(new P2(x, z))) continue;
+                    tried++;
+                    if (Plots.Problem(Square(new P2(x, z)), hf, out _) == null) fits++;
+                }
+            Check(fits > 0, $"somewhere in the mountains a plot fits ({fits} of {tried} places)");
+            Console.WriteLine($"  mountain plots: {fits} of {tried} places fit a 10 x 10 plot");
+        }
         Check(herds.Any(h => h.At.Z > WorldLayout.MountainFront(h.At.X) - 140f), "some goats can be seen from the valley");
         // the ranges on the valley's west and east side: a wall from the valley floor like the north's, clear of
         // everything laid out, nothing built on them, and climbed like the rest
@@ -1481,9 +1506,6 @@ static class Program
         Check(sidesKeepOff, "the ranges on the valley's sides keep 50 m from everything laid out");
         if (foundInside)
         {
-            const float T = WorldLayout.Tile;
-            var plot = Plots.Make((int)MathF.Floor((inside.X - 6f) / T), (int)MathF.Floor((inside.Z - 6f) / T), (int)MathF.Floor((inside.X + 6f) / T), (int)MathF.Floor((inside.Z + 6f) / T), 0);
-            Check(Plots.Problem(plot, hf, out _)?.Contains("mountains") == true, $"no plot in the range on the valley's side (at {inside.X:0}, {inside.Z:0}: '{Plots.Problem(plot, hf, out _)}')");
             Check(WorldLayout.RegionAt(inside) == WorldLayout.MountainsName, $"the range on the valley's side is called {WorldLayout.MountainsName} (at {inside.X:0}, {inside.Z:0}: '{WorldLayout.RegionAt(inside)}')");
         }
         int sideHerds = herds.Count(h => WorldLayout.MountainFront(h.At.X) - h.At.Z <= 0f);

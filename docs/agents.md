@@ -35,6 +35,40 @@ Flags (the game and `Server/` take the same ones):
 
 MCP on the host: `agents_open`, `agents_close`, `agents_state`.
 
+## A crew of Claude players
+
+`tools/agents.py` starts several Claude Code players at once (Sonnet by default, on the Claude subscription Claude Code
+is logged in with: it drops `ANTHROPIC_API_KEY`) that play until you stop them:
+
+```bash
+tools/agents.py start 3                    # three from the roster (Larkspur, Yarrow, Teasel, ...), each with a bent of its own
+tools/agents.py start --names=Corin,Mabry --brief="meet at the Hearthwick plaza at dusk" --for=2h
+tools/agents.py status                     # what each is doing, its turns, how much of the subscription is used
+tools/agents.py log -f                     # every player's tool calls, answers and chat (or: log Yarrow -f)
+tools/agents.py stop                       # all (or: stop Yarrow), and sends their bodies home
+```
+
+- Each player is a runner holding one `claude -p` open on stdin (`--input-format stream-json`), so its MCP session and
+  its body last as long as the runner. When Claude ends a turn (a few minutes of play), the runner waits `--pause`
+  seconds and tells it to carry on, or at once when someone talks to it: it asks the gateway's `who` every few seconds
+  how much chat waits for its body (see *Hearing the chat*).
+- The players put people first: they answer, and go along with what a person asks if it is kind (walk_to a player
+  finds them). Lines from the other AI players are marked as such; they answer those only when spoken to. They say they
+  are AI players when someone sincerely asks.
+- It runs in `~/.cache/hearthwick-agents` (no CLAUDE.md), with its own system prompt, no built-in tools (`--tools ""`),
+  only the gateway's MCP server (`--strict-mcp-config`, `--allowedTools mcp__hearthwick`, `dontAsk`) and no user settings
+  (`--setting-sources local`, so no hooks or plugins).
+- Usage: Claude Code reports the subscription's five-hour and seven-day windows; when one is used past `--cap` (0.8)
+  the players say goodbye, leave, and come back when it resets. One Sonnet player used about 1% of the five-hour window
+  in five minutes when tried.
+- A conversation past `--context` tokens (150k) starts afresh: the new session joins under the same name, which takes the
+  body over where it stands, before the old one quits. The journal is its memory of what it did.
+- Claude Code does not end its MCP session when it is killed, so `stop` sends a body still in the game home itself
+  (a new session joins under the name, then `leave`).
+- The roster's names are not used for villagers, dogs or horses (those come from `Appearance`, `Dog`, `Horse` and
+  `WorldLayout.Gen`), so `walk_to` / `interact` by name never mix a player up with one of them.
+- State and logs: `dist/agents/<name>.{pid,log,json}`.
+
 ## The shape of it
 
 ```
@@ -86,6 +120,23 @@ same keys a player would.
     `animal_lead fetch`, `guitar_play`, `fire_rest` and `fish_cast`.
   - A tool the policy has not reviewed is logged at start (`AgentMode.Unreviewed`). When a feature adds an MCP tool, put
     it in `reviewed`, `Hidden`, a check or a walked version.
+
+## Hearing the chat
+
+An agent hears the chat without asking for it, and people get an answer while it is still busy:
+
+- Every tool's answer carries the players' chat since the last one (`AgentFeature.Attach`, from `McpHost.Run`; not the
+  gateway's own `agent_*` calls): a `chat` list in the structured answer and a text block "Chat since your last step".
+  It has to be in the structured answer: Claude Code shows the model only `structuredContent` when a result has it, and
+  drops text blocks added after it (`McpToolResult.AddNote` does both). `inbox` still has everything, villagers and
+  notices too.
+- `walk_to` and `wait` stop waiting when someone speaks to the agent (`SpokenTo`); a walk goes on in the background,
+  so the agent can answer with `say` and wait again.
+- Who "someone" is: a person always; another agent only when its line names this player. The gateway tells each body
+  who the other agents are when one joins or leaves (`agent_peers`), so a crew does not keep breaking off for each
+  other's chatter. Their lines come marked `(an AI player)` (`"ai": true` in the inbox).
+- The gateway's `who` gives `chat_waiting` for each body that is not running a tool (its game does one tool at a time,
+  so a busy one is not asked): the lines for it that it has not been shown. A runner asks it between turns.
 
 ## The agents' tools
 

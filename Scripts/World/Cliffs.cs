@@ -64,6 +64,19 @@ namespace Hearthwick.World
         /// spot nearest a point of it).</summary>
         public static List<Herd> Herds(Heightfield hf)
         {
+            // (laid out once per world, on the generated ground: plots ask on every move of the cursor)
+            if (herdsFor.Hf == hf && herdsFor.Seed == WorldLayout.Seed && herdsCache != null) return herdsCache;
+            herdsCache = MakeHerds(hf);
+            herdsFor = (WorldLayout.Seed, hf);
+            return herdsCache;
+        }
+
+        static List<Herd> herdsCache;
+        static (int Seed, Heightfield Hf) herdsFor;
+
+        /// <summary>The herds laid out afresh (Herds keeps what this gave the first time).</summary>
+        public static List<Herd> MakeHerds(Heightfield hf)
+        {
             var herds = new List<Herd>();
             var rnd = new Random(WorldLayout.Seed * 7919 + 13);
             const float sq = 96f;

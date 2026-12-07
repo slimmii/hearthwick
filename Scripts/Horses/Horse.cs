@@ -72,6 +72,8 @@ namespace Hearthwick.Horses
         readonly Node3D[] upper = new Node3D[4], lower = new Node3D[4];   // LF, RF, LH, RH
         float speed, phase, stateTime, time;
         Vector3 target;
+        HorseWay way;
+        CollisionShape3D box;
         readonly Random rnd = new();
         public PlayerCharacter Rider { get; private set; }
 
@@ -86,7 +88,7 @@ namespace Hearthwick.Horses
             Velocity = Vector3.Zero;
             State = HorseState.Idle;
             stateTime = 0;
-            if (rig != null) rig.Rotation = new Vector3(0, Yaw, 0);
+            Face();
         }
 
         // ---- in someone else's world (SharedWorld.Follower): the authority's game moves it, this copy follows
@@ -108,7 +110,7 @@ namespace Hearthwick.Horses
             speed = net.Speed;
             State = netState == HorseState.Ridden ? HorseState.Idle : netState;
             Velocity = Vector3.Zero;
-            if (rig != null) rig.Rotation = new Vector3(0, Yaw, 0);
+            Face();
         }
 
         public float Heading => Yaw;
@@ -121,7 +123,9 @@ namespace Hearthwick.Horses
             CollisionMask = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerProp | Terrain.LayerHidden;
             AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.42f, Height = 1.6f }, Position = new Vector3(0, 0.8f, 0) });
             // wider than a doorway (BuildingDims.DoorW) so horses stay out of houses
-            AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.15f, 0.7f, 1.9f) }, Position = new Vector3(0, 1.15f, -0.05f) });
+            // (turned with the horse, Face: a box fixed to the world's axes made a horse heading east 1.9 m wide)
+            AddChild(box = new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.15f, 0.7f, 1.9f) } });
+            Face();
             FloorMaxAngle = Mathf.DegToRad(46f);
             FloorSnapLength = 0.5f;
             AddToGroup("door_openers");
@@ -303,6 +307,14 @@ namespace Hearthwick.Horses
             State = HorseState.Follow;
             target = where;
             stateTime = 0;
+            way = new HorseWay(GameWorld.Current, GlobalPosition, where, 3.2f);
+        }
+
+        void Face()
+        {
+            if (rig != null) rig.Rotation = new Vector3(0, Yaw, 0);
+            var turned = new Basis(Vector3.Up, Yaw);
+            if (box != null) box.Transform = new Transform3D(turned, turned * new Vector3(0, 1.15f, -0.05f));
         }
 
         // ---- movement
@@ -333,9 +345,22 @@ namespace Hearthwick.Horses
                 {
                     var to = target - GlobalPosition; to.Y = 0;
                     float d = to.Length();
-                    if (d < 3.2f || stateTime > 60f) { State = HorseState.Idle; stateTime = 0; break; }
+                    way ??= new HorseWay(w, GlobalPosition, target, 3.2f);
+                    var next = d < 3.2f || stateTime > 90f ? null : way.Next(GlobalPosition, dt, wanted > 0.5f);
+                    if (d < 3.2f || stateTime > 90f || way.State is HorseWay.Phase.Arrived or HorseWay.Phase.Failed) { State = HorseState.Idle; stateTime = 0; way = null; break; }
+                    // (no point to head for this moment, planning: turn toward the caller meanwhile)
+                    var dir = next is Vector3 n ? n - GlobalPosition : to; dir.Y = 0;
+                    turn = SteerToward(dir, dt);
+                    if (next == null) break;
                     want = d > 30f ? CanterSpeed : d > 8f ? TrotSpeed : WalkSpeed;
-                    turn = SteerToward(to, dt);
+                    // slow down to turn: for a point off to the side, and before a sharp corner
+                    float off = Mathf.Abs(Mathf.AngleDifference(Yaw, Mathf.Atan2(-dir.X, -dir.Z)));
+                    if (off > 1.2f) want = Math.Min(want, 1f);
+                    else if (off > 0.5f) want = Math.Min(want, WalkSpeed);
+                    else if (off > 0.25f) want = Math.Min(want, TrotSpeed);
+                    if (way.ToNext < Math.Max(3f, speed * 1.2f))
+                        want = Math.Min(want, way.Bend > 1.0f ? WalkSpeed : way.Bend > 0.5f ? TrotSpeed : want);
+                    if (way.Hop && IsOnFloor()) Velocity = new Vector3(Velocity.X, 6.8f, Velocity.Z);
                     break;
                 }
                 case HorseState.Wander:
@@ -358,6 +383,8 @@ namespace Hearthwick.Horses
                     }
                     break;
             }
+            if (State != HorseState.Follow) way = null;
+            wanted = want;
             float accel = want > speed ? (State == HorseState.Ridden ? 8f : 3f) : 8f;
             speed = Mathf.MoveToward(speed, want, accel * dt);
             Yaw += turn * dt;
@@ -371,7 +398,7 @@ namespace Hearthwick.Horses
             {
                 var ahead = GlobalPosition + forward * 2.5f * Math.Sign(speed == 0 ? 1 : speed);
                 float wa = w.Terrain.WaterAt(ahead.X, ahead.Z);
-                if (!float.IsNaN(wa) && wa - w.Terrain.HeightAt(ahead) > 1.3f) { v.X = 0; v.Z = 0; speed = 0; }
+                if (!float.IsNaN(wa) && wa - w.Terrain.HeightAt(ahead) > 1.3f && !DeckAt(ahead, wa)) { v.X = 0; v.Z = 0; speed = 0; }
             }
             Velocity = v;
             MoveAndSlide();
@@ -385,7 +412,7 @@ namespace Hearthwick.Horses
                 float ex = Math.Clamp(q.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m), ez = Math.Clamp(q.Z, WorldLayout.MinZ + m, WorldLayout.HalfSize - m);
                 if (ex != q.X || ez != q.Z) { GlobalPosition = new Vector3(ex, q.Y, ez); speed = 0f; }
             }
-            if (rig != null) rig.Rotation = new Vector3(0, Yaw, 0);
+            Face();
             // the rider sits in the saddle
             if (Rider != null)
             {
@@ -395,6 +422,16 @@ namespace Hearthwick.Horses
                 Rider.Rig.Rotation = new Vector3(0, Yaw, 0);
                 Rider.Rig.RideBounce = Mathf.Clamp(Mathf.Abs(speed) / GallopSpeed, 0f, 1f);
             }
+        }
+
+        float wanted;
+
+        /// <summary>Something to stand on over the water there (a bridge, a jetty)?</summary>
+        bool DeckAt(Vector3 at, float water)
+        {
+            var from = new Vector3(at.X, Math.Max(GlobalPosition.Y, water) + 1.5f, at.Z);
+            var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, new Vector3(at.X, water - 0.3f, at.Z), HorseWay.Solid));
+            return hit.Count > 0;
         }
 
         float SteerToward(Vector3 to, float dt)

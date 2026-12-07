@@ -95,12 +95,11 @@ namespace Hearthwick.World
             if (Math.Min(s.Width, s.Depth) < MinTiles) return $"Too small: a plot is at least {MinTiles} × {MinTiles} tiles";
             if (Math.Max(s.Width, s.Depth) > MaxTiles) return $"Too big: a plot is at most {MaxTiles} × {MaxTiles} tiles";
             var (x0, z0, x1, z1) = Bounds(s);
-            float edge = WorldLayout.HalfSize - 100f;
-            if (x0 < -edge || x1 > edge || z0 < -edge || z1 > edge) return "Too far out: the land ends here";
+            if (!WorldLayout.Inside(x0, z0, 100f) || !WorldLayout.Inside(x1, z1, 100f)) return "Too far out: the land ends here";
             if (WorldLayout.Storm(x0, z0) > 0f || WorldLayout.Storm(x1, z0) > 0f || WorldLayout.Storm(x0, z1) > 0f || WorldLayout.Storm(x1, z1) > 0f)
                 return "Too near the storm: the land ends here";
-            if (WorldLayout.Into(x0, z0) > -12f || WorldLayout.Into(x1, z0) > -12f || WorldLayout.Into(x0, z1) > -12f || WorldLayout.Into(x1, z1) > -12f)
-                return "Too wild: nobody builds in the mountains";
+            var wild = WildProblem(x0, z0, x1, z1, hf);
+            if (wild != null) return wild;
             var (ex, ez) = WorldLayout.LotExtent(s);
             foreach (var o in WorldLayout.Lots)
             {
@@ -128,6 +127,23 @@ namespace Hearthwick.World
                 }
             if (hi - lo > MaxSpread) return "The ground is too steep here";
             pad = MathF.Max(1.6f, sum / (nx * nz));
+            return null;
+        }
+
+        /// <summary>What a plot up in the mountains keeps off (null: nothing in the way): the caves (the pad's blend must not
+        /// change the ground over a cave or at its mouth), the goats' ledges and the cairns on the summits. Ledges and shelves
+        /// are fair ground otherwise; how steep it is decides the rest.</summary>
+        static string WildProblem(float x0, float z0, float x1, float z1, Heightfield hf)
+        {
+            float g = Blend + 3f;
+            if (WorldLayout.Into(x0, z0) < -g && WorldLayout.Into(x1, z0) < -g && WorldLayout.Into(x0, z1) < -g && WorldLayout.Into(x1, z1) < -g) return null;
+            float RectDist(P2 p) => new P2(MathF.Max(0f, MathF.Max(x0 - p.X, p.X - x1)), MathF.Max(0f, MathF.Max(z0 - p.Z, p.Z - z1))).Length;
+            foreach (var c in Hearthwick.Caves.CaveLayout.Get(hf).Caves)
+                if (x1 > c.MinX - g && x0 < c.MaxX + g && z1 > c.MinZ - g && z0 < c.MaxZ + g) return "Too close to the cave";
+            foreach (var h in Cliffs.Herds(hf))
+                if (RectDist(h.At) < h.Radius + 4f) return "That's where the mountain goats live";
+            foreach (var pk in WorldLayout.Peaks)
+                if (RectDist(pk.At) < Blend + 2f) return $"Too close to the cairn on {pk.Name}";
             return null;
         }
 
