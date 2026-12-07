@@ -233,6 +233,10 @@ namespace Hearthwick.Characters
         /// <summary>The point riders and carried things attach to (the hips), local to the rig.</summary>
         public float SeatHeight => HipY * Scale.Y;
 
+        /// <summary>Some rig's heel struck the floor while walking or running: the rig and the foot (-1 left, 1 right;
+        /// FootPosition says where it is).</summary>
+        public static event Action<CharacterRig, int> Stepped;
+
         /// <summary>Sitting, how far the rig's origin is below the seat it sits on: the undersides of the thighs rest on it
         /// (sunk in a centimetre, as into a cushion).</summary>
         public float SitDrop => (HipY + 0.02f - ThighR + 0.01f) * Scale.Y;
@@ -268,8 +272,15 @@ namespace Hearthwick.Characters
             float run = Mathf.Clamp((Speed - 2.6f) / (RunSpeed - 2.6f), 0f, 1.25f);
             float run1 = Mathf.Min(run, 1f);
             float cadence = 1.8f + Mathf.Clamp(Speed, 0f, 9f) * 0.3f;
+            float cycleWas = cycle;
             if (gait > 0.001f) cycle = (cycle + dt * cadence) % 1f;
             else cycle = 0f;
+            // a heel strikes the floor: the left at the turn of the cycle, the right half way (Footprints)
+            if (Stepped != null && canWalk && gait > 0.5f)
+            {
+                if (cycle < cycleWas) Stepped(this, -1);
+                else if (cycleWas < 0.5f && cycle >= 0.5f) Stepped(this, 1);
+            }
             var st = Stride.For(Speed / Mathf.Max(Scale.Y, 0.01f), run1, cadence, gait);
             st.Lift += 0.06f * wadeW * gait;                 // high steps through the water
             var footL = st.Foot(cycle);

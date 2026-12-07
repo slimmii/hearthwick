@@ -67,7 +67,9 @@ README.md has the overview, controls and the extension points.
   same, smooth) or `Snowy(point / town)` before putting something on the ground there: the terrain's colours, the
   plants (`Vegetation.cs`: spruce, snowy fir and pine, frosted birch, bare trees, no flowers), crops, insects, the
   roofs' snow (`BuildingMesher.Build(model, snow)`), the snowfall (`Snowfall.cs`: flakes that fall at their own speed, drift with `Snowfall.Wind` and settle
-  and melt on a heightfield laid round the camera, `Shaders/snowflake.gdshader`) and the map all do. The northern
+  and melt on a heightfield laid round the camera, `Shaders/snowflake.gdshader`), the footprints (`World/Footprints.cs`:
+  every rig's heel strike, `CharacterRig.Stepped`, on open snow leaves a print that fills in again; MCP `footprints`)
+  and the map all do. The northern
   lights (`sky.gdshader`, `DayNight.Aurora`) play on the nights `WorldLayout.NorthernLights(day, hour)` says, seen by
   `WorldLayout.Latitude`; both are functions of the seed and the shared clock, so every game sees the same.
 - Player plots (`Plots.cs`, `Building/PlotsFeature.cs`) are lots added at runtime (`WorldLayout.AddLot`, `LotSite.Custom`).
@@ -217,7 +219,7 @@ README.md has the overview, controls and the extension points.
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` (each
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
