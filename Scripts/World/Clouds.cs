@@ -1,14 +1,14 @@
-// Puffy 3D clouds: a few dozen cotton-ball cumulus (flat-bottomed clusters of soft blobs) drifting with the wind high
-// above the valley and over the mountains, lit from the sun's side and melting into the sky's haze with distance. The
+// Puffy 3D clouds: a few dozen cumulus (flat-bottomed heaps of soft puffs with cauliflower tops, Clouds.Mesh.cs)
+// drifting with the wind high above the valley and over the mountains, lit from the sun's side as one volume, soft at
+// their edges and melting into the sky's haze with distance. The
 // sky shader draws the distant cloud layer overhead; these give depth and parallax toward the horizon. They wrap
-// around the camera (shrinking away before the far plane); how many there are follows the cloudiness (a cloud only
+// around the camera (thinning out before the far plane); how many there are follows the cloudiness (a cloud only
 // comes or goes while out of sight).
 // Also the sky_debug MCP tool (GPU timings, sky settings).
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using Godot;
-using Hearthwick.Art;
 using Hearthwick.Core;
 using Hearthwick.Mcp;
 using S = Hearthwick.Mcp.McpSchema;
@@ -21,7 +21,7 @@ namespace Hearthwick.World
         // (the wall of cloud round the world's end is Clouds.Wall.cs)
         const int Count = 36, Variants = 10;
         const float Range = 2700f;                      // the clouds wrap around the camera in a square this wide
-        const float FadeFrom = 1080f, FadeTo = 1330f;   // and shrink away before the camera's far plane (1400 m)
+        const float FadeFrom = 1080f, FadeTo = 1330f;   // and thin out before the camera's far plane (1400 m)
         const float MountainLift = 210f;                // how much higher they fly over the mountains
         const float SideLift = 70f;                     // and over the lower ranges on the valley's sides
 
@@ -43,7 +43,7 @@ namespace Hearthwick.World
             mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/clouds.gdshader") };
             var rng = new Random(5150);
             var meshes = new ArrayMesh[Variants];
-            for (int i = 0; i < Variants; i++) meshes[i] = BuildCloud(rng);
+            for (int i = 0; i < Variants; i++) meshes[i] = BuildCloud(rng, (float)i / (Variants - 1));
             BuildWall(rng);
             // a jittered grid, so they never clump
             int grid = (int)Math.Ceiling(Math.Sqrt(Count));
@@ -72,57 +72,6 @@ namespace Hearthwick.World
             Place(0);
         }
 
-        /// <summary>One cumulus, in model units: the flat base at y = 0, the top at y = 1, about 2 long (x) and 1 deep.</summary>
-        ArrayMesh BuildCloud(Random rng, bool coarse = false)
-        {
-            float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
-            var blobs = new List<(Vector3 C, Vector3 Rad)>();
-            float len = R(1.5f, 2.3f), depth = R(0.8f, 1.15f);
-            // the base: a flat-bottomed slab of overlapping, flattened blobs (two rows, tapering toward the ends)
-            int nx = Mathf.CeilToInt(len / 0.42f);
-            for (int iz = 0; iz < 2; iz++)
-                for (int ix = 0; ix < nx; ix++)
-                {
-                    float u = (float)ix / (nx - 1) - 0.5f, w = iz - 0.5f;
-                    float taper = 1f - 4f * u * u * 0.45f;
-                    float r = R(0.3f, 0.38f) * taper;
-                    var c = new Vector3(u * len * 0.9f + R(-0.05f, 0.05f), r * 0.3f, w * depth * 0.45f * taper + R(-0.06f, 0.06f));
-                    blobs.Add((c, new Vector3(r * 1.25f, r * 0.75f, r * 1.1f)));
-                }
-            // the heads: one to three big domes on top, the biggest near the middle
-            int m = rng.Next(1, 4);
-            for (int j = 0; j < m; j++)
-            {
-                float r = R(0.38f, 0.5f) * (j == 0 ? 1.15f : 0.85f);
-                float x = (j == 0 ? R(-0.1f, 0.1f) : (j == 1 ? -1f : 1f) * R(0.18f, 0.3f)) * len;
-                blobs.Add((new Vector3(x, r * 0.7f + R(0.08f, 0.16f), R(-0.08f, 0.08f) * depth), new Vector3(r * 1.05f, r, r)));
-            }
-            // shoulders: medium puffs between the heads and the base, on the outside, for a lumpy cauliflower outline
-            int k = rng.Next(3, 6);
-            for (int j = 0; j < k; j++)
-            {
-                float r = R(0.2f, 0.28f);
-                float x = R(-0.36f, 0.36f) * len;
-                float side = j % 2 == 0 ? -1f : 1f;
-                blobs.Add((new Vector3(x, R(0.32f, 0.5f), side * R(0.15f, 0.3f) * depth), new Vector3(r * 1.1f, r, r)));
-            }
-            float top = 0f;
-            foreach (var b in blobs) top = Mathf.Max(top, b.C.Y + b.Rad.Y);
-            var mb = new MeshBuilder(mat);
-            foreach (var b in blobs)
-            {
-                var c = b.C / top; var rad = b.Rad / top;
-                // flat bottoms: cut every blob at the cloud's base
-                float cut = c.Y - rad.Y < 0f ? Mathf.Clamp(-c.Y / rad.Y, -0.95f, 0.9f) : -1f;
-                // the round heads finest (their outline is what you see), the flat base and the shoulders a little coarser
-                int lat = rad.Y > 0.33f ? 12 : rad.X > 0.3f ? 10 : 9, lon = rad.Y > 0.33f ? 22 : rad.X > 0.3f ? 18 : 16;
-                // (the wall round the world's end is only ever seen from afar, and there is a lot of it)
-                if (coarse) { lat = lat * 3 / 5; lon = lon * 3 / 5; }
-                mb.Ellipsoid(c, rad, Colors.White, lat, lon, cut);
-            }
-            return mb.ToMesh();
-        }
-
         public override void _Process(double delta)
         {
             if (world == null || GetTree().Paused) return;
@@ -145,7 +94,9 @@ namespace Hearthwick.World
                 bool vis = s > 0.02f && p.Active;
                 p.Node.Visible = vis;
                 if (!vis) continue;
-                float size = p.Size * s;
+                // (toward the far plane they thin out and shrink a little, rather than only shrinking)
+                p.Node.SetInstanceShaderParameter("fade", Mathf.SmoothStep(0f, 1f, s));
+                float size = p.Size * (0.6f + 0.4f * s);
                 // (over the mountains they fly higher, clear of the peaks)
                 float cx = c.X + rx, cz = c.Z + rz;
                 float lift = MathF.Max(MountainLift * Noise.Smooth(-150f, 150f, WorldLayout.MountainFront(cx) - cz),

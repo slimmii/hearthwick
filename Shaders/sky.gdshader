@@ -35,14 +35,19 @@ vec2 cloud_warp(vec2 p) {
 	return p + (vec2(hw_vnoise(p * 0.45 + vec2(3.1, 7.7)), hw_vnoise(p * 0.45 + vec2(11.3, 1.9))) - 0.5) * 0.9;
 }
 
-// positive inside a cloud: big soft clusters made of round billows (cellular noise) with small billows on top.
+// positive inside a cloud: big soft clusters made of round billows (cellular noise) with small billows on top, frayed
+// at their edges.
 // billow is low in the creases between the billows.
 float cloud_shape(vec2 q, float detail, float bias, out float billow) {
 	float big = hw_vnoise(q * 0.6) * 0.65 + hw_vnoise(q * 1.4 + 4.0) * 0.35;
 	float puff = 1.0 - hw_cells(q * 2.4);
 	float fine = detail > 0.0 ? mix(0.64, 1.0 - hw_cells(q * 5.5 + 9.0), detail) : 0.64;	// LOD keeps the mean (0.64)
 	billow = puff * 0.65 + fine * 0.35;
-	return big * 1.1 + puff * 0.6 + fine * 0.2 - bias;
+	// wisps: streaky noise, stretched along a slant, frays the edges so they read as high, thin cloud (LOD keeps the
+	// mean, 0.5)
+	vec2 qs = vec2(q.x * 0.55 + q.y * 0.3, q.y * 1.7 - q.x * 0.25);
+	float wisp = detail > 0.0 ? mix(0.5, hw_vnoise(qs * 4.5) * 0.6 + hw_vnoise(qs * 10.0 + 2.0) * 0.4, detail) : 0.5;
+	return big * 1.1 + puff * 0.6 + fine * 0.2 - (wisp - 0.5) * 0.4 - bias;
 }
 
 vec3 stars(vec3 d) {
@@ -154,7 +159,7 @@ void sky() {
 		float bias = 1.4 - cloudiness * 0.55 + smoothstep(1.6, 4.0, t) * 0.12;
 		float billow;
 		float dens = cloud_shape(q, detail, bias, billow);
-		float a = smoothstep(0.0, 0.13, dens);
+		float a = smoothstep(0.0, 0.2, dens);
 		if (a > 0.001) {
 			// one tap toward the light: from the light's side (projected on the layer) and from "above", which near the
 			// horizon is the far side of a cloud (its top on screen): lit tops and sun-facing sides, shaded bases

@@ -18,7 +18,7 @@ namespace Hearthwick.World
         {
             var hf = world.HF;
             var meshes = new ArrayMesh[WallVariants];
-            for (int i = 0; i < WallVariants; i++) meshes[i] = BuildCloud(rng, coarse: true);
+            for (int i = 0; i < WallVariants; i++) meshes[i] = BuildCloud(rng, 0.3f * i / (WallVariants - 1), coarse: true);
             var wall = new Node3D { Name = "StormWall" };
             AddChild(wall);
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
