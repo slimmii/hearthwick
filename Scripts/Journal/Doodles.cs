@@ -237,6 +237,23 @@ namespace Hearthwick.Journal
                     k.Fill(Palette.Hex("#b9733f"), -40f, true, 0.2f, 0.45f, 0.32f, 0.39f, 0.55f, 0.39f, 0.66f, 0.43f, 0.7f, 0.54f, 0.62f, 0.62f, 0.3f, 0.62f, 0.2f, 0.56f);
                     break;
                 }
+                case "polar_bear":
+                {
+                    // a polar bear: long and heavy, the rump high, the head carried low on a long neck, little round ears
+                    k.C(0.16f, 0.62f, 0.13f, 0.47f, 0.2f, 0.37f, 0.36f, 0.34f, 0.52f, 0.34f, 0.62f, 0.37f, 0.69f, 0.44f);
+                    k.C(0.16f, 0.62f, 0.3f, 0.66f, 0.5f, 0.66f, 0.66f, 0.6f);
+                    k.Loop(0.67f, 0.43f, 0.77f, 0.41f, 0.86f, 0.46f, 0.93f, 0.5f, 0.91f, 0.545f, 0.8f, 0.56f, 0.7f, 0.57f, 0.66f, 0.52f);
+                    k.C(0.735f, 0.425f, 0.74f, 0.375f, 0.775f, 0.37f, 0.785f, 0.415f);
+                    foreach (float x in new[] { 0.24f, 0.33f, 0.55f, 0.63f }) Leg(k, x, 0.6f, 0.86f, 0.03f);
+                    if (!known) break;
+                    k.Dot(0.925f, 0.505f, 0.013f); k.Dot(0.83f, 0.47f, 0.008f);
+                    k.L(0.92f, 0.535f, 0.88f, 0.54f);
+                    foreach (float x in new[] { 0.24f, 0.33f, 0.55f, 0.63f }) for (int i = 0; i < 3; i++) k.L(x + 0.03f + i * 0.004f, 0.86f, x + 0.042f + i * 0.004f, 0.875f);
+                    var fur = Palette.Hex("#e6dcc4");
+                    k.Fill(fur, -40f, true, 0.16f, 0.62f, 0.13f, 0.47f, 0.2f, 0.37f, 0.36f, 0.34f, 0.52f, 0.34f, 0.62f, 0.37f, 0.69f, 0.44f, 0.66f, 0.6f, 0.5f, 0.66f, 0.3f, 0.66f);
+                    k.Fill(fur, -40f, true, 0.67f, 0.43f, 0.77f, 0.41f, 0.86f, 0.46f, 0.93f, 0.5f, 0.91f, 0.545f, 0.8f, 0.56f, 0.7f, 0.57f, 0.66f, 0.52f);
+                    break;
+                }
                 case "goat":
                 {
                     // a mountain goat: a hump over the shoulders, a coat that hangs in tufts, a beard and horns swept back
@@ -497,6 +514,61 @@ namespace Hearthwick.Journal
                     k.L(0.38f, 0.7f, 0.44f, 0.78f); k.L(0.6f, 0.7f, 0.56f, 0.8f);
                     k.Fill(red, -40f, false, 0.52f, 0.14f, 0.84f, 0.24f, 0.52f, 0.36f);
                     break;
+                case "cave":
+                    // a cave's mouth in a hillside
+                    k.L(0.04f, 0.84f, 0.3f, 0.3f, 0.5f, 0.18f, 0.72f, 0.3f, 0.96f, 0.84f);
+                    k.Loop(0.32f, 0.84f, 0.34f, 0.6f, 0.42f, 0.5f, 0.5f, 0.47f, 0.6f, 0.52f, 0.66f, 0.62f, 0.68f, 0.84f);
+                    if (!done) break;
+                    foreach (float x in new[] { 0.44f, 0.5f, 0.56f }) k.L(x - 0.015f, 0.5f, x, 0.58f, x + 0.015f, 0.5f);
+                    k.Fill(grey, -50f, false, 0.04f, 0.84f, 0.3f, 0.3f, 0.5f, 0.18f, 0.72f, 0.3f, 0.96f, 0.84f);
+                    k.Fill(Palette.Hex("#2f3340"), 50f, true, 0.32f, 0.84f, 0.34f, 0.6f, 0.42f, 0.5f, 0.5f, 0.47f, 0.6f, 0.52f, 0.66f, 0.62f, 0.68f, 0.84f);
+                    break;
+                case "lantern":
+                    // a lantern, glowing
+                    k.C(0.42f, 0.2f, 0.44f, 0.1f, 0.56f, 0.1f, 0.58f, 0.2f);
+                    k.L(0.36f, 0.24f, 0.64f, 0.24f, 0.6f, 0.3f, 0.4f, 0.3f, 0.36f, 0.24f);
+                    k.L(0.4f, 0.3f, 0.38f, 0.72f, 0.62f, 0.72f, 0.6f, 0.3f);
+                    k.L(0.34f, 0.72f, 0.66f, 0.72f, 0.66f, 0.8f, 0.34f, 0.8f, 0.34f, 0.72f);
+                    if (!done) break;
+                    k.Loop(0.5f, 0.38f, 0.56f, 0.52f, 0.5f, 0.64f, 0.44f, 0.52f);
+                    for (int i = 0; i < 6; i++) { float a = Mathf.DegToRad(i * 60f + 30f); k.L(0.5f + Mathf.Cos(a) * 0.3f, 0.52f + Mathf.Sin(a) * 0.3f, 0.5f + Mathf.Cos(a) * 0.38f, 0.52f + Mathf.Sin(a) * 0.38f); }
+                    k.Fill(gold, 40f, true, 0.5f, 0.38f, 0.56f, 0.52f, 0.5f, 0.64f, 0.44f, 0.52f);
+                    break;
+                case "pillars":
+                    // two ledges and a pillar between them over the dark, and the jump across
+                    k.L(0.04f, 0.4f, 0.24f, 0.4f, 0.26f, 0.94f);
+                    k.L(0.4f, 0.94f, 0.41f, 0.5f, 0.57f, 0.5f, 0.56f, 0.94f);
+                    k.L(0.96f, 0.44f, 0.74f, 0.44f, 0.72f, 0.94f);
+                    if (!done) break;
+                    k.C(0.2f, 0.36f, 0.27f, 0.12f, 0.4f, 0.12f, 0.47f, 0.46f);
+                    k.C(0.53f, 0.46f, 0.6f, 0.16f, 0.72f, 0.16f, 0.8f, 0.4f);
+                    k.Fill(grey, -50f, false, 0.04f, 0.4f, 0.24f, 0.4f, 0.26f, 0.94f, 0.04f, 0.94f);
+                    k.Fill(grey, -50f, false, 0.41f, 0.5f, 0.57f, 0.5f, 0.56f, 0.94f, 0.4f, 0.94f);
+                    k.Fill(grey, -50f, false, 0.74f, 0.44f, 0.96f, 0.44f, 0.96f, 0.94f, 0.72f, 0.94f);
+                    break;
+                case "hole":
+                    // the mouth of a pit, and a long way down
+                    k.Loop(0.14f, 0.34f, 0.5f, 0.22f, 0.86f, 0.34f, 0.5f, 0.46f);
+                    k.L(0.14f, 0.34f, 0.3f, 0.9f); k.L(0.86f, 0.34f, 0.7f, 0.9f);
+                    if (!done) break;
+                    k.L(0.5f, 0.5f, 0.5f, 0.78f); k.L(0.43f, 0.7f, 0.5f, 0.8f, 0.57f, 0.7f);
+                    foreach (float x in new[] { 0.34f, 0.66f }) k.L(x, 0.56f, x, 0.66f);
+                    k.Fill(Palette.Hex("#2f3340"), 50f, true, 0.14f, 0.34f, 0.5f, 0.22f, 0.86f, 0.34f, 0.5f, 0.46f);
+                    k.Fill(grey, -40f, false, 0.14f, 0.34f, 0.3f, 0.9f, 0.7f, 0.9f, 0.86f, 0.34f, 0.5f, 0.46f);
+                    break;
+                case "bear":
+                {
+                    // a polar bear looking at you: a broad head, little round ears, a black nose
+                    k.Loop(0.22f, 0.5f, 0.3f, 0.3f, 0.5f, 0.24f, 0.7f, 0.3f, 0.78f, 0.5f, 0.7f, 0.72f, 0.5f, 0.8f, 0.3f, 0.72f);
+                    k.E(0.3f, 0.26f, 0.08f, 0.075f, 150f, 400f); k.E(0.7f, 0.26f, 0.08f, 0.075f, 140f, 390f);
+                    k.Loop(0.4f, 0.62f, 0.5f, 0.56f, 0.6f, 0.62f, 0.56f, 0.72f, 0.44f, 0.72f);
+                    if (!done) break;
+                    k.Dot(0.4f, 0.47f, 0.016f); k.Dot(0.6f, 0.47f, 0.016f);
+                    k.Fill(Palette.Hex("#262022"), 30f, true, 0.45f, 0.6f, 0.5f, 0.57f, 0.55f, 0.6f, 0.5f, 0.64f);
+                    k.L(0.5f, 0.64f, 0.5f, 0.68f);
+                    k.Fill(Palette.Hex("#e6dcc4"), -40f, true, 0.22f, 0.5f, 0.3f, 0.3f, 0.5f, 0.24f, 0.7f, 0.3f, 0.78f, 0.5f, 0.7f, 0.72f, 0.5f, 0.8f, 0.3f, 0.72f);
+                    break;
+                }
                 case "horns":
                 {
                     // a goat looking at you: a long face, a beard, two horns

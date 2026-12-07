@@ -1,7 +1,9 @@
 // The ground's meshes (32 x 44 chunks of 64 m, painted with vertex colours: meadow greens, sand at the water and along
 // the beaches, rock on steep slopes and cliffs, snow on the peaks, dirt roads, cobbled plazas and streets, the railway's
 // gravel bed and paved platforms), its collision (one HeightMapShape3D) and the water (a sheet at sea level that runs on
-// to the horizon, and a ribbon along every river).
+// to the horizon, and a ribbon along every river). Where a cave of the mountains opens (Caves/Model/CaveLayout.cs) the
+// ground has a hole: its cells are left out of the mesh (a skirt hangs from the hole's rim) and its samples out of the
+// collision, and the cave's own mesh brings the ground back there (Caves/CavesFeature.cs).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -19,6 +21,10 @@ namespace Hearthwick.World
         public Heightfield HF { get; private set; }
         /// <summary>The ground's collision body (the heightmap).</summary>
         public StaticBody3D Body { get; private set; }
+        /// <summary>The ground's material (the caves' mouths draw their piece of ground with it).</summary>
+        public ShaderMaterial GroundMaterial => groundMat;
+        /// <summary>The caves whose mouths the ground has holes for (null with the caves turned off).</summary>
+        public Hearthwick.Caves.CaveLayout Caves { get; private set; }
         ShaderMaterial groundMat, waterMat;
         readonly Dictionary<(int, int), (MeshInstance3D Near, MeshInstance3D Far)> chunkNodes = new();
         HeightMapShape3D heightShape;
@@ -27,6 +33,12 @@ namespace Hearthwick.World
         public void Build(Heightfield hf)
         {
             HF = hf;
+            if (!Core.FeatureCatalog.Disabled.Contains("caves"))
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                Caves = Hearthwick.Caves.CaveLayout.Get(hf);
+                GD.Print($"[terrain] caves: {Hearthwick.Caves.CaveLayout.Report} ({sw.ElapsedMilliseconds} ms)");
+            }
             groundMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/terrain.gdshader") };
             groundMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
             groundMat.SetShaderParameter("cobble_tex", ProcTex.Get("cobble"));
@@ -72,7 +84,7 @@ namespace Hearthwick.World
             if (heightShape == null) return;
             int n = HF.NX;
             for (int iz = r.Z0; iz <= r.Z1; iz++)
-                for (int ix = r.X0; ix <= r.X1; ix++) heightData[iz * n + ix] = HF.H[iz * n + ix] * 0.5f;
+                for (int ix = r.X0; ix <= r.X1; ix++) heightData[iz * n + ix] = Caves != null && Caves.Marked.Contains(iz * n + ix) ? float.NaN : HF.H[iz * n + ix] * 0.5f;
             if (collision) CommitCollision();
         }
 
@@ -88,7 +100,7 @@ namespace Hearthwick.World
         sealed class ChunkData { public int Cx, Cz; public Vector3[] V, N; public Color[] C; public Vector2[] UV; public int[] I; }
 
         /// <summary>Past this distance a chunk is drawn from a mesh with a quarter of the vertices per side.</summary>
-        static readonly float FarFrom = Core.Args.Has("no-terrain-lod") ? 1e6f : 420f;
+        public static readonly float FarFrom = Core.Args.Has("no-terrain-lod") ? 1e6f : 420f;
         const int FarStep = 4;
 
         /// <summary>The low-detail version of a chunk: every FarStep-th vertex, and a skirt hanging down from its rim so no
@@ -149,14 +161,42 @@ namespace Hearthwick.World
                     uvs[j * n + i] = new Vector2(grass, snow);
                 }
             var idx = new List<int>(ChunkCells * ChunkCells * 6);
+            List<Vector3> sv = null; List<Vector3> sn = null; List<Color> sc = null; List<Vector2> suv = null;
             for (int j = 0; j < ChunkCells; j++)
                 for (int i = 0; i < ChunkCells; i++)
                 {
                     int a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+                    int gx = cx * ChunkCells + i, gz = cz * ChunkCells + j;
+                    if (Caves != null && Caves.HiddenCell(gx, gz))
+                    {
+                        // a cave's mouth: no ground here (the cave brings its own), and a skirt down from every edge
+                        // toward ground that is the terrain's, so no crack between the two ever shows the sky
+                        sv ??= new(); sn ??= new(); sc ??= new(); suv ??= new();
+                        void Skirt(int p, int q)
+                        {
+                            int k = verts.Length + sv.Count;
+                            sv.Add(verts[p]); sv.Add(verts[q]); sv.Add(verts[q] + Vector3.Down * 1.2f); sv.Add(verts[p] + Vector3.Down * 1.2f);
+                            sn.Add(norms[p]); sn.Add(norms[q]); sn.Add(norms[q]); sn.Add(norms[p]);
+                            sc.Add(cols[p]); sc.Add(cols[q]); sc.Add(cols[q].Darkened(0.2f)); sc.Add(cols[p].Darkened(0.2f));
+                            suv.Add(uvs[p]); suv.Add(uvs[q]); suv.Add(uvs[q]); suv.Add(uvs[p]);
+                            idx.Add(k); idx.Add(k + 1); idx.Add(k + 2); idx.Add(k); idx.Add(k + 2); idx.Add(k + 3);
+                            idx.Add(k); idx.Add(k + 2); idx.Add(k + 1); idx.Add(k); idx.Add(k + 3); idx.Add(k + 2);
+                        }
+                        if (!Caves.HiddenCell(gx, gz - 1)) Skirt(a, b);
+                        if (!Caves.HiddenCell(gx + 1, gz)) Skirt(b, d);
+                        if (!Caves.HiddenCell(gx, gz + 1)) Skirt(d, c);
+                        if (!Caves.HiddenCell(gx - 1, gz)) Skirt(c, a);
+                        continue;
+                    }
                     // triangles (00,10,11) and (00,11,01), clockwise seen from above (Godot's front faces)
                     idx.Add(a); idx.Add(b); idx.Add(d);
                     idx.Add(a); idx.Add(d); idx.Add(c);
                 }
+            if (sv != null)
+            {
+                // (the skirts' vertices after the grid's: the far mesh picks the grid's by index)
+                verts = [.. verts, .. sv]; norms = [.. norms, .. sn]; cols = [.. cols, .. sc]; uvs = [.. uvs, .. suv];
+            }
             return new ChunkData { Cx = cx, Cz = cz, V = verts, N = norms, C = cols, UV = uvs, I = idx.ToArray() };
         }
 
@@ -368,6 +408,8 @@ namespace Hearthwick.World
             var data = new float[n * nz];
             // uniform scale 2 (a heightmap shape's cells are 1 unit): heights halved
             for (int i = 0; i < data.Length; i++) data[i] = HF.H[i] * 0.5f;
+            // (the caves' mouths: no ground there, the caves bring their own; Jolt leaves out a NaN sample's triangles)
+            if (Caves != null) foreach (int k in Caves.Marked) data[k] = float.NaN;
             var shape = new HeightMapShape3D { MapWidth = n, MapDepth = nz, MapData = data };
             heightShape = shape;
             heightData = data;
@@ -441,5 +483,16 @@ namespace Hearthwick.World
         public Vector3 OnGround(float x, float z) => new(x, HF.Height(x, z), z);
         public Vector3 NormalAt(float x, float z) { var n = HF.Normal(x, z); return new Vector3(n.X, n.Y, n.Z); }
         public float WaterAt(float x, float z) => HF.WaterAt(x, z);
+
+        /// <summary>How the ground's mesh draws a sample: its normal, its colour and its (grass, snow) (the caves' mouths
+        /// blend these over their own piece of ground, so it looks the same).</summary>
+        public (Vector3 N, Color C, Vector2 UV) SampleLook(int ix, int iz)
+        {
+            float x = Heightfield.WorldX(ix), z = Heightfield.WorldZ(iz), h = HF.Sample(ix, iz);
+            float hx = HF.Sample(ix + 1, iz) - HF.Sample(ix - 1, iz), hz = HF.Sample(ix, iz + 1) - HF.Sample(ix, iz - 1);
+            var nrm = new Vector3(-hx, 2 * WorldLayout.Cell, -hz).Normalized();
+            var col = GroundColor(x, z, h, 1f - nrm.Y, out float grass, out float snow);
+            return (nrm, col, new Vector2(grass, snow));
+        }
     }
 }

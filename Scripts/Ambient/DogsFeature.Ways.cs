@@ -43,16 +43,18 @@ namespace Hearthwick.Ambient
         }
 
         /// <summary>Is this point somewhere a dog never sets foot: in a room of a building, in the windmill (its walls
-        /// too), in a cable car station or cabin?</summary>
+        /// too), in a cable car station or cabin, in a cave or on the ground of its mouth?</summary>
         public bool NoDogs(Vector3 p)
         {
+            if (Caves.Caverns.Covered(p.X, p.Z) || Caves.Caverns.Around(p.X, p.Y, p.Z) != null) return true;
             if (decor != null && decor.InWindmill(p, 0.4f)) return true;
             if (Cable?.Indoors(p, 0.4f) == true) return true;
             return LotAt(p) is LotNode lot && lot.LevelAt(p) >= 0;
         }
 
         /// <summary>Is someone standing here indoors?</summary>
-        public bool Indoors(Vector3 p) => (decor != null && decor.InWindmill(p)) || Cable?.Indoors(p) == true || (LotAt(p) is LotNode lot && lot.LevelAt(p) >= 0);
+        public bool Indoors(Vector3 p) => (decor != null && decor.InWindmill(p)) || Cable?.Indoors(p) == true || (LotAt(p) is LotNode lot && lot.LevelAt(p) >= 0)
+            || Caves.Caverns.At(p.X, p.Y + 0.9f, p.Z, 0.6f) != null;
 
         CableCar.CableCarFeature cable;
         CableCar.CableCarFeature Cable => cable ??= world?.Feature<CableCar.CableCarFeature>();

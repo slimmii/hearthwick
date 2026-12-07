@@ -339,21 +339,22 @@ namespace Hearthwick.World
         }
     }
 
-    /// <summary>The white the storm puts over the screen.</summary>
+    /// <summary>The white the storm puts over the screen (or another colour: the dark of a fall in a cave).</summary>
     public sealed partial class StormVeil : ColorRect
     {
         public float White;
+        public Color Tint = new(0.95f, 0.97f, 1f);
 
         public override void _Ready()
         {
             MouseFilter = MouseFilterEnum.Ignore;
-            Color = new Color(0.95f, 0.97f, 1f, 0f);
+            Color = new Color(Tint, 0f);
         }
 
         public override void _Process(double delta)
         {
             Visible = White > 0.004f;
-            if (Visible) Color = new Color(0.95f, 0.97f, 1f, Mathf.Clamp(White, 0f, 1f));
+            if (Visible) Color = new Color(Tint, Mathf.Clamp(White, 0f, 1f));
         }
     }
 }

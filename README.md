@@ -34,6 +34,23 @@ than the north and green below the snow: meadows and woods on the ledges, goats 
 spurs that reach into the valley and bays that open away from it, and they keep their distance from every town, road
 and farm. They are climbed like the north, up into the storm.
 
+In the walls and on the ledges of the mountains open **caves**, five to seven of them on every seed, each with its own
+name on the map. A mouth at the foot of a cliff (some from the valley floor, some on a ledge you have to climb to) leads
+into a cave system of rooms and winding tunnels, down and up a little, every one of them walkable. Inside it is dark:
+the daylight fades behind you and your lantern lights the way. The rock is frosted and veined with ice, icicles hang
+from the ceilings, crystals glow in the grottoes, and there are frozen pools. Deep in, in a den of packed snow, live
+**polar bears**, one or two, often with cubs. They sleep a good part of the time, and between naps amble round their
+cave from room to room, the cubs at their mother's heels. They do not run from you: come too close and a bear turns,
+rears up on its hind legs and huffs at you, then goes about its business. Meeting one goes into the journal, and so
+does every cave you go deep into.
+
+Most caves have a **chasm**: a long hall whose floor falls away into a deep pit between two ledges, with pillars of rock
+standing up out of it, frosted on top, a little cluster of crystals glowing on each. Run and jump from the ledge to the
+first pillar, pillar to pillar, and on to the far ledge: beyond lies a grotto with a great cluster of crystals that only
+a jumper gets to. Every jump is a running jump (the double jump gives you some room for error). Miss one and you fall
+into the dark, and come to lying outside the cave's mouth, stiff and sore: something big and furry must have carried
+you out. The bears never go near the chasm.
+
 The world has no edge to walk to. All round the world, behind the mountains and far out at sea, stands **a storm**: from the valley and from the peaks you see
 it as a wall of cloud. Walk, ride, climb or swim toward it and the mist closes in, snow drives across, and the wind
 holds you back; go on regardless and it throws you down. You wake up on the plaza of the nearest town, where somebody
@@ -168,9 +185,9 @@ same fish and each other's rods and catches.
 **The journal** (J) is a book you keep in pencil. *Fish* has a place for each of the sixteen kinds: drawn and coloured in
 once you caught one, with the biggest you landed, a tally of how many and a star for a whopper, and until then a faint
 outline with a hint where to look. *Animals* has the farm animals you led on a rope, the horse you rode, the mountain
-goat you met and the dogs that became your friends, each as it looked. *Deeds* is the list of things done (a first
+goat and the polar bear you met and the dogs that became your friends, each as it looked. *Deeds* is the list of things done (a first
 catch, fishing by moonlight, a ride on the train, a ride in the cable car, the northern lights, a first cliff climbed, a summit, every summit of
-the range, waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
+the range, deep into a cave, face to face with a polar bear, over a chasm in a cave (or down it), waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
 itself in while you watch (Space hurries the pencil), and a slip of paper in the corner of the screen shows each new
 entry as it happens. A / D turn the page, W / S change chapter, J or Esc shuts the book. The journal is yours, not the
 world's: it is kept in its own file next to the save (`save.journal.json`), and what you catch in someone else's game is
@@ -327,6 +344,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the mountains: their shape and peaks, what a cliff is, what climbing costs | `Scripts/World/WorldLayout.Mountains.cs` (the front, the peaks and their names, the feet of the ranges on the valley's sides: `SideFront`, `Into`), `WorldGen.Mountains` and `WorldGen.Sides` (the ground), `Scripts/World/Cliffs.cs` (engine-free: the angles, the breath, `Explore`, which the tests use to check every summit can be climbed); the player's side is `Scripts/Player/PlayerCharacter.Cliff.cs` and `ClimbingFeature.cs` (the ring, the MCP tools) |
 | the world's end: where the storm stands, what it does to a player, how the land's rim winds | `Scripts/World/WorldLayout.Edge.cs` (engine-free: `Storm`, `Lost`, `EdgeDist`, the rim's `RimOut`), `Scripts/World/Storm.cs` (`storm`: the mist, the snow, the fall and the waking in town), `Scripts/Player/PlayerCharacter.Faint.cs` (lying down and getting up), `Scripts/World/Clouds.Wall.cs` (the wall of cloud) |
 | what lives and stands in the mountains | the goats' ledges are `Cliffs.Herds` (yards of kind `goats`, `Scripts/Ambient/Goat.cs`), the plants `Vegetation.Heights`, the summit cairns `Scripts/World/WorldDecor.Summits.cs` |
+| the caves: where they open, their rooms and tunnels, their rock, what is in them | `Scripts/Caves/Model/CaveLayout.cs` (engine-free: the sites, growing a cave, the holes in the ground at the mouths), `Cave.cs` (a cave's air as a distance field: `Air`, `FloorAt`, `Route`; the chasm's pit and pillars: `Chasm`, `PitAir`), `CaveMesher.cs` (its surface); `Scripts/Caves/CavesFeature.cs` (`caves`: the meshes, the decor, the dark and the lantern), `CavesFeature.Chasm.cs` (falling into a chasm and waking up outside); the bears are `Scripts/Ambient/PolarBear.cs` (`AnimalMeshes.PolarBear`) |
 | dogs: wild packs, taming, following, waiting outside | `Scripts/Ambient/DogsFeature.cs` (`dogs`: where they live, what a wild and a tame dog does), `DogsFeature.Ways.cs` (where dogs do not go: `NoDogs`; the path they follow; the way round things), `Dog.cs` (the body, its poses and gaits); coats in `AnimalMeshes.Dog` |
 | a new fish | one entry in `FishKinds.All` (`Scripts/Fishing/Model/FishSpecies.cs`): where it lives, when it shows, its size, the numbers of its shape and its colours. The fish held up (`FishMeshes.Fish`) and its drawing in the journal (`Doodles.Fish`) are both made from those numbers |
 | where fish swim; a water to fish in that is not the terrain's | `Scripts/Fishing/Model/FishSchool.cs` (a few fish per cell of water, from the seed and the time of day; `Pools` for waters like the duck pond) |
@@ -344,7 +362,8 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/World` | layout (authored + generated, with a spatial index: `GeoIndex.cs`), terrain generation, the mountains and what a cliff is, terrain meshes and water, sky, clouds and day / night, vegetation, town dressing and decor |
 | `Scripts/Railway` | the railway feature, the train and its meshes |
 | `Scripts/CableCar` | the cable car up the highest peak: its line (engine-free, `Model/`), the feature (riding, the bell), its meshes |
-| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, mountain goats, butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
+| `Scripts/Caves` | the caves of the mountains: their layout, distance fields and surface (engine-free, `Model/`), the feature (meshes, decor, the dark, the lantern, the chasms' falls) |
+| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, mountain goats, polar bears, butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
 | `Scripts/Player` | player controller (walking, wading, swimming, climbing out, ladders, climbing rock and the ring that shows one's breath), camera, ripples and splashes |
 | `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, the player's plots and plot mode, props |

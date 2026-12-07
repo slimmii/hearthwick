@@ -79,6 +79,7 @@ namespace Hearthwick.Journal
         string Here()
         {
             var p = world.Player.GlobalPosition;
+            if (world.Feature<Caves.CavesFeature>()?.PlayerCave is Caves.Cave cave) return cave.Name;
             return WorldLayout.RegionAt(new P2(p.X, p.Z));
         }
 
@@ -136,6 +137,17 @@ namespace Hearthwick.Journal
             if (!Book.Has(JournalBook.Animal, "goat") && world.Feature<AmbientFeature>() is AmbientFeature wild)
                 foreach (var a in wild.Animals)
                     if (a is Goat && a.Visible && a.GlobalPosition.DistanceSquaredTo(p.GlobalPosition) < 6.5f * 6.5f) { Note(JournalBook.Animal, "goat", JournalBook.AnimalName("goat")); break; }
+            // a polar bear one came face to face with, in its cave
+            if (!Book.Has(JournalBook.Animal, "polar_bear") && world.Feature<AmbientFeature>() is AmbientFeature caveLife)
+                foreach (var a in caveLife.Animals)
+                    if (a is PolarBear && a.Visible && a.GlobalPosition.DistanceSquaredTo(p.GlobalPosition) < 8f * 8f) { Note(JournalBook.Animal, "polar_bear", JournalBook.AnimalName("polar_bear")); break; }
+            // the caves: a place each, once one is well inside
+            if (world.Feature<Caves.CavesFeature>() is Caves.CavesFeature caves && caves.PlayerCave is Caves.Cave cv && caves.PlayerDepth > 14f)
+            {
+                if (Note(Place, JournalBook.CaveId(cv.Name), cv.Name, cv.Name).New) world.Toast(cv.Name);
+                Deed("caver");
+                if (caves.Layout.Caves.All(q => Book.Has(Place, JournalBook.CaveId(q.Name)))) Deed("every_cave");
+            }
             // climbing, and the summits (a place each, like the towns)
             if (p.OnCliff && p.Climbed > 4f) Deed("climber");
             if (WorldLayout.NearestPeak(new P2(p.GlobalPosition.X, p.GlobalPosition.Z), out float toPeak) is Peak pk && toPeak < WorldLayout.SummitRadius + 2f

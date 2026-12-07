@@ -8,6 +8,7 @@
 //   --profile=x0,z0,x1,z1[,step]   the ground's height and steepness along a line, and the peaks
 //   --layout-hash    a fingerprint of what the seed lays out (to see that a change left the valley alone)
 //   --cable          the cable car's line on the first 30 seeds (or --seed=N): its stations, towers, and what is wrong with it
+//   --caves          the caves on the first 30 seeds (or --seed=N): their mouths, rooms, bears, meshes, and what is wrong with them
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
 using System;
 using System.Collections.Generic;
@@ -16,6 +17,7 @@ using System.Diagnostics;
 using Hearthwick.Building.Model;
 using Hearthwick.Campfire.Model;
 using Hearthwick.CableCar;
+using Hearthwick.Caves;
 using Hearthwick.Fishing;
 using Hearthwick.Journal;
 using Hearthwick.World;
@@ -81,6 +83,30 @@ static class Program
                 Console.WriteLine($"seed {sd}: {line.Peak.Name} {line.Peak.Height:0} m from ({line.Bottom.X:0}, {line.Bottom.Z:0}) floor {line.BottomFloor:0.0}, " +
                     $"{line.Length:0} m, {line.Towers.Count} towers [{string.Join(", ", line.Towers.Select(t => $"{t.Along:0}:{t.Height:0}"))}], trip {line.Travel:0} s, " +
                     $"planned in {sw.ElapsedMilliseconds - gen} ms ({CableLine.Report}){(problems.Count > 0 ? "  " + string.Join("; ", problems) : "")}");
+            }
+            return bad == 0 ? 0 : 1;
+        }
+        if (args.Contains("--caves"))
+        {
+            // the caves on the first 30 seeds (or the one given): where they open, how big they are, what is wrong
+            bool one = args.Any(a => a.StartsWith("--seed="));
+            bool mesh = !args.Contains("--no-mesh");
+            int bad = 0;
+            for (int sd = one ? seed : 1; sd <= (one ? seed : 30); sd++)
+            {
+                WorldLayout.Build(sd);
+                var hfc = WorldGen.Generate();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var caves = CaveLayout.Get(hfc);
+                long ms = sw.ElapsedMilliseconds;
+                var problems = CaveProblems(hfc, caves, Cliffs.Explore(hfc), mesh, out string meshes);
+                if (problems.Count > 0) bad++;
+                Console.WriteLine($"seed {sd}: {CaveLayout.Report}{(problems.Count > 0 ? "  PROBLEMS: " + string.Join("; ", problems) : "")}");
+                foreach (var c in caves.Caves)
+                    Console.WriteLine($"    {c.Name}: mouth ({c.Foot.X:0}, {c.Foot.Z:0}) floor {c.MouthFloor:0.0}{(WorldLayout.Into(c.Outside.X, c.Outside.Z) < 3f ? " from the valley" : " on a ledge")}, " +
+                        $"{c.Rooms.Count} rooms (den {c.Den}, floors {c.Rooms.Min(r => r.Floor):0}..{c.Rooms.Max(r => r.Floor):0}), {c.Tunnels.Count} tunnels {c.Tunnels.Sum(t => t.Length):0} m, " +
+                        $"{c.Bears} bears + {c.Cubs} cubs, {(c.Rooms.Find(r => r.Pit != null) is CaveRoom cr ? $"a chasm of {cr.Pit.Pillars.Length} pillars ({cr.Pit.Half * 2f:0} m, {cr.Floor - cr.Pit.Bottom:0} m deep), " : "no chasm, ")}box {c.MaxX - c.MinX:0} x {c.MaxY - c.MinY:0} x {c.MaxZ - c.MinZ:0}");
+                if (meshes.Length > 0) Console.WriteLine("    meshes: " + meshes);
             }
             return bad == 0 ? 0 : 1;
         }
@@ -1015,6 +1041,14 @@ static class Program
         }
         PlayerPlots(hf);
         Fishing(hf);
+        // the caves of the mountains (Caves/Model/CaveLayout.cs)
+        {
+            var caves = CaveLayout.Get(hf);
+            var cp = CaveProblems(hf, caves, Cliffs.Explore(hf), true, out string meshes);
+            foreach (var why in cp) Check(false, "caves: " + why);
+            Check(true, "caves");
+            Console.WriteLine($"  caves: {CaveLayout.Report}; {meshes}");
+        }
         // the rim of the valley and the front of the mountains wind, but not under anything laid out: with both
         // straight (as they are while the seed lays out the valley) the layout and the ground under it are the same
         string winding = LayoutHash(hf);
@@ -1027,6 +1061,161 @@ static class Program
     /// <summary>The world's end (WorldLayout.Edge.cs): the storm stands all round the world and off the coast, so nobody
     /// comes to the hard stop at its edge; it stands on nothing the seed laid out and on no summit; its wind blows out
     /// of it; and the goats keep out of it.</summary>
+    /// <summary>What is wrong with the caves (Caves/Model/CaveLayout.cs): empty when nothing. There are a few; every
+    /// mouth opens on ground out of the storm that one walks or climbs to, with a breath to spare; the ground has holes
+    /// only at the mouths; every room has rock over it; the way from the mouth to every room is walked (a floor that
+    /// keeps to the tunnels' line, gentle slopes, head room all along); and the mesh is closed but at the holes' rims.</summary>
+    static List<string> CaveProblems(Heightfield hf, CaveLayout caves, Cliffs.Reach reach, bool mesh, out string meshes)
+    {
+        var o = new List<string>();
+        var ms = new List<string>();
+        if (caves.Caves.Count < 3) o.Add($"only {caves.Caves.Count} caves");
+        foreach (var c in caves.Caves)
+        {
+            string n = c.Name;
+            if (WorldLayout.Storm(c.Outside.X, c.Outside.Z) > 0f || !WorldLayout.Inside(c.Outside.X, c.Outside.Z, 60f)) o.Add($"{n} opens in the storm");
+            int cell = reach.Cell(c.Outside.X, c.Outside.Z);
+            if (!reach.Walked[cell] && reach.Breath[cell] < 0f) o.Add($"{n}'s mouth is not reached");
+            if (Cliffs.Angle(hf, c.Outside.X, c.Outside.Z, 1.5f) > 20f) o.Add($"{n}'s mouth is not on level ground");
+            if (c.Rooms.Count < 3) o.Add($"{n} has {c.Rooms.Count} rooms");
+            foreach (var r in c.Rooms)
+            {
+                float worst = float.MaxValue;
+                for (float a = 0; a < MathF.Tau; a += 0.4f)
+                    for (float f = 0f; f <= 1f; f += 0.5f)
+                    {
+                        var q = r.World(MathF.Cos(a) * r.RU * f, MathF.Sin(a) * r.RV * f);
+                        float x = q.X, z = q.Z;
+                        worst = MathF.Min(worst, hf.Height(x, z) - r.Ceiling);
+                    }
+                if (worst < CaveLayout.Cover - 1f) o.Add($"{n} room {r.Index} has {worst:0.0} m of rock over it");
+            }
+            foreach (var t in c.Tunnels)
+                for (int i = 1; i < t.Path.Length; i++)
+                    if (MathF.Abs(t.Path[i].Y - t.Path[i - 1].Y) > 0.45f * CaveLayout.Step) { o.Add($"{n} tunnel {t.Index} is steep"); break; }
+            // the ways in: from the mouth to every room, the floor where the line says and room to stand all along
+            foreach (var r in c.Rooms)
+            {
+                var way = c.Route(-1, r.Index);
+                int off = 0, low = 0;
+                foreach (var p in way)
+                {
+                    // (out in front of the mouth the floor is the ground's; over a chasm one jumps: below)
+                    if (p.Y > hf.Height(p.X, p.Z) - 0.3f || c.PitAt(p.X, p.Z, 0.6f) != null) continue;
+                    float f = c.FloorAt(p.X, p.Z, p.Y);
+                    if (float.IsNaN(f) || MathF.Abs(f - p.Y) > 0.5f) { off++; if (Environment.GetEnvironmentVariable("CAVE_DEBUG") != null) Console.WriteLine($"      off: ({p.X:0.0}, {p.Y:0.00}, {p.Z:0.0}) floor {f:0.00} ground {hf.Height(p.X, p.Z):0.00} along {(new P2(p.X, p.Z) - c.Foot).Dot(c.Dir):0.0} air {c.Air(p.X, p.Y + 0.5f, p.Z):0.00}"); }
+                    else if (c.Air(p.X, f + 1.0f, p.Z) > -0.2f || c.Air(p.X, f + 1.9f, p.Z) > -0.1f) low++;
+                }
+                if (off > 0 || low > 0) { o.Add($"{n}: the way to room {r.Index} has {off} points off the floor, {low} without head room (of {way.Count})"); break; }
+            }
+            // the chasms: a ledge at either end, a pit between, and pillars a jump apart from one ledge to the other, each
+            // with a floor on top and head room over it; the bears never go there
+            foreach (var r in c.Rooms)
+            {
+                if (r.Kind == RoomKind.Chasm && c.PastChasm(c.Den)) o.Add($"{n}'s den is past a chasm");
+                if (r.Pit is not Chasm ch) continue;
+                var ps = ch.Pillars;
+                if (ps.Length < 3) o.Add($"{n}'s chasm has {ps.Length} pillars");
+                // (a footing's floor: the ledges at the room's floor, the pillars' tops)
+                (System.Numerics.Vector2 At, float R, float Top, bool Ledge) Foot(int i)
+                {
+                    if (i >= 0 && i < ps.Length) return (new(ps[i].X, ps[i].Z), ps[i].R, ps[i].Top, false);
+                    return (default, 0f, r.Floor, true);
+                }
+                for (int i = -1; i < ps.Length; i++)
+                {
+                    var a = Foot(i); var b = Foot(i + 1);
+                    float gap;
+                    if (a.Ledge) gap = r.Local(b.At.X, b.At.Y).U - b.R + ch.Half;
+                    else if (b.Ledge) gap = ch.Half - (r.Local(a.At.X, a.At.Y).U + a.R);
+                    else gap = (a.At - b.At).Length() - a.R - b.R;
+                    float rise = b.Top - a.Top;
+                    if (gap < 0.5f || gap > CaveLayout.MaxGap + 0.31f || rise > 0.75f) o.Add($"{n}'s chasm: jump {i + 1} is {gap:0.0} m, up {rise:0.0} m");
+                }
+                foreach (var q in ps)
+                {
+                    float f = c.FloorAt(q.X, q.Z, q.Top);
+                    if (float.IsNaN(f) || MathF.Abs(f - q.Top) > 0.3f) o.Add($"{n}'s chasm: a pillar's top is at {f:0.0}, not {q.Top:0.0}");
+                    else if (c.Air(q.X, f + 1.0f, q.Z) > -0.2f || c.Air(q.X, f + 1.9f, q.Z) > -0.1f) o.Add($"{n}'s chasm: no head room over a pillar");
+                }
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var l = r.World(side * (ch.Half + 1.2f), 0f);
+                    float f = c.FloorAt(l.X, l.Z, r.Floor);
+                    if (float.IsNaN(f) || MathF.Abs(f - r.Floor) > 0.4f) o.Add($"{n}'s chasm has no ledge at its {(side < 0 ? "near" : "far")} end");
+                }
+                // (a hole all the way down between the ledge and the first pillar)
+                var mid = r.World(-ch.Half + 0.45f, r.Local(ps[0].X, ps[0].Z).V);
+                if (c.Air(mid.X, r.Floor - Chasm.FallLine - 1f, mid.Z) > -0.1f || c.Air(mid.X, ch.Bottom + 1.5f, mid.Z) > -0.1f) o.Add($"{n}'s chasm has no pit");
+            }
+            float fd = c.FloorAt(c.Rooms[c.Den].At.X, c.Rooms[c.Den].At.Z, c.Rooms[c.Den].Floor);
+            if (float.IsNaN(fd) || MathF.Abs(fd - c.Rooms[c.Den].Floor) > 0.5f) o.Add($"{n}'s den has no floor");
+        }
+        // holes in the ground only at the mouths
+        int cw = hf.NX - 1;
+        foreach (int k in caves.Hidden)
+        {
+            float x = Heightfield.WorldX(k % cw) + 1f, z = Heightfield.WorldZ(k / cw) + 1f;
+            if (!caves.Caves.Any(c => (c.Foot - new P2(x, z)).Length < 18f)) { o.Add($"a hole in the ground at ({x:0}, {z:0}), away from every mouth"); break; }
+        }
+        if (caves.Caves.Any(c => !caves.Hidden.Any(k => (c.Foot - new P2(Heightfield.WorldX(k % cw) + 1f, Heightfield.WorldZ(k / cw) + 1f)).Length < 8f))) o.Add("a mouth with no hole in the ground");
+        if (mesh)
+        {
+            foreach (var c in caves.Caves)
+            {
+                var m = CaveMesher.Build(c, caves);
+                // every edge is shared by two triangles, but on the hidden cells' rims (where the terrain's mesh goes on)
+                var edges = new Dictionary<(long, long), int>();
+                long Key(System.Numerics.Vector3 v) => ((long)MathF.Round(v.X * 500f) * 73856093L) ^ ((long)MathF.Round(v.Y * 500f) * 19349663L) ^ ((long)MathF.Round(v.Z * 500f) * 83492791L);
+                void Tris(List<System.Numerics.Vector3> l)
+                {
+                    for (int i = 0; i < l.Count; i += 3)
+                        for (int e = 0; e < 3; e++)
+                        {
+                            long a = Key(l[i + e]), b = Key(l[i + (e + 1) % 3]);
+                            var k = a < b ? (a, b) : (b, a);
+                            edges[k] = edges.GetValueOrDefault(k) + 1;
+                        }
+                }
+                Tris(m.Rock); Tris(m.Ground);
+                // (an open edge on a cell's edge is the rim of the hole, where the terrain's mesh goes on)
+                var keyPos = new Dictionary<long, System.Numerics.Vector3>();
+                foreach (var v in m.Rock) keyPos[Key(v)] = v;
+                foreach (var v in m.Ground) keyPos[Key(v)] = v;
+                bool OnLine(float u, float v, float origin) { float fa = (u - origin) / WorldLayout.Cell, fb = (v - origin) / WorldLayout.Cell; return MathF.Abs(fa - MathF.Round(fa)) < 2e-3f && MathF.Abs(fb - MathF.Round(fb)) < 2e-3f && MathF.Round(fa) == MathF.Round(fb); }
+                int open = 0, rim = 0;
+                var loose = new List<(System.Numerics.Vector3 A, System.Numerics.Vector3 B)>();
+                foreach (var e in edges)
+                {
+                    if (e.Value != 1) continue;
+                    var a = keyPos[e.Key.Item1]; var b = keyPos[e.Key.Item2];
+                    // (or within half a metre of the terrain's own cells: a notch at a corner of the hole)
+                    bool AtRim(System.Numerics.Vector3 v) => !caves.Covered(v.X - 0.5f, v.Z) || !caves.Covered(v.X + 0.5f, v.Z) || !caves.Covered(v.X, v.Z - 0.5f) || !caves.Covered(v.X, v.Z + 0.5f);
+                    if (OnLine(a.X, b.X, -WorldLayout.HalfSize) || OnLine(a.Z, b.Z, WorldLayout.MinZ) || (AtRim(a) && AtRim(b) && a.Y > hf.Height(a.X, a.Z) - 0.3f)) rim++; else loose.Add((a, b));
+                }
+                // (a T: an edge cut in two on one side and whole on the other is closed all the same)
+                static float SegDist(System.Numerics.Vector3 p, System.Numerics.Vector3 a, System.Numerics.Vector3 b)
+                {
+                    var ab = b - a; float t = Math.Clamp(System.Numerics.Vector3.Dot(p - a, ab) / Math.Max(ab.LengthSquared(), 1e-12f), 0f, 1f);
+                    return (a + ab * t - p).Length();
+                }
+                foreach (var (a, b) in loose)
+                {
+                    // (a sliver a hair long where a cut runs along a cell's edge does not count)
+                    if ((a - b).Length() < 0.03f) continue;
+                    bool closed = loose.Any(f => (f.A != a || f.B != b) && ((SegDist(a, f.A, f.B) < 2e-3f && SegDist(b, f.A, f.B) < 2e-3f) || (SegDist(f.A, a, b) < 2e-3f && SegDist(f.B, a, b) < 2e-3f)));
+                    if (!closed) { open++; if (open < 12 && Environment.GetEnvironmentVariable("CAVE_DEBUG") != null) Console.WriteLine($"      open: ({a.X:0.00}, {a.Y:0.00}, {a.Z:0.00}) - ({b.X:0.00}, {b.Y:0.00}, {b.Z:0.00}) ground {hf.Height(a.X, a.Z):0.00} hidden {caves.Covered(a.X, a.Z)}/{caves.Covered(b.X, b.Z)} along {(new P2(a.X, a.Z) - c.Foot).Dot(c.Dir):0.0}"); }
+                }
+                ms.Add($"{c.Name} {m.Rock.Count / 3} + {m.Ground.Count / 3} triangles, {m.Samples / 1000}k samples, {m.Ms} ms, {rim} edges on the holes' rims, {open} open elsewhere");
+                if (m.Rock.Count == 0 || m.Ground.Count == 0) o.Add($"{c.Name} has no mesh");
+                // (a sliver or two where cuts meet at a corner of a cell is let go)
+                if (open > 4) o.Add($"{c.Name}'s mesh is open at {open} edges off the holes' rims");
+            }
+        }
+        meshes = string.Join("; ", ms);
+        return o;
+    }
+
     /// <summary>What is wrong with a cable car line (CableCar/Model/CableLine.cs): empty when nothing.</summary>
     static List<string> CableProblems(Heightfield hf, CableLine line)
     {
@@ -1462,6 +1651,11 @@ static class Program
         b.Note(JournalBook.Animal, "goat", JournalBook.AnimalName("goat"), 5, 9f, "The Mountains", count: false);
         Check(Deeds.Due(b).Contains("goat_company") && JournalBook.AnimalName("goat") == "Mountain goat" && JournalBook.Animals.Contains("goat")
             && JournalBook.Led.All(a => JournalBook.Animals.Contains(a)), "a mountain goat met is a deed");
+        Check(!Deeds.Due(b).Contains("bear_company"), "no polar bear met yet");
+        b.Note(JournalBook.Animal, "polar_bear", JournalBook.AnimalName("polar_bear"), 6, 11f, "Deepfrost Cave", count: false);
+        Check(Deeds.Due(b).Contains("bear_company") && JournalBook.AnimalName("polar_bear") == "Polar bear" && JournalBook.Animals.Contains("polar_bear")
+            && JournalBook.CaveId("Deepfrost Cave") == "cave:Deepfrost Cave" && Deeds.All.Get("caver") != null && Deeds.All.Get("every_cave") != null, "a polar bear met in its cave is a deed");
+        Check(Deeds.All.Get("leap") != null && Deeds.All.Get("tumble") != null, "a chasm jumped across and one fallen into are deeds");
         // seen marks, and the trip through a save
         int rev = b.Revision;
         b.MarkSeen(dog.Entry); b.MarkSeen(dog.Entry);

@@ -40,12 +40,19 @@ namespace Hearthwick.World
         /// seen but white.</summary>
         public float Mist;
         bool misty;
+        /// <summary>How far into a cave the camera is (Caves/CavesFeature.cs sets it): 0 out in the day .. 1 deep in,
+        /// where the sun and the sky give way to the cave's own dim, cold light and the dark closes in.</summary>
+        public float Underground;
+        bool wasUnder;
         /// <summary>What the storm adds to the fog's density right now, and the colour it turns the fog (for what is
         /// drawn without the world's fog: the clouds).</summary>
         public float MistDensity { get; private set; }
         public Color MistColor { get; private set; } = new(0.9f, 0.93f, 0.97f);
         /// <summary>The fog's density on a clear day and in the thick of the storm.</summary>
         const float ClearFog = 0.0006f, StormFog = 0.085f;
+        /// <summary>A cave's own light and fog (Underground).</summary>
+        static readonly Color CaveLight = new(0.42f, 0.5f, 0.66f), CaveFog = new(0.1f, 0.12f, 0.17f);
+        const float CaveLightEnergy = 0.32f, CaveFogDensity = 0.03f;
 
         /// <summary>The wind (m/s, x east / y south) that drifts the clouds.</summary>
         public Vector2 Wind = new(4.2f, -1.6f);
@@ -246,6 +253,19 @@ namespace Hearthwick.World
                 MistColor = env.FogLightColor * env.FogLightEnergy;
                 env.FogAerialPerspective = Mathf.Lerp(0.6f, 0f, Mathf.Min(1f, Mist * 2.5f));
                 env.FogSkyAffect = Mathf.Min(1f, Mist * 1.5f);
+            }
+            // a cave: the sun does not reach in, the light is the cave's own (dim, cold), the far end is dark
+            if (Underground > 0f || wasUnder)
+            {
+                wasUnder = Underground > 0f;
+                float u = Underground;
+                Sun.LightEnergy = energy * (1f - u);
+                env.AmbientLightColor = amb.Lerp(CaveLight, u);
+                env.AmbientLightEnergy = Mathf.Lerp(ambE, CaveLightEnergy, u);
+                env.FogLightColor = env.FogLightColor.Lerp(CaveFog, u);
+                env.FogLightEnergy = Mathf.Lerp(env.FogLightEnergy, 0.35f, u);
+                if (!misty) env.FogDensity = Mathf.Lerp(ClearFog, CaveFogDensity, u);
+                env.FogAerialPerspective = Mathf.Lerp(misty ? env.FogAerialPerspective : 0.6f, 0f, u);
             }
             if (sinceSkyPush >= SkyPushInterval) { sinceSkyPush = 0; PushSky(top, hor, light.Lightened(0.3f)); }
             RenderingServer.GlobalShaderParameterSet("hw_night", Night);

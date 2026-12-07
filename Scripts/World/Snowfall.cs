@@ -93,6 +93,8 @@ namespace Hearthwick.World
             if (cam == null || flakes == null) return;
             var at = cam.GlobalPosition;
             Falling = Force >= 0f ? Force : WorldLayout.North(at.X, at.Z) * Spell(world.Time.Day, world.Time.Hour);
+            // (it does not snow in a cave)
+            if (Caves.Caverns.At(at.X, at.Y, at.Z, 0.6f) != null) Falling = 0f;
             flakes.Emitting = Falling > 0.02f;
             if (flakes.Emitting) flakes.AmountRatio = Mathf.Clamp(Falling, 0.05f, 1f);
             var wind = Wind(world.Time.Day, world.Time.Hour);

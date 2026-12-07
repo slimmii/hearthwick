@@ -577,7 +577,7 @@ namespace Hearthwick.World
                 var p = new P2(x, z);
                 if (!WorldLayout.Inside(x, z, 29f)) return true;
                 if (Math.Abs(z) <= edge && h <= 70f) return true;            // the valley's passes have been here
-                if (Cliffs.Angle(world.HF, x, z, 1f + margin) > 24f || !float.IsNaN(world.HF.WaterAt(x, z))) return true;
+                if (Cliffs.Angle(world.HF, x, z, 1f + margin) > 24f || !float.IsNaN(world.HF.WaterAt(x, z)) || Caves.Caverns.Covered(x, z)) return true;
                 // the summits stay clear: one stands there and looks
                 WorldLayout.NearestPeak(p, out float toPeak);
                 return toPeak < WorldLayout.SummitRadius + 5f || plan.Blocks(x, z, margin);

@@ -57,7 +57,7 @@ namespace Hearthwick.Ambient
         // where it is first put down)
         protected override bool OkAt(P2 p)
         {
-            if (!WorldLayout.Inside(p.X, p.Z, WorldLayout.EdgeMargin + 4f) || !float.IsNaN(world.HF.WaterAt(p.X, p.Z)) || !Stands(p.X, p.Z)) return false;
+            if (!WorldLayout.Inside(p.X, p.Z, WorldLayout.EdgeMargin + 4f) || !float.IsNaN(world.HF.WaterAt(p.X, p.Z)) || !Stands(p.X, p.Z) || Caves.Caverns.Covered(p.X, p.Z)) return false;
             var from = new P2(Position.X, Position.Z);
             var d = p - from;
             float len = d.Length;

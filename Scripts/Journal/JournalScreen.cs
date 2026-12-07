@@ -392,7 +392,7 @@ namespace Hearthwick.Journal
                     {
                         Doodles.Animal(pen, kind, R(cx + 46f, cy - 6f, 142f, 142f), seed);
                         pen.TextCentred(e.Name, D(cx + 117f, cy + 152f), 19f * u, Lead, 1.9f, seed + 1);
-                        pen.TextCentred(kind == "horse" ? $"rode one on day {e.Day}" : kind == "goat" ? $"met one on day {e.Day}" : $"led one on day {e.Day}", D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
+                        pen.TextCentred(kind == "horse" ? $"rode one on day {e.Day}" : kind is "goat" or "polar_bear" ? $"met one on day {e.Day}" : $"led one on day {e.Day}", D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
                         if (!string.IsNullOrEmpty(e.Place)) pen.TextCentred(e.Place, D(cx + 117f, cy + 189f), 11.5f * u, Blue, 1.3f, seed + 3);
                         if (fresh.Contains(e)) NewMark(D(cx + 180f, cy + 18f), seed + 6);
                     });
@@ -568,7 +568,7 @@ namespace Hearthwick.Journal
                 JournalBook.Fish => $"{(int)MathF.Round(cur.Size)} cm" + (cur.Record ? "  - my biggest yet!" : !cur.New && e.Count > 1 ? $"  (number {e.Count})" : ""),
                 JournalBook.Deed => Deeds.All.Get(e.Id)?.How ?? "",
                 JournalBook.Dog => "we are friends now",
-                _ => e.Id == "horse" ? "I rode one!" : "I led one on a rope",
+                _ => e.Id switch { "horse" => "I rode one!", "goat" => "I got close to one", "polar_bear" => "face to face, in its cave!", _ => "I led one on a rope" },
             };
             float size = 13.5f;
             while (size > 9.5f && Pencil.Measure(line, size) > w - 24f) size -= 0.5f;

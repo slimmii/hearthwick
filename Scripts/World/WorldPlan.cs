@@ -274,6 +274,9 @@ namespace Hearthwick.World
                 foreach (var (c, r) in cable.Footprints()) Reserve(c.X, c.Z, r);
                 foreach (var (c, r) in cable.Clearings()) Reserve(c.X, c.Z, r);
             }
+            // the caves' mouths (Caves/Model/CaveLayout.cs)
+            if (!Core.FeatureCatalog.Disabled.Contains("caves"))
+                foreach (var (c, r) in Hearthwick.Caves.CaveLayout.Get(hf).Clearings()) Reserve(c.X, c.Z, r);
         }
 
         // ---- placing

@@ -1,5 +1,5 @@
 # Farm animal sketches (game metres, y up, front -Z): cows, sheep, pigs, chickens and ducks, the wild dogs and the mountain
-# goats (on white ground in a scene of their own, "Goat"), smooth and rounded like the characters. Each animal
+# goats (on white ground in a scene of their own, "Goat") and the polar bears of the caves ("PolarBear"), smooth and rounded like the characters. Each animal
 # is a few parts (body, head, leg, tail) that the game hangs on nodes and animates; here they are put together standing
 # still. Ports to Scripts/Ambient/AnimalMeshes.cs part by part.
 # Run in Blender: exec(open('<repo>/tools/blender_sketch/animals.py').read()). It builds its own scene ("Animals").
@@ -320,6 +320,64 @@ def goat(kid=False):
             b.stack[-1] = b.stack[-1] @ Matrix.Scale(1.14, 4); head(b)
     return [((0, Y, 0), body), ((0, Y + 0.1, -0.33), big_head), ((0, Y + 0.13, 0.42), tail)] + [((h[0], Y + h[1], h[2]), leg) for h in hips]
 
+# ---------------------------------------------------------------- polar bear (body at y 0.8; the head hangs on a neck pivot inside the chest at
+# +(0, 0.04, -0.56); hips (+-0.22, -0.2, -0.38) and (+-0.23, -0.18, 0.4); tail +(0, 0.1, 0.62)): the bear of the caves. Long and
+# heavy, the rump a little higher than the shoulders, a long low neck and a small head with a straight snout, round little
+# ears, a black nose; thick legs on broad paws with dark claws. Cream white, a shade warmer underneath. A cub is the same
+# bear drawn at 0.46, its head bigger for its body (BEAR_CUB_HEAD) and rounder in the snout.
+BEAR_BODY_Y = 0.8
+BEAR_HEAD = 1.12; BEAR_CUB_HEAD = 1.4
+def polar_bear(cub=False):
+    coat = hexc('#f2ecdc'); under = hexc('#e3d8c0'); nose = hexc('#262022'); claw = hexc('#3b3230'); inner = hexc('#cbbfae')
+    N = 30; SEG = 28
+    def body(b):
+        # the shoulders, the long back rising to the rump, the coat warmer under the belly
+        k = smooth([(0.0, -0.64, 0.25, 0.29), (0.02, -0.44, 0.36, 0.4), (0.03, -0.12, 0.38, 0.41), (0.07, 0.2, 0.385, 0.42), (0.09, 0.44, 0.33, 0.37), (0.07, 0.62, 0.17, 0.2)], N)
+        b.sweep([(0, r[0], r[1]) for r in k], [r[2] for r in k], [r[3] for r in k], coat, SEG, 2.2, lambda i, j: under if 0.6 < j / SEG < 0.9 else coat)
+        # a thick ruff of fur over the shoulders, and the haunches
+        for sx in (-1, 1):
+            b.ellipsoid((sx * 0.17, -0.02, -0.4), (0.19, 0.3, 0.25), coat, 8, 12)
+            b.ellipsoid((sx * 0.17, -0.03, 0.38), (0.2, 0.31, 0.27), coat, 8, 12)
+    def head(b):
+        # the long neck, low out of the chest
+        b.sweep([(0, -0.04, 0.16), (0, 0.04, -0.06), (0, 0.1, -0.24)], [0.25, 0.21, 0.17], [0.28, 0.23, 0.18], coat, 16, 2.2)
+        # the skull: flat on top, narrowing straight to the snout (a cub's shorter and rounder)
+        snout = 0.82 if cub else 1.0
+        k = smooth([(0.13, -0.22, 0.165, 0.16), (0.15, -0.34, 0.18, 0.165), (0.13, -0.44, 0.14, 0.13),
+                    (0.1, -0.44 - 0.1 * snout, 0.1, 0.09), (0.09, -0.44 - 0.17 * snout, 0.072, 0.066)], 10)
+        b.sweep([(0, r[0], r[1]) for r in k], [r[2] for r in k], [r[3] for r in k], coat, 18, 2.4, lambda i, j: under if i >= 8 and 0.55 < j / 18 < 0.95 else coat)
+        z = -0.44 - 0.17 * snout
+        b.ellipsoid((0, 0.112, z - 0.02), (0.045, 0.034, 0.03), nose, 6, 10)                       # the nose
+        b.sweep([(0, 0.055, z + 0.04), (0, 0.045, z + 0.1)], [0.03, 0.0], [0.012, 0.0], nose, 6)        # the mouth's line
+        eyes(b, 0.088, 0.205, -0.42, 0.028)
+        for sx in (-1, 1):                                                                          # small round ears
+            with b.push((sx * 0.12, 0.27, -0.28), axis=(0, 0, 1), deg=sx * -20):
+                b.ellipsoid((0, 0.03, 0), (0.05, 0.045, 0.028), coat, 6, 10)
+                b.ellipsoid((0, 0.03, -0.012), (0.03, 0.028, 0.016), inner, 5, 8)
+    def leg(b):
+        # a thick leg, its round top inside the body, on a broad paw with four dark claws
+        b.lathe((0, 0, 0), [(0.0, 0.16), (0.13, 0.13), (0.165, 0.0), (0.15, -0.16), (0.122, -0.32), (0.112, -0.42), (0.125, -0.49)], coat, 14)
+        b.ellipsoid((0, -0.52, -0.045), (0.135, 0.085, 0.17), coat, 8, 12)
+        for i in range(4):
+            x = (i - 1.5) * 0.052
+            b.ellipsoid((x, -0.55, -0.205), (0.018, 0.018, 0.03), claw, 4, 6)
+    def tail(b):
+        b.ellipsoid((0, 0, 0.02), (0.06, 0.06, 0.07), coat, 6, 10)
+    hips = [(-0.22, -0.2, -0.38), (0.22, -0.2, -0.38), (-0.23, -0.18, 0.4), (0.23, -0.18, 0.4)]
+    Y = BEAR_BODY_Y; hs = BEAR_CUB_HEAD if cub else BEAR_HEAD
+    def scaled_head(b):
+        with b.push((0, 0, 0)):
+            b.stack[-1] = b.stack[-1] @ Matrix.Scale(hs, 4); head(b)
+    return [((0, Y, 0), body), ((0, Y + 0.04, -0.56), scaled_head), ((0, Y + 0.1, 0.62), tail)] + [((h[0], Y + h[1], h[2]), leg) for h in hips]
+
+def build_bears():
+    """The polar bears, on white ground in a scene of their own ("PolarBear"): a bear, her cub (drawn at 0.46), an ice block."""
+    sc = sketch_scene('PolarBear', (5, 4, 4), (0.86, 0.9, 0.95), 'SnowGround'); out = []
+    out.append(assemble('polar_bear', polar_bear(), -0.8, 0, sc))
+    cub = assemble_ob('polar_bear_cub', polar_bear(True), 1.2, 0.3, sc); cub[0].scale = (0.46, 0.46, 0.46); out.append(cub[1])
+    b = FB(); b.lump((0, 0.25, 0), (0.6, 0.35, 0.5), hexc('#b4d6e8'), 7, 1, 0.2, 0.08); b.build('bear_ice', 0.6, -1.5, sc)
+    print(', '.join(out))
+
 def build_goats():
     """The mountain goats, on white ground in a scene of their own ("Goat"): a billy, a nanny's kid (the same parts at 0.58)."""
     sc = sketch_scene('Goat', (5, 4, 4), (0.86, 0.9, 0.95), 'SnowGround'); out = []
@@ -355,6 +413,7 @@ def build_animals():
     for n, p in dogs: out.append(assemble(n, p, x, 7, sc)); x += 1.6
     print(', '.join(out))
 
-# exec with GOAT_ONLY = True set beforehand to build only the goats' scene
-if not globals().get('GOAT_ONLY'): build_animals()
-build_goats()
+# exec with GOAT_ONLY = True set beforehand to build only the goats' scene, BEAR_ONLY = True only the polar bears'
+if not globals().get('GOAT_ONLY') and not globals().get('BEAR_ONLY'): build_animals()
+if not globals().get('BEAR_ONLY'): build_goats()
+if not globals().get('GOAT_ONLY'): build_bears()

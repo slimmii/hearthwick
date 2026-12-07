@@ -121,8 +121,8 @@ namespace Hearthwick.Player
             }
             smoothDist = dist < smoothDist ? dist : Mathf.Lerp(smoothDist, dist, 1f - Mathf.Exp(-dt * 4f));
             var pos = smoothPivot + dir * smoothDist;
-            // never below the ground, nor under the water (looking up at a swimmer)
-            if (GameWorld.Current?.Terrain is World.Terrain terrain)
+            // never below the ground (but in a cave), nor under the water (looking up at a swimmer)
+            if (GameWorld.Current?.Terrain is World.Terrain terrain && Caves.Caverns.At(pos.X, pos.Y, pos.Z, 0.5f) == null)
             {
                 float g = terrain.HeightAt(pos) + 0.4f;
                 float water = terrain.WaterAt(pos.X, pos.Z);

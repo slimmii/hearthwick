@@ -42,14 +42,20 @@ namespace Hearthwick.Journal
     {
         public const string Fish = "fish", Animal = "animal", Dog = "dog", Deed = "deed";
         /// <summary>The animals of the book, in its order: the farm animals one can lead on a rope (Led), the horse one
-        /// rides, and the mountain goat, which is wild and is written down by getting close to one. Chickens and ducks
+        /// rides, the mountain goat and the polar bear of the caves, which are wild and are written down by getting close to one. Chickens and ducks
         /// cannot be caught in any way yet: their drawings are ready (Doodles.Animal), so the day they can, they are a
         /// word here and a Note where it happens.</summary>
-        public static readonly string[] Animals = { "sheep", "pig", "cow", "horse", "goat" };
+        public static readonly string[] Animals = { "sheep", "pig", "cow", "horse", "goat", "polar_bear" };
         /// <summary>The ones that go on a rope.</summary>
         public static readonly string[] Led = { "sheep", "pig", "cow" };
         /// <summary>An animal as the book calls it.</summary>
-        public static string AnimalName(string kind) => kind == "goat" ? "Mountain goat" : char.ToUpperInvariant(kind[0]) + kind[1..];
+        public static string AnimalName(string kind) => kind switch
+        {
+            "goat" => "Mountain goat", "polar_bear" => "Polar bear",
+            _ => char.ToUpperInvariant(kind[0]) + kind[1..],
+        };
+        /// <summary>The id of a cave among the places (JournalFeature.Place) the player has been.</summary>
+        public static string CaveId(string name) => "cave:" + name;
         /// <summary>The id of a summit among the places (JournalFeature.Place) the player has been.</summary>
         public static string PeakId(string name) => "peak:" + name;
 
@@ -164,6 +170,11 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "summit", Name = "On top of the world", How = "Stood on a summit of the mountains.", Doodle = "peak" });
             All.Add(new Deed { Id = "every_peak", Name = "Every peak", How = "Stood on every summit of the range.", Doodle = "flag" });
             All.Add(new Deed { Id = "goat_company", Name = "Sure-footed company", How = "Got close to a mountain goat.", Doodle = "horns" });
+            All.Add(new Deed { Id = "caver", Name = "Into the dark", How = "Went deep into a cave in the mountains.", Doodle = "cave" });
+            All.Add(new Deed { Id = "every_cave", Name = "Every cave", How = "Went into every cave in the mountains.", Doodle = "lantern" });
+            All.Add(new Deed { Id = "bear_company", Name = "Face to face", How = "Met a polar bear in its cave.", Doodle = "bear" });
+            All.Add(new Deed { Id = "leap", Name = "Over the chasm", How = "Jumped across a chasm in a cave, pillar to pillar.", Doodle = "pillars" });
+            All.Add(new Deed { Id = "tumble", Name = "Down the hole", How = "Fell into a chasm, and woke up outside the cave.", Doodle = "hole" });
             All.Add(new Deed { Id = "storm", Name = "The world's end", How = "Walked into the storm, and woke up in town.", Doodle = "storm" });
             All.Add(new Deed { Id = "adrift", Name = "Too far out", How = "Swam out into the mist, and woke up on dry land.", Doodle = "mist" });
             All.Add(new Deed { Id = "campfire", Name = "By the fire", How = "Sat down by a campfire to rest.", Doodle = "campfire" });
@@ -184,6 +195,7 @@ namespace Hearthwick.Journal
             If("herder", JournalBook.Led.Any(a => b.Has(JournalBook.Animal, a)));
             If("barnyard", JournalBook.Led.All(a => b.Has(JournalBook.Animal, a)));
             If("goat_company", b.Has(JournalBook.Animal, "goat"));
+            If("bear_company", b.Has(JournalBook.Animal, "polar_bear"));
             If("rider", b.Has(JournalBook.Animal, "horse"));
             return due;
         }

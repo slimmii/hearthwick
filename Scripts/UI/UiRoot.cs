@@ -205,6 +205,7 @@ namespace Hearthwick.UI
         static string RegionName(GameWorld w)
         {
             var p = w.Player.GlobalPosition;
+            if (w.Feature<Caves.CavesFeature>()?.PlayerCave is Caves.Cave cave) return cave.Name;
             return World.WorldLayout.RegionAt(new World.P2(p.X, p.Z));
         }
     }

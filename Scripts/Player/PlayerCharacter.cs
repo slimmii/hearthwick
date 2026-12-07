@@ -165,7 +165,17 @@ namespace Hearthwick.Player
             if (w != null)
             {
                 float g = w.Terrain.HeightAt(GlobalPosition);
-                if (GlobalPosition.Y < g - 2f) Teleport(new Vector3(GlobalPosition.X, g + 0.5f, GlobalPosition.Z));
+                var gp = GlobalPosition;
+                // (in a cave it is the cave's floor that is under one)
+                if (Caves.Caverns.Around(gp.X, gp.Y, gp.Z) is Caves.Cave cave)
+                {
+                    if (Caves.Caverns.At(gp.X, gp.Y + 0.9f, gp.Z, 0.3f) == null)
+                    {
+                        float f = cave.FloorAt(gp.X, gp.Z, gp.Y + 3f);
+                        if (!float.IsNaN(f) && gp.Y < f - 0.6f) Teleport(new Vector3(gp.X, f + 0.3f, gp.Z));
+                    }
+                }
+                else if (gp.Y < g - 2f) Teleport(new Vector3(gp.X, g + 0.5f, gp.Z));
             }
 
             moveSpeed = new Vector2(Velocity.X, Velocity.Z).Length();

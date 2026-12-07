@@ -13,7 +13,8 @@ using Hearthwick.World;
 
 namespace Hearthwick.Ambient
 {
-    public enum AnimalState { Idle, Walk, Graze, Flee, Follow, Rest, Led }
+    /// <summary>(Rear: a polar bear up on its hind legs, at a player who came too close; it stays put like Idle.)</summary>
+    public enum AnimalState { Idle, Walk, Graze, Flee, Follow, Rest, Led, Rear }
 
     public abstract partial class Animal : Node3D
     {
@@ -63,6 +64,8 @@ namespace Hearthwick.Ambient
         protected virtual float LegSwing => 0.6f;
         protected virtual float StrideRate => 9f;
         protected virtual bool Swims => false;
+        /// <summary>A walk is there this near its target.</summary>
+        protected virtual float ArriveRadius => 0.25f;
         /// <summary>How far from home a fright may chase it (pigs stay inside their fence).</summary>
         protected virtual float RoamLimit => Radius * 1.2f;
         protected bool Night => world.Time.Night > 0.6f;
@@ -124,7 +127,7 @@ namespace Hearthwick.Ambient
             foreach (var m in casters) m.CastShadow = on ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
         }
 
-        protected float GroundY(float x, float z)
+        protected virtual float GroundY(float x, float z)
         {
             if (Swims)
             {
@@ -208,6 +211,7 @@ namespace Hearthwick.Ambient
             var pos = Position;
             var toPlayer = new Vector2(player.X - pos.X, player.Z - pos.Z);
             float pd = toPlayer.Length();
+            Sense(player, pd, dt);
             // a resting animal lets you come closer before it gets up
             if (Walkable == null && State != AnimalState.Led && State != AnimalState.Follow && pd < (State == AnimalState.Rest ? FleeRadius * 0.55f : FleeRadius) && State != AnimalState.Flee)
             {
@@ -227,13 +231,14 @@ namespace Hearthwick.Ambient
                 case AnimalState.Idle:
                 case AnimalState.Graze:
                 case AnimalState.Rest:
+                case AnimalState.Rear:
                     if (stateT <= 0) NextState();
                     break;
                 case AnimalState.Walk:
                 case AnimalState.Flee:
                     {
                         var d = new Vector2(target.X - pos.X, target.Z - pos.Z);
-                        if (State == AnimalState.Walk && d.Length() < 0.25f) { Arrived(); break; }
+                        if (State == AnimalState.Walk && d.Length() < ArriveRadius) { Arrived(); break; }
                         if (d.Length() < 0.25f || stateT <= -6f) { NextState(); break; }
                         if (State == AnimalState.Flee && stateT <= 0) { NextState(); break; }
                         TurnToward(d, dt);
@@ -282,6 +287,9 @@ namespace Hearthwick.Ambient
         }
 
         public Vector3 Forward() => new(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
+
+        /// <summary>Each step, before it moves: the nearest player and how far off (on the ground) they are.</summary>
+        protected virtual void Sense(Vector3 player, float distance, float dt) { }
 
         /// <summary>A walk reached its target.</summary>
         protected virtual void Arrived() => NextState();

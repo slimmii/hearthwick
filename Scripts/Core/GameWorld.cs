@@ -239,7 +239,7 @@ namespace Hearthwick.Core
                 {
                     var pos = new Vector3((float)a[0], (float)a[1], (float)a[2]);
                     float g = Terrain.HeightAt(pos);
-                    if (pos.Y < g) pos.Y = g + 0.1f;
+                    if (pos.Y < g && Caves.Caverns.At(pos.X, pos.Y + 0.9f, pos.Z) == null) pos.Y = g + 0.1f;   // (unless in a cave)
                     Player.Teleport(pos, (float?)p["facing"] ?? 0f);
                 }
             }

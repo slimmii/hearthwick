@@ -1,7 +1,8 @@
-// A debug view of the farm animals and the dogs: run with --animal-gallery and a few of each kind (different seeds, so
+// A debug view of the farm animals, the goats, the polar bears and the dogs: run with --animal-gallery and a few of each kind (different seeds, so
 // different looks) stand still in a row near (40, 38), facing the camera; the dogs in front, one of every coat, some
 // sitting, lying down, sniffing or mid stride, the tame ones with their collar, and a puppy. Best with
-// --disable=vegetation,decor,ambient,dogs. --animal-gallery=dogs looks at the dogs only, from close by.
+// --disable=vegetation,decor,ambient,dogs. --animal-gallery=dogs looks at the dogs only, from close by, =bears at the
+// polar bears (standing, walking, up on their hind legs, asleep; the cubs).
 using System;
 using Godot;
 using Hearthwick.Core;
@@ -27,6 +28,7 @@ namespace Hearthwick.Ambient
                 (i => new Cow(), 5, 2.0f), (i => i < 4 ? new Pig { Look = i } : new Sheep(), 7, 1.5f),
                 (i => i < 5 ? new Chicken() : new Duck { Duckling = i == 8, PondLevel = world.Terrain.HeightAt(origin.X, origin.Y) + 0.02f }, 9, 0.8f),
                 (i => new Goat { Kid = i >= 4 }, 6, 1.5f),
+                (i => new PolarBear { Cub = i >= 4 }, 6, 2.3f),
             };
             float z = origin.Y + 2.4f;
             for (int r = 0; r < rows.Length; r++)
@@ -45,13 +47,14 @@ namespace Hearthwick.Ambient
                     else if (a is Pig && i == 2 || a is Chicken && i == 3) a.Pose(AnimalState.Walk);
                     else if (a is Sheep && i > 4) a.Pose(i == 5 ? AnimalState.Graze : AnimalState.Rest);
                     else if (a is Goat) a.Pose(i == 1 ? AnimalState.Graze : i == 2 ? AnimalState.Walk : i == 3 || i == 5 ? AnimalState.Rest : AnimalState.Idle);
+                    else if (a is PolarBear) a.Pose(i == 1 ? AnimalState.Walk : i == 2 || i == 5 ? AnimalState.Rear : i == 3 ? AnimalState.Rest : AnimalState.Idle);
                     float y = a is Duck d && d.PondLevel is float lv ? lv + 0.05f : world.Terrain.HeightAt(x, z);
                     a.Position = new Vector3(x, y, z);
                     a.Rotation = new Vector3(0, -0.5f, 0);   // (front is -Z: towards the camera, turned a little)
                     a.Visible = true;
                     x -= step;
                 }
-                z -= r == 0 ? 2.2f : 1.5f;
+                z -= r == 0 ? 2.2f : r == rows.Length - 2 ? 2.4f : 1.5f;
             }
             // the dogs: every coat (Dog.cs), in their poses
             var dogs = new (int Look, bool Pup, DogPose Pose, float Walk, bool Tame)[]
@@ -76,11 +79,17 @@ namespace Hearthwick.Ambient
             float zoom = Mathf.Max(0.3f, Args.GetFloat("animal-gallery-zoom", 1f));
             camTo = new Vector3(origin.X, world.Terrain.HeightAt(origin.X, origin.Y) + 0.5f, origin.Y - 0.3f);
             camFrom = camTo + new Vector3(0, 4.3f, -8.8f) / zoom;
-            // --animal-gallery=dogs: only the dogs, from close by
+            // --animal-gallery=dogs: only the dogs, from close by; =bears the polar bears
             if (Args.Get("animal-gallery", "") == "dogs")
             {
                 camTo = new Vector3(origin.X, world.Terrain.HeightAt(origin.X, z) + 0.3f, z);
                 camFrom = camTo + new Vector3(0, 2.1f, -5.4f) / zoom;
+            }
+            if (Args.Get("animal-gallery", "") == "bears")
+            {
+                float bz = origin.Y + 2.4f - 2.2f - 1.5f * 2f - 2.4f;
+                camTo = new Vector3(origin.X, world.Terrain.HeightAt(origin.X, bz) + 0.7f, bz);
+                camFrom = camTo + new Vector3(0, 2.2f, -7.5f) / zoom;
             }
             active = true;
         }

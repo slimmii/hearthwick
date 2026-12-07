@@ -1,4 +1,4 @@
-// The meshes of the farm animals and the dogs, smooth and rounded like the characters and the horse: swept bodies, lathed legs whose
+// The meshes of the farm animals, the mountain goat, the polar bear and the dogs, smooth and rounded like the characters and the horse: swept bodies, lathed legs whose
 // round tops sit inside the body, ellipsoid ears, round ink eyes with a glint. Each animal is a few parts (body, head,
 // leg, tail) in the local space of the node the game hangs them on and animates (Animals.cs). Sketched in Blender first:
 // tools/blender_sketch/animals.py mirrors this file part by part.
@@ -246,6 +246,68 @@ namespace Hearthwick.Ambient
 
             var tb = new MeshBuilder();
             tb.Sweep(new[] { V(0, -0.03f, -0.05f), V(0, 0.04f, 0.03f), V(0, 0.12f, 0.05f) }, new[] { 0.05f, 0.055f, 0f }, new[] { 0.04f, 0.045f, 0f }, coat, 8);
+            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
+        }
+
+        // ---------------------------------------------------------------- polar bear
+
+        /// <summary>The bear's body rides this high (the head hangs on a neck pivot inside the chest at +(0, 0.04, -0.56),
+        /// the tail at +(0, 0.1, 0.62), the legs at BearHips: the front pair first).</summary>
+        public const float BearBodyY = 0.8f;
+        public static readonly Vector3[] BearHips = { new(-0.22f, -0.2f, -0.38f), new(0.22f, -0.2f, -0.38f), new(-0.23f, -0.18f, 0.4f), new(0.23f, -0.18f, 0.4f) };
+        /// <summary>How much bigger than life the head is drawn (a cub's more: it is drawn at the cub's size).</summary>
+        const float BearHead = 1.12f, BearCubHead = 1.4f;
+
+        /// <summary>The polar bear of the caves (tools/blender_sketch/animals.py, scene "PolarBear"): long and heavy, the
+        /// rump a little higher than the shoulders, a long low neck and a small head with a straight snout, round little ears,
+        /// a black nose; thick legs on broad paws with dark claws. Cream white, a shade warmer underneath. A cub is the same
+        /// bear (drawn smaller) with a bigger head for its body and a shorter snout.</summary>
+        public static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail) PolarBear(bool cub)
+        {
+            Color coat = C("#f2ecdc"), under = C("#e3d8c0"), nose = C("#262022"), claw = C("#3b3230"), inner = C("#cbbfae");
+            const int N = 30, Seg = 28;
+            var bb = new MeshBuilder();
+            // the shoulders, the long back rising to the rump, the coat warmer under the belly
+            SweepRows(bb, Smooth(new[] { new[] { 0f, -0.64f, 0.25f, 0.29f }, new[] { 0.02f, -0.44f, 0.36f, 0.4f }, new[] { 0.03f, -0.12f, 0.38f, 0.41f },
+                new[] { 0.07f, 0.2f, 0.385f, 0.42f }, new[] { 0.09f, 0.44f, 0.33f, 0.37f }, new[] { 0.07f, 0.62f, 0.17f, 0.2f } }, N), coat, Seg, 2.2f,
+                (i, j) => j / (float)Seg is > 0.6f and < 0.9f ? under : coat);
+            // a thick ruff of fur over the shoulders, and the haunches
+            foreach (float sx in Sides)
+            {
+                bb.Ellipsoid(V(sx * 0.17f, -0.02f, -0.4f), V(0.19f, 0.3f, 0.25f), coat, 8, 12);
+                bb.Ellipsoid(V(sx * 0.17f, -0.03f, 0.38f), V(0.2f, 0.31f, 0.27f), coat, 8, 12);
+            }
+
+            var hb = new MeshBuilder();
+            using (hb.PushXf(new Transform3D(Basis.Identity.Scaled(Vector3.One * (cub ? BearCubHead : BearHead)), Vector3.Zero)))
+            {
+                // the long neck, low out of the chest
+                hb.Sweep(new[] { V(0, -0.04f, 0.16f), V(0, 0.04f, -0.06f), V(0, 0.1f, -0.24f) }, new[] { 0.25f, 0.21f, 0.17f }, new[] { 0.28f, 0.23f, 0.18f }, coat, 16, null, 2.2f);
+                // the skull: flat on top, narrowing straight to the snout (a cub's shorter and rounder)
+                float snout = cub ? 0.82f : 1f;
+                SweepRows(hb, Smooth(new[] { new[] { 0.13f, -0.22f, 0.165f, 0.16f }, new[] { 0.15f, -0.34f, 0.18f, 0.165f }, new[] { 0.13f, -0.44f, 0.14f, 0.13f },
+                    new[] { 0.1f, -0.44f - 0.1f * snout, 0.1f, 0.09f }, new[] { 0.09f, -0.44f - 0.17f * snout, 0.072f, 0.066f } }, 10), coat, 18, 2.4f,
+                    (i, j) => i >= 8 && j / 18f is > 0.55f and < 0.95f ? under : coat);
+                float z = -0.44f - 0.17f * snout;
+                hb.Ellipsoid(V(0, 0.112f, z - 0.02f), V(0.045f, 0.034f, 0.03f), nose, 6, 10);                                  // the nose
+                hb.Sweep(new[] { V(0, 0.055f, z + 0.04f), V(0, 0.045f, z + 0.1f) }, new[] { 0.03f, 0f }, new[] { 0.012f, 0f }, nose, 6);   // the mouth's line
+                Eyes(hb, 0.088f, 0.205f, -0.42f, 0.028f);
+                foreach (float sx in Sides)                                                                                    // small round ears
+                    using (hb.PushXf(new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad(sx * -20f)), V(sx * 0.12f, 0.27f, -0.28f))))
+                    {
+                        hb.Ellipsoid(V(0, 0.03f, 0), V(0.05f, 0.045f, 0.028f), coat, 6, 10);
+                        hb.Ellipsoid(V(0, 0.03f, -0.012f), V(0.03f, 0.028f, 0.016f), inner, 5, 8);
+                    }
+            }
+
+            // a thick leg, its round top inside the body, on a broad paw with four dark claws
+            var lb = new MeshBuilder();
+            lb.Lathe(Vector3.Zero, Prof(0, 0.16f, 0.13f, 0.13f, 0.165f, 0, 0.15f, -0.16f, 0.122f, -0.32f, 0.112f, -0.42f, 0.125f, -0.49f), coat, 14);
+            lb.Ellipsoid(V(0, -0.52f, -0.045f), V(0.135f, 0.085f, 0.17f), coat, 8, 12);
+            for (int i = 0; i < 4; i++) lb.Ellipsoid(V((i - 1.5f) * 0.052f, -0.55f, -0.205f), V(0.018f, 0.018f, 0.03f), claw, 4, 6);
+
+            var tb = new MeshBuilder();
+            tb.Ellipsoid(V(0, 0, 0.02f), V(0.06f, 0.06f, 0.07f), coat, 6, 10);
             return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
         }
 

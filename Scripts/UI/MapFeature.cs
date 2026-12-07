@@ -246,6 +246,19 @@ namespace Hearthwick.UI
                     DrawPolyline(new[] { tri[0], tri[1], tri[2], tri[0] }, UiTheme.Ink, 1.5f, true);
                     Label(m + new Vector2(0, -12), $"{pk.Name}  {pk.Height:0} m", 14, UiTheme.Ink);
                 }
+                // the caves: a dark arch at each mouth, with its name
+                if (Screen.World.Feature<Caves.CavesFeature>()?.Layout is Caves.CaveLayout caves)
+                    foreach (var cv in caves.Caves)
+                    {
+                        var m = ToMap(cv.Foot.X, cv.Foot.Z);
+                        var arch = new List<Vector2> { m + new Vector2(-6, 4) };
+                        for (int i = 0; i <= 8; i++) { float a = Mathf.Pi + i * Mathf.Pi / 8f; arch.Add(m + new Vector2(Mathf.Cos(a) * 6f, 4f + Mathf.Sin(a) * 8f)); }
+                        arch.Add(m + new Vector2(6, 4));
+                        DrawColoredPolygon(arch.ToArray(), new Color("#2f3340"));
+                        arch.Add(arch[0]);
+                        DrawPolyline(arch.ToArray(), new Color("#fbf3e0"), 1.5f, true);
+                        Label(m + new Vector2(0, 18), cv.Name, 12, new Color("#3b3f4b"));
+                    }
             }
             // the coast and the sea's name
             {
@@ -276,7 +289,7 @@ namespace Hearthwick.UI
             // (under the sheet, in as many lines as it takes to stay as wide as it)
             var lines = new List<string>();
             const string gap = "      ";
-            foreach (var item in new[] { "M / Esc close", "You: arrow", "Train: red dot", "Stations: white squares", "Cable car: dashed line", "Peaks: triangles", $"Height lines: every {MapScreen.ContourEvery:0} m", "Blank: the storm at the world's end" })
+            foreach (var item in new[] { "M / Esc close", "You: arrow", "Train: red dot", "Stations: white squares", "Cable car: dashed line", "Peaks: triangles", "Caves: dark arches", $"Height lines: every {MapScreen.ContourEvery:0} m", "Blank: the storm at the world's end" })
             {
                 string longer = lines.Count == 0 ? item : lines[^1] + gap + item;
                 if (lines.Count > 0 && font.GetStringSize(longer, HorizontalAlignment.Left, -1, 16).X <= side + 20f) lines[^1] = longer;

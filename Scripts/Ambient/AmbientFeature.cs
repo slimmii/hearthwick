@@ -1,5 +1,6 @@
 // Ambient life: the animals of the farms and ponds (Animals.cs: chickens, ducks with ducklings, sheep, cows, pigs with
-// their piglets, living in the yards the world plan set out) and the small flying things (Flyers.cs: butterflies by day,
+// their piglets, living in the yards the world plan set out; the mountain goats on their ledges; the polar bears in the
+// dens of the caves, PolarBear.cs) and the small flying things (Flyers.cs: butterflies by day,
 // fireflies at night, bees at the hives, flocks of birds and little ground birds that fly up when you come close). Only
 // what is near the player is animated; the rest waits, hidden. Chickens go to roost at night; a player's new plot moves
 // the animals standing on it aside.
@@ -97,6 +98,24 @@ namespace Hearthwick.Ambient
                         }
                 }
             }
+            // the polar bears, in the dens of the caves: the grown ones, and their cubs after the first of them
+            if (w.Terrain.Caves is Caves.CaveLayout caves)
+                foreach (var c in caves.Caves)
+                {
+                    PolarBear mother = null;
+                    for (int i = 0; i < c.Bears + c.Cubs; i++)
+                    {
+                        bool cub = i >= c.Bears;
+                        var bear = new PolarBear { Cave = c, Cub = cub, Leader = cub ? mother : null };
+                        bear.Name = $"PolarBear_{Animals.Count}";
+                        AddChild(bear);
+                        var den = c.Rooms[c.Den];
+                        bear.Setup(w, plan, den.At, den.Radius * 0.6f, rnd.Next());
+                        bear.Settle(cub ? i - c.Bears : i);
+                        Animals.Add(bear);
+                        mother ??= bear;
+                    }
+                }
             flyers = new Flyers(this, w, plan);
             Events.On(Events.GroundChanged, o =>
             {
@@ -149,8 +168,8 @@ namespace Hearthwick.Ambient
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("ambient_list", "The ambient animals (chickens, ducks, sheep, cows, pigs): kind, position, state (Idle, Walk, Graze, " +
-                "Flee, Follow, Rest) and distance to the player, nearest first (limit, default 12); how many of each there are, and the " +
+            r.AddSync("ambient_list", "The ambient animals (chickens, ducks, sheep, cows, pigs, goats, polar bears): kind, position, state (Idle, Walk, Graze, " +
+                "Flee, Follow, Rest, Rear) and distance to the player, nearest first (limit, default 12); how many of each there are, and the " +
                 "yards they live in by kind (chickens, ducks, sheep, cows, pigs...).", S.Object(("limit", S.Int("How many to list.", 1, 200))), (c, a) =>
                 {
                     var p = world.Player.GlobalPosition;
@@ -167,6 +186,7 @@ namespace Hearthwick.Ambient
                         if (arr.Count >= limit) break;
                         var o = new JsonObject { ["kind"] = an.GetType().Name, ["position"] = McpCtx.V3(an.Position), ["state"] = an.State.ToString(), ["distance"] = Math.Round(an.Position.DistanceTo(p), 1) };
                         if (an is Pig pig && pig.Piglet) o["piglet"] = true;
+                        if (an is PolarBear bear) { o["cave"] = bear.Cave.Name; if (bear.Cub) o["cub"] = true; }
                         if (an.Away) o["away"] = true;
                         arr.Add(o);
                     }

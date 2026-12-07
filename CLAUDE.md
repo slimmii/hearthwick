@@ -112,6 +112,30 @@ README.md has the overview, controls and the extension points.
   goes over the net as on the train (`StateFlags.OnTrain`, car `CableCarFeature.NetCar` + the cabin). Stations and
   cabins are indoors for the dogs. `Tests/ModelTest -- --cable` lays out the line on 30 seeds and says what is wrong
   with it; run it after touching the mountains' shape or the line. Sketched in `tools/blender_sketch/cablecar.py`.
+- **Caves** (`Caves/`): five to seven cave systems in the mountains, from the seed and the generated ground. A cave is
+  a distance field of its air (`Model/Cave.cs`: rooms are domes, tunnels arched tubes along a polyline, joined softly,
+  lumpy walls over a flat floor; `Air`, `FloorAt`, `RoomAt`, `Route` along the tunnels). `Model/CaveLayout.cs` finds the
+  sites (level ground in front of a high wall, from the valley or on a ledge, out of the storm, off the cable car),
+  grows each cave (it stays `Cover` under the heights, its tunnels walkable) and makes the holes: the heightfield's
+  cells over a mouth are left out of the terrain's mesh (`Hidden`) and its collision (`Marked` samples are NaN: holes
+  in Jolt), and the cave's mesh (`Model/CaveMesher.cs`: surface nets of `max(ground, -air)`) brings the ground and the
+  rock there. Ask `Caverns.At` / `Around` (in a cave, under the ground) and `Covered` (the ground at a mouth): the
+  player's fall-through check, the camera's ground clamp, climbing (not on a cave's rock, nor over a mouth), the goats,
+  the dogs (`NoDogs`, `Indoors`), the snowfall and the plants all do. `CavesFeature` (`caves`) draws them (the face
+  round a mouth with the terrain's material, so the cliff runs on), puts in the decor and the crystals' lights, and
+  sets `DayNight.Underground` by how far in the camera is (the dark) and the player's lantern. Nothing of a cave is
+  sent or saved. The polar bears (`Ambient/PolarBear.cs`) are ambient animals in the den (`Cave.Den`; `Bears`, `Cubs`):
+  their feet on `Cave.FloorAt`, walks along `Cave.Route`, `AnimalState.Rear` at a player within `NoticeRange`; synced
+  like the other animals. Most caves have a chasm (`CaveLayout.AddChasm`, `RoomKind.Chasm`, the room's `Pit`: a `Chasm`):
+  a straight tunnel into a long room, its floor cut away into a pit between two ledges (`Cave.PitAir`), pillars standing up
+  out of it a running jump apart (`CaveLayout.MinGap` / `MaxGap`, narrower onto a higher top; the mesh bevels their rims
+  by about a third of a metre), and a grotto beyond (`RoomKind.Hoard`). Nothing walks over it: the bears keep out of
+  every room `Cave.PastChasm`, and the walking checks skip the pit (`PitAt`). Down past `Chasm.FallLine` the player
+  blacks out and comes to outside the mouth (`CavesFeature.Chasm.cs`: `FallPhase`, the storm's veil tinted black, the
+  player's `Faint` / `WakeUp`); deeds `leap` (the grotto beyond) and `tumble`. Sketched in `tools/blender_sketch/animals.py` (scene "PolarBear", `BEAR_ONLY = True`).
+  `Tests/ModelTest -- --caves` lays out the caves on 30 seeds and checks the mouths, the floors and head room along
+  every route, the chasms (every jump's gap and rise, a floor and head room on every pillar, the ledges, the pit), the den
+  and the meshes' closure (`--no-mesh` skips that); run it after touching the mountains' shape.
 - **Seats** (`World/Seats.cs`, places from `Building/Model/Seating.cs`): every chair, stool, bench and picnic table
   someone puts in the world registers its places (`Seats.AddProp`, a lot's with `Seats.AddLot`; `Seats.RemoveOf` takes
   them away). One sitter per place, claimed by whoever sits (player, resident, a remote copy), so nobody sits on anyone.
@@ -233,6 +257,12 @@ README.md has the overview, controls and the extension points.
   move_left / move_right go along the rock, jump leaps, walk lets go). The mountains start around z = -925 (`--pos=0,-900`),
   the ranges on the valley's sides around |x| = 800 (`--pos=-770,150` on the default seed).
   `climb_state` lists the peaks (teleport onto one with `player_teleport`); `ambient_list` shows the nearest goats.
+  Caves: `cave_list` (nearest first: the mouth, where to stand outside, the yaw facing in, the den, the bears; `full`
+  lists the rooms), `cave_go` (`cave`: index or name; `where`: outside, mouth, den, room with `room`), `cave_state`
+  (in which cave, how far in, the dark, the lantern, the nearest bear, the fall's phase, how high over a pit). Walking in:
+  `cave_go` then `input_hold` move_forward. The chasm: `cave_list` gives its pillars (tops, gaps) and `cave_go` `where`
+  chasm (the near ledge, facing across), pit (over it: one falls in) or beyond; a jump is `input_hold` move_forward for
+  about 0.85 s with jump 0.2 s into it (held longer, they run off the far side of the pillar). `--animal-gallery=bears` shows the polar bears' poses.
   The world's end: `storm_state` (how thick the storm is here, the phase None / Falling / Out / Waking, the nearest
   town; `go: land` or `sea` stands the player where the storm begins, facing into it (`strength`: how thick there):
   then `input_hold` move_forward walks or swims in until it throws them down; `faint: true` throws them down on the
