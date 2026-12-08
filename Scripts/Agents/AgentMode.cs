@@ -43,7 +43,7 @@ namespace Hearthwick.Agents
             "player_teleport", "time_set", "game_new", "game_save", "get_screenshot", "camera_set", "camera_focus",
             "ui_list", "ui_click", "pointer", "plot_mode", "plot_pointer", "build_pointer", "build_tool", "sky_debug",
             "snowfall", "footprints", "world_perf", "journal_note", "journal_open", "cave_go", "resident_nav",
-            "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state",
+            "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state", "pets_open",
         };
 
         /// <summary>Arguments an agent may not pass, and why.</summary>
@@ -74,9 +74,9 @@ namespace Hearthwick.Agents
             "game_state", "input_hold", "input_tap", "appearance_options", "player_appearance", "wait", "plot_check", "plot_create",
             "plot_remove", "lot_list", "lot_get", "build_catalog", "build_enter", "build_exit", "gate_set", "cave_list", "cave_state",
             "railway_info", "train_skip", "cablecar_info", "cablecar_skip", "cablecar_alight",
-            "horse_list", "horse_whistle", "villager_list", "resident_list", "resident_add", "resident_edit", "resident_remove",
+            "horse_list", "horse_whistle", "horse_name", "villager_list", "resident_list", "resident_add", "resident_edit", "resident_remove",
             "ambient_list", "dog_list", "dog_pet", "dog_treat", "dog_stay", "dog_release", "dog_name", "herd_state", "ladder_list", "seat_list", "seat_stand", "climb_state", "train_alight", "storm_state",
-            "fire_list", "fire_make", "fire_toggle", "sleep_state", "fish_list", "fish_pull", "journal_get", "net_state", "net_chat",
+            "fire_list", "fire_make", "fire_toggle", "sleep_state", "pets_list", "pet_do", "fish_list", "fish_pull", "journal_get", "net_state", "net_chat",
         };
 
         public static bool Visible(string tool) => !Fair || !Hidden.Contains(tool);

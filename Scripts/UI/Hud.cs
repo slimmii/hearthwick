@@ -118,10 +118,12 @@ namespace Hearthwick.UI
             if (w == null) return;
             clock.Text = $"Day {w.Time.Day}   {w.Time.Clock}";
 
-            var acts = play && ShowHud ? PlayerActions.Collect(w) : none;
-            UpdateStrip(acts, play && ShowHud);
+            // (not while a page has the controls: the Pets page, the journal, a swap of bodies)
+            bool keys = play && ShowHud && w.Player.ControlsEnabled && !PageOpen();
+            var acts = keys ? PlayerActions.Collect(w) : none;
+            UpdateStrip(acts, keys);
             UpdateBar(w, acts);
-            UpdateMarker(w, play && ShowHud);
+            UpdateMarker(w, keys);
 
             if (play)
             {
@@ -133,6 +135,14 @@ namespace Hearthwick.UI
             bannerT -= delta;
             float a = bannerT > 3.4 ? (float)((4.0 - bannerT) / 0.6) : bannerT > 0.8 ? 1f : (float)Math.Max(0, bannerT / 0.8);
             banner.Modulate = new Color(1, 1, 1, a);
+        }
+
+        /// <summary>A page covers the game (the map, the journal, the Pets page).</summary>
+        bool PageOpen()
+        {
+            foreach (var c in GetParent().GetChildren())
+                if (c is IPage && c is Control { Visible: true }) return true;
+            return false;
         }
 
         // ---- the action bar

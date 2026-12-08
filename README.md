@@ -74,6 +74,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | K | light a campfire in front of you (by a fire: put it out, or light it again) |
 | P | mark out a new plot |
 | H | whistle for your horse |
+| L | your pets: every dog and horse of yours, where each is and what it is doing; call them, tell them to stay, rename them, show them on the map, let a dog go |
 | G | wave (sitting by a campfire: play the guitar, and again to put it away) |
 | T | in a bed or by a campfire: sleep (with others: once everyone sleeps); on the train or in the cable car: skip ahead |
 | C | change your look |

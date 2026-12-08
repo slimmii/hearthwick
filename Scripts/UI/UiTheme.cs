@@ -5,6 +5,10 @@ using Godot;
 
 namespace Hearthwick.UI
 {
+    /// <summary>A screen that covers the game while it is open (the map, the journal, the Pets page): the HUD's keys hide
+    /// under it.</summary>
+    public interface IPage { }
+
     public static class UiTheme
     {
         public static readonly Color Cream = Color.FromHtml("#fbf3e0");

@@ -165,6 +165,14 @@ README.md has the overview, controls and the extension points.
   and props. A person standing still with two or more dogs has them sit in an arc round them (`DogsFeature.Commands.cs`:
   `Spread`, `Dog.arc`); a dog told to stay (`Dog.Staying`, `FlagStay`, saved) keeps its place; a dog let go (`Dog.freed`,
   saved under `released`) is wild again but keeps its given name and roams where it was let go.
+- **Pets** (`Pets/`, L or the pause menu): the page of the player's own animals that come when called (tame dogs, own
+  horses; farm animals are not pets). The page knows no animal: each kind's feature yields its `Pet`s (`IPetSource`:
+  `DogsFeature.Pets.cs`, `HorsesFeature.Pets.cs`) with a status, a stand-in for the portrait (`PetPortraits`: its own
+  little world, rendered once) and buttons that are the animal's own requests, so nothing new is sent or saved. The map
+  draws every feature's `IMapMarks` (the paws) and rings one with `MapFeature.Show(id)`. A new kind of pet is one more
+  `IPetSource`. A pet's name is renamed through its own request (`Pet.Rename`): dogs `dog_name`, horses `horse_name`
+  (`HorsesFeature.Names.cs`: any own horse, by the authority, sent to every game and a newcomer, saved with its look).
+  MCP: `pets_list`, `pets_open`, `pet_do`, `horse_name`.
 - **Horses** find their way when whistled for (`Horses/HorseWay.cs`): the agents' `CoarseMap` for the long way (round
   deep water, over the bridges: a road crosses a river only on one), then a stretch at a time on a half-metre grid probed
   with the physics for a horse-sized body, worked out a few ms a frame (`GridRoute.Search`). What they bump into is

@@ -29,6 +29,7 @@ namespace Hearthwick.Horses
             BuildPaddock();
             // another player whistles (their game asks ours, which moves the horses)
             SharedWorld.On("whistle", (who, id) => { var h = Horses.FirstOrDefault(x => x.Id == id); if (h != null) Call(h, who); });
+            InitNames();
         }
 
         // ---- the paddock fence (a ring of posts and rails with a gate toward the stable)
@@ -186,6 +187,7 @@ namespace Hearthwick.Horses
         public void Tick(double dt)
         {
             whistleCooldown -= dt;
+            TickNames();
             if (world.Mode != GameMode.Play) return;
             var p = world.Player;
             if (p.Fainted) return;
@@ -218,10 +220,11 @@ namespace Hearthwick.Horses
             if (p.Seated == null && !p.Swimming) yield return PlayerAction.Key(GameInput.Emote, "Wave", ActionSlot.Global, 20, more: true);
         }
 
-        public void Whistle()
+        /// <summary>Whistles for a horse: the one asked for (the Pets page), else the last one ridden, else one's own.</summary>
+        public void Whistle(Horse pick = null)
         {
             whistleCooldown = 1.5;
-            var h = LastRidden ?? Horses.FirstOrDefault(x => x.Owned);
+            var h = pick ?? LastRidden ?? Horses.FirstOrDefault(x => x.Owned);
             if (h == null) { world.Toast("You don't have a horse yet. Visit Clover Ranch!"); return; }
             var p = world.Player;
             if (!SharedWorld.Ask("whistle", h.Id)) Call(h, p);
@@ -279,6 +282,7 @@ namespace Hearthwick.Horses
 
         public void RegisterMcp(McpRegistry r)
         {
+            RegisterNameTools(r);
             r.AddSync("horse_list", "Every horse: id, name, position, state, speed, distance to the player.", S.Object(), (c, a) =>
             {
                 var arr = new JsonArray();

@@ -9,6 +9,15 @@ using Hearthwick.World;
 
 namespace Hearthwick.UI
 {
+    /// <summary>Something a feature marks on the map (a pet's paw: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.</summary>
+    public readonly record struct MapMark(Vector3 At, string Label, string Id);
+
+    /// <summary>A feature with marks on the map, asked whenever the map is drawn.</summary>
+    public interface IMapMarks
+    {
+        IEnumerable<MapMark> MapMarks(GameWorld w);
+    }
+
     [GameFeature("map", 330)]
     public sealed partial class MapFeature : Node, IGameFeature, IActionSource
     {
@@ -36,12 +45,26 @@ namespace Hearthwick.UI
                 UiRoot.Instance.AddScreen(screen);
             }
             if (GameInput.JustPressed(GameInput.Map) && (world.Mode == GameMode.Play || screen.Visible))
+            {
+                screen.Highlight = null;
                 screen.Toggle();
+            }
             if (screen.Visible && world.Mode != GameMode.Play) screen.Visible = false;
+        }
+
+        /// <summary>The map's painted sheet (2 m a pixel, x from -HalfSize, z from MinZ), or null before the map exists.</summary>
+        public Texture2D Sheet => screen?.Sheet();
+
+        /// <summary>Opens the map with one mark ringed (its MapMark.Id).</summary>
+        public void Show(string highlight)
+        {
+            if (screen == null) return;
+            screen.Highlight = highlight;
+            if (!screen.Visible) screen.Toggle();
         }
     }
 
-    public sealed partial class MapScreen : Control
+    public sealed partial class MapScreen : Control, IPage
     {
         public GameWorld World;
         ImageTexture tex;
@@ -61,6 +84,8 @@ namespace Hearthwick.UI
         MapCanvas canvas;
 
         public void Invalidate() => tex = null;
+        /// <summary>The mark ringed (MapMark.Id), or null.</summary>
+        public string Highlight;
 
         public void Toggle()
         {
@@ -87,6 +112,9 @@ namespace Hearthwick.UI
         public override void _Process(double delta) { if (Visible) canvas.QueueRedraw(); }
 
         public Texture2D Texture => tex;
+
+        /// <summary>The painted sheet, painting it first if it is not yet (the Pets page's little map).</summary>
+        public Texture2D Sheet() { if (tex == null) Paint(); return tex; }
 
         void Paint()
         {
@@ -281,6 +309,38 @@ namespace Hearthwick.UI
                 DrawCircle(m, 7f, new Color("#3b3330"));
                 DrawCircle(m, 5f, new Color("#d9553f"));
             }
+            // the features' marks (the pets' paws), the one asked for ringed; marks that stand together share a paw and a label
+            var marks = new List<(Vector2 At, List<string> Names, bool Ringed)>();
+            foreach (var f in Screen.World.Features)
+                if (f is IMapMarks mm)
+                    foreach (var mk in mm.MapMarks(Screen.World))
+                    {
+                        var m = ToMap(mk.At.X, mk.At.Z);
+                        bool ringed = mk.Id != null && mk.Id == Screen.Highlight;
+                        int k = marks.FindIndex(x => x.At.DistanceTo(m) < 16f);
+                        if (k < 0) marks.Add((m, new List<string> { mk.Label }, ringed));
+                        else { marks[k].Names.Add(mk.Label); if (ringed) marks[k] = (marks[k].At, marks[k].Names, true); }
+                    }
+            bool anyMarks = marks.Count > 0;
+            foreach (var (m, names, ringed) in marks)
+            {
+                if (ringed)
+                {
+                    float pulse = 15f + 3f * Mathf.Sin(Time.GetTicksMsec() * 0.006f);
+                    DrawArc(m, pulse, 0, Mathf.Tau, 40, UiTheme.Accent, 3f, true);
+                }
+                DrawCircle(m, 10f, UiTheme.Cream);
+                DrawArc(m, 10f, 0, Mathf.Tau, 32, UiTheme.Brown, 2f, true);
+                DrawCircle(m + new Vector2(0, 2.4f), 3.4f, UiTheme.Brown);
+                foreach (var toe in new[] { new Vector2(-4f, -1.6f), new Vector2(-1.4f, -4.2f), new Vector2(1.4f, -4.2f), new Vector2(4f, -1.6f) })
+                    DrawCircle(m + toe, 1.7f, UiTheme.Brown);
+                string label = string.Join(" · ", names);
+                int ls = ringed ? 15 : 12;
+                var lsz = font.GetStringSize(label, HorizontalAlignment.Left, -1, ls);
+                var lat = m + new Vector2(-lsz.X * 0.5f, 24f);
+                DrawStringOutline(font, lat, label, HorizontalAlignment.Left, -1, ls, 6, new Color("#fbf3e0"));
+                DrawString(font, lat, label, HorizontalAlignment.Left, -1, ls, UiTheme.Ink);
+            }
             var pl = Screen.World.Player;
             var pp = (pl.Riding ?? (Node3D)pl).GlobalPosition;
             var pm = ToMap(pp.X, pp.Z);
@@ -294,8 +354,9 @@ namespace Hearthwick.UI
             // (under the sheet, in as many lines as it takes to stay as wide as it)
             var lines = new List<string>();
             const string gap = "      ";
-            foreach (var item in new[] { "M / Esc close", "You: arrow", "Train: red dot", "Stations: white squares", "Cable car: dashed line", "Peaks: triangles", "Caves: dark arches", $"Height lines: every {MapScreen.ContourEvery:0} m", "Blank: the storm at the world's end" })
+            foreach (var item in new[] { "M / Esc close", "You: arrow", anyMarks ? "Your pets: paws" : null, "Train: red dot", "Stations: white squares", "Cable car: dashed line", "Peaks: triangles", "Caves: dark arches", $"Height lines: every {MapScreen.ContourEvery:0} m", "Blank: the storm at the world's end" })
             {
+                if (item == null) continue;
                 string longer = lines.Count == 0 ? item : lines[^1] + gap + item;
                 if (lines.Count > 0 && font.GetStringSize(longer, HorizontalAlignment.Left, -1, 16).X <= side + 20f) lines[^1] = longer;
                 else lines.Add(item);

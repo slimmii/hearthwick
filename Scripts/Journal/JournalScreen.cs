@@ -15,7 +15,7 @@ using Hearthwick.Fishing;
 
 namespace Hearthwick.Journal
 {
-    public sealed partial class JournalScreen : Control
+    public sealed partial class JournalScreen : Control, UI.IPage
     {
         public JournalFeature Feature;
         public static readonly string[] Sections = { "fish", "animals", "deeds" };

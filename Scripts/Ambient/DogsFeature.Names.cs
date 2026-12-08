@@ -84,13 +84,16 @@ namespace Hearthwick.Ambient
             if (card.IsOpen) card.Finish(null);
             string heading = justTamed ? $"{d.DogName} the {d.Kind} is yours! What will you call it?"
                 : d.Staying ? $"{d.DogName} is staying where you told it. Call it, rename it, or let it go?" : $"What will you call {d.DogName}?";
-            card.Open(d, heading, name =>
-            {
-                if (name == null) return;
-                name = CleanName(name);
-                if (name.Length == 0 || name == d.DogName) return;
-                if (!SharedWorld.Ask("dog_name", $"{d.Index}|{name}")) Rename(d, Me, name);
-            }, justTamed ? null : () => AskStay(d, !d.Staying), justTamed ? null : () => AskRelease(d));
+            card.Open(d, heading, name => AskName(d, name), justTamed ? null : () => AskStay(d, !d.Staying), justTamed ? null : () => AskRelease(d));
+        }
+
+        /// <summary>This game's player gives their dog a new name (null or blank: it keeps its name).</summary>
+        public void AskName(Dog d, string name)
+        {
+            if (name == null || !Mine(d)) return;
+            name = CleanName(name);
+            if (name.Length == 0 || name == d.DogName) return;
+            if (!SharedWorld.Ask("dog_name", $"{d.Index}|{name}")) Rename(d, Me, name);
         }
 
         /// <summary>Gives a tame dog a new name, if it is who asks' (the game that thinks for the dogs does this).</summary>

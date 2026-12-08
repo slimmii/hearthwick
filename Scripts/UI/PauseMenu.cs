@@ -6,7 +6,7 @@ using Hearthwick.Core;
 
 namespace Hearthwick.UI
 {
-    public sealed partial class PauseMenu : Control
+    public sealed partial class PauseMenu : Control, IPage
     {
         VBoxContainer col;
         Label controls;
@@ -43,16 +43,12 @@ namespace Hearthwick.UI
             var w = GameWorld.Current;
             col.AddChild(UiTheme.Button("Resume", Close, 21, size));
             col.AddChild(UiTheme.Button("Change my look", () => { Close(); Main.Instance.OpenCreator(true); }, 21, size));
-            // one's own dogs (those told to stay first, wherever they are, so they can be called; then the nearest): a card to
-            // rename one, tell it to stay or come, or let it go
-            if (w.Feature<Ambient.DogsFeature>() is { } dogs)
-                foreach (var d in dogs.MyDogs.OrderBy(d => d.Staying ? 0 : 1).ThenBy(d => d.GlobalPosition.DistanceSquaredTo(w.Player.GlobalPosition)).Take(4).ToList())
-                {
-                    var dog = d;
-                    var b = UiTheme.Button(dog.Staying ? $"{dog.DogName} (staying)…" : $"{dog.DogName}…", () => { Close(); dogs.OfferName(dog, false); }, 21, size);
-                    b.ClipText = true;
-                    col.AddChild(b);
-                }
+            // the Pets page: every dog and horse of one's own, to call, tell to stay, rename or let go (Pets/PetsFeature.cs)
+            if (w.Feature<Pets.PetsFeature>() is { } pets)
+            {
+                int n = pets.Collect().Count;
+                col.AddChild(UiTheme.Button(n > 0 ? $"Pets ({n})" : "Pets", () => { Close(); pets.Toggle(true); }, 21, size));
+            }
             if (w.Feature<Building.PlotsFeature>() is { } plots && w.Player.Riding == null)
                 col.AddChild(UiTheme.Button("Mark out a new plot", () => { Close(); plots.Mode.Enter(); }, 21, size));
             col.AddChild(UiTheme.Button(w.Cam.MouseLook ? "Camera: mouse look" : "Camera: right-drag", () => { w.Cam.MouseLook = !w.Cam.MouseLook; Open(); }, 21, size));
@@ -72,6 +68,7 @@ namespace Hearthwick.UI
                 "J   journal\n" +
                 "P   mark out a new plot\n" +
                 "H   whistle for your horse\n" +
+                "L   your pets: where they are; call, stay, rename\n" +
                 "M   world map\n" +
                 "T   on the train: skip to the next stop\n" +
                 "G   wave\n" +
