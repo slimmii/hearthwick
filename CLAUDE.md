@@ -119,6 +119,18 @@ README.md has the overview, controls and the extension points.
   record carries them, and a driver who is gone leaves them to run in by themselves. Stations and
   cabins are indoors for the dogs. `Tests/ModelTest -- --cable` lays out the line on 30 seeds and says what is wrong
   with it; run it after touching the mountains' shape or the line. Sketched in `tools/blender_sketch/cablecar.py`.
+- **The paraglider** (`Paragliding/`): a medieval hang glider (canvas on rope-lashed poles, a bar and two wooden
+  wheels, `GliderMeshes.cs`, sketched in `tools/blender_sketch/paraglider.py`). `Model/Glider.cs` (engine-free) is the
+  flight: a polar (trim, speed bar, brakes), turning, `Flight.Step`, and the only lift, a column of warm air over every
+  burning campfire (`Glider.Lift`; shared fires, so the same in every game). The player flies it in
+  `Player/PlayerCharacter.Glide.cs`: Space in the air with `Glider.MinClear` below (over a fire's heat `ThermalClear`)
+  opens it in place of the flip (`GliderReady`, `GlideProblem`, `OpenGlider`), `StowGlider` on landing, in the water,
+  head on into a wall, a teleport, a faint, a horse. The rig hangs in it (`RigPose.Glide`, `CharacterRig.GlideBank`
+  from the yaw rate and `Speed`, the airspeed); `ParagliderFeature` (`paraglider`) draws a glider and harness for
+  anyone in that pose, remote players too, so nothing new is sent or saved, pulls the camera back
+  (`CameraDirector.Pull`) and writes the deeds `glider`, `long_glide`, `thermal`. `Tests/ModelTest` flies it off every
+  summit (`-- --glide`: 30 seeds) and checks that one way comes out over the valley; run it after touching the
+  mountains' shape or the polar. MCP: `glide` (`on`, `go`: off a summit's edge), `game_state.glide`.
 - **Caves** (`Caves/`): five to seven cave systems in the mountains, from the seed and the generated ground. A cave is
   a distance field of its air (`Model/Cave.cs`: rooms are domes, tunnels arched tubes along a polyline, joined softly,
   lumpy walls over a flat floor; `Air`, `FloorAt`, `RoomAt`, `Route` along the tunnels). `Model/CaveLayout.cs` finds the
@@ -279,7 +291,8 @@ README.md has the overview, controls and the extension points.
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `paraglider.py` the glider of
+  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot

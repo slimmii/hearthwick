@@ -612,6 +612,45 @@ namespace Hearthwick.Journal
                     k.Fill(wood, 50f, false, 0.16f, 0.82f, 0.8f, 0.64f, 0.84f, 0.72f, 0.2f, 0.9f);
                     break;
                 }
+                case "paraglider":
+                    // the glider seen from below: a sail on its poles, ragged behind, the triangle under it and somebody
+                    // hanging on its bar
+                    k.L(0.08f, 0.42f, 0.5f, 0.12f, 0.92f, 0.42f);
+                    k.L(0.08f, 0.42f, 0.2f, 0.4f, 0.3f, 0.37f, 0.4f, 0.34f, 0.5f, 0.32f, 0.6f, 0.34f, 0.7f, 0.37f, 0.8f, 0.4f, 0.92f, 0.42f);
+                    k.L(0.5f, 0.12f, 0.5f, 0.32f);
+                    k.L(0.5f, 0.24f, 0.38f, 0.62f, 0.62f, 0.62f, 0.5f, 0.24f);
+                    k.E(0.5f, 0.6f, 0.04f, 0.04f);
+                    k.L(0.5f, 0.64f, 0.5f, 0.78f); k.L(0.5f, 0.78f, 0.46f, 0.9f); k.L(0.5f, 0.78f, 0.54f, 0.9f);
+                    if (!done) break;
+                    k.L(0.47f, 0.66f, 0.4f, 0.62f); k.L(0.53f, 0.66f, 0.6f, 0.62f);
+                    // its tatters
+                    foreach (var (x, y) in new[] { (0.2f, 0.4f), (0.3f, 0.37f), (0.4f, 0.34f), (0.6f, 0.34f), (0.7f, 0.37f), (0.8f, 0.4f) }) k.L(x, y, x + 0.01f, y + 0.045f);
+                    k.Fill(Palette.Hex("#efe3c8").Darkened(0.12f), -40f, false, 0.08f, 0.42f, 0.5f, 0.12f, 0.92f, 0.42f, 0.5f, 0.32f);
+                    k.Fill(red, 40f, false, 0.2f, 0.34f, 0.5f, 0.12f, 0.8f, 0.34f, 0.72f, 0.33f, 0.5f, 0.17f, 0.28f, 0.33f);
+                    break;
+                case "far_glide":
+                    // a little glider far over the hills, the way it came dotted behind it
+                    k.L(0.04f, 0.9f, 0.2f, 0.7f, 0.34f, 0.82f, 0.5f, 0.66f, 0.66f, 0.8f, 0.8f, 0.72f, 0.96f, 0.9f);
+                    k.L(0.66f, 0.24f, 0.82f, 0.1f, 0.96f, 0.24f, 0.82f, 0.2f, 0.66f, 0.24f);
+                    k.L(0.82f, 0.18f, 0.79f, 0.32f, 0.85f, 0.32f, 0.82f, 0.18f);
+                    if (!done) break;
+                    for (int i = 0; i < 7; i++) { float t = i / 7f, x = 0.08f + t * 0.56f, y = 0.18f + 0.36f * (1f - t) * (1f - t) + 0.06f * t; k.Dot(x, y, 0.012f); }
+                    k.Fill(blue, -40f, false, 0.66f, 0.24f, 0.82f, 0.1f, 0.96f, 0.24f, 0.82f, 0.2f);
+                    k.Fill(Palette.Hex("#6fae4f"), 50f, false, 0.04f, 0.9f, 0.2f, 0.7f, 0.34f, 0.82f, 0.5f, 0.66f, 0.66f, 0.8f, 0.8f, 0.72f, 0.96f, 0.9f);
+                    break;
+                case "thermal":
+                    // warm air curling up off a fire, and a glider circling high in it
+                    k.L(0.32f, 0.92f, 0.68f, 0.84f); k.L(0.34f, 0.84f, 0.7f, 0.92f);
+                    k.C(0.5f, 0.86f, 0.42f, 0.8f, 0.46f, 0.72f, 0.5f, 0.66f, 0.55f, 0.74f, 0.58f, 0.8f, 0.5f, 0.86f);
+                    k.C(0.5f, 0.6f, 0.38f, 0.52f, 0.62f, 0.44f, 0.4f, 0.36f, 0.56f, 0.3f);
+                    k.L(0.32f, 0.2f, 0.48f, 0.06f, 0.66f, 0.18f, 0.48f, 0.15f, 0.32f, 0.2f);
+                    k.L(0.48f, 0.14f, 0.45f, 0.27f, 0.52f, 0.27f, 0.48f, 0.14f);
+                    if (!done) break;
+                    k.C(0.62f, 0.62f, 0.7f, 0.54f, 0.62f, 0.46f, 0.7f, 0.38f);
+                    k.C(0.36f, 0.64f, 0.28f, 0.56f, 0.34f, 0.48f);
+                    k.Fill(Palette.Hex("#f78f2a"), -40f, true, 0.5f, 0.86f, 0.42f, 0.8f, 0.46f, 0.72f, 0.5f, 0.66f, 0.55f, 0.74f, 0.58f, 0.8f);
+                    k.Fill(gold, 40f, false, 0.32f, 0.2f, 0.48f, 0.06f, 0.66f, 0.18f, 0.48f, 0.15f);
+                    break;
                 case "guitar":
                 {
                     // a guitar on the slant, its neck up to the right, a note floating off it

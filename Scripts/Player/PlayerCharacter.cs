@@ -8,7 +8,8 @@
 // arcs, slow to start, long glides), Shift for the crawl, Ctrl to paddle slowly. Space climbs out onto a ledge in reach
 // (a dock, a quay, a steep bank: Ledge), or hops up out of the water. Landing in water emits Events.Splash.
 // Space again in the air is a second jump with a front flip (one a jump; the rig turns: CharacterRig.Flip).
-// Ladders are climbed in PlayerCharacter.Ladder.cs, rock in PlayerCharacter.Cliff.cs, seats sat on in PlayerCharacter.Sit.cs.
+// Ladders are climbed in PlayerCharacter.Ladder.cs, rock in PlayerCharacter.Cliff.cs, seats sat on in PlayerCharacter.Sit.cs,
+// the paraglider flown in PlayerCharacter.Glide.cs (Space in the air, with the ground well below, opens it in place of the flip).
 using System;
 using Godot;
 using Hearthwick.Characters;
@@ -91,6 +92,7 @@ namespace Hearthwick.Player
             LeaveLadder(); ladderLeft = null; ladderWait = 0f; ladderDropped = false;
             LeaveSeat(false);
             EndCliff(); CliffLean = 0f; cliffPush = 0f;
+            StowGlider(); glideCool = 0f;
             if (facing.HasValue) { Facing = facing.Value; Rig.Rotation = new Vector3(0, Facing, 0); }
         }
 
@@ -98,9 +100,9 @@ namespace Hearthwick.Player
         {
             float dt = (float)delta;
             // the flip turns on through whatever comes (landing early hurries it up); getting on or into something ends it
-            bool held = Riding != null || climbT >= 0f || OnLadder != null || Swimming || Seated != null || OnCliff;
+            bool held = Riding != null || climbT >= 0f || OnLadder != null || Swimming || Seated != null || OnCliff || Gliding;
             if (held) airJumped = false;
-            Breathe(dt, !OnCliff && (held || IsOnFloor()));
+            Breathe(dt, !OnCliff && !Gliding && (held || IsOnFloor()));
             if (flipT >= 0f)
             {
                 flipT += dt / FlipTime * (IsOnFloor() ? 2.5f : 1f);
@@ -111,7 +113,7 @@ namespace Hearthwick.Player
             {
                 Swimming = false; Immersion = 0f; Ledge = null;
                 Rig.Swimming = false; Rig.WaterLine = float.NaN;
-                LeaveLadder(); LeaveSeat(false); EndCliff(); CliffLean = 0f;
+                LeaveLadder(); LeaveSeat(false); EndCliff(); CliffLean = 0f; StowGlider(); GliderReady = false;
                 return;
             }
             var w = GameWorld.Current;
@@ -130,6 +132,10 @@ namespace Hearthwick.Player
             if (OnLadder != null) { LadderStep(dt, wish, jump, sprint); return; }
             if (Seated != null) { SitStep(dt, wish, jump); return; }
             if (OnCliff) { CliffStep(dt, input, jump, slow); return; }
+            // the paraglider: flying it, or Space in the air opening it (in place of the flip)
+            if (Gliding) { GlideStep(dt, wish, jump, sprint, slow); return; }
+            ReadyGlider(dt);
+            if (jump && GliderReady && OpenGlider()) { GlideStep(dt, wish, false, sprint, slow); return; }
 
             // ---- water: how deep it is here, how deep we are in it
             float water = w != null ? w.Terrain.WaterAt(GlobalPosition.X, GlobalPosition.Z) : float.NaN;

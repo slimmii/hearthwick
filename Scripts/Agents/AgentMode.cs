@@ -57,6 +57,7 @@ namespace Hearthwick.Agents
             ["horse_look"] = new[] { ("id", "only the horse you ride: leave id out") },
             ["resident_edit"] = new[] { ("ui", "the character creator is for the eye: pass name, set or random") },
             ["dog_name"] = new[] { ("ask", "the naming card is for the eye: pass name") },
+            ["glide"] = new[] { ("go", "climb up there and jump off yourself") },
             ["sleep"] = new[] { ("bed", "walk to a bed and lie down in it first (seat_sit with bed=true and its x, z from seat_list)") },
         };
 

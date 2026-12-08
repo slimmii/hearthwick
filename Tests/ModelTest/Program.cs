@@ -10,6 +10,7 @@
 //   --cable          the cable car's line on the first 30 seeds (or --seed=N): its stations, towers, and what is wrong with it
 //   --caves          the caves on the first 30 seeds (or --seed=N): their mouths, rooms, bears, meshes, and what is wrong with them
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
+//   --glide          the paraglider from every summit on the first 30 seeds (or --seed=N): where each one gets to
 //   (the world checks also find an agent's way from the spawn to every town and station: Agents/Model, docs/agents.md)
 using System;
 using System.Collections.Generic;
@@ -22,6 +23,7 @@ using Hearthwick.CableCar;
 using Hearthwick.Caves;
 using Hearthwick.Fishing;
 using Hearthwick.Journal;
+using Hearthwick.Paragliding.Model;
 using Hearthwick.World;
 
 static class Program
@@ -86,6 +88,27 @@ static class Program
                     $"{line.Length:0} m, {line.Towers.Count} towers [{string.Join(", ", line.Towers.Select(t => $"{t.Along:0}:{t.Height:0}"))}], trip {line.Travel:0} s, " +
                     $"planned in {sw.ElapsedMilliseconds - gen} ms ({CableLine.Report}){(problems.Count > 0 ? "  " + string.Join("; ", problems) : "")}");
             }
+            return bad == 0 ? 0 : 1;
+        }
+        if (args.Contains("--glide"))
+        {
+            // the paraglider from every summit: the best way down, and how far out into the valley it lands
+            bool one = args.Any(a => a.StartsWith("--seed="));
+            int bad = 0;
+            for (int sd = one ? seed : 1; sd <= (one ? seed : 30); sd++)
+            {
+                WorldLayout.Build(sd);
+                var hfg = WorldGen.Generate();
+                var lines = new List<string>();
+                foreach (var pk in WorldLayout.Peaks)
+                {
+                    var g = GlideDown(hfg, pk);
+                    if (!g.Ok) bad++;
+                    lines.Add(g.Ok ? $"{pk.Name} {pk.Height:0} m: over the valley {g.Over:0} m up after {g.Time:0} s" : $"{pk.Name} {pk.Height:0} m: STUCK ({g.Why})");
+                }
+                Console.WriteLine($"seed {sd}: " + string.Join("; ", lines));
+            }
+            Console.WriteLine(bad == 0 ? "every summit glides down into the valley" : $"{bad} summits do not");
             return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--caves"))
@@ -904,6 +927,42 @@ static class Program
         Console.WriteLine($"  agents' ways: coarse map {tMap} ms, {goals.Count} towns and stations in {sw.ElapsedMilliseconds - tMap} ms, the longest {longest:0} m");
     }
 
+    /// <summary>Flies the paraglider off a summit at trim, straight on, in 32 ways (Paragliding/Model/Glider.cs): Ok when one
+    /// of them comes out over the valley (30 m past the mountains' foot, out of the storm), from where the pilot can land
+    /// anywhere. Over: how high over the ground the best one comes out, Time: after how long.</summary>
+    static (bool Ok, float Over, float Time, string Why) GlideDown(Heightfield hf, Peak pk)
+    {
+        float best = float.MinValue, bestT = 0f, nearest = float.MaxValue; string why = "no way";
+        for (int k = 0; k < 32; k++)
+        {
+            float yaw = MathF.Tau * k / 32f;
+            float dx = -MathF.Sin(yaw), dz = -MathF.Cos(yaw), r = WorldLayout.SummitRadius + 0.5f;
+            // off the edge of the summit, the wing opening a jump's height over it
+            var f = new Glider.Flight { X = pk.At.X + dx * r, Z = pk.At.Z + dz * r, Yaw = yaw, Speed = 4f, Vy = -2f };
+            f.Y = hf.Height(f.X, f.Z) + Glider.MinClear;
+            float t = 0f, open = 0f, minInto = float.MaxValue;
+            string end = null;
+            while (end == null && t < 900f)
+            {
+                open = Math.Min(1f, open + 0.1f / Glider.OpenTime);
+                f.Step(0.1f, 0f, 0f, 0f, open);
+                t += 0.1f;
+                float into = WorldLayout.Into(f.X, f.Z);
+                minInto = Math.Min(minInto, into);
+                float g = hf.Height(f.X, f.Z), w = hf.WaterAt(f.X, f.Z), floor = float.IsNaN(w) ? g : Math.Max(g, w);
+                if (!WorldLayout.Inside(f.X, f.Z, WorldLayout.EdgeMargin) || WorldLayout.Lost(f.X, f.Z)) end = "storm";
+                else if (f.Y <= floor + 0.2f) end = "mountains";
+                else if (into < -30f)
+                {
+                    end = "valley";
+                    if (f.Y - floor > best) { best = f.Y - floor; bestT = t; }
+                }
+            }
+            if (end != "valley" && best == float.MinValue && minInto < nearest) { nearest = minInto; why = $"at best {minInto:0} m into the mountains, down in the {end ?? "air"} at ({f.X:0}, {f.Z:0})"; }
+        }
+        return best > float.MinValue ? (true, best, bestT, "ok") : (false, 0f, 0f, why);
+    }
+
     static void World()
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -931,6 +990,11 @@ static class Program
         }
         Check(float.IsNaN(hf.WaterAt(WorldLayout.Spawn.X, WorldLayout.Spawn.Z)), "the spawn point is dry");
         AgentWays(hf);
+        foreach (var pk in WorldLayout.Peaks)
+        {
+            var g = GlideDown(hf, pk);
+            Check(g.Ok, $"the paraglider glides down from {pk.Name} into the valley ({g.Why})");
+        }
         for (int r = 0; r < hf.RiverLevels.Count; r++)
         {
             var lv = hf.RiverLevels[r];

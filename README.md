@@ -65,7 +65,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | | |
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
-| Space | jump; again in the air: a second jump with a front flip (in the water: climb out onto a dock or bank, or hop) |
+| Space | jump; again in the air: a second jump with a front flip, or with the ground well below, the paraglider (in the water: climb out onto a dock or bank, or hop) |
 | E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
 | Tab | more than one thing in reach: E goes to the next one (the marker over it moves) |
 | X | give the tame dog in front of you a treat |
@@ -86,6 +86,13 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | F1 | more keys in the strip at the bottom left (F1 again: fewer) |
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off.
+
+**Paragliding:** the paraglider is a medieval hang glider of canvas on rope-lashed poles. In the air with the ground at
+least 4 m below (jumped off a ledge, a roof, a cliff or a summit) Space opens it in place of the flip. It turns toward
+the way you steer, Shift flies faster and sinks more, Ctrl brakes, Space folds it again. It sets you down on the ground
+(you run on), in the water (you swim), or folds against a wall (you drop, and may take hold of the rock). From a summit it
+carries you far over the valley. The only rising air is over a burning campfire: a jump over one is enough to open the
+glider, and circling in the warm air (on the brakes is tightest) climbs.
 
 **Ladders:** walk into a ladder to climb it, or toward its hatch from the floor above to climb down. The key that got
 you on keeps you going and the opposite one turns back; letting go hangs on, Shift climbs faster, Space drops off. The

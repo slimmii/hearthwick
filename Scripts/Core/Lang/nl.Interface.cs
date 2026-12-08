@@ -22,6 +22,12 @@ namespace Hearthwick
             ("Up / down", "Omhoog / omlaag"),
             ("Along the rock", "Langs de rots"),
             ("Leap", "Springen"),
+            // the paraglider (Player/PlayerMoves.cs)
+            ("Open the paraglider", "Paraglider openen"),
+            ("Speed up", "Sneller"),
+            ("Brake", "Remmen"),
+            ("Fold the wing", "Vleugel inklappen"),
+            ("Warm air from the fire: circle in it to climb", "Warme lucht van het vuur: draai erin rond om te stijgen"),
             ("Swim", "Zwemmen"),
             ("Crawl", "Crawlen"),
             ("Paddle", "Peddelen"),

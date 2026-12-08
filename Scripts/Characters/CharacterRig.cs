@@ -14,7 +14,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show.</summary>
     public enum RigHold { None, Rod, RodBack, RodPull, Show }
 
@@ -35,6 +35,9 @@ namespace Hearthwick.Characters
         /// <summary>Something held in the hands (the arms only, over whatever the rest of the pose is: standing or
         /// sitting): a fishing rod, a fish one caught (Fishing/FishingFeature.cs).</summary>
         public RigHold Hold = RigHold.None;
+        /// <summary>Flying the paraglider (RigPose.Glide): how far the pilot and the wing bank into a turn (radians, the
+        /// roll; from how fast the facing turns and the airspeed in Speed, so a remote copy banks the same).</summary>
+        public float GlideBank { get; private set; }
         /// <summary>Gait of a ridden horse 0..1 (bounces the rider).</summary>
         public float RideBounce;
         /// <summary>Sitting: how far the seat runs on in front of the hips (metres, Building/Model/Seating.cs). Short, the
@@ -261,7 +264,7 @@ namespace Hearthwick.Characters
             // ---- the gait: each foot steps along a path (flat on the floor while it carries the body, lifted on the way
             // forward) and the legs reach it by IK; the stride grows with the speed as far as the short legs allow, the
             // cadence (cycles per second) does the rest
-            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && !Swimming && Climb <= 0f;
+            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && !Swimming && Climb <= 0f;
             // on rock, the way travelled turns the climb's cycle
             var here = GlobalPosition;
             float went = here.DistanceTo(cliffWas);
@@ -326,6 +329,8 @@ namespace Hearthwick.Characters
             float capeX = -0.06f - (0.25f + 0.35f * run1) * gait - 0.04f * gait * Mathf.Cos(Mathf.Tau * 2f * cycle);
             bool happy = false, asleep = false;
 
+            // (the wing banks into a turn, and back level after it: Paragliding/Model/Glider.cs)
+            GlideBank = Mathf.Lerp(GlideBank, Pose == RigPose.Glide ? Hearthwick.Paragliding.Model.Glider.Bank(yawRate, Speed) : 0f, 1f - Mathf.Exp(-dt * 3f));
             if (!Grounded && Pose == RigPose.Normal)
             {
                 float up = Mathf.Clamp(VerticalSpeed / 5f, -1f, 1f);
@@ -479,6 +484,28 @@ namespace Hearthwick.Characters
                     headPitch = 0.32f; headYaw = -0.1f * cs;
                     bodyY = HipY - 0.05f; bodyZ = 0f;
                     skX = 0f; skZ = 0f; capeX = -0.04f;
+                    break;
+                }
+                case RigPose.Glide:
+                {
+                    // hanging in the glider's straps (Paragliding/), both hands on its bar in front, the legs hanging and
+                    // swinging a little. On the brakes (slow) the pilot sits back with the legs forward; fast, they lean
+                    // in over the bar and the legs trail; in a turn they swing over to the inside
+                    float g = Hearthwick.Paragliding.Model.Glider.Trim, brake = Smooth((g - Speed) / (g - Hearthwick.Paragliding.Model.Glider.Slow));
+                    float bar = Smooth((Speed - g) / (Hearthwick.Paragliding.Model.Glider.Fast - g));
+                    float swing = Mathf.Sin(time * 1.7f), kick = Mathf.Sin(time * 2.3f + 1f);
+                    lL = 0.18f + 0.4f * brake - 0.4f * bar + 0.07f * swing; lR = 0.18f + 0.4f * brake - 0.4f * bar - 0.07f * swing; lLz = -0.06f; lRz = 0.06f;
+                    kL = -0.3f - 0.25f * brake + 0.06f * kick; kR = -0.3f - 0.25f * brake - 0.06f * kick; kLz = 0f; kRz = 0f;
+                    fL = 0.35f; fR = 0.35f; fLz = 0f; fRz = 0f;
+                    // the hands on the bar (Paragliding/GliderMeshes.cs: BarX, BarY, BarZ from the chest)
+                    aL = 1.3f + 0.15f * bar; aR = aL; aLy = 0f; aRy = 0f; aLz = -0.45f; aRz = 0.45f;
+                    eL = 0.2f + 0.25f * bar; eR = eL; eLz = 0.15f; eRz = -0.15f;
+                    bodyPitch = 0.08f * brake - 0.22f * bar; bodyYaw = 0f; bodyRoll = GlideBank * 0.5f;
+                    headPitch = 0.05f - bodyPitch * 0.6f; headYaw = GlideBank * 0.7f;
+                    bodyY = HipY; bodyZ = 0f;
+                    skX = -0.1f - 0.2f * bar; skZ = 0f;
+                    capeX = -0.45f - 0.3f * bar;
+                    happy = true;
                     break;
                 }
                 case RigPose.Offer:

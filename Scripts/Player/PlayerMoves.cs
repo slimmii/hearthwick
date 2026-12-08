@@ -1,4 +1,5 @@
-// The keys of the player's own states for the HUD (Core/PlayerActions.cs): walking, swimming, a ladder, a cliff. What a
+// The keys of the player's own states for the HUD (Core/PlayerActions.cs): walking, swimming, a ladder, a cliff, the
+// paraglider. What a
 // horse, the train or the cable car does with the keys, they say themselves.
 using System.Collections.Generic;
 using Hearthwick.Core;
@@ -15,7 +16,15 @@ namespace Hearthwick.Player
             if (p.Fainted || !p.ControlsEnabled) yield break;
             if (p.Riding == null)
             {
-                if (p.OnLadder != null)
+                if (p.Gliding)
+                {
+                    yield return A.Keys(Loc.T("Steer"), Slot.Move, 0, GameInput.Forward, GameInput.Left, GameInput.Back, GameInput.Right);
+                    yield return A.Key(GameInput.Sprint, Loc.T("Speed up"), Slot.Move, 1);
+                    yield return A.Key(GameInput.Walk, Loc.T("Brake"), Slot.Move, 2);
+                    yield return A.Key(GameInput.Jump, Loc.T("Fold the wing"), Slot.Context, 10);
+                    if (p.GlideLift > 0.5f) yield return A.Note(Loc.T("Warm air from the fire: circle in it to climb"));
+                }
+                else if (p.OnLadder != null)
                 {
                     yield return A.Keys(Loc.T("Climb / turn back"), Slot.Move, 0, GameInput.Forward, GameInput.Back);
                     yield return A.Key(GameInput.Sprint, Loc.T("Faster"), Slot.Move, 1);
@@ -40,6 +49,7 @@ namespace Hearthwick.Player
                 }
                 else if (p.Seated == null)
                 {
+                    if (p.GliderReady) yield return A.Key(GameInput.Jump, Loc.T("Open the paraglider"), Slot.Context, 0);
                     yield return new A(new[] { GameInput.Forward, GameInput.Left, GameInput.Back, GameInput.Right }, Loc.T("Move"), Slot.Global, -10, more: true);
                     yield return A.Key(GameInput.Sprint, Loc.T("Sprint"), Slot.Global, -9, more: true);
                     yield return A.Key(GameInput.Jump, Loc.T("Jump, again: flip"), Slot.Global, -8, more: true);

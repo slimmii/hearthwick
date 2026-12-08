@@ -21,6 +21,9 @@ namespace Hearthwick.Player
         public float TargetHeight = 1.25f;
         public float Yaw, Pitch = 0.32f, Distance = 6.5f;
         public float MinDistance = 2.2f, MaxDistance = 16f;
+        /// <summary>Metres the follow camera stands further back than Distance (eased in and out by whoever sets it: the
+        /// paraglider, to get its wing in the picture).</summary>
+        public float Pull;
         public Vector3 OrbitCenter;
         public float OrbitSpin;          // rad/s for the title screen
         public bool MouseLook;           // captured-pointer mouse look (else right-drag)
@@ -107,17 +110,18 @@ namespace Hearthwick.Player
             }
             float k = snap ? 1f : 1f - Mathf.Exp(-dt * 12f);
             smoothPivot = smoothPivot.Lerp(pivot, k);
-            if (snap) smoothDist = Distance;
+            float far = Distance + Pull;
+            if (snap) smoothDist = far;
             var dir = Offset(Yaw, Pitch);
-            float dist = Distance;
+            float dist = far;
             // pull in front of walls and hills
             var space = GetWorld3D().DirectSpaceState;
-            var q = PhysicsRayQueryParameters3D.Create(smoothPivot, smoothPivot + dir * (Distance + 0.3f), World.Terrain.LayerWorld | World.Terrain.LayerBuilding);
+            var q = PhysicsRayQueryParameters3D.Create(smoothPivot, smoothPivot + dir * (far + 0.3f), World.Terrain.LayerWorld | World.Terrain.LayerBuilding);
             var hit = space.IntersectRay(q);
             if (hit.Count > 0)
             {
                 float d = ((Vector3)hit["position"]).DistanceTo(smoothPivot) - 0.35f;
-                dist = Mathf.Clamp(d, 0.6f, Distance);
+                dist = Mathf.Clamp(d, 0.6f, far);
             }
             smoothDist = dist < smoothDist ? dist : Mathf.Lerp(smoothDist, dist, 1f - Mathf.Exp(-dt * 4f));
             var pos = smoothPivot + dir * smoothDist;

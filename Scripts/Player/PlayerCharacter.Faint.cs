@@ -32,7 +32,7 @@ namespace Hearthwick.Player
         {
             if (Fainted) return;
             Fainted = true;
-            LeaveLadder(); LeaveSeat(false); EndCliff(); CliffLean = 0f;
+            LeaveLadder(); LeaveSeat(false); EndCliff(); CliffLean = 0f; StowGlider();
             climbT = -1f; Rig.Climb = 0f; flipT = -1f; Rig.Flip = 0f;
         }
 

@@ -184,6 +184,9 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "climber", Name = Loc.N("Up the rock"), How = Loc.N("Climbed a cliff, hand over hand."), Doodle = "cliff" });
             All.Add(new Deed { Id = "summit", Name = Loc.N("On top of the world"), How = Loc.N("Stood on a summit of the mountains."), Doodle = "peak" });
             All.Add(new Deed { Id = "every_peak", Name = Loc.N("Every peak"), How = Loc.N("Stood on every summit of the range."), Doodle = "flag" });
+            All.Add(new Deed { Id = "glider", Name = Loc.N("Off the ground"), How = Loc.N("Flew a paraglider down from up high."), Doodle = "paraglider" });
+            All.Add(new Deed { Id = "long_glide", Name = Loc.N("Far and away"), How = Loc.N("Glided a whole kilometre in one flight."), Doodle = "far_glide" });
+            All.Add(new Deed { Id = "thermal", Name = Loc.N("On warm air"), How = Loc.N("Circled up on the heat of a campfire."), Doodle = "thermal" });
             All.Add(new Deed { Id = "goat_company", Name = Loc.N("Sure-footed company"), How = Loc.N("Got close to a mountain goat."), Doodle = "horns" });
             All.Add(new Deed { Id = "caver", Name = Loc.N("Into the dark"), How = Loc.N("Went deep into a cave in the mountains."), Doodle = "cave" });
             All.Add(new Deed { Id = "every_cave", Name = Loc.N("Every cave"), How = Loc.N("Went into every cave in the mountains."), Doodle = "lantern" });
