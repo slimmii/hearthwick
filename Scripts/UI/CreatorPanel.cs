@@ -1,6 +1,8 @@
 // The character creator: a parchment panel on the left with tabs (Body, Face, Hair, Outfit, Extras); every change
 // rebuilds the player's rig at once, framed by the creator camera. Drag on the character (or A / D) to turn it.
 // Rows are built from the part registries, so new styles appear without touching this file.
+// OpenFor dresses someone else (a resident of a house, from build mode): then the character stands in a dressing room
+// of its own (CreatorStage) behind the panel, and Done / Cancel (Esc) hand the look back to whoever asked.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -20,14 +22,21 @@ namespace Hearthwick.UI
         LineEdit nameEdit;
         Label heading;
         HBoxContainer tabs, bottom;
-        bool dragging;
+        bool dragging, typing;
         readonly Random rnd = new();
+        CreatorStage stage;
+        /// <summary>Dressing someone other than the player: what Done does with the look (and Cancel).</summary>
+        Action<Appearance> doneFor;
+        Action cancelFor;
+        bool Other => doneFor != null;
 
         static readonly string[] Tabs = { "Body", "Face", "Hair", "Outfit", "Extras" };
 
         public override void _Ready()
         {
             MouseFilter = MouseFilterEnum.Ignore;
+            stage = new CreatorStage { Name = "Stage", Visible = false };
+            AddChild(stage);
             var col = UiTheme.VBox(10);
             col.CustomMinimumSize = new Vector2(470, 0);
             var panel = UiTheme.Panel(col, UiTheme.Box(new Color(UiTheme.Cream, 0.97f), UiTheme.Brown, 3, 18, 20, 8));
@@ -44,6 +53,9 @@ namespace Hearthwick.UI
             nameEdit = new LineEdit { PlaceholderText = "Your name", SizeFlagsHorizontal = SizeFlags.ExpandFill, MaxLength = 20 };
             nameEdit.AddThemeFontSizeOverride("font_size", 20);
             nameEdit.TextChanged += t => a.Name = t;
+            // (keys typed into the name are not for turning the character, nor for the game behind)
+            nameEdit.FocusEntered += () => { if (!GameInput.Typing) { GameInput.Typing = typing = true; } };
+            nameEdit.FocusExited += StopTyping;
             nameRow.AddChild(nameEdit);
             col.AddChild(nameRow);
 
@@ -68,6 +80,8 @@ namespace Hearthwick.UI
 
         public void Open(Appearance start, bool isEditing)
         {
+            doneFor = null; cancelFor = null;
+            stage.Visible = false;
             editing = isEditing;
             original = start.Clone();
             a = start.Clone();
@@ -81,8 +95,64 @@ namespace Hearthwick.UI
             ShowTab(tab);
         }
 
-        public void Close() => Visible = false;
+        /// <summary>Dresses someone else (a resident): the look and name start as given, the character stands in the
+        /// dressing room, and Done hands the look (its Name the name typed) to done; Cancel or Esc calls cancelled.</summary>
+        public void OpenFor(Appearance start, string title, Action<Appearance> done, Action cancelled = null)
+        {
+            doneFor = done;
+            cancelFor = cancelled;
+            editing = true;
+            original = start.Clone();
+            a = start.Clone();
+            nameEdit.Text = a.Name;
+            heading.Text = title;
+            UiTheme.Clear(bottom);
+            bottom.AddChild(UiTheme.Button("Randomize", Randomize, 20, new Vector2(140, 46)));
+            bottom.AddChild(UiTheme.Button("Cancel", CancelOther, 20, new Vector2(120, 46)));
+            bottom.AddChild(UiTheme.Button("Done", FinishOther, 22, new Vector2(150, 46)));
+            stage.Reset();
+            stage.Visible = true;
+            Visible = true;
+            Apply();
+            ShowTab(tab);
+        }
+
+        void FinishOther()
+        {
+            var done = doneFor;
+            var look = a.Clone();
+            if (string.IsNullOrWhiteSpace(look.Name)) look.Name = original.Name;
+            look.Name = look.Name.Trim();
+            Close();
+            done?.Invoke(look);
+        }
+
+        void CancelOther()
+        {
+            var cancel = cancelFor;
+            Close();
+            cancel?.Invoke();
+        }
+
+        public void Close()
+        {
+            StopTyping();
+            nameEdit?.ReleaseFocus();
+            Visible = false;
+            if (stage != null) stage.Visible = false;
+            doneFor = null; cancelFor = null;
+        }
+
+        void StopTyping()
+        {
+            if (!typing) return;
+            typing = false;
+            GameInput.Typing = false;
+        }
+
         public Appearance Current => a;
+        /// <summary>Dressing someone other than the player (a resident).</summary>
+        public bool DressingOther => Visible && Other;
 
         void Randomize()
         {
@@ -94,7 +164,11 @@ namespace Hearthwick.UI
             ShowTab(tab);
         }
 
-        void Apply() => GameWorld.Current?.Player.SetAppearance(a);
+        void Apply()
+        {
+            if (Other) stage.Show(a);
+            else GameWorld.Current?.Player.SetAppearance(a);
+        }
 
         public void ShowTab(string t)
         {
@@ -211,9 +285,15 @@ namespace Hearthwick.UI
 
         // ---- turning the character
 
+        public override void _Input(InputEvent e)
+        {
+            // dressing someone else, Esc is Cancel (before the dressing room's viewport or build mode see it)
+            if (Visible && Other && e.IsActionPressed(GameInput.Cancel) && !e.IsEcho()) { CancelOther(); GetViewport().SetInputAsHandled(); }
+        }
+
         public override void _UnhandledInput(InputEvent e)
         {
-            if (!Visible) return;
+            if (!Visible || Other) return;   // (the dressing room turns its own character)
             var p = GameWorld.Current?.Player;
             if (p == null) return;
             if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left) dragging = mb.Pressed;
@@ -222,7 +302,7 @@ namespace Hearthwick.UI
 
         public override void _Process(double delta)
         {
-            if (!Visible) return;
+            if (!Visible || Other) return;
             var p = GameWorld.Current?.Player;
             if (p == null) return;
             if (Input.IsActionPressed(GameInput.Left)) p.Facing -= (float)delta * 2f;

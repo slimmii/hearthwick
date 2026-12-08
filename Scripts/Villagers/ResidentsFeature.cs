@@ -76,6 +76,14 @@ namespace Hearthwick.Villagers
             return (int)((h & 0x7FFFFF) << 8) | (int)(uid & 0xFF);
         }
 
+        /// <summary>How a lot's resident looks (one with no look of its own: one made up from who they are), with their name.</summary>
+        public static Appearance LookOf(string lotId, Building.Model.Resident m)
+        {
+            var look = m.Look != null ? Appearance.FromJson(m.Look) : Appearance.Random(new Random(KeyOf(lotId, m.Uid)));
+            look.Name = m.Name;
+            return look;
+        }
+
         /// <summary>Makes a lot's residents match its model.</summary>
         void Sync(LotNode lot, bool startup = false)
         {
@@ -85,8 +93,7 @@ namespace Hearthwick.Villagers
             foreach (var r in here.Where(r => !want.Any(m => m.Uid == r.Uid))) Remove(r);
             foreach (var m in want)
             {
-                var look = m.Look != null ? Appearance.FromJson(m.Look) : Appearance.Random(new Random(KeyOf(lot.Site.Id, m.Uid)));
-                look.Name = m.Name;
+                var look = LookOf(lot.Site.Id, m);
                 string text = look.ToJson().ToJsonString();
                 var r = here.FirstOrDefault(x => x.Uid == m.Uid);
                 if (r != null)
@@ -260,6 +267,42 @@ namespace Hearthwick.Villagers
                 Edit(lot, m => { var res = m.AddResident(look.Name, look.ToJson()); uid = res?.Uid ?? 0; return res != null; });
                 added = All.FirstOrDefault(r => r.Lot == lot && r.Uid == uid);
                 return McpToolResult.Json(added != null ? Info(added) : new JsonObject { ["uid"] = uid });
+            }, mutates: true);
+
+            reg.AddSync("resident_edit", "Changes a resident (uid from resident_list): a new name, and / or their look as build mode's Customize does " +
+                "(set: any appearance fields, as player_appearance takes them, e.g. {\"hair\": \"braid\", \"hat\": \"straw\"}; random=true rolls a " +
+                "whole new look, seed optional). One build step. ui=true opens the character creator on them instead (the lot must be open in " +
+                "build mode). Returns the resident with their look.",
+                S.Object(("lot", S.Str("Lot id.")), ("uid", S.Int("Their uid.")), ("name", S.Str("A new name.")), ("set", S.Any("Appearance fields to change (object).")),
+                    ("random", S.Bool("Roll a whole new look.")), ("seed", S.Int("Seed for random.")), ("ui", S.Bool("Open the character creator on them."))), (c, a) =>
+            {
+                var lot = LotArg(a);
+                long uid = a.ReqInt("uid");
+                var m = lot.Model.ResidentById(uid) ?? throw new McpToolException($"nobody with uid {uid} lives on {lot.Site.Id} (resident_list)");
+                if (a.Bool("ui", false))
+                {
+                    var b = Lots.Build;
+                    if (world.Mode != GameMode.Build || b.Lot != lot) throw new McpToolException($"open {lot.Site.Id} in build mode first (build_enter)");
+                    b.Dress(uid);
+                    return McpToolResult.Json(new JsonObject { ["dressing"] = m.Name, ["look"] = LookOf(lot.Site.Id, m).ToJson() });
+                }
+                var look = LookOf(lot.Site.Id, m);
+                string name = a.Str("name") is string n && n.Trim().Length > 0 ? n.Trim() : m.Name;
+                if (name.Length > 20) name = name[..20].TrimEnd();
+                if (a.Bool("random", false)) look = Appearance.Random(new Random(a.OptInt("seed") ?? (int)GD.Randi()));
+                if (a.Obj("set") is JsonObject set)
+                {
+                    var j = look.ToJson();
+                    foreach (var kv in set) j[kv.Key] = kv.Value?.DeepClone();
+                    look = Appearance.FromJson(j);
+                }
+                look.Name = name;
+                var json = look.ToJson();
+                Edit(lot, mm => mm.SetResidentLook(uid, json) | mm.RenameResident(uid, name));
+                var r = All.FirstOrDefault(x => x.Lot == lot && x.Uid == uid);
+                var o = r != null ? Info(r) : new JsonObject { ["uid"] = uid, ["name"] = name };
+                o["look"] = LookOf(lot.Site.Id, lot.Model.ResidentById(uid)).ToJson();
+                return McpToolResult.Json(o);
             }, mutates: true);
 
             reg.AddSync("resident_remove", "A resident moves out of a lot (uid from resident_list).", S.Object(("lot", S.Str("Lot id.")), ("uid", S.Int("Their uid."))), (c, a) =>

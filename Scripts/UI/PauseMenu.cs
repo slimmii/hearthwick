@@ -1,5 +1,6 @@
 // Esc while playing: pauses the world. Resume, change your look, mark out a plot, camera options, open the game to the
 // network (multiplayer), save, controls, quit. With others in the game the world goes on (only your keys stop).
+using System.Linq;
 using Godot;
 using Hearthwick.Core;
 
@@ -42,6 +43,15 @@ namespace Hearthwick.UI
             var w = GameWorld.Current;
             col.AddChild(UiTheme.Button("Resume", Close, 21, size));
             col.AddChild(UiTheme.Button("Change my look", () => { Close(); Main.Instance.OpenCreator(true); }, 21, size));
+            // one's own dogs (the nearest few) may be given another name
+            if (w.Feature<Ambient.DogsFeature>() is { } dogs)
+                foreach (var d in dogs.MyDogs.OrderBy(d => d.GlobalPosition.DistanceSquaredTo(w.Player.GlobalPosition)).Take(3).ToList())
+                {
+                    var dog = d;
+                    var b = UiTheme.Button($"Rename {dog.DogName}", () => { Close(); dogs.OfferName(dog, false); }, 21, size);
+                    b.ClipText = true;
+                    col.AddChild(b);
+                }
             if (w.Feature<Building.PlotsFeature>() is { } plots && w.Player.Riding == null)
                 col.AddChild(UiTheme.Button("Mark out a new plot", () => { Close(); plots.Mode.Enter(); }, 21, size));
             col.AddChild(UiTheme.Button(w.Cam.MouseLook ? "Camera: mouse look" : "Camera: right-drag", () => { w.Cam.MouseLook = !w.Cam.MouseLook; Open(); }, 21, size));

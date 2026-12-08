@@ -96,6 +96,12 @@ namespace Hearthwick.Journal
             return n;
         }
 
+        /// <summary>One of the player's dogs was given a new name: its page goes by that name now.</summary>
+        public void RenameDog(string old, string name)
+        {
+            if (Book.Rename(JournalBook.Dog, old, name, name)) Write();
+        }
+
         /// <summary>A fish was caught: one more of its kind in the book, and whatever deeds that makes.</summary>
         public Noted NoteFish(FishSpecies s, float cm, string place, bool snowy)
         {
@@ -163,7 +169,7 @@ namespace Hearthwick.Journal
             // the dogs that are the player's (by name, as the dogs themselves have it)
             if (world.Feature<DogsFeature>() is DogsFeature dogs)
                 foreach (var d in dogs.Dogs)
-                    if (d.OwnerName != null && d.OwnerName == p.Appearance.Name && !string.IsNullOrEmpty(d.DogName))
+                    if (d.OwnerName != null && d.OwnerName == p.Appearance.Name && !string.IsNullOrEmpty(d.DogName) && dogs.Naming != d)
                         Note(JournalBook.Dog, d.DogName, d.DogName, look: d.Look + (d.Pup ? ",pup" : ""));
             // towns
             var at = new P2(p.GlobalPosition.X, p.GlobalPosition.Z);

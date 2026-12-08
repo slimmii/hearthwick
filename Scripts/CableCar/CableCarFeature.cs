@@ -6,9 +6,13 @@
 // it); E gets you out once it waits at the other end, T skips the rest of the trip. With no cabin there, E on the bell
 // rings for one (the clock moves on by about as long as you would have waited, as the train's timetable does).
 //
-// Multiplayer: where the cabins are is a function of the shared clock, so every game sees them in the same place
-// without a word sent; a bell rung or a trip skipped by a follower goes to the authority (SharedWorld.Ask), whose clock
-// jump comes back to everyone. A rider is sent as on the train (StateFlags.OnTrain, NetCar + the cabin, the bench place).
+// Driving: E at the front of a waiting cabin takes its controls instead (CableCarFeature.Drive.cs): the cabins go as
+// the player drives them until they get out at a station, and then the timetable goes on from there.
+//
+// Multiplayer: where the cabins are is a function of the shared clock (moved on by Shift after someone drove them), so
+// every game sees them in the same place; only Shift and, while someone drives, the cabins go out (an entity record).
+// A bell rung or a trip skipped by a follower goes to the authority (SharedWorld.Ask), whose clock jump comes back to
+// everyone. A rider is sent as on the train (StateFlags.OnTrain, NetCar + the cabin, the bench place).
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
@@ -36,7 +40,7 @@ namespace Hearthwick.CableCar
         public int Door => -CableLine.SideOf(Index);
         public float Heading => Rotation.Y + 0.95f;
         public float MoveSpeed => MathF.Abs(State.Speed);
-        public string RideHelp => State.Dock >= 0
+        public string RideHelp => Feature.Driving ? Feature.DriveHelp : State.Dock >= 0
             ? $"{Feature.StationName(State.Dock)}    E get out    Right-drag camera    F1 help"
             : $"{(State.Up ? "Up to " + Feature.Line.Peak.Name : "Down to the valley")}    T skip to the station    Right-drag camera";
 
@@ -90,7 +94,7 @@ namespace Hearthwick.CableCar
         public CableCabin RidingCabin => world?.Player.Riding as CableCabin;
         public bool Riding => RidingCabin != null;
         /// <summary>The bench place the player sits on.</summary>
-        public int Place => place;
+        public int Place => driving ? (driverUp ? DriverUp : DriverDown) : place;
         /// <summary>The clock the cabins run on (seconds; the shared clock, going on while it is frozen).</summary>
         public double Clock => (world.Time.Day * 24.0 + world.Time.Hour) * 60.0 * world.Time.MinutesPerHour + frozenT;
 
@@ -122,7 +126,7 @@ namespace Hearthwick.CableCar
                 c.AddChild(c.Carriage);
                 AddChild(c);
                 cabins[k] = c;
-                c.Place(Line, Line.Cabin(k, Clock), 0f);
+                c.Place(Line, CabinNow(k), 0f);
             }
             for (int st = 0; st < 2; st++)
             {
@@ -131,8 +135,9 @@ namespace Hearthwick.CableCar
             }
             w.Interactables.Add(new AlightPoint(this));
             // (only when one plays alone: the clock is everyone's; refused, the one who asked is told)
-            SharedWorld.On("cablecar_call", (who, st) => { if (int.TryParse(st, out int s) && !Call(s)) SharedWorld.Tell(who, "toast", SharedWorld.NoSkip); });
-            SharedWorld.On("cablecar_skip", (who, k) => { if (int.TryParse(k, out int c) && !Skip(c)) SharedWorld.Tell(who, "toast", SharedWorld.NoSkip); });
+            SharedWorld.On("cablecar_call", (who, st) => { if (int.TryParse(st, out int s) && !Call(s)) SharedWorld.Tell(who, "toast", NoSkipWhy); });
+            SharedWorld.On("cablecar_skip", (who, k) => { if (int.TryParse(k, out int c) && !Skip(c)) SharedWorld.Tell(who, "toast", NoSkipWhy); });
+            InitDrive(w);
             GD.Print($"[cablecar] up {Line.Peak.Name} from ({Line.Bottom.X:0}, {Line.Bottom.Z:0}): {Line.Length:0} m, {Line.Towers.Count} towers, " +
                 $"a trip of {Line.Travel:0} s, in {sw.ElapsedMilliseconds} ms ({CableLine.Report})");
         }
@@ -307,10 +312,10 @@ namespace Hearthwick.CableCar
         {
             if (Line == null) return;
             if (world.Time.Frozen) frozenT += dt;
-            double t = Clock;
+            DriveTick(dt);
             for (int k = 0; k < 2; k++)
             {
-                var st = Line.Cabin(k, t);
+                var st = CabinNow(k);
                 cabins[k].Place(Line, st, (float)dt);
                 if (st.Dock != lastDock[k])
                 {
@@ -320,16 +325,17 @@ namespace Hearthwick.CableCar
             }
             if (RidingCabin is CableCabin c)
             {
-                SeatPlayer();
-                if (world.Mode == GameMode.Play && c.State.Dock < 0)
+                if (driving) StandDriver();
+                else SeatPlayer();
+                if (!driving && world.Mode == GameMode.Play && c.State.Dock < 0)
                 {
                     if (Input.IsActionJustPressed(GameInput.Skip))
                     {
-                        if (!SharedWorld.MaySkipTime) world.Toast(SharedWorld.NoSkip);
+                        if (!SharedWorld.MaySkipTime || Driven) world.Toast(NoSkipWhy);
                         else if (!SharedWorld.Ask("cablecar_skip", c.Index.ToString())) Skip(c.Index);
                     }
                     if (Input.IsActionJustPressed(GameInput.Interact) && world.Focus == null)
-                        world.Toast(SharedWorld.MaySkipTime ? "Hold on: the cable car is between stations. Press T to skip to the end of the ride." : "Hold on: the cable car is between stations.");
+                        world.Toast(SharedWorld.MaySkipTime && !Driven ? "Hold on: the cable car is between stations. Press T to skip to the end of the ride." : "Hold on: the cable car is between stations.");
                 }
             }
             bool night = world.Time.Night > 0.35f;
@@ -338,6 +344,13 @@ namespace Hearthwick.CableCar
 
         void Arrived(int st)
         {
+            if (driving)
+            {
+                if (st == 1) Main.Instance?.Ui?.Hud?.ShowBanner(Line.Peak.Name);
+                world.Toast(st == 1 ? $"The top of {Line.Peak.Name}. Passengers can get in and out; W takes it back down, E gets you out."
+                    : "Down in the valley. Passengers can get in and out; W takes it up again, E gets you out.");
+                return;
+            }
             if (st == 1)
             {
                 Main.Instance?.Ui?.Hud?.ShowBanner(Line.Peak.Name);
@@ -349,7 +362,7 @@ namespace Hearthwick.CableCar
         void Departed(int _)
         {
             var c = RidingCabin;
-            if (c != null) world.Toast(c.State.Up ? $"Up we go, to {Line.Peak.Name}! T skips to the top." : "Down to the valley. T skips to the bottom.");
+            if (c != null && !driving) world.Toast(c.State.Up ? $"Up we go, to {Line.Peak.Name}! T skips to the top." : "Down to the valley. T skips to the bottom.");
         }
 
         /// <summary>The cabin waiting at a station now, or null.</summary>
@@ -394,6 +407,7 @@ namespace Hearthwick.CableCar
         {
             var p = world.Player;
             if (p.Riding is not CableCabin c) return;
+            if (driving) LeaveControls();
             int st = c.State.Dock >= 0 ? c.State.Dock : (c.State.Along < Line.Length * 0.5f ? 0 : 1);
             p.Riding = null;
             p.Rig.Pose = Characters.RigPose.Normal;
@@ -427,7 +441,8 @@ namespace Hearthwick.CableCar
         }
 
         /// <summary>A bench place of a cabin in the world (for other players' copies), or null.</summary>
-        public Transform3D? SeatTransform(int cabin, int at) => Line == null || cabin < 0 || cabin > 1 ? null : cabins[cabin].Seat(at);
+        public Transform3D? SeatTransform(int cabin, int at) => Line == null || cabin < 0 || cabin > 1 ? null
+            : at >= DriverUp ? DriverStand(cabins[cabin], at == DriverUp) : cabins[cabin].Seat(at);
 
         /// <summary>The cabin on its way to this station gets there now (the clock moves on by about as long as one
         /// would have waited; the last few seconds of the ride are seen). False when time may not be skipped (others are
@@ -435,7 +450,8 @@ namespace Hearthwick.CableCar
         public bool Call(int st)
         {
             if (Line == null) return true;
-            float due = Line.Due(st, Clock, out _);
+            if (Driven) return DockedAt(st) != null;
+            float due = Due(st);
             if (due <= 5f) return true;
             if (!SharedWorld.MaySkipTime) return false;
             AdvanceClock(due - 4f);
@@ -446,9 +462,9 @@ namespace Hearthwick.CableCar
         public bool Skip(int cabin)
         {
             if (Line == null) return true;
-            var s = Line.Cabin(cabin, Clock);
+            var s = CabinNow(cabin);
             if (s.Dock >= 0) return true;
-            if (!SharedWorld.MaySkipTime) return false;
+            if (!SharedWorld.MaySkipTime || Driven) return false;
             AdvanceClock(s.Left + 0.2f);
             return true;
         }
@@ -482,10 +498,10 @@ namespace Hearthwick.CableCar
             public BellPoint(CableCarFeature f, int st) { this.f = f; this.st = st; }
             public Vector3 InteractPoint => f.StationXf(st) * (CableCarMeshes.Bell + new Vector3(0, 1.2f, 0));
             public float InteractRadius => 2.2f;
-            float Due => f.Line.Due(st, f.Clock, out _);
+            float Due => f.Due(st);
             public string InteractPrompt => $"Ring for the cable car (due in {Due:0} s)";
             // (ringing skips time: only for a player alone in the game)
-            public bool CanInteract(PlayerCharacter p) => p.Riding == null && f.DockedAt(st) == null && Due > 8f && SharedWorld.MaySkipTime;
+            public bool CanInteract(PlayerCharacter p) => p.Riding == null && !f.Driven && f.DockedAt(st) == null && Due > 8f && SharedWorld.MaySkipTime;
             public void Interact(PlayerCharacter p)
             {
                 if (!SharedWorld.Ask("cablecar_call", st.ToString())) f.Call(st);
@@ -500,23 +516,49 @@ namespace Hearthwick.CableCar
             public Vector3 InteractPoint => f.RidingCabin?.GlobalPosition ?? new Vector3(0, -1000, 0);
             public float InteractRadius => 60f;
             public bool WhileRiding => true;
-            public string InteractPrompt => f.RidingCabin?.State.Dock == 1 ? $"Get out at the top of {f.Line.Peak.Name}" : "Get out in the valley";
+            public string InteractPrompt => (f.Driving ? "Leave the controls and get out" : f.RidingCabin?.State.Dock == 1 ? $"Get out at the top of {f.Line.Peak.Name}" : "Get out in the valley");
             public bool CanInteract(PlayerCharacter p) => p.Riding is CableCabin c && c.State.Dock >= 0;
             public void Interact(PlayerCharacter p) => f.Alight();
         }
 
         // ------------------------------------------------------------------ new game / save / load
 
-        public void NewGame() { if (Riding) Alight(); }
+        public void NewGame()
+        {
+            if (Riding) Alight();
+            ResetDrive();
+        }
 
-        public JsonNode Save() => Line == null || !Riding ? null : new JsonObject { ["riding"] = RidingCabin.Index, ["place"] = place };
+        public JsonNode Save()
+        {
+            if (Line == null) return null;
+            var o = new JsonObject { ["shift"] = shift };
+            if (Riding) { o["riding"] = RidingCabin.Index; o["place"] = place; o["driving"] = driving; o["up"] = driverUp; }
+            if (Driven) { o["driven"] = true; o["along"] = along0; }
+            return o;
+        }
 
         public void Load(JsonNode data)
         {
             if (Line == null) return;
             if (Riding) Alight();
-            if (data?["riding"] is JsonNode r && (int)r is >= 0 and <= 1) CallDeferred(MethodName.BoardDeferred, (int)r, (int?)data["place"] ?? 0);
+            ResetDrive();
+            shift = (double?)data?["shift"] ?? 0.0;
+            if ((bool?)data?["driven"] == true)
+            {
+                // (whoever drove is not here now: the cabins go on to a station by themselves, unless it was us)
+                Driven = true;
+                DriverId = NoDriver;
+                along0 = Math.Clamp((float?)data["along"] ?? 0f, 0f, Line.Length);
+            }
+            if (data?["riding"] is JsonNode r && (int)r is >= 0 and <= 1)
+            {
+                if ((bool?)data["driving"] == true && Driven) CallDeferred(MethodName.ControlsDeferred, (int)r, (bool?)data["up"] ?? true);
+                else CallDeferred(MethodName.BoardDeferred, (int)r, (int?)data["place"] ?? 0);
+            }
         }
+
+        void ControlsDeferred(int cabin, bool up) => Mount(cabins[cabin], true, up);
 
         void BoardDeferred(int cabin, int at) => Board(cabins[cabin], at);
 
@@ -528,6 +570,8 @@ namespace Hearthwick.CableCar
         {
             ["cabins"] = new JsonArray(Cabin(0), Cabin(1)),
             ["riding"] = RidingCabin?.Index,
+            ["driving"] = driving,
+            ["driven"] = Driven,
         };
 
         JsonObject Cabin(int k)
@@ -546,7 +590,7 @@ namespace Hearthwick.CableCar
             return new JsonObject
             {
                 ["name"] = StationName(st), ["platform"] = McpCtx.V3(xf.Origin), ["door"] = McpCtx.V3(xf * new Vector3(0, 0, CableLine.HallHalfL + 2f)),
-                ["bell"] = McpCtx.V3(xf * CableCarMeshes.Bell), ["due_seconds"] = Math.Round(Line.Due(st, Clock, out _), 1),
+                ["bell"] = McpCtx.V3(xf * CableCarMeshes.Bell), ["due_seconds"] = Due(st) is float d && d >= 0 ? Math.Round(d, 1) : null,
             };
         }
 
@@ -565,6 +609,7 @@ namespace Hearthwick.CableCar
                     ["length"] = Math.Round(Line.Length), ["trip_seconds"] = Math.Round(Line.Travel), ["wait_seconds"] = CableLine.Dwell,
                     ["stations"] = new JsonArray(StationJson(0), StationJson(1)), ["towers"] = towers,
                     ["cabins"] = new JsonArray(Cabin(0), Cabin(1)), ["riding"] = RidingCabin?.Index, ["place"] = Riding ? place : null,
+                    ["driven"] = Driven, ["driving"] = driving,
                 });
             });
             r.Add("cablecar_ride", "Takes the player onto a station's platform (from: valley or summit; default the nearer), rings for the cable car " +
@@ -582,8 +627,9 @@ namespace Hearthwick.CableCar
                     null => (new P2(pp.X, pp.Z) - Line.Bottom).Length <= (new P2(pp.X, pp.Z) - Line.Top).Length ? 0 : 1,
                     var o => throw new McpToolException($"from must be valley or summit, not '{o}'"),
                 };
-                if (!SharedWorld.MaySkipTime && DockedAt(st) == null && Line.Due(st, Clock, out _) > 18f)
-                    throw new McpToolException($"others are playing: time can only be skipped alone, and the next cabin is due in {Line.Due(st, Clock, out _):0} s");
+                if (Driven && DockedAt(st) == null) throw new McpToolException("someone is driving the cable car: it comes when they bring it");
+                if (!SharedWorld.MaySkipTime && DockedAt(st) == null && Due(st) > 18f)
+                    throw new McpToolException($"others are playing: time can only be skipped alone, and the next cabin is due in {Due(st):0} s");
                 world.Player.Teleport(StationXf(st) * new Vector3(0, 0.3f, -1.5f));
                 if (DockedAt(st) == null && SharedWorld.MaySkipTime && !SharedWorld.Ask("cablecar_call", st.ToString())) Call(st);
                 await c.WaitUntil(() => DockedAt(st) != null, 20, "the cable car");
@@ -594,6 +640,7 @@ namespace Hearthwick.CableCar
             r.Add("cablecar_skip", "Skips the rest of the ride: the cabin the player rides is at the end of its trip (as T while riding).", S.Object(), async (c, a) =>
             {
                 if (RidingCabin is not CableCabin cab) throw new McpToolException("not in the cable car");
+                if (Driven) throw new McpToolException(NoSkipWhy);
                 if (!SharedWorld.MaySkipTime) throw new McpToolException($"others are playing: time can only be skipped alone ({cab.State.Left:0} s to go)");
                 if (cab.State.Dock >= 0)
                 {
@@ -606,6 +653,7 @@ namespace Hearthwick.CableCar
                 await c.Frames(3);
                 return McpToolResult.Json(new JsonObject { ["at"] = cab.State.Dock >= 0 ? StationName(cab.State.Dock) : null, ["position"] = McpCtx.V3(world.Player.GlobalPosition) });
             }, mutates: true);
+            RegisterDriveMcp(r);
             r.Add("cablecar_alight", "Gets out of the cable car (only while it waits at a station).", S.Object(), async (c, a) =>
             {
                 if (RidingCabin is not CableCabin cab) throw new McpToolException("not in the cable car");

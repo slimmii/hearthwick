@@ -51,8 +51,12 @@ namespace Hearthwick.Agents
         {
             ["fish_cast"] = new[] { ("quick", "fish bite in their own time: wait for one") },
             ["train_alight"] = new[] { ("force", "the train stops at every station: get off there") },
+            ["train_drive"] = new[] { ("teleport", "walk up to the locomotive's cab yourself") },
+            ["cablecar_drive"] = new[] { ("teleport", "walk into the cable car's station yourself") },
             ["storm_state"] = new[] { ("force", "the storm is where it is"), ("go", "walk there yourself, if you dare"), ("faint", "only the storm throws one down") },
             ["horse_look"] = new[] { ("id", "only the horse you ride: leave id out") },
+            ["resident_edit"] = new[] { ("ui", "the character creator is for the eye: pass name, set or random") },
+            ["dog_name"] = new[] { ("ask", "the naming card is for the eye: pass name") },
         };
 
         /// <summary>The build tools that work on a lot: an agent uses them in build mode on that lot (build_enter at the lot first).</summary>
@@ -69,8 +73,8 @@ namespace Hearthwick.Agents
             "game_state", "input_hold", "input_tap", "appearance_options", "player_appearance", "wait", "plot_check", "plot_create",
             "plot_remove", "lot_list", "lot_get", "build_catalog", "build_enter", "build_exit", "gate_set", "cave_list", "cave_state",
             "railway_info", "train_skip", "cablecar_info", "cablecar_skip", "cablecar_alight",
-            "horse_list", "horse_whistle", "villager_list", "resident_list", "resident_add", "resident_remove",
-            "ambient_list", "dog_list", "dog_pet", "herd_state", "ladder_list", "seat_list", "seat_stand", "climb_state", "train_alight", "storm_state",
+            "horse_list", "horse_whistle", "villager_list", "resident_list", "resident_add", "resident_edit", "resident_remove",
+            "ambient_list", "dog_list", "dog_pet", "dog_name", "herd_state", "ladder_list", "seat_list", "seat_stand", "climb_state", "train_alight", "storm_state",
             "fire_list", "fire_make", "fire_toggle", "fish_list", "fish_pull", "journal_get", "net_state", "net_chat",
         };
 
@@ -108,6 +112,7 @@ namespace Hearthwick.Agents
             {
                 case "build_enter":
                 case "resident_add":
+                case "resident_edit":
                 case "resident_remove":
                 {
                     var site = WorldLayout.FindLot(a.Str("lot") ?? "") ?? WorldLayout.Lots.FirstOrDefault(l => string.Equals(l.Id, a.Str("lot"), StringComparison.OrdinalIgnoreCase));

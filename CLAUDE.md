@@ -109,9 +109,14 @@ README.md has the overview, controls and the extension points.
   it can be while the line stays short, the summit station with its back door on the summit's flat top, and towers
   greedily wherever the cabins (hanging `Hang` under the rope, `Sag` between supports) would come within `Clear` of the
   ground. The world plan keeps off its `Footprints` and `Clearings` (a lane to the road), plots off its footprints. The
-  cabins are a function of the shared clock (`CableLine.Cabin`, like the fish): nothing is sent or saved but whether
-  the player rides; the bell (`Call`) and T (`Skip`) move the clock on, through the authority when `Follower`. A rider
-  goes over the net as on the train (`StateFlags.OnTrain`, car `CableCarFeature.NetCar` + the cabin). Stations and
+  cabins are a function of the shared clock (`CableLine.Cabin`, like the fish) plus `shift`, so all that is sent and
+  saved is the shift (an `EntityKind.CableCar` record) and whether the player rides; the bell (`Call`) and T (`Skip`)
+  move the clock on, through the authority when `Follower`. A rider goes over the net as on the train
+  (`StateFlags.OnTrain`, car `CableCarFeature.NetCar` + the cabin). Ask `CabinNow(k)` / `Due(st)`, never
+  `Line.Cabin(k, Clock)`: a player may run it (`CableCarFeature.Drive.cs`: `Driven`, the cabins `Manual`, both on one
+  haul rope, braked by the rope into a station, `EndBrake`), and getting out at a station hands it back to the timetable
+  (`HandBack` moves `shift` so both cabins have just come in); while driven the authority runs the cabins and the
+  record carries them, and a driver who is gone leaves them to run in by themselves. Stations and
   cabins are indoors for the dogs. `Tests/ModelTest -- --cable` lays out the line on 30 seeds and says what is wrong
   with it; run it after touching the mountains' shape or the line. Sketched in `tools/blender_sketch/cablecar.py`.
 - **Caves** (`Caves/`): five to seven cave systems in the mountains, from the seed and the generated ground. A cave is
@@ -249,11 +254,17 @@ README.md has the overview, controls and the extension points.
   back to the night; it reports `aurora_tonight`), `snowfall` (`force`, and how snowy the camera's place is),
   `ambient_list`. Railway: `railway_info`, `train_board`
   (`{"station": "<name>"}` teleports there and boards), `train_skip`, `train_alight`. The train waits about 25 s of real
-  time at each stop, so chain board / skip / alight in one `--script`.
+  time at each stop, so chain board / skip / alight in one `--script`. Driving (`Railway/RailwayFeature.Drive.cs`,
+  `Train.Drive`: E at the locomotive's cab, `Train.Driven`, the follower's lever through `train_throttle`):
+  `train_drive` (`on`, `teleport`, `throttle` + `seconds`, `stop`, `station`: drives there and stops at the platform;
+  or `input_hold` move_forward / move_back). A driver goes over the net as a rider of car 0, stood in the cab.
   Pens and herding: `build_fence` (a rect makes a pen; an edge with `kind: gate`), `gate_set`, `animal_lead`
   (`fetch: true` brings the animal to the player; `release: true`), `herd_state`.
   Dogs: `dog_list` (nearest first; `tamed: true` only the tame ones; `waiting_outside`, `in_a_room`, and whether the
-  player is indoors), `dog_tame` (`fetch: true` brings a wild dog to the player first), `dog_pet`.
+  player is indoors), `dog_tame` (`fetch: true` brings a wild dog to the player first; `name` renames it, and the tool skips
+  the naming card a player gets), `dog_pet`, `dog_name` (one's own dog: `name`, or `ask: true` opens the naming card).
+  Residents: `resident_edit` (`name`, `set` appearance fields, `random`; `ui: true` opens the character creator on them,
+  in build mode on their lot: `CreatorPanel.OpenFor`, the dressing room is `UI/CreatorStage.cs`).
   Ladders: `ladder_list` (every climbable ladder with its foot, top and yaw, and where the player is on one); to climb,
   teleport in front of the foot, `camera_set` the yaw to the ladder's and `input_hold` move_forward. In build mode,
   `build_tool` `Ladder` (or `build_prop` id `ladder`).
@@ -265,7 +276,8 @@ README.md has the overview, controls and the extension points.
   interactables): `become` (`name`, `teleport: true`) swaps bodies; the whoosh is `Player/BecomeFx.cs` (the rig's own
   `Whirl` / `Stretch`). Look at it in slow motion with `time_set` `time_scale` 0.3 and a fixed `camera_set` shot.
   Cable car: `cablecar_info` (stations, towers, the cabins, when one is due), `cablecar_ride` (`from`: valley or
-  summit: onto the platform, rings for a cabin and gets in), `cablecar_skip` (to the end of the ride), `cablecar_alight`.
+  summit: onto the platform, rings for a cabin and gets in), `cablecar_skip` (to the end of the ride), `cablecar_alight`,
+  `cablecar_drive` (`on` with `teleport` and `from`, `throttle` + `seconds`, `stop`, `to`: valley or summit).
   Seats: `seat_list` (places near the player, who sits where), `seat_sit` (`x`, `z`, `teleport: true`), `seat_stand`.
   Fishing: `fish_list` (the fish near the player: species, cm, where), `fish_cast` (`x`, `z` of a fish stands the player
   on the bank facing it; `quick: true` brings a fish at once, `auto: true` pulls and lets go by itself), `fish_pull` (the

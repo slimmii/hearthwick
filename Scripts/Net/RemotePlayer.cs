@@ -162,11 +162,12 @@ namespace Hearthwick.Net
             Rig.SitReach = seat?.Reach ?? 0.11f;
         }
 
-        /// <summary>On the train: in their seat of our copy of it.</summary>
+        /// <summary>On the train: in their seat of our copy of it (driving: standing in the cab, or at a cabin's controls).</summary>
         void Seat(in PlayerState s)
         {
             Transform3D seat;
             bool cable = s.TrainCar >= CableCar.CableCarFeature.NetCar;
+            bool stand = cable ? s.TrainSeat >= CableCar.CableCarFeature.DriverUp : s.TrainCar == 0;
             if (cable)
             {
                 if (GameWorld.Current?.Feature<CableCar.CableCarFeature>()?.SeatTransform(s.TrainCar - CableCar.CableCarFeature.NetCar, s.TrainSeat) is not Transform3D cs) return;
@@ -178,12 +179,12 @@ namespace Hearthwick.Net
                 if (rail?.SeatTransform(s.TrainCar, s.TrainSeat) is not Transform3D ts) return;
                 seat = ts;
             }
-            GlobalPosition = seat.Origin + Vector3.Down * Rig.SitDrop;
+            GlobalPosition = stand ? seat.Origin : seat.Origin + Vector3.Down * Rig.SitDrop;
             Rig.SitReach = cable ? CableCar.CableCarMeshes.BenchReach : TrainMeshes.SeatReach;
             Seats.Release(this);
             var yaw = seat.Basis.GetEuler().Y;
             Rig.Rotation = new Vector3(0, yaw, 0);
-            Rig.Pose = RigPose.Sit;
+            Rig.Pose = stand ? RigPose.Normal : RigPose.Sit;
             Rig.Speed = 0;
             Rig.Grounded = true;
         }

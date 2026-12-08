@@ -67,6 +67,7 @@ namespace Hearthwick.Ambient
             SharedWorld.On("dog_pet", (who, arg) => Pet(DogAt(arg), who));
             SharedWorld.OnEvent("dog_love", arg => Love(DogAt(arg)));
             SharedWorld.OnEvent("toast", t => world.Toast(t));
+            InitNames();
             // a plot's pad came or went under a dog: it stands on the new ground
             Events.On(Events.GroundChanged, o =>
             {
@@ -544,6 +545,8 @@ namespace Hearthwick.Ambient
             SharedWorld.Tell(who, "toast", explained.Add(who.NetId)
                 ? $"{d.DogName} the {d.Kind} is yours now. It follows you everywhere, and waits outside when you go indoors."
                 : $"{d.DogName} the {d.Kind} is yours now.");
+            // (their game asks what it is to be called)
+            SharedWorld.Tell(who, "dog_tamed", d.Index.ToString());
         }
 
         /// <summary>A pat for a tame dog (anyone's): it sits, wags and loves it.</summary>
@@ -666,6 +669,7 @@ namespace Hearthwick.Ambient
             bool follower = SharedWorld.Follower;
             if (wasFollower && !follower) Adopt();
             wasFollower = follower;
+            TickNames(dt);
             var eye = Me.Ground;
             foreach (var d in Dogs)
             {
@@ -715,6 +719,7 @@ namespace Hearthwick.Ambient
 
         void Reset()
         {
+            if (card != null && card.IsOpen) card.Finish(null);
             foreach (var h in hearts) h.Node.QueueFree();
             hearts.Clear();
             tracks.Clear();
@@ -820,7 +825,9 @@ namespace Hearthwick.Ambient
                 });
             r.Add("dog_tame", "Tames a wild dog (as pressing E in front of it): the nearest one, or the one with this index (dog_list). It must be within " +
                 "reach, or pass fetch=true to bring it next to the player first (testing). A tame dog follows the player everywhere and waits outside " +
-                "the buildings they go into.", S.Object(("index", S.Int("Which dog (dog_list). Default: the nearest wild one.")), ("fetch", S.Bool("Bring it next to the player first."))),
+                "the buildings they go into. A player is then asked what to call it; this tool skips that card: pass name to rename it at once (or dog_name later).",
+                S.Object(("index", S.Int("Which dog (dog_list). Default: the nearest wild one.")), ("fetch", S.Bool("Bring it next to the player first.")),
+                    ("name", S.Str("What to call it (default: the name it has)."))),
                 async (c, a) =>
                 {
                     var p = Me.Ground;
@@ -831,6 +838,7 @@ namespace Hearthwick.Ambient
                     bool fetch = a.Bool("fetch", false);
                     float dist = Flat(pick.GlobalPosition - p);
                     if (!fetch && dist > Dog.TameReach) throw new McpToolException($"the {pick.Kind} is {dist:0.0} m away: walk up to it, or pass fetch=true");
+                    QuietTame(pick);
                     if (SharedWorld.Ask(fetch ? "dog_fetch" : "dog_tame", pick.Index.ToString()))
                         await c.WaitUntil(() => pick.Tamed, 5, "the dog to be tamed (another game thinks for the dogs)");
                     else
@@ -839,8 +847,16 @@ namespace Hearthwick.Ambient
                         Tame(pick, Me);
                     }
                     await c.Frames(3);
+                    CloseCard(pick);
+                    if (!pick.Tamed) noOffer.Remove(pick.Index);
+                    else if (CleanName(a.Str("name")) is { Length: > 0 } nm && nm != pick.DogName)
+                    {
+                        if (!SharedWorld.Ask("dog_name", $"{pick.Index}|{nm}")) Rename(pick, Me, nm);
+                        else await c.WaitUntil(() => pick.DogName == nm, 5, "the new name (another game thinks for the dogs)");
+                    }
                     return McpToolResult.Json(Describe(pick));
                 }, mutates: true);
+            RegisterNameTools(r);
             r.Add("dog_pet", "Pets a tame dog (as pressing E facing it): the nearest tame one within reach, or the one with this index.",
                 S.Object(("index", S.Int("Which dog (dog_list). Default: the nearest tame one."))), async (c, a) =>
                 {

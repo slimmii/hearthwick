@@ -33,11 +33,11 @@ namespace Hearthwick.Net
         /// LiteNetLib keeps under about 1000 bytes until it has measured the path).</summary>
         public const int EntityPacket = 900;
 
-        public static bool Everywhere(EntityKind k) => k == EntityKind.Train;
+        public static bool Everywhere(EntityKind k) => k is EntityKind.Train or EntityKind.CableCar;
     }
 
     /// <summary>The shared things one game simulates (the authority) and every other game copies.</summary>
-    public enum EntityKind : byte { Train = 1, Horse = 2, Animal = 3, Villager = 4, Resident = 5, Dog = 6 }
+    public enum EntityKind : byte { Train = 1, Horse = 2, Animal = 3, Villager = 4, Resident = 5, Dog = 6, CableCar = 7 }
 
     /// <summary>One shared thing's latest state: which (kind, id), where (x, z: for who hears about it), and the rest as
     /// bytes only the game reads (at most 255).</summary>
@@ -116,7 +116,8 @@ namespace Hearthwick.Net
         /// <summary>In build or plot mode: standing by the lot, not walking about.</summary>
         Building = 8,
         /// <summary>On the train: a car and a seat (the others seat them on their own copy of the train). In the cable car
-        /// as well: the car is CableCarFeature.NetCar (250) plus the cabin, the seat the place on its bench.</summary>
+        /// as well: the car is CableCarFeature.NetCar (250) plus the cabin, the seat the place on its bench. Drivers stand: car
+        /// 0 is the locomotive's cab, a cabin's place CableCarFeature.DriverUp / DriverDown its controls.</summary>
         OnTrain = 16,
         /// <summary>Turning a front flip (the second jump): the others play the flip on their copy from when it is set.</summary>
         Flipping = 32,

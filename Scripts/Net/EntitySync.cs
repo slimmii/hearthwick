@@ -1,4 +1,4 @@
-// The living world between games (Core/SharedWorld.cs): the game that simulates it writes the train, the horses, the farm
+// The living world between games (Core/SharedWorld.cs): the game that simulates it writes the train, the cable car, the horses, the farm
 // animals, the dogs and the villagers near the other players as entity records (Net/Shared/Protocol.cs EntityRecord: kind, index,
 // x, z and a few bytes of its own), only the ones that changed (and all of them now and then); the server passes each
 // on to the players near it, and their games hand them to the copies, which follow (Train.Follow, Horse.NetTo,
@@ -46,8 +46,15 @@ namespace Hearthwick.Net
                 var stations = WorldLayout.Rail.Stations;
                 var loco = t.Cars.Count > 0 ? t.Cars[0].GlobalPosition : Vector3.Zero;
                 pw.Clear().Float(t.S).Half(t.Speed).Byte((byte)t.State).Half((float)Math.Min(t.Dwell, 600))
-                    .Byte(Station(stations.IndexOf(t.AtStation))).Byte(Station(stations.IndexOf(t.NextStop)));
+                    .Byte(Station(stations.IndexOf(t.AtStation))).Byte(Station(stations.IndexOf(t.NextStop)))
+                    .Byte((byte)(t.Driven ? 1 : 0)).Int(t.DriverId);
                 Add(EntityKind.Train, 0, loco, all);
+            }
+            // the cable car: where its timetable stands, and its cabins while someone drives them (CableCarFeature.Drive.cs)
+            if (world.Feature<CableCar.CableCarFeature>() is CableCar.CableCarFeature cc && cc.Line != null)
+            {
+                cc.NetWrite(pw.Clear());
+                Add(EntityKind.CableCar, 0, new Vector3(cc.Line.Bottom.X, 0, cc.Line.Bottom.Z), all);
             }
             if (world.Feature<HorsesFeature>() is HorsesFeature hf)
                 for (int i = 0; i < hf.Horses.Count; i++)
@@ -150,9 +157,14 @@ namespace Hearthwick.Net
                     float dwell = r.Half();
                     var stations = WorldLayout.Rail.Stations;
                     int at = r.Byte(), next = r.Byte();
-                    t.Follow(s, speed, state, dwell, at < stations.Count ? stations[at] : null, next < stations.Count ? stations[next] : null);
+                    bool driven = r.Byte() != 0;
+                    int driver = r.Int();
+                    t.Follow(s, speed, state, dwell, at < stations.Count ? stations[at] : null, next < stations.Count ? stations[next] : null, driven, driver);
                     break;
                 }
+                case EntityKind.CableCar:
+                    world.Feature<CableCar.CableCarFeature>()?.NetRead(r);
+                    break;
                 case EntityKind.Horse:
                 {
                     var hs = world.Feature<HorsesFeature>()?.Horses;

@@ -104,6 +104,7 @@ namespace Hearthwick.Building
         {
             if (Lot == null) return;
             var w = GameWorld.Current;
+            if (Dressing) UiRoot.Instance.Creator.Close();
             Lot.Editing = false;
             Lot.ShowRoof = true;
             Lot.Cutaway = false;
@@ -117,6 +118,47 @@ namespace Hearthwick.Building
             w.SetMode(GameMode.Play);
             if (save) SaveSystem.Save(w);
         }
+
+        // ---- dressing a resident
+
+        /// <summary>Opens the character creator on one of the lot's residents (build mode's Residents tool): their name and
+        /// look, in a dressing room of their own. Done makes it one build step (undo brings the old look back).</summary>
+        public void Dress(long uid)
+        {
+            var creator = UiRoot.Instance?.Creator;
+            if (Lot == null || creator == null || Lot.Model.ResidentById(uid) is not Resident r) return;
+            var lot = Lot;
+            var w = GameWorld.Current;
+            var start = Villagers.ResidentsFeature.LookOf(lot.Site.Id, r);
+            // the build panel steps aside and the camera holds still until they are dressed
+            panel.Visible = false;
+            HidePreviews();
+            dragStart = null;
+            w.Cam.Mode = CamMode.Fixed;
+            void Back()
+            {
+                if (Lot != lot || w.Mode != GameMode.Build) return;
+                w.Cam.Mode = CamMode.Orbit;
+                panel.Visible = true;
+                panel.ShowOptions();
+            }
+            creator.OpenFor(start, $"Dress up {r.Name}", look =>
+            {
+                bool same = look.ToJson().ToJsonString() == start.ToJson().ToJsonString();
+                if (Lot == lot && w.Mode == GameMode.Build && !same)
+                {
+                    string name = look.Name;
+                    var json = look.ToJson();
+                    // (another player may have moved them out meanwhile)
+                    if (Apply(mm => mm.ResidentById(uid) != null && (mm.SetResidentLook(uid, json) | mm.RenameResident(uid, name))))
+                        w.Toast($"{name} likes the new look!");
+                }
+                Back();
+            }, Back);
+        }
+
+        /// <summary>The character creator is open on a resident: build mode keeps its hands off.</summary>
+        bool Dressing => UiRoot.Instance?.Creator.DressingOther == true;
 
         public void SetTool(BuildTool t)
         {
@@ -272,7 +314,7 @@ namespace Hearthwick.Building
 
         public override void _Process(double delta)
         {
-            if (Lot == null || GameWorld.Current.Mode != GameMode.Build) return;
+            if (Lot == null || GameWorld.Current.Mode != GameMode.Build || Dressing) return;
             if (GetTree().Paused) return;
             var lp = PointerLocal();
             bool overUi = panel.PointerOverUi();
@@ -389,7 +431,7 @@ namespace Hearthwick.Building
 
         public override void _UnhandledInput(InputEvent e)
         {
-            if (Lot == null || GameWorld.Current.Mode != GameMode.Build) return;
+            if (Lot == null || GameWorld.Current.Mode != GameMode.Build || Dressing) return;
             if (e.IsActionPressed(GameInput.Cancel) && !e.IsEcho())
             {
                 if (dragStart != null) { dragStart = null; GetViewport().SetInputAsHandled(); return; }

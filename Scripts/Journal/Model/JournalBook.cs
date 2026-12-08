@@ -90,6 +90,17 @@ namespace Hearthwick.Journal
             return new Noted(e, isNew, record, size);
         }
 
+        /// <summary>An entry goes by another id and name (a dog renamed); false when there is none, or the new one is taken.</summary>
+        public bool Rename(string kind, string oldId, string newId, string newName)
+        {
+            var e = Find(kind, oldId);
+            if (e == null || (Find(kind, newId) is JournalEntry taken && taken != e)) return false;
+            e.Id = newId;
+            e.Name = newName;
+            Revision++;
+            return true;
+        }
+
         public void MarkSeen(JournalEntry e)
         {
             if (e == null || e.Seen) return;
@@ -162,6 +173,8 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "rider", Name = "In the saddle", How = "Rode a horse.", Doodle = "horseshoe" });
             All.Add(new Deed { Id = "passenger", Name = "All aboard", How = "Took the train.", Doodle = "train" });
             All.Add(new Deed { Id = "cable_car", Name = "Up in the air", How = "Rode the cable car over the mountains.", Doodle = "gondola" });
+            All.Add(new Deed { Id = "engine_driver", Name = "Engine driver", How = "Drove the train from its cab.", Doodle = "train" });
+            All.Add(new Deed { Id = "cable_operator", Name = "At the controls", How = "Ran the cable car yourself.", Doodle = "gondola" });
             All.Add(new Deed { Id = "builder", Name = "Builder", How = "Picked up the builder's tools.", Doodle = "hammer" });
             All.Add(new Deed { Id = "swimmer", Name = "A dip", How = "Went for a swim.", Doodle = "waves" });
             All.Add(new Deed { Id = "traveller", Name = "Traveller", How = "Set foot in every town.", Doodle = "signpost" });

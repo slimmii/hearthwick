@@ -27,9 +27,9 @@ namespace Hearthwick.Trains
         public readonly List<(Node3D Node, float R)> Axles = new();
         /// <summary>The follow camera drifts to here: behind and off to the platform side, low, so you see yourself on
         /// the bench through the open side of the carriage.</summary>
-        public float Heading => Rotation.Y + 0.85f;
+        public float Heading => Index == 0 ? Rotation.Y + 0.3f : Rotation.Y + 0.85f;
         public float MoveSpeed => Train.Speed;
-        public string RideHelp => Train.State == TrainState.Dwelling && Train.AtStation != null
+        public string RideHelp => Index == 0 ? Train.DriveHelp : Train.State == TrainState.Dwelling && Train.AtStation != null
             ? $"Stopped at {Train.AtStation.Name}    E get off    Right-drag camera    F1 help"
             : $"Next stop: {Train.NextStop?.Name}    E get off at a stop    T skip to the stop    Right-drag camera";
 
@@ -37,6 +37,9 @@ namespace Hearthwick.Trains
         /// backrest), facing forward.</summary>
         public Transform3D Seat(int row, int side) =>
             GlobalTransform * new Transform3D(Basis.Identity, new Vector3(TrainMeshes.SeatSide[side], TrainMeshes.SeatY, TrainMeshes.SeatRows[row] + TrainMeshes.SeatHipZ));
+
+        /// <summary>Where the driver stands in the locomotive's cab (the feet), facing forward.</summary>
+        public Transform3D CabStand => GlobalTransform * new Transform3D(Basis.Identity, TrainMeshes.CabStand);
     }
 
     public sealed partial class Train : Node3D
@@ -167,6 +170,7 @@ namespace Hearthwick.Trains
         public void Advance(float dt)
         {
             if (rail == null || rail.Length <= 0) return;
+            if (Driven) { Drive(dt); return; }
             NextStop ??= NextAfter(S);
             if (State == TrainState.Dwelling)
             {
@@ -204,6 +208,122 @@ namespace Hearthwick.Trains
             }
         }
 
+        // ------------------------------------------------------------------ driven by a player
+
+        /// <summary>A player stands in the cab and drives (RailwayFeature.Drive.cs): the train goes as Throttle says
+        /// instead of from stop to stop, and waits at a platform for as long as it stands still there.</summary>
+        public bool Driven;
+        /// <summary>The driver's id in the multiplayer game (what the authority checks requests against).</summary>
+        public int DriverId;
+        /// <summary>The driver's lever: 1 steam on, 0 coast, -1 brake (and, stopped, back up).</summary>
+        public int Throttle;
+        /// <summary>A driven train's top speed forward and backward, how quickly steam gets it there, how hard it brakes,
+        /// how quickly it rolls to a stop on its own, and how far off a platform's stop it may stand and still be there.</summary>
+        public const float DriveTop = 18f, DriveBack = 5f, DriveAccel = 0.9f, DriveBrake = 1.7f, Drag = 0.06f, PlatformSlack = 6f;
+        float reverseHold;
+
+        /// <summary>How far ahead of the front the stop at a station is, the way a driver sees it: a stop just passed
+        /// (within PlatformSlack) is a little behind, not a whole loop ahead.</summary>
+        public float Ahead(StationSite st)
+        {
+            float d = DistanceTo(st);
+            return d > rail.Length - PlatformSlack ? d - rail.Length : d;
+        }
+
+        /// <summary>The station whose platform the train stands at when its front is at s, or null.</summary>
+        public StationSite PlatformAt(float s)
+        {
+            foreach (var st in rail.Stations)
+            {
+                float d = rail.Wrap(s - StopAt(st));
+                if (d > rail.Length * 0.5f) d -= rail.Length;
+                if (MathF.Abs(d) <= PlatformSlack) return st;
+            }
+            return null;
+        }
+
+        /// <summary>The station a driver comes to next going forward (one they stand at counts until they leave it).</summary>
+        public StationSite DriveNext()
+        {
+            StationSite best = null; float bd = float.MaxValue;
+            foreach (var st in rail.Stations)
+            {
+                float d = Ahead(st);
+                if (d < bd) { bd = d; best = st; }
+            }
+            return best;
+        }
+
+        void Drive(float dt)
+        {
+            float v = Speed;
+            int th = Math.Sign(Throttle);
+            if (th != 0 && MathF.Abs(v) > 1e-4f && MathF.Sign(v) != th)
+            {
+                // against the way it goes: the brakes, down to a standstill (and a moment's pause before it goes the other way)
+                float nv = Mathf.MoveToward(v, 0f, DriveBrake * dt);
+                if (nv == 0f) reverseHold = 0.6f;
+                v = nv;
+            }
+            else if (th != 0)
+            {
+                if (reverseHold > 0f && MathF.Abs(v) < 1e-4f) reverseHold -= dt;
+                else v = Mathf.MoveToward(v, th > 0 ? DriveTop : -DriveBack, DriveAccel * (th > 0 ? 1f : 0.6f) * dt);
+            }
+            else
+            {
+                reverseHold = 0f;
+                v = Mathf.MoveToward(v, 0f, Drag * dt);
+            }
+            Speed = v;
+            S = rail.Wrap(S + v * dt);
+            wheelTurn += v * dt;
+            // standing still at a platform: it is at that station (passengers get on and off) until it moves again
+            var at = MathF.Abs(v) < 0.05f ? PlatformAt(S) : null;
+            if (State == TrainState.Dwelling)
+            {
+                Dwell = DwellTime;
+                if (at != AtStation)
+                {
+                    var from = AtStation;
+                    State = TrainState.Running;
+                    AtStation = null;
+                    Departed?.Invoke(from);
+                }
+            }
+            if (State == TrainState.Running && at != null)
+            {
+                Speed = 0;
+                State = TrainState.Dwelling;
+                Dwell = DwellTime;
+                AtStation = at;
+                Arrived?.Invoke(at);
+            }
+            NextStop = State == TrainState.Dwelling ? AtStation : DriveNext();
+        }
+
+        /// <summary>The driver leaves the cab: the train goes on by itself (a while at the platform it stands at, then on
+        /// to the next station).</summary>
+        public void Release()
+        {
+            Driven = false;
+            Throttle = 0;
+            reverseHold = 0f;
+            if (State == TrainState.Dwelling) Dwell = DwellTime;
+            else NextStop = NextAfter(S);
+        }
+
+        /// <summary>What the HUD says to the driver.</summary>
+        public string DriveHelp
+        {
+            get
+            {
+                var where = State == TrainState.Dwelling && AtStation != null ? $"At {AtStation.Name}"
+                    : DriveNext() is StationSite n ? $"{n.Name} in {MathF.Max(0f, Ahead(n)):0} m" : "";
+                return $"Driving  {MathF.Abs(Speed) * 3.6f:0} km/h{(Speed < -0.05f ? " backward" : "")}    {where}    W steam  S brake / back up    E leave the cab (stopped)    Right-drag camera";
+            }
+        }
+
         // ------------------------------------------------------------------ a copy of someone else's train
 
         float correction;
@@ -211,9 +331,11 @@ namespace Hearthwick.Trains
         /// <summary>In someone else's world (SharedWorld.Follower): their train's state. Stopping and leaving a station
         /// fire Arrived and Departed here as they would for our own train; small differences in where it is are eased
         /// away (Coast), big ones (a skip) jump.</summary>
-        public void Follow(float s, float speed, TrainState state, double dwell, StationSite at, StationSite next)
+        public void Follow(float s, float speed, TrainState state, double dwell, StationSite at, StationSite next, bool driven = false, int driver = 0)
         {
             if (rail == null || rail.Length <= 0) return;
+            Driven = driven;
+            DriverId = driver;
             var was = State;
             var wasAt = AtStation;
             float d = rail.Wrap(s - S);
@@ -251,7 +373,7 @@ namespace Hearthwick.Trains
             else
             {
                 step = Speed * dt;
-                if (NextStop != null) step = MathF.Min(step, DistanceTo(NextStop));
+                if (NextStop != null && !Driven) step = MathF.Min(step, DistanceTo(NextStop));
             }
             float c = correction * MathF.Min(1f, dt * 4f);
             correction -= c;

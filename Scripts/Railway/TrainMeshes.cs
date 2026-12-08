@@ -24,6 +24,9 @@ namespace Hearthwick.Trains
         /// <summary>Where a passenger's hips are on a bench (local z from its row: back against the backrest) and how far the
         /// bench runs on in front of them (the legs lie out along it: CharacterRig.SitReach).</summary>
         public const float SeatHipZ = 0.08f, SeatReach = 0.33f;
+        /// <summary>Where the driver's feet are in the locomotive's cab: on its floor, on the right, between the boiler's
+        /// back and the cab's open back.</summary>
+        public static readonly Vector3 CabStand = new(0.42f, 1.35f, 1.7f);
 
         public sealed class Vehicle
         {

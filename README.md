@@ -66,7 +66,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip (in the water: climb out onto a dock or bank, or hop) |
-| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, ride the cable car, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
 | B | become the villager (or resident) in front of you: you swap bodies |
 | K | light a campfire in front of you (by a fire: put it out, or light it again) |
 | P | mark out a new plot |
@@ -124,12 +124,21 @@ to board: you sit in an open carriage and the camera follows the train. At a sto
 next stop (the clock moves on). If the train isn't there, press E at the station house to wait for it: time passes and
 it pulls in.
 
+**Drive the train** yourself: while it stands still, press E at the locomotive's cab and you stand in it at the
+controls. W gives it steam, S brakes (and backs it up once it stands); let go and it rolls on, slowly losing speed. It
+no longer stops by itself: stand still at a platform and passengers can get on and off. E, once it stands (not on a
+bridge), climbs down from the cab, and the train goes on by itself.
+
 **The cable car** runs from a station at the foot of the mountains (a lane through the woods leads to it from the
 nearest road; the map draws it as a dashed line) up to the summit of the highest peak, over timber towers where the
 rock comes too near. Two cabins hang on two ropes: one goes up while the other comes down, and each waits about 16
 seconds at its station. Walk up to the waiting cabin and press E to get in (you sit on its bench and the camera
 follows it); E gets you out at the other end, where the summit station's back door opens onto the summit. T skips the
 rest of the ride. With no cabin there, E on the platform's bell rings for one (the clock moves on).
+To **run the cable car**, press E at the front of the waiting cabin (beside its door) instead: you stand at its window
+and the cabins go as you drive them, the other one always the other way. W drives the cabin the way you face, S brakes
+and backs it; coming into a station the rope slows it down so it stops at the platform, and you turn round to face the
+way back. E at a station gets you out, and the cable car goes back to its timetable from there.
 
 **Build mode** (press E at a lot's sign):
 - **Houses** places a ready-made building, or rolls a random one (*Roll a random building*): its shape, wings and
@@ -146,7 +155,8 @@ rest of the ride. With no cabin there, E on the platform's bell rings for one (t
 - **Walls** and **Floors** paint styles and colours.
 - **Furnish** fills a room to suit its type.
 - **Roof** sets its shape, material and colour.
-- **Residents** moves villagers into the house (up to six; rename them, give them a new look or let them move out).
+- **Residents** moves villagers into the house (up to six; rename them, let them move out, or *Customize* them: the
+  character creator opens on them in a dressing room of their own, for their name, face, hair, outfit and hat).
 - **+ / -** (or PgUp / PgDn) switch floors. Upper floors go on top of rooms; stairs and ladders open the floor above.
 - Ctrl+Z / Ctrl+Y undo and redo, and Esc leaves build mode.
 
@@ -166,7 +176,8 @@ penned again.
 
 **Dogs:** packs of wild dogs (one to three together, huskies in the Frostlands, a puppy now and then) roam the whole
 world; there is one at the edge of every town. They are friendly: a wild dog trots up to whoever comes near, sits down
-and wags. Press E in front of it to tame it. A tame dog wears a collar, shows its name and follows you everywhere: it
+and wags. Press E in front of it to tame it, and you are asked what to call it (keep its name or type another; the
+pause menu lets you rename your dogs later, and the journal follows). A tame dog wears a collar, shows its name and follows you everywhere: it
 runs to keep up (also with a horse), swims, leaps over fences, finds its way round what it cannot cross, and turns up
 behind you again after a train ride. It never goes into a building: when you go into a house (or the windmill) it sits
 down outside the door you went in and waits, and it comes along again when you come out, by whichever door. E facing a
@@ -255,9 +266,10 @@ in your world, and Enter opens the chat. **Close to network** ends it for everyo
 - **Shared:** the players (where they are, their look, riding, swimming, waving, chat), everything built on the lots,
   the plots, the gates and the clock. One player builds on a lot at a time; its sign says who.
 - **The cable car** is where the shared clock says it is, so everyone sees the same cabins; a bell rung or a ride skipped
-  moves everyone's clock on, and a rider sits on the bench in every game.
-- **The living world is one world too:** one train (anyone may ride it, each in their own seat; T on board and the
-  station timetable work for everyone and move everyone's clock on), the horses (whistle for one and it comes to you),
+  moves everyone's clock on, and a rider sits on the bench in every game. Whoever runs it moves the cabins for everyone;
+  a driver who leaves the game leaves them to run in to the next station by themselves.
+- **The living world is one world too:** one train (anyone may ride it, each in their own seat, and one player at a time may
+  drive it from the cab; T on board and the station timetable work for everyone and move everyone's clock on), the horses (whistle for one and it comes to you),
   the farm animals (a sheep on someone's rope follows them in every game, and stays in the pen they leave it in), the
   dogs (a tame dog follows its person in every game, and is still theirs, waiting where they left it, when they come
   back another day) and the villagers (they wave at whoever talks to them, and everyone sees what they say). The host's game runs all of it;
@@ -323,7 +335,7 @@ by default): `tools/stream.sh restart --stream-kbps=4000`.
 With `--mcp` (on by default in `stream.sh` and `dev.sh`), the game runs an MCP server on `127.0.0.1:8767`.
 `.mcp.json` registers it as `hearthwick`, so Claude Code can look (`get_screenshot`), move (`input_hold`,
 `player_teleport`), ride (`horse_mount`), build (`build_room`, `build_template`, `build_fence`, `build_pointer` with the real
-tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), tame a dog (`dog_list`, `dog_tame`, `dog_pet`), fish (`fish_list`, `fish_cast`, `fish_pull`), read the journal (`journal_get`, `journal_open`, `journal_note`), move people into houses (`resident_add`, `resident_list`, `resident_nav`
+tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), tame a dog (`dog_list`, `dog_tame`, `dog_pet`, `dog_name`), fish (`fish_list`, `fish_cast`, `fish_pull`), read the journal (`journal_get`, `journal_open`, `journal_note`), move people into houses (`resident_add`, `resident_edit`, `resident_list`, `resident_nav`
 shows where they can walk), change the time and click any UI button (`ui_list` / `ui_click`). `tools/mcp_call.py` calls the same
 tools from a shell.
 

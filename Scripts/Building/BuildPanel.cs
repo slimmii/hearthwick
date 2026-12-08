@@ -278,7 +278,7 @@ namespace Hearthwick.Building
 
         readonly Random lookRnd = new();
 
-        /// <summary>The residents' list: rename (Enter), a new look, move out; a new one; and whether the house suits them
+        /// <summary>The residents' list: rename (Enter), customize (the character creator), move out; a new one; and whether the house suits them
         /// (a way in from the street, a bed for everyone).</summary>
         void ResidentOptions()
         {
@@ -299,13 +299,8 @@ namespace Hearthwick.Building
                 name.TextSubmitted += t => { Rename(t); name.ReleaseFocus(); };
                 name.FocusExited += () => { if (IsInstanceValid(name)) Rename(name.Text); };
                 row.AddChild(name);
-                var look = UiTheme.Button("New look", () =>
-                {
-                    var a = Hearthwick.Characters.Appearance.Random(lookRnd);
-                    a.Name = r.Name;
-                    c.Apply(mm => mm.SetResidentLook(uid, a.ToJson()));
-                }, 14);
-                look.TooltipText = "Dress them up differently";
+                var look = UiTheme.Button("Customize", () => c.Dress(uid), 14);
+                look.TooltipText = "Their name and look: face, hair, outfit, hat...";
                 row.AddChild(look);
                 var bye = UiTheme.Button("X", () => { c.Apply(mm => mm.RemoveResident(uid)); ShowOptions(); }, 14, new Vector2(34, 0));
                 bye.TooltipText = "Move out";
