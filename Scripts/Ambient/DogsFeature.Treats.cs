@@ -126,7 +126,7 @@ namespace Hearthwick.Ambient
         void Feeds(float dt)
         {
             var p = world.Player;
-            if (Input.IsActionJustPressed(TreatAction) && TreatFocus is Dog fd) Offer(fd);
+            if (GameInput.JustPressed(TreatAction) && TreatFocus is Dog fd) Offer(fd);
             for (int i = feeds.Count - 1; i >= 0; i--)
             {
                 var f = feeds[i];

@@ -338,7 +338,7 @@ namespace Hearthwick.Horses
                     else if (fwd < -0.1f) want = speed > 0.5f ? 0f : -1.6f;
                     float rate = Mathf.Lerp(2.4f, 1.4f, Mathf.Clamp(Mathf.Abs(speed) / GallopSpeed, 0f, 1f));
                     turn = -steer * rate * (Mathf.Abs(speed) > 0.3f || fwd != 0 ? 1f : 0.7f);
-                    if (ctl && Input.IsActionJustPressed(GameInput.Jump) && IsOnFloor()) Velocity = new Vector3(Velocity.X, 6.8f, Velocity.Z);
+                    if (ctl && GameInput.JustPressed(GameInput.Jump) && IsOnFloor()) Velocity = new Vector3(Velocity.X, 6.8f, Velocity.Z);
                     break;
                 }
                 case HorseState.Follow:

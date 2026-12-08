@@ -52,7 +52,7 @@ namespace Hearthwick.Ambient
         /// <summary>Every frame (Tick): V on one's own dog.</summary>
         void Commands()
         {
-            if (Input.IsActionJustPressed(StayAction) && StayFocus is Dog d) AskStay(d, !d.Staying);
+            if (GameInput.JustPressed(StayAction) && StayFocus is Dog d) AskStay(d, !d.Staying);
         }
 
         /// <summary>This game's player tells their dog to stay (or calls it along).</summary>

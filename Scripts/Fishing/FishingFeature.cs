@@ -20,7 +20,7 @@ using S = Hearthwick.Mcp.McpSchema;
 namespace Hearthwick.Fishing
 {
     [GameFeature("fishing", 345)]
-    public sealed partial class FishingFeature : Node3D, IGameFeature, IInteractable, IMcpState
+    public sealed partial class FishingFeature : Node3D, IGameFeature, IInteractable, IMcpState, IActionSource
     {
         /// <summary>Fish are drawn this near the player; a fish this near the float may come for it.</summary>
         const float ViewRange = 46f, AttractRange = 7.5f, RiseRange = 32f;
@@ -499,6 +499,13 @@ namespace Hearthwick.Fishing
             }
         }
         public float InteractRadius => phase == FishPhase.None ? CastMax + 1f : 1f;
+        /// <summary>The HUD (Core/PlayerActions.cs): with a line out, how it is wound in (the key itself is the prompt).</summary>
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        {
+            if (phase is FishPhase.Wait or FishPhase.Nibble or FishPhase.Bite or FishPhase.Hooked)
+                yield return PlayerAction.Note("Walk off to wind in");
+        }
+
         public string InteractPrompt => phase switch
         {
             FishPhase.None => "Cast a line",

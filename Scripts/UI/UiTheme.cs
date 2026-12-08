@@ -13,6 +13,12 @@ namespace Hearthwick.UI
         public static readonly Color Ink = Color.FromHtml("#4a2f20");
         public static readonly Color Accent = Color.FromHtml("#d9553f");
         public static readonly Color Leaf = Color.FromHtml("#5fae4b");
+        /// <summary>Greyed text: what cannot be done now.</summary>
+        public static readonly Color Mute = Color.FromHtml("#a08a70");
+
+        static FontVariation bold, italic;
+        public static Font Bold => bold ??= new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 0.7f };
+        public static Font Italic => italic ??= new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationTransform = new Transform2D(1, 0, 0.2f, 1, 0, 0) };
 
         static Theme theme;
 
@@ -116,6 +122,24 @@ namespace Hearthwick.UI
             b.AddThemeStyleboxOverride("pressed", sb);
             if (onPress != null) b.Pressed += onPress;
             return b;
+        }
+
+        /// <summary>A key cap: the key's name on a little cream key with a deeper bottom edge (the HUD's actions).</summary>
+        public static PanelContainer KeyCap(string text, int size = 16, bool off = false)
+        {
+            var l = Label(text, size, off ? Mute : Ink);
+            l.AddThemeFontOverride("font", Bold);
+            l.HorizontalAlignment = HorizontalAlignment.Center;
+            l.VerticalAlignment = VerticalAlignment.Center;
+            var sb = Box(off ? Color.FromHtml("#e9e0cf") : Color.FromHtml("#fdf6e4"), off ? Color.FromHtml("#cbb9a0") : Brown, 2, Math.Max(5, size / 2), 0, 0);
+            sb.BorderWidthBottom = Math.Max(3, size / 4);
+            sb.ContentMarginLeft = sb.ContentMarginRight = Mathf.Round(size * 0.42f);
+            sb.ContentMarginTop = 0; sb.ContentMarginBottom = 0;
+            var p = Panel(l, sb);
+            p.CustomMinimumSize = new Vector2(Mathf.Round(size * 1.8f), Mathf.Round(size * 1.75f));
+            p.MouseFilter = Control.MouseFilterEnum.Ignore;
+            l.MouseFilter = Control.MouseFilterEnum.Ignore;
+            return p;
         }
 
         public static PanelContainer Panel(Control content, StyleBox style = null)

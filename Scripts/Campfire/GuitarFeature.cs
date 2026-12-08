@@ -105,7 +105,7 @@ namespace Hearthwick.Campfire
         {
             float dt = Mathf.Min((float)delta, 0.1f);
             var p = world.Player;
-            if (world.Mode == GameMode.Play && !GameInput.Typing && Input.IsActionJustPressed(GameInput.Emote) && fires?.SeatFire(p) != null)
+            if (world.Mode == GameMode.Play && !GameInput.Typing && GameInput.JustPressed(GameInput.Emote) && fires?.SeatFire(p) != null)
                 Play(!p.Strumming);
             if (p.Strumming && !p.Sitting) p.Strumming = false;
             if (p.Strumming)

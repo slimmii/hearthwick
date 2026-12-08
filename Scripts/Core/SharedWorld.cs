@@ -67,8 +67,8 @@ namespace Hearthwick.Core
             }
         }
 
-        /// <summary>Time may be skipped (the train or the cable car skipped or called, a rest by a campfire) only by a
-        /// player alone in the game: the clock is everyone's. Asked where the key is pressed and again by the authority
+        /// <summary>Time may be skipped (the train or the cable car skipped or called) only by a player alone in the game:
+        /// the clock is everyone's. (Sleeping the night away is agreed on by everyone instead: Player/SleepFeature.cs.) Asked where the key is pressed and again by the authority
         /// that would move the clock.</summary>
         public static bool MaySkipTime => PlayerCount <= 1;
         public const string NoSkip = "Others are playing too: time can only be skipped when you play alone.";

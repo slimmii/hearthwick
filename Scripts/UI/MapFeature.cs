@@ -10,10 +10,15 @@ using Hearthwick.World;
 namespace Hearthwick.UI
 {
     [GameFeature("map", 330)]
-    public sealed partial class MapFeature : Node, IGameFeature
+    public sealed partial class MapFeature : Node, IGameFeature, IActionSource
     {
         GameWorld world;
         MapScreen screen;
+
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        {
+            yield return PlayerAction.Key(GameInput.Map, "Map", ActionSlot.Global, 10);
+        }
 
         public void Init(GameWorld w)
         {
@@ -30,7 +35,7 @@ namespace Hearthwick.UI
                 screen = new MapScreen { Name = "Map", Visible = false, World = world };
                 UiRoot.Instance.AddScreen(screen);
             }
-            if (Input.IsActionJustPressed(GameInput.Map) && (world.Mode == GameMode.Play || screen.Visible))
+            if (GameInput.JustPressed(GameInput.Map) && (world.Mode == GameMode.Play || screen.Visible))
                 screen.Toggle();
             if (screen.Visible && world.Mode != GameMode.Play) screen.Visible = false;
         }

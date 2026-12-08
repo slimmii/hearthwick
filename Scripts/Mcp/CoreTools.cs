@@ -39,6 +39,9 @@ namespace Hearthwick.Mcp
                     },
                     ["time"] = new JsonObject { ["clock"] = w.Time.Clock, ["hour"] = Math.Round(w.Time.Hour, 2), ["day"] = w.Time.Day, ["frozen"] = w.Time.Frozen },
                     ["focus"] = w.Focus?.InteractPrompt,
+                    // what the HUD offers now (Core/PlayerActions.cs), as "[E] Talk to Wren"
+                    ["actions"] = new JsonArray(PlayerActions.Collect(w).Select(x => (JsonNode)x.ToString()).ToArray()),
+                    ["in_reach"] = w.InReach.Count,
                     ["features"] = new JsonArray(FeatureCatalog.All.Select(e => (JsonNode)e.Id).ToArray()),
                     ["fps"] = Engine.GetFramesPerSecond(),
                     ["stream_viewers"] = Stream.StreamHost.Current?.Viewers ?? 0,

@@ -67,6 +67,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip (in the water: climb out onto a dock or bank, or hop) |
 | E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
+| Tab | more than one thing in reach: E goes to the next one (the marker over it moves) |
 | X | give the tame dog in front of you a treat |
 | V | tell your dog in front of you to stay (V again: come along) |
 | B | become the villager (or resident) in front of you: you swap bodies |
@@ -74,13 +75,14 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | P | mark out a new plot |
 | H | whistle for your horse |
 | G | wave (sitting by a campfire: play the guitar, and again to put it away) |
+| T | in a bed or by a campfire: sleep (with others: once everyone sleeps); on the train or in the cable car: skip ahead |
 | C | change your look |
 | M | world map: one sheet with height lines over valley and mountains alike (every 5 m, every fifth heavier), towns, roads, the railway, the peaks with their heights, and where you are |
 | J | your journal |
 | Right-drag, Q / Z, wheel | camera |
 | Enter | chat (in a multiplayer game) |
 | Esc | pause menu (camera mode, open to network, save, quit) |
-| F1 | controls help |
+| F1 | more keys in the strip at the bottom left (F1 again: fewer) |
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off.
 
@@ -99,6 +101,13 @@ cliffs are climbed the same way, also straight out of the water.
 
 **Sitting down:** walk up to a chair, stool, bench or picnic table and press E: you step in front of it, turn round and hop
 up. Any move key, Space or E gets you up again. Residents use the same seats, and nobody sits on anyone else.
+
+**Sleeping:** E by a bed lies you down in it (from whichever side is open); a resident's bed is theirs at night, and one
+who finds you in it waits up. In bed, T sleeps: the screen fades to night and you wake at half past six (by day, T takes
+a nap of a couple of hours). Resting by a campfire is the same sleep. In a multiplayer game the clock is everyone's, so
+the night only passes once every player sleeps: T in a bed or by a fire falls asleep and tells you who is still awake,
+the others hear that you have gone to sleep, and when the last one lies down the whole game wakes up in the morning.
+Getting up (or T again) wakes you and takes your vote back.
 
 **Campfires:** press K on open ground and you light a small campfire in front of you: a ring of stones, a teepee of
 logs and a log to sit on either side. It throws a warm, flickering glow round it (faint by day, the brightest thing

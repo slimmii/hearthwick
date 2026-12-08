@@ -14,11 +14,18 @@ namespace Hearthwick.Core
         public const string Whistle = "whistle", Rotate = "rotate", Customize = "customize", ToggleHud = "toggle_hud";
         public const string Undo = "undo", Redo = "redo", Screenshot = "screenshot", Emote = "emote", Map = "map";
         public const string LevelUp = "level_up", LevelDown = "level_down", Skip = "skip", Plot = "plot", Accept = "accept";
+        /// <summary>The next thing in reach becomes the one the interact key uses (GameWorld.InReach).</summary>
+        public const string CycleFocus = "cycle_focus";
 
         /// <summary>The pointer in viewport pixels (real or injected).</summary>
         public static Vector2 Pointer;
-        /// <summary>Typing into a text field (chat): the game's actions are let go every frame so keys only type.</summary>
-        public static bool Typing;
+        /// <summary>Typing into a text field (the chat, a name, an address...): the game's actions are let go as the keys
+        /// come in, so they only type. Set by whoever opens a field to type in, and true by itself whenever an editable
+        /// text field has the keyboard focus.</summary>
+        public static bool Typing { get => typing || FieldFocused; set => typing = value; }
+        static bool typing;
+        /// <summary>An editable text field has the keyboard focus (kept by the InputTracker).</summary>
+        public static bool FieldFocused { get; private set; }
         static readonly List<string> gameActions = new();
         /// <summary>The app wants the pointer locked (mouse look). The stream tells its viewers.</summary>
         public static bool WantsPointerLock { get; private set; }
@@ -47,9 +54,11 @@ namespace Hearthwick.Core
             Define(Map, Key.M);
             Define(Skip, Key.T);
             Define(Plot, Key.P);
+            Define(CycleFocus, Key.Tab);
             Define(Accept, Key.Enter, Key.KpEnter);
             Define(LevelUp, Key.Pageup);
             Define(LevelDown, Key.Pagedown);
+            foreach (var a in new[] { Undo, Redo }) if (!gameActions.Contains(a)) gameActions.Add(a);
             if (!InputMap.HasAction(CamZoomIn))
             {
                 InputMap.AddAction(CamZoomIn);
@@ -108,10 +117,24 @@ namespace Hearthwick.Core
 
         public static IReadOnlyDictionary<string, double> Held => held;
 
+        /// <summary>The action was pressed this frame, and not by a key typed into a text field. Ask this instead of
+        /// Input.IsActionJustPressed: since Godot 4.3 that stays true for the frame even once the action is let go, so
+        /// letting go of the keys while typing does not stop it.</summary>
+        public static bool JustPressed(string action) => !Typing && Input.IsActionJustPressed(action);
+
+        /// <summary>Whether `focus` is a text field the keys type into.</summary>
+        internal static void Focused(Control focus) =>
+            FieldFocused = focus is LineEdit { Editable: true } or TextEdit { Editable: true } && focus.IsVisibleInTree();
+
+        /// <summary>Lets go of every game action (typing: the keys are the field's).</summary>
+        internal static void LetGo()
+        {
+            foreach (var a in gameActions) if (Input.IsActionPressed(a)) Input.ActionRelease(a);
+        }
+
         internal static void Tick(double dt)
         {
-            if (Typing)
-                foreach (var a in gameActions) if (Input.IsActionPressed(a)) Input.ActionRelease(a);
+            if (Typing) LetGo();
             if (held.Count == 0) return;
             var done = new List<string>();
             foreach (var k in new List<string>(held.Keys))
@@ -130,7 +153,18 @@ namespace Hearthwick.Core
         public override void _Input(InputEvent e)
         {
             if (e is InputEventMouse m) GameInput.Pointer = m.Position;
+            else if (e is InputEventKey)
+            {
+                // A key typed into a field: Input already counts its action as pressed, so let go of it here, while the
+                // event is dispatched, before a physics step or _Process asks IsActionPressed (JustPressed asks Typing).
+                GameInput.Focused(GetViewport().GuiGetFocusOwner());
+                if (GameInput.Typing) GameInput.LetGo();
+            }
         }
-        public override void _Process(double delta) => GameInput.Tick(delta);
+        public override void _Process(double delta)
+        {
+            GameInput.Focused(GetViewport().GuiGetFocusOwner());
+            GameInput.Tick(delta);
+        }
     }
 }

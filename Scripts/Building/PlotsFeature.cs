@@ -19,8 +19,14 @@ using S = Hearthwick.Mcp.McpSchema;
 namespace Hearthwick.Building
 {
     [GameFeature("plots", 95)]
-    public sealed partial class PlotsFeature : Node3D, IGameFeature, IMcpState
+    public sealed partial class PlotsFeature : Node3D, IGameFeature, IMcpState, IActionSource
     {
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        {
+            if (w.Player.Riding == null && w.Player.Seated == null && !w.Player.Swimming && !w.Player.OnCliff)
+                yield return PlayerAction.Key(GameInput.Plot, "Plot", ActionSlot.Global, 14);
+        }
+
         /// <summary>The player's plots, in the order they were made.</summary>
         public readonly List<LotSite> Sites = new();
         public PlotController Mode { get; private set; }
@@ -47,7 +53,7 @@ namespace Hearthwick.Building
 
         public void Tick(double dt)
         {
-            if (world.Mode != GameMode.Play || !Input.IsActionJustPressed(GameInput.Plot)) return;
+            if (world.Mode != GameMode.Play || !GameInput.JustPressed(GameInput.Plot)) return;
             if (world.Player.Riding != null) { world.Toast("Hop off first, then press P to mark out a plot"); return; }
             Mode.Enter();
         }

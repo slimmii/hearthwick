@@ -124,7 +124,7 @@ namespace Hearthwick.Player
             if (cam != null && input != Vector2.Zero)
                 wish = (cam.Forward * -input.Y + cam.Right * input.X);
             if (wish.LengthSquared() > 1f) wish = wish.Normalized();
-            bool jump = controls && Input.IsActionJustPressed(GameInput.Jump);
+            bool jump = controls && GameInput.JustPressed(GameInput.Jump);
             bool sprint = controls && Input.IsActionPressed(GameInput.Sprint);
             bool slow = controls && Input.IsActionPressed(GameInput.Walk);
             if (OnLadder != null) { LadderStep(dt, wish, jump, sprint); return; }

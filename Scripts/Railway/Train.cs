@@ -16,7 +16,7 @@ namespace Hearthwick.Trains
     public enum TrainState { Running, Dwelling }
 
     /// <summary>One car of the train (the player rides in a carriage: Player.Riding is the car).</summary>
-    public sealed partial class TrainCar : Node3D, IHeading, IRideHelp
+    public sealed partial class TrainCar : Node3D, IHeading, IActionSource
     {
         public Train Train;
         public int Index;
@@ -29,9 +29,20 @@ namespace Hearthwick.Trains
         /// the bench through the open side of the carriage.</summary>
         public float Heading => Index == 0 ? Rotation.Y + 0.3f : Rotation.Y + 0.85f;
         public float MoveSpeed => Train.Speed;
-        public string RideHelp => Index == 0 ? Train.DriveHelp : Train.State == TrainState.Dwelling && Train.AtStation != null
-            ? $"Stopped at {Train.AtStation.Name}    E get off    Right-drag camera    F1 help"
-            : $"Next stop: {Train.NextStop?.Name}    E get off at a stop    T skip to the stop    Right-drag camera";
+        /// <summary>The HUD's keys for whoever rides this car (Core/PlayerActions.cs); getting off at a stop is the
+        /// interact key's own prompt (RailwayFeature's AlightPoint, LeaveCabPoint).</summary>
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        {
+            if (Index == 0) { foreach (var a in Train.DriveActions(w)) yield return a; yield break; }
+            if (Train.State == TrainState.Dwelling && Train.AtStation != null)
+            {
+                yield return PlayerAction.Note($"Stopped at {Train.AtStation.Name}");
+                yield break;
+            }
+            yield return PlayerAction.Note($"Next stop: {Train.NextStop?.Name}");
+            if (SharedWorld.MaySkipTime && !Train.Driven) yield return PlayerAction.Key(GameInput.Skip, "Skip to the stop", ActionSlot.Context, 0);
+            if (w.Focus == null) yield return PlayerAction.Key(GameInput.Interact, "Get off", ActionSlot.Context, 1, "at the next stop");
+        }
 
         /// <summary>A seat's transform in the world: (row, side) -> where the hips go (on the bench, back against its
         /// backrest), facing forward.</summary>
@@ -313,15 +324,15 @@ namespace Hearthwick.Trains
             else NextStop = NextAfter(S);
         }
 
-        /// <summary>What the HUD says to the driver.</summary>
-        public string DriveHelp
+        /// <summary>What the HUD says to the driver (Core/PlayerActions.cs).</summary>
+        public IEnumerable<PlayerAction> DriveActions(GameWorld w)
         {
-            get
-            {
-                var where = State == TrainState.Dwelling && AtStation != null ? $"At {AtStation.Name}"
-                    : DriveNext() is StationSite n ? $"{n.Name} in {MathF.Max(0f, Ahead(n)):0} m" : "";
-                return $"Driving  {MathF.Abs(Speed) * 3.6f:0} km/h{(Speed < -0.05f ? " backward" : "")}    {where}    W steam  S brake / back up    E leave the cab (stopped)    Right-drag camera";
-            }
+            var where = State == TrainState.Dwelling && AtStation != null ? $"At {AtStation.Name}"
+                : DriveNext() is StationSite n ? $"{n.Name} in {MathF.Max(0f, Ahead(n)):0} m" : "";
+            yield return PlayerAction.Note($"Driving  {MathF.Abs(Speed) * 3.6f:0} km/h{(Speed < -0.05f ? " backward" : "")}{(where != "" ? "  ·  " + where : "")}");
+            yield return PlayerAction.Key(GameInput.Forward, "Steam", ActionSlot.Move, 0);
+            yield return PlayerAction.Key(GameInput.Back, "Brake / back up", ActionSlot.Move, 1);
+            if (w.Focus == null) yield return PlayerAction.Key(GameInput.Interact, "Leave the cab", ActionSlot.Context, 1, "stop first");
         }
 
         // ------------------------------------------------------------------ a copy of someone else's train

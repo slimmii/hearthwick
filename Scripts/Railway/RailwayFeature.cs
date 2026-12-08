@@ -539,12 +539,12 @@ namespace Hearthwick.Trains
             if (Riding)
             {
                 SeatPlayer();
-                if (world.Mode == GameMode.Play && Input.IsActionJustPressed(GameInput.Skip))
+                if (world.Mode == GameMode.Play && GameInput.JustPressed(GameInput.Skip))
                 {
                     if (!SharedWorld.MaySkipTime || Train.Driven) world.Toast(NoSkipWhy);
                     else if (!SharedWorld.Ask("train_skip")) SkipToNextStop();
                 }
-                if (world.Mode == GameMode.Play && Input.IsActionJustPressed(GameInput.Interact) && Train.State != TrainState.Dwelling && world.Focus == null)
+                if (world.Mode == GameMode.Play && GameInput.JustPressed(GameInput.Interact) && Train.State != TrainState.Dwelling && world.Focus == null)
                     world.Toast(SharedWorld.MaySkipTime && !Train.Driven ? $"The train is moving! Wait for {Train.NextStop?.Name}, or press T to skip ahead." : $"The train is moving! Wait for {Train.NextStop?.Name}.");
             }
             bool night = world.Time.Night > 0.35f;

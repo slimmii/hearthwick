@@ -33,8 +33,13 @@ namespace Hearthwick.Net
     public enum NetRole { None, Host, Guest }
 
     [GameFeature("net", 900)]
-    public sealed partial class NetFeature : Node, IGameFeature, IMcpState
+    public sealed partial class NetFeature : Node, IGameFeature, IMcpState, IActionSource
     {
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        {
+            if (Online) yield return PlayerAction.Key(GameInput.Accept, "Chat", ActionSlot.Global, 16);
+        }
+
         public static NetFeature Instance { get; private set; }
 
         public NetRole Role { get; private set; }
@@ -272,7 +277,7 @@ namespace Hearthwick.Net
             if (Chat != null)
             {
                 Chat.Visible = world.Mode is not (GameMode.Title or GameMode.Creator);
-                if (Online && world.Mode == GameMode.Play && !GameInput.Typing && !GetTree().Paused && Input.IsActionJustPressed(GameInput.Accept)) Chat.Open();
+                if (Online && world.Mode == GameMode.Play && !GameInput.Typing && !GetTree().Paused && GameInput.JustPressed(GameInput.Accept)) Chat.Open();
                 if (Chat.IsOpen && (!Online || world.Mode != GameMode.Play)) Chat.Close();
             }
             if (link == null) return;
@@ -341,6 +346,8 @@ namespace Hearthwick.Net
             if (p.CliffLean > 0.01f) { s.Flags |= StateFlags.Leaning; s.Lean = p.CliffLean; }
             // (thrown down by the storm: how far down they are goes the same way, with the lying pose)
             else if (p.Down > 0.01f) { s.Flags |= StateFlags.Leaning; s.Lean = Player.PlayerCharacter.Lying(p.Down, 1f).Tilt; }
+            // (lying in a bed: the same, Player/PlayerCharacter.Sit.cs)
+            else if (p.Lie > 0.01f) { s.Flags |= StateFlags.Leaning; s.Lean = Player.PlayerCharacter.Lying(p.Lie, 1f).Tilt; }
             if (p.Riding is Horse h) { s.Flags |= StateFlags.OnHorse; s.Horse = h.Id; s.HorseSpeed = h.Speed; }
             if (p.Riding is Trains.TrainCar car && world.Feature<Trains.RailwayFeature>() is Trains.RailwayFeature rail)
             {

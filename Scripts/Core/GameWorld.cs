@@ -24,12 +24,8 @@ namespace Hearthwick.Core
         void Interact(PlayerCharacter p);
         /// <summary>Usable while riding (e.g. dismount spots); most things are not.</summary>
         bool WhileRiding => false;
-    }
-
-    /// <summary>Something the player rides (Player.Riding) that tells the HUD which keys do what.</summary>
-    public interface IRideHelp
-    {
-        string RideHelp { get; }
+        /// <summary>Where the HUD's marker floats over it (UI/Hud.cs): a little over the interact point unless told.</summary>
+        Vector3 MarkerPoint => InteractPoint + Vector3.Up * 0.9f;
     }
 
     public sealed partial class GameWorld : Node3D
@@ -44,6 +40,12 @@ namespace Hearthwick.Core
         public readonly List<IGameFeature> Features = new();
         public readonly List<IInteractable> Interactables = new();
         public IInteractable Focus { get; private set; }
+        /// <summary>Everything the interact key could use now, the best first (Focus is one of them: the best, or the one
+        /// picked with the cycle key, Tab).</summary>
+        public IReadOnlyList<IInteractable> InReach => inReach;
+        readonly List<IInteractable> inReach = new();
+        readonly List<(float Score, IInteractable It)> scored = new();
+        IInteractable picked;
         /// <summary>A feature's Tick already acted on this frame's interact key press (getting off a horse): it must not also
         /// use whatever comes into focus as a result (the horse, to get straight back on).</summary>
         public bool InteractUsed;
@@ -153,17 +155,18 @@ namespace Hearthwick.Core
                 catch (Exception ex) { GD.PrintErr($"[world] {f.GetType().Name}.Tick: {ex.Message}"); }
             }
             UpdateFocus();
-            if (Mode == GameMode.Play && Focus != null && !InteractUsed && Input.IsActionJustPressed(GameInput.Interact)) Interact(Focus);
+            if (Mode == GameMode.Play && Focus != null && !InteractUsed && GameInput.JustPressed(GameInput.Interact)) Interact(Focus);
         }
 
         void UpdateFocus()
         {
             Focus = null;
-            if (Mode != GameMode.Play || Player.Fainted) return;
+            inReach.Clear();
+            scored.Clear();
+            if (Mode != GameMode.Play || Player.Fainted) { picked = null; return; }
             var p = Player.GlobalPosition;
             bool riding = Player.Riding != null;
             if (riding) p = Player.Riding.GlobalPosition;
-            float best = float.MaxValue;
             foreach (var it in Interactables)
             {
                 if (riding && !it.WhileRiding) continue;
@@ -173,8 +176,16 @@ namespace Hearthwick.Core
                 // prefer things in front of the player
                 var to = new Vector3(ip.X - p.X, 0, ip.Z - p.Z).Normalized();
                 float score = d - to.Dot(Player.FacingDir) * 0.8f;
-                if (score < best && it.CanInteract(Player)) { best = score; Focus = it; }
+                if (it.CanInteract(Player)) scored.Add((score, it));
             }
+            scored.Sort((a, b) => a.Score.CompareTo(b.Score));
+            foreach (var s in scored) inReach.Add(s.It);
+            if (inReach.Count == 0) { picked = null; return; }
+            // the one picked with the cycle key stays picked while it is in reach
+            if (picked != null && !inReach.Contains(picked)) picked = null;
+            Focus = picked ?? inReach[0];
+            if (inReach.Count > 1 && GameInput.JustPressed(GameInput.CycleFocus))
+                Focus = picked = inReach[(inReach.IndexOf(Focus) + 1) % inReach.Count];
         }
 
         public void Interact(IInteractable it)

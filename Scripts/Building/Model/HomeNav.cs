@@ -279,28 +279,14 @@ namespace Hearthwick.Building.Model
         void Spots()
         {
             var m = Model;
-            foreach (var p in m.Props)
+            foreach (var b in Seating.BedsInLot(m))
             {
-                if (!IsBed(p.Id)) continue;
+                var p = m.Props.Find(q => q.Uid == b.PropUid);
                 var tiles = m.FootprintTiles(p).ToList();
-                if (tiles.Count == 0) continue;
-                var (fx, fz) = LotModel.PropFront(p);
-                float cx = ((float)tiles.Average(t => t.X) + 0.5f) * Tile, cz = ((float)tiles.Average(t => t.Z) + 0.5f) * Tile;
-                // across the prop's width: its own +x, turned with it (the same turn takes its -z to the front)
-                float sx = -fz, sz = fx;
-                int room = m.RoomAt(p.Level, tiles[0].X, tiles[0].Z);
-                float floor = room != 0 ? FloorY(p.Level) : 0f;
-                float yaw = MathF.Atan2(-fx, -fz);
-                var along = p.Id == "bed_double" ? new[] { -0.53f, 0.53f } : new[] { 0f };
-                for (int i = 0; i < along.Length; i++)
-                {
-                    // the feet a little in front of the middle, so the head lies on the pillow at the back
-                    float ox = cx + sx * along[i] + fx * 0.1f, oz = cz + sz * along[i] + fz * 0.1f;
-                    var spot = new NavSpot { PropUid = p.Uid, Slot = i, Level = p.Level, Bed = true, X = ox, Y = floor + 0.68f, Z = oz, Yaw = yaw, Floor = floor };
-                    spot.Approaches = ApproachesFor(p, tiles, (fx, fz), ox, oz, true);
-                    if (spot.Approaches.Count == 0) continue;
-                    Beds.Add(spot);
-                }
+                var spot = new NavSpot { PropUid = b.PropUid, Slot = b.Slot, Level = b.Level, Bed = true, X = b.X, Y = b.Y, Z = b.Z, Yaw = b.Yaw, Floor = b.Floor };
+                spot.Approaches = ApproachesFor(p, tiles, (b.Fx, b.Fz), b.X, b.Z, true);
+                if (spot.Approaches.Count == 0) continue;
+                Beds.Add(spot);
             }
             // seats: the places Seating gives (each the way it faces first), stepped onto from the tile nearest where one
             // stands to sit down

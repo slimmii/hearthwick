@@ -9,6 +9,7 @@
 // The player's own look goes out as always (Events.AppearanceChanged); the others see that player whirl in a puff
 // (RemotePlayer.SetLook -> Poof).
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Godot;
@@ -34,7 +35,7 @@ namespace Hearthwick.Player
     }
 
     [GameFeature("become", 340)]
-    public sealed partial class BecomeFeature : Node3D, IGameFeature, IMcpState
+    public sealed partial class BecomeFeature : Node3D, IGameFeature, IMcpState, IActionSource
     {
         public const string Action = "become";
         const float Reach = 2.6f;
@@ -51,6 +52,12 @@ namespace Hearthwick.Player
 
         /// <summary>Who B would become now (null: nobody in reach).</summary>
         public IBecomable Focus { get; private set; }
+
+        /// <summary>The HUD's line (Core/PlayerActions.cs): who B would make you.</summary>
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        {
+            if (Focus?.BecomeLook is Appearance look) yield return PlayerAction.Key(Action, $"Become {look.Name}", ActionSlot.Focus, 20);
+        }
         public bool Swapping => t >= 0f;
 
         public void Init(GameWorld w)
@@ -81,7 +88,7 @@ namespace Hearthwick.Player
             fx.Tick(dt);
             if (Swapping) Step(dt);
             Focus = Swapping ? null : Nearest(world.Player, Reach);
-            if (Focus != null && Input.IsActionJustPressed(Action)) Start(Focus);
+            if (Focus != null && GameInput.JustPressed(Action)) Start(Focus);
         }
 
         /// <summary>The one in reach the player faces most (null: nobody, or the player is busy).</summary>

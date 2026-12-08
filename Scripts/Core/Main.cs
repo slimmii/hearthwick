@@ -207,7 +207,7 @@ namespace Hearthwick.Core
                 autosave -= delta;
                 if (autosave <= 0) { autosave = 120; SaveSystem.Save(World); }
             }
-            if (Input.IsActionJustPressed(GameInput.Screenshot))
+            if (GameInput.JustPressed(GameInput.Screenshot))
             {
                 var dir = ProjectSettings.GlobalizePath("user://screenshots");
                 System.IO.Directory.CreateDirectory(dir);

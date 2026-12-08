@@ -439,6 +439,7 @@ namespace Hearthwick.Building
                 GetViewport().SetInputAsHandled();
                 return;
             }
+            if (GameInput.Typing && e is InputEventKey) return;   // (keys typed into a name field are not shortcuts)
             if (e.IsActionPressed(GameInput.Undo)) { Undo(Lot); GetViewport().SetInputAsHandled(); return; }
             if (e.IsActionPressed(GameInput.Redo)) { Redo(Lot); GetViewport().SetInputAsHandled(); return; }
             if (e.IsActionPressed(GameInput.Rotate) && !e.IsEcho()) { PropRot = (PropRot + 1) % 4; ghostRot = -1; return; }

@@ -41,6 +41,10 @@ namespace Hearthwick.World
         public Seat Twin;
         /// <summary>This is the other way round of a backless seat (its Twin faces the prop's front).</summary>
         public bool Turned;
+        /// <summary>A place to lie in a bed, not a seat: At is where the feet go on the mattress, Yaw the way the rig faces
+        /// before it tips back onto the pillow (toward the foot of the bed), Stand beside the bed (Player/PlayerCharacter.Sit.cs
+        /// lies them down; World/SleepFeature.cs sleeps there). Its Twin is the same place got into from the other side.</summary>
+        public bool Bed;
         /// <summary>Can it be sat on right now? (Null: always.)</summary>
         public Func<bool> Usable;
         /// <summary>Who sits on it (the player, a resident, another player's copy), or null.</summary>
@@ -55,8 +59,8 @@ namespace Hearthwick.World
         public bool IsUsable => !Removed && (Usable == null || Usable());
         /// <summary>Nobody else sits on it (or on its other way round).</summary>
         public bool FreeFor(object who) => (Sitter == null || Sitter == who) && (Twin == null || Twin.Sitter == null || Twin.Sitter == who);
-        /// <summary>Where a rig's origin goes to sit on it.</summary>
-        public Vector3 RigAt(CharacterRig rig) => At - Vector3.Up * rig.SitDrop;
+        /// <summary>Where a rig's origin goes to sit on it (in a bed: the feet, on the mattress).</summary>
+        public Vector3 RigAt(CharacterRig rig) => Bed ? At : At - Vector3.Up * rig.SitDrop;
     }
 
     public static class Seats
@@ -136,6 +140,23 @@ namespace Hearthwick.World
                 else byKey[ls.Key] = s;
                 Add(s);
             }
+            // the beds: a place for each sleeper, got into from either side (the same place: one sleeper)
+            float lotYaw = lot.Basis.GetEuler().Y;
+            foreach (var b in Seating.BedsInLot(m))
+            {
+                Seat first = null;
+                foreach (var (sx, sz) in b.Sides)
+                {
+                    var s = new Seat
+                    {
+                        Owner = owner, Name = Pretty(m.Props.Find(p => p.Uid == b.PropUid)?.Id), Key = b.Key, At = lot * new Vector3(b.X, b.Y, b.Z),
+                        Yaw = b.Yaw + lotYaw, Stand = lot * new Vector3(sx, b.Floor, sz), Usable = usable, Bed = true, Turned = first != null,
+                    };
+                    if (first == null) first = s;
+                    else { s.Twin = first; first.Twin = s; }
+                    Add(s);
+                }
+            }
         }
 
         static string Pretty(string id) => id switch
@@ -145,6 +166,7 @@ namespace Hearthwick.World
             "camp_log" => "log by the fire",
             "picnic_table" => "picnic bench",
             "mill_bench" => "bench",
+            "bed_double" => "double bed",
             _ => id.Replace('_', ' '),
         };
 
@@ -178,9 +200,24 @@ namespace Hearthwick.World
             Seat best = null; float bd = 0.3f * 0.3f;
             foreach (var s in Near(rigPos, 1f))
             {
+                if (s.Bed) continue;
                 var at = s.RigAt(rig);
                 if (Mathf.Abs(at.Y - rigPos.Y) > 0.3f || Mathf.Abs(Mathf.AngleDifference(s.Yaw, facing)) > 1.2f) continue;
                 float d = new Vector2(at.X - rigPos.X, at.Z - rigPos.Z).LengthSquared();
+                if (d < bd) { bd = d; best = s; }
+            }
+            return best;
+        }
+
+        /// <summary>The bed place whose feet are at `feet` (another player's copy lying there, a resident's copy in someone
+        /// else's game), or null.</summary>
+        public static Seat BedUnder(Vector3 feet)
+        {
+            Seat best = null; float bd = 0.35f * 0.35f;
+            foreach (var s in Near(feet, 1f))
+            {
+                if (!s.Bed || s.Turned || Mathf.Abs(s.At.Y - feet.Y) > 0.35f) continue;
+                float d = new Vector2(s.At.X - feet.X, s.At.Z - feet.Z).LengthSquared();
                 if (d < bd) { bd = d; best = s; }
             }
             return best;
@@ -221,7 +258,7 @@ namespace Hearthwick.World
 
     /// <summary>The player sits down on the nearest free seat with the interact key; the MCP tools.</summary>
     [GameFeature("seats", 312)]
-    public sealed class SeatsFeature : IGameFeature, IInteractable
+    public sealed class SeatsFeature : IGameFeature, IInteractable, IActionSource
     {
         GameWorld world;
         Seat pick;
@@ -240,11 +277,18 @@ namespace Hearthwick.World
             pick = CanSit(p) ? Best(p) : null;
             // seated with nothing else to use: the interact key gets up (talking to whoever sits beside comes first)
             if (p.Seated != null && world.Mode == GameMode.Play && world.Focus == null && !world.InteractUsed && !GameInput.Typing
-                && Input.IsActionJustPressed(GameInput.Interact))
+                && GameInput.JustPressed(GameInput.Interact))
             {
                 p.StandUp();
                 world.InteractUsed = true;
             }
+        }
+
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        {
+            // (the interact key gets up only when nothing else is in focus: see Tick)
+            if (w.Player.Seated != null && w.Focus == null && w.Player.ControlsEnabled)
+                yield return PlayerAction.Key(GameInput.Interact, "Get up", ActionSlot.Context, 50);
         }
 
         static bool CanSit(PlayerCharacter p) =>
@@ -304,13 +348,13 @@ namespace Hearthwick.World
 
         public Vector3 InteractPoint => pick?.At ?? new Vector3(1e6f, -1e6f, 1e6f);
         public float InteractRadius => Reach + 0.6f;
-        public string InteractPrompt => pick != null ? $"Sit on the {pick.Name}" : "Sit down";
+        public string InteractPrompt => pick == null ? "Sit down" : pick.Bed ? $"Lie down in the {pick.Name}" : $"Sit on the {pick.Name}";
         public bool CanInteract(PlayerCharacter p) => pick != null;
         public void Interact(PlayerCharacter p) { if (pick != null) p.SitOn(pick); }
 
         public void RegisterMcp(McpRegistry reg)
         {
-            reg.AddSync("seat_list", "The seats near the player (chairs, stools, benches, log benches, picnic tables, in lots and out in " +
+            reg.AddSync("seat_list", "The seats near the player (chairs, stools, benches, log benches, picnic tables, and the beds (bed: true), in lots and out in " +
                 "the world): where the hips go, where one stands to sit down, the yaw the sitter faces, who sits there. 'seated' is the " +
                 "player's seat. Sit down with seat_sit (or the interact key near one), get up with seat_stand (or a move key).",
                 S.Object(("radius", S.Num("how far from the player to look (default 12)", 0.5, 200))), (c, a) =>
@@ -324,26 +368,30 @@ namespace Hearthwick.World
                     arr.Add(new JsonObject
                     {
                         ["name"] = s.Name, ["at"] = McpCtx.V3(s.At), ["stand"] = McpCtx.V3(s.Stand), ["yaw_deg"] = Math.Round(Mathf.RadToDeg(s.Yaw), 1),
-                        ["reach"] = Math.Round(s.Reach, 2), ["usable"] = s.IsUsable, ["free"] = s.FreeFor(p), ["two_sided"] = s.Twin != null,
+                        ["reach"] = Math.Round(s.Reach, 2), ["usable"] = s.IsUsable, ["free"] = s.FreeFor(p), ["two_sided"] = s.Twin != null, ["bed"] = s.Bed,
                         ["sitter"] = s.Sitter switch { null => null, PlayerCharacter => "player", Node n => n.Name.ToString(), var o => o.ToString() },
                         ["distance"] = Math.Round(s.At.DistanceTo(p.GlobalPosition), 2),
                     });
                 return McpToolResult.Json(new JsonObject { ["count"] = Seats.Count, ["near"] = arr, ["seated"] = p.Seated != null ? McpCtx.V3(p.Seated.At) : null });
             });
             reg.AddSync("seat_sit", "Sits the player down on a seat: the nearest free one (or the one whose 'at' from seat_list is nearest " +
-                "to x, z). The player walks to it, turns and sits down.",
-                S.Object(("x", S.Num("near this x (optional)")), ("z", S.Num("near this z (optional)")), ("teleport", S.Bool("first stand the player where one sits down from (default false)"))), (c, a) =>
+                "to x, z). The player walks to it, turns and sits down (a bed: lies down in it; bed=true picks only beds, false only seats).",
+                S.Object(("x", S.Num("near this x (optional)")), ("z", S.Num("near this z (optional)")), ("teleport", S.Bool("first stand the player where one sits down from (default false)")),
+                    ("bed", S.Bool("only beds (true) or only seats (false); default either"))), (c, a) =>
             {
                 var p = c.W.Player;
                 var from = a.Has("x") && a.Has("z") ? new Vector3((float)a.Num("x", 0), p.GlobalPosition.Y, (float)a.Num("z", 0)) : p.GlobalPosition;
                 Seat best = null; float bd = float.MaxValue;
+                bool? bed = a.Has("bed") ? a.Bool("bed", false) : null;
                 foreach (var s in Seats.Near(from, 30f))
                 {
-                    if (!s.FreeFor(p) || !s.IsUsable) continue;
+                    if (!s.FreeFor(p) || !s.IsUsable || (bed is bool b && s.Bed != b)) continue;
                     float d = s.At.DistanceSquaredTo(from);
                     if (d < bd) { bd = d; best = s; }
                 }
                 if (best == null) throw new McpToolException("no free seat within 30 m");
+                // (a bed against a wall: from its open side)
+                if (best.Twin != null && (best.StandClear ??= RoomToStand(p, best)) == false && (best.Twin.StandClear ??= RoomToStand(p, best.Twin)) == true) best = best.Twin;
                 if (p.Seated != null) p.StandUp(now: true);
                 if (a.Bool("teleport", false) || best.Stand.DistanceTo(p.GlobalPosition) > 4f) p.Teleport(best.Stand, best.Yaw);
                 p.SitOn(best);

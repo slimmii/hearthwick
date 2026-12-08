@@ -12,6 +12,7 @@
 // cabins and the timetable's shift go out as an entity record (NetWrite / NetRead, Net/EntitySync.cs). The driver is
 // sent as a rider of the cabin whose place is DriverUp or DriverDown (Net/RemotePlayer.cs stands them there).
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using Godot;
 using Hearthwick.Core;
@@ -257,8 +258,8 @@ namespace Hearthwick.CableCar
                     DriverId = SharedWorld.MyId;
                     throttle0 = th;
                 }
-                if (keys && Input.IsActionJustPressed(GameInput.Skip)) world.Toast("You are at the controls: the cabin gets there as fast as you take it.");
-                if (keys && Input.IsActionJustPressed(GameInput.Interact) && world.Focus == null && c.State.Dock < 0)
+                if (keys && GameInput.JustPressed(GameInput.Skip)) world.Toast("You are at the controls: the cabin gets there as fast as you take it.");
+                if (keys && GameInput.JustPressed(GameInput.Interact) && world.Focus == null && c.State.Dock < 0)
                     world.Toast("Bring the cabin into a station first; then E gets you out.");
             }
             if (!Driven) return;
@@ -311,19 +312,17 @@ namespace Hearthwick.CableCar
             along0 = Math.Clamp(along0 + speed0 * dt + c, 0f, Line.Length);
         }
 
-        /// <summary>What the HUD says to the driver.</summary>
-        public string DriveHelp
+        /// <summary>What the HUD says to the driver (Core/PlayerActions.cs).</summary>
+        public IEnumerable<PlayerAction> DriveActions(GameWorld w)
         {
-            get
-            {
-                var c = RidingCabin;
-                if (c == null) return "";
-                var st = c.State;
-                string where = st.Dock >= 0 ? StationName(st.Dock) : st.Speed > 0.05f ? $"Up to {Line.Peak.Name}, {Line.Length - st.Along:0} m to go"
-                    : st.Speed < -0.05f ? $"Down to the valley, {st.Along:0} m to go" : "Stopped on the line";
-                string w = driverUp ? "up" : "down";
-                return $"At the controls  {MathF.Abs(st.Speed) * 3.6f:0} km/h    {where}    W {w}  S brake / back    {(st.Dock >= 0 ? "E get out    " : "")}Right-drag camera";
-            }
+            var c = RidingCabin;
+            if (c == null) yield break;
+            var st = c.State;
+            string where = st.Dock >= 0 ? StationName(st.Dock) : st.Speed > 0.05f ? $"Up to {Line.Peak.Name}, {Line.Length - st.Along:0} m to go"
+                : st.Speed < -0.05f ? $"Down to the valley, {st.Along:0} m to go" : "Stopped on the line";
+            yield return PlayerAction.Note($"At the controls  {MathF.Abs(st.Speed) * 3.6f:0} km/h  ·  {where}");
+            yield return PlayerAction.Key(GameInput.Forward, driverUp ? "Up" : "Down", ActionSlot.Move, 0);
+            yield return PlayerAction.Key(GameInput.Back, "Brake / back", ActionSlot.Move, 1);
         }
 
         // ------------------------------------------------------------------ between games

@@ -82,7 +82,7 @@ namespace Hearthwick.UI
         public override void _Process(double delta)
         {
             if (!Visible || rig == null) return;
-            if (GetViewport().GuiGetFocusOwner() is not LineEdit)
+            if (!Core.GameInput.Typing)
             {
                 if (Input.IsActionPressed(Core.GameInput.Left)) Facing -= (float)delta * 2f;
                 if (Input.IsActionPressed(Core.GameInput.Right)) Facing += (float)delta * 2f;

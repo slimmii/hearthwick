@@ -168,6 +168,8 @@ namespace Hearthwick.Villagers
                 }
                 if (seat != null) Rig.SitReach = seat.Reach;
             }
+            // (in bed in the authority's game: in the same bed here)
+            else if (netPose == RigPose.Sleep && Seats.BedUnder(GlobalPosition) is Seat bed) { if (Seats.Of(this) != bed) Seats.Claim(bed, this); }
             else Seats.Release(this);
         }
 
@@ -222,7 +224,7 @@ namespace Hearthwick.Villagers
             else
             {
                 var fromStreet = nav.Search(nav.Street[nav.Street.Count / 2]);
-                if (Night(Hour) && f.BedFor(this) is NavSpot bed && bed.ApproachIn(fromStreet) is int via && via >= 0)
+                if (Night(Hour) && f.BedFor(this) is NavSpot bed && bed.ApproachIn(fromStreet) is int via && via >= 0 && ClaimBed(bed))
                 {
                     GlobalPosition = W(new NavPoint(bed.X, bed.Y, bed.Z, bed.Level));
                     Spot = bed; Act = ResidentAct.Use; useBlend = 1f; leaving = false;
@@ -284,7 +286,7 @@ namespace Hearthwick.Villagers
             TickLabels(delta);
             // (this game has just taken over walking them: whoever lay or sat in another game's copy gets up)
             if (Act != ResidentAct.Use && Rig.Pose is RigPose.Sleep or RigPose.Sit) Rig.Pose = RigPose.Normal;
-            if ((Act != ResidentAct.Use || Spot == null || Spot.Bed) && Seats.Of(this) != null) Seats.Release(this);
+            if ((Act != ResidentAct.Use || Spot == null) && Seats.Of(this) != null) Seats.Release(this);
             // (the walk was called off halfway up a ladder)
             if (Act != ResidentAct.Walk && (onLadder || Rig.Pose == RigPose.Ladder)) { onLadder = false; Rig.Pose = RigPose.Normal; }
             if (talkT > 0 && Act != ResidentAct.Use)
@@ -326,6 +328,14 @@ namespace Hearthwick.Villagers
             if (Night(h))
             {
                 var bed = f.BedFor(this);
+                if (bed != null && Seats.Taken(Lot, bed.Key, except: this))
+                {
+                    // (somebody else lies in it: a player)
+                    if (lastNight != f.Day && rnd.NextDouble() < 0.5) Say(rnd.Next(2) == 0 ? "Somebody's sleeping in my bed!" : "Oh! My bed is taken...", 3.5);
+                    lastNight = f.Day;
+                    Idle(12 + rnd.NextDouble() * 20, "waiting for their bed");
+                    return;
+                }
                 if (bed != null && bed.ApproachIn(search) is int via && via >= 0)
                 {
                     if (lastNight != f.Day && rnd.NextDouble() < 0.35) Say(rnd.Next(3) switch { 0 => "*yawn* Time for bed...", 1 => "Off to bed with me!", _ => "Goodnight!" }, 3);
@@ -487,7 +497,7 @@ namespace Hearthwick.Villagers
             Speed = 0;
             switch (goal)
             {
-                case Goal.Spot when Spot != null && (Spot.Bed ? f.BedFor(this)?.Key == Spot.Key : f.SeatFree(this, Spot) && Seats.Claim(Seats.Find(Lot, Spot.Key), this)):
+                case Goal.Spot when Spot != null && (Spot.Bed ? f.BedFor(this)?.Key == Spot.Key && ClaimBed(Spot) : f.SeatFree(this, Spot) && Seats.Claim(Seats.Find(Lot, Spot.Key), this)):
                     Act = ResidentAct.Use;
                     useBlend = 0f; leaving = false;
                     useFrom = GlobalPosition; useYawFrom = Yaw;
@@ -571,12 +581,18 @@ namespace Hearthwick.Villagers
             }
             if (Spot.Bed)
             {
+                // (the lot was rebuilt: the same bed again, so no player lies down on them)
+                if (Seats.Of(this) is not Seat held || held.Removed) ClaimBed(Spot);
                 if (!Night(Hour)) { StandUp(false); if (rnd.NextDouble() < 0.4) Say(rnd.Next(3) switch { 0 => "*yawn* Good morning!", 1 => "What a lovely sleep.", _ => "Morning already?" }, 3); }
                 return;
             }
             timer -= dt;
             if (timer <= 0 || Night(Hour)) StandUp(false);
         }
+
+        /// <summary>Takes their bed's place in World/Seats.cs, so no player lies down on them (false: someone lies there).
+        /// A bed with no place there (nowhere to stand beside it) is theirs alone.</summary>
+        bool ClaimBed(NavSpot bed) => Seats.Find(Lot, bed.Key) is not Seat s || Seats.Claim(s, this);
 
         /// <summary>Gets out of bed or up from the seat (now: straight onto the floor beside it).</summary>
         void StandUp(bool now)

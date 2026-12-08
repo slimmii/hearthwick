@@ -16,7 +16,7 @@ using S = Hearthwick.Mcp.McpSchema;
 namespace Hearthwick.Horses
 {
     [GameFeature("horses", 200)]
-    public sealed partial class HorsesFeature : Node3D, IGameFeature, IMcpState
+    public sealed partial class HorsesFeature : Node3D, IGameFeature, IMcpState, IActionSource
     {
         public readonly List<Horse> Horses = new();
         GameWorld world;
@@ -191,11 +191,31 @@ namespace Hearthwick.Horses
             if (p.Fainted) return;
             if (p.Riding != null)
             {
-                if (Input.IsActionJustPressed(GameInput.Interact) && world.Focus == null) { Dismount(); world.InteractUsed = true; }
+                if (GameInput.JustPressed(GameInput.Interact) && world.Focus == null) { Dismount(); world.InteractUsed = true; }
                 return;
             }
-            if (Input.IsActionJustPressed(GameInput.Whistle) && whistleCooldown <= 0) Whistle();
-            if (Input.IsActionJustPressed(GameInput.Emote)) Wave();
+            if (GameInput.JustPressed(GameInput.Whistle) && whistleCooldown <= 0) Whistle();
+            if (GameInput.JustPressed(GameInput.Emote)) Wave();
+        }
+
+        /// <summary>The HUD's keys (Core/PlayerActions.cs): riding a horse, or whistling for one.</summary>
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        {
+            var p = world.Player;
+            if (p.Fainted) yield break;
+            if (p.Riding is Horse)
+            {
+                yield return PlayerAction.Keys("Faster / slower", ActionSlot.Move, 0, GameInput.Forward, GameInput.Back);
+                yield return PlayerAction.Keys("Steer", ActionSlot.Move, 1, GameInput.Left, GameInput.Right);
+                yield return PlayerAction.Key(GameInput.Sprint, "Gallop", ActionSlot.Move, 2);
+                yield return PlayerAction.Key(GameInput.Jump, "Jump", ActionSlot.Move, 3);
+                if (world.Focus == null) yield return PlayerAction.Key(GameInput.Interact, "Get off", ActionSlot.Context, 40);
+                yield break;
+            }
+            if (p.Riding != null || p.OnCliff || p.OnLadder != null) yield break;
+            bool any = LastRidden != null || Horses.Any(x => x.Owned);
+            yield return PlayerAction.Key(GameInput.Whistle, "Horse", ActionSlot.Global, 12, any ? null : "You don't have a horse yet");
+            if (p.Seated == null && !p.Swimming) yield return PlayerAction.Key(GameInput.Emote, "Wave", ActionSlot.Global, 20, more: true);
         }
 
         public void Whistle()

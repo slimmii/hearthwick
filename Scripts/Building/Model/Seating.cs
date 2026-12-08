@@ -33,8 +33,57 @@ namespace Hearthwick.Building.Model
         public (float X, float Z) Stand => (X - MathF.Sin(Yaw) * StandAt, Z - MathF.Cos(Yaw) * StandAt);
     }
 
+    /// <summary>A place to lie in a bed of a lot (lot-local; a double bed has two): where the feet go on the mattress (X, Y,
+    /// Z: a little in front of the middle, so the head lies on the pillow), the yaw the sleeper's rig faces before it tips
+    /// back (toward the foot of the bed: the head points the other way), the floor, the bed's front (Fx, Fz: toward its
+    /// foot, a unit vector), its +x across (Sx, Sz) and the stand points beside it (Sides: where one stands to get in and
+    /// gets out to, the best first: the open side of the bed, then its foot).</summary>
+    public readonly record struct LotBed(long PropUid, int Slot, int Level, float X, float Y, float Z, float Yaw, float Floor, int Fx, int Fz,
+        int Sx, int Sz, (float X, float Z)[] Sides)
+    {
+        public (long, int) Key => (PropUid, Slot);
+    }
+
     public static class Seating
     {
+        /// <summary>The feet of a sleeper over the floor (on the mattress: Building/PropMeshes.cs BedImpl).</summary>
+        public const float BedTop = 0.68f;
+        /// <summary>How far the side of a bed is from the middle of its place, and the foot from where the feet go.</summary>
+        const float BedHalf = 0.55f, BedFoot = 1.25f, BedStand = 0.42f;
+
+        /// <summary>Every place to lie in a lot's beds (lot-local).</summary>
+        public static IEnumerable<LotBed> BedsInLot(LotModel m)
+        {
+            foreach (var p in m.Props)
+            {
+                if (!HomeNav.IsBed(p.Id)) continue;
+                var tiles = new List<(int X, int Z)>(m.FootprintTiles(p));
+                if (tiles.Count == 0) continue;
+                var (fx, fz) = LotModel.PropFront(p);
+                float cx = 0f, cz = 0f;
+                foreach (var t in tiles) { cx += t.X; cz += t.Z; }
+                cx = (cx / tiles.Count + 0.5f) * HomeNav.Tile; cz = (cz / tiles.Count + 0.5f) * HomeNav.Tile;
+                // across the prop's width: its own +x, turned with it (the same turn takes its -z to the front)
+                int sx = -fz, sz = fx;
+                int room = m.RoomAt(p.Level, tiles[0].X, tiles[0].Z);
+                float floor = room != 0 ? HomeNav.FloorY(p.Level) : 0f;
+                float yaw = MathF.Atan2(-fx, -fz);
+                bool dbl = p.Id == "bed_double";
+                var along = dbl ? new[] { -0.53f, 0.53f } : new[] { 0f };
+                for (int i = 0; i < along.Length; i++)
+                {
+                    float ox = cx + sx * along[i] + fx * 0.1f, oz = cz + sz * along[i] + fz * 0.1f;
+                    float side = BedHalf + BedStand;
+                    var foot = (ox + fx * (BedFoot + BedStand), oz + fz * (BedFoot + BedStand));
+                    // a single bed is got into from either side; each half of a double one from its own side or its foot
+                    var sides = dbl
+                        ? new[] { (ox + sx * MathF.Sign(along[i]) * side, oz + sz * MathF.Sign(along[i]) * side), foot }
+                        : new[] { (ox + sx * side, oz + sz * side), (ox - sx * side, oz - sz * side) };
+                    yield return new LotBed(p.Uid, i, p.Level, ox, floor + BedTop, oz, yaw, floor, fx, fz, sx, sz, sides);
+                }
+            }
+        }
+
         /// <summary>How far in front of the seat's front edge one stands to sit down.</summary>
         public const float StandAhead = 0.36f;
 

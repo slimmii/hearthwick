@@ -149,6 +149,15 @@ README.md has the overview, controls and the extension points.
   The rig sits at `Seat.RigAt(rig)` (the seat top less `CharacterRig.SitDrop`, which scales with the character) and
   `SitReach` (how far the seat runs in front of the hips) bends the legs, so they never go through the front edge. A
   new seat prop needs its places and its `Body` (collision, kept clear of the stand point) in `Seating`.
+- **Beds and sleeping** (`Player/SleepFeature.cs`): a bed's places (`Seating.BedsInLot`, which `HomeNav` uses for the
+  residents too) are seats with `Seat.Bed` (`At` the feet on the mattress, `Yaw` facing the foot, a `Twin` per side to
+  get in from), so one sleeper per bed: residents claim theirs (`Resident.ClaimBed`) and wait up when a player lies in
+  it. The player lies with the sit code (`PlayerCharacter.Lie`: the faint's tilt and lift, sent as the lean, so remote
+  copies lie the same and claim the bed, `Seats.BedUnder`). T in bed or on a burning fire's log sleeps: the clock moves
+  on (`CampfireFeature.RestHours`) once every present player sleeps (alone: at once), done by the authority (requests
+  `sleep`, events `sleepers`, `sleep_dark`, `sleep_cancel`, `slept`, `sleep_no`); the fires slept by are stoked
+  (`CampfireFeature.Stoke`). MCP: `sleep` (`bed: true` lies down in the nearest free bed first, `on: false` wakes),
+  `sleep_state`, `seat_sit` with `bed`.
 - **Dogs** (`Ambient/DogsFeature.cs`, `Dog.cs`) never go indoors: `DogsFeature.NoDogs` says where that is (a room of
   a lot: `LotNode.LevelAt`; the windmill: `WorldDecor.InWindmill`), and `Indoors` whether a player is there, which is
   when their dog waits at the door. A new place one can walk into belongs in both. Whose dog it is goes by the
@@ -165,7 +174,7 @@ README.md has the overview, controls and the extension points.
   burns, glows or lies as ash, how big the flames are, follows from the clock, so only the list is sent (event `fires`,
   whole, by the authority on every change and to a newcomer; requests `fire_make`, `fire_toggle`, `fire_rest`) and
   saved. Its two logs are seats (`camp_log` in `Seating`); T on one rests (`fire_rest`: the clock moves on, the fire is
-  stoked). Tame dogs sit round their person's fire (`DogsFeature.ThinkTame` asks `RestingBy` / `PetSpot`). The flames
+  stoked; `Player/SleepFeature.cs`, the same sleep as in a bed, agreed on by every player). Tame dogs sit round their person's fire (`DogsFeature.ThinkTame` asks `RestingBy` / `PetSpot`). The flames
   are wobbled by `Shaders/flame.gdshader` (UV.x a tongue's phase, UV.y how far up it). Sketched in
   `tools/blender_sketch/campfire.py`. MCP: `fire_list`, `fire_make`, `fire_toggle`, `fire_rest` (`sit: true`).
   On a log of a burning fire G (the emote key) plays the guitar (`GuitarFeature`; `PlayerCharacter.Strumming`, the rig's
@@ -191,6 +200,16 @@ README.md has the overview, controls and the extension points.
   order it should appear.
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
+- **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud.cs`): every key's meaning here and now is a
+  `PlayerAction` yielded by whoever owns it (`IActionSource`: a feature, the thing in focus, the thing ridden;
+  `Player/PlayerMoves.cs` for walking, swimming, ladders, cliffs). The slot says where it shows: `Focus` / `Context` in the
+  action bar (greyed with `Blocked`, the reason), `Move` / `Global` in the strip at the bottom left (`More`: only with F1),
+  `Note` as a line over the bar. The interact key's own line is the focus's `InteractPrompt`; the marker floats at its
+  `MarkerPoint`, and Tab picks another of `GameWorld.InReach`. A new key gets an action there, never a line in the HUD.
+  MCP `game_state.actions` lists them.
+- **Keys while typing:** poll a one-shot key with `GameInput.JustPressed(action)`, never `Input.IsActionJustPressed`
+  (Godot keeps that true for the frame even after `GameInput` lets go of the keys typed into a field). `GameInput.Typing`
+  is true whenever an editable text field has the focus (or a panel sets it); held keys are let go while it is.
 - **New systems** are features (`[GameFeature]`) and **new content** goes in registries. Don't grow GameWorld or Main
   for a feature.
 - **Multiplayer** (docs/multiplayer.md): the server (`Scripts/Net/Shared/`) never uses Godot types; `Server/` and

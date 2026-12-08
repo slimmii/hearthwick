@@ -29,7 +29,7 @@ namespace Hearthwick.CableCar
 {
     /// <summary>A cabin of the cable car: its origin is the carriage on the rope, facing up the line; the cabin hangs
     /// under it (Swing) and swings a little as it speeds up and slows down.</summary>
-    public sealed partial class CableCabin : Node3D, IHeading, IRideHelp
+    public sealed partial class CableCabin : Node3D, IHeading, IActionSource
     {
         public CableCarFeature Feature;
         public int Index;
@@ -40,9 +40,15 @@ namespace Hearthwick.CableCar
         public int Door => -CableLine.SideOf(Index);
         public float Heading => Rotation.Y + 0.95f;
         public float MoveSpeed => MathF.Abs(State.Speed);
-        public string RideHelp => Feature.Driving ? Feature.DriveHelp : State.Dock >= 0
-            ? $"{Feature.StationName(State.Dock)}    E get out    Right-drag camera    F1 help"
-            : $"{(State.Up ? "Up to " + Feature.Line.Peak.Name : "Down to the valley")}    T skip to the station    Right-drag camera";
+        /// <summary>The HUD's keys for whoever rides this cabin (Core/PlayerActions.cs); getting out is the interact key's
+        /// own prompt (AlightPoint).</summary>
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        {
+            if (Feature.Driving) { foreach (var a in Feature.DriveActions(w)) yield return a; yield break; }
+            if (State.Dock >= 0) { yield return PlayerAction.Note(Feature.StationName(State.Dock)); yield break; }
+            yield return PlayerAction.Note(State.Up ? "Up to " + Feature.Line.Peak.Name : "Down to the valley");
+            if (SharedWorld.MaySkipTime && !Feature.Driven) yield return PlayerAction.Key(GameInput.Skip, "Skip to the station", ActionSlot.Context, 0);
+        }
 
         /// <summary>Hangs the cabin where the line says it is now.</summary>
         public void Place(CableLine line, CabinState st, float dt)
@@ -329,12 +335,12 @@ namespace Hearthwick.CableCar
                 else SeatPlayer();
                 if (!driving && world.Mode == GameMode.Play && c.State.Dock < 0)
                 {
-                    if (Input.IsActionJustPressed(GameInput.Skip))
+                    if (GameInput.JustPressed(GameInput.Skip))
                     {
                         if (!SharedWorld.MaySkipTime || Driven) world.Toast(NoSkipWhy);
                         else if (!SharedWorld.Ask("cablecar_skip", c.Index.ToString())) Skip(c.Index);
                     }
-                    if (Input.IsActionJustPressed(GameInput.Interact) && world.Focus == null)
+                    if (GameInput.JustPressed(GameInput.Interact) && world.Focus == null)
                         world.Toast(SharedWorld.MaySkipTime && !Driven ? "Hold on: the cable car is between stations. Press T to skip to the end of the ride." : "Hold on: the cable car is between stations.");
                 }
             }

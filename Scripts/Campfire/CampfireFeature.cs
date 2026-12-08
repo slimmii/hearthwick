@@ -2,7 +2,8 @@
 // log to sit on to either side of it). It throws a warm, flickering glow round it (an omni light: faint by day, the
 // brightest thing about at night), crackles with sparks and puts up a thread of smoke. Sit on one of its logs (E, the
 // seats of World/Seats.cs) to rest: T then lets the time pass (until morning at night, a couple of hours by day) while
-// the fire is tended, so it is still burning when the light comes back. Tame dogs come to their person's fire when they
+// the fire is tended, so it is still burning when the light comes back (Player/SleepFeature.cs: the same sleep as in a
+// bed, and in a multiplayer game only once every player sleeps). Tame dogs come to their person's fire when they
 // rest by it and sit round it facing the flames (DogsFeature asks RestingBy / PetSpot), and lie down after a while.
 //
 // A fire burns for six hours of the clock, the last of them low, glows as embers for a while, then lies there as cold
@@ -11,7 +12,7 @@
 // lets their oldest go out.
 //
 // Multiplayer: the fires are the living world's (SharedWorld): the authority keeps the list, a follower asks it to light
-// (fire_make), put out or light again (fire_toggle) and rest (fire_rest: the clock moves on for everyone), and it tells
+// (fire_make) or put out or light again (fire_toggle) (a rest is SleepFeature's: the authority stokes the fire), and it tells
 // everyone the whole list whenever it changes, and a newcomer as soon as they are there (event "fires"). What a fire looks
 // like now everyone works out from the clock, so nothing else is sent. The fires are saved with the world.
 using System;
@@ -32,7 +33,7 @@ using S = Hearthwick.Mcp.McpSchema;
 namespace Hearthwick.Campfire
 {
     [GameFeature("campfire", 330)]
-    public sealed partial class CampfireFeature : Node3D, IGameFeature, IMcpState
+    public sealed partial class CampfireFeature : Node3D, IGameFeature, IMcpState, IActionSource
     {
         public const string Action = "campfire";
         /// <summary>How far in front of the player a fire is lit, how near one its key puts it out or lights it again, and
@@ -69,10 +70,8 @@ namespace Hearthwick.Campfire
             Name = "Campfires";
             GameInput.Define(Action, Key.K);
             BuildFx();
-            BuildFade();
             SharedWorld.On("fire_make", (who, arg) => { if (ParseMake(arg, out var x, out var z, out var yaw)) Make(who, x, z, yaw); });
             SharedWorld.On("fire_toggle", (who, arg) => { if (int.TryParse(arg, out int id)) Toggle(who, id); });
-            SharedWorld.On("fire_rest", (who, arg) => { if (int.TryParse(arg, out int id)) Rest(who, id); });
             SharedWorld.OnEvent("fires", data => Apply(Campfires.Unpack(data)));
             Events.On(Events.GroundChanged, o =>
             {
@@ -161,14 +160,8 @@ namespace Hearthwick.Campfire
             var p = world.Player;
             if (world.Mode == GameMode.Play && !GameInput.Typing)
             {
-                if (Input.IsActionJustPressed(Action)) Press(p);
-                if (Input.IsActionJustPressed(GameInput.Skip) && SeatFire(p) is Fire rf && rf.Lit(Now) && fadeT < 0f)
-                {
-                    if (SharedWorld.MaySkipTime) StartRest(rf);
-                    else world.Toast(SharedWorld.NoSkip);
-                }
+                if (GameInput.JustPressed(Action)) Press(p);
             }
-            Fade(dt);
             if (!SharedWorld.Follower)
             {
                 // a newcomer hears what is burning where
@@ -247,26 +240,17 @@ namespace Hearthwick.Campfire
             Broadcast();
         }
 
-        /// <summary>Rests by a fire: the clock moves on (until morning at night, a couple of hours by day) and the fire is
-        /// tended meanwhile, so it burns on.</summary>
-        public void Rest(IAvatar who, int id)
+        /// <summary>Someone rests by a fire while the clock moves on by `hours` (Player/SleepFeature.cs, which moves it after):
+        /// it is tended meanwhile, so it burns on.</summary>
+        public void Stoke(int id, float hours)
         {
             if (SharedWorld.Follower) return;
             var f = fires.Find(x => x.Id == id);
             if (f == null || !f.Lit(Now)) return;
-            var t = world.Time;
-            if (t.Frozen) { SharedWorld.Tell(who, "toast", "The clock is stopped: no time passes."); return; }
-            if (!SharedWorld.MaySkipTime) { SharedWorld.Tell(who, "toast", SharedWorld.NoSkip); return; }
-            float hours = RestHours(t.Hour);
-            // (stoked for the new hour first, and the others told: a clock that jumped before the fire did would show it
-            // burnt out for a moment)
             double age = Math.Min(f.Age(Now), 20.0);
             f.LitAt = Now + hours * 60.0 - age;
             Sync();
             Broadcast();
-            float h = t.Hour + hours;
-            while (h >= 24f) { h -= 24f; t.Day++; }
-            t.SetHour(h);
         }
 
         public static bool RestNight(float hour) => hour >= 19.5f || hour < 5.5f;
@@ -570,44 +554,6 @@ namespace Hearthwick.Campfire
             smokeSwarm.Commit();
         }
 
-        // ---- resting: a fade to night (or day) and back, the clock moved on in the dark
-
-        CanvasLayer fadeLayer;
-        ColorRect fadeRect;
-        float fadeT = -1f;
-        int restFire = -1;
-        bool restSent;
-        const float FadeOut = 0.8f, FadeHold = 0.5f, FadeIn = 1.1f;
-
-        void BuildFade()
-        {
-            fadeLayer = new CanvasLayer { Name = "RestFade", Layer = 50 };
-            fadeRect = new ColorRect { Color = new Color(0.04f, 0.03f, 0.05f, 0f), MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
-            fadeRect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            fadeLayer.AddChild(fadeRect);
-            AddChild(fadeLayer);
-        }
-
-        void StartRest(Fire f)
-        {
-            fadeT = 0f; restFire = f.Id; restSent = false;
-            fadeRect.Visible = true;
-        }
-
-        void Fade(float dt)
-        {
-            if (fadeT < 0f) return;
-            fadeT += dt;
-            float a = fadeT < FadeOut ? fadeT / FadeOut : fadeT < FadeOut + FadeHold ? 1f : 1f - (fadeT - FadeOut - FadeHold) / FadeIn;
-            fadeRect.Color = new Color(fadeRect.Color, Mathf.Clamp(a, 0f, 1f));
-            if (!restSent && fadeT >= FadeOut)
-            {
-                restSent = true;
-                if (!SharedWorld.Ask("fire_rest", restFire.ToString(CultureInfo.InvariantCulture))) Rest(Me, restFire);
-            }
-            if (fadeT >= FadeOut + FadeHold + FadeIn) { fadeT = -1f; fadeRect.Visible = false; }
-        }
-
         /// <summary>MCP: teleports the player onto a free log of the nearest burning fire and waits till they sit.</summary>
         public async System.Threading.Tasks.Task SitByFire(McpCtx c)
         {
@@ -623,21 +569,34 @@ namespace Hearthwick.Campfire
 
         // ---- the HUD's lines
 
-        /// <summary>What the campfire keys do here now (shown with the interaction prompt).</summary>
-        public IEnumerable<string> PromptLines()
+        string whyNot;
+        double whyNotT;
+
+        /// <summary>What the campfire keys do here now (Core/PlayerActions.cs): the guitar on a log, putting a fire out or
+        /// lighting it again by it, and K anywhere else (greyed where no fire can be lit, with why).</summary>
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             var p = world.Player;
-            if (world.Mode != GameMode.Play) yield break;
             if (SeatFire(p) is Fire sf)
             {
-                if (sf.Lit(Now) && fadeT < 0f)
-                    yield return $"[{GameInput.KeyName(GameInput.Skip)}]  {(RestNight(world.Time.Hour) ? "Rest until morning" : "Rest a couple of hours")}";
+                // (T, to rest: Player/SleepFeature.cs)
                 if (sf.Lit(Now) || p.Strumming)
-                    yield return $"[{GameInput.KeyName(GameInput.Emote)}]  {(p.Strumming ? "Put the guitar away" : "Play the guitar")}";
+                    yield return PlayerAction.Key(GameInput.Emote, p.Strumming ? "Put the guitar away" : "Play the guitar", ActionSlot.Context, 5);
                 yield break;
             }
-            if (!PlayerFree(p) || Near(p.GlobalPosition, ToggleReach) is not Fire f) yield break;
-            yield return $"[{GameInput.KeyName(Action)}]  {(f.Lit(Now) ? "Put out the fire" : "Light the fire again")}";
+            if (!PlayerFree(p)) yield break;
+            if (Near(p.GlobalPosition, ToggleReach) is Fire f)
+            {
+                yield return PlayerAction.Key(Action, f.Lit(Now) ? "Put out the fire" : "Light the fire again", ActionSlot.Context, 5);
+                yield break;
+            }
+            // (where a fire would go costs a few physics queries: asked a few times a second)
+            if (time - whyNotT > 0.35 || time < whyNotT)
+            {
+                whyNotT = time;
+                whyNot = ProblemHere(out _, out _, out _);
+            }
+            yield return PlayerAction.Key(Action, "Campfire", ActionSlot.Global, 13, whyNot);
         }
 
         // ---- new game / save / load
@@ -769,20 +728,19 @@ namespace Hearthwick.Campfire
                     return McpToolResult.Json(Describe(fires.Find(x => x.Id == f.Id) ?? f));
                 }, mutates: true);
             r.Add("fire_rest", "Rests by a campfire, as T on one of its logs: the clock moves on (until 06:30 at night, two hours by day) and the " +
-                "fire is tended meanwhile. The player must sit on one of its logs, or pass sit=true to sit them on the nearest free one first.",
+                "fire is tended meanwhile. The player must sit on one of its logs, or pass sit=true to sit them on the nearest free one first. " +
+                "With others in the game the player sleeps until every player does (as sleep; the answer says who is still awake).",
                 S.Object(("sit", S.Bool("First sit the player down on a log of the nearest fire (teleporting them there)."))), async (c, a) =>
                 {
                     var p = world.Player;
                     if (SeatFire(p) == null && a.Bool("sit", false)) await SitByFire(c);
                     var fire = SeatFire(p) ?? throw new McpToolException("not sitting by a fire (sit=true sits down first)");
                     if (!fire.Lit(Now)) throw new McpToolException("the fire is out (fire_toggle lights it again)");
-                    if (!SharedWorld.MaySkipTime) throw new McpToolException("others are playing: time can only be skipped alone");
-                    float from = world.Time.Hour;
-                    StartRest(fire);
-                    await c.WaitUntil(() => fadeT < 0f, 8, "the rest to end");
+                    var sleep = world.Feature<SleepFeature>() ?? throw new McpToolException("no sleeping in this game");
+                    var res = await sleep.SleepHere(c);
                     // (the list may have been replaced meanwhile: the fire as it is now)
-                    var now = fires.Find(x => x.Id == fire.Id) ?? fire;
-                    return McpToolResult.Json(new JsonObject { ["from_hour"] = Math.Round(from, 2), ["hour"] = Math.Round(world.Time.Hour, 2), ["day"] = world.Time.Day, ["fire"] = Describe(now) });
+                    res["fire"] = Describe(fires.Find(x => x.Id == fire.Id) ?? fire);
+                    return McpToolResult.Json(res);
                 }, mutates: true);
         }
     }

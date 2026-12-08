@@ -51,7 +51,8 @@ How playing together works, and where to change it. For how to play it, see the 
 | who builds where | server | `Msg.LotLock` when build mode opens or closes; a second builder gets `LockDenied` and the lot back |
 | gates | server | `Events.GateChanged` → `Msg.GateSet` |
 | plots | server | `Events.PlotAdded` / `PlotRemoved`; in a multiplayer game plot ids are random (`plot_3fa2c1`) so two players never pick the same |
-| the clock | server | it runs the clock and sends it every second; the authority's jumps (train skips, `time_set`) go to everyone, the others' are put back. Skipping time (T on the train or in the cable car, waiting for the train, ringing for a cabin, resting by a campfire) is only allowed to a player alone in the game (`SharedWorld.MaySkipTime`): checked at the key and again by the authority, which tells the one who asked |
+| the clock | server | it runs the clock and sends it every second; the authority's jumps (train skips, `time_set`) go to everyone, the others' are put back. Skipping time (T on the train or in the cable car, waiting for the train, ringing for a cabin) is only allowed to a player alone in the game (`SharedWorld.MaySkipTime`): checked at the key and again by the authority, which tells the one who asked |
+| sleeping (a bed, a campfire) | the authority | everyone must agree (`Player/SleepFeature.cs`): a player who sleeps asks `sleep` (`bed`, `fire <id>`, `off` on getting up); the authority counts the present players and tells everyone `sleepers` (how many sleep, who is awake); once all sleep it sends `sleep_dark`, waits a second, stokes the fires slept by, moves the clock (which goes to everyone as any jump of the authority's) and sends `slept`. Nothing is saved |
 | who lives in a house (its residents) | server | part of the lot (`LotModel.Residents`), so `Msg.LotSet` carries them |
 | the train, horses nobody rides, farm animals (and who leads which), villagers, residents walking about | the authority | below |
 | a horse being ridden | its rider's game | the rider's state names the horse; the others' copies follow the rider (`Horse.Puppet`) |
@@ -87,7 +88,7 @@ How playing together works, and where to change it. For how to play it, see the 
   feature does it itself. The authority's handlers are registered with `SharedWorld.On`:
   `train_skip`, `train_call`, `train_hold` (MCP `train_board`), `whistle`, `lead`, `lead_fetch`, `unlead`, `unlead_all`,
   `talk`, `villager_look` (a player became a villager: it takes their old look; Player/BecomeFeature.cs), `dog_tame`,
-  `dog_fetch` (MCP `dog_tame` with `fetch`), `dog_pet`, `dog_treat`, `dog_stay` (index|1 or 0), `dog_release`, `fire_make`, `fire_toggle`, `fire_rest` (resting by a campfire moves the clock on, so only alone).
+  `dog_fetch` (MCP `dog_tame` with `fetch`), `dog_pet`, `dog_treat`, `dog_stay` (index|1 or 0), `dog_release`, `fire_make`, `fire_toggle`, `sleep` (`bed`, `fire <id>`, `off`: Player/SleepFeature.cs, the night passes once everyone sleeps).
 - **Events**: the authority tells one player or everyone (`SharedWorld.Tell` → `Msg.Event` → `PeerEvent`, handlers
   with `SharedWorld.OnEvent`): `toast` (the rope went on, slipped off...), `villager_say`, `villager_look` (the authority
   keeps the swapped looks and saves them with the villagers; a resident's is in its lot, so `Msg.LotSet` carries it),

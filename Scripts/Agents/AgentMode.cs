@@ -57,6 +57,7 @@ namespace Hearthwick.Agents
             ["horse_look"] = new[] { ("id", "only the horse you ride: leave id out") },
             ["resident_edit"] = new[] { ("ui", "the character creator is for the eye: pass name, set or random") },
             ["dog_name"] = new[] { ("ask", "the naming card is for the eye: pass name") },
+            ["sleep"] = new[] { ("bed", "walk to a bed and lie down in it first (seat_sit with bed=true and its x, z from seat_list)") },
         };
 
         /// <summary>The build tools that work on a lot: an agent uses them in build mode on that lot (build_enter at the lot first).</summary>
@@ -75,7 +76,7 @@ namespace Hearthwick.Agents
             "railway_info", "train_skip", "cablecar_info", "cablecar_skip", "cablecar_alight",
             "horse_list", "horse_whistle", "villager_list", "resident_list", "resident_add", "resident_edit", "resident_remove",
             "ambient_list", "dog_list", "dog_pet", "dog_treat", "dog_stay", "dog_release", "dog_name", "herd_state", "ladder_list", "seat_list", "seat_stand", "climb_state", "train_alight", "storm_state",
-            "fire_list", "fire_make", "fire_toggle", "fish_list", "fish_pull", "journal_get", "net_state", "net_chat",
+            "fire_list", "fire_make", "fire_toggle", "sleep_state", "fish_list", "fish_pull", "journal_get", "net_state", "net_chat",
         };
 
         public static bool Visible(string tool) => !Fair || !Hidden.Contains(tool);

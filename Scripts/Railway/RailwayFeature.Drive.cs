@@ -168,8 +168,8 @@ namespace Hearthwick.Trains
                 Train.DriverId = SharedWorld.MyId;
                 Train.Throttle = th;
             }
-            if (keys && Input.IsActionJustPressed(GameInput.Skip)) world.Toast("You are driving: the train gets there as fast as you take it.");
-            if (keys && Input.IsActionJustPressed(GameInput.Interact) && world.Focus == null && MathF.Abs(Train.Speed) > StillSpeed)
+            if (keys && GameInput.JustPressed(GameInput.Skip)) world.Toast("You are driving: the train gets there as fast as you take it.");
+            if (keys && GameInput.JustPressed(GameInput.Interact) && world.Focus == null && MathF.Abs(Train.Speed) > StillSpeed)
                 world.Toast("Bring the train to a stop first (S brakes), then E leaves the cab.");
         }
 

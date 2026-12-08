@@ -23,8 +23,13 @@ using S = Hearthwick.Mcp.McpSchema;
 namespace Hearthwick.Journal
 {
     [GameFeature("journal", 350)]
-    public sealed partial class JournalFeature : Node, IGameFeature, IMcpState
+    public sealed partial class JournalFeature : Node, IGameFeature, IMcpState, IActionSource
     {
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        {
+            yield return PlayerAction.Key(Action, "Journal", ActionSlot.Global, 11);
+        }
+
         public const string Action = "journal";
         /// <summary>The towns the player set foot in (for the traveller's deed): entries of this kind, not shown as a page.</summary>
         public const string Place = "place";
@@ -190,7 +195,7 @@ namespace Hearthwick.Journal
                 card = new JournalCard { Name = "JournalCard" };
                 UiRoot.Instance.AddScreen(card);
             }
-            if (Input.IsActionJustPressed(Action) && !GameInput.Typing && (world.Mode == GameMode.Play || screen.Visible)) Toggle(!screen.Visible);
+            if (GameInput.JustPressed(Action) && !GameInput.Typing && (world.Mode == GameMode.Play || screen.Visible)) Toggle(!screen.Visible);
             if (screen.Visible && world.Mode != GameMode.Play) Toggle(false);
             if (screen.Visible) world.InteractUsed = true;         // (E turns no door handles while one reads)
             card.BookOpen = screen.Visible;

@@ -152,6 +152,16 @@ namespace Hearthwick.Net
         /// sits on it, the legs as the seat has them (World/Seats.cs).</summary>
         void OnSeat()
         {
+            if (Rig.Pose == RigPose.Sleep)
+            {
+                // (lying: in the bed here whose mattress their feet are on, if any: the body is lowered under the feet by
+                // the lift, PlayerCharacter.Sit.cs)
+                var feet = GlobalPosition + Rig.Position;
+                var bed = Seats.Of(this);
+                if (bed == null || bed.Removed || !bed.Bed || bed.At.DistanceSquaredTo(feet) > 0.16f) bed = Seats.BedUnder(feet);
+                if (bed != null) Seats.Claim(bed, this); else Seats.Release(this);
+                return;
+            }
             if (Rig.Pose is not (RigPose.Sit or RigPose.Guitar)) { Seats.Release(this); return; }
             var seat = Seats.Of(this);
             if (seat == null || seat.Removed || seat.RigAt(Rig).DistanceSquaredTo(GlobalPosition) > 0.09f)

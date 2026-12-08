@@ -3,6 +3,10 @@
 // else to use) gets them up again, back onto the floor in front. The body is carried (no physics) the whole time, the
 // rig sits (RigPose.Sit, its legs from the seat's reach). Taking the seat away (its prop moved, the lot edited) stands
 // them up where they are.
+//
+// A bed is a seat too (Seat.Bed): one climbs in from beside it and lies on one's back, the rig in the Sleep pose tipped
+// back onto the pillow as a resident in bed is and as a fainted player lies (PlayerCharacter.Faint.cs: the same tilt and
+// lift, so another player's copy of them lies the same: Net/NetFeature.cs sends it as the lean).
 using System;
 using Godot;
 using Hearthwick.Characters;
@@ -19,6 +23,10 @@ namespace Hearthwick.Player
         /// <summary>Playing the guitar on the seat (Campfire/GuitarFeature.cs): the rig sits with it (RigPose.Guitar).
         /// Getting up puts it away.</summary>
         public bool Strumming;
+        /// <summary>How far they lie in a bed: 0 not .. 1 lying on their back (it runs with climbing in and out).</summary>
+        public float Lie { get; private set; }
+        /// <summary>Lying settled in a bed.</summary>
+        public bool InBed => Sitting && Seated.Bed;
 
         enum SitPhase { None, Walk, Down, On, Up }
         SitPhase sitPhase;
@@ -44,7 +52,8 @@ namespace Hearthwick.Player
             if (now || sitPhase == SitPhase.Walk) { LeaveSeat(sitPhase != SitPhase.Walk); return; }
             if (sitPhase == SitPhase.Up) return;
             Strumming = false;
-            sitFrom = GlobalPosition; sitT = 0f;
+            // (from a bed: from where the feet are, not the body lowered under them: LieStep)
+            sitFrom = GlobalPosition + Vector3.Up * Lying(Lie, Rig.Scale.Y).Lift; sitT = 0f;
             sitPhase = SitPhase.Up;
         }
 
@@ -55,7 +64,8 @@ namespace Hearthwick.Player
             Seats.Release(this);
             Seated = null; sitPhase = SitPhase.None; Strumming = false;
             Velocity = new Vector3(0, -1f, 0);
-            if (Rig.Pose is RigPose.Sit or RigPose.Guitar) Rig.Pose = RigPose.Normal;
+            if (Rig.Pose is RigPose.Sit or RigPose.Guitar || (Lie > 0f && Rig.Pose == RigPose.Sleep)) Rig.Pose = RigPose.Normal;
+            if (Lie > 0f) { Lie = 0f; Rig.Rotation = new Vector3(0, Facing, 0); Rig.Position = Vector3.Zero; }
         }
 
         void SitStep(float dt, Vector3 wish, bool jump)
@@ -128,7 +138,27 @@ namespace Hearthwick.Player
                     break;
                 }
             }
-            Rig.Rotation = new Vector3(0, Facing, 0);
+            if (s.Bed) LieStep();
+            else Rig.Rotation = new Vector3(0, Facing, 0);
+        }
+
+        /// <summary>In a bed: the sit's phases tip them back onto the pillow (Lie follows how far in they are), the rig in the
+        /// Sleep pose once they are half way down, and the body lowered by the lift that puts the back on the mattress.</summary>
+        void LieStep()
+        {
+            Lie = sitPhase switch
+            {
+                SitPhase.Down => Mathf.SmoothStep(0.3f, 1f, sitT),
+                SitPhase.On => 1f,
+                SitPhase.Up => 1f - Mathf.SmoothStep(0f, 0.6f, sitT),
+                _ => 0f,
+            };
+            if (Rig.Pose is RigPose.Sit or RigPose.Sleep) Rig.Pose = Lie > 0.4f ? RigPose.Sleep : RigPose.Normal;
+            var (tilt, lift) = Lying(Lie, Rig.Scale.Y);
+            Rig.Rotation = new Vector3(tilt, Facing, 0);
+            Rig.Position = new Vector3(0, lift, 0);
+            // (the feet stay where the bed puts them: the lift raises the back onto the mattress, so the body goes down by it)
+            GlobalPosition -= Vector3.Up * lift;
         }
     }
 }
