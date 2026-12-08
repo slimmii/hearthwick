@@ -43,12 +43,13 @@ namespace Hearthwick.UI
             var w = GameWorld.Current;
             col.AddChild(UiTheme.Button("Resume", Close, 21, size));
             col.AddChild(UiTheme.Button("Change my look", () => { Close(); Main.Instance.OpenCreator(true); }, 21, size));
-            // one's own dogs (the nearest few) may be given another name
+            // one's own dogs (those told to stay first, wherever they are, so they can be called; then the nearest): a card to
+            // rename one, tell it to stay or come, or let it go
             if (w.Feature<Ambient.DogsFeature>() is { } dogs)
-                foreach (var d in dogs.MyDogs.OrderBy(d => d.GlobalPosition.DistanceSquaredTo(w.Player.GlobalPosition)).Take(3).ToList())
+                foreach (var d in dogs.MyDogs.OrderBy(d => d.Staying ? 0 : 1).ThenBy(d => d.GlobalPosition.DistanceSquaredTo(w.Player.GlobalPosition)).Take(4).ToList())
                 {
                     var dog = d;
-                    var b = UiTheme.Button($"Rename {dog.DogName}", () => { Close(); dogs.OfferName(dog, false); }, 21, size);
+                    var b = UiTheme.Button(dog.Staying ? $"{dog.DogName} (staying)…" : $"{dog.DogName}…", () => { Close(); dogs.OfferName(dog, false); }, 21, size);
                     b.ClipText = true;
                     col.AddChild(b);
                 }
@@ -66,6 +67,7 @@ namespace Hearthwick.UI
                 "Shift   sprint     Ctrl   walk\n" +
                 "Space   jump (again in the air: a front flip)\n" +
                 "E   interact (build, ride, talk, board the train, tame a dog)\n" +
+                "X   give a dog a treat     V   tell your dog to stay / come\n" +
                 "E   facing water: cast a line, pull when the float goes under\n" +
                 "J   journal\n" +
                 "P   mark out a new plot\n" +

@@ -5,8 +5,8 @@
 // and low things, finds a way round what it cannot cross (DogsFeature.Ways.cs) and turns up behind them again after a
 // train ride. It never goes into a building (a room of a house, the windmill): when its person goes indoors it sits
 // down outside the door they went in and waits, and it comes along again when they come out, by whichever door. E on a
-// tame dog pets it. Whose dog it is goes by the player's name, so it is still theirs after they left and came back;
-// until then it waits where they left it. Tame dogs are saved.
+// tame dog pets it, and X gives it a treat (DogsFeature.Treats.cs). Whose dog it is goes by the player's name, so it is
+// still theirs after they left and came back; until then it waits where they left it. Tame dogs are saved.
 //
 // In a multiplayer game the game that simulates the living world (SharedWorld) thinks for the dogs, for every player:
 // another player's E asks it to tame or pet, and their dog follows the path they walk. The other games show copies
@@ -68,6 +68,8 @@ namespace Hearthwick.Ambient
             SharedWorld.OnEvent("dog_love", arg => Love(DogAt(arg)));
             SharedWorld.OnEvent("toast", t => world.Toast(t));
             InitNames();
+            InitTreats();
+            InitCommands();
             // a plot's pad came or went under a dog: it stands on the new ground
             Events.On(Events.GroundChanged, o =>
             {
@@ -196,6 +198,7 @@ namespace Hearthwick.Ambient
             if (world == null || !world.Ready || SharedWorld.Follower) return;
             float dt = Mathf.Min((float)delta, 0.05f);
             Walked(dt);
+            Spread();
             slots.Clear();
             foreach (var d in Dogs)
             {
@@ -210,7 +213,7 @@ namespace Hearthwick.Ambient
                 if (!d.Tamed) ThinkWild(d, dt, near, nd);
                 else
                 {
-                    if (d.Person != null) { slots.TryGetValue(d.Person, out int s); d.slot = s; slots[d.Person] = s + 1; }
+                    if (d.Person != null && !d.Staying) { slots.TryGetValue(d.Person, out int s); d.slot = s; slots[d.Person] = s + 1; }
                     ThinkTame(d, dt, near, nd);
                 }
                 d.Step(dt, this);
@@ -357,6 +360,9 @@ namespace Hearthwick.Ambient
             d.wayCool -= dt;
             d.joinCool -= dt;
 
+            // given a treat: it comes up to the hand, sits and munches (DogsFeature.Treats.cs)
+            if (ThinkTreat(d, dt, pos)) return;
+
             // being petted: it sits and wags (until they walk off)
             if (d.petT > 0f && d.petBy != null && d.petBy.Present && Flat(d.petBy.Ground - pos) < 3.5f)
             {
@@ -369,6 +375,21 @@ namespace Hearthwick.Ambient
                 return;
             }
             d.petT = 0f;
+
+            // told to stay: it keeps its place, sits and after a while lies down, until its person calls it along
+            if (d.Staying)
+            {
+                d.Goal = null; d.Way.Clear(); d.Push = Vector3.Zero;
+                d.Waiting = false; d.Face = null; d.arc = null;
+                d.lostT = d.farT = 0f; d.noWay = false;
+                d.restT += dt;
+                d.Pose = d.Swimming ? DogPose.Stand : d.restT > 40f ? DogPose.Lie : DogPose.Sit;
+                // (it perks up and wags when its person comes by)
+                bool by = o != null && Flat(o.Ground - pos) < 6f;
+                d.Watch = by ? o.Ground : nd < 10f ? near.Ground : null;
+                d.Happy = by && o.Ground.DistanceTo(pos) < 3f;
+                return;
+            }
 
             if (o == null)
             {
@@ -441,10 +462,13 @@ namespace Hearthwick.Ambient
                 return;
             }
 
-            // at their heels: the spot a little way back along the path they walked
+            // at their heels: the spot a little way back along the path they walked; or, while they stand still with more
+            // dogs, its own place in the arc round them (DogsFeature.Commands.cs)
             var heel = Back(tr, (o.Mounted ? 2.8f : 1.4f) + d.slot * 0.8f) ?? op;
+            bool inArc = !moving && d.arc != null;
+            if (inArc) heel = d.arc.Value;
             float hd = Flat(heel - pos);
-            if (moving || hd > (d.Goal != null ? 0.35f : 1.1f))
+            if (moving || hd > (d.Goal != null ? 0.35f : inArc ? 0.45f : 1.1f))
             {
                 float pace = dist > 14f ? Dog.SprintSpeed : Mathf.Clamp(tr.Speed * 1.2f + hd * 1.8f, Dog.WalkSpeed, Dog.RunSpeed);
                 Go(d, pos, heel, pace, moving ? tr.Speed : 0f, dt);
@@ -535,6 +559,7 @@ namespace Hearthwick.Ambient
             }
             d.Leader = null;
             d.SetOwner(who.DisplayName, who);
+            d.freed = false;
             d.wild = WIdle;
             d.Goal = null; d.Way.Clear();
             d.noWay = false; d.lostT = d.farT = d.restT = 0f;
@@ -587,15 +612,18 @@ namespace Hearthwick.Ambient
         readonly List<Heart> hearts = new();
         static Mesh heartMesh;
 
-        /// <summary>Three hearts rise from a dog (in every game: the others are told).</summary>
-        void Love(Dog d)
+        /// <summary>Hearts rise from a dog, three for a pat, a burst for a treat (in every game: the others are told).</summary>
+        void Love(Dog d, int n = 3)
         {
             if (d == null || !d.Visible) return;
-            for (int i = 0; i < 3; i++)
+            float gap = n > 3 ? 0.13f : 0.17f, every = n > 3 ? 0.11f : 0.24f;
+            for (int i = 0; i < n; i++)
             {
                 var node = new MeshInstance3D { Mesh = HeartMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
                 AddChild(node);
-                hearts.Add(new Heart { Node = node, On = d, T = -i * 0.24f, Side = (i - 1) * 0.17f });
+                // (a burst comes out of the middle first, then the sides, by turns)
+                int o = n > 3 ? (i % 2 == 0 ? i / 2 : -(i + 1) / 2) : i - 1;
+                hearts.Add(new Heart { Node = node, On = d, T = -i * every, Side = o * gap });
             }
         }
 
@@ -689,6 +717,8 @@ namespace Hearthwick.Ambient
                 d.Animate(dt);
             }
             Hearts(dt);
+            Feeds(dt);
+            Commands();
         }
 
         /// <summary>A copy's update from the game that thinks for the dogs (Net/EntitySync.cs).</summary>
@@ -711,7 +741,8 @@ namespace Hearthwick.Ambient
                 d.Place(d.GlobalPosition, d.Yaw);
                 d.Halt();
                 d.wild = WIdle; d.wildT = R(3f);
-                d.noWay = false; d.lostT = d.farT = d.petT = 0f;
+                d.noWay = false; d.lostT = d.farT = d.petT = d.treatT = 0f;
+                d.Munching = false;
             }
         }
 
@@ -722,6 +753,7 @@ namespace Hearthwick.Ambient
             if (card != null && card.IsOpen) card.Finish(null);
             foreach (var h in hearts) h.Node.QueueFree();
             hearts.Clear();
+            ResetTreats();
             tracks.Clear();
             foreach (var d in Dogs)
             {
@@ -733,7 +765,7 @@ namespace Hearthwick.Ambient
                 d.Place(b.At, b.Yaw);
                 d.Halt();
                 d.Pose = DogPose.Stand;
-                d.Waiting = false;
+                d.Waiting = false; d.Staying = false; d.arc = null; d.freed = false;
                 d.wild = WIdle; d.wildT = R(5f); d.greetCool = 0f; d.roamT = 40f + R(100f);
                 d.noWay = false; d.lostT = d.farT = d.petT = d.restT = d.gladT = d.wayCool = d.joinCool = 0f;
                 d.petBy = null;
@@ -745,22 +777,53 @@ namespace Hearthwick.Ambient
         public JsonNode Save()
         {
             var arr = new JsonArray();
+            var free = new JsonArray();
             foreach (var d in Dogs)
             {
-                if (!d.Tamed) continue;
                 var p = d.GlobalPosition;
+                if (!d.Tamed)
+                {
+                    // a dog someone let go: where it roams now and what it was called
+                    if (d.freed)
+                        free.Add(new JsonObject
+                        {
+                            ["i"] = d.Index, ["name"] = d.DogName, ["look"] = d.Look, ["pup"] = d.Pup, ["size"] = Math.Round(d.Size, 3),
+                            ["pos"] = new JsonArray(Math.Round(p.X, 2), Math.Round(p.Y, 2), Math.Round(p.Z, 2)), ["yaw"] = Math.Round(d.Yaw, 2),
+                            ["home"] = new JsonArray(Math.Round(d.Home.X, 2), Math.Round(d.Home.Z, 2)),
+                            ["origin"] = new JsonArray(Math.Round(d.Origin.X, 2), Math.Round(d.Origin.Z, 2)),
+                        });
+                    continue;
+                }
                 arr.Add(new JsonObject
                 {
                     ["i"] = d.Index, ["name"] = d.DogName, ["look"] = d.Look, ["pup"] = d.Pup, ["size"] = Math.Round(d.Size, 3), ["owner"] = d.OwnerName,
                     ["pos"] = new JsonArray(Math.Round(p.X, 2), Math.Round(p.Y, 2), Math.Round(p.Z, 2)), ["yaw"] = Math.Round(d.Yaw, 2),
+                    ["stay"] = d.Staying,
                 });
             }
-            return new JsonObject { ["tamed"] = arr };
+            return new JsonObject { ["tamed"] = arr, ["released"] = free };
         }
 
         public void Load(JsonNode data)
         {
             Reset();
+            if (data?["released"] is JsonArray free)
+                foreach (var n in free)
+                {
+                    int i = (int?)n["i"] ?? -1;
+                    if (i < 0 || i >= Dogs.Count || n["pos"] is not JsonArray pos || pos.Count != 3) continue;
+                    var d = Dogs[i];
+                    d.SetLook((int?)n["look"] ?? d.Look, (bool?)n["pup"] ?? d.Pup, (string)n["name"] ?? d.DogName, (float?)n["size"] ?? d.Size);
+                    // (a pack of its own: the others it was born with go on without it)
+                    foreach (var m in Dogs) if (m.Leader == d) m.Leader = null;
+                    d.Leader = null;
+                    var p = new Vector3((float)pos[0], (float)pos[1], (float)pos[2]);
+                    p.Y = Mathf.Max(p.Y, hf.Height(p.X, p.Z));
+                    d.Origin = n["origin"] is JsonArray o && o.Count == 2 ? new Vector3((float)o[0], 0, (float)o[1]) : new Vector3(p.X, 0, p.Z);
+                    d.Home = n["home"] is JsonArray h && h.Count == 2 ? new Vector3((float)h[0], 0, (float)h[1]) : d.Origin;
+                    d.Place(p, (float?)n["yaw"] ?? 0f);
+                    d.freed = true;
+                }
             if (data?["tamed"] is not JsonArray arr) return;
             foreach (var n in arr)
             {
@@ -776,6 +839,7 @@ namespace Hearthwick.Ambient
                 p.Y = Mathf.Max(p.Y, hf.Height(p.X, p.Z));
                 d.Place(p, (float?)n["yaw"] ?? 0f);
                 d.Pose = DogPose.Sit;
+                d.Staying = (bool?)n["stay"] ?? false;
             }
         }
 
@@ -796,8 +860,10 @@ namespace Hearthwick.Ambient
                 ["pose"] = d.Pose.ToString(), ["speed"] = Math.Round(d.Speed, 2), ["tamed"] = d.Tamed, ["distance"] = Math.Round(Flat(p - Me.Ground), 1),
                 ["in_a_room"] = NoDogs(p),
             };
-            if (d.Tamed) { o["owner"] = d.OwnerName; o["owner_here"] = d.Person != null; o["waiting_outside"] = d.Waiting; }
-            else { o["doing"] = d.wild == WGreet ? "greeting" : d.wild == WWalk ? "walking" : "idle"; o["pack"] = (d.Leader ?? d).Index; }
+            if (d.Tamed) { o["owner"] = d.OwnerName; o["owner_here"] = d.Person != null; o["waiting_outside"] = d.Waiting; o["staying"] = d.Staying; }
+            if (d.arc is Vector3 arcAt) o["arc_spot"] = McpCtx.V3(arcAt);
+            else { o["doing"] = d.wild == WGreet ? "greeting" : d.wild == WWalk ? "walking" : "idle"; o["pack"] = (d.Leader ?? d).Index; if (d.freed) o["released"] = true; }
+            if (d.Munching) o["munching"] = true;
             if (d.Swimming) o["swimming"] = true;
             if (d.Airborne) o["leaping"] = true;
             if (d.Way.Count > 0) o["way_round"] = d.Way.Count;
@@ -857,6 +923,8 @@ namespace Hearthwick.Ambient
                     return McpToolResult.Json(Describe(pick));
                 }, mutates: true);
             RegisterNameTools(r);
+            RegisterTreatTools(r);
+            RegisterCommandTools(r);
             r.Add("dog_pet", "Pets a tame dog (as pressing E facing it): the nearest tame one within reach, or the one with this index.",
                 S.Object(("index", S.Int("Which dog (dog_list). Default: the nearest tame one."))), async (c, a) =>
                 {

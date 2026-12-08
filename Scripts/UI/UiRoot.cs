@@ -167,6 +167,10 @@ namespace Hearthwick.UI
             {
                 var lines = new List<string>();
                 if (f != null) lines.Add($"[{GameInput.KeyName(GameInput.Interact)}]  {f.InteractPrompt}");
+                if (f is Ambient.Dog && w.Feature<Ambient.DogsFeature>()?.TreatFocus is Ambient.Dog fed)
+                    lines.Add($"[{GameInput.KeyName(Ambient.DogsFeature.TreatAction)}]  Give {fed.DogName} a treat");
+                if (f is Ambient.Dog && w.Feature<Ambient.DogsFeature>()?.StayFocus is Ambient.Dog told)
+                    lines.Add($"[{GameInput.KeyName(Ambient.DogsFeature.StayAction)}]  {(told.Staying ? $"Call {told.DogName} along" : $"Tell {told.DogName} to stay")}");
                 if (become != null) lines.Add($"[{GameInput.KeyName(Player.BecomeFeature.Action)}]  Become {become.BecomeLook.Name}");
                 if (ledge) lines.Add($"[{GameInput.KeyName(GameInput.Jump)}]  Climb out");
                 if (seated) lines.Add($"[{GameInput.KeyName(GameInput.Interact)}]  Get up");

@@ -79,6 +79,10 @@ namespace Hearthwick.Ambient
         public bool Waiting;
         /// <summary>The game that thinks for it steps it (near a player, or with its person).</summary>
         public bool Awake;
+        /// <summary>Chewing a treat it was given (DogsFeature.Treats.cs).</summary>
+        public bool Munching;
+        /// <summary>Told to stay (DogsFeature.Commands.cs): it keeps its place until its person calls it along again.</summary>
+        public bool Staying;
 
         public bool Swimming { get; private set; }
         public bool Airborne { get; private set; }
@@ -91,10 +95,15 @@ namespace Hearthwick.Ambient
 
         // (the feature's notes on this dog)
         internal int wild, slot;
-        internal float wildT, greetCool, roamT, wayCool, joinCool, lostT, farT, petT, restT, gladT;
+        internal float wildT, greetCool, roamT, wayCool, joinCool, lostT, farT, petT, restT, gladT, treatT;
         internal bool noWay, met;
         internal Vector3 wayTo;
-        internal IAvatar petBy;
+        /// <summary>Its place in the arc round its person while they stand still with more dogs (null: at their heels).</summary>
+        internal Vector3? arc;
+        /// <summary>Let go by its person (DogsFeature.Commands.cs): a wild dog again, but it keeps the name it was given and
+        /// roams where it was let go, and is saved so.</summary>
+        internal bool freed;
+        internal IAvatar petBy, treatBy;
         /// <summary>As it was born: a new game puts it back.</summary>
         internal (int Look, bool Pup, string Name, float Size, Vector3 At, float Yaw, Dog Leader) born;
 
@@ -102,7 +111,7 @@ namespace Hearthwick.Ambient
         readonly Node3D[] legs = new Node3D[4];
         MeshInstance3D collar;
         Label3D tag;
-        float speed, leapT, phase, time, wagPhase, sitK, lieK, sniffK, swimK, airK, wagK, lookYaw, tiltK, lastY, climb;
+        float speed, leapT, phase, time, wagPhase, sitK, lieK, sniffK, swimK, airK, wagK, lookYaw, tiltK, lastY, climb, munchK, snapT;
         static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail, Mesh Collar)> looks = new();
         readonly List<MeshInstance3D> casters = new();
         bool shadows = true;
@@ -184,7 +193,7 @@ namespace Hearthwick.Ambient
             Person = name == null ? null : who;
             if (collar != null) collar.Visible = Tamed;
             if (tag != null) tag.Visible = Tamed;
-            if (!Tamed) Waiting = false;
+            if (!Tamed) { Waiting = false; Staying = false; arc = null; }
         }
 
         /// <summary>Puts it somewhere, standing still.</summary>
@@ -207,7 +216,7 @@ namespace Hearthwick.Ambient
             Velocity = Vector3.Zero;
             speed = 0f; leapT = 0f; StuckT = 0f;
             Goal = null; Way.Clear(); Push = Vector3.Zero;
-            Watch = null; Face = null; Happy = false;
+            Watch = null; Face = null; Happy = false; Munching = false;
             Airborne = false;
             Awake = false;
         }
@@ -238,14 +247,24 @@ namespace Hearthwick.Ambient
 
         public void Interact(PlayerCharacter p) => GameWorld.Current?.Feature<DogsFeature>()?.Use(this);
 
+        // ---- a treat (DogsFeature.Treats.cs)
+
+        public const float SnapTime = 0.3f;
+
+        /// <summary>Where its mouth is, under the tip of its muzzle (where a treat goes in).</summary>
+        public Vector3 Mouth => head != null ? head.GlobalTransform * new Vector3(0, 0.13f, -0.44f) : GlobalPosition + Vector3.Up * (0.45f * Size);
+
+        /// <summary>The head darts at a treat (in every game: its own animation).</summary>
+        public void Snap() => snapT = SnapTime;
+
         // ---- a copy of a dog in someone else's world: it goes where their game says
 
         NetFollow net;
         DogPose netPose;
         byte netFlags;
-        public const byte FlagSwim = 1, FlagAir = 2, FlagHappy = 4, FlagTamed = 8, FlagWaiting = 16;
+        public const byte FlagSwim = 1, FlagAir = 2, FlagHappy = 4, FlagTamed = 8, FlagWaiting = 16, FlagMunch = 32, FlagStay = 64;
 
-        public byte NetFlags => (byte)((Swimming ? FlagSwim : 0) | (Airborne ? FlagAir : 0) | (Happy ? FlagHappy : 0) | (Tamed ? FlagTamed : 0) | (Waiting ? FlagWaiting : 0));
+        public byte NetFlags => (byte)((Swimming ? FlagSwim : 0) | (Airborne ? FlagAir : 0) | (Happy ? FlagHappy : 0) | (Tamed ? FlagTamed : 0) | (Waiting ? FlagWaiting : 0) | (Munching ? FlagMunch : 0) | (Staying ? FlagStay : 0));
 
         public void NetTo(Vector3 pos, float yaw, float spd, DogPose pose, byte flags)
         {
@@ -269,6 +288,8 @@ namespace Hearthwick.Ambient
             Airborne = (netFlags & FlagAir) != 0;
             Happy = (netFlags & FlagHappy) != 0;
             Waiting = (netFlags & FlagWaiting) != 0;
+            Munching = (netFlags & FlagMunch) != 0;
+            Staying = (netFlags & FlagStay) != 0;
             Velocity = Vector3.Zero;
         }
 
@@ -395,6 +416,8 @@ namespace Hearthwick.Ambient
             swimK = To(swimK, Swimming, 4f, dt);
             airK = To(airK, Airborne, 9f, dt);
             wagK = Mathf.Lerp(wagK, Happy ? 1f : 0f, 1f - Mathf.Exp(-dt * 5f));
+            munchK = To(munchK, Munching, 5f, dt);
+            snapT = Mathf.Max(0f, snapT - dt);
 
             // the legs: a trot's diagonal pairs, and from a run on the front pair, then the hind pair (bounding along)
             phase += dt * (1.5f + s * 0.34f) / Mathf.Sqrt(Size);
@@ -436,7 +459,13 @@ namespace Hearthwick.Ambient
             tiltK = Mathf.Lerp(tiltK, Happy && sitK > 0.6f ? 1f : 0f, 1f - Mathf.Exp(-dt * 3f));
             float hx = -sitK * (SitPitch - 0.1f) - sniffK * 0.95f - lieK * 0.3f + swimK * 0.3f
                        + (still ? Mathf.Sin(time * 0.9f) * 0.03f : Mathf.Sin(a * 2f) * 0.035f) + sniffK * Mathf.Sin(time * 7f) * 0.06f;
-            head.Rotation = new Vector3(hx, lookYaw * (1f - sniffK) + sniffK * Mathf.Sin(time * 2.3f) * 0.25f, tiltK * Mathf.Sin(time * 0.8f) * 0.28f);
+            // chewing a treat: the nose up a little, the jaw going (the whole head bobs with it)
+            hx += munchK * (0.12f + Mathf.Abs(Mathf.Sin(time * 13f)) * 0.09f);
+            head.Rotation = new Vector3(hx, lookYaw * (1f - sniffK) * (1f - munchK * 0.7f) + sniffK * Mathf.Sin(time * 2.3f) * 0.25f,
+                tiltK * Mathf.Sin(time * 0.8f) * 0.28f * (1f - munchK));
+            // snapping up a treat: the head darts forward and back
+            float dart = snapT > 0f ? Mathf.Sin((1f - snapT / SnapTime) * Mathf.Pi) : 0f;
+            head.Position = HeadAt + new Vector3(0, 0.02f, -0.07f) * dart;
 
             // the tail: wags a little always, hard when it is happy; streams out behind at a run, lies flat when it rests
             wagPhase += dt * Mathf.Lerp(still ? 3f : 7f, 17f, wagK);

@@ -1,6 +1,8 @@
 // The little card that asks what a dog one just tamed is to be called (DogsFeature.OfferName; the pause menu offers it
 // again for one's own dogs). The name it came with is filled in: Enter or "Call it ..." gives it the typed name,
 // Esc or "Keep ..." leaves it as it is. While it is open the keys type (GameInput.Typing) and the pointer is free.
+// From the pause menu it also tells the dog to stay or to come along, and lets it go into the wild ("Let go...", which
+// asks once more before it does; DogsFeature.Commands.cs).
 using System;
 using Godot;
 using Hearthwick.Core;
@@ -12,8 +14,11 @@ namespace Hearthwick.Ambient
     {
         Label title;
         LineEdit edit;
-        Button keep, call;
+        Button keep, call, stay, free;
+        HBoxContainer more;
         Action<string> done;
+        Action onStay, onFree;
+        bool sure;
         /// <summary>The dog it is open for (null: closed).</summary>
         public Dog Dog { get; private set; }
 
@@ -42,6 +47,13 @@ namespace Hearthwick.Ambient
             row.AddChild(keep);
             row.AddChild(call);
             col.AddChild(row);
+            more = UiTheme.HBox(10);
+            more.Alignment = BoxContainer.AlignmentMode.Center;
+            stay = UiTheme.Button("", () => { var cb = onStay; Finish(null); cb?.Invoke(); }, 18, new Vector2(170, 44));
+            free = UiTheme.Button("", Free, 18, new Vector2(170, 44));
+            more.AddChild(stay);
+            more.AddChild(free);
+            col.AddChild(more);
             var panel = UiTheme.Panel(col, UiTheme.Box(new Color(UiTheme.Cream, 0.97f), UiTheme.Brown, 3, 18, 20, 8));
             // (below the toasts, which say whose it is now)
             AddChild(UiTheme.CenterStrip(panel, top: true, 260));
@@ -51,10 +63,17 @@ namespace Hearthwick.Ambient
         public bool IsOpen => Visible && Dog != null;
 
         /// <summary>Asks for a name for this dog; done gets the name typed (null: keep the one it has).</summary>
-        public void Open(Dog d, string heading, Action<string> onDone)
+        public void Open(Dog d, string heading, Action<string> onDone, Action stayOrCome = null, Action letGo = null)
         {
             Dog = d;
             done = onDone;
+            onStay = stayOrCome; onFree = letGo;
+            sure = false;
+            more.Visible = stayOrCome != null || letGo != null;
+            stay.Visible = stayOrCome != null;
+            stay.Text = Short(d.Staying ? $"Come, {d.DogName}!" : $"Stay, {d.DogName}!");
+            free.Visible = letGo != null;
+            free.Text = "Let go…";
             title.Text = heading;
             edit.Text = d.DogName;
             keep.Text = Short($"Keep {d.DogName}");
@@ -73,6 +92,15 @@ namespace Hearthwick.Ambient
             call.Disabled = t.Length == 0;
         }
 
+        /// <summary>"Let go...": the first press asks if one is sure, the second lets the dog go.</summary>
+        void Free()
+        {
+            if (!sure) { sure = true; free.Text = "Really let go?"; return; }
+            var cb = onFree;
+            Finish(null);
+            cb?.Invoke();
+        }
+
         static string Short(string s) => s.Length > 22 ? s[..21] + "…" : s;
 
         /// <summary>Closes it with this name (null: kept as it was).</summary>
@@ -82,6 +110,7 @@ namespace Hearthwick.Ambient
             var cb = done;
             Dog = null;
             done = null;
+            onStay = null; onFree = null;
             Visible = false;
             edit.ReleaseFocus();
             GameInput.Typing = false;

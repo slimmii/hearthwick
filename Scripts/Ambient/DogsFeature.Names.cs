@@ -1,5 +1,6 @@
 // A dog's name: the world gives every dog one (from the seed), and whoever tames it may give it another. Right after
-// taming, the tamer's game asks what it is to be called (DogNameCard); the pause menu asks again for one's own dogs.
+// taming, the tamer's game asks what it is to be called (DogNameCard); the pause menu asks again for one's own dogs
+// (and there the card also tells the dog to stay or come, and lets it go: DogsFeature.Commands.cs).
 // Only its person renames it, and the game that thinks for the dogs does it: a follower asks ("dog_name": index|name),
 // and the new name goes to every game (event "dog_name"), to a newcomer as soon as they are there, and into the save
 // with the tame dogs. One's own dog keeps its page in the journal under its new name.
@@ -81,14 +82,15 @@ namespace Hearthwick.Ambient
                 UiRoot.Instance.AddScreen(card);
             }
             if (card.IsOpen) card.Finish(null);
-            string heading = justTamed ? $"{d.DogName} the {d.Kind} is yours! What will you call it?" : $"What will you call {d.DogName}?";
+            string heading = justTamed ? $"{d.DogName} the {d.Kind} is yours! What will you call it?"
+                : d.Staying ? $"{d.DogName} is staying where you told it. Call it, rename it, or let it go?" : $"What will you call {d.DogName}?";
             card.Open(d, heading, name =>
             {
                 if (name == null) return;
                 name = CleanName(name);
                 if (name.Length == 0 || name == d.DogName) return;
                 if (!SharedWorld.Ask("dog_name", $"{d.Index}|{name}")) Rename(d, Me, name);
-            });
+            }, justTamed ? null : () => AskStay(d, !d.Staying), justTamed ? null : () => AskRelease(d));
         }
 
         /// <summary>Gives a tame dog a new name, if it is who asks' (the game that thinks for the dogs does this).</summary>
@@ -131,7 +133,7 @@ namespace Hearthwick.Ambient
                 {
                     if (!toldNames.Add(o.NetId)) continue;
                     foreach (var d in Dogs)
-                        if (d.Tamed && d.DogName != d.born.Name) SharedWorld.Tell(o, "dog_name", $"{d.Index}|{d.DogName}");
+                        if ((d.Tamed || d.freed) && d.DogName != d.born.Name) SharedWorld.Tell(o, "dog_name", $"{d.Index}|{d.DogName}");
                 }
                 toldNames.RemoveWhere(id => !SharedWorld.Others.Any(o => o.NetId == id));
             }

@@ -374,6 +374,19 @@ namespace Hearthwick.Journal
                     k.Fill(wood, -40f, true, 0.5f, 0.5f, 0.64f, 0.58f, 0.68f, 0.72f, 0.5f, 0.8f, 0.32f, 0.72f, 0.36f, 0.58f);
                     foreach (var (x, y) in new[] { (0.27f, 0.42f), (0.42f, 0.28f), (0.58f, 0.28f), (0.73f, 0.42f) }) k.FillE(wood, -40f, x, y, 0.06f, 0.075f);
                     break;
+                case "bone":
+                {
+                    // a dog biscuit shaped like a bone, a heart floating over it
+                    k.L(0.27f, 0.58f, 0.73f, 0.58f); k.L(0.27f, 0.7f, 0.73f, 0.7f);
+                    k.E(0.21f, 0.56f, 0.075f, 0.07f, 120f, 400f); k.E(0.21f, 0.72f, 0.075f, 0.07f, -40f, 240f);
+                    k.E(0.79f, 0.56f, 0.075f, 0.07f, 140f, 420f); k.E(0.79f, 0.72f, 0.075f, 0.07f, -60f, 220f);
+                    if (!done) break;
+                    k.Loop(0.5f, 0.44f, 0.38f, 0.32f, 0.4f, 0.2f, 0.5f, 0.25f, 0.6f, 0.2f, 0.62f, 0.32f);
+                    k.Fill(Palette.Hex("#f25f84"), 40f, true, 0.5f, 0.44f, 0.38f, 0.32f, 0.4f, 0.2f, 0.5f, 0.25f, 0.6f, 0.2f, 0.62f, 0.32f);
+                    k.Fill(Palette.Hex("#d99a52"), -40f, false, 0.27f, 0.58f, 0.73f, 0.58f, 0.73f, 0.7f, 0.27f, 0.7f);
+                    foreach (var (x, y) in new[] { (0.21f, 0.56f), (0.21f, 0.72f), (0.79f, 0.56f), (0.79f, 0.72f) }) k.FillE(Palette.Hex("#d99a52"), -40f, x, y, 0.07f, 0.065f);
+                    break;
+                }
                 case "rope":
                     k.E(0.42f, 0.42f, 0.24f, 0.2f);
                     k.E(0.42f, 0.42f, 0.17f, 0.135f);

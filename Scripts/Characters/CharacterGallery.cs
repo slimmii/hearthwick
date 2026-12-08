@@ -106,7 +106,7 @@ namespace Hearthwick.Characters
                         ("jump", "farmer", "bun", "none", r => { r.Grounded = false; r.VerticalSpeed = 2f; }),
                         ("walk dress", "dress", "long", "cape", r => r.Speed = 2.2f), ("run robe", "robe", "short", "none", r => r.Speed = 6f),
                         ("wave", "tunic", "pigtails", "none", r => r.Pose = RigPose.Wave), ("cheer", "apron", "braid", "none", r => r.Pose = RigPose.Cheer),
-                        ("hammer", "smith", "short", "none", r => r.Pose = RigPose.Hammer), ("sit", "dress", "bob", "none", r => r.Pose = RigPose.Sit),
+                        ("hammer", "smith", "short", "none", r => r.Pose = RigPose.Hammer), ("offer", "tunic", "bob", "none", r => r.Pose = RigPose.Offer), ("sit", "dress", "bob", "none", r => r.Pose = RigPose.Sit),
                         ("ride", "apron", "ponytail", "cape", r => { r.Pose = RigPose.Ride; r.RideBounce = 0.5f; }), ("ride armor", "armor", "short", "none", r => r.Pose = RigPose.Ride),
                         ("tread", "tunic", "bob", "none", r => Swim(r, 0f)), ("swim", "dress", "long", "cape", r => Swim(r, 2.4f)),
                         ("crawl", "vest", "ponytail", "none", r => Swim(r, 3.8f)), ("climb out", "farmer", "short", "none", r => r.Climb = 0.3f),

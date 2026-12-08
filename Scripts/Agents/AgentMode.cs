@@ -74,7 +74,7 @@ namespace Hearthwick.Agents
             "plot_remove", "lot_list", "lot_get", "build_catalog", "build_enter", "build_exit", "gate_set", "cave_list", "cave_state",
             "railway_info", "train_skip", "cablecar_info", "cablecar_skip", "cablecar_alight",
             "horse_list", "horse_whistle", "villager_list", "resident_list", "resident_add", "resident_edit", "resident_remove",
-            "ambient_list", "dog_list", "dog_pet", "dog_name", "herd_state", "ladder_list", "seat_list", "seat_stand", "climb_state", "train_alight", "storm_state",
+            "ambient_list", "dog_list", "dog_pet", "dog_treat", "dog_stay", "dog_release", "dog_name", "herd_state", "ladder_list", "seat_list", "seat_stand", "climb_state", "train_alight", "storm_state",
             "fire_list", "fire_make", "fire_toggle", "fish_list", "fish_pull", "journal_get", "net_state", "net_chat",
         };
 

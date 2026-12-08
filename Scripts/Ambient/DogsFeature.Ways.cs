@@ -89,6 +89,13 @@ namespace Hearthwick.Ambient
             public Vector3 Last;
             public bool Seen, Inside;
             public float Speed;
+            /// <summary>Standing still (out of doors): since how long, where and facing which way (the arc their dogs
+            /// sit in, DogsFeature.Commands.cs). RestId counts the times that changed; ArcId / ArcCount what the arc was
+            /// laid out for.</summary>
+            public float StillT;
+            public Vector3? RestAt;
+            public Vector3 RestDir;
+            public int RestId, ArcId = -1, ArcCount;
         }
 
         readonly Dictionary<IAvatar, Trace> tracks = new();
@@ -123,6 +130,7 @@ namespace Hearthwick.Ambient
                     // out by another door: no path through the house
                     if (!inside && t.Trail.Count > 0 && Flat(t.Trail[^1] - p) > 2f) t.Trail.Clear();
                 }
+                Rested(t, who, p, inside, dt);
                 if (inside) continue;
                 if (t.Trail.Count == 0 || Flat(t.Trail[^1] - p) > 0.3f)
                 {

@@ -14,7 +14,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show.</summary>
     public enum RigHold { None, Rod, RodBack, RodPull, Show }
 
@@ -481,6 +481,18 @@ namespace Hearthwick.Characters
                     skX = 0f; skZ = 0f; capeX = -0.04f;
                     break;
                 }
+                case RigPose.Offer:
+                    // crouched down to a dog, a treat held out low in the right hand (DogsFeature.Treats.cs, at
+                    // HandPosition(1)), the left hand on the knee, looking at it; the soles stay on the ground (planted)
+                    lL = 1.4f; lR = 1.3f; lLz = -0.16f; lRz = 0.16f; kL = -2.0f; kR = -1.9f;
+                    fL = -(lL + kL) * 0.9f; fR = -(lR + kR) * 0.9f;
+                    bodyPitch = -0.32f; bodyYaw = -0.1f; bodyRoll = 0f;
+                    headPitch = 0.02f; headYaw = 0f;
+                    aR = 1.05f; aRy = 0f; aRz = 0.04f; eR = 0.08f; eRz = 0f;
+                    aL = 0.45f; aLy = 0f; aLz = 0.2f; eL = 0.55f; eLz = 0f;
+                    skX = 0.3f; capeX = -0.2f;
+                    happy = true;
+                    break;
                 case RigPose.Hammer:
                     float hs = Mathf.Sin(time * 9f);
                     aR = 1.5f + hs * 0.75f; aRz = 0.2f;
@@ -536,7 +548,7 @@ namespace Hearthwick.Characters
             // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
             // a wave mid-stride); in the air, riding or sitting the pose places the hips
             // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
-            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer) && swimW <= 0.02f && climbW <= 0.02f;
+            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer) && swimW <= 0.02f && climbW <= 0.02f;
             plant = Mathf.MoveToward(plant, planted ? 1f : 0f, dt * 8f);
             freeY = Mathf.Lerp(freeY, bodyY, k);
             freeZ = Mathf.Lerp(freeZ, bodyZ, k);

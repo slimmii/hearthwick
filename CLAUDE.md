@@ -153,7 +153,9 @@ README.md has the overview, controls and the extension points.
   a lot: `LotNode.LevelAt`; the windmill: `WorldDecor.InWindmill`), and `Indoors` whether a player is there, which is
   when their dog waits at the door. A new place one can walk into belongs in both. Whose dog it is goes by the
   player's name. Dogs are physics bodies on no layer (nothing bumps into them) that collide with the world, buildings
-  and props.
+  and props. A person standing still with two or more dogs has them sit in an arc round them (`DogsFeature.Commands.cs`:
+  `Spread`, `Dog.arc`); a dog told to stay (`Dog.Staying`, `FlagStay`, saved) keeps its place; a dog let go (`Dog.freed`,
+  saved under `released`) is wild again but keeps its given name and roams where it was let go.
 - **Horses** find their way when whistled for (`Horses/HorseWay.cs`): the agents' `CoarseMap` for the long way (round
   deep water, over the bridges: a road crosses a river only on one), then a stretch at a time on a half-metre grid probed
   with the physics for a horse-sized body, worked out a few ms a frame (`GridRoute.Search`). What they bump into is
@@ -262,7 +264,9 @@ README.md has the overview, controls and the extension points.
   (`fetch: true` brings the animal to the player; `release: true`), `herd_state`.
   Dogs: `dog_list` (nearest first; `tamed: true` only the tame ones; `waiting_outside`, `in_a_room`, and whether the
   player is indoors), `dog_tame` (`fetch: true` brings a wild dog to the player first; `name` renames it, and the tool skips
-  the naming card a player gets), `dog_pet`, `dog_name` (one's own dog: `name`, or `ask: true` opens the naming card).
+  the naming card a player gets), `dog_pet`, `dog_treat` (X: the player crouches, `RigPose.Offer`, the dog snaps up a
+  biscuit and munches, `munching`, under a burst of hearts), `dog_stay` (V: `stay` true / false; `staying`), `dog_release`
+  (back into the wild; the pause menu's dog card, `DogNameCard`, does both), `dog_name` (one's own dog: `name`, or `ask: true` opens the naming card).
   Residents: `resident_edit` (`name`, `set` appearance fields, `random`; `ui: true` opens the character creator on them,
   in build mode on their lot: `CreatorPanel.OpenFor`, the dressing room is `UI/CreatorStage.cs`).
   Ladders: `ladder_list` (every climbable ladder with its foot, top and yaw, and where the player is on one); to climb,

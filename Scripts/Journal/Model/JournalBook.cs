@@ -168,6 +168,7 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "frost_fisher", Name = "Cold fingers", How = "Caught a fish up in the snowy north.", Doodle = "snowflake" });
             All.Add(new Deed { Id = "every_fish", Name = "Every fish there is", How = "All the fish of the valley, written down.", Doodle = "crown" });
             All.Add(new Deed { Id = "dog_friend", Name = "A friend for life", How = "Made friends with a wild dog.", Doodle = "paw" });
+            All.Add(new Deed { Id = "dog_treat", Name = "Good dog", How = "Gave a dog a treat.", Doodle = "bone" });
             All.Add(new Deed { Id = "herder", Name = "Herder", How = "Led a farm animal on a rope.", Doodle = "rope" });
             All.Add(new Deed { Id = "barnyard", Name = "The whole barnyard", How = "Led every kind of farm animal.", Doodle = "barn" });
             All.Add(new Deed { Id = "rider", Name = "In the saddle", How = "Rode a horse.", Doodle = "horseshoe" });

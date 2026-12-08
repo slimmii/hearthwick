@@ -87,11 +87,12 @@ How playing together works, and where to change it. For how to play it, see the 
   feature does it itself. The authority's handlers are registered with `SharedWorld.On`:
   `train_skip`, `train_call`, `train_hold` (MCP `train_board`), `whistle`, `lead`, `lead_fetch`, `unlead`, `unlead_all`,
   `talk`, `villager_look` (a player became a villager: it takes their old look; Player/BecomeFeature.cs), `dog_tame`,
-  `dog_fetch` (MCP `dog_tame` with `fetch`), `dog_pet`, `fire_make`, `fire_toggle`, `fire_rest` (resting by a campfire moves the clock on, so only alone).
+  `dog_fetch` (MCP `dog_tame` with `fetch`), `dog_pet`, `dog_treat`, `dog_stay` (index|1 or 0), `dog_release`, `fire_make`, `fire_toggle`, `fire_rest` (resting by a campfire moves the clock on, so only alone).
 - **Events**: the authority tells one player or everyone (`SharedWorld.Tell` → `Msg.Event` → `PeerEvent`, handlers
   with `SharedWorld.OnEvent`): `toast` (the rope went on, slipped off...), `villager_say`, `villager_look` (the authority
   keeps the swapped looks and saves them with the villagers; a resident's is in its lot, so `Msg.LotSet` carries it),
-  `dog_love` (hearts over a dog that was tamed or petted), `fires` (the campfires, the whole list).
+  `dog_love` (hearts over a dog that was tamed or petted), `dog_treat` (index|giver: the treat in the hand, the snap and
+  the hearts; the munching itself is `Dog.FlagMunch` in the dog's record), `fires` (the campfires, the whole list).
 - **The authority leaves** (dedicated server): the next game becomes the authority from its copies as they are. Herding
   adopts the ropes it knows of and keeps animals that stand in a pen or far from their yard where they are. The dogs
   carry on from where they stand; a tame one finds its person again by name.

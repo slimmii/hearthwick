@@ -67,6 +67,8 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip (in the water: climb out onto a dock or bank, or hop) |
 | E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
+| X | give the tame dog in front of you a treat |
+| V | tell your dog in front of you to stay (V again: come along) |
 | B | become the villager (or resident) in front of you: you swap bodies |
 | K | light a campfire in front of you (by a fire: put it out, or light it again) |
 | P | mark out a new plot |
@@ -181,7 +183,13 @@ pause menu lets you rename your dogs later, and the journal follows). A tame dog
 runs to keep up (also with a horse), swims, leaps over fences, finds its way round what it cannot cross, and turns up
 behind you again after a train ride. It never goes into a building: when you go into a house (or the windmill) it sits
 down outside the door you went in and waits, and it comes along again when you come out, by whichever door. E facing a
-tame dog pets it. You can have as many as you like; they are saved with the game.
+tame dog pets it, and X gives it a treat: you crouch down with a biscuit held out, it comes up, snaps it up and munches
+it, and hearts rise from it. V tells your dog to stay where it is (it waits there, even through a reload) and V again
+calls it along. When you stand still with several dogs they sit round you in an arc, each in its own place, so you can
+turn to any of them. The pause menu has a card for each of your dogs (those told to stay first): rename it, tell it to
+stay or call it from wherever it is, or let it go back into the wild: it keeps the name you gave it and roams round
+where you let it go (saved so), so you can find it there and tame it again. You can have as many as you like; they are
+saved with the game.
 
 **Fishing:** the dark shapes swimming in the duck pond, the lake, the rivers and the sea are fish (a bigger shape is a
 bigger fish, and a ring on the water now and then gives one away from afar). Stand on the bank facing the water, or sit
