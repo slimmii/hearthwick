@@ -40,6 +40,7 @@ namespace Hearthwick.Core
         {
             Instance = this;
             GD.Print($"[main] {GameInfo.Title} {GameInfo.Version} (Godot {Engine.GetVersionInfo()["string"]})");
+            Language.Init();
             GameInput.Setup();
             Mat.RegisterGlobals();
             GetTree().Root.CallDeferred(Node.MethodName.AddChild, new InputTracker { Name = "InputTracker" });
@@ -101,7 +102,7 @@ namespace Hearthwick.Core
             {
                 int port = int.TryParse(Args.Get("host"), out int p) ? p : Net.NetInfo.DefaultPort;
                 var err = Net.NetFeature.Instance?.Host(port);
-                World.Toast(err ?? $"Open to the network: others join at {Net.NetFeature.Instance?.JoinAddress}");
+                World.Toast(err != null ? Net.NetText.Shown(err) : Loc.F("Open to the network: others join at {0}", Net.NetFeature.Instance?.JoinAddress));
             }
             if (Args.Has("agents") && World.Mode == GameMode.Play) Agents.AgentGatewayFeature.Instance?.OpenFromArgs();
 
@@ -159,8 +160,8 @@ namespace Hearthwick.Core
             Ui.Title.Close();
             World.NewGame(a);
             World.SetMode(GameMode.Play);
-            Ui.Hud.ShowBanner("Welcome to Hearthwick");
-            World.Toast($"Welcome, {a.Name}! Walk up to an empty lot's sign and press E to build.");
+            Ui.Hud.ShowBanner(Loc.T("Welcome to Hearthwick"));
+            World.Toast(Loc.F("Welcome, {0}! Walk up to an empty lot's sign and press {1} to build.", a.Name, PlayerAction.CapText(GameInput.Interact)));
             SaveSystem.Save(World);
         }
 
@@ -187,7 +188,7 @@ namespace Hearthwick.Core
             GetTree().Paused = false;
             World.SetMode(GameMode.Play);
             Ui.Hud.ShowBanner(serverName);
-            World.Toast($"Welcome, {World.Player.Appearance.Name}! Press Enter to chat.");
+            World.Toast(Loc.F("Welcome, {0}! Press Enter to chat.", World.Player.Appearance.Name));
         }
 
         public void ContinueGame()
@@ -197,7 +198,7 @@ namespace Hearthwick.Core
             Ui.Title.Close();
             World.LoadState(s);
             World.SetMode(GameMode.Play);
-            World.Toast($"Welcome back, {World.Player.Appearance.Name}!");
+            World.Toast(Loc.F("Welcome back, {0}!", World.Player.Appearance.Name));
         }
 
         public override void _Process(double delta)
@@ -213,7 +214,7 @@ namespace Hearthwick.Core
                 System.IO.Directory.CreateDirectory(dir);
                 var p = System.IO.Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
                 Screenshot(p);
-                World.Toast("Screenshot saved");
+                World.Toast(Loc.T("Screenshot saved"));
             }
         }
 

@@ -2,17 +2,62 @@
 // and an address to type) and the chat (Enter while playing with others: a line to type in, and the last lines said,
 // bottom left). NetFeature adds them once the UI exists.
 using System;
+using System.Text.RegularExpressions;
 using Godot;
 using Hearthwick.Core;
 using Hearthwick.UI;
 
 namespace Hearthwick.Net
 {
+    /// <summary>What the server and the connection say (Net/Shared, engine-free, sends English) as this game shows it: the
+    /// fixed messages through Loc, the ones with a name or an address in them recognised and filled into a template.</summary>
+    public static class NetText
+    {
+        static readonly (Regex, string)[] Patterns =
+        {
+            (new Regex(@"^(.+) joined$"), Loc.N("{0} joined")),
+            (new Regex(@"^(.+) left$"), Loc.N("{0} left")),
+            (new Regex(@"^Joined (.+)$"), Loc.N("Joined {0}")),
+            (new Regex(@"^Others can join at (.+)$"), Loc.N("Others can join at {0}")),
+            (new Regex(@"^Connecting to (.+)\.\.\.$"), Loc.N("Connecting to {0}...")),
+            (new Regex(@"^No game answered at (.+)$"), Loc.N("No game answered at {0}")),
+            (new Regex(@"^Can't connect to (\S+) \((.+)\)$"), Loc.N("Can't connect to {0} ({1})")),
+            (new Regex(@"^Can't connect to (\S+)$"), Loc.N("Can't connect to {0}")),
+            (new Regex(@"^Can't reach (.+)$"), Loc.N("Can't reach {0}")),
+            (new Regex(@"^Unknown address (.+)$"), Loc.N("Unknown address {0}")),
+            (new Regex(@"^Could not open the game: (.+)$"), Loc.N("Could not open the game: {0}")),
+            (new Regex(@"^The host runs another version of Hearthwick \(protocol (\d+), yours (\d+)\)$"), Loc.N("The host runs another version of Hearthwick (protocol {0}, yours {1})")),
+            (new Regex(@"^The host plays world (-?\d+): start Hearthwick with --world-seed=-?\d+ to join$"), Loc.N("The host plays world {0}: start Hearthwick with --world-seed={0} to join")),
+        };
+
+        // what Net/Shared says without a name in it (kept there in English; listed here for tools/lang_check.py)
+        static readonly string[] Fixed =
+        {
+            Loc.N("Lost the connection to the host"), Loc.N("The host closed the game"), Loc.N("The host refused the connection"),
+            Loc.N("Could not open a network socket"), Loc.N("The game is full"),
+        };
+
+        public static string Shown(string english)
+        {
+            if (string.IsNullOrEmpty(english) || Loc.English) return english;
+            if (Loc.Has(english)) return Loc.T(english);
+            foreach (var (re, template) in Patterns)
+            {
+                var m = re.Match(english);
+                if (!m.Success) continue;
+                var args = new object[m.Groups.Count - 1];
+                for (int i = 0; i < args.Length; i++) args[i] = m.Groups[i + 1].Value;
+                return Loc.F(template, args);
+            }
+            return english;
+        }
+    }
+
     public sealed partial class JoinPanel : Control
     {
         LineEdit address;
-        Label status, searching;
-        Button join;
+        Label status, searching, title, near, hint;
+        Button join, back;
         VBoxContainer found;
         LanDiscovery lan;
         string shown = "";
@@ -24,10 +69,10 @@ namespace Hearthwick.Net
             MouseFilter = MouseFilterEnum.Stop;
             var col = UiTheme.VBox(12);
             col.CustomMinimumSize = new Vector2(440, 0);
-            var t = UiTheme.Label("Join a game", 34);
+            var t = title = UiTheme.Label("Join a game", 34);
             t.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(t);
-            var near = UiTheme.Label("On your network", 20, UiTheme.Brown);
+            near = UiTheme.Label("On your network", 20, UiTheme.Brown);
             near.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(near);
             found = UiTheme.VBox(6);
@@ -36,7 +81,7 @@ namespace Hearthwick.Net
             searching.HorizontalAlignment = HorizontalAlignment.Center;
             searching.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             col.AddChild(searching);
-            var hint = UiTheme.Label("Or type the address the host sees in their pause menu\n(Open to network):", 16, UiTheme.Ink);
+            hint = UiTheme.Label("Or type the address the host sees in their pause menu\n(Open to network):", 16, UiTheme.Ink);
             hint.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(hint);
             address = new LineEdit { PlaceholderText = "192.168.1.20", CustomMinimumSize = new Vector2(0, 44) };
@@ -51,7 +96,7 @@ namespace Hearthwick.Net
             row.Alignment = BoxContainer.AlignmentMode.Center;
             join = UiTheme.Button("Join", Go, 21, new Vector2(180, 48));
             row.AddChild(join);
-            row.AddChild(UiTheme.Button("Back", Back, 21, new Vector2(180, 48)));
+            row.AddChild(back = UiTheme.Button("Back", Back, 21, new Vector2(180, 48)));
             col.AddChild(row);
             var panel = UiTheme.Panel(col, UiTheme.Box(UiTheme.Cream, UiTheme.Brown, 3, 18, 22, 8));
             var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -66,6 +111,7 @@ namespace Hearthwick.Net
             try { if (System.IO.File.Exists(LastPath)) address.Text = System.IO.File.ReadAllText(LastPath).Trim(); }
             catch (Exception) { }
             status.Text = "";
+            Relabel();
             Visible = true;
             lan?.Dispose();
             lan = new LanDiscovery();
@@ -76,6 +122,16 @@ namespace Hearthwick.Net
             UiRoot.Instance?.Title.Close();
             address.GrabFocus();
             address.CaretColumn = address.Text.Length;
+        }
+
+        /// <summary>The panel's texts in the language now (it may have changed on the title screen since it was made).</summary>
+        void Relabel()
+        {
+            title.Text = Loc.T("Join a game");
+            near.Text = Loc.T("On your network");
+            hint.Text = Loc.T("Or type the address the host sees in their pause menu\n(Open to network):");
+            join.Text = Loc.T("Join");
+            back.Text = Loc.T("Back");
         }
 
         public void Close()
@@ -101,12 +157,12 @@ namespace Hearthwick.Net
                 var info = UiTheme.VBox(0);
                 info.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 info.AddChild(UiTheme.Label(g.Name, 20, UiTheme.Ink));
-                string what = $"{g.Players} of {g.Max} playing" + (g.Dedicated ? ", server" : "") + $" · {g.Join}";
-                if (!g.Compatible) what += " · another version of Hearthwick";
-                else if (g.Seed != World.WorldLayout.Seed) what += $" · world {g.Seed}";
+                string what = (g.Dedicated ? Loc.F("{0} of {1} playing, server", g.Players, g.Max) : Loc.F("{0} of {1} playing", g.Players, g.Max)) + " · " + g.Join;
+                if (!g.Compatible) what += " · " + Loc.T("another version of Hearthwick");
+                else if (g.Seed != World.WorldLayout.Seed) what += " · " + Loc.F("world {0}", g.Seed);
                 info.AddChild(UiTheme.Label(what, 14, g.Compatible ? UiTheme.Brown : UiTheme.Accent));
                 row.AddChild(info);
-                var b = UiTheme.Button("Join", () => Go(g.Join), 18, new Vector2(100, 40));
+                var b = UiTheme.Button(Loc.T("Join"), () => Go(g.Join), 18, new Vector2(100, 40));
                 b.Disabled = !g.Compatible;
                 row.AddChild(b);
                 found.AddChild(row);
@@ -141,8 +197,8 @@ namespace Hearthwick.Net
             Refresh();
             int n = found.GetChildCount();
             searching.Visible = n == 0;
-            searching.Text = lan == null || !lan.Started ? "Can't look on the network" : looked < 3 ? "Looking for games..." : "No games found on your network yet";
-            status.Text = net.Status ?? "";
+            searching.Text = lan == null || !lan.Started ? Loc.T("Can't look on the network") : looked < 3 ? Loc.T("Looking for games...") : Loc.T("No games found on your network yet");
+            status.Text = NetText.Shown(net.Status) ?? "";
             status.AddThemeColorOverride("font_color", net.Connecting ? UiTheme.Ink : UiTheme.Accent);
             join.Disabled = net.Connecting;
         }
@@ -191,6 +247,7 @@ namespace Hearthwick.Net
         {
             if (IsOpen || Engine.GetProcessFrames() == closedFrame) return;
             inputPanel.Visible = true;
+            input.PlaceholderText = Loc.T("Say something (Enter sends, Esc closes)");
             input.Text = "";
             input.GrabFocus();
             GameInput.Typing = true;
@@ -223,7 +280,8 @@ namespace Hearthwick.Net
         /// <summary>A line said (name: null for news from the server). It fades after a while.</summary>
         public void Add(string name, string text)
         {
-            var l = UiTheme.Label(name == null ? text : $"{name}: {text}", 17, name == null ? new Color("#ffe9b8") : Colors.White, outline: true);
+            // (news from the server comes in English: shown in this game's language)
+            var l = UiTheme.Label(name == null ? NetText.Shown(text) : $"{name}: {text}", 17, name == null ? new Color("#ffe9b8") : Colors.White, outline: true);
             l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             l.CustomMinimumSize = new Vector2(440, 0);
             l.MouseFilter = MouseFilterEnum.Ignore;

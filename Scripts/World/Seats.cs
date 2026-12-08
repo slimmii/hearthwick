@@ -288,7 +288,7 @@ namespace Hearthwick.World
         {
             // (the interact key gets up only when nothing else is in focus: see Tick)
             if (w.Player.Seated != null && w.Focus == null && w.Player.ControlsEnabled)
-                yield return PlayerAction.Key(GameInput.Interact, "Get up", ActionSlot.Context, 50);
+                yield return PlayerAction.Key(GameInput.Interact, Loc.T("Get up"), ActionSlot.Context, 50);
         }
 
         static bool CanSit(PlayerCharacter p) =>
@@ -348,7 +348,21 @@ namespace Hearthwick.World
 
         public Vector3 InteractPoint => pick?.At ?? new Vector3(1e6f, -1e6f, 1e6f);
         public float InteractRadius => Reach + 0.6f;
-        public string InteractPrompt => pick == null ? "Sit down" : pick.Bed ? $"Lie down in the {pick.Name}" : $"Sit on the {pick.Name}";
+        public string InteractPrompt => pick == null ? Loc.T("Sit down") : Prompt(pick);
+
+        /// <summary>The interact prompt for a seat, whole sentences per kind (a seat's Name stays English: MCP reads it).</summary>
+        static string Prompt(Seat s) => s.Name switch
+        {
+            "bed" => Loc.T("Lie down in the bed"),
+            "double bed" => Loc.T("Lie down in the double bed"),
+            "chair" => Loc.T("Sit on the chair"),
+            "stool" => Loc.T("Sit on the stool"),
+            "bench" => Loc.T("Sit on the bench"),
+            "log bench" => Loc.T("Sit on the log bench"),
+            "log by the fire" => Loc.T("Sit on the log by the fire"),
+            "picnic bench" => Loc.T("Sit on the picnic bench"),
+            _ => s.Bed ? Loc.F("Lie down in the {0}", s.Name) : Loc.F("Sit on the {0}", s.Name),
+        };
         public bool CanInteract(PlayerCharacter p) => pick != null;
         public void Interact(PlayerCharacter p) { if (pick != null) p.SitOn(pick); }
 

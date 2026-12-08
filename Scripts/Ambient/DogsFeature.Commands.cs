@@ -80,7 +80,7 @@ namespace Hearthwick.Ambient
         public void Stay(Dog d, IAvatar who, bool stay)
         {
             if (d == null || who == null || SharedWorld.Follower || !d.Tamed) return;
-            if (d.OwnerName != who.DisplayName) { SharedWorld.Tell(who, "toast", $"{d.DogName} is {d.OwnerName}'s {d.Kind}: it listens only to them."); return; }
+            if (d.OwnerName != who.DisplayName) { SharedWorld.Tell(who, "toast", NetToast.Pack(Loc.N("{0} is {1}'s {2}: it listens only to them."), d.DogName, d.OwnerName, NetToast.Word(d.Kind))); return; }
             if (d.Staying == stay) return;
             d.Staying = stay;
             d.restT = 0f;
@@ -88,14 +88,14 @@ namespace Hearthwick.Ambient
             d.arc = null;
             if (stay) d.Pose = DogPose.Sit;
             else { d.gladT = 4f; d.joinCool = 0f; }
-            SharedWorld.Tell(who, "toast", stay ? $"{d.DogName} stays here." : $"{d.DogName} comes along again.");
+            SharedWorld.Tell(who, "toast", NetToast.Pack(stay ? Loc.N("{0} stays here.") : Loc.N("{0} comes along again."), d.DogName));
         }
 
         /// <summary>A tame dog goes back to the wild (the game that thinks for the dogs does this; only its person may).</summary>
         public void Release(Dog d, IAvatar who)
         {
             if (d == null || who == null || SharedWorld.Follower || !d.Tamed) return;
-            if (d.OwnerName != who.DisplayName) { SharedWorld.Tell(who, "toast", $"{d.DogName} is {d.OwnerName}'s {d.Kind}: only they can let it go."); return; }
+            if (d.OwnerName != who.DisplayName) { SharedWorld.Tell(who, "toast", NetToast.Pack(Loc.N("{0} is {1}'s {2}: only they can let it go."), d.DogName, d.OwnerName, NetToast.Word(d.Kind))); return; }
             string name = d.DogName;
             var pos = d.GlobalPosition;
             d.SetOwner(null, null);
@@ -110,7 +110,7 @@ namespace Hearthwick.Ambient
             d.noWay = false; d.lostT = d.farT = d.petT = d.treatT = d.restT = d.gladT = 0f;
             d.petBy = null; d.treatBy = null; d.Munching = false;
             d.Pose = DogPose.Stand; d.Happy = false; d.Face = null;
-            SharedWorld.Tell(who, "toast", $"{name} trots off into the wild. Look after yourself, {name}!");
+            SharedWorld.Tell(who, "toast", NetToast.Pack(Loc.N("{0} trots off into the wild. Look after yourself, {0}!"), name));
         }
 
         // ---- the arc round a person standing still

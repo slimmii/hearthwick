@@ -21,17 +21,20 @@ namespace Hearthwick.Building
         /// <summary>The name in the name field (the plot is called that when claimed).</summary>
         public string PlotName => plotName;
 
+        Label titleL, keysL;
+        Godot.Button doneB;
+
         public override void _Ready()
         {
             MouseFilter = MouseFilterEnum.Ignore;
             var hb = UiTheme.HBox(14);
             var col = UiTheme.VBox(2);
-            col.AddChild(UiTheme.Label("Mark out a plot", 24));
+            col.AddChild(titleL = UiTheme.Label(Loc.T("Mark out a plot"), 24));
             hint = UiTheme.Label("", 16, UiTheme.Brown);
             col.AddChild(hint);
-            col.AddChild(UiTheme.Label("WASD move    Right-drag turn    Wheel zoom    Esc back", 14, new Color(UiTheme.Brown, 0.8f)));
+            col.AddChild(keysL = UiTheme.Label(Loc.T("WASD move    Right-drag turn    Wheel zoom    Esc back"), 14, new Color(UiTheme.Brown, 0.8f)));
             hb.AddChild(col);
-            var done = UiTheme.Button("Done", () => c.Exit(), 19, new Vector2(100, 40));
+            var done = doneB = UiTheme.Button(Loc.T("Done"), () => c.Exit(), 19, new Vector2(100, 40));
             done.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             hb.AddChild(done);
             header = UiTheme.Panel(hb, UiTheme.Box(new Color(UiTheme.Cream, 0.96f), UiTheme.Brown, 3, 16, 14, 5));
@@ -49,6 +52,10 @@ namespace Hearthwick.Building
             // the world (and this) is made before the UI layer: join it the first time
             if (GetParent() == null) UiRoot.Instance?.AddScreen(this);
             plotName = plots.NewName();
+            // (the language may have changed since the panel was made)
+            titleL.Text = Loc.T("Mark out a plot");
+            keysL.Text = Loc.T("WASD move    Right-drag turn    Wheel zoom    Esc back");
+            doneB.Text = Loc.T("Done");
             Visible = true;
             Refresh();
         }
@@ -88,54 +95,54 @@ namespace Hearthwick.Building
             var lots = GameWorld.Current?.Feature<LotsFeature>();
             if (c.Claimed is LotNode claimed)
             {
-                hint.Text = "Your new plot is ready";
-                Add(Text($"{claimed.Site.Name} is yours!", 21));
-                Button("Build on it", () => c.BuildOn(claimed));
-                Button("Mark out another", () => { plotName = plots.NewName(); c.ResetSelection(); });
-                Button("Done", () => c.Exit());
+                hint.Text = Loc.T("Your new plot is ready");
+                Add(Text(Loc.F("{0} is yours!", claimed.Site.Name), 21));
+                Button(Loc.T("Build on it"), () => c.BuildOn(claimed));
+                Button(Loc.T("Mark out another"), () => { plotName = plots.NewName(); c.ResetSelection(); });
+                Button(Loc.T("Done"), () => c.Exit());
             }
             else if (c.Selected is World.LotSite sel)
             {
-                hint.Text = "One of your plots";
+                hint.Text = Loc.T("One of your plots");
                 var lot = lots?.Find(sel.Id);
                 bool empty = lot == null || lot.Model.IsEmpty;
-                Add(Text($"{sel.Name}   {sel.Width} × {sel.Depth} tiles", 20));
-                if (lot != null) Button("Build on it", () => c.BuildOn(lot));
-                if (empty) Button("Remove plot", () => c.RemoveSelected());
-                else Add(Text("(empty it in build mode to remove it)", 15, UiTheme.Brown));
-                Button("Close", () => c.ResetSelection());
+                Add(Text(Loc.F("{0}   {1} × {2} tiles", sel.Name, sel.Width, sel.Depth), 20));
+                if (lot != null) Button(Loc.T("Build on it"), () => c.BuildOn(lot));
+                if (empty) Button(Loc.T("Remove plot"), () => c.RemoveSelected());
+                else Add(Text(Loc.T("(empty it in build mode to remove it)"), 15, UiTheme.Brown));
+                Button(Loc.T("Close"), () => c.ResetSelection());
             }
             else if (c.Candidate is World.LotSite cand && !c.Dragging)
             {
                 if (c.Problem == null)
                 {
-                    hint.Text = "Name it and claim it    R turns the front    Esc starts over";
+                    hint.Text = Loc.T("Name it and claim it    R turns the front    Esc starts over");
                     var edit = new LineEdit { Text = plotName, CustomMinimumSize = new Vector2(240, 40), MaxLength = 28, SelectAllOnFocus = true };
                     edit.AddThemeFontSizeOverride("font_size", 19);
                     edit.SizeFlagsVertical = SizeFlags.ShrinkCenter;
                     edit.TextChanged += t => plotName = t;
                     edit.TextSubmitted += t => { plotName = t; GetViewport().GuiReleaseFocus(); c.Claim(plotName); };
                     Add(edit);
-                    var dice = UiTheme.Button("New name", () => { plotName = plots.NewName(); Refresh(); }, 16, new Vector2(0, 40));
+                    var dice = UiTheme.Button(Loc.T("New name"), () => { plotName = plots.NewName(); Refresh(); }, 16, new Vector2(0, 40));
                     dice.SizeFlagsVertical = SizeFlags.ShrinkCenter;
                     Add(dice);
-                    Add(Text($"{cand.Width} × {cand.Depth} tiles", 19, UiTheme.Brown));
-                    Button("Turn front (R)", () => c.Turn());
-                    Button("Claim plot", () => c.Claim(plotName));
+                    Add(Text(Loc.F("{0} × {1} tiles", cand.Width, cand.Depth), 19, UiTheme.Brown));
+                    Button(Loc.T("Turn front (R)"), () => c.Turn());
+                    Button(Loc.T("Claim plot"), () => c.Claim(plotName));
                 }
                 else
                 {
-                    hint.Text = "Try somewhere else    Esc starts over";
-                    Add(Text(c.Problem, 19, UiTheme.Accent));
+                    hint.Text = Loc.T("Try somewhere else    Esc starts over");
+                    Add(Text(c.ProblemShown, 19, UiTheme.Accent));
                 }
-                Button("Cancel", () => c.ResetSelection());
+                Button(Loc.T("Cancel"), () => c.ResetSelection());
             }
             else
             {
                 bar.Visible = false;
                 hint.Text = c.Dragging
-                    ? "Let go to finish    a plot is 6 to 24 tiles a side"
-                    : "Drag over open ground to mark out a new plot    Click one of your plots to change it";
+                    ? Loc.F("Let go to finish    a plot is {0} to {1} tiles a side", World.Plots.MinTiles, World.Plots.MaxTiles)
+                    : Loc.T("Drag over open ground to mark out a new plot    Click one of your plots to change it");
             }
         }
     }

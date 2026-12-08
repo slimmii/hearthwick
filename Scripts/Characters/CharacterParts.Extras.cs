@@ -11,8 +11,8 @@ namespace Hearthwick.Characters
     {
         static void RegisterExtras()
         {
-            Extras.Add(new ExtraPart("none", "None", Bone.Torso, (b, a, tw, td) => { }));
-            Extras.Add(new ExtraPart("cape", "Cape", Bone.Back, (b, a, tw, td) =>
+            Extras.Add(new ExtraPart("none", Loc.N("None"), Bone.Torso, (b, a, tw, td) => { }));
+            Extras.Add(new ExtraPart("cape", Loc.N("Cape"), Bone.Back, (b, a, tw, td) =>
             {
                 // built from the back pivot (the top of the back, on its surface): a cloak hanging in soft folds, lined
                 var c = a.ExtraC; var lining = a.Outfit2C.Lerp(c, 0.3f).Darkened(0.1f);
@@ -49,7 +49,7 @@ namespace Hearthwick.Characters
                 b.Tube(collar, 0.02f, c.Darkened(0.06f), 8, false);
                 b.Sphere(new Vector3(0, 0.012f, -half - 0.112f), 0.018f, Palette.Gold, 8, 12);
             }));
-            Extras.Add(new ExtraPart("satchel", "Satchel", Bone.Torso, (b, a, tw, td) =>
+            Extras.Add(new ExtraPart("satchel", Loc.N("Satchel"), Bone.Torso, (b, a, tw, td) =>
             {
                 var t = TorsoShape.Body(tw, td);
                 var c = a.ExtraC;
@@ -66,7 +66,7 @@ namespace Hearthwick.Characters
                     Hem(b, RoundRect(0.16f, 0.13f, 0.025f, -0.0675f), 0.0025f, c.Lightened(0.3f));
                 }
             }));
-            Extras.Add(new ExtraPart("scarf", "Scarf", Bone.Torso, (b, a, tw, td) =>
+            Extras.Add(new ExtraPart("scarf", Loc.N("Scarf"), Bone.Torso, (b, a, tw, td) =>
             {
                 var c = a.ExtraC;
                 // a thick knitted wrap with soft folds, and two tails with fringes
@@ -92,7 +92,7 @@ namespace Hearthwick.Characters
                     }
                 }
             }));
-            Extras.Add(new ExtraPart("lute", "Lute", Bone.Torso, (b, a, tw, td) =>
+            Extras.Add(new ExtraPart("lute", Loc.N("Lute"), Bone.Torso, (b, a, tw, td) =>
             {
                 var t = TorsoShape.Body(tw, td);
                 using (b.PushXf(new Transform3D(new Basis(Vector3.Back, 0.6f), new Vector3(0, 0.16f, td * 0.5f + 0.08f))))
@@ -115,7 +115,7 @@ namespace Hearthwick.Characters
                 t.Strip(b, strap, 0.026f, 0.006f, a.ExtraC, 0.016f);
                 t.Strip(b, new List<(float, float)> { (0.405f, 1.2f), (0.37f, 1.9f), (0.3f, 2.6f) }, 0.026f, 0.006f, a.ExtraC, 0.016f);
             }));
-            Extras.Add(new ExtraPart("glasses", "Spectacles", Bone.Head, (b, a, tw, td) =>
+            Extras.Add(new ExtraPart("glasses", Loc.N("Spectacles"), Bone.Head, (b, a, tw, td) =>
             {
                 var frame = Palette.Gold.Darkened(0.25f);
                 const float lift = 0.026f, r = 0.058f;
@@ -141,7 +141,7 @@ namespace Hearthwick.Characters
                     return p + n * (lift + 0.004f);
                 }), 0.005f, frame, 5);
             }));
-            Extras.Add(new ExtraPart("flower", "Flower", Bone.Head, (b, a, tw, td) =>
+            Extras.Add(new ExtraPart("flower", Loc.N("Flower"), Bone.Head, (b, a, tw, td) =>
             {
                 var side = HeadShape.Side(0.11f, -0.04f, 1f);
                 var p = side.p + side.n * 0.058f;
@@ -149,7 +149,7 @@ namespace Hearthwick.Characters
                 Leaf(b, p - side.n * 0.01f, new Vector3(0.1f, 0.5f, 0.85f).Normalized(), side.n, 0.05f, Palette.LeafDark);
                 Flower(b, p, (side.n + new Vector3(0, 0.2f, -0.3f)).Normalized(), 0.04f, a.ExtraC, Palette.Gold);
             }));
-            Extras.Add(new ExtraPart("necklace", "Pendant", Bone.Torso, (b, a, tw, td) =>
+            Extras.Add(new ExtraPart("necklace", Loc.N("Pendant"), Bone.Torso, (b, a, tw, td) =>
             {
                 var t = TorsoShape.Body(tw, td);
                 var cord = new List<Vector3>();

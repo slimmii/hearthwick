@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
+    <Compile Include="../../Scripts/Core/Lang/*.cs" />
     <Compile Include="../../Scripts/Mcp/Protocol/*.cs" />
     <Compile Include="../../Scripts/Agents/Shared/*.cs" />
   </ItemGroup>

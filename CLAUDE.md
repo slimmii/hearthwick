@@ -215,6 +215,10 @@ README.md has the overview, controls and the extension points.
   `Note` as a line over the bar. The interact key's own line is the focus's `InteractPrompt`; the marker floats at its
   `MarkerPoint`, and Tab picks another of `GameWorld.InReach`. A new key gets an action there, never a line in the HUD.
   MCP `game_state.actions` lists them.
+- **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
+  through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
+  shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,
+  MCP answers and what agents read stay English. After adding player-visible text, run `tools/lang_check.py`.
 - **Keys while typing:** poll a one-shot key with `GameInput.JustPressed(action)`, never `Input.IsActionJustPressed`
   (Godot keeps that true for the frame even after `GameInput` lets go of the keys typed into a field). `GameInput.Typing`
   is true whenever an editable text field has the focus (or a panel sets it); held keys are let go while it is.

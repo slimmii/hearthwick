@@ -420,7 +420,7 @@ namespace Hearthwick.Trains
             world.Cam.Snap();
             SeatPlayer();
             var next = Train.State == TrainState.Dwelling ? NextAfterHere() : Train.NextStop;
-            world.Toast($"All aboard! Next stop: {next?.Name}. E gets you off at a stop, T skips ahead.");
+            world.Toast(Loc.F("All aboard! Next stop: {0}. E gets you off at a stop, T skips ahead.", next?.Name));
         }
 
         StationSite NextAfterHere()
@@ -451,7 +451,7 @@ namespace Hearthwick.Trains
             world.Cam.Distance = 6.5f;
             world.Cam.Yaw = face;
             world.Cam.Snap();
-            if (st != null) world.Toast($"Welcome to {st.Name}!");
+            if (st != null) world.Toast(Loc.F("Welcome to {0}!", st.Name));
         }
 
         void SeatPlayer()
@@ -470,17 +470,17 @@ namespace Hearthwick.Trains
             if (Driving)
             {
                 Main.Instance?.Ui?.Hud?.ShowBanner(st.Name);
-                world.Toast($"{st.Name}. Passengers can get on and off while you stand here; W drives on, E leaves the cab.");
+                world.Toast(Loc.F("{0}. Passengers can get on and off while you stand here; W drives on, E leaves the cab.", st.Name));
                 return;
             }
             if (!Riding) return;
             Main.Instance?.Ui?.Hud?.ShowBanner(st.Name);
-            world.Toast($"{st.Name}! Press E to get off, or stay on for {NextAfterHere()?.Name}.");
+            world.Toast(Loc.F("{0}! Press E to get off, or stay on for {1}.", st.Name, NextAfterHere()?.Name));
         }
 
         void OnDeparted(StationSite from)
         {
-            if (Riding) world.Toast($"Next stop: {Train.NextStop?.Name}");
+            if (Riding) world.Toast(Loc.F("Next stop: {0}", Train.NextStop?.Name));
         }
 
         /// <summary>Skips ahead: the train arrives at its next stop (the clock moves on by the time the ride takes). False
@@ -541,11 +541,11 @@ namespace Hearthwick.Trains
                 SeatPlayer();
                 if (world.Mode == GameMode.Play && GameInput.JustPressed(GameInput.Skip))
                 {
-                    if (!SharedWorld.MaySkipTime || Train.Driven) world.Toast(NoSkipWhy);
+                    if (!SharedWorld.MaySkipTime || Train.Driven) world.Toast(Loc.T(NoSkipWhy));
                     else if (!SharedWorld.Ask("train_skip")) SkipToNextStop();
                 }
                 if (world.Mode == GameMode.Play && GameInput.JustPressed(GameInput.Interact) && Train.State != TrainState.Dwelling && world.Focus == null)
-                    world.Toast(SharedWorld.MaySkipTime && !Train.Driven ? $"The train is moving! Wait for {Train.NextStop?.Name}, or press T to skip ahead." : $"The train is moving! Wait for {Train.NextStop?.Name}.");
+                    world.Toast(SharedWorld.MaySkipTime && !Train.Driven ? Loc.F("The train is moving! Wait for {0}, or press T to skip ahead.", Train.NextStop?.Name) : Loc.F("The train is moving! Wait for {0}.", Train.NextStop?.Name));
             }
             bool night = world.Time.Night > 0.35f;
             if (lamps.Count > 0 && lamps[0].Visible != night) foreach (var l in lamps) l.Visible = night;
@@ -567,7 +567,7 @@ namespace Hearthwick.Trains
                 }
             }
             public float InteractRadius => 3.4f;
-            public string InteractPrompt => $"Board the train to {f.NextAfterHere()?.Name}";
+            public string InteractPrompt => Loc.F("Board the train to {0}", f.NextAfterHere()?.Name);
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && f.Train.State == TrainState.Dwelling && f.Train.AtStation != null;
             public void Interact(PlayerCharacter p) => f.Board(car);
         }
@@ -579,7 +579,7 @@ namespace Hearthwick.Trains
             public Vector3 InteractPoint => f.world.Player.Riding?.GlobalPosition ?? new Vector3(0, -1000, 0);
             public float InteractRadius => 50f;
             public bool WhileRiding => true;
-            public string InteractPrompt => $"Get off at {f.Train.AtStation?.Name}";
+            public string InteractPrompt => Loc.F("Get off at {0}", f.Train.AtStation?.Name);
             public bool CanInteract(PlayerCharacter p) => p.Riding is TrainCar { Index: >= 2 } && f.Train.State == TrainState.Dwelling && f.Train.AtStation != null;
             public void Interact(PlayerCharacter p) => f.Alight();
         }
@@ -602,7 +602,7 @@ namespace Hearthwick.Trains
                 get
                 {
                     float eta = f.Eta(st);
-                    return eta > 50f ? $"Wait for the train (due in about {Mathf.CeilToInt(eta / 60f)} min)" : "The train is almost here";
+                    return eta > 50f ? Loc.F("Wait for the train (due in about {0} min)", Mathf.CeilToInt(eta / 60f)) : Loc.T("The train is almost here");
                 }
             }
             // (waiting skips time: only for a player alone in the game)
@@ -610,7 +610,7 @@ namespace Hearthwick.Trains
             public void Interact(PlayerCharacter p)
             {
                 if (!SharedWorld.Ask("train_call", st.Id)) f.CallTrain(st);
-                f.world.Toast($"You wait on the platform... here comes the train to {st.Name}!");
+                f.world.Toast(Loc.F("You wait on the platform... here comes the train to {0}!", st.Name));
             }
         }
 

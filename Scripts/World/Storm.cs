@@ -118,8 +118,8 @@ namespace Hearthwick.World
                     if (play && here > 0.1f && clock - warned > 50f)
                     {
                         warned = clock;
-                        world.Toast(sea ? "The mist closes in out here. Nobody swims further and comes back: turn round!"
-                            : "A storm is rising ahead: the world ends there. Nobody walks into it and comes back on their own feet!");
+                        world.Toast(sea ? Loc.T("The mist closes in out here. Nobody swims further and comes back: turn round!")
+                            : Loc.T("A storm is rising ahead: the world ends there. Nobody walks into it and comes back on their own feet!"));
                     }
                     if (play && here >= 0.999f && !p.Fainted) Fall(at, sea);
                     break;
@@ -213,9 +213,9 @@ namespace Hearthwick.World
         {
             var p = world.Player;
             p.WakeUp();
-            string town = CarriedTo?.Name ?? "town";
-            world.Toast(fellAtSea ? $"You wake up in {town}. Somebody pulled you out of the sea and carried you here."
-                : $"You wake up in {town}. Somebody found you in the storm and carried you here.");
+            string town = CarriedTo?.Name ?? Loc.T("town");
+            world.Toast(fellAtSea ? Loc.F("You wake up in {0}. Somebody pulled you out of the sea and carried you here.", town)
+                : Loc.F("You wake up in {0}. Somebody found you in the storm and carried you here.", town));
             if (horse != null) world.Feature<HorsesFeature>()?.Bring(horse);
             horse = null;
             world.Feature<JournalFeature>()?.Deed(fellAtSea ? "adrift" : "storm");

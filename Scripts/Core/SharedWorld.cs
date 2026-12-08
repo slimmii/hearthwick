@@ -71,7 +71,7 @@ namespace Hearthwick.Core
         /// the clock is everyone's. (Sleeping the night away is agreed on by everyone instead: Player/SleepFeature.cs.) Asked where the key is pressed and again by the authority
         /// that would move the clock.</summary>
         public static bool MaySkipTime => PlayerCount <= 1;
-        public const string NoSkip = "Others are playing too: time can only be skipped when you play alone.";
+        public static readonly string NoSkip = Loc.N("Others are playing too: time can only be skipped when you play alone.");
 
         /// <summary>The player nearest to a point (flat distance), and how far.</summary>
         public static IAvatar Nearest(PlayerCharacter me, Vector3 p, out float dist)

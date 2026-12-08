@@ -45,7 +45,7 @@ namespace Hearthwick.Core
         {
             if (input.StartsWith('=')) return input[1..];
             string k = GameInput.KeyName(input);
-            return k switch { "Escape" => "Esc", "PageUp" => "PgUp", "PageDown" => "PgDn", "Kp Enter" => "Enter", _ => k };
+            return k switch { "Escape" => "Esc", "Space" => Loc.T("Space"), "PageUp" => "PgUp", "PageDown" => "PgDn", "Kp Enter" => "Enter", _ => k };
         }
 
         public string Caps => string.Join(" ", Inputs.Select(CapText));

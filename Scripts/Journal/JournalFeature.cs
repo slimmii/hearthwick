@@ -27,7 +27,7 @@ namespace Hearthwick.Journal
     {
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            yield return PlayerAction.Key(Action, "Journal", ActionSlot.Global, 11);
+            yield return PlayerAction.Key(Action, Loc.T("Journal"), ActionSlot.Global, 11);
         }
 
         public const string Action = "journal";
@@ -136,7 +136,7 @@ namespace Hearthwick.Journal
             if (world.Mode == GameMode.Build) Deed("builder");
             if (world.Mode != GameMode.Play) return;
             if (p.Swimming) Deed("swimmer");
-            if (p.Riding is Horses.Horse) Note(JournalBook.Animal, "horse", "Horse");
+            if (p.Riding is Horses.Horse) Note(JournalBook.Animal, "horse", JournalBook.AnimalName("horse"));
             if (p.Riding is Trains.TrainCar) Deed("passenger");
             if (p.Riding is CableCar.CableCabin) Deed("cable_car");
             // the animals on the player's rope
@@ -167,7 +167,7 @@ namespace Hearthwick.Journal
             if (WorldLayout.NearestPeak(new P2(p.GlobalPosition.X, p.GlobalPosition.Z), out float toPeak) is Peak pk && toPeak < WorldLayout.SummitRadius + 2f
                 && p.GlobalPosition.Y > pk.Height - 1.5f && p.IsOnFloor())
             {
-                if (Note(Place, JournalBook.PeakId(pk.Name), pk.Name, pk.Name).New) world.Toast($"The summit of {pk.Name}: {pk.Height:0} m");
+                if (Note(Place, JournalBook.PeakId(pk.Name), pk.Name, pk.Name).New) world.Toast(Loc.F("The summit of {0}: {1:0} m", pk.Name, pk.Height));
                 Deed("summit");
                 if (WorldLayout.Peaks.All(q => Book.Has(Place, JournalBook.PeakId(q.Name)))) Deed("every_peak");
             }

@@ -32,7 +32,7 @@ namespace Hearthwick.Building.Model
 
         static Templates()
         {
-            Add(new Template("cottage", "Cozy Cottage", (m, s) =>
+            Add(new Template("cottage", Loc.N("Cozy Cottage"), (m, s) =>
             {
                 int hw = Math.Min(9, m.W - 4), hd = Math.Min(6, m.D - 5);
                 int x0 = (m.W - hw) / 2, z0 = 3;
@@ -45,7 +45,7 @@ namespace Hearthwick.Building.Model
                 Furnisher.FurnishAll(m, s);
                 Garden(m, s, z0, x0, hw);
             }));
-            Add(new Template("cottage_small", "Little House", (m, s) =>
+            Add(new Template("cottage_small", Loc.N("Little House"), (m, s) =>
             {
                 int hw = Math.Min(6, m.W - 4), hd = Math.Min(5, m.D - 5);
                 int x0 = (m.W - hw) / 2, z0 = 3;
@@ -55,7 +55,7 @@ namespace Hearthwick.Building.Model
                 Furnisher.FurnishAll(m, s);
                 Garden(m, s, z0, x0, hw);
             }));
-            Add(new Template("bakery", "Bakery", (m, s) =>
+            Add(new Template("bakery", Loc.N("Bakery"), (m, s) =>
             {
                 int hw = Math.Min(9, m.W - 4), hd = Math.Min(6, m.D - 5);
                 int x0 = (m.W - hw) / 2, z0 = 3;
@@ -72,7 +72,7 @@ namespace Hearthwick.Building.Model
                 m.AddProp("flowerbed", 0, x0 + 3, 2, 0);
                 m.AddProp("flowerbed", 0, x0 + 5, 2, 0);
             }));
-            Add(new Template("tavern", "Tavern", (m, s) =>
+            Add(new Template("tavern", Loc.N("Tavern"), (m, s) =>
             {
                 int hw = Math.Min(11, m.W - 3), hd = Math.Min(7, m.D - 5);
                 int x0 = (m.W - hw) / 2, z0 = 3;
@@ -92,7 +92,7 @@ namespace Hearthwick.Building.Model
                 m.AddProp("barrel", 0, x0 + hw - 1, 2, 0);
                 m.AddProp("barrel", 0, x0 + hw - 2, 2, 0);
             }));
-            Add(new Template("smithy", "Smithy", (m, s) =>
+            Add(new Template("smithy", Loc.N("Smithy"), (m, s) =>
             {
                 int hw = Math.Min(8, m.W - 4), hd = Math.Min(6, m.D - 5);
                 int x0 = (m.W - hw) / 2, z0 = 3;
@@ -107,7 +107,7 @@ namespace Hearthwick.Building.Model
                 m.AddProp("cart", 0, x0 + 3, 0, 0);
                 m.AddProp("barrel", 0, x0 + hw - 1, 1, 0);
             }));
-            Add(new Template("stable", "Stable", (m, s) =>
+            Add(new Template("stable", Loc.N("Stable"), (m, s) =>
             {
                 int hw = Math.Min(10, m.W - 4), hd = Math.Min(5, m.D - 5);
                 int x0 = (m.W - hw) / 2, z0 = 3;
@@ -125,7 +125,7 @@ namespace Hearthwick.Building.Model
                 m.AddProp("lamp_post", 0, x0 + 5, 1, 0);
                 m.AddProp("signpost", 0, 1, 1, 0);
             }));
-            Add(new Template("tower", "Watch Tower", (m, s) =>
+            Add(new Template("tower", Loc.N("Watch Tower"), (m, s) =>
             {
                 int x0 = m.W / 2 - 2, z0 = 3;
                 m.AddRoom(0, new Rect(x0, z0, 4, 4), "storage");
@@ -138,7 +138,7 @@ namespace Hearthwick.Building.Model
                 Furnisher.FurnishAll(m, s);
                 m.AddProp("banner_pole", 0, x0 - 1, z0, 0, 6);
             }));
-            Add(new Template("farmhouse", "Farmhouse", (m, s) =>
+            Add(new Template("farmhouse", Loc.N("Farmhouse"), (m, s) =>
             {
                 int hw = Math.Min(7, m.W - 6), hd = Math.Min(5, m.D - 6);
                 int x0 = 2, z0 = 3;
@@ -155,7 +155,7 @@ namespace Hearthwick.Building.Model
                 m.AddProp("tree_fruit", 0, 0, m.D - 2, 0);
             }));
             // not ready-made at all: a new building for every seed (the build menu has it apart, on top)
-            Add(new Template(RandomBuilding.Id, "Random Building", RandomBuilding.Build));
+            Add(new Template(RandomBuilding.Id, Loc.N("Random Building"), RandomBuilding.Build));
         }
 
         static void Paint(LotModel m, string wall, int color)

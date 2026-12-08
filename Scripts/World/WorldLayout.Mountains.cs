@@ -29,7 +29,7 @@ namespace Hearthwick.World
     {
         public static readonly List<Peak> Peaks = new();
         /// <summary>What the HUD and the map call the range.</summary>
-        public static string MountainsName { get; private set; } = "The Mountains";
+        public static string MountainsName { get; private set; } = Loc.N("The Mountains");
         /// <summary>A summit's flat top is this wide (its rim eases into the rock over as much again).</summary>
         public const float SummitRadius = 5f;
         /// <summary>How far south the front comes (its spurs), how deep its bays go and how far north at most.</summary>

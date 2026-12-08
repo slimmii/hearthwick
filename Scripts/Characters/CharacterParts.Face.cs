@@ -134,23 +134,23 @@ namespace Hearthwick.Characters
         static void RegisterFace()
         {
             // ---- eyes
-            Eyes.Add(new Part("ovals", "Ovals", (b, a) =>
+            Eyes.Add(new Part("ovals", Loc.N("Ovals"), (b, a) =>
             {
                 foreach (float s in Sides) IrisEye(b, a, s, 0.042f, 0.062f);
             }));
-            Eyes.Add(new Part("dots", "Dots", (b, a) =>
+            Eyes.Add(new Part("dots", Loc.N("Dots"), (b, a) =>
             {
                 foreach (float s in Sides) IrisEye(b, a, s, 0.029f, 0.035f, hl: 0.9f, dy: -0.006f);
             }));
-            Eyes.Add(new Part("sparkle", "Sparkly", (b, a) =>
+            Eyes.Add(new Part("sparkle", Loc.N("Sparkly"), (b, a) =>
             {
                 foreach (float s in Sides) IrisEye(b, a, s, 0.05f, 0.07f, hl: 1.1f, sparkle: true);
             }));
-            Eyes.Add(new Part("happy", "Happy", (b, a) =>
+            Eyes.Add(new Part("happy", Loc.N("Happy"), (b, a) =>
             {
                 foreach (float s in Sides) ClosedEye(b, a, s, true);
             }));
-            Eyes.Add(new Part("sleepy", "Sleepy", (b, a) =>
+            Eyes.Add(new Part("sleepy", Loc.N("Sleepy"), (b, a) =>
             {
                 foreach (float s in Sides)
                 {
@@ -169,7 +169,7 @@ namespace Hearthwick.Characters
                     Face.Stroke(b, line, t => 0.0045f * Face.Pill(t, 0.15f), 0.0035f, LashC(a), surf);
                 }
             }));
-            Eyes.Add(new Part("lashes", "Lashes", (b, a) =>
+            Eyes.Add(new Part("lashes", Loc.N("Lashes"), (b, a) =>
             {
                 foreach (float s in Sides)
                 {
@@ -177,7 +177,7 @@ namespace Hearthwick.Characters
                     LashLine(b, a, s, 0.043f, 0.06f, surf);
                 }
             }));
-            Eyes.Add(new Part("round", "Round", (b, a) =>
+            Eyes.Add(new Part("round", Loc.N("Round"), (b, a) =>
             {
                 foreach (float s in Sides)
                 {
@@ -193,7 +193,7 @@ namespace Hearthwick.Characters
                     Face.Oval(b, ic + new Vector2(-0.01f, -0.014f), 0.004f, 0.004f, 0.0012f, White, under: surf, tuck: 0.0004f, n: 12);
                 }
             }));
-            Eyes.Add(new Part("wink", "Wink", (b, a) =>
+            Eyes.Add(new Part("wink", Loc.N("Wink"), (b, a) =>
             {
                 IrisEye(b, a, -1f, 0.042f, 0.062f);
                 ClosedEye(b, a, 1f, true);
@@ -208,19 +208,19 @@ namespace Hearthwick.Characters
                     Face.Stroke(b, Face.Curve(inner * m, ctl * m, outer * m), t => w * (1f - taper * t) * Face.Pill(t, 0.25f), 0.003f, BrowC(a));
                 }
             }
-            Brows.Add(new Part("soft", "Soft", (b, a) => Brow(b, a, new(0.064f, BrowY - 0.004f), new(0.106f, BrowY + 0.014f), new(0.15f, BrowY - 0.002f), 0.0085f)));
-            Brows.Add(new Part("thick", "Thick", (b, a) => Brow(b, a, new(0.06f, BrowY - 0.002f), new(0.105f, BrowY + 0.01f), new(0.152f, BrowY), 0.015f, 0.2f)));
-            Brows.Add(new Part("worried", "Worried", (b, a) => Brow(b, a, new(0.062f, BrowY + 0.016f), new(0.1f, BrowY + 0.012f), new(0.15f, BrowY - 0.01f), 0.009f)));
-            Brows.Add(new Part("stern", "Stern", (b, a) => Brow(b, a, new(0.062f, BrowY - 0.016f), new(0.1f, BrowY - 0.002f), new(0.152f, BrowY + 0.012f), 0.0115f, 0.15f)));
-            Brows.Add(new Part("arched", "Arched", (b, a) => Brow(b, a, new(0.066f, BrowY - 0.002f), new(0.1f, BrowY + 0.03f), new(0.152f, BrowY + 0.002f), 0.0068f)));
-            Brows.Add(new Part("none", "None", (b, a) => { }));
+            Brows.Add(new Part("soft", Loc.N("Soft"), (b, a) => Brow(b, a, new(0.064f, BrowY - 0.004f), new(0.106f, BrowY + 0.014f), new(0.15f, BrowY - 0.002f), 0.0085f)));
+            Brows.Add(new Part("thick", Loc.N("Thick"), (b, a) => Brow(b, a, new(0.06f, BrowY - 0.002f), new(0.105f, BrowY + 0.01f), new(0.152f, BrowY), 0.015f, 0.2f)));
+            Brows.Add(new Part("worried", Loc.N("Worried"), (b, a) => Brow(b, a, new(0.062f, BrowY + 0.016f), new(0.1f, BrowY + 0.012f), new(0.15f, BrowY - 0.01f), 0.009f)));
+            Brows.Add(new Part("stern", Loc.N("Stern"), (b, a) => Brow(b, a, new(0.062f, BrowY - 0.016f), new(0.1f, BrowY - 0.002f), new(0.152f, BrowY + 0.012f), 0.0115f, 0.15f)));
+            Brows.Add(new Part("arched", Loc.N("Arched"), (b, a) => Brow(b, a, new(0.066f, BrowY - 0.002f), new(0.1f, BrowY + 0.03f), new(0.152f, BrowY + 0.002f), 0.0068f)));
+            Brows.Add(new Part("none", Loc.N("None"), (b, a) => { }));
 
             // ---- mouths
             const float MY = MouthY;
             void Line(MeshBuilder b, Vector2 a0, Vector2 ctl, Vector2 a1, float w = 0.0062f) =>
                 Face.Stroke(b, Face.Curve(a0, ctl, a1), t => w * Face.Pill(t, 0.22f), 0.0026f, Lip);
-            Mouths.Add(new Part("smile", "Smile", (b, a) => Line(b, new(-0.04f, MY + 0.01f), new(0, MY - 0.024f), new(0.04f, MY + 0.01f))));
-            Mouths.Add(new Part("grin", "Grin", (b, a) =>
+            Mouths.Add(new Part("smile", Loc.N("Smile"), (b, a) => Line(b, new(-0.04f, MY + 0.01f), new(0, MY - 0.024f), new(0.04f, MY + 0.01f))));
+            Mouths.Add(new Part("grin", Loc.N("Grin"), (b, a) =>
             {
                 float hw = 0.048f;
                 float Top(float x) => MY + 0.004f + 0.009f * (x / hw) * (x / hw);
@@ -237,25 +237,25 @@ namespace Hearthwick.Characters
                 Face.Shape(b, new Vector2(0, Top(0) - 0.006f), teeth, 0.0012f, White, under: q => 0.0008f, tuck: 0.0004f);
                 Face.Oval(b, new Vector2(0, MY - 0.019f), 0.021f, 0.009f, 0.0012f, Tongue, under: q => 0.0008f, tuck: 0.0004f);
             }));
-            Mouths.Add(new Part("o", "Oh", (b, a) =>
+            Mouths.Add(new Part("o", Loc.N("Oh"), (b, a) =>
             {
                 var c = new Vector2(0, MY - 0.008f);
                 var s = Face.Oval(b, c, 0.021f, 0.025f, 0.0018f, Lip);
                 Face.Oval(b, c + new Vector2(0, -0.001f), 0.015f, 0.019f, 0.0012f, MouthIn, under: s, tuck: 0.0004f);
             }));
-            Mouths.Add(new Part("smirk", "Smirk", (b, a) => Line(b, new(-0.032f, MY - 0.002f), new(0.012f, MY - 0.018f), new(0.044f, MY + 0.014f))));
-            Mouths.Add(new Part("flat", "Calm", (b, a) => Line(b, new(-0.03f, MY - 0.002f), new(0, MY - 0.009f), new(0.03f, MY - 0.002f), 0.0058f)));
-            Mouths.Add(new Part("beard", "Beard", (b, a) =>
+            Mouths.Add(new Part("smirk", Loc.N("Smirk"), (b, a) => Line(b, new(-0.032f, MY - 0.002f), new(0.012f, MY - 0.018f), new(0.044f, MY + 0.014f))));
+            Mouths.Add(new Part("flat", Loc.N("Calm"), (b, a) => Line(b, new(-0.03f, MY - 0.002f), new(0, MY - 0.009f), new(0.03f, MY - 0.002f), 0.0058f)));
+            Mouths.Add(new Part("beard", Loc.N("Beard"), (b, a) =>
             {
                 BuildBeard(b, a);
                 BuildMoustache(b, a, 1f);
             }));
-            Mouths.Add(new Part("moustache", "Moustache", (b, a) =>
+            Mouths.Add(new Part("moustache", Loc.N("Moustache"), (b, a) =>
             {
                 Line(b, new(-0.026f, MY - 0.012f), new(0, MY - 0.026f), new(0.026f, MY - 0.012f), 0.0055f);
                 BuildMoustache(b, a, 1f);
             }));
-            Mouths.Add(new Part("toothy", "Toothy", (b, a) =>
+            Mouths.Add(new Part("toothy", Loc.N("Toothy"), (b, a) =>
             {
                 Line(b, new(-0.042f, MY + 0.012f), new(0, MY - 0.026f), new(0.042f, MY + 0.012f));
                 foreach (float s in Sides)
@@ -265,26 +265,26 @@ namespace Hearthwick.Characters
                     Face.Shape(b, c, o, 0.0016f, White);
                 }
             }));
-            Mouths.Add(new Part("cheeky", "Cheeky", (b, a) =>
+            Mouths.Add(new Part("cheeky", Loc.N("Cheeky"), (b, a) =>
             {
                 Face.Oval(b, new Vector2(0.014f, MY - 0.016f), 0.014f, 0.012f, 0.004f, Tongue);
                 Line(b, new(-0.04f, MY + 0.008f), new(0, MY - 0.022f), new(0.04f, MY + 0.01f));
             }));
 
             // ---- noses
-            Noses.Add(new Part("none", "None", (b, a) => { }));
-            Noses.Add(new Part("button", "Button", (b, a) =>
+            Noses.Add(new Part("none", Loc.N("None"), (b, a) => { }));
+            Noses.Add(new Part("button", Loc.N("Button"), (b, a) =>
             {
                 using (b.PushXf(HeadShape.FaceXf(0, NoseY)))
                     b.Ellipsoid(new Vector3(0, 0, -0.002f), new Vector3(0.026f, 0.021f, 0.016f), a.SkinC.Darkened(0.03f), 8, 14);
             }));
-            Noses.Add(new Part("long", "Long", (b, a) =>
+            Noses.Add(new Part("long", Loc.N("Long"), (b, a) =>
             {
                 using (b.PushXf(HeadShape.FaceXf(0, NoseY + 0.01f)))
                 using (b.PushXf(new Transform3D(new Basis(Vector3.Right, 0.45f), Vector3.Zero)))
                     b.Ellipsoid(new Vector3(0, -0.008f, -0.004f), new Vector3(0.022f, 0.042f, 0.024f), a.SkinC.Darkened(0.03f), 8, 14);
             }));
-            Noses.Add(new Part("round", "Round", (b, a) =>
+            Noses.Add(new Part("round", Loc.N("Round"), (b, a) =>
             {
                 using (b.PushXf(HeadShape.FaceXf(0, NoseY - 0.006f)))
                     b.Ellipsoid(new Vector3(0, 0, 0.002f), new Vector3(0.034f, 0.029f, 0.024f), a.SkinC.Lerp(Palette.Hex("#f08a80"), 0.25f), 8, 14);

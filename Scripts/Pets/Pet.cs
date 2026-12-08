@@ -54,23 +54,23 @@ namespace Hearthwick.Pets
 
     public static class PetText
     {
-        static readonly string[] Compass = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+        static readonly string[] Compass = { Loc.N("N"), Loc.N("NE"), Loc.N("E"), Loc.N("SE"), Loc.N("S"), Loc.N("SW"), Loc.N("W"), Loc.N("NW") };
 
         /// <summary>Where something is, for a pet's status: the place's name and how far which way from the player
         /// ("Barleyhollow · 420 m NE"), or just the place when it is near.</summary>
         public static string Where(Vector3 at, Vector3 from)
         {
             var p = new P2(at.X, at.Z);
-            string place = WorldLayout.RegionAt(p);
-            if (place == "Countryside" && WorldLayout.NearestTown(p) is { } t) place = "near " + t.Name;
+            string region = WorldLayout.RegionAt(p);
+            string place = region == "Countryside" && WorldLayout.NearestTown(p) is { } t ? Loc.F("near {0}", t.Name) : WorldLayout.ShowRegion(region);
             float dx = at.X - from.X, dz = at.Z - from.Z, d = MathF.Sqrt(dx * dx + dz * dz);
             if (d < 25f) return place;
             // (north is -z; the bearing goes round clockwise from it)
             float bearing = MathF.Atan2(dx, -dz) * 180f / MathF.PI;
             int i = (int)MathF.Round(((bearing % 360f) + 360f) % 360f / 45f) % 8;
-            return $"{place} · {Distance(d)} {Compass[i]}";
+            return Loc.F("{0} · {1} {2}", place, Distance(d), Loc.T(Compass[i]));
         }
 
-        public static string Distance(float d) => d < 1000f ? $"{MathF.Round(d / 10f) * 10f:0} m" : $"{d / 1000f:0.0} km";
+        public static string Distance(float d) => d < 1000f ? Loc.F("{0:0} m", MathF.Round(d / 10f) * 10f) : Loc.F("{0:0.0} km", d / 1000f);
     }
 }

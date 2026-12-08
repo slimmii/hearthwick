@@ -199,7 +199,7 @@ namespace Hearthwick.World
         public static Railway Rail { get; private set; } = new();
         public static Town Hearthwick => Towns[0];
         /// <summary>The name of the sea's coast (after the port town).</summary>
-        public static string CoastName = "The Coast";
+        public static string CoastName = Loc.N("The Coast");
 
         /// <summary>Builds the default world map if nothing was built yet (WorldGen.Generate calls it). Not a static
         /// constructor: the generation runs on several threads, which would wait for the type to finish initialising.</summary>
@@ -588,7 +588,19 @@ namespace Hearthwick.World
             return null;
         }
 
-        /// <summary>What the HUD calls the place at p.</summary>
+        /// <summary>A name RegionAt gave, as the player reads it in the language now. RegionAt's own text stays English
+        /// (the journal keeps it, a pet's status compares it, MCP and the agents read it), so translate it where it is
+        /// shown, with this. Names (towns, peaks, rivers, caves, the range) stay as they are.</summary>
+        public static string ShowRegion(string region)
+        {
+            if (string.IsNullOrEmpty(region) || Loc.English) return region;
+            if (region.Length > 8 && region.EndsWith(" Station", StringComparison.Ordinal)) return Loc.F("{0} Station", region[..^8]);
+            if (region == CoastName && region.Length > 10 && region.StartsWith("The ", StringComparison.Ordinal) && region.EndsWith(" Coast", StringComparison.Ordinal))
+                return Loc.F("The {0} Coast", region[4..^6]);
+            return Loc.T(region);
+        }
+
+        /// <summary>What the HUD calls the place at p (English: show it with ShowRegion).</summary>
         public static string RegionAt(P2 p)
         {
             // (the storm at the world's end, before anything else: nothing else is there)
@@ -602,7 +614,7 @@ namespace Hearthwick.World
             var lot = NearestLot(p, out float ld);
             if (lot != null && lot.Region != "Hearthwick" && ld < 24f) return lot.Region;
             float dc = CoastDist(p.X, p.Z);
-            if (dc < -40f) return "The Sea";
+            if (dc < -40f) return Loc.N("The Sea");
             if (RiverDist(p, out var river, out _) < 25f) return river.Name;
             if (dc < 90f) return CoastName;
             if (Mountains(p.X, p.Z) > 0.5f)
@@ -610,9 +622,9 @@ namespace Hearthwick.World
                 foreach (var pk in Peaks) if ((p - pk.At).Length < 30f) return pk.Name;
                 return MountainsName;
             }
-            if (RimOut(p.X, p.Z) > 800f) return "The Highlands";
+            if (RimOut(p.X, p.Z) > 800f) return Loc.N("The Highlands");
             if (Snowy(p)) return SnowName;
-            return "Countryside";
+            return Loc.N("Countryside");
         }
     }
 }

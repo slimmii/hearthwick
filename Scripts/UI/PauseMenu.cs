@@ -36,57 +36,29 @@ namespace Hearthwick.UI
             var net = Net.NetFeature.Instance;
             // (hosting counts at once, before the server has welcomed us)
             bool online = net is { Role: not Net.NetRole.None };
-            var t = UiTheme.Label(online ? "Menu" : "Paused", 34);
+            var t = UiTheme.Label(Loc.T(online ? "Menu" : "Paused"), 34);
             t.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(t);
             var size = new Vector2(300, 48);
             var w = GameWorld.Current;
-            col.AddChild(UiTheme.Button("Resume", Close, 21, size));
-            col.AddChild(UiTheme.Button("Change my look", () => { Close(); Main.Instance.OpenCreator(true); }, 21, size));
+            col.AddChild(UiTheme.Button(Loc.T("Resume"), Close, 21, size));
+            col.AddChild(UiTheme.Button(Loc.T("Change my look"), () => { Close(); Main.Instance.OpenCreator(true); }, 21, size));
             // the Pets page: every dog and horse of one's own, to call, tell to stay, rename or let go (Pets/PetsFeature.cs)
             if (w.Feature<Pets.PetsFeature>() is { } pets)
             {
                 int n = pets.Collect().Count;
-                col.AddChild(UiTheme.Button(n > 0 ? $"Pets ({n})" : "Pets", () => { Close(); pets.Toggle(true); }, 21, size));
+                col.AddChild(UiTheme.Button(n > 0 ? Loc.F("Pets ({0})", n) : Loc.T("Pets"), () => { Close(); pets.Toggle(true); }, 21, size));
             }
             if (w.Feature<Building.PlotsFeature>() is { } plots && w.Player.Riding == null)
-                col.AddChild(UiTheme.Button("Mark out a new plot", () => { Close(); plots.Mode.Enter(); }, 21, size));
-            col.AddChild(UiTheme.Button(w.Cam.MouseLook ? "Camera: mouse look" : "Camera: right-drag", () => { w.Cam.MouseLook = !w.Cam.MouseLook; Open(); }, 21, size));
+                col.AddChild(UiTheme.Button(Loc.T("Mark out a new plot"), () => { Close(); plots.Mode.Enter(); }, 21, size));
+            col.AddChild(UiTheme.Button(Loc.T(w.Cam.MouseLook ? "Camera: mouse look" : "Camera: right-drag"), () => { w.Cam.MouseLook = !w.Cam.MouseLook; Open(); }, 21, size));
+            col.AddChild(UiTheme.Button(Language.ButtonText, () => { Language.Cycle(); Open(); }, 21, size));
             if (net != null) AddNet(net, size);
             if (net is not { Role: Net.NetRole.Guest })
-                col.AddChild(UiTheme.Button("Save game", () => { SaveSystem.Save(w); w.Toast("Game saved"); }, 21, size));
-            col.AddChild(UiTheme.Button("Quit to title", () => { Close(); SaveSystem.Save(w); Main.Instance.ShowTitle(); }, 21, size));
-            col.AddChild(UiTheme.Button("Quit game", () => { SaveSystem.Save(w); GetTree().Quit(); }, 21, size));
-            controls.Text =
-                "Controls\n\n" +
-                "WASD / arrows   move\n" +
-                "Shift   sprint     Ctrl   walk\n" +
-                "Space   jump (again in the air: a front flip)\n" +
-                "E   interact (build, ride, talk, board the train, tame a dog)\n" +
-                "X   give a dog a treat     V   tell your dog to stay / come\n" +
-                "E   facing water: cast a line, pull when the float goes under\n" +
-                "J   journal\n" +
-                "P   mark out a new plot\n" +
-                "H   whistle for your horse\n" +
-                "L   your pets: where they are; call, stay, rename\n" +
-                "M   world map\n" +
-                "T   on the train: skip to the next stop\n" +
-                "G   wave\n" +
-                (online ? "Enter   chat\n" : "") +
-                "C   change your look\n" +
-                "Right-drag / Q, Z   turn the camera\n" +
-                "Mouse wheel   zoom\n" +
-                "F1   show / hide help\n\n" +
-                "Build mode\n" +
-                "Left-click   use the tool\n" +
-                "Right-drag   turn,  WASD   move\n" +
-                "R   rotate,  PgUp / PgDn   floor\n" +
-                "Ctrl+Z / Ctrl+Y   undo / redo\n" +
-                "Esc   leave build mode\n\n" +
-                "Plot mode\n" +
-                "Drag on the ground   mark out a plot\n" +
-                "R   turn its front,  Enter   claim it\n" +
-                "Click your plot   build on it or remove it";
+                col.AddChild(UiTheme.Button(Loc.T("Save game"), () => { SaveSystem.Save(w); w.Toast(Loc.T("Game saved")); }, 21, size));
+            col.AddChild(UiTheme.Button(Loc.T("Quit to title"), () => { Close(); SaveSystem.Save(w); Main.Instance.ShowTitle(); }, 21, size));
+            col.AddChild(UiTheme.Button(Loc.T("Quit game"), () => { SaveSystem.Save(w); GetTree().Quit(); }, 21, size));
+            controls.Text = ControlsText(online);
             Visible = true;
             GameInput.SetPointerLock(false);
             // with others in the world it goes on: only this player's keys stop
@@ -94,33 +66,74 @@ namespace Hearthwick.UI
             GameInput.Typing = online;
         }
 
+        // the controls, a line each ("@": only with others in the game; null: an empty line)
+        static readonly string[] ControlLines =
+        {
+            Loc.N("Controls"),
+            null,
+            Loc.N("WASD / arrows   move"),
+            Loc.N("Shift   sprint     Ctrl   walk"),
+            Loc.N("Space   jump (again in the air: a front flip)"),
+            Loc.N("E   interact (build, ride, talk, board the train, tame a dog)"),
+            Loc.N("X   give a dog a treat     V   tell your dog to stay / come"),
+            Loc.N("E   facing water: cast a line, pull when the float goes under"),
+            Loc.N("J   journal"),
+            Loc.N("P   mark out a new plot"),
+            Loc.N("H   whistle for your horse"),
+            Loc.N("L   your pets: where they are; call, stay, rename"),
+            Loc.N("M   world map"),
+            Loc.N("T   on the train: skip to the next stop"),
+            Loc.N("G   wave"),
+            "@" + Loc.N("Enter   chat"),
+            Loc.N("C   change your look"),
+            Loc.N("Right-drag / Q, Z   turn the camera"),
+            Loc.N("Mouse wheel   zoom"),
+            Loc.N("F1   show / hide help"),
+            null,
+            Loc.N("Build mode"),
+            Loc.N("Left-click   use the tool"),
+            Loc.N("Right-drag   turn,  WASD   move"),
+            Loc.N("R   rotate,  PgUp / PgDn   floor"),
+            Loc.N("Ctrl+Z / Ctrl+Y   undo / redo"),
+            Loc.N("Esc   leave build mode"),
+            null,
+            Loc.N("Plot mode"),
+            Loc.N("Drag on the ground   mark out a plot"),
+            Loc.N("R   turn its front,  Enter   claim it"),
+            Loc.N("Click your plot   build on it or remove it"),
+        };
+
+        static string ControlsText(bool online) => string.Join("\n", ControlLines
+            .Where(l => online || l == null || !l.StartsWith('@'))
+            .Select(l => l == null ? "" : Loc.T(l.TrimStart('@'))));
+
         void AddNet(Net.NetFeature net, Vector2 size)
         {
             if (net.Role == Net.NetRole.None)
             {
-                col.AddChild(UiTheme.Button("Open to network", () =>
+                col.AddChild(UiTheme.Button(Loc.T("Open to network"), () =>
                 {
                     var err = net.Host();
-                    GameWorld.Current.Toast(err ?? $"Others can join at {net.JoinAddress}");
+                    GameWorld.Current.Toast(err != null ? Net.NetText.Shown(err) : Loc.F("Others can join at {0}", net.JoinAddress));
                     Open();
                 }, 21, size));
                 return;
             }
             var names = string.Join(", ", System.Linq.Enumerable.Select(net.Others, o => o.PlayerName));
-            var who = UiTheme.Label(names.Length > 0 ? $"Playing with {names}" : "Nobody else is here yet", 16, UiTheme.Ink);
+            var who = UiTheme.Label(names.Length > 0 ? Loc.F("Playing with {0}", names) : Loc.T("Nobody else is here yet"), 16, UiTheme.Ink);
             who.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             who.CustomMinimumSize = new Vector2(300, 0);
             who.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(who);
             if (net.Role == Net.NetRole.Host)
             {
-                var at = UiTheme.Label($"Others join at {net.JoinAddress}", 16, UiTheme.Ink);
+                var at = UiTheme.Label(Loc.F("Others join at {0}", net.JoinAddress), 16, UiTheme.Ink);
                 at.HorizontalAlignment = HorizontalAlignment.Center;
                 col.AddChild(at);
-                col.AddChild(UiTheme.Button("Close to network", () => { Agents.AgentGatewayFeature.Instance?.Close(); net.Leave(); Open(); }, 21, size));
+                col.AddChild(UiTheme.Button(Loc.T("Close to network"), () => { Agents.AgentGatewayFeature.Instance?.Close(); net.Leave(); Open(); }, 21, size));
                 AddAgents(size);
             }
-            else col.AddChild(UiTheme.Button($"Leave {net.ServerName}", () => { Close(); net.Leave(); }, 21, size));
+            else col.AddChild(UiTheme.Button(Loc.F("Leave {0}", net.ServerName), () => { Close(); net.Leave(); }, 21, size));
         }
 
         /// <summary>AI agents (docs/agents.md): open the gateway, or say where they join and close it.</summary>
@@ -130,20 +143,20 @@ namespace Hearthwick.UI
             if (ag == null) return;
             if (!ag.Open)
             {
-                col.AddChild(UiTheme.Button("Let AI agents join", () =>
+                col.AddChild(UiTheme.Button(Loc.T("Let AI agents join"), () =>
                 {
                     var err = ag.OpenGateway();
                     if (err == null) DisplayServer.ClipboardSet(ag.ClaudeCommand());
-                    GameWorld.Current.Toast(err ?? $"AI agents join at {ag.Url} (the command to add it is on the clipboard)");
+                    GameWorld.Current.Toast(err ?? Loc.F("AI agents join at {0} (the command to add it is on the clipboard)", ag.Url));
                     Open();
                 }, 21, size));
                 return;
             }
             var names = string.Join(", ", System.Linq.Enumerable.Select(ag.Players, p => p.Name));
-            var at = UiTheme.Label($"AI agents join at {ag.Url}" + (names.Length > 0 ? $"\nPlaying: {names}" : ""), 16, UiTheme.Ink);
+            var at = UiTheme.Label(Loc.F("AI agents join at {0}", ag.Url) + (names.Length > 0 ? "\n" + Loc.F("Playing: {0}", names) : ""), 16, UiTheme.Ink);
             at.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(at);
-            col.AddChild(UiTheme.Button("Send the AI agents home", () => { ag.Close(); Open(); }, 21, size));
+            col.AddChild(UiTheme.Button(Loc.T("Send the AI agents home"), () => { ag.Close(); Open(); }, 21, size));
         }
 
         public void Close()

@@ -92,7 +92,7 @@ namespace Hearthwick.Ambient
             });
             SharedWorld.On("unlead", (who, arg) => { if (AnimalAt(arg) is Animal a && a.LedBy == who) Release(a); });
             SharedWorld.On("unlead_all", (who, _) => { foreach (var l in leads.Where(l => l.By == who).ToList()) Release(l.A); });
-            SharedWorld.OnEvent("toast", t => world.Toast(t));
+            SharedWorld.OnEvent("toast", t => world.Toast(NetToast.Show(t)));
         }
 
         Animal AnimalAt(string index) => int.TryParse(index, out int i) && i >= 0 && i < ambient.Animals.Count ? ambient.Animals[i] : null;
@@ -102,7 +102,14 @@ namespace Hearthwick.Ambient
         public Vector3 InteractPoint => candidate?.GlobalPosition ?? new Vector3(0, -1e6f, 0);
         public float InteractRadius => Reach;
         public bool CanInteract(PlayerCharacter p) => candidate != null && (candidate.LedBy == Me || mine < MaxRopes);
-        public string InteractPrompt => candidate == null ? "" : candidate.LedBy == Me ? $"Take the rope off the {candidate.Kind}" : $"Put a rope on the {candidate.Kind}";
+        public string InteractPrompt => candidate == null ? "" : candidate.LedBy == Me ? Loc.F("Take the rope off {0}", Loc.T(The(candidate.Kind))) : Loc.F("Put a rope on {0}", Loc.T(The(candidate.Kind)));
+
+        /// <summary>"the sheep": an animal that can be led, in a sentence (translated where it is shown).</summary>
+        static string The(string kind) => kind switch
+        {
+            "sheep" => Loc.N("the sheep"), "cow" => Loc.N("the cow"), "pig" => Loc.N("the pig"), "piglet" => Loc.N("the piglet"),
+            _ => "the " + kind,
+        };
 
         public void Interact(PlayerCharacter p)
         {
@@ -133,7 +140,7 @@ namespace Hearthwick.Ambient
             a.SetLed(true);
             a.LedBy = by;
             leads.Add(new Lead { A = a, By = by });
-            if (!quiet) SharedWorld.Tell(by, "toast", explained.Add(by.NetId) ? $"The {a.Kind} comes along. Lead it into a pen and take the rope off (E) to keep it there." : $"The {a.Kind} comes along.");
+            if (!quiet) SharedWorld.Tell(by, "toast", NetToast.Pack(explained.Add(by.NetId) ? Loc.N("{0} comes along. Lead it into a pen and take the rope off (E) to keep it there.") : Loc.N("{0} comes along."), NetToast.Word(The(a.Kind))));
             return true;
         }
 
@@ -147,7 +154,7 @@ namespace Hearthwick.Ambient
             a.LedBy = null;
             bool penned = Settle(a);
             if (quiet || !lead.By.Present) return;
-            SharedWorld.Tell(lead.By, "toast", slipped ? $"The rope slipped off the {a.Kind}." : penned ? $"The {a.Kind} settles into its pen." : $"You let the {a.Kind} go. It will graze here.");
+            SharedWorld.Tell(lead.By, "toast", NetToast.Pack(slipped ? Loc.N("The rope slipped off {0}.") : penned ? Loc.N("{0} settles into its pen.") : Loc.N("You let {0} go. It will graze here."), NetToast.Word(The(a.Kind))));
         }
 
         /// <summary>Brings an animal next to a player (testing).</summary>

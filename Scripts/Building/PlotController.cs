@@ -23,7 +23,10 @@ namespace Hearthwick.Building
         public bool Active { get; private set; }
         /// <summary>The plot being marked out (not in the world yet) and why it cannot go there (null: it can).</summary>
         public LotSite Candidate { get; private set; }
-        public string Problem { get; private set; }
+        public string Problem => reason?.English;
+        /// <summary>Why the candidate cannot be a plot, as the player reads it (null: it can).</summary>
+        public string ProblemShown => reason?.Shown;
+        Plots.Reason? reason;
         /// <summary>One of the player's plots, clicked.</summary>
         public LotSite Selected { get; private set; }
         /// <summary>The plot just made (the panel offers to build on it).</summary>
@@ -103,7 +106,7 @@ namespace Hearthwick.Building
             dragStart = null;
             Claimed = null;
             Candidate = null;
-            Problem = null;
+            reason = null;
             Selected = null;
             turnsSet = false;
             HidePreview();
@@ -126,11 +129,11 @@ namespace Hearthwick.Building
         {
             if (Candidate == null || Problem != null) return;
             var lot = plots.Create(Candidate, name, out var why);
-            if (lot == null) { Problem = why; RebuildPreview(); panel.Refresh(); return; }
+            if (lot == null) { reason = why; RebuildPreview(); panel.Refresh(); return; }
             ResetSelection();
             Claimed = lot;
             panel.Refresh();
-            W.Toast($"{lot.Site.Name} is yours! Walk up to its sign and press E to build.");
+            W.Toast(Loc.F("{0} is yours! Walk up to its sign and press E to build.", lot.Site.Name));
             SaveSystem.Save(W);
         }
 
@@ -153,7 +156,7 @@ namespace Hearthwick.Building
             if (lot != null && !lot.Model.IsEmpty) return;
             plots.Remove(s);
             ResetSelection();
-            W.Toast($"{s.Name} is open land again");
+            W.Toast(Loc.F("{0} is open land again", s.Name));
             SaveSystem.Save(W);
         }
 
@@ -174,7 +177,7 @@ namespace Hearthwick.Building
         {
             Candidate = Plots.Make(rect.X0, rect.Z0, rect.X1, rect.Z1, turns);
             Candidate.Name = "";
-            Problem = Plots.Problem(Candidate, W.HF, out pad);
+            reason = Plots.Why(Candidate, W.HF, out pad);
             RebuildPreview();
             panel.Refresh();
         }
@@ -269,7 +272,7 @@ namespace Hearthwick.Building
                     if (rect.X0 == rect.X1 && rect.Z0 == rect.Z1)
                     {
                         Candidate = null;
-                        Problem = null;
+                        reason = null;
                         HidePreview();
                         Selected = g is Vector3 gp ? OwnPlotAt(gp) : null;
                         if (Selected != null) ShowSelected(Selected);
@@ -361,7 +364,7 @@ namespace Hearthwick.Building
             // the size, or why not, floating over it
             float cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;
             info.Position = new Vector3(cx, Ground(cx, cz) + 3.5f, cz);
-            info.Text = ok ? $"{Candidate.Width} × {Candidate.Depth}" : Problem;
+            info.Text = ok ? $"{Candidate.Width} × {Candidate.Depth}" : ProblemShown;
             info.Modulate = ok ? new Color(0.92f, 1f, 0.86f) : new Color(1f, 0.82f, 0.76f);
             info.Visible = true;
         }

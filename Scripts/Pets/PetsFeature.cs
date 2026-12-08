@@ -94,7 +94,7 @@ namespace Hearthwick.Pets
             if (w.Player.Fainted) yield break;
             // (asked every frame: only whether there are any, which the dogs and horses know cheaply)
             bool any = (w.Feature<Ambient.DogsFeature>()?.MyDogs.Any() ?? false) || (w.Feature<Horses.HorsesFeature>()?.Horses.Any(h => h.Owned) ?? false);
-            yield return PlayerAction.Key(Action, "Pets", ActionSlot.Global, 12, any ? null : "No pets yet: tame a wild dog");
+            yield return PlayerAction.Key(Action, Loc.T("Pets"), ActionSlot.Global, 12, any ? null : Loc.T("No pets yet: tame a wild dog"));
         }
 
         public IEnumerable<MapMark> MapMarks(GameWorld w)

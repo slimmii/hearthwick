@@ -174,7 +174,7 @@ namespace Hearthwick.World
                     var d = WorldLayout.PolyDir(pts, s);
                     var at = p + d.Right * (road.Width * 0.5f + 1.3f);
                     if (WorldLayout.NearLot(at, 1f) || WorldLayout.RailDist(at) < 4f) continue;
-                    string label = station ? $"{WorldLayout.TownAt(pts[^1], 40f)?.Name ?? ""} Station  >" : road.Name;
+                    string label = station ? Loc.F("{0} Station  >", WorldLayout.TownAt(pts[^1], 40f)?.Name ?? "") : road.Name;
                     float yaw = Mathf.RadToDeg(Mathf.Atan2(-d.X, -d.Z)) + (start ? 0f : 180f);
                     o.Add((at, yaw, label));
                 }
@@ -187,7 +187,7 @@ namespace Hearthwick.World
                     var d = (g - t.Center).Normalized;
                     var at = g - d * 3f + d.Right * 3.8f;
                     if (WorldLayout.NearLot(at, 1f) || WorldLayout.RailDist(at) < 4f) continue;
-                    o.Add((at, Mathf.RadToDeg(Mathf.Atan2(d.X, d.Z)), "Welcome to\n" + t.Name));
+                    o.Add((at, Mathf.RadToDeg(Mathf.Atan2(d.X, d.Z)), Loc.F("Welcome to\n{0}", t.Name)));
                 }
             }
             return o;

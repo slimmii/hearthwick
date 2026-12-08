@@ -19,7 +19,7 @@ namespace Hearthwick.Journal
     {
         public JournalFeature Feature;
         public static readonly string[] Sections = { "fish", "animals", "deeds" };
-        static readonly string[] TabNames = { "Fish", "Animals", "Deeds" };
+        static readonly string[] TabNames = { Loc.N("Fish"), Loc.N("Animals"), Loc.N("Deeds") };
         public string Section { get; private set; } = "fish";
         public int Spread { get; private set; }
 
@@ -217,7 +217,7 @@ namespace Hearthwick.Journal
             {
                 var r = tabRects[i];
                 float sz = 19f * u;
-                pen.TextCentred(TabNames[i], r.Position + new Vector2(r.Size.X * 0.5f, 31f * u), sz, i == sec ? Lead : Soft, 1.7f, 40 + i);
+                pen.TextCentred(Loc.T(TabNames[i]), r.Position + new Vector2(r.Size.X * 0.5f, 31f * u), sz, i == sec ? Lead : Soft, 1.7f, 40 + i);
                 int nu = Unseen(Sections[i]);
                 if (nu > 0 && i != sec) pen.Stroke(Pencil.Ellipse(r.Position + new Vector2(r.Size.X - 18f * u, 14f * u), 7f * u, 7f * u), Red, 2.2f, 1f, 90 + i);
             }
@@ -237,7 +237,8 @@ namespace Hearthwick.Journal
             if (Spread < spreads - 1) { pen.Stroke(new[] { D(BookW - 36f, BookH - 34f), D(BookW - 52f, BookH - 44f) }, Soft, 1.6f); pen.Stroke(new[] { D(BookW - 36f, BookH - 34f), D(BookW - 52f, BookH - 24f) }, Soft, 1.6f); }
             pen.TextCentred((Spread * 2 + 1).ToString(), D(PageW * 0.5f, BookH - 24f), 12f * u, Faint, 1.3f, 11);
             pen.TextCentred((Spread * 2 + 2).ToString(), D(PageW * 1.5f, BookH - 24f), 12f * u, Faint, 1.3f, 12);
-            string keys = $"{GameInput.KeyName(GameInput.Left)} / {GameInput.KeyName(GameInput.Right)} turn the page     {GameInput.KeyName(GameInput.Forward)} / {GameInput.KeyName(GameInput.Back)} chapter     {GameInput.KeyName(JournalFeature.Action)} close";
+            string keys = Loc.F("{0} / {1} turn the page     {2} / {3} chapter     {4} close", GameInput.KeyName(GameInput.Left), GameInput.KeyName(GameInput.Right),
+                GameInput.KeyName(GameInput.Forward), GameInput.KeyName(GameInput.Back), GameInput.KeyName(JournalFeature.Action));
             var font = ThemeDB.FallbackFont;
             int fs = Math.Max(11, (int)(15f * u));
             var ts = font.GetStringSize(keys, HorizontalAlignment.Left, -1, fs);
@@ -292,11 +293,15 @@ namespace Hearthwick.Journal
 
         void NewMark(Vector2 at, int seed)
         {
-            float w = pen.Text("new!", at, 13f * u, Red, 1.8f, seed);
+            float w = pen.Text(Loc.T("new!"), at, 13f * u, Red, 1.8f, seed);
             pen.Stroke(Pencil.Ellipse(at + new Vector2(w * 0.5f, -5f * u), w * 0.72f, 12f * u, -0.4f, Mathf.Tau + 0.5f), Red, 1.7f, 1.3f, seed + 1);
         }
 
-        static string Cm(float cm) => ((int)MathF.Round(cm)).ToString() + " cm";
+        static string Cm(float cm) => Loc.F("{0} cm", (int)MathF.Round(cm));
+
+        /// <summary>An entry's name as the page writes it: a dog's is its own, a fish's, an animal's or a deed's is
+        /// written down in English (the file keeps it so) and translated here.</summary>
+        internal static string NameOf(JournalEntry e) => e.Kind == JournalBook.Dog ? e.Name : Loc.T(e.Name);
 
         // ---- fish: two columns of three to a page
 
@@ -304,9 +309,9 @@ namespace Hearthwick.Journal
         {
             var all = FishKinds.All.All;
             int have = Book.Count(JournalBook.Fish);
-            Heading(0, Spread == 0 ? "Fish" : "More fish", $"{have} of {all.Count} kinds", 100);
+            Heading(0, Loc.T(Spread == 0 ? "Fish" : "More fish"), Loc.F("{0} of {1} kinds", have, all.Count), 100);
             pen.Begin();
-            string aside = "and every one of them is back in the water";
+            string aside = Loc.T("and every one of them is back in the water");
             pen.Text(aside, D(PageW + PageW - Margin - Pencil.Measure(aside, 13f), 100f), 13f * u, Soft, 1.4f, 108);
             int first = Spread * 12;
             for (int i = 0; i < 12 && first + i < all.Count; i++)
@@ -322,16 +327,16 @@ namespace Hearthwick.Journal
                     Doodles.Fish(pen, sp, R(cx + 14f, cy + 8f, 200f, 100f), seed, false);
                     pen.Text("?", D(cx + 104f, cy + 72f), 26f * u, Faint, 2f, seed + 1);
                     float y = cy + 134f;
-                    foreach (var line in Pencil.Wrap("look " + sp.Where, 12.5f, 220f)) { pen.Text(line, D(cx + 12f, y), 12.5f * u, Faint, 1.3f, seed + 2); y += 18f; }
+                    foreach (var line in Pencil.Wrap(Loc.F("look {0}", sp.WhereIn(Loc.T)), 12.5f, 220f)) { pen.Text(line, D(cx + 12f, y), 12.5f * u, Faint, 1.3f, seed + 2); y += 18f; }
                     continue;
                 }
                 Entry(e, () =>
                 {
                     Doodles.Fish(pen, sp, R(cx + 10f, cy + 2f, 210f, 105f), seed);
-                    float w = pen.Text(e.Name, D(cx + 12f, cy + 128f), 19f * u, Lead, 1.9f, seed + 1);
+                    float w = pen.Text(NameOf(e), D(cx + 12f, cy + 128f), 19f * u, Lead, 1.9f, seed + 1);
                     float y = cy + 147f;
-                    foreach (var line in Pencil.Wrap(sp.Note, 12.5f, 224f).Take(2)) { pen.Text(line, D(cx + 12f, y), 12.5f * u, Blue, 1.35f, seed + 2); y += 16f; }
-                    string stats = $"biggest {Cm(e.Best)}";
+                    foreach (var line in Pencil.Wrap(Loc.T(sp.Note), 12.5f, 224f).Take(2)) { pen.Text(line, D(cx + 12f, y), 12.5f * u, Blue, 1.35f, seed + 2); y += 16f; }
+                    string stats = Loc.F("biggest {0}", Cm(e.Best));
                     float sw = pen.Text(stats, D(cx + 12f, y + 3f), 12.5f * u, Soft, 1.35f, seed + 3);
                     Tally(D(cx + 12f, y + 3f) + new Vector2(sw + 12f * u, 0f), e.Count, seed + 4);
                     if (sp.Whopper(e.Best)) Star(D(cx + 12f, cy + 128f) + new Vector2(w + 12f * u, -8f * u), 8f, seed + 5);
@@ -372,7 +377,7 @@ namespace Hearthwick.Journal
             int dogCount = Book.Count(JournalBook.Dog);
             if (Spread == 0)
             {
-                Heading(0, "Animals", $"{Book.Count(JournalBook.Animal)} of {JournalBook.Animals.Length}", 200);
+                Heading(0, Loc.T("Animals"), Loc.F("{0} of {1}", Book.Count(JournalBook.Animal), JournalBook.Animals.Length), 200);
                 for (int i = 0; i < JournalBook.Animals.Length; i++)
                 {
                     string kind = JournalBook.Animals[i];
@@ -391,21 +396,21 @@ namespace Hearthwick.Journal
                     Entry(e, () =>
                     {
                         Doodles.Animal(pen, kind, R(cx + 46f, cy - 6f, 142f, 142f), seed);
-                        pen.TextCentred(e.Name, D(cx + 117f, cy + 152f), 19f * u, Lead, 1.9f, seed + 1);
-                        pen.TextCentred(kind == "horse" ? $"rode one on day {e.Day}" : kind is "goat" or "polar_bear" ? $"met one on day {e.Day}" : $"led one on day {e.Day}", D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
-                        if (!string.IsNullOrEmpty(e.Place)) pen.TextCentred(e.Place, D(cx + 117f, cy + 189f), 11.5f * u, Blue, 1.3f, seed + 3);
+                        pen.TextCentred(NameOf(e), D(cx + 117f, cy + 152f), 19f * u, Lead, 1.9f, seed + 1);
+                        pen.TextCentred(kind == "horse" ? Loc.F("rode one on day {0}", e.Day) : kind is "goat" or "polar_bear" ? Loc.F("met one on day {0}", e.Day) : Loc.F("led one on day {0}", e.Day), D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
+                        if (!string.IsNullOrEmpty(e.Place)) pen.TextCentred(Hearthwick.World.WorldLayout.ShowRegion(e.Place), D(cx + 117f, cy + 189f), 11.5f * u, Blue, 1.3f, seed + 3);
                         if (fresh.Contains(e)) NewMark(D(cx + 180f, cy + 18f), seed + 6);
                     });
                 }
             }
             int firstDogPage = Spread == 0 ? 1 : 0;
-            Heading(firstDogPage, Spread == 0 ? "Dogs" : "More dogs", dogCount == 1 ? "one friend" : $"{dogCount} friends", 300);
+            Heading(firstDogPage, Loc.T(Spread == 0 ? "Dogs" : "More dogs"), dogCount == 1 ? Loc.T("one friend") : Loc.F("{0} friends", dogCount), 300);
             if (dogCount == 0)
             {
                 pen.Begin();
                 Doodles.Icon(pen, "paw", R(PageW + 230f, 250f, 140f, 140f), 310, false);
                 float y = 440f;
-                foreach (var line in Pencil.Wrap("No dog is my friend yet. The wild ones like to be greeted, I hear.", 15f, 400f)) { pen.TextCentred(line, D(PageW * 1.5f, y), 15f * u, Faint, 1.5f, 311); y += 26f; }
+                foreach (var line in Pencil.Wrap(Loc.T("No dog is my friend yet. The wild ones like to be greeted, I hear."), 15f, 400f)) { pen.TextCentred(line, D(PageW * 1.5f, y), 15f * u, Faint, 1.5f, 311); y += 26f; }
                 return;
             }
             for (int i = 0; i < dogs.Count; i++)
@@ -419,8 +424,8 @@ namespace Hearthwick.Journal
                 {
                     Doodles.Dog(pen, look, pup, R(cx + 46f, cy - 6f, 142f, 142f), seed);
                     pen.TextCentred(e.Name, D(cx + 117f, cy + 152f), 19f * u, Lead, 1.9f, seed + 1);
-                    pen.TextCentred($"my friend since day {e.Day}", D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
-                    if (!string.IsNullOrEmpty(e.Place)) pen.TextCentred(e.Place, D(cx + 117f, cy + 189f), 11.5f * u, Blue, 1.3f, seed + 3);
+                    pen.TextCentred(Loc.F("my friend since day {0}", e.Day), D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
+                    if (!string.IsNullOrEmpty(e.Place)) pen.TextCentred(Hearthwick.World.WorldLayout.ShowRegion(e.Place), D(cx + 117f, cy + 189f), 11.5f * u, Blue, 1.3f, seed + 3);
                     if (fresh.Contains(e)) NewMark(D(cx + 180f, cy + 18f), seed + 6);
                 });
             }
@@ -431,7 +436,7 @@ namespace Hearthwick.Journal
         void DeedPages()
         {
             var all = Deeds.All.All;
-            Heading(0, Spread == 0 ? "Deeds" : "More deeds", $"{Book.Count(JournalBook.Deed)} of {all.Count}", 400);
+            Heading(0, Loc.T(Spread == 0 ? "Deeds" : "More deeds"), Loc.F("{0} of {1}", Book.Count(JournalBook.Deed), all.Count), 400);
             int first = Spread * 10;
             for (int i = 0; i < 10 && first + i < all.Count; i++)
             {
@@ -443,15 +448,15 @@ namespace Hearthwick.Journal
                 void Row(bool done)
                 {
                     Doodles.Icon(pen, d.Doodle, R(x - 4f, y + 2f, 96f, 96f), seed, done);
-                    pen.Text(d.Name, D(x + 108f, y + 40f), 19f * u, done ? Lead : Faint, 1.9f, seed + 1);
+                    pen.Text(Loc.T(d.Name), D(x + 108f, y + 40f), 19f * u, done ? Lead : Faint, 1.9f, seed + 1);
                     float ly = y + 62f;
-                    foreach (var line in Pencil.Wrap(d.How, 12.5f, 330f).Take(2)) { pen.Text(line, D(x + 108f, ly), 12.5f * u, done ? Blue : Faint, 1.35f, seed + 2); ly += 17f; }
+                    foreach (var line in Pencil.Wrap(Loc.T(d.How), 12.5f, 330f).Take(2)) { pen.Text(line, D(x + 108f, ly), 12.5f * u, done ? Blue : Faint, 1.35f, seed + 2); ly += 17f; }
                     // the box, and the tick in it
                     var b = D(x + 456f, y + 34f);
                     pen.Stroke(new[] { b, b + new Vector2(24f, 1f) * u, b + new Vector2(25f, 25f) * u, b + new Vector2(0f, 24f) * u, b + new Vector2(0f, -1f) * u }, done ? Lead : Faint, 1.5f, 1f, seed + 3);
                     if (!done) return;
                     pen.Stroke(new[] { b + new Vector2(4f, 12f) * u, b + new Vector2(11f, 21f) * u, b + new Vector2(31f, -9f) * u }, Red, 2.6f, 0.8f, seed + 4);
-                    pen.TextCentred($"day {e.Day}", b + new Vector2(13f, 45f) * u, 11.5f * u, Soft, 1.3f, seed + 5);
+                    pen.TextCentred(Loc.F("day {0}", e.Day), b + new Vector2(13f, 45f) * u, 11.5f * u, Soft, 1.3f, seed + 5);
                 }
                 if (e == null) { pen.Begin(); Row(false); continue; }
                 Entry(e, () =>
@@ -554,21 +559,23 @@ namespace Hearthwick.Journal
             int seed = 7000 + Math.Abs((e.Kind + e.Id).GetHashCode() % 5000);
             string head = e.Kind switch
             {
-                JournalBook.Fish => cur.New ? "a new fish!" : "caught one!",
-                JournalBook.Dog => "a new friend!",
-                JournalBook.Deed => "a deed done!",
-                _ => "for my journal:",
+                JournalBook.Fish => cur.New ? Loc.T("a new fish!") : Loc.T("caught one!"),
+                JournalBook.Dog => Loc.T("a new friend!"),
+                JournalBook.Deed => Loc.T("a deed done!"),
+                _ => Loc.T("for my journal:"),
             };
             pen.Text(head, D(18f, 34f), 15f * u, cur.New || e.Kind != JournalBook.Fish ? Red : Soft, 1.7f, seed);
             var box = fish ? new Rect2(D(40f, 44f), D(220f, 110f)) : new Rect2(D(92f, 42f), D(116f, 116f));
             Doodles.Entry(pen, e, box, seed + 1);
-            pen.TextCentred(e.Name, D(w * 0.5f, h - 52f), 21f * u, Lead, 2f, seed + 2);
+            pen.TextCentred(JournalScreen.NameOf(e), D(w * 0.5f, h - 52f), 21f * u, Lead, 2f, seed + 2);
             string line = e.Kind switch
             {
-                JournalBook.Fish => $"{(int)MathF.Round(cur.Size)} cm" + (cur.Record ? "  - my biggest yet!" : !cur.New && e.Count > 1 ? $"  (number {e.Count})" : ""),
-                JournalBook.Deed => Deeds.All.Get(e.Id)?.How ?? "",
-                JournalBook.Dog => "we are friends now",
-                _ => e.Id switch { "horse" => "I rode one!", "goat" => "I got close to one", "polar_bear" => "face to face, in its cave!", _ => "I led one on a rope" },
+                JournalBook.Fish => cur.Record ? Loc.F("{0} cm  - my biggest yet!", (int)MathF.Round(cur.Size))
+                    : !cur.New && e.Count > 1 ? Loc.F("{0} cm  (number {1})", (int)MathF.Round(cur.Size), e.Count)
+                    : Loc.F("{0} cm", (int)MathF.Round(cur.Size)),
+                JournalBook.Deed => Loc.T(Deeds.All.Get(e.Id)?.How ?? ""),
+                JournalBook.Dog => Loc.T("we are friends now"),
+                _ => e.Id switch { "horse" => Loc.T("I rode one!"), "goat" => Loc.T("I got close to one"), "polar_bear" => Loc.T("face to face, in its cave!"), _ => Loc.T("I led one on a rope") },
             };
             float size = 13.5f;
             while (size > 9.5f && Pencil.Measure(line, size) > w - 24f) size -= 0.5f;

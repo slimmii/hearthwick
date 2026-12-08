@@ -45,9 +45,9 @@ namespace Hearthwick.CableCar
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             if (Feature.Driving) { foreach (var a in Feature.DriveActions(w)) yield return a; yield break; }
-            if (State.Dock >= 0) { yield return PlayerAction.Note(Feature.StationName(State.Dock)); yield break; }
-            yield return PlayerAction.Note(State.Up ? "Up to " + Feature.Line.Peak.Name : "Down to the valley");
-            if (SharedWorld.MaySkipTime && !Feature.Driven) yield return PlayerAction.Key(GameInput.Skip, "Skip to the station", ActionSlot.Context, 0);
+            if (State.Dock >= 0) { yield return PlayerAction.Note(Feature.StationShown(State.Dock)); yield break; }
+            yield return PlayerAction.Note(State.Up ? Loc.F("Up to {0}", Feature.Line.Peak.Name) : Loc.T("Down to the valley"));
+            if (SharedWorld.MaySkipTime && !Feature.Driven) yield return PlayerAction.Key(GameInput.Skip, Loc.T("Skip to the station"), ActionSlot.Context, 0);
         }
 
         /// <summary>Hangs the cabin where the line says it is now.</summary>
@@ -181,6 +181,8 @@ namespace Hearthwick.CableCar
         }
 
         public string StationName(int st) => st == 0 ? "The valley station" : $"The summit of {Line.Peak.Name}";
+        /// <summary>A station's name as the player reads it (StationName stays English for MCP and the agents).</summary>
+        public string StationShown(int st) => st == 0 ? Loc.T("The valley station") : Loc.F("The summit of {0}", Line.Peak.Name);
 
         void Station(int st)
         {
@@ -201,7 +203,7 @@ namespace Hearthwick.CableCar
             var town = WorldLayout.NearestTown(Line.Bottom);
             AddChild(new Label3D
             {
-                Text = st == 0 ? $"Cable car to {Line.Peak.Name}" : $"Cable car down to {town?.Name ?? "the valley"}",
+                Text = st == 0 ? Loc.F("Cable car to {0}", Line.Peak.Name) : town != null ? Loc.F("Cable car down to {0}", town.Name) : Loc.T("Cable car down to the valley"),
                 Transform = xf * new Transform3D(Basis.Identity, new Vector3(0, 3.55f, CableLine.HallHalfL + 0.27f)),
                 PixelSize = 0.005f, FontSize = 40, Width = 3.2f / 0.005f, AutowrapMode = TextServer.AutowrapMode.WordSmart,
                 Modulate = Palette.Hex("#3b2a1c"), OutlineSize = 0, VisibilityRangeEnd = 80f,
@@ -337,11 +339,11 @@ namespace Hearthwick.CableCar
                 {
                     if (GameInput.JustPressed(GameInput.Skip))
                     {
-                        if (!SharedWorld.MaySkipTime || Driven) world.Toast(NoSkipWhy);
+                        if (!SharedWorld.MaySkipTime || Driven) world.Toast(Loc.T(NoSkipWhy));
                         else if (!SharedWorld.Ask("cablecar_skip", c.Index.ToString())) Skip(c.Index);
                     }
                     if (GameInput.JustPressed(GameInput.Interact) && world.Focus == null)
-                        world.Toast(SharedWorld.MaySkipTime && !Driven ? "Hold on: the cable car is between stations. Press T to skip to the end of the ride." : "Hold on: the cable car is between stations.");
+                        world.Toast(Loc.T(SharedWorld.MaySkipTime && !Driven ? "Hold on: the cable car is between stations. Press T to skip to the end of the ride." : "Hold on: the cable car is between stations."));
                 }
             }
             bool night = world.Time.Night > 0.35f;
@@ -353,22 +355,22 @@ namespace Hearthwick.CableCar
             if (driving)
             {
                 if (st == 1) Main.Instance?.Ui?.Hud?.ShowBanner(Line.Peak.Name);
-                world.Toast(st == 1 ? $"The top of {Line.Peak.Name}. Passengers can get in and out; W takes it back down, E gets you out."
-                    : "Down in the valley. Passengers can get in and out; W takes it up again, E gets you out.");
+                world.Toast(st == 1 ? Loc.F("The top of {0}. Passengers can get in and out; W takes it back down, E gets you out.", Line.Peak.Name)
+                    : Loc.T("Down in the valley. Passengers can get in and out; W takes it up again, E gets you out."));
                 return;
             }
             if (st == 1)
             {
                 Main.Instance?.Ui?.Hud?.ShowBanner(Line.Peak.Name);
-                world.Toast($"The top of {Line.Peak.Name}, {Line.Peak.Height:0} m! Press E to get out, or stay in to go back down.");
+                world.Toast(Loc.F("The top of {0}, {1:0} m! Press E to get out, or stay in to go back down.", Line.Peak.Name, Line.Peak.Height));
             }
-            else world.Toast("Back down in the valley. Press E to get out, or stay in to go up again.");
+            else world.Toast(Loc.T("Back down in the valley. Press E to get out, or stay in to go up again."));
         }
 
         void Departed(int _)
         {
             var c = RidingCabin;
-            if (c != null && !driving) world.Toast(c.State.Up ? $"Up we go, to {Line.Peak.Name}! T skips to the top." : "Down to the valley. T skips to the bottom.");
+            if (c != null && !driving) world.Toast(c.State.Up ? Loc.F("Up we go, to {0}! T skips to the top.", Line.Peak.Name) : Loc.T("Down to the valley. T skips to the bottom."));
         }
 
         /// <summary>The cabin waiting at a station now, or null.</summary>
@@ -403,7 +405,9 @@ namespace Hearthwick.CableCar
             SeatPlayer();
             var st = c.State;
             float wait = st.Dock >= 0 ? st.Left : 0f;
-            world.Toast(st.Up ? $"Next stop: the top of {Line.Peak.Name}{(wait > 1f ? $", leaving in {wait:0} s" : "")}. T skips the ride." : $"Down to the valley{(wait > 1f ? $", leaving in {wait:0} s" : "")}. T skips the ride.");
+            if (st.Up) world.Toast(wait > 1f ? Loc.F("Next stop: the top of {0}, leaving in {1:0} s. T skips the ride.", Line.Peak.Name, wait)
+                : Loc.F("Next stop: the top of {0}. T skips the ride.", Line.Peak.Name));
+            else world.Toast(wait > 1f ? Loc.F("Down to the valley, leaving in {0:0} s. T skips the ride.", wait) : Loc.T("Down to the valley. T skips the ride."));
         }
 
         /// <summary>Multiplayer: is this bench place of this cabin taken by another player? (Set by the net feature.)</summary>
@@ -431,7 +435,7 @@ namespace Hearthwick.CableCar
             world.Cam.Distance = 6.5f;
             world.Cam.Yaw = face;
             world.Cam.Snap();
-            if (st == 1) world.Toast($"Welcome to the top of {Line.Peak.Name}! The summit is out the door.");
+            if (st == 1) world.Toast(Loc.F("Welcome to the top of {0}! The summit is out the door.", Line.Peak.Name));
         }
 
         void SeatPlayer()
@@ -493,7 +497,7 @@ namespace Hearthwick.CableCar
             public BoardPoint(CableCarFeature f, int st) { this.f = f; this.st = st; }
             public Vector3 InteractPoint => f.DockedAt(st)?.DoorPoint ?? new Vector3(0, -1000, 0);
             public float InteractRadius => 2.6f;
-            public string InteractPrompt => st == 0 ? $"Ride the cable car up to {f.Line.Peak.Name}" : "Ride the cable car down to the valley";
+            public string InteractPrompt => st == 0 ? Loc.F("Ride the cable car up to {0}", f.Line.Peak.Name) : Loc.T("Ride the cable car down to the valley");
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && f.DockedAt(st) != null;
             public void Interact(PlayerCharacter p) => f.Board(f.DockedAt(st));
         }
@@ -505,13 +509,13 @@ namespace Hearthwick.CableCar
             public Vector3 InteractPoint => f.StationXf(st) * (CableCarMeshes.Bell + new Vector3(0, 1.2f, 0));
             public float InteractRadius => 2.2f;
             float Due => f.Due(st);
-            public string InteractPrompt => $"Ring for the cable car (due in {Due:0} s)";
+            public string InteractPrompt => Loc.F("Ring for the cable car (due in {0:0} s)", Due);
             // (ringing skips time: only for a player alone in the game)
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && !f.Driven && f.DockedAt(st) == null && Due > 8f && SharedWorld.MaySkipTime;
             public void Interact(PlayerCharacter p)
             {
                 if (!SharedWorld.Ask("cablecar_call", st.ToString())) f.Call(st);
-                f.world.Toast("Ding ding! The cable car is on its way.");
+                f.world.Toast(Loc.T("Ding ding! The cable car is on its way."));
             }
         }
 
@@ -522,7 +526,7 @@ namespace Hearthwick.CableCar
             public Vector3 InteractPoint => f.RidingCabin?.GlobalPosition ?? new Vector3(0, -1000, 0);
             public float InteractRadius => 60f;
             public bool WhileRiding => true;
-            public string InteractPrompt => (f.Driving ? "Leave the controls and get out" : f.RidingCabin?.State.Dock == 1 ? $"Get out at the top of {f.Line.Peak.Name}" : "Get out in the valley");
+            public string InteractPrompt => (f.Driving ? Loc.T("Leave the controls and get out") : f.RidingCabin?.State.Dock == 1 ? Loc.F("Get out at the top of {0}", f.Line.Peak.Name) : Loc.T("Get out in the valley"));
             public bool CanInteract(PlayerCharacter p) => p.Riding is CableCabin c && c.State.Dock >= 0;
             public void Interact(PlayerCharacter p) => f.Alight();
         }

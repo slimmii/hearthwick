@@ -51,7 +51,8 @@ namespace Hearthwick.Journal
         /// <summary>An animal as the book calls it.</summary>
         public static string AnimalName(string kind) => kind switch
         {
-            "goat" => "Mountain goat", "polar_bear" => "Polar bear",
+            "sheep" => Loc.N("Sheep"), "pig" => Loc.N("Pig"), "cow" => Loc.N("Cow"), "horse" => Loc.N("Horse"),
+            "goat" => Loc.N("Mountain goat"), "polar_bear" => Loc.N("Polar bear"),
             _ => char.ToUpperInvariant(kind[0]) + kind[1..],
         };
         /// <summary>The id of a cave among the places (JournalFeature.Place) the player has been.</summary>
@@ -161,38 +162,38 @@ namespace Hearthwick.Journal
 
         static Deeds()
         {
-            All.Add(new Deed { Id = "first_catch", Name = "First catch", How = "Caught a fish, and let it go again.", Doodle = "hook" });
-            All.Add(new Deed { Id = "angler", Name = "Angler", How = "Five kinds of fish in this book.", Doodle = "fish" });
-            All.Add(new Deed { Id = "whopper", Name = "A whopper", How = "Caught one that was big for its kind.", Doodle = "bigfish" });
-            All.Add(new Deed { Id = "night_fisher", Name = "Night fishing", How = "Caught a fish by moonlight.", Doodle = "moon" });
-            All.Add(new Deed { Id = "frost_fisher", Name = "Cold fingers", How = "Caught a fish up in the snowy north.", Doodle = "snowflake" });
-            All.Add(new Deed { Id = "every_fish", Name = "Every fish there is", How = "All the fish of the valley, written down.", Doodle = "crown" });
-            All.Add(new Deed { Id = "dog_friend", Name = "A friend for life", How = "Made friends with a wild dog.", Doodle = "paw" });
-            All.Add(new Deed { Id = "dog_treat", Name = "Good dog", How = "Gave a dog a treat.", Doodle = "bone" });
-            All.Add(new Deed { Id = "herder", Name = "Herder", How = "Led a farm animal on a rope.", Doodle = "rope" });
-            All.Add(new Deed { Id = "barnyard", Name = "The whole barnyard", How = "Led every kind of farm animal.", Doodle = "barn" });
-            All.Add(new Deed { Id = "rider", Name = "In the saddle", How = "Rode a horse.", Doodle = "horseshoe" });
-            All.Add(new Deed { Id = "passenger", Name = "All aboard", How = "Took the train.", Doodle = "train" });
-            All.Add(new Deed { Id = "cable_car", Name = "Up in the air", How = "Rode the cable car over the mountains.", Doodle = "gondola" });
-            All.Add(new Deed { Id = "engine_driver", Name = "Engine driver", How = "Drove the train from its cab.", Doodle = "train" });
-            All.Add(new Deed { Id = "cable_operator", Name = "At the controls", How = "Ran the cable car yourself.", Doodle = "gondola" });
-            All.Add(new Deed { Id = "builder", Name = "Builder", How = "Picked up the builder's tools.", Doodle = "hammer" });
-            All.Add(new Deed { Id = "swimmer", Name = "A dip", How = "Went for a swim.", Doodle = "waves" });
-            All.Add(new Deed { Id = "traveller", Name = "Traveller", How = "Set foot in every town.", Doodle = "signpost" });
-            All.Add(new Deed { Id = "northern_lights", Name = "Northern lights", How = "Watched the sky dance.", Doodle = "aurora" });
-            All.Add(new Deed { Id = "climber", Name = "Up the rock", How = "Climbed a cliff, hand over hand.", Doodle = "cliff" });
-            All.Add(new Deed { Id = "summit", Name = "On top of the world", How = "Stood on a summit of the mountains.", Doodle = "peak" });
-            All.Add(new Deed { Id = "every_peak", Name = "Every peak", How = "Stood on every summit of the range.", Doodle = "flag" });
-            All.Add(new Deed { Id = "goat_company", Name = "Sure-footed company", How = "Got close to a mountain goat.", Doodle = "horns" });
-            All.Add(new Deed { Id = "caver", Name = "Into the dark", How = "Went deep into a cave in the mountains.", Doodle = "cave" });
-            All.Add(new Deed { Id = "every_cave", Name = "Every cave", How = "Went into every cave in the mountains.", Doodle = "lantern" });
-            All.Add(new Deed { Id = "bear_company", Name = "Face to face", How = "Met a polar bear in its cave.", Doodle = "bear" });
-            All.Add(new Deed { Id = "leap", Name = "Over the chasm", How = "Jumped across a chasm in a cave, pillar to pillar.", Doodle = "pillars" });
-            All.Add(new Deed { Id = "tumble", Name = "Down the hole", How = "Fell into a chasm, and woke up outside the cave.", Doodle = "hole" });
-            All.Add(new Deed { Id = "storm", Name = "The world's end", How = "Walked into the storm, and woke up in town.", Doodle = "storm" });
-            All.Add(new Deed { Id = "adrift", Name = "Too far out", How = "Swam out into the mist, and woke up on dry land.", Doodle = "mist" });
-            All.Add(new Deed { Id = "campfire", Name = "By the fire", How = "Sat down by a campfire to rest.", Doodle = "campfire" });
-            All.Add(new Deed { Id = "campfire_song", Name = "A song by the fire", How = "Played the guitar by a campfire.", Doodle = "guitar" });
+            All.Add(new Deed { Id = "first_catch", Name = Loc.N("First catch"), How = Loc.N("Caught a fish, and let it go again."), Doodle = "hook" });
+            All.Add(new Deed { Id = "angler", Name = Loc.N("Angler"), How = Loc.N("Five kinds of fish in this book."), Doodle = "fish" });
+            All.Add(new Deed { Id = "whopper", Name = Loc.N("A whopper"), How = Loc.N("Caught one that was big for its kind."), Doodle = "bigfish" });
+            All.Add(new Deed { Id = "night_fisher", Name = Loc.N("Night fishing"), How = Loc.N("Caught a fish by moonlight."), Doodle = "moon" });
+            All.Add(new Deed { Id = "frost_fisher", Name = Loc.N("Cold fingers"), How = Loc.N("Caught a fish up in the snowy north."), Doodle = "snowflake" });
+            All.Add(new Deed { Id = "every_fish", Name = Loc.N("Every fish there is"), How = Loc.N("All the fish of the valley, written down."), Doodle = "crown" });
+            All.Add(new Deed { Id = "dog_friend", Name = Loc.N("A friend for life"), How = Loc.N("Made friends with a wild dog."), Doodle = "paw" });
+            All.Add(new Deed { Id = "dog_treat", Name = Loc.N("Good dog"), How = Loc.N("Gave a dog a treat."), Doodle = "bone" });
+            All.Add(new Deed { Id = "herder", Name = Loc.N("Herder"), How = Loc.N("Led a farm animal on a rope."), Doodle = "rope" });
+            All.Add(new Deed { Id = "barnyard", Name = Loc.N("The whole barnyard"), How = Loc.N("Led every kind of farm animal."), Doodle = "barn" });
+            All.Add(new Deed { Id = "rider", Name = Loc.N("In the saddle"), How = Loc.N("Rode a horse."), Doodle = "horseshoe" });
+            All.Add(new Deed { Id = "passenger", Name = Loc.N("All aboard"), How = Loc.N("Took the train."), Doodle = "train" });
+            All.Add(new Deed { Id = "cable_car", Name = Loc.N("Up in the air"), How = Loc.N("Rode the cable car over the mountains."), Doodle = "gondola" });
+            All.Add(new Deed { Id = "engine_driver", Name = Loc.N("Engine driver"), How = Loc.N("Drove the train from its cab."), Doodle = "train" });
+            All.Add(new Deed { Id = "cable_operator", Name = Loc.N("At the controls"), How = Loc.N("Ran the cable car yourself."), Doodle = "gondola" });
+            All.Add(new Deed { Id = "builder", Name = Loc.N("Builder"), How = Loc.N("Picked up the builder's tools."), Doodle = "hammer" });
+            All.Add(new Deed { Id = "swimmer", Name = Loc.N("A dip"), How = Loc.N("Went for a swim."), Doodle = "waves" });
+            All.Add(new Deed { Id = "traveller", Name = Loc.N("Traveller"), How = Loc.N("Set foot in every town."), Doodle = "signpost" });
+            All.Add(new Deed { Id = "northern_lights", Name = Loc.N("Northern lights"), How = Loc.N("Watched the sky dance."), Doodle = "aurora" });
+            All.Add(new Deed { Id = "climber", Name = Loc.N("Up the rock"), How = Loc.N("Climbed a cliff, hand over hand."), Doodle = "cliff" });
+            All.Add(new Deed { Id = "summit", Name = Loc.N("On top of the world"), How = Loc.N("Stood on a summit of the mountains."), Doodle = "peak" });
+            All.Add(new Deed { Id = "every_peak", Name = Loc.N("Every peak"), How = Loc.N("Stood on every summit of the range."), Doodle = "flag" });
+            All.Add(new Deed { Id = "goat_company", Name = Loc.N("Sure-footed company"), How = Loc.N("Got close to a mountain goat."), Doodle = "horns" });
+            All.Add(new Deed { Id = "caver", Name = Loc.N("Into the dark"), How = Loc.N("Went deep into a cave in the mountains."), Doodle = "cave" });
+            All.Add(new Deed { Id = "every_cave", Name = Loc.N("Every cave"), How = Loc.N("Went into every cave in the mountains."), Doodle = "lantern" });
+            All.Add(new Deed { Id = "bear_company", Name = Loc.N("Face to face"), How = Loc.N("Met a polar bear in its cave."), Doodle = "bear" });
+            All.Add(new Deed { Id = "leap", Name = Loc.N("Over the chasm"), How = Loc.N("Jumped across a chasm in a cave, pillar to pillar."), Doodle = "pillars" });
+            All.Add(new Deed { Id = "tumble", Name = Loc.N("Down the hole"), How = Loc.N("Fell into a chasm, and woke up outside the cave."), Doodle = "hole" });
+            All.Add(new Deed { Id = "storm", Name = Loc.N("The world's end"), How = Loc.N("Walked into the storm, and woke up in town."), Doodle = "storm" });
+            All.Add(new Deed { Id = "adrift", Name = Loc.N("Too far out"), How = Loc.N("Swam out into the mist, and woke up on dry land."), Doodle = "mist" });
+            All.Add(new Deed { Id = "campfire", Name = Loc.N("By the fire"), How = Loc.N("Sat down by a campfire to rest."), Doodle = "campfire" });
+            All.Add(new Deed { Id = "campfire_song", Name = Loc.N("A song by the fire"), How = Loc.N("Played the guitar by a campfire."), Doodle = "guitar" });
         }
 
         /// <summary>The deeds the book itself shows were done and that are not written down yet.</summary>

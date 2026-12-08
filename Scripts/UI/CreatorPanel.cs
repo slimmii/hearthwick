@@ -30,7 +30,9 @@ namespace Hearthwick.UI
         Action cancelFor;
         bool Other => doneFor != null;
 
-        static readonly string[] Tabs = { "Body", "Face", "Hair", "Outfit", "Extras" };
+        // (ids of the tabs, and their labels: shown through Loc.T)
+        static readonly string[] Tabs = { Loc.N("Body"), Loc.N("Face"), Loc.N("Hair"), Loc.N("Outfit"), Loc.N("Extras") };
+        Label nameLabel, hint;
 
         public override void _Ready()
         {
@@ -45,12 +47,13 @@ namespace Hearthwick.UI
             panel.CustomMinimumSize = new Vector2(510, 780);
             AddChild(panel);
 
-            heading = UiTheme.Label("Create your villager", 30);
+            heading = UiTheme.Label(Loc.T("Create your villager"), 30);
             heading.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(heading);
             var nameRow = UiTheme.HBox(10);
-            nameRow.AddChild(UiTheme.Label("Name", 20));
-            nameEdit = new LineEdit { PlaceholderText = "Your name", SizeFlagsHorizontal = SizeFlags.ExpandFill, MaxLength = 20 };
+            nameLabel = UiTheme.Label(Loc.T("Name"), 20);
+            nameRow.AddChild(nameLabel);
+            nameEdit = new LineEdit { PlaceholderText = Loc.T("Your name"), SizeFlagsHorizontal = SizeFlags.ExpandFill, MaxLength = 20 };
             nameEdit.AddThemeFontSizeOverride("font_size", 20);
             nameEdit.TextChanged += t => a.Name = t;
             // (keys typed into the name are not for turning the character, nor for the game behind)
@@ -70,7 +73,7 @@ namespace Hearthwick.UI
             bottom.Alignment = BoxContainer.AlignmentMode.Center;
             col.AddChild(bottom);
 
-            var hint = UiTheme.Label("Drag the character to turn around", 16, Colors.White, outline: true);
+            hint = UiTheme.Label(Loc.T("Drag the character to turn around"), 16, Colors.White, outline: true);
             hint.SetAnchorsPreset(LayoutPreset.CenterBottom);
             hint.GrowHorizontal = GrowDirection.Both;
             hint.GrowVertical = GrowDirection.Begin;
@@ -86,11 +89,12 @@ namespace Hearthwick.UI
             original = start.Clone();
             a = start.Clone();
             nameEdit.Text = a.Name;
-            heading.Text = editing ? "Change your look" : "Create your villager";
+            Relabel();
+            heading.Text = editing ? Loc.T("Change your look") : Loc.T("Create your villager");
             UiTheme.Clear(bottom);
-            bottom.AddChild(UiTheme.Button("Randomize", Randomize, 20, new Vector2(140, 46)));
-            if (editing) bottom.AddChild(UiTheme.Button("Cancel", () => { a = original.Clone(); Apply(); Main.Instance.CloseCreator(a, editing); }, 20, new Vector2(120, 46)));
-            bottom.AddChild(UiTheme.Button(editing ? "Done" : "Start!", () => Main.Instance.CloseCreator(a, editing), 22, new Vector2(150, 46)));
+            bottom.AddChild(UiTheme.Button(Loc.T("Randomize"), Randomize, 20, new Vector2(140, 46)));
+            if (editing) bottom.AddChild(UiTheme.Button(Loc.T("Cancel"), () => { a = original.Clone(); Apply(); Main.Instance.CloseCreator(a, editing); }, 20, new Vector2(120, 46)));
+            bottom.AddChild(UiTheme.Button(editing ? Loc.T("Done") : Loc.T("Start!"), () => Main.Instance.CloseCreator(a, editing), 22, new Vector2(150, 46)));
             Visible = true;
             ShowTab(tab);
         }
@@ -105,16 +109,25 @@ namespace Hearthwick.UI
             original = start.Clone();
             a = start.Clone();
             nameEdit.Text = a.Name;
+            Relabel();
             heading.Text = title;
             UiTheme.Clear(bottom);
-            bottom.AddChild(UiTheme.Button("Randomize", Randomize, 20, new Vector2(140, 46)));
-            bottom.AddChild(UiTheme.Button("Cancel", CancelOther, 20, new Vector2(120, 46)));
-            bottom.AddChild(UiTheme.Button("Done", FinishOther, 22, new Vector2(150, 46)));
+            bottom.AddChild(UiTheme.Button(Loc.T("Randomize"), Randomize, 20, new Vector2(140, 46)));
+            bottom.AddChild(UiTheme.Button(Loc.T("Cancel"), CancelOther, 20, new Vector2(120, 46)));
+            bottom.AddChild(UiTheme.Button(Loc.T("Done"), FinishOther, 22, new Vector2(150, 46)));
             stage.Reset();
             stage.Visible = true;
             Visible = true;
             Apply();
             ShowTab(tab);
+        }
+
+        /// <summary>The texts made once in _Ready, in the language now (it may have changed since).</summary>
+        void Relabel()
+        {
+            nameLabel.Text = Loc.T("Name");
+            nameEdit.PlaceholderText = Loc.T("Your name");
+            hint.Text = Loc.T("Drag the character to turn around");
         }
 
         void FinishOther()
@@ -177,7 +190,7 @@ namespace Hearthwick.UI
             foreach (var name in Tabs)
             {
                 var n = name;
-                var b = UiTheme.Button(n, () => ShowTab(n), 17);
+                var b = UiTheme.Button(Loc.T(n), () => ShowTab(n), 17);
                 b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 if (n == tab) b.AddThemeStyleboxOverride("normal", UiTheme.Box(UiTheme.Cream, UiTheme.Accent, 3, 10, 8, 0));
                 tabs.AddChild(b);
@@ -186,35 +199,35 @@ namespace Hearthwick.UI
             switch (tab)
             {
                 case "Body":
-                    ColorRow("Skin", Palette.Skin, () => a.Skin, v => a.Skin = v);
-                    SliderRow("Height", 0.9f, 1.1f, () => a.Height, v => a.Height = v);
-                    SliderRow("Build", 0.85f, 1.2f, () => a.Build, v => a.Build = v);
-                    SliderRow("Head size", 0.9f, 1.15f, () => a.HeadSize, v => a.HeadSize = v);
+                    ColorRow(Loc.T("Skin"), Palette.Skin, () => a.Skin, v => a.Skin = v);
+                    SliderRow(Loc.T("Height"), 0.9f, 1.1f, () => a.Height, v => a.Height = v);
+                    SliderRow(Loc.T("Build"), 0.85f, 1.2f, () => a.Build, v => a.Build = v);
+                    SliderRow(Loc.T("Head size"), 0.9f, 1.15f, () => a.HeadSize, v => a.HeadSize = v);
                     break;
                 case "Face":
-                    StyleRow("Eyes", CharacterParts.Eyes.Ids, id => CharacterParts.Eyes.Get(id)?.Name, () => a.Eyes, v => a.Eyes = v);
-                    ColorRow("Eye colour", Palette.Eyes, () => a.EyeColor, v => a.EyeColor = v);
-                    StyleRow("Eyebrows", CharacterParts.Brows.Ids, id => CharacterParts.Brows.Get(id)?.Name, () => a.Brows, v => a.Brows = v);
-                    StyleRow("Mouth", CharacterParts.Mouths.Ids, id => CharacterParts.Mouths.Get(id)?.Name, () => a.Mouth, v => a.Mouth = v);
-                    StyleRow("Nose", CharacterParts.Noses.Ids, id => CharacterParts.Noses.Get(id)?.Name, () => a.Nose, v => a.Nose = v);
-                    ToggleRow("Rosy cheeks", () => a.Blush, v => a.Blush = v);
+                    StyleRow(Loc.T("Eyes"), CharacterParts.Eyes.Ids, id => CharacterParts.Eyes.Get(id)?.Name, () => a.Eyes, v => a.Eyes = v);
+                    ColorRow(Loc.T("Eye colour"), Palette.Eyes, () => a.EyeColor, v => a.EyeColor = v);
+                    StyleRow(Loc.T("Eyebrows"), CharacterParts.Brows.Ids, id => CharacterParts.Brows.Get(id)?.Name, () => a.Brows, v => a.Brows = v);
+                    StyleRow(Loc.T("Mouth"), CharacterParts.Mouths.Ids, id => CharacterParts.Mouths.Get(id)?.Name, () => a.Mouth, v => a.Mouth = v);
+                    StyleRow(Loc.T("Nose"), CharacterParts.Noses.Ids, id => CharacterParts.Noses.Get(id)?.Name, () => a.Nose, v => a.Nose = v);
+                    ToggleRow(Loc.T("Rosy cheeks"), () => a.Blush, v => a.Blush = v);
                     break;
                 case "Hair":
-                    StyleRow("Hairstyle", CharacterParts.Hair.Ids, id => CharacterParts.Hair.Get(id)?.Name, () => a.Hair, v => a.Hair = v);
-                    ColorRow("Hair colour", Palette.Hair, () => a.HairColor, v => a.HairColor = v);
+                    StyleRow(Loc.T("Hairstyle"), CharacterParts.Hair.Ids, id => CharacterParts.Hair.Get(id)?.Name, () => a.Hair, v => a.Hair = v);
+                    ColorRow(Loc.T("Hair colour"), Palette.Hair, () => a.HairColor, v => a.HairColor = v);
                     break;
                 case "Outfit":
-                    StyleRow("Outfit", CharacterParts.Outfits.Ids, id => CharacterParts.Outfits.Get(id)?.Name, () => a.Outfit, v => a.Outfit = v);
-                    ColorRow("Main colour", Palette.Fabric, () => a.OutfitColor, v => a.OutfitColor = v);
-                    ColorRow("Accent colour", Palette.Fabric, () => a.OutfitColor2, v => a.OutfitColor2 = v);
-                    ColorRow("Legs", Palette.Fabric, () => a.PantsColor, v => a.PantsColor = v);
-                    ColorRow("Shoes", Palette.Fabric, () => a.ShoeColor, v => a.ShoeColor = v);
+                    StyleRow(Loc.T("Outfit"), CharacterParts.Outfits.Ids, id => CharacterParts.Outfits.Get(id)?.Name, () => a.Outfit, v => a.Outfit = v);
+                    ColorRow(Loc.T("Main colour"), Palette.Fabric, () => a.OutfitColor, v => a.OutfitColor = v);
+                    ColorRow(Loc.T("Accent colour"), Palette.Fabric, () => a.OutfitColor2, v => a.OutfitColor2 = v);
+                    ColorRow(Loc.T("Legs"), Palette.Fabric, () => a.PantsColor, v => a.PantsColor = v);
+                    ColorRow(Loc.T("Shoes"), Palette.Fabric, () => a.ShoeColor, v => a.ShoeColor = v);
                     break;
                 case "Extras":
-                    StyleRow("Hat", CharacterParts.Hats.Ids, id => CharacterParts.Hats.Get(id)?.Name, () => a.Hat, v => a.Hat = v);
-                    ColorRow("Hat colour", Palette.Fabric, () => a.HatColor, v => a.HatColor = v);
-                    StyleRow("Accessory", CharacterParts.Extras.Ids, id => CharacterParts.Extras.Get(id)?.Name, () => a.Extra, v => a.Extra = v);
-                    ColorRow("Accessory colour", Palette.Fabric, () => a.ExtraColor, v => a.ExtraColor = v);
+                    StyleRow(Loc.T("Hat"), CharacterParts.Hats.Ids, id => CharacterParts.Hats.Get(id)?.Name, () => a.Hat, v => a.Hat = v);
+                    ColorRow(Loc.T("Hat colour"), Palette.Fabric, () => a.HatColor, v => a.HatColor = v);
+                    StyleRow(Loc.T("Accessory"), CharacterParts.Extras.Ids, id => CharacterParts.Extras.Get(id)?.Name, () => a.Extra, v => a.Extra = v);
+                    ColorRow(Loc.T("Accessory colour"), Palette.Fabric, () => a.ExtraColor, v => a.ExtraColor = v);
                     break;
             }
         }
@@ -226,7 +239,7 @@ namespace Hearthwick.UI
             var box = UiTheme.VBox(4);
             box.AddChild(UiTheme.Label(label, 17, UiTheme.Brown));
             var h = UiTheme.HBox(8);
-            var value = UiTheme.Label(nameOf(get()) ?? get(), 20);
+            var value = UiTheme.Label(Loc.T(nameOf(get()) ?? get()), 20);
             value.HorizontalAlignment = HorizontalAlignment.Center;
             value.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             void Step(int d)
@@ -234,7 +247,7 @@ namespace Hearthwick.UI
                 int i = Array.IndexOf(ids, get());
                 i = ((i < 0 ? 0 : i + d) % ids.Length + ids.Length) % ids.Length;
                 set(ids[i]);
-                value.Text = nameOf(ids[i]) ?? ids[i];
+                value.Text = Loc.T(nameOf(ids[i]) ?? ids[i]);
                 Apply();
             }
             h.AddChild(UiTheme.Button("  <  ", () => Step(-1), 20, new Vector2(56, 40)));

@@ -1,0 +1,73 @@
+// Dutch: the title screen and the pause menu (UI/TitleScreen.cs, UI/PauseMenu.cs, Core/Language.cs).
+namespace Hearthwick
+{
+    public static partial class Loc
+    {
+        static readonly (string, string)[] NlMenus =
+        {
+            ("Language", "Taal"),
+            // title screen
+            ("a cozy little village life", "een knus klein dorpsleven"),
+            ("Continue", "Verder spelen"),
+            ("New Game", "Nieuw spel"),
+            ("Join a game", "Meedoen met een spel"),
+            ("Quit", "Afsluiten"),
+            // pause menu
+            ("Menu", "Menu"),
+            ("Paused", "Gepauzeerd"),
+            ("Resume", "Verder"),
+            ("Change my look", "Mijn uiterlijk veranderen"),
+            ("Pets", "Huisdieren"),
+            ("Pets ({0})", "Huisdieren ({0})"),
+            ("Mark out a new plot", "Een nieuw perceel afbakenen"),
+            ("Camera: mouse look", "Camera: rondkijken met de muis"),
+            ("Camera: right-drag", "Camera: rechts slepen"),
+            ("Save game", "Spel opslaan"),
+            ("Game saved", "Spel opgeslagen"),
+            ("Quit to title", "Naar het titelscherm"),
+            ("Quit game", "Spel afsluiten"),
+            ("Open to network", "Openstellen voor het netwerk"),
+            ("Others can join at {0}", "Anderen kunnen meedoen via {0}"),
+            ("Playing with {0}", "Je speelt met {0}"),
+            ("Nobody else is here yet", "Er is hier nog niemand anders"),
+            ("Others join at {0}", "Anderen doen mee via {0}"),
+            ("Close to network", "Afsluiten voor het netwerk"),
+            ("Leave {0}", "{0} verlaten"),
+            ("Let AI agents join", "AI-agents laten meedoen"),
+            ("AI agents join at {0} (the command to add it is on the clipboard)", "AI-agents doen mee via {0} (de opdracht om het toe te voegen staat op het klembord)"),
+            ("AI agents join at {0}", "AI-agents doen mee via {0}"),
+            ("Playing: {0}", "Spelen mee: {0}"),
+            ("Send the AI agents home", "De AI-agents naar huis sturen"),
+            // the controls
+            ("Controls", "Besturing"),
+            ("WASD / arrows   move", "WASD / pijltjes   lopen"),
+            ("Shift   sprint     Ctrl   walk", "Shift   rennen     Ctrl   wandelen"),
+            ("Space   jump (again in the air: a front flip)", "Spatie   springen (nog eens in de lucht: een salto)"),
+            ("E   interact (build, ride, talk, board the train, tame a dog)", "E   gebruiken (bouwen, rijden, praten, de trein nemen, een hond temmen)"),
+            ("X   give a dog a treat     V   tell your dog to stay / come", "X   een hond een koekje geven     V   je hond laten blijven / roepen"),
+            ("E   facing water: cast a line, pull when the float goes under", "E   bij het water: je lijn uitwerpen, trekken als de dobber onder gaat"),
+            ("J   journal", "J   dagboek"),
+            ("P   mark out a new plot", "P   een nieuw perceel afbakenen"),
+            ("H   whistle for your horse", "H   je paard roepen met een fluitje"),
+            ("L   your pets: where they are; call, stay, rename", "L   je huisdieren: waar ze zijn; roepen, laten blijven, hernoemen"),
+            ("M   world map", "M   wereldkaart"),
+            ("T   on the train: skip to the next stop", "T   in de trein: door naar de volgende halte"),
+            ("G   wave", "G   zwaaien"),
+            ("Enter   chat", "Enter   chatten"),
+            ("C   change your look", "C   je uiterlijk veranderen"),
+            ("Right-drag / Q, Z   turn the camera", "Rechts slepen / Q, Z   de camera draaien"),
+            ("Mouse wheel   zoom", "Muiswiel   zoomen"),
+            ("F1   show / hide help", "F1   hulp tonen / verbergen"),
+            ("Build mode", "Bouwmodus"),
+            ("Left-click   use the tool", "Linksklik   het gereedschap gebruiken"),
+            ("Right-drag   turn,  WASD   move", "Rechts slepen   draaien,  WASD   bewegen"),
+            ("R   rotate,  PgUp / PgDn   floor", "R   draaien,  PgUp / PgDn   verdieping"),
+            ("Ctrl+Z / Ctrl+Y   undo / redo", "Ctrl+Z / Ctrl+Y   ongedaan maken / opnieuw"),
+            ("Esc   leave build mode", "Esc   bouwmodus verlaten"),
+            ("Plot mode", "Perceelmodus"),
+            ("Drag on the ground   mark out a plot", "Slepen over de grond   een perceel afbakenen"),
+            ("R   turn its front,  Enter   claim it", "R   de voorkant draaien,  Enter   in bezit nemen"),
+            ("Click your plot   build on it or remove it", "Klik op je perceel   erop bouwen of het weghalen"),
+        };
+    }
+}

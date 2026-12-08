@@ -22,7 +22,7 @@ namespace Hearthwick.Building.Model
     {
         public string Id { get; init; }
         public string Name { get; init; }
-        public string Category { get; init; } = "Furniture";
+        public string Category { get; init; } = Loc.N("Furniture");
         public int W { get; init; } = 1;
         public int D { get; init; } = 1;
         public PropPlace Place { get; init; } = PropPlace.Indoor;
@@ -50,98 +50,98 @@ namespace Hearthwick.Building.Model
         static PropInfos()
         {
             // bedroom / living
-            Add(new PropInfo { Id = "bed", Name = "Bed", W = 1, D = 2, Place = PropPlace.Wall, Height = 0.6f });
-            Add(new PropInfo { Id = "bed_double", Name = "Double Bed", W = 2, D = 2, Place = PropPlace.Wall, Height = 0.6f });
-            Add(new PropInfo { Id = "chest", Name = "Chest", Place = PropPlace.Wall, Height = 0.6f });
-            Add(new PropInfo { Id = "wardrobe", Name = "Wardrobe", Place = PropPlace.Wall, Height = 2.0f, Tall = true });
-            Add(new PropInfo { Id = "bookshelf", Name = "Bookshelf", Place = PropPlace.Wall, Height = 2.0f, Tall = true });
-            Add(new PropInfo { Id = "desk", Name = "Writing Desk", Place = PropPlace.Wall, Height = 0.8f });
-            Add(new PropInfo { Id = "fireplace", Name = "Fireplace", W = 2, D = 1, Place = PropPlace.Wall, Height = 1.6f, Light = true, Tall = true });
-            Add(new PropInfo { Id = "spinning_wheel", Name = "Spinning Wheel", Height = 1.0f, Category = "Decor" });
-            Add(new PropInfo { Id = "potted_plant", Name = "Potted Plant", Height = 1.0f, Category = "Decor", Place = PropPlace.Any });
-            Add(new PropInfo { Id = "lantern_stand", Name = "Standing Lantern", Height = 1.6f, Category = "Lighting", Light = true, Place = PropPlace.Any });
-            Add(new PropInfo { Id = "rug", Name = "Rug", W = 2, D = 2, Flat = true, Solid = false, Height = 0.02f, Category = "Decor" });
-            Add(new PropInfo { Id = "rug_small", Name = "Small Rug", W = 1, D = 1, Flat = true, Solid = false, Height = 0.02f, Category = "Decor" });
-            Add(new PropInfo { Id = "washtub", Name = "Wash Tub", Height = 0.6f, Category = "Decor" });
-            Add(new PropInfo { Id = "stairs", Name = "Stairs", W = 1, D = 3, Height = 0.2f, Stairs = true, Solid = false, Category = "Structure" });
-            Add(new PropInfo { Id = "ladder", Name = "Ladder", Height = 0.2f, Stairs = true, Ladder = true, Solid = false, Category = "Structure" });
+            Add(new PropInfo { Id = "bed", Name = Loc.N("Bed"), W = 1, D = 2, Place = PropPlace.Wall, Height = 0.6f });
+            Add(new PropInfo { Id = "bed_double", Name = Loc.N("Double Bed"), W = 2, D = 2, Place = PropPlace.Wall, Height = 0.6f });
+            Add(new PropInfo { Id = "chest", Name = Loc.N("Chest"), Place = PropPlace.Wall, Height = 0.6f });
+            Add(new PropInfo { Id = "wardrobe", Name = Loc.N("Wardrobe"), Place = PropPlace.Wall, Height = 2.0f, Tall = true });
+            Add(new PropInfo { Id = "bookshelf", Name = Loc.N("Bookshelf"), Place = PropPlace.Wall, Height = 2.0f, Tall = true });
+            Add(new PropInfo { Id = "desk", Name = Loc.N("Writing Desk"), Place = PropPlace.Wall, Height = 0.8f });
+            Add(new PropInfo { Id = "fireplace", Name = Loc.N("Fireplace"), W = 2, D = 1, Place = PropPlace.Wall, Height = 1.6f, Light = true, Tall = true });
+            Add(new PropInfo { Id = "spinning_wheel", Name = Loc.N("Spinning Wheel"), Height = 1.0f, Category = Loc.N("Decor") });
+            Add(new PropInfo { Id = "potted_plant", Name = Loc.N("Potted Plant"), Height = 1.0f, Category = Loc.N("Decor"), Place = PropPlace.Any });
+            Add(new PropInfo { Id = "lantern_stand", Name = Loc.N("Standing Lantern"), Height = 1.6f, Category = Loc.N("Lighting"), Light = true, Place = PropPlace.Any });
+            Add(new PropInfo { Id = "rug", Name = Loc.N("Rug"), W = 2, D = 2, Flat = true, Solid = false, Height = 0.02f, Category = Loc.N("Decor") });
+            Add(new PropInfo { Id = "rug_small", Name = Loc.N("Small Rug"), W = 1, D = 1, Flat = true, Solid = false, Height = 0.02f, Category = Loc.N("Decor") });
+            Add(new PropInfo { Id = "washtub", Name = Loc.N("Wash Tub"), Height = 0.6f, Category = Loc.N("Decor") });
+            Add(new PropInfo { Id = "stairs", Name = Loc.N("Stairs"), W = 1, D = 3, Height = 0.2f, Stairs = true, Solid = false, Category = Loc.N("Structure") });
+            Add(new PropInfo { Id = "ladder", Name = Loc.N("Ladder"), Height = 0.2f, Stairs = true, Ladder = true, Solid = false, Category = Loc.N("Structure") });
 
             // tables and seats
-            Add(new PropInfo { Id = "table", Name = "Table", W = 2, D = 1, Height = 0.8f });
-            Add(new PropInfo { Id = "table_round", Name = "Round Table", Height = 0.8f });
-            Add(new PropInfo { Id = "chair", Name = "Chair", Height = 0.5f });
-            Add(new PropInfo { Id = "stool", Name = "Stool", Height = 0.5f, Place = PropPlace.Any });
-            Add(new PropInfo { Id = "bench", Name = "Bench", W = 2, D = 1, Height = 0.5f, Place = PropPlace.Any });
+            Add(new PropInfo { Id = "table", Name = Loc.N("Table"), W = 2, D = 1, Height = 0.8f });
+            Add(new PropInfo { Id = "table_round", Name = Loc.N("Round Table"), Height = 0.8f });
+            Add(new PropInfo { Id = "chair", Name = Loc.N("Chair"), Height = 0.5f });
+            Add(new PropInfo { Id = "stool", Name = Loc.N("Stool"), Height = 0.5f, Place = PropPlace.Any });
+            Add(new PropInfo { Id = "bench", Name = Loc.N("Bench"), W = 2, D = 1, Height = 0.5f, Place = PropPlace.Any });
 
             // kitchen / bakery / tavern / shop
-            Add(new PropInfo { Id = "stove", Name = "Stove", Place = PropPlace.Wall, Height = 1.2f, Light = true, Category = "Kitchen" });
-            Add(new PropInfo { Id = "bread_oven", Name = "Bread Oven", W = 2, D = 1, Place = PropPlace.Wall, Height = 1.8f, Light = true, Category = "Kitchen", Tall = true });
-            Add(new PropInfo { Id = "cupboard", Name = "Cupboard", Place = PropPlace.Wall, Height = 1.9f, Category = "Kitchen", Tall = true });
-            Add(new PropInfo { Id = "counter", Name = "Counter", W = 2, D = 1, Height = 1.0f, Category = "Kitchen" });
-            Add(new PropInfo { Id = "shelf_goods", Name = "Goods Shelf", Place = PropPlace.Wall, Height = 1.9f, Category = "Kitchen", Tall = true });
-            Add(new PropInfo { Id = "cauldron", Name = "Cauldron", Height = 0.8f, Category = "Kitchen", Place = PropPlace.Any });
-            Add(new PropInfo { Id = "barrel", Name = "Barrel", Height = 1.0f, Category = "Storage", Place = PropPlace.Any });
-            Add(new PropInfo { Id = "crate", Name = "Crate", Height = 0.8f, Category = "Storage", Place = PropPlace.Any });
-            Add(new PropInfo { Id = "sacks", Name = "Grain Sacks", Height = 0.7f, Category = "Storage", Place = PropPlace.Any });
+            Add(new PropInfo { Id = "stove", Name = Loc.N("Stove"), Place = PropPlace.Wall, Height = 1.2f, Light = true, Category = Loc.N("Kitchen") });
+            Add(new PropInfo { Id = "bread_oven", Name = Loc.N("Bread Oven"), W = 2, D = 1, Place = PropPlace.Wall, Height = 1.8f, Light = true, Category = Loc.N("Kitchen"), Tall = true });
+            Add(new PropInfo { Id = "cupboard", Name = Loc.N("Cupboard"), Place = PropPlace.Wall, Height = 1.9f, Category = Loc.N("Kitchen"), Tall = true });
+            Add(new PropInfo { Id = "counter", Name = Loc.N("Counter"), W = 2, D = 1, Height = 1.0f, Category = Loc.N("Kitchen") });
+            Add(new PropInfo { Id = "shelf_goods", Name = Loc.N("Goods Shelf"), Place = PropPlace.Wall, Height = 1.9f, Category = Loc.N("Kitchen"), Tall = true });
+            Add(new PropInfo { Id = "cauldron", Name = Loc.N("Cauldron"), Height = 0.8f, Category = Loc.N("Kitchen"), Place = PropPlace.Any });
+            Add(new PropInfo { Id = "barrel", Name = Loc.N("Barrel"), Height = 1.0f, Category = Loc.N("Storage"), Place = PropPlace.Any });
+            Add(new PropInfo { Id = "crate", Name = Loc.N("Crate"), Height = 0.8f, Category = Loc.N("Storage"), Place = PropPlace.Any });
+            Add(new PropInfo { Id = "sacks", Name = Loc.N("Grain Sacks"), Height = 0.7f, Category = Loc.N("Storage"), Place = PropPlace.Any });
 
             // work
-            Add(new PropInfo { Id = "anvil", Name = "Anvil", Height = 0.8f, Category = "Work", Place = PropPlace.Any });
-            Add(new PropInfo { Id = "forge", Name = "Forge", W = 2, D = 1, Place = PropPlace.Wall, Height = 1.6f, Light = true, Category = "Work", Tall = true });
-            Add(new PropInfo { Id = "workbench", Name = "Workbench", W = 2, D = 1, Place = PropPlace.Wall, Height = 1.0f, Category = "Work" });
-            Add(new PropInfo { Id = "weapon_rack", Name = "Weapon Rack", Place = PropPlace.Wall, Height = 1.8f, Category = "Work", Tall = true });
-            Add(new PropInfo { Id = "hay_bale", Name = "Hay Bale", Height = 0.8f, Category = "Farm", Place = PropPlace.Any });
-            Add(new PropInfo { Id = "trough", Name = "Water Trough", W = 2, D = 1, Height = 0.6f, Category = "Farm", Place = PropPlace.Any });
+            Add(new PropInfo { Id = "anvil", Name = Loc.N("Anvil"), Height = 0.8f, Category = Loc.N("Work"), Place = PropPlace.Any });
+            Add(new PropInfo { Id = "forge", Name = Loc.N("Forge"), W = 2, D = 1, Place = PropPlace.Wall, Height = 1.6f, Light = true, Category = Loc.N("Work"), Tall = true });
+            Add(new PropInfo { Id = "workbench", Name = Loc.N("Workbench"), W = 2, D = 1, Place = PropPlace.Wall, Height = 1.0f, Category = Loc.N("Work") });
+            Add(new PropInfo { Id = "weapon_rack", Name = Loc.N("Weapon Rack"), Place = PropPlace.Wall, Height = 1.8f, Category = Loc.N("Work"), Tall = true });
+            Add(new PropInfo { Id = "hay_bale", Name = Loc.N("Hay Bale"), Height = 0.8f, Category = Loc.N("Farm"), Place = PropPlace.Any });
+            Add(new PropInfo { Id = "trough", Name = Loc.N("Water Trough"), W = 2, D = 1, Height = 0.6f, Category = Loc.N("Farm"), Place = PropPlace.Any });
 
             // garden / village (outside)
             // (the garden fence and the hedge are not props: they are built with the Fence tool, on the grid lines: LotModel.Fences)
-            Add(new PropInfo { Id = "flowerbed", Name = "Flower Bed", Place = PropPlace.Outdoor, Height = 0.4f, Solid = false, Category = "Garden" });
-            Add(new PropInfo { Id = "bush", Name = "Bush", Place = PropPlace.Outdoor, Height = 1.0f, Category = "Garden" });
-            Add(new PropInfo { Id = "tree_fruit", Name = "Apple Tree", Place = PropPlace.Outdoor, Height = 3f, Category = "Garden" });
-            Add(new PropInfo { Id = "tree_small", Name = "Little Tree", Place = PropPlace.Outdoor, Height = 3f, Category = "Garden" });
-            Add(new PropInfo { Id = "veggie_patch", Name = "Vegetable Patch", W = 2, D = 2, Place = PropPlace.Outdoor, Flat = true, Solid = false, Height = 0.3f, Category = "Garden" });
-            Add(new PropInfo { Id = "garden_path", Name = "Stepping Stones", Place = PropPlace.Outdoor, Flat = true, Solid = false, Height = 0.02f, Category = "Garden" });
-            Add(new PropInfo { Id = "pond", Name = "Pond", W = 2, D = 2, Place = PropPlace.Outdoor, Flat = true, Solid = false, Height = 0.1f, Category = "Garden" });
-            Add(new PropInfo { Id = "rose_arch", Name = "Rose Arch", Place = PropPlace.Outdoor, Height = 2.4f, Solid = false, Category = "Garden" });
-            Add(new PropInfo { Id = "beehive", Name = "Beehive", Place = PropPlace.Outdoor, Height = 1.0f, Category = "Garden" });
-            Add(new PropInfo { Id = "scarecrow", Name = "Scarecrow", Place = PropPlace.Outdoor, Height = 1.8f, Category = "Garden" });
-            Add(new PropInfo { Id = "rock", Name = "Boulder", Place = PropPlace.Outdoor, Height = 0.8f, Category = "Garden" });
-            Add(new PropInfo { Id = "lamp_post", Name = "Lamp Post", Place = PropPlace.Outdoor, Height = 2.6f, Light = true, Category = "Village" });
-            Add(new PropInfo { Id = "well", Name = "Well", Place = PropPlace.Outdoor, Height = 1.0f, Category = "Village" });
-            Add(new PropInfo { Id = "cart", Name = "Hand Cart", W = 2, D = 1, Place = PropPlace.Outdoor, Height = 1.0f, Category = "Village" });
-            Add(new PropInfo { Id = "market_stall", Name = "Market Stall", W = 2, D = 1, Place = PropPlace.Outdoor, Height = 2.4f, Category = "Village" });
-            Add(new PropInfo { Id = "picnic_table", Name = "Picnic Table", W = 2, D = 1, Place = PropPlace.Outdoor, Height = 0.8f, Category = "Village" });
-            Add(new PropInfo { Id = "signpost", Name = "Signpost", Place = PropPlace.Outdoor, Height = 1.8f, Solid = false, Category = "Village" });
-            Add(new PropInfo { Id = "woodpile", Name = "Woodpile", Place = PropPlace.Any, Height = 0.9f, Category = "Village" });
-            Add(new PropInfo { Id = "campfire", Name = "Campfire", Place = PropPlace.Outdoor, Height = 0.4f, Solid = false, Light = true, Category = "Village" });
-            Add(new PropInfo { Id = "banner_pole", Name = "Banner", Place = PropPlace.Outdoor, Height = 3f, Solid = false, Category = "Village" });
-            Add(new PropInfo { Id = "statue", Name = "Statue", Place = PropPlace.Outdoor, Height = 2.2f, Category = "Village" });
-            Add(new PropInfo { Id = "haystack", Name = "Haystack", Place = PropPlace.Outdoor, Height = 1.6f, Category = "Farm" });
+            Add(new PropInfo { Id = "flowerbed", Name = Loc.N("Flower Bed"), Place = PropPlace.Outdoor, Height = 0.4f, Solid = false, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "bush", Name = Loc.N("Bush"), Place = PropPlace.Outdoor, Height = 1.0f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "tree_fruit", Name = Loc.N("Apple Tree"), Place = PropPlace.Outdoor, Height = 3f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "tree_small", Name = Loc.N("Little Tree"), Place = PropPlace.Outdoor, Height = 3f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "veggie_patch", Name = Loc.N("Vegetable Patch"), W = 2, D = 2, Place = PropPlace.Outdoor, Flat = true, Solid = false, Height = 0.3f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "garden_path", Name = Loc.N("Stepping Stones"), Place = PropPlace.Outdoor, Flat = true, Solid = false, Height = 0.02f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "pond", Name = Loc.N("Pond"), W = 2, D = 2, Place = PropPlace.Outdoor, Flat = true, Solid = false, Height = 0.1f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "rose_arch", Name = Loc.N("Rose Arch"), Place = PropPlace.Outdoor, Height = 2.4f, Solid = false, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "beehive", Name = Loc.N("Beehive"), Place = PropPlace.Outdoor, Height = 1.0f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "scarecrow", Name = Loc.N("Scarecrow"), Place = PropPlace.Outdoor, Height = 1.8f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "rock", Name = Loc.N("Boulder"), Place = PropPlace.Outdoor, Height = 0.8f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "lamp_post", Name = Loc.N("Lamp Post"), Place = PropPlace.Outdoor, Height = 2.6f, Light = true, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "well", Name = Loc.N("Well"), Place = PropPlace.Outdoor, Height = 1.0f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "cart", Name = Loc.N("Hand Cart"), W = 2, D = 1, Place = PropPlace.Outdoor, Height = 1.0f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "market_stall", Name = Loc.N("Market Stall"), W = 2, D = 1, Place = PropPlace.Outdoor, Height = 2.4f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "picnic_table", Name = Loc.N("Picnic Table"), W = 2, D = 1, Place = PropPlace.Outdoor, Height = 0.8f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "signpost", Name = Loc.N("Signpost"), Place = PropPlace.Outdoor, Height = 1.8f, Solid = false, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "woodpile", Name = Loc.N("Woodpile"), Place = PropPlace.Any, Height = 0.9f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "campfire", Name = Loc.N("Campfire"), Place = PropPlace.Outdoor, Height = 0.4f, Solid = false, Light = true, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "banner_pole", Name = Loc.N("Banner"), Place = PropPlace.Outdoor, Height = 3f, Solid = false, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "statue", Name = Loc.N("Statue"), Place = PropPlace.Outdoor, Height = 2.2f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "haystack", Name = Loc.N("Haystack"), Place = PropPlace.Outdoor, Height = 1.6f, Category = Loc.N("Farm") });
 
             // village life and the countryside (also dressed around the world by Scripts/World/WorldPlan*.cs)
-            Add(new PropInfo { Id = "flower_pot", Name = "Flower Pot", Place = PropPlace.Any, Height = 0.6f, Category = "Decor" });
-            Add(new PropInfo { Id = "planter_box", Name = "Planter Box", Place = PropPlace.Any, Height = 0.6f, Category = "Garden" });
-            Add(new PropInfo { Id = "crate_stack", Name = "Crate Stack", Place = PropPlace.Any, Height = 1.5f, Category = "Storage" });
-            Add(new PropInfo { Id = "barrel_group", Name = "Barrel Cluster", W = 2, D = 1, Place = PropPlace.Any, Height = 1.0f, Category = "Storage" });
-            Add(new PropInfo { Id = "basket", Name = "Apple Basket", Place = PropPlace.Any, Height = 0.5f, Category = "Decor" });
-            Add(new PropInfo { Id = "pumpkin_pile", Name = "Pumpkin Pile", Place = PropPlace.Any, Height = 0.6f, Category = "Farm" });
-            Add(new PropInfo { Id = "laundry_line", Name = "Washing Line", W = 3, D = 1, Place = PropPlace.Outdoor, Height = 1.9f, Solid = false, Category = "Garden" });
-            Add(new PropInfo { Id = "wheelbarrow", Name = "Wheelbarrow", Place = PropPlace.Outdoor, Height = 0.7f, Category = "Garden" });
-            Add(new PropInfo { Id = "chopping_block", Name = "Chopping Block", Place = PropPlace.Any, Height = 0.6f, Category = "Village" });
-            Add(new PropInfo { Id = "stone_wall", Name = "Stone Wall", Place = PropPlace.Outdoor, Height = 0.9f, Category = "Garden" });
-            Add(new PropInfo { Id = "log_bench", Name = "Log Bench", W = 2, D = 1, Place = PropPlace.Outdoor, Height = 0.5f, Category = "Garden" });
-            Add(new PropInfo { Id = "chicken_coop", Name = "Chicken Coop", W = 2, D = 1, Place = PropPlace.Outdoor, Height = 1.6f, Category = "Farm" });
-            Add(new PropInfo { Id = "wheat_stook", Name = "Wheat Sheaves", Place = PropPlace.Outdoor, Height = 1.1f, Category = "Farm" });
-            Add(new PropInfo { Id = "camp_tent", Name = "Camping Tent", W = 2, D = 2, Place = PropPlace.Outdoor, Height = 1.6f, Category = "Village" });
-            Add(new PropInfo { Id = "tent", Name = "Market Tent", W = 2, D = 2, Place = PropPlace.Outdoor, Height = 2.6f, Category = "Village" });
-            Add(new PropInfo { Id = "notice_board", Name = "Notice Board", W = 2, D = 1, Place = PropPlace.Outdoor, Height = 2.1f, Category = "Village" });
-            Add(new PropInfo { Id = "shrine", Name = "Wayside Shrine", Place = PropPlace.Outdoor, Height = 1.8f, Category = "Village" });
-            Add(new PropInfo { Id = "milestone", Name = "Milestone", Place = PropPlace.Outdoor, Height = 0.7f, Category = "Village" });
-            Add(new PropInfo { Id = "rowboat", Name = "Rowboat", D = 2, Place = PropPlace.Outdoor, Height = 0.6f, Category = "Village" });
-            Add(new PropInfo { Id = "fishing_gear", Name = "Fishing Gear", Place = PropPlace.Any, Height = 0.5f, Solid = false, Category = "Decor" });
+            Add(new PropInfo { Id = "flower_pot", Name = Loc.N("Flower Pot"), Place = PropPlace.Any, Height = 0.6f, Category = Loc.N("Decor") });
+            Add(new PropInfo { Id = "planter_box", Name = Loc.N("Planter Box"), Place = PropPlace.Any, Height = 0.6f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "crate_stack", Name = Loc.N("Crate Stack"), Place = PropPlace.Any, Height = 1.5f, Category = Loc.N("Storage") });
+            Add(new PropInfo { Id = "barrel_group", Name = Loc.N("Barrel Cluster"), W = 2, D = 1, Place = PropPlace.Any, Height = 1.0f, Category = Loc.N("Storage") });
+            Add(new PropInfo { Id = "basket", Name = Loc.N("Apple Basket"), Place = PropPlace.Any, Height = 0.5f, Category = Loc.N("Decor") });
+            Add(new PropInfo { Id = "pumpkin_pile", Name = Loc.N("Pumpkin Pile"), Place = PropPlace.Any, Height = 0.6f, Category = Loc.N("Farm") });
+            Add(new PropInfo { Id = "laundry_line", Name = Loc.N("Washing Line"), W = 3, D = 1, Place = PropPlace.Outdoor, Height = 1.9f, Solid = false, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "wheelbarrow", Name = Loc.N("Wheelbarrow"), Place = PropPlace.Outdoor, Height = 0.7f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "chopping_block", Name = Loc.N("Chopping Block"), Place = PropPlace.Any, Height = 0.6f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "stone_wall", Name = Loc.N("Stone Wall"), Place = PropPlace.Outdoor, Height = 0.9f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "log_bench", Name = Loc.N("Log Bench"), W = 2, D = 1, Place = PropPlace.Outdoor, Height = 0.5f, Category = Loc.N("Garden") });
+            Add(new PropInfo { Id = "chicken_coop", Name = Loc.N("Chicken Coop"), W = 2, D = 1, Place = PropPlace.Outdoor, Height = 1.6f, Category = Loc.N("Farm") });
+            Add(new PropInfo { Id = "wheat_stook", Name = Loc.N("Wheat Sheaves"), Place = PropPlace.Outdoor, Height = 1.1f, Category = Loc.N("Farm") });
+            Add(new PropInfo { Id = "camp_tent", Name = Loc.N("Camping Tent"), W = 2, D = 2, Place = PropPlace.Outdoor, Height = 1.6f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "tent", Name = Loc.N("Market Tent"), W = 2, D = 2, Place = PropPlace.Outdoor, Height = 2.6f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "notice_board", Name = Loc.N("Notice Board"), W = 2, D = 1, Place = PropPlace.Outdoor, Height = 2.1f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "shrine", Name = Loc.N("Wayside Shrine"), Place = PropPlace.Outdoor, Height = 1.8f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "milestone", Name = Loc.N("Milestone"), Place = PropPlace.Outdoor, Height = 0.7f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "rowboat", Name = Loc.N("Rowboat"), D = 2, Place = PropPlace.Outdoor, Height = 0.6f, Category = Loc.N("Village") });
+            Add(new PropInfo { Id = "fishing_gear", Name = Loc.N("Fishing Gear"), Place = PropPlace.Any, Height = 0.5f, Solid = false, Category = Loc.N("Decor") });
             // the pig pens (Scripts/World/WorldPlan.Places.cs)
-            Add(new PropInfo { Id = "pig_sty", Name = "Pig Sty", W = 2, D = 2, Place = PropPlace.Outdoor, Height = 1.5f, Category = "Farm" });
-            Add(new PropInfo { Id = "feed_trough", Name = "Feeding Trough", Place = PropPlace.Outdoor, Height = 0.4f, Category = "Farm" });
-            Add(new PropInfo { Id = "mud_wallow", Name = "Mud Wallow", W = 2, D = 2, Place = PropPlace.Outdoor, Flat = true, Solid = false, Height = 0.05f, Category = "Farm" });
+            Add(new PropInfo { Id = "pig_sty", Name = Loc.N("Pig Sty"), W = 2, D = 2, Place = PropPlace.Outdoor, Height = 1.5f, Category = Loc.N("Farm") });
+            Add(new PropInfo { Id = "feed_trough", Name = Loc.N("Feeding Trough"), Place = PropPlace.Outdoor, Height = 0.4f, Category = Loc.N("Farm") });
+            Add(new PropInfo { Id = "mud_wallow", Name = Loc.N("Mud Wallow"), W = 2, D = 2, Place = PropPlace.Outdoor, Flat = true, Solid = false, Height = 0.05f, Category = Loc.N("Farm") });
         }
     }
 }

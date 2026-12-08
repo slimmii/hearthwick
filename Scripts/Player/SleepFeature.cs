@@ -77,7 +77,7 @@ namespace Hearthwick.Player
             SharedWorld.OnEvent("sleep_no", why =>
             {
                 if (phase is Phase.Dozing or Phase.Dark) To(Phase.None);
-                if (!string.IsNullOrEmpty(why)) world.Toast(why);
+                if (!string.IsNullOrEmpty(why)) world.Toast(Loc.T(why));   // (the authority sends it in English)
             });
         }
 
@@ -94,14 +94,14 @@ namespace Hearthwick.Player
             return null;
         }
 
-        /// <summary>Why the player cannot go to sleep now (null: they can).</summary>
+        /// <summary>Why the player cannot go to sleep now (null: they can). In English (MCP reads it): Loc.T where shown.</summary>
         public string Problem()
         {
             var p = world.Player;
-            if (Where(p) == null) return p.Seated != null && !p.Seated.Bed && fires?.SeatFire(p) != null ? "The fire is out." : "Lie down in a bed, or sit by a campfire, to sleep.";
-            if (world.Time.Frozen) return "The clock is stopped: no time passes.";
-            if (Asleep) return "Already asleep.";
-            if (phase == Phase.Waking) return "Just woke up.";
+            if (Where(p) == null) return p.Seated != null && !p.Seated.Bed && fires?.SeatFire(p) != null ? Loc.N("The fire is out.") : Loc.N("Lie down in a bed, or sit by a campfire, to sleep.");
+            if (world.Time.Frozen) return Loc.N("The clock is stopped: no time passes.");
+            if (Asleep) return Loc.N("Already asleep.");
+            if (phase == Phase.Waking) return Loc.N("Just woke up.");
             return null;
         }
 
@@ -109,7 +109,7 @@ namespace Hearthwick.Player
         public bool GoToSleep()
         {
             var why = Problem();
-            if (why != null) { world.Toast(why); return false; }
+            if (why != null) { world.Toast(Loc.T(why)); return false; }
             To(Phase.Dozing);
             fadeRect.Visible = true;
             string arg = Where(world.Player);
@@ -123,7 +123,7 @@ namespace Hearthwick.Player
             if (!Asleep) return;
             To(Phase.None);
             if (!SharedWorld.Ask("sleep", "off")) Want(world.Player, "off");
-            if (toast && !Alone) world.Toast("You are awake again.");
+            if (toast && !Alone) world.Toast(Loc.T("You are awake again."));
         }
 
         public void Tick(double delta)
@@ -169,14 +169,14 @@ namespace Hearthwick.Player
             int id = who.NetId;
             arg = (arg ?? "").Trim();
             if (arg == "off") { sleepers.Remove(id); return; }
-            if (world.Time.Frozen) { SharedWorld.Tell(who, "sleep_no", "The clock is stopped: no time passes."); return; }
+            if (world.Time.Frozen) { SharedWorld.Tell(who, "sleep_no", Loc.N("The clock is stopped: no time passes.")); return; }
             int fire = -1;
             if (arg.StartsWith("fire ", StringComparison.Ordinal))
             {
                 if (!int.TryParse(arg.AsSpan(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out fire)
                     || fires?.Fires.FirstOrDefault(f => f.Id == fire) is not Campfire.Model.Fire f || !f.Lit(fires.Now))
                 {
-                    SharedWorld.Tell(who, "sleep_no", "The fire is out.");
+                    SharedWorld.Tell(who, "sleep_no", Loc.N("The fire is out."));
                     return;
                 }
             }
@@ -254,8 +254,8 @@ namespace Hearthwick.Player
                 {
                     if (name == me && Asleep) continue;
                     world.Toast(Asleep
-                        ? $"{name} has gone to sleep too."
-                        : $"{name} has gone to sleep. When everyone sleeps a new day begins: lie down in a bed, or sit by a campfire, and press {GameInput.KeyName(GameInput.Skip)}.");
+                        ? Loc.F("{0} has gone to sleep too.", name)
+                        : Loc.F("{0} has gone to sleep. When everyone sleeps a new day begins: lie down in a bed, or sit by a campfire, and press {1}.", name, GameInput.KeyName(GameInput.Skip)));
                 }
             asleepN = n; neededN = need;
             awake = l[2].Length > 0 ? l[2].Split('\t') : Array.Empty<string>();
@@ -272,8 +272,8 @@ namespace Hearthwick.Player
             {
                 if (phase == Phase.Dozing && !Alone)
                 {
-                    yield return PlayerAction.Note(awake.Length > 0 ? $"Asleep: waiting for {Names(awake)}" : "Asleep");
-                    yield return PlayerAction.Key(GameInput.Skip, "Wake up", ActionSlot.Context, 0);
+                    yield return PlayerAction.Note(awake.Length > 0 ? Loc.F("Asleep: waiting for {0}", Names(awake)) : Loc.T("Asleep"));
+                    yield return PlayerAction.Key(GameInput.Skip, Loc.T("Wake up"), ActionSlot.Context, 0);
                 }
                 yield break;
             }
@@ -281,8 +281,8 @@ namespace Hearthwick.Player
             string where = Where(p);
             if (where == null) yield break;
             bool night = CampfireFeature.RestNight(world.Time.Hour);
-            string what = where == "bed" ? (night ? "Sleep until morning" : "Take a nap") : (night ? "Rest until morning" : "Rest a couple of hours");
-            if (SharedWorld.PlayerCount > 1) what += " (when everyone sleeps)";
+            string what = where == "bed" ? (night ? Loc.T("Sleep until morning") : Loc.T("Take a nap")) : (night ? Loc.T("Rest until morning") : Loc.T("Rest a couple of hours"));
+            if (SharedWorld.PlayerCount > 1) what = Loc.F("{0} (when everyone sleeps)", what);
             yield return PlayerAction.Key(GameInput.Skip, what, ActionSlot.Context, 0);
         }
 
@@ -290,8 +290,8 @@ namespace Hearthwick.Player
         {
             0 => "",
             1 => n[0],
-            2 => $"{n[0]} and {n[1]}",
-            _ => $"{string.Join(", ", n.Take(n.Length - 1))} and {n[^1]}",
+            2 => Loc.F("{0} and {1}", n[0], n[1]),
+            _ => Loc.F("{0} and {1}", string.Join(", ", n.Take(n.Length - 1)), n[^1]),
         };
 
         // ---- MCP

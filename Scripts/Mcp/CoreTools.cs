@@ -235,6 +235,9 @@ namespace Hearthwick.Mcp
                     string text = a.Str("text"), path = a.Str("path");
                     var matches = path != null ? list.Where(x => x.Path == path).ToList()
                         : list.Where(x => string.Equals(TextOf(x.C)?.Trim(), text?.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+                    // (in another language a button's English text still finds it)
+                    if (matches.Count == 0 && text != null && !Loc.English)
+                        matches = list.Where(x => string.Equals(TextOf(x.C)?.Trim(), Loc.T(text.Trim()), StringComparison.OrdinalIgnoreCase)).ToList();
                     if (matches.Count == 0 && text != null) matches = list.Where(x => TextOf(x.C)?.Contains(text, StringComparison.OrdinalIgnoreCase) == true).ToList();
                     int idx = a.Int("index", 0);
                     if (matches.Count <= idx) throw new McpToolException($"no visible widget '{text ?? path}' (ui_list shows them)");

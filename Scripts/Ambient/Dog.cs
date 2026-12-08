@@ -45,7 +45,7 @@ namespace Hearthwick.Ambient
         public bool Pup;
         public string DogName = "Dog";
         public float Size = 1f;
-        public string Kind => Pup ? "puppy" : "dog";
+        public string Kind => Pup ? Loc.N("puppy") : Loc.N("dog");
 
         /// <summary>Wild: the pack it runs with (its leader; null: it leads), where the pack roams now and where it started.</summary>
         public Dog Leader;
@@ -230,9 +230,9 @@ namespace Hearthwick.Ambient
         {
             get
             {
-                if (!Tamed) return $"Tame the {Kind}";
+                if (!Tamed) return Pup ? Loc.T("Tame the puppy") : Loc.T("Tame the dog");
                 var me = GameWorld.Current?.Player;
-                return Person != null && ReferenceEquals(Person, me) ? $"Pet {DogName}" : $"Pet {DogName} ({OwnerName}'s {Kind})";
+                return Person != null && ReferenceEquals(Person, me) ? Loc.F("Pet {0}", DogName) : Loc.F("Pet {0} ({1}'s {2})", DogName, OwnerName, Loc.T(Kind));
             }
         }
 

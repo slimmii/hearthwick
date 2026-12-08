@@ -66,8 +66,8 @@ namespace Hearthwick.Characters
 
         static void RegisterHats()
         {
-            Hats.Add(new Part("none", "None", (b, a) => { }));
-            Hats.Add(new Part("hood", "Hood", (b, a) =>
+            Hats.Add(new Part("none", Loc.N("None"), (b, a) => { }));
+            Hats.Add(new Part("hood", Loc.N("Hood"), (b, a) =>
             {
                 var c = a.HatC;
                 new Shell
@@ -80,7 +80,7 @@ namespace Hearthwick.Characters
                 Lock(b, c, new Vector3(0, 0.14f, HD + 0.03f), new Vector3(0, 0.2f, HD + 0.16f), new Vector3(0.0f, -0.02f, HD + 0.22f), new Vector3(0.03f, -0.3f, HD + 0.17f),
                     0.07f, 0.06f, 14, 0.12f, Vector3.Back, rootK: 1f);
             }) { Covers = -1f, Encloses = true });
-            Hats.Add(new Part("strawhat", "Straw Hat", (b, a) =>
+            Hats.Add(new Part("strawhat", Loc.N("Straw Hat"), (b, a) =>
             {
                 var straw = Palette.Straw;
                 var prof = new List<Vector2>
@@ -94,7 +94,7 @@ namespace Hearthwick.Characters
                 b.Lathe(new Vector3(0, 0, 0.01f), band, a.HatC, 44, 0.9f);
                 Flower(b, new Vector3(0.24f, 0.19f, -0.12f), new Vector3(0.8f, 0.1f, -0.6f), 0.045f, a.Outfit2C, Palette.Gold);
             }) { Covers = 0.14f });
-            Hats.Add(new Part("feathercap", "Feather Cap", (b, a) =>
+            Hats.Add(new Part("feathercap", Loc.N("Feather Cap"), (b, a) =>
             {
                 var c = a.HatC;
                 new Shell
@@ -133,7 +133,7 @@ namespace Hearthwick.Characters
                 b.Sweep(pts, ws, ds, f, 10, ups, 2f, colorAt: (i, j) => f.Lightened(0.2f * Mathf.Abs(Mathf.Sin(i * 1.3f))));
                 b.Tube(pts, 0.004f, f.Lightened(0.5f), 5);
             }) { Covers = 0.11f });
-            Hats.Add(new Part("crown", "Crown", (b, a) =>
+            Hats.Add(new Part("crown", Loc.N("Crown"), (b, a) =>
             {
                 var g = Palette.Gold;
                 const int points = 7;
@@ -154,7 +154,7 @@ namespace Hearthwick.Characters
                         b.Ellipsoid(Vector3.Zero, new Vector3(0.018f, 0.014f, 0.008f), gc, 6, 10);
                 }
             }) { Covers = 0.13f });
-            Hats.Add(new Part("helmet", "Helmet", (b, a) =>
+            Hats.Add(new Part("helmet", Loc.N("Helmet"), (b, a) =>
             {
                 var m = Palette.Metal[0];
                 new Shell
@@ -188,7 +188,7 @@ namespace Hearthwick.Characters
                 var top = new Vector3(0, HH + Shell.HatFit + 0.03f, 0.02f);
                 Lock(b, a.HatC, top, top + new Vector3(0, 0.09f, 0.0f), top + new Vector3(0, 0.12f, 0.12f), top + new Vector3(0, 0.02f, 0.24f), 0.05f, 0.03f, 12, 0.3f, Vector3.Right, rootK: 0.6f);
             }) { Covers = 0.0f });
-            Hats.Add(new Part("wizard", "Pointy Hat", (b, a) =>
+            Hats.Add(new Part("wizard", Loc.N("Pointy Hat"), (b, a) =>
             {
                 var c = a.HatC;
                 var brim = new List<Vector2> { new(0.3f, 0.168f), new(0.42f, 0.152f), new(0.47f, 0.138f), new(0.478f, 0.13f), new(0.465f, 0.124f), new(0.4f, 0.135f), new(0.3f, 0.15f), new(0f, 0.15f) };
@@ -202,7 +202,7 @@ namespace Hearthwick.Characters
                 b.Lathe(new Vector3(0, 0, 0.01f), band, Palette.Gold, 44, 0.9f);
                 b.Sphere(pts[^1], 0.02f, Palette.Gold, 6, 10);
             }) { Covers = 0.15f });
-            Hats.Add(new Part("kerchief", "Kerchief", (b, a) =>
+            Hats.Add(new Part("kerchief", Loc.N("Kerchief"), (b, a) =>
             {
                 var c = a.HatC;
                 new Shell
@@ -222,7 +222,7 @@ namespace Hearthwick.Characters
                     b.Sweep(pts, w, d, c.Darkened(0.05f), 8, ups, 3f);
                 }
             }) { Covers = -0.12f });
-            Hats.Add(new Part("flowers", "Flower Crown", (b, a) =>
+            Hats.Add(new Part("flowers", Loc.N("Flower Crown"), (b, a) =>
             {
                 var leaf = Palette.Leaf;
                 var cols = new[] { Palette.Hex("#f3a6b8"), Palette.Hex("#fbf7ee"), Palette.Hex("#f2c14e"), a.HatC };
@@ -242,7 +242,7 @@ namespace Hearthwick.Characters
                     Leaf(b, lp, (tangent + Vector3.Down * 0.2f).Normalized(), new Vector3(lp.X, 0, lp.Z).Normalized(), 0.05f, leaf);
                 }
             }) { Covers = 0.14f });
-            Hats.Add(new Part("beret", "Beret", (b, a) =>
+            Hats.Add(new Part("beret", Loc.N("Beret"), (b, a) =>
             {
                 var c = a.HatC;
                 using (b.PushXf(new Transform3D(new Basis(Vector3.Back, -0.18f) * new Basis(Vector3.Right, -0.08f), new Vector3(0.03f, 0.265f, 0.0f))))

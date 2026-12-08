@@ -288,7 +288,51 @@ namespace Hearthwick.Journal
 
         const float Gap = 0.9f;   // between letters
 
-        static Glyph Of(char ch) => Font().TryGetValue(ch, out var g) ? g : Font()[' '];
+        static Glyph Of(char ch)
+        {
+            var f = Font();
+            if (f.TryGetValue(ch, out var g)) return g;
+            if (Accented(ch) is { } acc) return f[ch] = acc;
+            return f[' '];
+        }
+
+        // Letters with a mark over them (Dutch and its neighbours: ë, é, è, ê, ï, ó, ü...): the plain letter and the mark,
+        // over a small letter at 6 to 7.5, over a capital at 10 to 11.5; an i or j loses its dot.
+        static readonly string Plain = "aaaaeeeeiiiioooouuuucnAAAAEEEEIIIIOOOOUUUUCN";
+        static readonly string Marked = "\u00e1\u00e0\u00e2\u00e4\u00e9\u00e8\u00ea\u00eb\u00ed\u00ec\u00ee\u00ef\u00f3\u00f2\u00f4\u00f6\u00fa\u00f9\u00fb\u00fc\u00e7\u00f1"
+            + "\u00c1\u00c0\u00c2\u00c4\u00c9\u00c8\u00ca\u00cb\u00cd\u00cc\u00ce\u00cf\u00d3\u00d2\u00d4\u00d6\u00da\u00d9\u00db\u00dc\u00c7\u00d1";
+
+        static Glyph Accented(char ch)
+        {
+            int i = Marked.IndexOf(ch);
+            if (i < 0) return null;
+            char b = Plain[i];
+            var g = Font()[b];
+            int kind = (b == 'c' || b == 'C') ? 4 : (b == 'n' || b == 'N') ? 5 : i % 22 % 4;   // acute, grave, circumflex, diaeresis
+            var strokes = new List<Vector2[]>(); var smooth = new List<bool>();
+            for (int k = 0; k < g.Strokes.Length; k++)
+            {
+                // the dot of an i: the short stroke high up
+                if (b == 'i' && g.Strokes[k].Length == 2 && g.Strokes[k][0].Y > 6.5f) continue;
+                strokes.Add(g.Strokes[k]); smooth.Add(g.Smooth[k]);
+            }
+            bool cap = char.IsUpper(b);
+            float y0 = cap ? 10f : 6.2f, y1 = y0 + 1.5f, mid = g.W * 0.5f;
+            switch (kind)
+            {
+                case 0: strokes.Add(new[] { new Vector2(mid - 0.5f, y0), new Vector2(mid + 0.7f, y1) }); break;
+                case 1: strokes.Add(new[] { new Vector2(mid - 0.7f, y1), new Vector2(mid + 0.5f, y0) }); break;
+                case 2: strokes.Add(new[] { new Vector2(mid - 1f, y0), new Vector2(mid, y1), new Vector2(mid + 1f, y0) }); break;
+                case 3:
+                    strokes.Add(new[] { new Vector2(mid - 0.9f, y0 + 0.6f), new Vector2(mid - 0.85f, y0 + 0.95f) });
+                    strokes.Add(new[] { new Vector2(mid + 0.9f, y0 + 0.6f), new Vector2(mid + 0.95f, y0 + 0.95f) });
+                    break;
+                case 4: strokes.Add(new[] { new Vector2(mid, 0f), new Vector2(mid + 0.3f, -1.2f), new Vector2(mid - 0.5f, -1.8f) }); break;
+                default: strokes.Add(new[] { new Vector2(mid - 1.2f, y0 + 0.2f), new Vector2(mid - 0.4f, y1), new Vector2(mid + 0.4f, y0), new Vector2(mid + 1.2f, y1 - 0.2f) }); break;
+            }
+            while (smooth.Count < strokes.Count) smooth.Add(false);
+            return new Glyph { W = g.W, Strokes = strokes.ToArray(), Smooth = smooth.ToArray() };
+        }
 
         /// <summary>How wide a line of handwriting is (size: the height of a capital, pixels).</summary>
         public static float Measure(string s, float size)

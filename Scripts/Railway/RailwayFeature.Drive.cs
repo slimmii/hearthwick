@@ -34,7 +34,7 @@ namespace Hearthwick.Trains
         /// <summary>The player stands in the cab and drives.</summary>
         public bool Driving => world.Player.Riding is TrainCar { Index: 0 };
 
-        string NoSkipWhy => Train?.Driven == true ? "Someone is driving the train: it stops where they stop it." : SharedWorld.NoSkip;
+        string NoSkipWhy => Train?.Driven == true ? Loc.N("Someone is driving the train: it stops where they stop it.") : SharedWorld.NoSkip;
 
         void InitDrive(GameWorld w)
         {
@@ -44,8 +44,8 @@ namespace Hearthwick.Trains
             {
                 if (arg == "1")
                 {
-                    if (Train.Driven && Train.DriverId != who.NetId && DriverHere()) { SharedWorld.Tell(who, "train_cab", "Someone else is driving the train."); return; }
-                    if (!Train.Driven && MathF.Abs(Train.Speed) > StillSpeed * 3f) { SharedWorld.Tell(who, "train_cab", "The train is moving: wait until it stands."); return; }
+                    if (Train.Driven && Train.DriverId != who.NetId && DriverHere()) { SharedWorld.Tell(who, "train_cab", Loc.N("Someone else is driving the train.")); return; }
+                    if (!Train.Driven && MathF.Abs(Train.Speed) > StillSpeed * 3f) { SharedWorld.Tell(who, "train_cab", Loc.N("The train is moving: wait until it stands.")); return; }
                     Train.Driven = true;
                     Train.DriverId = who.NetId;
                     Train.Throttle = 0;
@@ -61,7 +61,7 @@ namespace Hearthwick.Trains
             {
                 if (!Driving) return;
                 LeaveCab(true);
-                world.Toast(why);
+                world.Toast(Loc.T(why));
             });
         }
 
@@ -103,7 +103,7 @@ namespace Hearthwick.Trains
                 Train.Throttle = 0;
             }
             StandDriver();
-            world.Toast("You are the driver! W gives it steam, S brakes (and backs up once it stands). Stand still at a platform to let passengers on and off.");
+            world.Toast(Loc.T("You are the driver! W gives it steam, S brakes (and backs up once it stands). Stand still at a platform to let passengers on and off."));
             world.Feature<Journal.JournalFeature>()?.Deed("engine_driver");
         }
 
@@ -116,8 +116,8 @@ namespace Hearthwick.Trains
             float s = Train.S - loco.Offset;
             if (!force)
             {
-                if (MathF.Abs(Train.Speed) > StillSpeed) { world.Toast("Bring the train to a stop first (S brakes)."); return false; }
-                if (hf.OnRailBridge(s)) { world.Toast("Not up here on the bridge: drive on a little first."); return false; }
+                if (MathF.Abs(Train.Speed) > StillSpeed) { world.Toast(Loc.T("Bring the train to a stop first (S brakes).")); return false; }
+                if (hf.OnRailBridge(s)) { world.Toast(Loc.T("Not up here on the bridge: drive on a little first.")); return false; }
             }
             var st = Train.State == TrainState.Dwelling ? Train.AtStation : null;
             p.Riding = null;
@@ -139,7 +139,7 @@ namespace Hearthwick.Trains
             world.Cam.Distance = 6.5f;
             world.Cam.Yaw = face;
             world.Cam.Snap();
-            if (!force) world.Toast(st != null ? $"You leave the train at {st.Name}; it goes on by itself." : "You climb down from the cab; the train goes on by itself.");
+            if (!force) world.Toast(st != null ? Loc.F("You leave the train at {0}; it goes on by itself.", st.Name) : Loc.T("You climb down from the cab; the train goes on by itself."));
             return true;
         }
 
@@ -168,9 +168,9 @@ namespace Hearthwick.Trains
                 Train.DriverId = SharedWorld.MyId;
                 Train.Throttle = th;
             }
-            if (keys && GameInput.JustPressed(GameInput.Skip)) world.Toast("You are driving: the train gets there as fast as you take it.");
+            if (keys && GameInput.JustPressed(GameInput.Skip)) world.Toast(Loc.T("You are driving: the train gets there as fast as you take it."));
             if (keys && GameInput.JustPressed(GameInput.Interact) && world.Focus == null && MathF.Abs(Train.Speed) > StillSpeed)
-                world.Toast("Bring the train to a stop first (S brakes), then E leaves the cab.");
+                world.Toast(Loc.T("Bring the train to a stop first (S brakes), then E leaves the cab."));
         }
 
         /// <summary>The driver on the cab's floor, facing forward.</summary>
@@ -215,7 +215,7 @@ namespace Hearthwick.Trains
                 }
             }
             public float InteractRadius => 2.4f;
-            public string InteractPrompt => "Drive the train";
+            public string InteractPrompt => Loc.T("Drive the train");
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && !f.Train.Driven && MathF.Abs(f.Train.Speed) < StillSpeed;
             public void Interact(PlayerCharacter p) => f.EnterCab();
         }
@@ -227,7 +227,7 @@ namespace Hearthwick.Trains
             public Vector3 InteractPoint => f.world.Player.Riding?.GlobalPosition ?? new Vector3(0, -1000, 0);
             public float InteractRadius => 50f;
             public bool WhileRiding => true;
-            public string InteractPrompt => f.Train.State == TrainState.Dwelling && f.Train.AtStation != null ? $"Leave the cab at {f.Train.AtStation.Name}" : "Climb down from the cab";
+            public string InteractPrompt => f.Train.State == TrainState.Dwelling && f.Train.AtStation != null ? Loc.F("Leave the cab at {0}", f.Train.AtStation.Name) : Loc.T("Climb down from the cab");
             public bool CanInteract(PlayerCharacter p) => p.Riding is TrainCar { Index: 0 } loco && MathF.Abs(f.Train.Speed) < StillSpeed && !f.hf.OnRailBridge(f.Train.S - loco.Offset);
             public void Interact(PlayerCharacter p) => f.LeaveCab();
         }

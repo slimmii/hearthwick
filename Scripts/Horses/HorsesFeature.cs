@@ -159,7 +159,7 @@ namespace Hearthwick.Horses
             world.Cam.Distance = 8.5f;
             world.Cam.Yaw = h.Yaw;
             Events.Emit(Events.Mounted, h);
-            world.Toast($"Riding {h.Look.Name}! W to go, Shift to gallop, E to get off.");
+            world.Toast(Loc.F("Riding {0}! W to go, Shift to gallop, E to get off.", h.Look.Name));
         }
 
         public void Dismount()
@@ -207,17 +207,17 @@ namespace Hearthwick.Horses
             if (p.Fainted) yield break;
             if (p.Riding is Horse)
             {
-                yield return PlayerAction.Keys("Faster / slower", ActionSlot.Move, 0, GameInput.Forward, GameInput.Back);
-                yield return PlayerAction.Keys("Steer", ActionSlot.Move, 1, GameInput.Left, GameInput.Right);
-                yield return PlayerAction.Key(GameInput.Sprint, "Gallop", ActionSlot.Move, 2);
-                yield return PlayerAction.Key(GameInput.Jump, "Jump", ActionSlot.Move, 3);
-                if (world.Focus == null) yield return PlayerAction.Key(GameInput.Interact, "Get off", ActionSlot.Context, 40);
+                yield return PlayerAction.Keys(Loc.T("Faster / slower"), ActionSlot.Move, 0, GameInput.Forward, GameInput.Back);
+                yield return PlayerAction.Keys(Loc.T("Steer"), ActionSlot.Move, 1, GameInput.Left, GameInput.Right);
+                yield return PlayerAction.Key(GameInput.Sprint, Loc.T("Gallop"), ActionSlot.Move, 2);
+                yield return PlayerAction.Key(GameInput.Jump, Loc.T("Jump"), ActionSlot.Move, 3);
+                if (world.Focus == null) yield return PlayerAction.Key(GameInput.Interact, Loc.T("Get off the horse"), ActionSlot.Context, 40);
                 yield break;
             }
             if (p.Riding != null || p.OnCliff || p.OnLadder != null) yield break;
             bool any = LastRidden != null || Horses.Any(x => x.Owned);
-            yield return PlayerAction.Key(GameInput.Whistle, "Horse", ActionSlot.Global, 12, any ? null : "You don't have a horse yet");
-            if (p.Seated == null && !p.Swimming) yield return PlayerAction.Key(GameInput.Emote, "Wave", ActionSlot.Global, 20, more: true);
+            yield return PlayerAction.Key(GameInput.Whistle, Loc.T("Horse"), ActionSlot.Global, 12, any ? null : Loc.T("You don't have a horse yet"));
+            if (p.Seated == null && !p.Swimming) yield return PlayerAction.Key(GameInput.Emote, Loc.T("Wave"), ActionSlot.Global, 20, more: true);
         }
 
         /// <summary>Whistles for a horse: the one asked for (the Pets page), else the last one ridden, else one's own.</summary>
@@ -225,12 +225,12 @@ namespace Hearthwick.Horses
         {
             whistleCooldown = 1.5;
             var h = pick ?? LastRidden ?? Horses.FirstOrDefault(x => x.Owned);
-            if (h == null) { world.Toast("You don't have a horse yet. Visit Clover Ranch!"); return; }
+            if (h == null) { world.Toast(Loc.T("You don't have a horse yet. Visit Clover Ranch!")); return; }
             var p = world.Player;
             if (!SharedWorld.Ask("whistle", h.Id)) Call(h, p);
             if (p.Seated == null) p.Rig.Pose = Characters.RigPose.Wave;
             GetTree().CreateTimer(1.0).Timeout += () => { if (p.Rig.Pose == Characters.RigPose.Wave) p.Rig.Pose = Characters.RigPose.Normal; };
-            world.Toast($"*whistle* {h.Look.Name} is coming!");
+            world.Toast(Loc.F("*whistle* {0} is coming!", h.Look.Name));
         }
 
         /// <summary>The horse comes after the player without being called (they were carried off: World/Storm.cs).</summary>

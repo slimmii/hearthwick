@@ -55,7 +55,7 @@ namespace Hearthwick.CableCar
         int toolTo = -1;
 
         public bool Driving => driving && Riding;
-        string NoSkipWhy => Driven ? "Someone is driving the cable car: it comes when they bring it." : SharedWorld.NoSkip;
+        string NoSkipWhy => Driven ? Loc.N("Someone is driving the cable car: it comes when they bring it.") : SharedWorld.NoSkip;
 
         /// <summary>The timetable's clock: the shared one, moved on by what drivers did.</summary>
         double T => Clock + shift;
@@ -91,9 +91,9 @@ namespace Hearthwick.CableCar
                     return;
                 }
                 if (k > 1) return;
-                if (Driven && DriverId != who.NetId && DriverHere()) { SharedWorld.Tell(who, "cablecar_cab", "Someone else is at the cable car's controls."); return; }
+                if (Driven && DriverId != who.NetId && DriverHere()) { SharedWorld.Tell(who, "cablecar_cab", Loc.N("Someone else is at the cable car's controls.")); return; }
                 var st = CabinNow(k);
-                if (st.Dock < 0) { SharedWorld.Tell(who, "cablecar_cab", "The cabin has left the station."); return; }
+                if (st.Dock < 0) { SharedWorld.Tell(who, "cablecar_cab", Loc.N("The cabin has left the station.")); return; }
                 Seize(k, st.Dock, who.NetId);
             });
             SharedWorld.On("cablecar_throttle", (who, arg) =>
@@ -104,7 +104,7 @@ namespace Hearthwick.CableCar
             {
                 if (!Driving) return;
                 driving = false;
-                world.Toast(why);
+                world.Toast(Loc.T(why));
             });
         }
 
@@ -169,8 +169,8 @@ namespace Hearthwick.CableCar
             int dock = c.State.Dock;
             Mount(c, true, dock == 0);
             if (!SharedWorld.Ask("cablecar_drive", c.Index.ToString())) Seize(c.Index, dock, SharedWorld.MyId);
-            world.Toast(dock == 0 ? $"You run the cable car! W takes it up to {Line.Peak.Name}, S brakes; it slows down by itself coming into a station."
-                : "You run the cable car! W takes it down to the valley, S brakes; it slows down by itself coming into a station.");
+            world.Toast(dock == 0 ? Loc.F("You run the cable car! W takes it up to {0}, S brakes; it slows down by itself coming into a station.", Line.Peak.Name)
+                : Loc.T("You run the cable car! W takes it down to the valley, S brakes; it slows down by itself coming into a station."));
             world.Feature<Journal.JournalFeature>()?.Deed("cable_operator");
         }
 
@@ -258,9 +258,9 @@ namespace Hearthwick.CableCar
                     DriverId = SharedWorld.MyId;
                     throttle0 = th;
                 }
-                if (keys && GameInput.JustPressed(GameInput.Skip)) world.Toast("You are at the controls: the cabin gets there as fast as you take it.");
+                if (keys && GameInput.JustPressed(GameInput.Skip)) world.Toast(Loc.T("You are at the controls: the cabin gets there as fast as you take it."));
                 if (keys && GameInput.JustPressed(GameInput.Interact) && world.Focus == null && c.State.Dock < 0)
-                    world.Toast("Bring the cabin into a station first; then E gets you out.");
+                    world.Toast(Loc.T("Bring the cabin into a station first; then E gets you out."));
             }
             if (!Driven) return;
             if (SharedWorld.Follower) Coast(fdt);
@@ -318,11 +318,11 @@ namespace Hearthwick.CableCar
             var c = RidingCabin;
             if (c == null) yield break;
             var st = c.State;
-            string where = st.Dock >= 0 ? StationName(st.Dock) : st.Speed > 0.05f ? $"Up to {Line.Peak.Name}, {Line.Length - st.Along:0} m to go"
-                : st.Speed < -0.05f ? $"Down to the valley, {st.Along:0} m to go" : "Stopped on the line";
-            yield return PlayerAction.Note($"At the controls  {MathF.Abs(st.Speed) * 3.6f:0} km/h  ·  {where}");
-            yield return PlayerAction.Key(GameInput.Forward, driverUp ? "Up" : "Down", ActionSlot.Move, 0);
-            yield return PlayerAction.Key(GameInput.Back, "Brake / back", ActionSlot.Move, 1);
+            string where = st.Dock >= 0 ? StationShown(st.Dock) : st.Speed > 0.05f ? Loc.F("Up to {0}, {1:0} m to go", Line.Peak.Name, Line.Length - st.Along)
+                : st.Speed < -0.05f ? Loc.F("Down to the valley, {0:0} m to go", st.Along) : Loc.T("Stopped on the line");
+            yield return PlayerAction.Note(Loc.F("At the controls  {0:0} km/h  ·  {1}", MathF.Abs(st.Speed) * 3.6f, where));
+            yield return PlayerAction.Key(GameInput.Forward, Loc.T(driverUp ? "Up" : "Down"), ActionSlot.Move, 0);
+            yield return PlayerAction.Key(GameInput.Back, Loc.T("Brake / back"), ActionSlot.Move, 1);
         }
 
         // ------------------------------------------------------------------ between games
@@ -360,7 +360,7 @@ namespace Hearthwick.CableCar
                 ? c.Swing.GlobalTransform * new Vector3(c.Door * (CableCarMeshes.CabW * 0.5f + 0.3f), 1f - CableLine.Hang, (st == 0 ? -1f : 1f) * (CableCarMeshes.CabL * 0.5f - 0.15f))
                 : new Vector3(0, -1000, 0);
             public float InteractRadius => 1.8f;
-            public string InteractPrompt => "Take the cable car's controls";
+            public string InteractPrompt => Loc.T("Take the cable car's controls");
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && !f.Driven && f.DockedAt(st) != null;
             public void Interact(PlayerCharacter p) => f.TakeControls(f.DockedAt(st));
         }

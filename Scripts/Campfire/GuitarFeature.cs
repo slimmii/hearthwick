@@ -88,8 +88,8 @@ namespace Hearthwick.Campfire
         public string Problem()
         {
             var p = world.Player;
-            if (fires?.SeatFire(p) is not Fire f || !p.Sitting) return "Sit down by a campfire to play.";
-            if (!f.Lit(fires.Now)) return "Light the fire first.";
+            if (fires?.SeatFire(p) is not Fire f || !p.Sitting) return Loc.N("Sit down by a campfire to play.");
+            if (!f.Lit(fires.Now)) return Loc.N("Light the fire first.");
             return null;
         }
 
@@ -97,7 +97,7 @@ namespace Hearthwick.Campfire
         {
             var p = world.Player;
             if (on == p.Strumming) return;
-            if (on && Problem() is string why) { world.Toast(why); return; }
+            if (on && Problem() is string why) { world.Toast(Loc.T(why)); return; }
             p.Strumming = on;
         }
 

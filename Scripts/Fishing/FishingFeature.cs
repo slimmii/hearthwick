@@ -390,7 +390,7 @@ namespace Hearthwick.Fishing
                         target = null;
                         Go(FishPhase.Wait); interestIn = Rnd(2f, 4f);
                         fx?.Ripple(water, 0.1f, 0.7f, 0.9f, 0.5f);
-                        Events.Emit(Events.Toast, "It got away. Wait for the next one...");
+                        Events.Emit(Events.Toast, Loc.T("It got away. Wait for the next one..."));
                         Say("got away");
                     }
                     break;
@@ -462,7 +462,7 @@ namespace Hearthwick.Fishing
                     target = null;
                     Go(FishPhase.Wait); interestIn = 2f;
                     world.Feature<WaterFx>()?.Ripple(gear.FloatPoint(world), 0.1f, 0.8f, 0.9f, 0.55f);
-                    if (!toldTooSoon) { toldTooSoon = true; Events.Emit(Events.Toast, "Too soon! Wait until the float goes under."); }
+                    if (!toldTooSoon) { toldTooSoon = true; Events.Emit(Events.Toast, Loc.T("Too soon! Wait until the float goes under.")); }
                     Say("too soon");
                     break;
                 case FishPhase.Bite:
@@ -503,16 +503,16 @@ namespace Hearthwick.Fishing
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             if (phase is FishPhase.Wait or FishPhase.Nibble or FishPhase.Bite or FishPhase.Hooked)
-                yield return PlayerAction.Note("Walk off to wind in");
+                yield return PlayerAction.Note(Loc.T("Walk off to wind in"));
         }
 
         public string InteractPrompt => phase switch
         {
-            FishPhase.None => "Cast a line",
-            FishPhase.Wait => target != null ? "Wind in   (a fish is coming...)" : "Wind in",
-            FishPhase.Nibble => "Wait for it...",
-            FishPhase.Bite => "PULL!",
-            FishPhase.Show => "Let it go",
+            FishPhase.None => Loc.T("Cast a line"),
+            FishPhase.Wait => target != null ? Loc.T("Wind in   (a fish is coming...)") : Loc.T("Wind in"),
+            FishPhase.Nibble => Loc.T("Wait for it..."),
+            FishPhase.Bite => Loc.T("PULL!"),
+            FishPhase.Show => Loc.T("Let it go"),
             _ => "...",
         };
         public bool CanInteract(PlayerCharacter p) => phase switch

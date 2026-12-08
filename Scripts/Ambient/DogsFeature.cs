@@ -66,7 +66,7 @@ namespace Hearthwick.Ambient
             SharedWorld.On("dog_fetch", (who, arg) => { if (DogAt(arg) is Dog d && !d.Tamed) { Fetch(d, who); Tame(d, who); } });
             SharedWorld.On("dog_pet", (who, arg) => Pet(DogAt(arg), who));
             SharedWorld.OnEvent("dog_love", arg => Love(DogAt(arg)));
-            SharedWorld.OnEvent("toast", t => world.Toast(t));
+            SharedWorld.OnEvent("toast", t => world.Toast(NetToast.Show(t)));
             InitNames();
             InitTreats();
             InitCommands();
@@ -545,7 +545,7 @@ namespace Hearthwick.Ambient
             if (d == null || who == null || SharedWorld.Follower) return;
             if (d.Tamed)
             {
-                if (d.OwnerName != who.DisplayName) SharedWorld.Tell(who, "toast", $"{d.DogName} is {d.OwnerName}'s {d.Kind}.");
+                if (d.OwnerName != who.DisplayName) SharedWorld.Tell(who, "toast", NetToast.Pack(Loc.N("{0} is {1}'s {2}."), d.DogName, d.OwnerName, NetToast.Word(d.Kind)));
                 return;
             }
             if (Flat(d.GlobalPosition - who.Ground) > Dog.TameReach + 3f) return;   // (it walked off meanwhile)
@@ -567,9 +567,9 @@ namespace Hearthwick.Ambient
             d.Pose = DogPose.Sit;
             Love(d);
             SharedWorld.Tell(null, "dog_love", d.Index.ToString());
-            SharedWorld.Tell(who, "toast", explained.Add(who.NetId)
-                ? $"{d.DogName} the {d.Kind} is yours now. It follows you everywhere, and waits outside when you go indoors."
-                : $"{d.DogName} the {d.Kind} is yours now.");
+            SharedWorld.Tell(who, "toast", NetToast.Pack(explained.Add(who.NetId)
+                ? Loc.N("{0} the {1} is yours now. It follows you everywhere, and waits outside when you go indoors.")
+                : Loc.N("{0} the {1} is yours now."), d.DogName, NetToast.Word(d.Kind)));
             // (their game asks what it is to be called)
             SharedWorld.Tell(who, "dog_tamed", d.Index.ToString());
         }
@@ -939,6 +939,40 @@ namespace Hearthwick.Ambient
                     await c.Frames(3);
                     return McpToolResult.Json(Describe(pick));
                 }, mutates: true);
+        }
+    }
+
+    /// <summary>A toast the game that runs the animals sends a player (the "toast" event), in English, translated by the
+    /// game that shows it: Pack gives the template and its arguments apart (an argument made with Word is a word to
+    /// translate too: "puppy", "the sheep"), Show fills them in in the language there. Plain
+    /// text (another feature's toast) is translated as it is.</summary>
+    public static class NetToast
+    {
+        const char Sep = '\u001f', Tr = '\u0002';
+
+        /// <summary>A word in a toast's arguments that is translated where it is shown (marked with Loc.N where written).</summary>
+        public static string Word(string english) => Tr + english;
+
+        public static string Pack(string template, params object[] args) =>
+            args.Length == 0 ? template : template + Sep + string.Join(Sep, args.Select(a => (a?.ToString() ?? "").Replace(Sep, ' ')));
+
+        public static string Show(string data)
+        {
+            if (string.IsNullOrEmpty(data)) return data;
+            var p = data.Split(Sep);
+            if (p.Length == 1) return Loc.T(data);
+            string t = Loc.T(p[0]);
+            var args = new object[p.Length - 1];
+            for (int i = 0; i < args.Length; i++)
+            {
+                string a = p[i + 1];
+                if (a.Length == 0 || a[0] != Tr) { args[i] = a; continue; }
+                a = Loc.T(a[1..]);
+                // (a word that opens the sentence: "The sheep comes along.")
+                if (t.StartsWith("{" + i + "}") && a.Length > 0) a = char.ToUpperInvariant(a[0]) + a[1..];
+                args[i] = a;
+            }
+            return Loc.F(p[0], args);
         }
     }
 }

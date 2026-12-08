@@ -89,7 +89,7 @@ namespace Hearthwick.Campfire
         /// <summary>Why no fire can be lit at (x, z), or null: it can. The logs lie to either side of the way `yaw` faces.</summary>
         public string Problem(float x, float z, float yaw)
         {
-            if (!WorldLayout.Inside(x, z, 8f) || WorldLayout.Storm(x, z) > 0.15f) return "The wind would blow it out here.";
+            if (!WorldLayout.Inside(x, z, 8f) || WorldLayout.Storm(x, z) > 0.15f) return Loc.N("The wind would blow it out here.");
             var at = new P2(x, z);
             var c = new Vector3(x, hf.Height(x, z), z);
             var probe = new Fire { X = x, Z = z, Yaw = yaw };
@@ -99,30 +99,30 @@ namespace Hearthwick.Campfire
             {
                 // (the heightfield's water, and the duck pond, which is not)
                 float water = hf.WaterAt(s.X, s.Z);
-                if ((!float.IsNaN(water) && water > hf.Height(s.X, s.Z) - 0.05f) || Fishing.FishSchool.Depth(hf, s.X, s.Z) > 0f) return "Not in the water.";
-                if (Mathf.Abs(hf.Height(s.X, s.Z) - c.Y) > 0.25f) return "The ground is too uneven here.";
+                if ((!float.IsNaN(water) && water > hf.Height(s.X, s.Z) - 0.05f) || Fishing.FishSchool.Depth(hf, s.X, s.Z) > 0f) return Loc.N("Not in the water.");
+                if (Mathf.Abs(hf.Height(s.X, s.Z) - c.Y) > 0.25f) return Loc.N("The ground is too uneven here.");
             }
-            if (hf.Slope(x, z) > 0.1f) return "The ground is too steep here.";
-            if (dogs?.NoDogs(c) == true || dogs?.Indoors(c) == true) return "Not indoors!";
+            if (hf.Slope(x, z) > 0.1f) return Loc.N("The ground is too steep here.");
+            if (dogs?.NoDogs(c) == true || dogs?.Indoors(c) == true) return Loc.N("Not indoors!");
             foreach (var l in WorldLayout.LotsAt(at))
-                if (WorldLayout.LotDist(at, l) < 0.8f) return "Not on somebody's plot.";
-            if (WorldPlan.RailBlocks(at, 1f)) return "Not by the railway.";
-            if (WorldLayout.FieldAt(at, 2f) != null) return "Not in the crops.";
-            if (WorldLayout.SiteAt(at, 0f) is SceneSite site && site.Id != "camp") return "Not here: find a spot out in the open.";
-            if (plan.OnProp(x, z, 0.9f)) return "Something stands in the way.";
+                if (WorldLayout.LotDist(at, l) < 0.8f) return Loc.N("Not on somebody's plot.");
+            if (WorldPlan.RailBlocks(at, 1f)) return Loc.N("Not by the railway.");
+            if (WorldLayout.FieldAt(at, 2f) != null) return Loc.N("Not in the crops.");
+            if (WorldLayout.SiteAt(at, 0f) is SceneSite site && site.Id != "camp") return Loc.N("Not here: find a spot out in the open.");
+            if (plan.OnProp(x, z, 0.9f)) return Loc.N("Something stands in the way.");
             foreach (var f in fires)
-                if (f.State(Now) != FireState.Gone && new Vector2(f.X - x, f.Z - z).Length() < Campfires.Spacing) return "There is a fire right here already.";
+                if (f.State(Now) != FireState.Gone && new Vector2(f.X - x, f.Z - z).Length() < Campfires.Spacing) return Loc.N("There is a fire right here already.");
             // bare ground under it (not a dock, a bridge, a floor), and nothing standing where the fire and its logs go
             var space = GetWorld3D().DirectSpaceState;
             var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(c + Vector3.Up * 2f, c + Vector3.Down * 1f, Solid));
-            if (hit.Count == 0 || Mathf.Abs(hit["position"].AsVector3().Y - c.Y) > 0.2f) return "Only on bare ground.";
+            if (hit.Count == 0 || Mathf.Abs(hit["position"].AsVector3().Y - c.Y) > 0.2f) return Loc.N("Only on bare ground.");
             foreach (var s in spots)
             {
                 var q = new PhysicsShapeQueryParameters3D
                 {
                     Shape = new SphereShape3D { Radius = 0.42f }, Transform = new Transform3D(Basis.Identity, s + Vector3.Up * 0.75f), CollisionMask = Solid,
                 };
-                if (space.IntersectShape(q, 1).Count > 0) return "Something stands in the way.";
+                if (space.IntersectShape(q, 1).Count > 0) return Loc.N("Something stands in the way.");
             }
             return null;
         }
@@ -133,7 +133,7 @@ namespace Hearthwick.Campfire
             var p = world.Player;
             var at = p.GlobalPosition + p.FacingDir * LightAhead;
             x = at.X; z = at.Z; yaw = p.Facing;
-            if (!PlayerFree(p)) return "Stand somewhere first.";
+            if (!PlayerFree(p)) return Loc.N("Stand somewhere first.");
             return Problem(x, z, yaw);
         }
 
@@ -190,12 +190,12 @@ namespace Hearthwick.Campfire
                 return;
             }
             var why = ProblemHere(out float x, out float z, out float yaw);
-            if (why != null) { world.Toast(why); return; }
+            if (why != null) { world.Toast(Loc.T(why)); return; }
             if (!SharedWorld.Ask("fire_make", FormattableString.Invariant($"{x:0.###} {z:0.###} {yaw:0.###}"))) Make(Me, x, z, yaw);
             if (!explained)
             {
                 explained = true;
-                world.Toast("A campfire! Sit on a log by it (E) to rest, and T lets the time pass. Your dogs come and sit by the fire with you.");
+                world.Toast(Loc.T("A campfire! Sit on a log by it (E) to rest, and T lets the time pass. Your dogs come and sit by the fire with you."));
             }
         }
 
@@ -581,13 +581,13 @@ namespace Hearthwick.Campfire
             {
                 // (T, to rest: Player/SleepFeature.cs)
                 if (sf.Lit(Now) || p.Strumming)
-                    yield return PlayerAction.Key(GameInput.Emote, p.Strumming ? "Put the guitar away" : "Play the guitar", ActionSlot.Context, 5);
+                    yield return PlayerAction.Key(GameInput.Emote, p.Strumming ? Loc.T("Put the guitar away") : Loc.T("Play the guitar"), ActionSlot.Context, 5);
                 yield break;
             }
             if (!PlayerFree(p)) yield break;
             if (Near(p.GlobalPosition, ToggleReach) is Fire f)
             {
-                yield return PlayerAction.Key(Action, f.Lit(Now) ? "Put out the fire" : "Light the fire again", ActionSlot.Context, 5);
+                yield return PlayerAction.Key(Action, f.Lit(Now) ? Loc.T("Put out the fire") : Loc.T("Light the fire again"), ActionSlot.Context, 5);
                 yield break;
             }
             // (where a fire would go costs a few physics queries: asked a few times a second)
@@ -596,7 +596,7 @@ namespace Hearthwick.Campfire
                 whyNotT = time;
                 whyNot = ProblemHere(out _, out _, out _);
             }
-            yield return PlayerAction.Key(Action, "Campfire", ActionSlot.Global, 13, whyNot);
+            yield return PlayerAction.Key(Action, Loc.T("Campfire"), ActionSlot.Global, 13, Loc.T(whyNot));
         }
 
         // ---- new game / save / load

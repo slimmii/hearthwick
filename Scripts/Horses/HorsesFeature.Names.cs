@@ -43,13 +43,13 @@ namespace Hearthwick.Horses
         void Rename(Horse h, IAvatar who, string name)
         {
             if (h == null || who == null || SharedWorld.Follower) return;
-            if (!h.Owned) { SharedWorld.Tell(who, "toast", $"{h.Look.Name} is one of the ranch's horses: only your own can be renamed."); return; }
+            if (!h.Owned) { SharedWorld.Tell(who, "toast", NetToast.Pack(Loc.N("{0} is one of the ranch's horses: only your own can be renamed."), h.Look.Name)); return; }
             name = DogsFeature.CleanName(name);
             if (name.Length == 0 || name == h.Look.Name) return;
             string old = h.Look.Name;
             Named(h, name);
             SharedWorld.Tell(null, "horse_name", $"{h.Id}|{name}");
-            SharedWorld.Tell(who, "toast", $"{old} is called {name} now.");
+            SharedWorld.Tell(who, "toast", NetToast.Pack(Loc.N("{0} is called {1} now."), old, name));
         }
 
         /// <summary>The name a horse goes by now, in every game (only the name: the rig stays as it is, rider and all).</summary>

@@ -56,7 +56,7 @@ namespace Hearthwick.Player
         /// <summary>The HUD's line (Core/PlayerActions.cs): who B would make you.</summary>
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            if (Focus?.BecomeLook is Appearance look) yield return PlayerAction.Key(Action, $"Become {look.Name}", ActionSlot.Focus, 20);
+            if (Focus?.BecomeLook is Appearance look) yield return PlayerAction.Key(Action, Loc.F("Become {0}", look.Name), ActionSlot.Focus, 20);
         }
         public bool Swapping => t >= 0f;
 
@@ -148,10 +148,11 @@ namespace Hearthwick.Player
             }
         }
 
+        // (said in English: the words go over the net and to the agents; the speech bubble translates them where it shows them)
         static readonly string[] Lines =
         {
-            "Whoa... who am I now?", "Ooh, that tickles!", "I feel like a whole new person!", "Wait. Are you me? Am I you?",
-            "My shoes feel different...", "Well, that was refreshing!", "Hmm, I could get used to this.", "Did the world just spin?",
+            Loc.N("Whoa... who am I now?"), Loc.N("Ooh, that tickles!"), Loc.N("I feel like a whole new person!"), Loc.N("Wait. Are you me? Am I you?"),
+            Loc.N("My shoes feel different..."), Loc.N("Well, that was refreshing!"), Loc.N("Hmm, I could get used to this."), Loc.N("Did the world just spin?"),
         };
 
         void Swap(PlayerCharacter p)
@@ -168,7 +169,7 @@ namespace Hearthwick.Player
             fx.Burst(target.Body, mine);
             var who = target;
             GetTree().CreateTimer(0.5).Timeout += () => { if (IsInstanceValid(who.Body)) who.Say(Lines[rnd.Next(Lines.Length)], 3.5); };
-            world.Toast($"You are {theirs.Name} now. {mine.Name} goes on in your place.");
+            world.Toast(Loc.F("You are {0} now. {1} goes on in your place.", theirs.Name, mine.Name));
         }
 
         // ---- MCP

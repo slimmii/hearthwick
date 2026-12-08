@@ -31,7 +31,7 @@ namespace Hearthwick.Ambient
             title.HorizontalAlignment = HorizontalAlignment.Center;
             title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             col.AddChild(title);
-            edit = new LineEdit { MaxLength = DogsFeature.MaxName, SizeFlagsHorizontal = SizeFlags.ExpandFill, PlaceholderText = "A name" };
+            edit = new LineEdit { MaxLength = DogsFeature.MaxName, SizeFlagsHorizontal = SizeFlags.ExpandFill, PlaceholderText = Loc.T("A name") };
             edit.AddThemeFontSizeOverride("font_size", 22);
             edit.TextSubmitted += t => Finish(t);
             edit.TextChanged += t => Label();
@@ -71,12 +71,12 @@ namespace Hearthwick.Ambient
             sure = false;
             more.Visible = stayOrCome != null || letGo != null;
             stay.Visible = stayOrCome != null;
-            stay.Text = Short(d.Staying ? $"Come, {d.DogName}!" : $"Stay, {d.DogName}!");
+            stay.Text = Short(d.Staying ? Loc.F("Come, {0}!", d.DogName) : Loc.F("Stay, {0}!", d.DogName));
             free.Visible = letGo != null;
-            free.Text = "Let go…";
+            free.Text = Loc.T("Let go…");
             title.Text = heading;
             edit.Text = d.DogName;
-            keep.Text = Short($"Keep {d.DogName}");
+            keep.Text = Short(Loc.F("Keep {0}", d.DogName));
             Label();
             Visible = true;
             edit.GrabFocus();
@@ -88,14 +88,14 @@ namespace Hearthwick.Ambient
         void Label()
         {
             string t = DogsFeature.CleanName(edit.Text);
-            call.Text = Short(t.Length == 0 || Dog == null || t == Dog.DogName ? "Name it" : $"Call it {t}");
+            call.Text = Short(t.Length == 0 || Dog == null || t == Dog.DogName ? Loc.T("Name it") : Loc.F("Call it {0}", t));
             call.Disabled = t.Length == 0;
         }
 
         /// <summary>"Let go...": the first press asks if one is sure, the second lets the dog go.</summary>
         void Free()
         {
-            if (!sure) { sure = true; free.Text = "Really let go?"; return; }
+            if (!sure) { sure = true; free.Text = Loc.T("Really let go?"); return; }
             var cb = onFree;
             Finish(null);
             cb?.Invoke();

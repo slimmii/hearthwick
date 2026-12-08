@@ -37,7 +37,7 @@ namespace Hearthwick.Net
     {
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            if (Online) yield return PlayerAction.Key(GameInput.Accept, "Chat", ActionSlot.Global, 16);
+            if (Online) yield return PlayerAction.Key(GameInput.Accept, Loc.T("Chat"), ActionSlot.Global, 16);
         }
 
         public static NetFeature Instance { get; private set; }
@@ -139,7 +139,7 @@ namespace Hearthwick.Net
         /// server remembers its guests.</summary>
         public string Host(int port = NetInfo.DefaultPort, string name = null, bool hidden = false, string guests = null, string bind = null)
         {
-            if (link != null) return "Already in a multiplayer game";
+            if (link != null) return Loc.N("Already in a multiplayer game");
             var doc = WorldDoc.ForServer(world.SaveState());
             try
             {
@@ -175,7 +175,7 @@ namespace Hearthwick.Net
         {
             if (link != null) Shutdown(null);
             var (host, port) = ParseAddress(address);
-            if (string.IsNullOrEmpty(host)) { Status = "Type the host's address, like 192.168.1.20"; return; }
+            if (string.IsNullOrEmpty(host)) { Status = Loc.N("Type the host's address, like 192.168.1.20"); return; }
             Role = NetRole.Guest;
             joinLook = look;
             Status = $"Connecting to {host}:{port}...";
@@ -198,8 +198,8 @@ namespace Hearthwick.Net
             if (link != null && joined) link.Send(w.Begin(Msg.Bye).Bytes(), true);
             Shutdown(why);
             if (role == NetRole.Guest && was) Main.Instance.ShowTitle(leaveNet: false);
-            if (why != null) world.Toast(why);
-            else if (role == NetRole.Host && was) world.Toast("Your game is closed to the network again");
+            if (why != null) world.Toast(NetText.Shown(why));
+            else if (role == NetRole.Host && was) world.Toast(Loc.T("Your game is closed to the network again"));
         }
 
         void Shutdown(string why)
@@ -293,7 +293,7 @@ namespace Hearthwick.Net
             if (!helloSent && link.State == LinkState.Connected) SendHello();
             if (link.State == LinkState.Closed)
             {
-                string why = link.Error ?? "The connection closed";
+                string why = link.Error ?? Loc.N("The connection closed");
                 GD.Print($"[net] closed: {why}");
                 if (joined) Leave(why);
                 else Shutdown(why);
@@ -486,7 +486,7 @@ namespace Hearthwick.Net
                     if (lots?.Build.Lot?.Site.Id == id)
                     {
                         lots.Build.Exit(save: false);
-                        world.Toast($"{who} is building on {lots.Find(id)?.Site.Name ?? id} right now");
+                        world.Toast(Loc.F("{0} is building on {1} right now", who == "Someone" ? Loc.T("Someone") : who, lots.Find(id)?.Site.Name ?? id));
                     }
                     heldLot = null;
                     break;
@@ -510,7 +510,7 @@ namespace Hearthwick.Net
                     applying = true;
                     try { Plots.Place(o); }
                     finally { applying = false; }
-                    if (remotes.TryGetValue(from, out var rp)) world.Toast($"{rp.PlayerName} marked out a plot: {o["name"]}");
+                    if (remotes.TryGetValue(from, out var rp)) world.Toast(Loc.F("{0} marked out a plot: {1}", rp.PlayerName, (string)o["name"]));
                     break;
                 }
                 case Msg.PeerPlotRemove:
@@ -546,7 +546,7 @@ namespace Hearthwick.Net
                     if (IsAuthority && !was && Role == NetRole.Guest)
                     {
                         GD.Print("[net] this game simulates the world now");
-                        ChatLine?.Invoke(null, "Your game runs the village now (the train, the animals, the villagers)");
+                        ChatLine?.Invoke(null, Loc.N("Your game runs the village now (the train, the animals, the villagers)"));
                     }
                     break;
                 }

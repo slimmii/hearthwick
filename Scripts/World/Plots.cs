@@ -88,16 +88,31 @@ namespace Hearthwick.World
             return best;
         }
 
+        /// <summary>Why a plot cannot go somewhere: an English template and what fills it in. English is what MCP answers and
+        /// the tests read, Shown what the player reads (Loc).</summary>
+        public readonly struct Reason
+        {
+            public readonly string Text;
+            public readonly object[] Args;
+            public Reason(string text, params object[] args) { Text = text; Args = args; }
+            public string English => Args == null || Args.Length == 0 ? Text : string.Format(System.Globalization.CultureInfo.InvariantCulture, Text, Args);
+            public string Shown => Args == null || Args.Length == 0 ? Loc.T(Text) : Loc.F(Text, Args);
+            public override string ToString() => English;
+        }
+
+        /// <summary>Why a plot cannot go where it is (null: it can), in English, and the height its pad gets (the average ground).</summary>
+        public static string Problem(LotSite s, Heightfield hf, out float pad) => Why(s, hf, out pad)?.English;
+
         /// <summary>Why a plot cannot go where it is (null: it can), and the height its pad gets (the average ground).</summary>
-        public static string Problem(LotSite s, Heightfield hf, out float pad)
+        public static Reason? Why(LotSite s, Heightfield hf, out float pad)
         {
             pad = 0;
-            if (Math.Min(s.Width, s.Depth) < MinTiles) return $"Too small: a plot is at least {MinTiles} × {MinTiles} tiles";
-            if (Math.Max(s.Width, s.Depth) > MaxTiles) return $"Too big: a plot is at most {MaxTiles} × {MaxTiles} tiles";
+            if (Math.Min(s.Width, s.Depth) < MinTiles) return new Reason(Loc.N("Too small: a plot is at least {0} × {0} tiles"), MinTiles);
+            if (Math.Max(s.Width, s.Depth) > MaxTiles) return new Reason(Loc.N("Too big: a plot is at most {0} × {0} tiles"), MaxTiles);
             var (x0, z0, x1, z1) = Bounds(s);
-            if (!WorldLayout.Inside(x0, z0, 100f) || !WorldLayout.Inside(x1, z1, 100f)) return "Too far out: the land ends here";
+            if (!WorldLayout.Inside(x0, z0, 100f) || !WorldLayout.Inside(x1, z1, 100f)) return new Reason(Loc.N("Too far out: the land ends here"));
             if (WorldLayout.Storm(x0, z0) > 0f || WorldLayout.Storm(x1, z0) > 0f || WorldLayout.Storm(x0, z1) > 0f || WorldLayout.Storm(x1, z1) > 0f)
-                return "Too near the storm: the land ends here";
+                return new Reason(Loc.N("Too near the storm: the land ends here"));
             var wild = WildProblem(x0, z0, x1, z1, hf);
             if (wild != null) return wild;
             var (ex, ez) = WorldLayout.LotExtent(s);
@@ -106,11 +121,11 @@ namespace Hearthwick.World
                 if (o == s) continue;
                 var (ox, oz) = WorldLayout.LotExtent(o);
                 float gx = MathF.Abs(o.Center.X - s.Center.X) - (ex + ox) * 0.5f, gz = MathF.Abs(o.Center.Z - s.Center.Z) - (ez + oz) * 0.5f;
-                if (gx < 0 && gz < 0) return $"That's {o.Name}'s land";
-                if (gx < LotGap && gz < LotGap) return $"Too close to {o.Name}";
+                if (gx < 0 && gz < 0) return new Reason(Loc.N("That's {0}'s land"), o.Name);
+                if (gx < LotGap && gz < LotGap) return new Reason(Loc.N("Too close to {0}"), o.Name);
             }
             foreach (var st in WorldLayout.Rail.Stations)
-                if (WorldLayout.LotDist(st.PlatformCenter, s) < 32f) return $"Too close to {st.Name} Station";
+                if (WorldLayout.LotDist(st.PlatformCenter, s) < 32f) return new Reason(Loc.N("Too close to {0} Station"), st.Name);
             // every metre over the plot, its edges included: what is there and how high the ground is
             var cable = Hearthwick.CableCar.CableLine.Get(hf);
             float lo = float.MaxValue, hi = float.MinValue, sum = 0;
@@ -121,11 +136,11 @@ namespace Hearthwick.World
                     var p = new P2(x0 + (x1 - x0) * i / (nx - 1), z0 + (z1 - z0) * j / (nz - 1));
                     var why = PointProblem(p, hf);
                     if (why != null) return why;
-                    if (cable != null && cable.Blocks(p, 8f)) return "Too close to the cable car";
+                    if (cable != null && cable.Blocks(p, 8f)) return new Reason(Loc.N("Too close to the cable car"));
                     float h = hf.Height(p.X, p.Z);
                     lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); sum += h;
                 }
-            if (hi - lo > MaxSpread) return "The ground is too steep here";
+            if (hi - lo > MaxSpread) return new Reason(Loc.N("The ground is too steep here"));
             pad = MathF.Max(1.6f, sum / (nx * nz));
             return null;
         }
@@ -133,42 +148,55 @@ namespace Hearthwick.World
         /// <summary>What a plot up in the mountains keeps off (null: nothing in the way): the caves (the pad's blend must not
         /// change the ground over a cave or at its mouth), the goats' ledges and the cairns on the summits. Ledges and shelves
         /// are fair ground otherwise; how steep it is decides the rest.</summary>
-        static string WildProblem(float x0, float z0, float x1, float z1, Heightfield hf)
+        static Reason? WildProblem(float x0, float z0, float x1, float z1, Heightfield hf)
         {
             float g = Blend + 3f;
             if (WorldLayout.Into(x0, z0) < -g && WorldLayout.Into(x1, z0) < -g && WorldLayout.Into(x0, z1) < -g && WorldLayout.Into(x1, z1) < -g) return null;
             float RectDist(P2 p) => new P2(MathF.Max(0f, MathF.Max(x0 - p.X, p.X - x1)), MathF.Max(0f, MathF.Max(z0 - p.Z, p.Z - z1))).Length;
             foreach (var c in Hearthwick.Caves.CaveLayout.Get(hf).Caves)
-                if (x1 > c.MinX - g && x0 < c.MaxX + g && z1 > c.MinZ - g && z0 < c.MaxZ + g) return "Too close to the cave";
+                if (x1 > c.MinX - g && x0 < c.MaxX + g && z1 > c.MinZ - g && z0 < c.MaxZ + g) return new Reason(Loc.N("Too close to the cave"));
             foreach (var h in Cliffs.Herds(hf))
-                if (RectDist(h.At) < h.Radius + 4f) return "That's where the mountain goats live";
+                if (RectDist(h.At) < h.Radius + 4f) return new Reason(Loc.N("That's where the mountain goats live"));
             foreach (var pk in WorldLayout.Peaks)
-                if (RectDist(pk.At) < Blend + 2f) return $"Too close to the cairn on {pk.Name}";
+                if (RectDist(pk.At) < Blend + 2f) return new Reason(Loc.N("Too close to the cairn on {0}"), pk.Name);
             return null;
         }
 
-        static string PointProblem(P2 p, Heightfield hf)
+        static Reason? PointProblem(P2 p, Heightfield hf)
         {
-            if (!float.IsNaN(hf.WaterAt(p.X, p.Z))) return "That's in the water";
+            if (!float.IsNaN(hf.WaterAt(p.X, p.Z))) return new Reason(Loc.N("That's in the water"));
             if (WorldLayout.RiverEdgeDist(p) < RiverGap)
             {
                 WorldLayout.RiverDist(p, out var river, out _);
-                return $"Too close to {river?.Name ?? "the river"}";
+                return river?.Name is string rn ? new Reason(Loc.N("Too close to {0}"), rn) : new Reason(Loc.N("Too close to the river"));
             }
-            if ((p - WorldLayout.LakeCenter).Length < WorldLayout.LakeRadius * 1.25f + 12f) return "Too close to Mirror Lake";
+            if ((p - WorldLayout.LakeCenter).Length < WorldLayout.LakeRadius * 1.25f + 12f) return new Reason(Loc.N("Too close to {0}"), "Mirror Lake");
             foreach (var r in WorldLayout.Rivers)
-                if (r.SpringRadius > 0 && (p - r.Spring).Length < r.SpringRadius + 14f) return "Too close to the pond";
-            if (WorldLayout.CoastDist(p.X, p.Z) < 30f) return "Too close to the sea";
+                if (r.SpringRadius > 0 && (p - r.Spring).Length < r.SpringRadius + 14f) return new Reason(Loc.N("Too close to the pond"));
+            if (WorldLayout.CoastDist(p.X, p.Z) < 30f) return new Reason(Loc.N("Too close to the sea"));
             float rd = WorldLayout.RoadEdgeDist(p, out var road);
-            if (road != null && rd < RoadGap) return rd < 0 ? $"That's right on {road.Name}" : $"Too close to {road.Name}";
-            if (WorldLayout.RailDist(p) < RailGap) return "Too close to the railway";
+            if (road != null && rd < RoadGap) return rd < 0 ? new Reason(Loc.N("That's right on {0}"), road.Name) : new Reason(Loc.N("Too close to {0}"), road.Name);
+            if (WorldLayout.RailDist(p) < RailGap) return new Reason(Loc.N("Too close to the railway"));
             float pd = WorldLayout.PlazaEdgeDist(p, out _);
-            if (pd < PlazaGap) return pd < 0 ? "That's the town square" : "Too close to the town square";
-            if (WorldLayout.FieldAt(p, 1.5f) != null) return "That's farmland";
+            if (pd < PlazaGap) return new Reason(pd < 0 ? Loc.N("That's the town square") : Loc.N("Too close to the town square"));
+            if (WorldLayout.FieldAt(p, 1.5f) != null) return new Reason(Loc.N("That's farmland"));
             var site = WorldLayout.SiteAt(p, SiteGap);
-            if (site != null) return $"Too close to the {SiteName(site)}";
+            if (site != null)
+            {
+                string full = "Too close to the " + SiteName(site);
+                return Array.IndexOf(SiteReasons, full) >= 0 ? new Reason(full) : new Reason(Loc.N("Too close to the {0}"), SiteName(site));
+            }
             return null;
         }
+
+        /// <summary>The set pieces a plot keeps off, as the player reads them (SiteName gives the English).</summary>
+        static readonly string[] SiteReasons =
+        {
+            Loc.N("Too close to the windmill"), Loc.N("Too close to the pasture"), Loc.N("Too close to the shepherd hut"),
+            Loc.N("Too close to the cow pasture"), Loc.N("Too close to the camp"), Loc.N("Too close to the picnic"),
+            Loc.N("Too close to the dock"), Loc.N("Too close to the duck pond"), Loc.N("Too close to the barn"),
+            Loc.N("Too close to the harbour"), Loc.N("Too close to the lighthouse"), Loc.N("Too close to the pig pen"),
+        };
 
         static string SiteName(SceneSite s)
         {

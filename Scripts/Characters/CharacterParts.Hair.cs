@@ -75,7 +75,7 @@ namespace Hearthwick.Characters
 
         static void RegisterHair()
         {
-            Hair.Add(new Part("short", "Short", (b, a) =>
+            Hair.Add(new Part("short", Loc.N("Short"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -89,7 +89,7 @@ namespace Hearthwick.Characters
                     Lock(b, c, r, r + new Vector3(0.02f, 0.06f, -0.02f), r + new Vector3(0.06f, 0.1f, -0.06f), r + new Vector3(0.1f, 0.09f, -0.12f), 0.035f, 0.022f, 10, 0.25f, Vector3.Up);
                 }
             }));
-            Hair.Add(new Part("bob", "Bob", (b, a) =>
+            Hair.Add(new Part("bob", Loc.N("Bob"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -98,7 +98,7 @@ namespace Hearthwick.Characters
                     Locks = 26, TipLen = 0.035f, TipSharp = 1.1f, Groove = 0.3f, CrownBack = 0.3f, Seed = 5,
                 });
             }) { HidesEars = true });
-            Hair.Add(new Part("long", "Long", (b, a) =>
+            Hair.Add(new Part("long", Loc.N("Long"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -107,7 +107,7 @@ namespace Hearthwick.Characters
                     Locks = 24, TipLen = 0.065f, TipSharp = 1.2f, Groove = 0.3f, CrownBack = 0.3f, Seed = 7,
                 });
             }) { HidesEars = true });
-            Hair.Add(new Part("ponytail", "Ponytail", (b, a) =>
+            Hair.Add(new Part("ponytail", Loc.N("Ponytail"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -120,7 +120,7 @@ namespace Hearthwick.Characters
                 Tie(b, t0, new Vector3(0, 0.3f, 1f), 0.042f, a.Outfit2C);
                 Tail(b, c, t0 + new Vector3(0, 0, -0.01f), t0 + new Vector3(0, 0.07f, 0.15f), new Vector3(0, -0.12f, HD + 0.17f), new Vector3(0, -0.38f, HD + 0.08f), 0.058f, 3);
             }));
-            Hair.Add(new Part("pigtails", "Pigtails", (b, a) =>
+            Hair.Add(new Part("pigtails", Loc.N("Pigtails"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -136,7 +136,7 @@ namespace Hearthwick.Characters
                     Tail(b, c, t0 - new Vector3(s * 0.01f, 0, 0), t0 + new Vector3(s * 0.12f, 0.02f, 0.03f), t0 + new Vector3(s * 0.12f, -0.18f, 0.02f), t0 + new Vector3(s * 0.06f, -0.36f, -0.03f), 0.05f, 5 + (int)s);
                 }
             }));
-            Hair.Add(new Part("bun", "Bun", (b, a) =>
+            Hair.Add(new Part("bun", Loc.N("Bun"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -160,7 +160,7 @@ namespace Hearthwick.Characters
                     }, c, 16, 32, d => c.Darkened(0.05f + 0.07f * (1f - d.Y)));
                 Tie(b, centre - axis * r0 * 0.75f, axis, r0 * 0.62f, a.Outfit2C);
             }));
-            Hair.Add(new Part("spiky", "Spiky", (b, a) =>
+            Hair.Add(new Part("spiky", Loc.N("Spiky"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -191,7 +191,7 @@ namespace Hearthwick.Characters
                         0.05f, 0.028f, 12, 0.18f, flat, rootK: 1f);
                 }
             }));
-            Hair.Add(new Part("curly", "Curly", (b, a) =>
+            Hair.Add(new Part("curly", Loc.N("Curly"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -221,7 +221,7 @@ namespace Hearthwick.Characters
                     }, i % 3 == 0 ? c.Lightened(0.03f) : c, 8, 12, d => c.Darkened(0.08f * Mathf.Max(0f, -d.Dot(n))));
                 }
             }) { HidesEars = true });
-            Hair.Add(new Part("braid", "Braid", (b, a) =>
+            Hair.Add(new Part("braid", Loc.N("Braid"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -245,7 +245,7 @@ namespace Hearthwick.Characters
                 Tie(b, end + new Vector3(0, 0.012f, 0), Vector3.Up, 0.026f, a.Outfit2C);
                 Lock(b, c, end, end + new Vector3(0, -0.03f, 0), end + new Vector3(0.01f, -0.07f, -0.01f), end + new Vector3(0.0f, -0.1f, -0.02f), 0.03f, 0.026f, 8, 0.3f, Vector3.Back);
             }));
-            Hair.Add(new Part("tonsure", "Monk", (b, a) =>
+            Hair.Add(new Part("tonsure", Loc.N("Monk"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -254,8 +254,8 @@ namespace Hearthwick.Characters
                     TopHole = 0.62f, Seed = 21,
                 });
             }));
-            Hair.Add(new Part("bald", "Bald", (b, a) => { }));
-            Hair.Add(new Part("bowl", "Bowl Cut", (b, a) =>
+            Hair.Add(new Part("bald", Loc.N("Bald"), (b, a) => { }));
+            Hair.Add(new Part("bowl", Loc.N("Bowl Cut"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {
@@ -264,7 +264,7 @@ namespace Hearthwick.Characters
                     Locks = 44, TipLen = 0.012f, TipSharp = 0.8f, Groove = 0.12f, CrownBack = 0.0f, Seed = 23,
                 });
             }) { HidesEars = true });
-            Hair.Add(new Part("wavy", "Wavy", (b, a) =>
+            Hair.Add(new Part("wavy", Loc.N("Wavy"), (b, a) =>
             {
                 HairShell(b, a, new Shell
                 {

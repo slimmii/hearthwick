@@ -45,6 +45,17 @@ namespace Hearthwick.Building.Model
             return s;
         }
 
+        /// <summary>Describe in the player's language (Describe stays English: MCP answers carry it).</summary>
+        public static string DescribeShown(LotModel m)
+        {
+            int rooms = m.Rooms.Count, floors = m.TopLevel + 1;
+            int towers = m.Rounds.Select(r => (r.Cx, r.Cz)).Distinct().Count();
+            string r = rooms == 1 ? Loc.T("one room") : Loc.F("{0} rooms", rooms);
+            string f = floors <= 1 ? Loc.T("one floor") : Loc.F("{0} floors", floors);
+            if (towers == 0) return Loc.F("{0} on {1}", r, f);
+            return Loc.F("{0} on {1}, with {2}", r, f, towers == 1 ? Loc.T("a tower") : Loc.F("{0} towers", towers));
+        }
+
         /// <summary>Can one walk in from the street to every room and to every bed, with every stair and ladder in use?</summary>
         public static bool Livable(LotModel m)
         {

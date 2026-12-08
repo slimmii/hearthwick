@@ -121,7 +121,7 @@ namespace Hearthwick.Caves
         {
             var p = world.Player;
             p.WakeUp();
-            world.Toast($"You come to outside {fellIn?.Name ?? "the cave"}, stiff and sore. Something big and furry must have carried you out of the chasm...");
+            world.Toast(Loc.F("You come to outside {0}, stiff and sore. Something big and furry must have carried you out of the chasm...", fellIn?.Name ?? Loc.T("the cave")));
             if (fellWith != null) world.Feature<HorsesFeature>()?.Bring(fellWith);
             fellWith = null;
             world.Feature<JournalFeature>()?.Deed("tumble");

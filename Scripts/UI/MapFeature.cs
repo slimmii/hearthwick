@@ -26,7 +26,7 @@ namespace Hearthwick.UI
 
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            yield return PlayerAction.Key(GameInput.Map, "Map", ActionSlot.Global, 10);
+            yield return PlayerAction.Key(GameInput.Map, Loc.T("Map"), ActionSlot.Global, 10);
         }
 
         public void Init(GameWorld w)
@@ -256,7 +256,7 @@ namespace Hearthwick.UI
             foreach (var t in WorldLayout.Towns)
             {
                 var m = ToMap(t.Center.X, t.Center.Z) + new Vector2(0, -t.Radius / (2 * WorldLayout.HalfSize) * side - 8f);
-                string name = t.Name + (t.Port ? " (port)" : "");
+                string name = t.Port ? Loc.F("{0} (port)", t.Name) : t.Name;
                 int size = t.Authored ? 20 : 17;
                 var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, size);
                 DrawStringOutline(font, m - new Vector2(sz.X * 0.5f, 0), name, HorizontalAlignment.Left, -1, size, 6, new Color("#fbf3e0"));
@@ -270,7 +270,7 @@ namespace Hearthwick.UI
                     DrawStringOutline(font, at - new Vector2(sz.X * 0.5f, 0), text, HorizontalAlignment.Left, -1, size, 6, new Color("#fbf3e0"));
                     DrawString(font, at - new Vector2(sz.X * 0.5f, 0), text, HorizontalAlignment.Left, -1, size, ink);
                 }
-                Label(ToMap(0, WorldLayout.MountainFront(0f) - 60f), WorldLayout.MountainsName, 19, new Color("#5b5f6b"));
+                Label(ToMap(0, WorldLayout.MountainFront(0f) - 60f), Loc.T(WorldLayout.MountainsName), 19, new Color("#5b5f6b"));
                 foreach (var pk in WorldLayout.Peaks)
                 {
                     var m = ToMap(pk.At.X, pk.At.Z);
@@ -296,7 +296,7 @@ namespace Hearthwick.UI
             // the coast and the sea's name
             {
                 var m = ToMap(0, WorldLayout.CoastBase + 230f);
-                string name = WorldLayout.CoastName;
+                string name = WorldLayout.ShowRegion(WorldLayout.CoastName);
                 var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 18);
                 DrawString(font, m - new Vector2(sz.X * 0.5f, 0), name, HorizontalAlignment.Left, -1, 18, new Color("#eaf6fb"));
             }
@@ -354,7 +354,7 @@ namespace Hearthwick.UI
             // (under the sheet, in as many lines as it takes to stay as wide as it)
             var lines = new List<string>();
             const string gap = "      ";
-            foreach (var item in new[] { "M / Esc close", "You: arrow", anyMarks ? "Your pets: paws" : null, "Train: red dot", "Stations: white squares", "Cable car: dashed line", "Peaks: triangles", "Caves: dark arches", $"Height lines: every {MapScreen.ContourEvery:0} m", "Blank: the storm at the world's end" })
+            foreach (var item in new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), anyMarks ? Loc.T("Your pets: paws") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") })
             {
                 if (item == null) continue;
                 string longer = lines.Count == 0 ? item : lines[^1] + gap + item;

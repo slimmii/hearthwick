@@ -21,7 +21,7 @@ namespace Hearthwick.World
         /// <summary>At sea the storm throws one down about this far off the coast (a quarter more or less).</summary>
         public const float OffCoast = 190f;
         /// <summary>What the HUD calls the storm, on land and at sea.</summary>
-        public const string StormName = "The World's End", StormSeaName = "The Misty Deep";
+        public static readonly string StormName = Loc.N("The World's End"), StormSeaName = Loc.N("The Misty Deep");
 
         /// <summary>How far (x, z) is inside the world's outline: its rectangle with the corners rounded off.</summary>
         public static float EdgeDist(float x, float z)

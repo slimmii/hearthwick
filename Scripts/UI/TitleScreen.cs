@@ -7,6 +7,9 @@ namespace Hearthwick.UI
     public sealed partial class TitleScreen : Control
     {
         VBoxContainer buttons;
+        Label sub;
+
+        void Relabel() => sub.Text = Loc.T("a cozy little village life");
 
         public override void _Ready()
         {
@@ -19,7 +22,7 @@ namespace Hearthwick.UI
             title.AddThemeConstantOverride("outline_size", 22);
             title.AddThemeColorOverride("font_outline_color", Color.FromHtml("#7a4a2b"));
             col.AddChild(title);
-            var sub = UiTheme.Label("a cozy little village life", 26, Color.FromHtml("#fff6e0"), outline: true);
+            sub = UiTheme.Label(Loc.T("a cozy little village life"), 26, Color.FromHtml("#fff6e0"), outline: true);
             col.AddChild(sub);
             col.AddChild(new Control { CustomMinimumSize = new Vector2(0, 20) });
             buttons = UiTheme.VBox(10);
@@ -36,10 +39,11 @@ namespace Hearthwick.UI
         {
             UiTheme.Clear(buttons);
             var size = new Vector2(280, 54);
-            if (SaveSystem.Exists) buttons.AddChild(UiTheme.Button("Continue", () => Main.Instance.ContinueGame(), 24, size));
-            buttons.AddChild(UiTheme.Button("New Game", () => Main.Instance.OpenCreator(editing: false), 24, size));
-            if (Net.NetFeature.Instance?.JoinScreen is { } join) buttons.AddChild(UiTheme.Button("Join a game", join.Open, 24, size));
-            buttons.AddChild(UiTheme.Button("Quit", () => GetTree().Quit(), 24, size));
+            if (SaveSystem.Exists) buttons.AddChild(UiTheme.Button(Loc.T("Continue"), () => Main.Instance.ContinueGame(), 24, size));
+            buttons.AddChild(UiTheme.Button(Loc.T("New Game"), () => Main.Instance.OpenCreator(editing: false), 24, size));
+            if (Net.NetFeature.Instance?.JoinScreen is { } join) buttons.AddChild(UiTheme.Button(Loc.T("Join a game"), join.Open, 24, size));
+            buttons.AddChild(UiTheme.Button(Language.ButtonText, () => { Language.Cycle(); Relabel(); Open(); }, 24, size));
+            buttons.AddChild(UiTheme.Button(Loc.T("Quit"), () => GetTree().Quit(), 24, size));
             Visible = true;
         }
 

@@ -97,7 +97,7 @@ namespace Hearthwick.Building
             cam.Snap();
             panel.Open();
             SetTool(lot.Model.IsEmpty ? BuildTool.Templates : BuildTool.Room);
-            GameWorld.Current.Toast(lot.Model.IsEmpty ? $"Building on {lot.Site.Name}: pick a ready-made house or draw your own rooms" : $"Building on {lot.Site.Name}");
+            GameWorld.Current.Toast(lot.Model.IsEmpty ? Loc.F("Building on {0}: pick a ready-made house or draw your own rooms", lot.Site.Name) : Loc.F("Building on {0}", lot.Site.Name));
         }
 
         public void Exit(bool save = true)
@@ -142,7 +142,7 @@ namespace Hearthwick.Building
                 panel.Visible = true;
                 panel.ShowOptions();
             }
-            creator.OpenFor(start, $"Dress up {r.Name}", look =>
+            creator.OpenFor(start, Loc.F("Dress up {0}", r.Name), look =>
             {
                 bool same = look.ToJson().ToJsonString() == start.ToJson().ToJsonString();
                 if (Lot == lot && w.Mode == GameMode.Build && !same)
@@ -151,7 +151,7 @@ namespace Hearthwick.Building
                     var json = look.ToJson();
                     // (another player may have moved them out meanwhile)
                     if (Apply(mm => mm.ResidentById(uid) != null && (mm.SetResidentLook(uid, json) | mm.RenameResident(uid, name))))
-                        w.Toast($"{name} likes the new look!");
+                        w.Toast(Loc.F("{0} likes the new look!", name));
                 }
                 Back();
             }, Back);
@@ -478,7 +478,7 @@ namespace Hearthwick.Building
                     if (NearestEdge(p, 0, 0.5f) is not Edge e) return;
                     int col = FenceColor;
                     string st = FenceStyle;
-                    Apply(mm => mm.Fences.TryGetValue(e, out var f) ? mm.SetFence(e, !f.Gate, f.Color) : mm.SetFence(e, true, col, st), "Gates go on open ground, in a fence or a hedge");
+                    Apply(mm => mm.Fences.TryGetValue(e, out var f) ? mm.SetFence(e, !f.Gate, f.Color) : mm.SetFence(e, true, col, st), Loc.T("Gates go on open ground, in a fence or a hedge"));
                     break;
                 }
                 case BuildTool.Door:
@@ -488,7 +488,7 @@ namespace Hearthwick.Building
                     if (NearestSlot(p, Level) is ArcSlot sl) { Apply(mm => mm.SetArcOpening(sl, kind, null, OpeningColor)); break; }
                     var e = NearestEdge(p, Level);
                     if (e == null) return;
-                    Apply(mm => mm.SetOpening(e.Value, kind, null, OpeningColor), kind == "window" ? "Windows go in outside walls" : "Doors go in walls");
+                    Apply(mm => mm.SetOpening(e.Value, kind, null, OpeningColor), kind == "window" ? Loc.T("Windows go in outside walls") : Loc.T("Doors go in walls"));
                     break;
                 }
                 case BuildTool.Remove:
@@ -510,10 +510,10 @@ namespace Hearthwick.Building
                     var (w, d) = LotModel.Footprint(info, PropRot);
                     int x0 = tile.X - (w - 1) / 2, z0 = tile.Z - (d - 1) / 2;
                     Prop made = null;
-                    string no = info.Ladder ? "A ladder stands on a room's floor, on a free tile" : info.Place == PropPlace.Outdoor ? "That goes outside, on open ground" : "It doesn't fit there";
+                    string no = Loc.T(info.Ladder ? "A ladder stands on a room's floor, on a free tile" : info.Place == PropPlace.Outdoor ? "That goes outside, on open ground" : "It doesn't fit there");
                     if (Apply(mm => (made = mm.AddProp(id, Level, x0, z0, PropRot, PropColor)) != null, no) && info.Ladder && Lot.Model.LadderExit(made) == null)
-                        GameWorld.Current.Toast(Level + 1 >= LotModel.MaxLevels ? "There is no floor above this one: the ladder leads nowhere"
-                            : "The ladder leads nowhere yet: it needs a room above (go up with +), with floor next to its hatch");
+                        GameWorld.Current.Toast(Loc.T(Level + 1 >= LotModel.MaxLevels ? "There is no floor above this one: the ladder leads nowhere"
+                            : "The ladder leads nowhere yet: it needs a room above (go up with +), with floor next to its hatch"));
                     if (info.Ladder) panel.ShowOptions();
                     break;
                 }
@@ -564,12 +564,12 @@ namespace Hearthwick.Building
                 {
                     // a click: one piece on the nearest grid line, or away with the piece that stands there
                     if (pressEdge is not Edge e || new Vector2(p.X - pressLocal.X, p.Z - pressLocal.Z).Length() >= Tile * 0.4f) return;
-                    Apply(mm => mm.Fences.ContainsKey(e) ? mm.RemoveFence(e) : mm.SetFence(e, false, col, st), "Fences and hedges go on open ground");
+                    Apply(mm => mm.Fences.ContainsKey(e) ? mm.RemoveFence(e) : mm.SetFence(e, false, col, st), Loc.T("Fences and hedges go on open ground"));
                     return;
                 }
                 if (r.Area == 0) return;
-                if (Apply(mm => mm.FenceRect(r, col, st) > 0, "Fences and hedges go on open ground") && Lot.Model.PenAt(r.X, r.Z) is Pen pen && pen.Gates.Count == 0)
-                    GameWorld.Current.Toast("A pen! Give it a way in with the Gate tool.");
+                if (Apply(mm => mm.FenceRect(r, col, st) > 0, Loc.T("Fences and hedges go on open ground")) && Lot.Model.PenAt(r.X, r.Z) is Pen pen && pen.Gates.Count == 0)
+                    GameWorld.Current.Toast(Loc.T("A pen! Give it a way in with the Gate tool."));
                 return;
             }
             if (r.Area == 0) return;
@@ -577,14 +577,14 @@ namespace Hearthwick.Building
             {
                 string type = RoomType;
                 int lvl = Level;
-                if (roundNow && roundSq == null) { GameWorld.Current.Toast("A round room must fit on the lot"); return; }
+                if (roundNow && roundSq == null) { GameWorld.Current.Toast(Loc.T("A round room must fit on the lot")); return; }
                 bool ok = roundSq is Rect sq
-                    ? Apply(mm => mm.AddRoundRoom(lvl, sq, type) != 0, Level > 0 ? "A round room upstairs needs rooms under all of it" : "A round room must fit on the lot")
-                    : Apply(mm => mm.AddRoom(lvl, r, type) != 0, Level > 0 ? "Upper floors need a room below them" : null);
+                    ? Apply(mm => mm.AddRoundRoom(lvl, sq, type) != 0, Loc.T(Level > 0 ? "A round room upstairs needs rooms under all of it" : "A round room must fit on the lot"))
+                    : Apply(mm => mm.AddRoom(lvl, r, type) != 0, Level > 0 ? Loc.T("Upper floors need a room below them") : null);
                 if (ok)
                 {
                     var rt = RoomTypes.GetOrDefault(type);
-                    GameWorld.Current.Toast($"New {rt.Name}! Use Furnish to fill it, or place furniture yourself.");
+                    GameWorld.Current.Toast(Loc.F("New {0}! Use Furnish to fill it, or place furniture yourself.", Loc.T(rt.Name)));
                 }
             }
             else

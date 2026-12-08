@@ -1,0 +1,137 @@
+// Dutch: the animals (Ambient/: dogs, the naming card, herding), the Pets page (Pets/) and the horses (Horses/).
+namespace Hearthwick
+{
+    public static partial class Loc
+    {
+        static readonly (string, string)[] NlAnimals =
+        {
+            // Ambient/Dog.cs
+            ("puppy", "pup"),
+            ("dog", "hond"),
+            ("Tame the puppy", "De pup temmen"),
+            ("Tame the dog", "De hond temmen"),
+            ("Pet {0}", "{0} aaien"),
+            ("Pet {0} ({1}'s {2})", "{0} aaien (de {2} van {1})"),
+            // Ambient/DogsFeature.cs (toasts)
+            ("{0} is {1}'s {2}.", "{0} is de {2} van {1}."),
+            ("{0} the {1} is yours now. It follows you everywhere, and waits outside when you go indoors.",
+                "{0} de {1} is nu van jou. Hij volgt je overal, en wacht buiten als je naar binnen gaat."),
+            ("{0} the {1} is yours now.", "{0} de {1} is nu van jou."),
+            // Ambient/DogsFeature.Actions.cs
+            ("Give {0} a treat", "{0} een koekje geven"),
+            ("Call {0} along", "{0} roepen"),
+            ("Tell {0} to stay", "{0} laten blijven"),
+            // Ambient/DogsFeature.Names.cs
+            ("{0} the {1} is yours! What will you call it?", "{0} de {1} is van jou! Hoe ga je hem noemen?"),
+            ("{0} is staying where you told it. Call it, rename it, or let it go?", "{0} blijft waar je hem liet. Roepen, een andere naam geven of loslaten?"),
+            ("What will you call {0}?", "Hoe ga je {0} noemen?"),
+            ("{0} is {1}'s {2}: only they can rename it.", "{0} is de {2} van {1}: alleen die kan hem een andere naam geven."),
+            ("{0} is called {1} now.", "{0} heet nu {1}."),
+            // Ambient/DogsFeature.Commands.cs
+            ("{0} is {1}'s {2}: it listens only to them.", "{0} is de {2} van {1}: hij luistert alleen naar die."),
+            ("{0} stays here.", "{0} blijft hier."),
+            ("{0} comes along again.", "{0} komt weer mee."),
+            ("{0} is {1}'s {2}: only they can let it go.", "{0} is de {2} van {1}: alleen die kan hem loslaten."),
+            ("{0} trots off into the wild. Look after yourself, {0}!", "{0} draaft de wildernis in. Pas goed op jezelf, {0}!"),
+            // Ambient/DogsFeature.Pets.cs
+            ("Dogs", "Honden"),
+            ("Staying · {0}", "Blijft · {0}"),
+            ("Waiting outside for you", "Wacht buiten op je"),
+            ("Waiting outside · {0}", "Wacht buiten · {0}"),
+            ("Munching a treat", "Smikkelt van een koekje"),
+            ("On the way to you · {0}", "Onderweg naar je · {0}"),
+            ("Following you", "Volgt je"),
+            ("Call {0}", "{0} roepen"),
+            ("Tell it to stay", "Laten blijven"),
+            ("Let go…", "Loslaten…"),
+            ("Really let {0} go?", "{0} echt loslaten?"),
+            // Ambient/DogNameCard.cs
+            ("A name", "Een naam"),
+            ("Come, {0}!", "Kom, {0}!"),
+            ("Stay, {0}!", "Blijf, {0}!"),
+            ("Keep {0}", "{0} houden"),
+            ("Name it", "Noem hem zo"),
+            ("Call it {0}", "Noem hem {0}"),
+            ("Really let go?", "Echt loslaten?"),
+            // Ambient/HerdingFeature.cs
+            ("Take the rope off {0}", "Haal het touw van {0} af"),
+            ("Put a rope on {0}", "Doe {0} een touw om"),
+            ("the sheep", "het schaap"),
+            ("the cow", "de koe"),
+            ("the pig", "het varken"),
+            ("the piglet", "het biggetje"),
+            ("{0} comes along. Lead it into a pen and take the rope off (E) to keep it there.",
+                "{0} loopt mee. Breng het dier naar een kraal en haal het touw eraf (E) om het daar te houden."),
+            ("{0} comes along.", "{0} loopt mee."),
+            ("The rope slipped off {0}.", "Het touw is van {0} af gegleden."),
+            ("{0} settles into its pen.", "{0} voelt zich thuis in de kraal."),
+            ("You let {0} go. It will graze here.", "Je laat {0} los. Het dier graast nu hier."),
+            // Pets/Pet.cs
+            ("near {0}", "bij {0}"),
+            ("{0} · {1} {2}", "{0} · {1} {2}"),
+            ("{0:0} m", "{0:0} m"),
+            ("{0:0.0} km", "{0:0.0} km"),
+            ("N", "N"),
+            ("NE", "NO"),
+            ("E", "O"),
+            ("SE", "ZO"),
+            ("S", "Z"),
+            ("SW", "ZW"),
+            ("W", "W"),
+            ("NW", "NW"),
+            // Pets/PetsFeature.cs
+            ("No pets yet: tame a wild dog", "Nog geen huisdieren: tem een wilde hond"),
+            // Pets/PetMapInset.cs
+            ("you", "jij"),
+            // Pets/PetsScreen.cs
+            ("Everyone come", "Iedereen komen"),
+            ("Everyone stay", "Iedereen blijven"),
+            ("1 dog", "1 hond"),
+            ("{0} dogs", "{0} honden"),
+            ("1 horse", "1 paard"),
+            ("{0} horses", "{0} paarden"),
+            ("No pets yet.\n\nWild dogs roam all over the valley: walk up to one and press E to tame it.",
+                "Nog geen huisdieren.\n\nOveral in het dal zwerven wilde honden: loop naar er een toe en druk op E om hem te temmen."),
+            ("Type a new name and press Enter", "Typ een nieuwe naam en druk op Enter"),
+            ("type a new name and press Enter", "typ een nieuwe naam en druk op Enter"),
+            ("Rename", "Hernoemen"),
+            ("Show on map", "Op de kaart tonen"),
+            ("Press it again to let go: it goes back to the wild, and keeps its name.",
+                "Druk nog eens om los te laten: hij gaat terug de wildernis in, en houdt zijn naam."),
+            ("choose", "kiezen"),
+            ("first button", "eerste knop"),
+            ("stay / come", "blijf / kom"),
+            ("rename", "hernoemen"),
+            ("close", "sluiten"),
+            // Horses/HorsesFeature.Pets.cs
+            ("horse", "paard"),
+            ("Horses", "Paarden"),
+            ("You're riding it", "Je rijdt erop"),
+            ("{0} is riding it", "{0} rijdt erop"),
+            ("Coming up to you", "Komt naar je toe"),
+            ("Grazing near you", "Graast bij je"),
+            ("Wandering near you", "Dwaalt rond bij je"),
+            ("Waiting near you", "Wacht bij je"),
+            ("Grazing · {0}", "Graast · {0}"),
+            ("Wandering · {0}", "Dwaalt rond · {0}"),
+            ("Waiting · {0}", "Wacht · {0}"),
+            ("Whistle", "Fluiten"),
+            // Horses/HorsesFeature.Names.cs
+            ("{0} is one of the ranch's horses: only your own can be renamed.", "{0} is een paard van de ranch: alleen je eigen paarden kun je een andere naam geven."),
+            // Horses/HorsesFeature.cs
+            ("Riding {0}! W to go, Shift to gallop, E to get off.", "Je rijdt op {0}! W om te gaan, Shift om te galopperen, E om af te stappen."),
+            ("Faster / slower", "Sneller / langzamer"),
+            ("Steer", "Sturen"),
+            ("Gallop", "Galopperen"),
+            ("Jump", "Springen"),
+            ("Get off the horse", "Afstappen"),
+            ("Horse", "Paard"),
+            ("You don't have a horse yet", "Je hebt nog geen paard"),
+            ("Wave", "Zwaaien"),
+            ("You don't have a horse yet. Visit Clover Ranch!", "Je hebt nog geen paard. Ga eens langs bij Clover Ranch!"),
+            ("*whistle* {0} is coming!", "*fluit* {0} komt eraan!"),
+            // Horses/Horse.cs
+            ("Ride {0}", "Op {0} rijden"),
+        };
+    }
+}

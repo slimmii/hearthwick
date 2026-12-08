@@ -82,10 +82,12 @@ namespace Hearthwick.Villagers
 
         public void Say(string text, double seconds = 4)
         {
-            bubble.Text = text;
+            // (text: a SpokenLine, packed; the bubble shows it in this game's language, the rest hears it in English)
+            var line = SpokenLine.Unpack(text);
+            bubble.Text = line.Shown;
             bubble.Visible = true;
             bubbleT = seconds;
-            Events.Emit(Events.Spoke, new Speech(this, Look.Name, text));
+            Events.Emit(Events.Spoke, new Speech(this, Look.Name, line.English));
             // (the game that walks them: everyone hears it)
             SharedWorld.Tell(null, "villager_say", $"{Index}\n{seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}\n{text}");
         }
@@ -164,33 +166,34 @@ namespace Hearthwick.Villagers
 
         static readonly string[] Lines =
         {
-            "Lovely weather for a stroll!", "Have you tried the bread at Miller's Row? Still warm in the mornings.",
-            "I heard there's an empty lot by the brook. Someone ought to build something cozy there.",
-            "My hens laid three eggs today. Three!", "The lake is so pretty at sunset.", "Mind the horses at Clover Ranch, they love apples.",
-            "Hello neighbour!", "If you build a tavern, I'll be your first guest.", "I'm thinking of painting my shutters blue.",
-            "The blacksmith says the forge has never burned brighter.", "Have you seen the waterfall... I mean, the spring pond up north?",
-            "Whistle and your horse will come running, you know.", "Every house needs a window box full of flowers.",
-            "Good to see a new face in Hearthwick!", "I could watch the river all day.", "Do you know where my cat went?",
+            Loc.N("Lovely weather for a stroll!"), Loc.N("Have you tried the bread at Miller's Row? Still warm in the mornings."),
+            Loc.N("I heard there's an empty lot by the brook. Someone ought to build something cozy there."),
+            Loc.N("My hens laid three eggs today. Three!"), Loc.N("The lake is so pretty at sunset."), Loc.N("Mind the horses at Clover Ranch, they love apples."),
+            Loc.N("Hello neighbour!"), Loc.N("If you build a tavern, I'll be your first guest."), Loc.N("I'm thinking of painting my shutters blue."),
+            Loc.N("The blacksmith says the forge has never burned brighter."), Loc.N("Have you seen the waterfall... I mean, the spring pond up north?"),
+            Loc.N("Whistle and your horse will come running, you know."), Loc.N("Every house needs a window box full of flowers."),
+            Loc.N("Good to see a new face in Hearthwick!"), Loc.N("I could watch the river all day."), Loc.N("Do you know where my cat went?"),
         };
 
-        string TownLine()
+        /// <summary>A line about their town: a template and the town's name that goes into it (null: none).</summary>
+        (string, string) TownLine()
         {
             var others = WorldLayout.Towns.FindAll(t => t != Town);
             var other = others.Count > 0 ? others[rnd.Next(others.Count)] : Town;
-            string[] lines =
+            (string, string)[] lines =
             {
-                $"Welcome to {Town.Name}! Mind the cobbles.", $"The train stops here every few minutes. I take it to {other.Name} on market days.",
-                $"Have you been to {other.Name}? My cousin lives there.", $"There's an empty lot in {Town.Name}, if you fancy building.",
-                Town.Port ? "Smell that sea air! The fishing boats come in at dawn." : $"Hearthwick? That's a lovely little village. Just a train ride away.",
-                Town.Port ? "Watch the lighthouse at night, it's ever so pretty." : "I love hearing the train whistle across the fields.",
-                $"Our tavern does the best stew this side of {other.Name}.", "If you follow the river, you'll reach the sea eventually.",
+                (Loc.N("Welcome to {0}! Mind the cobbles."), Town.Name), (Loc.N("The train stops here every few minutes. I take it to {0} on market days."), other.Name),
+                (Loc.N("Have you been to {0}? My cousin lives there."), other.Name), (Loc.N("There's an empty lot in {0}, if you fancy building."), Town.Name),
+                Town.Port ? (Loc.N("Smell that sea air! The fishing boats come in at dawn."), null) : (Loc.N("Hearthwick? That's a lovely little village. Just a train ride away."), null),
+                Town.Port ? (Loc.N("Watch the lighthouse at night, it's ever so pretty."), null) : (Loc.N("I love hearing the train whistle across the fields."), null),
+                (Loc.N("Our tavern does the best stew this side of {0}."), other.Name), (Loc.N("If you follow the river, you'll reach the sea eventually."), null),
             };
             return lines[rnd.Next(lines.Length)];
         }
 
         public Vector3 InteractPoint => GlobalPosition + Vector3.Up;
         public float InteractRadius => 2.3f;
-        public string InteractPrompt => $"Talk to {Look.Name}";
+        public string InteractPrompt => Loc.F("Talk to {0}", Look.Name);
         public bool CanInteract(PlayerCharacter p) => Visible && !AtHome && p.Riding == null;
 
         public void Interact(PlayerCharacter p)
@@ -206,11 +209,11 @@ namespace Hearthwick.Villagers
             talkTo = who;
             talkT = 4.5;
             Rig.Pose = RigPose.Wave;
-            string line;
+            (string template, string arg) line;
             if (Town != null && !Town.Authored && rnd.NextDouble() < 0.6) line = TownLine();
-            else line = Lines[rnd.Next(Lines.Length)];
-            if (rnd.NextDouble() < 0.25) line = $"Oh, hello {who.DisplayName}! " + line;
-            Say(line, 4.5);
+            else line = (Lines[rnd.Next(Lines.Length)], null);
+            string greet = rnd.NextDouble() < 0.25 ? who.DisplayName : null;
+            Say(line.arg == null ? SpokenLine.Pack(greet, line.template) : SpokenLine.Pack(greet, line.template, line.arg), 4.5);
             GetTree().CreateTimer(1.2).Timeout += () => { if (Rig.Pose == RigPose.Wave) Rig.Pose = RigPose.Normal; };
         }
     }
@@ -329,7 +332,7 @@ namespace Hearthwick.Villagers
                 return;
             }
             v.Target = NextWaypoint(v, v.GlobalPosition);
-            if (rnd.NextDouble() < 0.15) v.Say(new[] { "La la la~", "What a day!", "Hmm, hmm...", "Ah, flowers!" }[rnd.Next(4)], 2.5);
+            if (rnd.NextDouble() < 0.15) v.Say(new[] { Loc.N("La la la~"), Loc.N("What a day!"), Loc.N("Hmm, hmm..."), Loc.N("Ah, flowers!") }[rnd.Next(4)], 2.5);
         }
 
         /// <summary>One of the few waypoints nearest to p (short hops along the roads, not across the houses).</summary>

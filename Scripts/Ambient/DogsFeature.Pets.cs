@@ -20,21 +20,21 @@ namespace Hearthwick.Ambient
                 float far = new Vector2(d.GlobalPosition.X - me.X, d.GlobalPosition.Z - me.Z).Length();
                 var pet = new Pet
                 {
-                    Id = "dog:" + d.Index, Name = d.DogName, Kind = d.Kind, Group = "Dogs", GroupOrder = 0, Body = d,
+                    Id = "dog:" + d.Index, Name = d.DogName, Kind = d.Kind, Group = Loc.N("Dogs"), GroupOrder = 0, Body = d,
                     Staying = d.Staying, ModelSize = d.Size, ModelKey = $"dog{d.Look}|{d.Pup}|{d.Size}",
                     Model = () => PortraitOf(dog),
                     Rename = name => AskName(dog, name),
                     Stay = stay => AskStay(dog, stay),
                 };
-                if (d.Staying) { pet.Mood = PetMood.Staying; pet.Status = "Staying · " + PetText.Where(d.GlobalPosition, me); }
-                else if (d.Waiting) { pet.Mood = PetMood.Waiting; pet.Status = far < 25f ? "Waiting outside for you" : "Waiting outside · " + PetText.Where(d.GlobalPosition, me); }
-                else if (d.Munching) { pet.Mood = PetMood.WithYou; pet.Status = "Munching a treat"; }
-                else if (far > 40f) { pet.Mood = PetMood.WithYou; pet.Status = $"On the way to you · {PetText.Distance(far)}"; }
-                else { pet.Mood = PetMood.WithYou; pet.Status = "Following you"; }
+                if (d.Staying) { pet.Mood = PetMood.Staying; pet.Status = Loc.F("Staying · {0}", PetText.Where(d.GlobalPosition, me)); }
+                else if (d.Waiting) { pet.Mood = PetMood.Waiting; pet.Status = far < 25f ? Loc.T("Waiting outside for you") : Loc.F("Waiting outside · {0}", PetText.Where(d.GlobalPosition, me)); }
+                else if (d.Munching) { pet.Mood = PetMood.WithYou; pet.Status = Loc.T("Munching a treat"); }
+                else if (far > 40f) { pet.Mood = PetMood.WithYou; pet.Status = Loc.F("On the way to you · {0}", PetText.Distance(far)); }
+                else { pet.Mood = PetMood.WithYou; pet.Status = Loc.T("Following you"); }
                 pet.Buttons.Add(d.Staying
-                    ? new PetButton("call", $"Call {d.DogName}", () => AskStay(dog, false), Primary: true)
-                    : new PetButton("stay", "Tell it to stay", () => AskStay(dog, true), Primary: true));
-                pet.Buttons.Add(new PetButton("release", "Let go…", () => AskRelease(dog), Confirm: $"Really let {d.DogName} go?"));
+                    ? new PetButton("call", Loc.F("Call {0}", d.DogName), () => AskStay(dog, false), Primary: true)
+                    : new PetButton("stay", Loc.T("Tell it to stay"), () => AskStay(dog, true), Primary: true));
+                pet.Buttons.Add(new PetButton("release", Loc.T("Let go…"), () => AskRelease(dog), Confirm: Loc.F("Really let {0} go?", d.DogName)));
                 yield return pet;
             }
         }

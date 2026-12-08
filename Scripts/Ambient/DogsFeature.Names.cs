@@ -82,8 +82,8 @@ namespace Hearthwick.Ambient
                 UiRoot.Instance.AddScreen(card);
             }
             if (card.IsOpen) card.Finish(null);
-            string heading = justTamed ? $"{d.DogName} the {d.Kind} is yours! What will you call it?"
-                : d.Staying ? $"{d.DogName} is staying where you told it. Call it, rename it, or let it go?" : $"What will you call {d.DogName}?";
+            string heading = justTamed ? Loc.F("{0} the {1} is yours! What will you call it?", d.DogName, Loc.T(d.Kind))
+                : d.Staying ? Loc.F("{0} is staying where you told it. Call it, rename it, or let it go?", d.DogName) : Loc.F("What will you call {0}?", d.DogName);
             card.Open(d, heading, name => AskName(d, name), justTamed ? null : () => AskStay(d, !d.Staying), justTamed ? null : () => AskRelease(d));
         }
 
@@ -100,13 +100,13 @@ namespace Hearthwick.Ambient
         public void Rename(Dog d, IAvatar who, string name)
         {
             if (d == null || who == null || SharedWorld.Follower || !d.Tamed) return;
-            if (d.OwnerName != who.DisplayName) { SharedWorld.Tell(who, "toast", $"{d.DogName} is {d.OwnerName}'s {d.Kind}: only they can rename it."); return; }
+            if (d.OwnerName != who.DisplayName) { SharedWorld.Tell(who, "toast", NetToast.Pack(Loc.N("{0} is {1}'s {2}: only they can rename it."), d.DogName, d.OwnerName, NetToast.Word(d.Kind))); return; }
             name = CleanName(name);
             if (name.Length == 0 || name == d.DogName) return;
             string old = d.DogName;
             Named(d, name);
             SharedWorld.Tell(null, "dog_name", $"{d.Index}|{name}");
-            SharedWorld.Tell(who, "toast", $"{old} is called {name} now.");
+            SharedWorld.Tell(who, "toast", NetToast.Pack(Loc.N("{0} is called {1} now."), old, name));
         }
 
         /// <summary>The name a dog goes by now (in every game): its tag, and its page in its person's journal.</summary>

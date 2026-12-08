@@ -362,11 +362,11 @@ namespace Hearthwick.Building
             titleLabel.LineSpacing = -14;
             AddChild(titleLabel);
             sizeLabel = Lettering(SignFont, SmallPx, InkSoft);
-            sizeLabel.Text = $"{Site.Width} × {Site.Depth} tiles";
+            sizeLabel.Text = Loc.F("{0} × {1} tiles", Site.Width, Site.Depth);
             sizeLabel.Position = SignLocal + new Vector3(0, BoardY - 0.135f, TextZ);
             AddChild(sizeLabel);
             riderLabel = Lettering(RiderFont, SmallPx, Cream);
-            riderLabel.Text = "FREE PLOT";
+            riderLabel.Text = Loc.T("FREE PLOT");
             riderLabel.Position = SignLocal + new Vector3(0, hang - 0.22f, -0.03f);
             AddChild(riderLabel);
             UpdateSign();
@@ -485,10 +485,10 @@ namespace Hearthwick.Building
 
         public Vector3 InteractPoint => LocalToWorld(SignLocal);
         public float InteractRadius => 2.8f;
-        public string InteractPrompt => Busy is string who ? $"{who} is building on {Site.Name}" : Model.IsEmpty ? $"Build on {Site.Name}" : $"Build: {Site.Name}";
+        public string InteractPrompt => Busy is string who ? Loc.F("{0} is building on {1}", who, Site.Name) : Model.IsEmpty ? Loc.F("Build on {0}", Site.Name) : Loc.F("Build: {0}", Site.Name);
         public void Interact(PlayerCharacter p)
         {
-            if (Busy is string who) { GameWorld.Current.Toast($"{who} is building on {Site.Name} right now"); return; }
+            if (Busy is string who) { GameWorld.Current.Toast(Loc.F("{0} is building on {1} right now", who, Site.Name)); return; }
             GameWorld.Current.Feature<LotsFeature>()?.EnterBuild(this);
         }
         string Busy => GameWorld.Current?.Feature<LotsFeature>()?.BusyWith?.Invoke(this);
@@ -515,7 +515,7 @@ namespace Hearthwick.Building
         public bool IsOpen => Lot.Model.Fences.TryGetValue(Edge, out var f) && f.Open;
         public Vector3 InteractPoint => Lot.LocalToWorld(Leaf.Center + Vector3.Up * 0.6f);
         public float InteractRadius => 1.9f;
-        public string InteractPrompt => IsOpen ? "Shut the gate" : "Open the gate";
+        public string InteractPrompt => Loc.T(IsOpen ? "Shut the gate" : "Open the gate");
         public bool CanInteract(PlayerCharacter p) => !Lot.Editing;
         public bool WhileRiding => true;
         public void Interact(PlayerCharacter p) => Lot.SetGate(Edge, null, p.Riding?.GlobalPosition ?? p.GlobalPosition);

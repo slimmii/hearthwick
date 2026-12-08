@@ -116,7 +116,7 @@ namespace Hearthwick.UI
             clockPanel.Visible = show;
             region.Visible = play && ShowHud;
             if (w == null) return;
-            clock.Text = $"Day {w.Time.Day}   {w.Time.Clock}";
+            clock.Text = Loc.F("Day {0}   {1}", w.Time.Day, w.Time.Clock);
 
             // (not while a page has the controls: the Pets page, the journal, a swap of bodies)
             bool keys = play && ShowHud && w.Player.ControlsEnabled && !PageOpen();
@@ -153,7 +153,7 @@ namespace Hearthwick.UI
         {
             var items = acts.Where(InBar).ToList();
             int n = w.InReach.Count;
-            string cycle = n > 1 && w.Focus != null ? $"{w.InReach.ToList().IndexOf(w.Focus) + 1} of {n}" : null;
+            string cycle = n > 1 && w.Focus != null ? Loc.F("{0} of {1}", w.InReach.ToList().IndexOf(w.Focus) + 1, n) : null;
             var sb = new StringBuilder(cycle);
             foreach (var a in items) sb.Append('\n').Append(a.Sig);
             string sig = sb.ToString();
@@ -173,7 +173,7 @@ namespace Hearthwick.UI
                         var c = UiTheme.HBox(6);
                         c.AddChild(UiTheme.Label(cycle, 14, UiTheme.Mute));
                         c.AddChild(UiTheme.KeyCap(PlayerAction.CapText(GameInput.CycleFocus), 13));
-                        c.AddChild(UiTheme.Label("next", 14, UiTheme.Mute));
+                        c.AddChild(UiTheme.Label(Loc.T("next"), 14, UiTheme.Mute));
                         head.AddChild(c);
                     }
                     barCol.AddChild(head);
@@ -245,7 +245,7 @@ namespace Hearthwick.UI
                 stripSig = sig;
                 UiTheme.Clear(strip);
                 if (extra.Count > 0) strip.AddChild(StripRow(extra, null));
-                strip.AddChild(StripRow(main, PlayerAction.Key(GameInput.ToggleHud, more ? "Fewer keys" : "More keys", ActionSlot.Global)));
+                strip.AddChild(StripRow(main, PlayerAction.Key(GameInput.ToggleHud, more ? Loc.T("Fewer keys") : Loc.T("More keys"), ActionSlot.Global)));
                 stripPanel.ResetSize();
             }
             var vs = GetViewportRect().Size;
@@ -369,7 +369,8 @@ namespace Hearthwick.UI
         {
             var p = w.Player.GlobalPosition;
             if (w.Feature<Caves.CavesFeature>()?.PlayerCave is Caves.Cave cave) return cave.Name;
-            return World.WorldLayout.RegionAt(new World.P2(p.X, p.Z));
+            // (in the language now: WorldLayout.ShowRegion; names of places stay)
+            return World.WorldLayout.ShowRegion(World.WorldLayout.RegionAt(new World.P2(p.X, p.Z)));
         }
     }
 }

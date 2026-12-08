@@ -149,7 +149,7 @@ namespace Hearthwick.Characters
 
         static void RegisterOutfits()
         {
-            Outfits.Add(new OutfitPart("tunic", "Tunic", (b, a, tw, td) =>
+            Outfits.Add(new OutfitPart("tunic", Loc.N("Tunic"), (b, a, tw, td) =>
             {
                 var t = Shape(tw, td);
                 var main = a.OutfitC; var trim = a.Outfit2C;
@@ -173,7 +173,7 @@ namespace Hearthwick.Characters
                 Pouch(b, t, 0.05f, 1.15f, LeatherDark, 0.011f);
             }) { Cuff = a => a.Outfit2C, Shoes = "boots" });
 
-            Outfits.Add(new OutfitPart("dress", "Dress", (b, a, tw, td) =>
+            Outfits.Add(new OutfitPart("dress", Loc.N("Dress"), (b, a, tw, td) =>
             {
                 var t = Shape(tw * 0.95f, td, chest: 1.03f);
                 var main = a.OutfitC; var acc = a.Outfit2C;
@@ -203,7 +203,7 @@ namespace Hearthwick.Characters
                 Legs = a => a.SkinC, PuffSleeves = true, Forearm = a => a.SkinC, Cuff = a => a.Outfit2C, Shoes = "shoes",
             });
 
-            Outfits.Add(new OutfitPart("apron", "Apron Dress", (b, a, tw, td) =>
+            Outfits.Add(new OutfitPart("apron", Loc.N("Apron Dress"), (b, a, tw, td) =>
             {
                 var t = Shape(tw * 0.95f, td, chest: 1.03f);
                 var main = a.OutfitC;
@@ -232,7 +232,7 @@ namespace Hearthwick.Characters
                 Legs = a => a.SkinC, Sleeve = a => a.Outfit2C, Cuff = a => White, Shoes = "shoes",
             });
 
-            Outfits.Add(new OutfitPart("robe", "Robe", (b, a, tw, td) =>
+            Outfits.Add(new OutfitPart("robe", Loc.N("Robe"), (b, a, tw, td) =>
             {
                 var t = Shape(tw, td, hips: 1.04f);
                 var main = a.OutfitC; var acc = a.Outfit2C;
@@ -264,7 +264,7 @@ namespace Hearthwick.Characters
                 WideSleeves = true, Legs = a => a.OutfitC, Cuff = a => a.Outfit2C, Shoes = "slippers",
             });
 
-            Outfits.Add(new OutfitPart("armor", "Armor", (b, a, tw, td) =>
+            Outfits.Add(new OutfitPart("armor", Loc.N("Armor"), (b, a, tw, td) =>
             {
                 var t = Shape(tw, td, chest: 1.06f);
                 var mail = Palette.Metal[1].Lightened(0.08f); var steel = Palette.Metal[0];
@@ -297,7 +297,7 @@ namespace Hearthwick.Characters
                 Shoes = "sabatons",
             });
 
-            Outfits.Add(new OutfitPart("vest", "Shirt & Vest", (b, a, tw, td) =>
+            Outfits.Add(new OutfitPart("vest", Loc.N("Shirt & Vest"), (b, a, tw, td) =>
             {
                 var t = Shape(tw, td);
                 var shirt = a.Outfit2C; var vest = a.OutfitC;
@@ -321,7 +321,7 @@ namespace Hearthwick.Characters
                 Belt(b, t, 0.03f, 0.04f, Leather, Brass, baseOff: 0.002f);
             }) { Sleeve = a => a.Outfit2C, Cuff = a => a.Outfit2C.Darkened(0.1f), Shoes = "boots" });
 
-            Outfits.Add(new OutfitPart("noble", "Doublet", (b, a, tw, td) =>
+            Outfits.Add(new OutfitPart("noble", Loc.N("Doublet"), (b, a, tw, td) =>
             {
                 var t = Shape(tw, td, chest: 1.05f);
                 var main = a.OutfitC; var acc = a.Outfit2C; var gold = Palette.Gold;
@@ -339,7 +339,7 @@ namespace Hearthwick.Characters
                 Belt(b, t, 0.045f, 0.024f, gold.Darkened(0.15f), thick: 0.008f);
             }) { PuffSleeves = true, Puff = a => a.Outfit2C, Cuff = a => White, Shoes = "shoes" });
 
-            Outfits.Add(new OutfitPart("farmer", "Overalls", (b, a, tw, td) =>
+            Outfits.Add(new OutfitPart("farmer", Loc.N("Overalls"), (b, a, tw, td) =>
             {
                 var t = Shape(tw, td);
                 var shirt = a.Outfit2C; var denim = a.OutfitC;
@@ -356,7 +356,7 @@ namespace Hearthwick.Characters
                 }
             }) { Sleeve = a => a.Outfit2C, Forearm = a => a.SkinC, Cuff = a => a.Outfit2C.Darkened(0.06f), Legs = a => a.OutfitC, RolledCuffs = true, Shoes = "boots" });
 
-            Outfits.Add(new OutfitPart("smith", "Smith's Apron", (b, a, tw, td) =>
+            Outfits.Add(new OutfitPart("smith", Loc.N("Smith's Apron"), (b, a, tw, td) =>
             {
                 var t = Shape(tw, td, chest: 1.04f);
                 var shirt = a.OutfitC; var hide = Leather.Lerp(a.Outfit2C, 0.15f);

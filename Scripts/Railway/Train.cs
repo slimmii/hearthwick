@@ -36,12 +36,12 @@ namespace Hearthwick.Trains
             if (Index == 0) { foreach (var a in Train.DriveActions(w)) yield return a; yield break; }
             if (Train.State == TrainState.Dwelling && Train.AtStation != null)
             {
-                yield return PlayerAction.Note($"Stopped at {Train.AtStation.Name}");
+                yield return PlayerAction.Note(Loc.F("Stopped at {0}", Train.AtStation.Name));
                 yield break;
             }
-            yield return PlayerAction.Note($"Next stop: {Train.NextStop?.Name}");
-            if (SharedWorld.MaySkipTime && !Train.Driven) yield return PlayerAction.Key(GameInput.Skip, "Skip to the stop", ActionSlot.Context, 0);
-            if (w.Focus == null) yield return PlayerAction.Key(GameInput.Interact, "Get off", ActionSlot.Context, 1, "at the next stop");
+            yield return PlayerAction.Note(Loc.F("Next stop: {0}", Train.NextStop?.Name));
+            if (SharedWorld.MaySkipTime && !Train.Driven) yield return PlayerAction.Key(GameInput.Skip, Loc.T("Skip to the stop"), ActionSlot.Context, 0);
+            if (w.Focus == null) yield return PlayerAction.Key(GameInput.Interact, Loc.T("Get off"), ActionSlot.Context, 1, Loc.T("at the next stop"));
         }
 
         /// <summary>A seat's transform in the world: (row, side) -> where the hips go (on the bench, back against its
@@ -327,12 +327,14 @@ namespace Hearthwick.Trains
         /// <summary>What the HUD says to the driver (Core/PlayerActions.cs).</summary>
         public IEnumerable<PlayerAction> DriveActions(GameWorld w)
         {
-            var where = State == TrainState.Dwelling && AtStation != null ? $"At {AtStation.Name}"
-                : DriveNext() is StationSite n ? $"{n.Name} in {MathF.Max(0f, Ahead(n)):0} m" : "";
-            yield return PlayerAction.Note($"Driving  {MathF.Abs(Speed) * 3.6f:0} km/h{(Speed < -0.05f ? " backward" : "")}{(where != "" ? "  ·  " + where : "")}");
-            yield return PlayerAction.Key(GameInput.Forward, "Steam", ActionSlot.Move, 0);
-            yield return PlayerAction.Key(GameInput.Back, "Brake / back up", ActionSlot.Move, 1);
-            if (w.Focus == null) yield return PlayerAction.Key(GameInput.Interact, "Leave the cab", ActionSlot.Context, 1, "stop first");
+            var where = State == TrainState.Dwelling && AtStation != null ? Loc.F("At {0}", AtStation.Name)
+                : DriveNext() is StationSite n ? Loc.F("{0} in {1:0} m", n.Name, MathF.Max(0f, Ahead(n))) : "";
+            float kmh = MathF.Abs(Speed) * 3.6f;
+            string driving = Speed < -0.05f ? Loc.F("Driving  {0:0} km/h backward", kmh) : Loc.F("Driving  {0:0} km/h", kmh);
+            yield return PlayerAction.Note(where != "" ? driving + "  ·  " + where : driving);
+            yield return PlayerAction.Key(GameInput.Forward, Loc.T("Steam"), ActionSlot.Move, 0);
+            yield return PlayerAction.Key(GameInput.Back, Loc.T("Brake / back up"), ActionSlot.Move, 1);
+            if (w.Focus == null) yield return PlayerAction.Key(GameInput.Interact, Loc.T("Leave the cab"), ActionSlot.Context, 1, Loc.T("stop first"));
         }
 
         // ------------------------------------------------------------------ a copy of someone else's train

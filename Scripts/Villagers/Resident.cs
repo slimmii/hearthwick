@@ -118,10 +118,12 @@ namespace Hearthwick.Villagers
 
         public void Say(string text, double seconds = 4)
         {
-            bubble.Text = text;
+            // (text: a SpokenLine, packed; the bubble shows it in this game's language, the rest hears it in English)
+            var line = SpokenLine.Unpack(text);
+            bubble.Text = line.Shown;
             bubble.Visible = true;
             bubbleT = seconds;
-            Events.Emit(Events.Spoke, new Speech(this, ResidentName, text));
+            Events.Emit(Events.Spoke, new Speech(this, ResidentName, line.English));
             SharedWorld.Tell(null, "resident_say", $"{Key}\n{seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}\n{text}");
         }
 
@@ -331,21 +333,21 @@ namespace Hearthwick.Villagers
                 if (bed != null && Seats.Taken(Lot, bed.Key, except: this))
                 {
                     // (somebody else lies in it: a player)
-                    if (lastNight != f.Day && rnd.NextDouble() < 0.5) Say(rnd.Next(2) == 0 ? "Somebody's sleeping in my bed!" : "Oh! My bed is taken...", 3.5);
+                    if (lastNight != f.Day && rnd.NextDouble() < 0.5) Say(rnd.Next(2) == 0 ? Loc.N("Somebody's sleeping in my bed!") : Loc.N("Oh! My bed is taken..."), 3.5);
                     lastNight = f.Day;
                     Idle(12 + rnd.NextDouble() * 20, "waiting for their bed");
                     return;
                 }
                 if (bed != null && bed.ApproachIn(search) is int via && via >= 0)
                 {
-                    if (lastNight != f.Day && rnd.NextDouble() < 0.35) Say(rnd.Next(3) switch { 0 => "*yawn* Time for bed...", 1 => "Off to bed with me!", _ => "Goodnight!" }, 3);
+                    if (lastNight != f.Day && rnd.NextDouble() < 0.35) Say(rnd.Next(3) switch { 0 => Loc.N("*yawn* Time for bed..."), 1 => Loc.N("Off to bed with me!"), _ => Loc.N("Goodnight!") }, 3);
                     GoTo(search, via, Goal.Spot, bed, "going to bed");
                     return;
                 }
                 if (bed == null && lastNight != f.Day)
                 {
                     lastNight = f.Day;
-                    Say(indoor.Count > 0 ? "No bed for me in this house... I'll curl up in a corner." : "I can't get into my house! Where am I to sleep?", 4.5);
+                    Say(indoor.Count > 0 ? Loc.N("No bed for me in this house... I'll curl up in a corner.") : Loc.N("I can't get into my house! Where am I to sleep?"), 4.5);
                 }
                 // no bed: indoors, keeping still mostly
                 if (indoor.Count > 0 && (!nav.Indoors(at) || rnd.NextDouble() < 0.3)) { GoTo(search, Pick(indoor, at), Goal.None, null, "pacing about at night"); return; }
@@ -364,7 +366,7 @@ namespace Hearthwick.Villagers
                 foreach (var s in nav.Street) if (search.Cost[s] < bc) { bc = search.Cost[s]; best = s; }
                 if (best >= 0)
                 {
-                    if (rnd.NextDouble() < 0.3) Say(rnd.Next(3) switch { 0 => "I think I'll go for a walk.", 1 => "Off to see the neighbours!", _ => "Such a lovely day to be out!" }, 3);
+                    if (rnd.NextDouble() < 0.3) Say(rnd.Next(3) switch { 0 => Loc.N("I think I'll go for a walk."), 1 => Loc.N("Off to see the neighbours!"), _ => Loc.N("Such a lovely day to be out!") }, 3);
                     GoTo(search, best, Goal.Out, null, "heading out");
                     return;
                 }
@@ -488,7 +490,7 @@ namespace Hearthwick.Villagers
             if (blockedT > 1.8) return false;
             blockedT += 0.5;
             pauseT = 0.5;
-            if (blockedT > 1.8 && rnd.NextDouble() < 0.5) Say(rnd.Next(2) == 0 ? "Excuse me!" : "Pardon me, coming through!", 2);
+            if (blockedT > 1.8 && rnd.NextDouble() < 0.5) Say(rnd.Next(2) == 0 ? Loc.N("Excuse me!") : Loc.N("Pardon me, coming through!"), 2);
             return true;
         }
 
@@ -515,7 +517,7 @@ namespace Hearthwick.Villagers
                 default:
                     goal = GoalNone();
                     Idle(Night(Hour) ? 10 + rnd.NextDouble() * 20 : 3 + rnd.NextDouble() * 9, Doing == "in the garden" ? "in the garden" : "pottering about");
-                    if (rnd.NextDouble() < 0.06 && !Night(Hour)) Say(new[] { "Hmm, hmm, hmm~", "Now where did I put that...", "Home sweet home.", "La la la~" }[rnd.Next(4)], 2.5);
+                    if (rnd.NextDouble() < 0.06 && !Night(Hour)) Say(new[] { Loc.N("Hmm, hmm, hmm~"), Loc.N("Now where did I put that..."), Loc.N("Home sweet home."), Loc.N("La la la~") }[rnd.Next(4)], 2.5);
                     break;
             }
         }
@@ -583,7 +585,7 @@ namespace Hearthwick.Villagers
             {
                 // (the lot was rebuilt: the same bed again, so no player lies down on them)
                 if (Seats.Of(this) is not Seat held || held.Removed) ClaimBed(Spot);
-                if (!Night(Hour)) { StandUp(false); if (rnd.NextDouble() < 0.4) Say(rnd.Next(3) switch { 0 => "*yawn* Good morning!", 1 => "What a lovely sleep.", _ => "Morning already?" }, 3); }
+                if (!Night(Hour)) { StandUp(false); if (rnd.NextDouble() < 0.4) Say(rnd.Next(3) switch { 0 => Loc.N("*yawn* Good morning!"), 1 => Loc.N("What a lovely sleep."), _ => Loc.N("Morning already?") }, 3); }
                 return;
             }
             timer -= dt;
@@ -678,7 +680,7 @@ namespace Hearthwick.Villagers
                         Away = false;
                         goal = GoalNone();
                         outAgain = f.Clock + 1.5 + rnd.NextDouble() * 2.5;
-                        if (rnd.NextDouble() < 0.25) Say(rnd.Next(2) == 0 ? "Home sweet home!" : "Back home again.", 2.5);
+                        if (rnd.NextDouble() < 0.25) Say(rnd.Next(2) == 0 ? Loc.N("Home sweet home!") : Loc.N("Back home again."), 2.5);
                         Idle(0.2, "coming home");
                         return;
                     }
@@ -715,7 +717,7 @@ namespace Hearthwick.Villagers
 
         public Vector3 InteractPoint => GlobalPosition + Vector3.Up;
         public float InteractRadius => 2.0f;
-        public string InteractPrompt => $"Talk to {ResidentName}";
+        public string InteractPrompt => Loc.F("Talk to {0}", ResidentName);
         public bool CanInteract(PlayerCharacter p) => Visible && !Sleeping && p.Riding == null;
 
         public void Interact(PlayerCharacter p)
@@ -735,20 +737,21 @@ namespace Hearthwick.Villagers
                 GetTree().CreateTimer(1.4).Timeout += () => { if (Rig.Pose == RigPose.Wave) Rig.Pose = RigPose.Normal; };
             }
             string home = Lot.Site.Name;
-            var lines = new List<string>
+            // (each a template and what goes into it: SpokenLine, so every game shows it in its own language)
+            var lines = new List<(string, string)>
             {
-                $"Welcome to {home}! Make yourself at home.", "I do love this little house.", "Mind the floor, I've just swept it.",
-                "Do come round for tea some time!", "It's so cosy in here when the fire's going.",
+                (Loc.N("Welcome to {0}! Make yourself at home."), home), (Loc.N("I do love this little house."), null), (Loc.N("Mind the floor, I've just swept it."), null),
+                (Loc.N("Do come round for tea some time!"), null), (Loc.N("It's so cosy in here when the fire's going."), null),
             };
             var props = Lot.Model.Props.Select(pr => PropInfos.Get(pr.Id)).Where(pi => pi != null && pi.Place != PropPlace.Outdoor && !pi.Stairs).ToList();
-            if (props.Count > 0) lines.Add($"Isn't my {props[rnd.Next(props.Count)].Name.ToLowerInvariant()} lovely?");
-            if (f.BedFor(this) == null) lines.AddRange(new[] { "There's no bed for me here... could you build me one?", "I'd sleep so much better with a bed of my own." });
-            if (Act == ResidentAct.Use) lines.AddRange(new[] { "Just having a little sit down.", "Ooh, my feet needed this." });
-            if (Away) lines = new List<string> { $"Just out for a stroll. {home} is my home, you know!", "I'll be home before dark!", "Lovely day for a walk!" };
-            else if (Evening(Hour)) lines.Add("It's getting late. Nearly time for bed!");
-            string line = lines[rnd.Next(lines.Count)];
-            if (rnd.NextDouble() < 0.25) line = $"Oh, hello {who.DisplayName}! " + line;
-            Say(line, 4.5);
+            if (props.Count > 0) lines.Add((Loc.N("Isn't my {0} lovely?"), SpokenLine.Thing + props[rnd.Next(props.Count)].Name));
+            if (f.BedFor(this) == null) lines.AddRange(new[] { (Loc.N("There's no bed for me here... could you build me one?"), (string)null), (Loc.N("I'd sleep so much better with a bed of my own."), null) });
+            if (Act == ResidentAct.Use) lines.AddRange(new[] { (Loc.N("Just having a little sit down."), (string)null), (Loc.N("Ooh, my feet needed this."), null) });
+            if (Away) lines = new List<(string, string)> { (Loc.N("Just out for a stroll. {0} is my home, you know!"), home), (Loc.N("I'll be home before dark!"), null), (Loc.N("Lovely day for a walk!"), null) };
+            else if (Evening(Hour)) lines.Add((Loc.N("It's getting late. Nearly time for bed!"), null));
+            var (template, arg) = lines[rnd.Next(lines.Count)];
+            string greet = rnd.NextDouble() < 0.25 ? who.DisplayName : null;
+            Say(arg == null ? SpokenLine.Pack(greet, template) : SpokenLine.Pack(greet, template, arg), 4.5);
         }
     }
 }

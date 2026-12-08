@@ -45,7 +45,7 @@ namespace Hearthwick.Pets
             center.AddChild(panel);
 
             var head = UiTheme.HBox(12);
-            var title = UiTheme.Label("Pets", 32);
+            var title = UiTheme.Label(Loc.T("Pets"), 32);
             title.AddThemeFontOverride("font", UiTheme.Bold);
             head.AddChild(title);
             sub = UiTheme.Label("", 16, UiTheme.Brown);
@@ -53,8 +53,8 @@ namespace Hearthwick.Pets
             head.AddChild(sub);
             head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
             everyone = UiTheme.HBox(8);
-            everyone.AddChild(UiTheme.Button("Everyone come", () => Everyone(false), 16));
-            everyone.AddChild(UiTheme.Button("Everyone stay", () => Everyone(true), 16));
+            everyone.AddChild(UiTheme.Button(Loc.T("Everyone come"), () => Everyone(false), 16));
+            everyone.AddChild(UiTheme.Button(Loc.T("Everyone stay"), () => Everyone(true), 16));
             head.AddChild(everyone);
             col.AddChild(head);
 
@@ -147,8 +147,8 @@ namespace Hearthwick.Pets
             portraits.Keep(pets.Select(p => p.Id));
             int dogs = pets.Count(p => p.Group == "Dogs"), horses = pets.Count(p => p.Group == "Horses");
             var parts = new List<string>();
-            if (dogs > 0) parts.Add(dogs == 1 ? "1 dog" : $"{dogs} dogs");
-            if (horses > 0) parts.Add(horses == 1 ? "1 horse" : $"{horses} horses");
+            if (dogs > 0) parts.Add(dogs == 1 ? Loc.T("1 dog") : Loc.F("{0} dogs", dogs));
+            if (horses > 0) parts.Add(horses == 1 ? Loc.T("1 horse") : Loc.F("{0} horses", horses));
             sub.Text = string.Join(" · ", parts);
             everyone.Visible = pets.Count(p => p.Stay != null) > 1;
 
@@ -167,7 +167,7 @@ namespace Hearthwick.Pets
             UiTheme.Clear(list);
             if (pets.Count == 0)
             {
-                var none = UiTheme.Label("No pets yet.\n\nWild dogs roam all over the valley: walk up to one and press E to tame it.", 17, UiTheme.Brown);
+                var none = UiTheme.Label(Loc.T("No pets yet.\n\nWild dogs roam all over the valley: walk up to one and press E to tame it."), 17, UiTheme.Brown);
                 none.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 none.CustomMinimumSize = new Vector2(330, 0);
                 list.AddChild(none);
@@ -179,7 +179,7 @@ namespace Hearthwick.Pets
                 if (p.Group != group)
                 {
                     group = p.Group;
-                    var g = UiTheme.Label(group.ToUpperInvariant(), 13, UiTheme.Brown);
+                    var g = UiTheme.Label(Loc.T(group).ToUpperInvariant(), 13, UiTheme.Brown);
                     g.AddThemeFontOverride("font", UiTheme.Bold);
                     list.AddChild(g);
                 }
@@ -202,7 +202,7 @@ namespace Hearthwick.Pets
             var name = UiTheme.Label(p.Name, 18);
             name.AddThemeFontOverride("font", UiTheme.Bold);
             nm.AddChild(name);
-            if (p.Kind == "puppy") nm.AddChild(UiTheme.Label("puppy", 13, UiTheme.Mute));
+            if (p.Kind == "puppy") nm.AddChild(UiTheme.Label(Loc.T("puppy"), 13, UiTheme.Mute));
             v.AddChild(nm);
             v.AddChild(Pill(p, 13));
             h.AddChild(v);
@@ -268,7 +268,7 @@ namespace Hearthwick.Pets
             v.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             if (p.Rename != null)
             {
-                nameEdit = new LineEdit { Text = p.Name, MaxLength = 20, Flat = true, CaretBlink = true, TooltipText = "Type a new name and press Enter" };
+                nameEdit = new LineEdit { Text = p.Name, MaxLength = 20, Flat = true, CaretBlink = true, TooltipText = Loc.T("Type a new name and press Enter") };
                 nameEdit.AddThemeFontSizeOverride("font_size", 28);
                 nameEdit.AddThemeFontOverride("font", UiTheme.Bold);
                 var under = UiTheme.Box(new Color(0, 0, 0, 0), Line, 0, 0, 2, 0);
@@ -280,7 +280,7 @@ namespace Hearthwick.Pets
                 var pet = p;
                 nameEdit.TextSubmitted += t => { pet.Rename(t); nameEdit?.ReleaseFocus(); detailSig = null; refreshT = 0.3; };
                 v.AddChild(nameEdit);
-                v.AddChild(UiTheme.Label("type a new name and press Enter", 12, UiTheme.Mute));
+                v.AddChild(UiTheme.Label(Loc.T("type a new name and press Enter"), 12, UiTheme.Mute));
             }
             else
             {
@@ -316,15 +316,15 @@ namespace Hearthwick.Pets
                 if (b.Confirm != null) btn.AddThemeColorOverride("font_color", Color.FromHtml("#b5523e"));
                 buttons.AddChild(btn);
             }
-            if (p.Rename != null) buttons.AddChild(UiTheme.Button("Rename", StartRename, 17));
+            if (p.Rename != null) buttons.AddChild(UiTheme.Button(Loc.T("Rename"), StartRename, 17));
             if (p.Body != null)
             {
                 string id = p.Id;
-                buttons.AddChild(UiTheme.Button("Show on map", () => Feature.ShowOnMap(id), 17));
+                buttons.AddChild(UiTheme.Button(Loc.T("Show on map"), () => Feature.ShowOnMap(id), 17));
             }
             detail.AddChild(buttons);
             if (confirming != null)
-                detail.AddChild(UiTheme.Label("Press it again to let go: it goes back to the wild, and keeps its name.", 13, UiTheme.Mute));
+                detail.AddChild(UiTheme.Label(Loc.T("Press it again to let go: it goes back to the wild, and keeps its name."), 13, UiTheme.Mute));
         }
 
         /// <summary>Puts the caret in the name field with the old name selected, so typing replaces it.</summary>
@@ -364,11 +364,11 @@ namespace Hearthwick.Pets
                 h.AddChild(l);
                 foot.AddChild(h);
             }
-            Hint("choose", GameInput.Forward, GameInput.Back);
-            Hint("first button", GameInput.Interact);
-            Hint("stay / come", Ambient.DogsFeature.StayAction);
-            Hint("rename", "=R");
-            Hint("close", PetsFeature.Action);
+            Hint(Loc.T("choose"), GameInput.Forward, GameInput.Back);
+            Hint(Loc.T("first button"), GameInput.Interact);
+            Hint(Loc.T("stay / come"), Ambient.DogsFeature.StayAction);
+            Hint(Loc.T("rename"), "=R");
+            Hint(Loc.T("close"), PetsFeature.Action);
         }
     }
 }

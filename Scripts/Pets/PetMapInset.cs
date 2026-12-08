@@ -52,8 +52,8 @@ namespace Hearthwick.Pets
             DrawCircle(b + new Vector2(0, 2.6f), 3.6f, UiTheme.Brown);
             foreach (var toe in new[] { new Vector2(-4.3f, -1.7f), new Vector2(-1.5f, -4.5f), new Vector2(1.5f, -4.5f), new Vector2(4.3f, -1.7f) })
                 DrawCircle(b + toe, 1.8f, UiTheme.Brown);
-            DrawStringOutline(font, a + new Vector2(-10, 20), "you", HorizontalAlignment.Left, -1, 12, 5, UiTheme.Cream);
-            DrawString(font, a + new Vector2(-10, 20), "you", HorizontalAlignment.Left, -1, 12, UiTheme.Ink);
+            DrawStringOutline(font, a + new Vector2(-10, 20), Loc.T("you"), HorizontalAlignment.Left, -1, 12, 5, UiTheme.Cream);
+            DrawString(font, a + new Vector2(-10, 20), Loc.T("you"), HorizontalAlignment.Left, -1, 12, UiTheme.Ink);
         }
     }
 }

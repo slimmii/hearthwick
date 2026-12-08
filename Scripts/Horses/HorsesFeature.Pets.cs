@@ -20,17 +20,17 @@ namespace Hearthwick.Horses
                 float far = new Vector2(h.GlobalPosition.X - me.X, h.GlobalPosition.Z - me.Z).Length();
                 var pet = new Pet
                 {
-                    Id = "horse:" + h.Id, Name = h.Look.Name, Kind = "horse", Group = "Horses", GroupOrder = 1, Body = h,
+                    Id = "horse:" + h.Id, Name = h.Look.Name, Kind = Loc.N("horse"), Group = Loc.N("Horses"), GroupOrder = 1, Body = h,
                     ModelSize = 3.1f, ModelKey = LookKey(h), Model = () => PortraitOf(horse),
                     Rename = name => AskName(horse, name),
                 };
-                string doing = h.State switch { HorseState.Graze => "Grazing", HorseState.Wander => "Wandering", _ => "Waiting" };
-                if (h.Rider == p) { pet.Mood = PetMood.WithYou; pet.Status = "You're riding it"; }
-                else if (h.Rider != null) { pet.Mood = PetMood.Away; pet.Status = $"{h.Rider.Appearance.Name} is riding it"; }
-                else if (h.State == HorseState.Follow) { pet.Mood = PetMood.WithYou; pet.Status = far < 25f ? "Coming up to you" : $"On the way to you · {PetText.Distance(far)}"; }
-                else if (far < 25f) { pet.Mood = PetMood.WithYou; pet.Status = $"{doing} near you"; }
-                else { pet.Mood = PetMood.Away; pet.Status = $"{doing} · {PetText.Where(h.GlobalPosition, me)}"; }
-                if (h.Rider == null) pet.Buttons.Add(new PetButton("whistle", "Whistle", () => Whistle(horse), Primary: true));
+                bool graze = h.State == HorseState.Graze, wander = h.State == HorseState.Wander;
+                if (h.Rider == p) { pet.Mood = PetMood.WithYou; pet.Status = Loc.T("You're riding it"); }
+                else if (h.Rider != null) { pet.Mood = PetMood.Away; pet.Status = Loc.F("{0} is riding it", h.Rider.Appearance.Name); }
+                else if (h.State == HorseState.Follow) { pet.Mood = PetMood.WithYou; pet.Status = far < 25f ? Loc.T("Coming up to you") : Loc.F("On the way to you · {0}", PetText.Distance(far)); }
+                else if (far < 25f) { pet.Mood = PetMood.WithYou; pet.Status = graze ? Loc.T("Grazing near you") : wander ? Loc.T("Wandering near you") : Loc.T("Waiting near you"); }
+                else { pet.Mood = PetMood.Away; string where = PetText.Where(h.GlobalPosition, me); pet.Status = graze ? Loc.F("Grazing · {0}", where) : wander ? Loc.F("Wandering · {0}", where) : Loc.F("Waiting · {0}", where); }
+                if (h.Rider == null) pet.Buttons.Add(new PetButton("whistle", Loc.T("Whistle"), () => Whistle(horse), Primary: true));
                 yield return pet;
             }
         }

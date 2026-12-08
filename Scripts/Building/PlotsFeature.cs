@@ -24,7 +24,7 @@ namespace Hearthwick.Building
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             if (w.Player.Riding == null && w.Player.Seated == null && !w.Player.Swimming && !w.Player.OnCliff)
-                yield return PlayerAction.Key(GameInput.Plot, "Plot", ActionSlot.Global, 14);
+                yield return PlayerAction.Key(GameInput.Plot, Loc.T("Plot"), ActionSlot.Global, 14);
         }
 
         /// <summary>The player's plots, in the order they were made.</summary>
@@ -54,7 +54,7 @@ namespace Hearthwick.Building
         public void Tick(double dt)
         {
             if (world.Mode != GameMode.Play || !GameInput.JustPressed(GameInput.Plot)) return;
-            if (world.Player.Riding != null) { world.Toast("Hop off first, then press P to mark out a plot"); return; }
+            if (world.Player.Riding != null) { world.Toast(Loc.T("Hop off first, then press P to mark out a plot")); return; }
             Mode.Enter();
         }
 
@@ -72,9 +72,9 @@ namespace Hearthwick.Building
         }
 
         /// <summary>Puts a plot where `s` says (from Plots.Make) if it may go there; returns its lot, or null and why not.</summary>
-        public LotNode Create(LotSite s, string name, out string problem)
+        public LotNode Create(LotSite s, string name, out Plots.Reason? problem)
         {
-            problem = Plots.Problem(s, world.HF, out float pad);
+            problem = Plots.Why(s, world.HF, out float pad);
             if (problem != null) return null;
             s.Id = NewId?.Invoke() ?? $"plot_{nextId++}";
             s.Name = string.IsNullOrWhiteSpace(name) ? NewName() : name.Trim();
@@ -266,7 +266,7 @@ namespace Hearthwick.Building
             r.AddSync("plot_create", "Marks out a plot over a rectangle of ground (snapped to the 1.5 m tiles) straight away (no plot mode): " +
                 "levels its ground and puts up its sign. Fails with the reason when it cannot go there.", RectArgs, (c, a) =>
                 {
-                    var lot = Create(RectArg(a), a.Str("name"), out var why) ?? throw new McpToolException(why);
+                    var lot = Create(RectArg(a), a.Str("name"), out var why) ?? throw new McpToolException(why?.English);
                     var o = LotsFeature.Summary(lot);
                     o["center"] = McpCtx.V3(lot.CenterWorld);
                     o["sign"] = McpCtx.V3(lot.InteractPoint);

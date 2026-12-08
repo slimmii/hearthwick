@@ -9,7 +9,7 @@ namespace Hearthwick.World
     public static partial class WorldLayout
     {
         /// <summary>What the HUD calls the snowy north.</summary>
-        public const string SnowName = "The Frostlands";
+        public static readonly string SnowName = Loc.N("The Frostlands");
         /// <summary>The z of the snow line before it wanders (north of it, z smaller, lies the snow).</summary>
         public static float SnowLine { get; private set; } = -450f;
         /// <summary>The border is this wide (metres): green on one side, white on the other.</summary>
