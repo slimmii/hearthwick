@@ -177,8 +177,11 @@ README.md has the overview, controls and the extension points.
   the oars' sweep and dip); `Boat.cs` a floating body on the creatures' layer that runs aground in the shallows (`Floats`),
   the rower on the thwart facing the stern (`RigPose.Row`; the hands reach the handles by the guitar's IK,
   `CharacterRig.ReachArm`, and each oar runs from the hand through its lock). E gets in, Space or E with nothing in
-  focus gets out onto a landing in reach (`BoatsFeature.Landing`) or into the water; T lets it drift (`Drifting`: down a
-  river with the stream, on still water slowly round about), G plays the guitar adrift (`GuitarFeature.Problem` allows a
+  focus gets out onto a landing in reach (`BoatsFeature.Landing`) or into the water. The rivers flow from their springs
+  in the north to the sea (`Rowing.Current`, `Stream`, down each river's polyline): a boat with someone in it is
+  carried along, so rowing (`Cruise`, faster than a walk on still water) upstream is a walk and downstream a little more
+  than a run; an empty boat, or one whose rower has a line out, is not. T lets it drift (`Drifting`: down a river with
+  the stream, on still water slowly round about), G plays the guitar adrift (`GuitarFeature.Problem` allows a
   boat), and from a boat lying still one fishes (`FishingFeature.WhileRiding`, `Going`). Rowed into the storm the rower
   is thrown overboard (`Storm.Fall` → `BoatsFeature.Lost`) and the boat goes back to its mooring (`SendHome`, request
   `boat_home` to the authority). Where boats are is saved; in multiplayer a rower goes over the net as a rider does
@@ -186,7 +189,7 @@ README.md has the overview, controls and the extension points.
   unridden ones are `EntityKind.Boat` records. The hulls' floors lie under the waterline, so the water shader cuts the
   water away inside the four boats nearest the camera (`hw_boat0..3`, `water.gdshader`'s `HULL` table: keep it in step
   with the hull's shape). Deeds `rowboat`, `boat_fish`, `boat_song`. Sketched in `tools/blender_sketch/rowboat.py`.
-  `Tests/ModelTest -- --boats` lays out the moorings on 30 seeds and says what is wrong with them. MCP: `boat_list`,
+  `Tests/ModelTest -- --boats` lays out the moorings on 30 seeds, checks the rivers' current and the speeds, and says what is wrong. MCP: `boat_list`,
   `boat_board` (`teleport`), `boat_row` (`forward`, `steer`, `fast`, `seconds`; `drift`), `boat_leave` (`water`),
   `boat_home`, `game_state.boats`.
 - **Dogs** (`Ambient/DogsFeature.cs`, `Dog.cs`) never go indoors: `DogsFeature.NoDogs` says where that is (a room of

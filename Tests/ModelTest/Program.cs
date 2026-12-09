@@ -11,7 +11,7 @@
 //   --caves          the caves on the first 30 seeds (or --seed=N): their mouths, rooms, bears, meshes, and what is wrong with them
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
 //   --glide          the paraglider from every summit on the first 30 seeds (or --seed=N): where each one gets to
-//   --boats          the rowboats' moorings on the first 30 seeds (or --seed=N), and what is wrong with them
+//   --boats          the rowboats' moorings and the rivers' current on the first 30 seeds (or --seed=N), and what is wrong with them
 //   (the world checks also find an agent's way from the spawn to every town and station: Agents/Model, docs/agents.md)
 using System;
 using System.Collections.Generic;
@@ -108,7 +108,13 @@ static class Program
                 Console.WriteLine($"seed {sd}: {ms.Count} moorings in {sw.ElapsedMilliseconds} ms: " +
                     string.Join(", ", ms.Select(m => $"{m.Kind.ToString().ToLowerInvariant()} by {m.Near} ({m.At.X:0}, {m.At.Z:0})")) +
                     (wrong.Count > 0 ? " WRONG: " + string.Join("; ", wrong) : ""));
+                var streams = StreamProblems();
+                if (streams.Count > 0) { bad++; Console.WriteLine("  STREAM WRONG: " + string.Join("; ", streams)); }
             }
+            // rowing against a river is a walk (PlayerCharacter.WalkSpeed 2.6), with it a little more than a run (RunSpeed 5.6)
+            float up = Rowing.Cruise - Rowing.Stream, down = Rowing.Cruise + Rowing.Stream;
+            Console.WriteLine($"rowing: {Rowing.Cruise} m/s on still water, {up} upstream, {down} downstream");
+            if (MathF.Abs(up - 2.6f) > 0.15f || down < 5.6f || down > 6.6f) { bad++; Console.WriteLine("  SPEEDS WRONG: upstream should be a walk, downstream a little more than a run"); }
             Console.WriteLine(bad == 0 ? "every seed has its boats" : $"{bad} seeds do not");
             return bad == 0 ? 0 : 1;
         }
@@ -1826,6 +1832,33 @@ static class Program
     static int seed = WorldLayout.DefaultSeed;
     static string mapPath;
     static int mapSize = 512;
+
+    /// <summary>What is wrong with the rivers' current (Rowing.Current): it must run from the north down to the sea
+    /// in the south, along the channel, at Rowing.Stream in its middle.</summary>
+    static List<string> StreamProblems()
+    {
+        var wrong = new List<string>();
+        foreach (var r in WorldLayout.Rivers)
+        {
+            if (r.Points[^1].Z <= r.Points[0].Z) wrong.Add($"{r.Name} runs north");
+            int off = 0, weak = 0, n = 0;
+            for (int i = 2; i < r.Points.Count - 2; i++)
+            {
+                var a = r.Points[i]; var b = r.Points[i + 1];
+                var mid = (a + b) * 0.5f; var t = b - a;
+                if (t.Length < 1e-3f || WorldLayout.CoastDist(mid.X, mid.Z) < 40f) continue;
+                n++;
+                var (cx, cz) = Rowing.Current(mid.X, mid.Z);
+                float l = MathF.Sqrt(cx * cx + cz * cz);
+                if (l < Rowing.Stream * 0.9f) { weak++; continue; }
+                if ((cx * t.X + cz * t.Z) / (l * t.Length) < 0.8f) off++;
+            }
+            if (n > 0 && weak > n / 10) wrong.Add($"{r.Name}: no current in {weak} of {n} stretches");
+            if (off > 0) wrong.Add($"{r.Name}: current across or against the channel in {off} of {n} stretches");
+        }
+        return wrong;
+    }
+
     /// <summary>What is wrong with a world's moorings: too few, a hull aground or in the storm, a bank one cannot step onto.</summary>
     static List<string> BoatProblems(Heightfield hf, List<Mooring> ms)
     {

@@ -7,7 +7,12 @@
 // boat surges ahead), then they come out, feathered flat, and swing forward again over the water. One stroke is a
 // turn of Phase (0 the catch, 0.5 the finish); the rig's hands hold the handles (Characters/CharacterRig.cs, RowGrip)
 // and the oars follow them.
+//
+// The rivers flow: from their springs under the mountains in the north down to the sea in the south (WorldLayout's
+// rivers run spring to mouth), and a boat on one is carried along at Stream (Current). Rowing upstream it goes at a
+// walk, downstream a little faster than one runs.
 using System;
+using Hearthwick.World;
 
 namespace Hearthwick.Boats.Model
 {
@@ -39,8 +44,12 @@ namespace Hearthwick.Boats.Model
         public static float LockY => Top(LockZ / HalfLen) + 0.09f;
 
         // ---- going
-        /// <summary>Speeds (m/s): rowing, with long hard strokes (Shift), gently (Ctrl), backing water.</summary>
-        public const float Cruise = 2.3f, Fast = 3.3f, Slow = 1.1f, Back = 1.0f;
+        /// <summary>Speeds through the water (m/s): rowing, with long hard strokes (Shift), gently (Ctrl), backing water.
+        /// On still water rowing beats walking (PlayerCharacter.WalkSpeed 2.6); with a river's Stream against it it is a
+        /// walk, with it a little more than a run (RunSpeed 5.6).</summary>
+        public const float Cruise = 4.3f, Fast = 5.6f, Slow = 2.0f, Back = 1.6f;
+        /// <summary>How fast a river carries a boat down to the sea (m/s), in its channel.</summary>
+        public const float Stream = 1.7f;
         /// <summary>How fast it turns (rad/s) at speed; on the spot a little slower.</summary>
         public const float Turn = 0.95f;
 
@@ -58,7 +67,7 @@ namespace Hearthwick.Boats.Model
         static float Smooth(float x) { x = Math.Clamp(x, 0f, 1f); return x * x * (3f - 2f * x); }
 
         /// <summary>Strokes a second: slow off the mark, quicker as the boat runs.</summary>
-        public static float Rate(float speed) => 0.42f + 0.12f * MathF.Min(MathF.Abs(speed), 3.4f);
+        public static float Rate(float speed) => 0.42f + 0.1f * MathF.Min(MathF.Abs(speed), Fast);
 
         /// <summary>How much of the stroke's push is in the water at phase u (0 on the recovery).</summary>
         public static float Push(float u) => u < 0.5f ? MathF.Sin(MathF.PI * u / 0.5f) : 0f;
@@ -80,6 +89,28 @@ namespace Hearthwick.Boats.Model
             if (MathF.Abs(m.Speed) < 0.01f && target == 0f) m.Speed = 0f;
             float turn = -steer * Turn * (0.65f + 0.35f * MathF.Min(1f, MathF.Abs(m.Speed) / 2f)) * (forward < -0.1f ? -1f : 1f);
             m.Turn = MoveToward(m.Turn, turn, dt * 2.2f);
+        }
+
+        /// <summary>The river's current at p (x, z in m/s): down its channel from spring to mouth at Stream, easing off
+        /// over its banks and where it runs out into the lake or the sea; nothing on still water.</summary>
+        public static (float X, float Z) Current(float x, float z)
+        {
+            var p = new P2(x, z);
+            float d = WorldLayout.RiverDist(p, out var river, out float along);
+            if (river == null) return (0f, 0f);
+            float half = river.HalfWidthAt(along);
+            float k = 1f - Smooth((d - (half - 1.5f)) / 2.5f);
+            // (out into the sea, and into the lake at its end)
+            k *= Smooth((WorldLayout.CoastDist(x, z) - 6f) / 24f);
+            k *= Smooth((river.Length - along) / 12f + (river.Flat ? 1f : 0f));
+            if (k <= 0.001f) return (0f, 0f);
+            // downstream: the way `along` grows
+            WorldLayout.RiverDist(new P2(x + 1f, z), out var r1, out float ax);
+            WorldLayout.RiverDist(new P2(x, z + 1f), out var r2, out float az);
+            float fx = r1 == river ? ax - along : 0f, fz = r2 == river ? az - along : 0f;
+            float l = MathF.Sqrt(fx * fx + fz * fz);
+            if (l < 1e-3f) return (0f, 0f);
+            return (fx / l * Stream * k, fz / l * Stream * k);
         }
 
         /// <summary>Moves the stroke on (as a copy of someone else's boat does too, from their effort and speed alone).</summary>

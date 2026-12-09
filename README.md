@@ -220,7 +220,8 @@ same fish and each other's rods and catches.
 
 **Rowboats** lie moored by the water: at the lake's dock and the port's pier, by the rivers and lakes of the towns, and
 along the coast. E gets in. You sit facing the stern and row: W pulls (the boat glides on between strokes), S backs
-water, A / D turn, Shift pulls long and hard, Ctrl gently; it runs aground in the shallows. Space steps ashore onto a
+water, A / D turn, Shift pulls long and hard, Ctrl gently; it runs aground in the shallows. The rivers flow down from
+the mountains in the north to the sea: rowing upstream is as slow as a walk, downstream you go faster than you run. Space steps ashore onto a
 bank or jetty in reach, or over the side into the water. T lets go of the oars and the boat drifts (down a river with
 the stream), and G brings out the guitar to play while you float along. From a boat lying still you can fish as from
 the bank. Row out into the storm at the world's end and you go overboard and wake up in town, while the boat drifts

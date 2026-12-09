@@ -2,7 +2,9 @@
 // the rower sits on the thwart facing the stern: W pulls (the boat goes bow first), S backs water, A / D turn, Shift
 // rows long and hard, Ctrl gently. Each stroke surges it on and it glides between them; shallow water stops it (it
 // runs aground), and so do docks, piers and other boats (it is a body on the creatures' layer, floating). Let go of
-// the oars (T, or the guitar) and it drifts: down a river with the stream, on still water slowly round about.
+// the oars (T, or the guitar) and it drifts: down a river with the stream, on still water slowly round about. A river
+// carries it down to the sea whether one rows or not (Rowing.Current: rowing against it is a walk, with it more than a
+// run); moored, nobody in it, it stays put, and with a fishing line out the rower holds it against the stream.
 //
 // The hands hold the handles where the stroke has them (the rig reaches them: CharacterRig.RowGrip) and each oar runs
 // from the hand through its lock, so oar and hand never part. Unridden, the oars lie in the boat.
@@ -43,13 +45,15 @@ namespace Hearthwick.Boats
         readonly MeshInstance3D[] oars = new MeshInstance3D[2];
         CharacterRig puppetRig;
         NetFollow net;
-        Vector3 drift;
+        Vector3 drift, stream;
         float time, wakeIn, bob, heave;
         double homeAt = -10;
 
         public float Speed => Motion.Speed;
         public float Heading => Yaw;
-        public float MoveSpeed => Mathf.Abs(Motion.Speed) + drift.Length();
+        public float MoveSpeed => (Forward * Motion.Speed + drift + stream).Length();
+        /// <summary>How fast it goes through the water (the wake, the splashes): not what the stream carries.</summary>
+        float ThroughWater => Mathf.Abs(Motion.Speed) + drift.Length();
         public Vector3 Forward => new(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
         /// <summary>Lying at its mooring (as the storm or a new game leaves it).</summary>
         public bool AtHome => Home != null && new Vector2(GlobalPosition.X - Home.At.X, GlobalPosition.Z - Home.At.Z).Length() < 0.8f;
@@ -89,7 +93,7 @@ namespace Hearthwick.Boats
             Rotation = new Vector3(0, Yaw, 0);
             GlobalPosition = at;
             Velocity = Vector3.Zero;
-            Motion = default; drift = Vector3.Zero; Drifting = false;
+            Motion = default; drift = Vector3.Zero; stream = Vector3.Zero; Drifting = false;
             net.Has = false;
         }
 
@@ -184,9 +188,18 @@ namespace Hearthwick.Boats
             if (Drifting) Drift(w, dt);
             else drift = drift.Lerp(Vector3.Zero, 1f - Mathf.Exp(-dt * 0.8f));
             Rotation = new Vector3(0, Yaw, 0);
+            // the river's current: only with someone in it (a boat left alone is tied up or pulled in), and not while
+            // they fish (they hold it with the oars)
+            var want = Vector3.Zero;
+            if (Rider != null && Rider.Rig.Hold == RigHold.None)
+            {
+                var (cx, cz) = R.Current(GlobalPosition.X, GlobalPosition.Z);
+                want = new Vector3(cx, 0, cz);
+            }
+            stream = stream.Lerp(want, 1f - Mathf.Exp(-dt * 1.2f));
 
             var before = GlobalPosition;
-            var v = Forward * Motion.Speed + drift;
+            var v = Forward * Motion.Speed + drift + stream;
             // running aground: shallow water ahead (at the bow, and either side of it) stops it with a bump
             if (w != null && v.LengthSquared() > 1e-4f)
             {
@@ -200,19 +213,21 @@ namespace Hearthwick.Boats
                 {
                     if (dir.Dot(Forward * Mathf.Sign(Motion.Speed == 0 ? 1 : Motion.Speed)) > 0.3f) Motion.Speed = -Motion.Speed * 0.15f;
                     drift = -drift * 0.3f;
-                    v = Forward * Motion.Speed + drift;
+                    // (the stream does not push it up the bank: what of it goes on into the shallows is lost)
+                    if (stream.Dot(dir) > 0f) stream -= dir * stream.Dot(dir);
+                    v = Forward * Motion.Speed + drift + stream;
                     if (Drifting) Yaw += dt * 0.6f;        // (adrift, it swings round off the bank)
                 }
             }
             Velocity = v;
             MoveAndSlide();
-            if (GetSlideCollisionCount() > 0) { Motion.Speed *= 1f - Mathf.Min(1f, dt * 3f); drift *= 1f - Mathf.Min(1f, dt * 3f); }
+            if (GetSlideCollisionCount() > 0) { float k = 1f - Mathf.Min(1f, dt * 3f); Motion.Speed *= k; drift *= k; stream *= k; }
             var p = GlobalPosition;
             if (w != null)
             {
                 // on the water's surface; never pushed up onto the bank
                 float water = w.Terrain.WaterAt(p.X, p.Z);
-                if (float.IsNaN(water) || water - w.Terrain.HeightAt(p) < R.Draft + 0.05f) { p = before; Motion.Speed = 0f; drift = Vector3.Zero; }
+                if (float.IsNaN(water) || water - w.Terrain.HeightAt(p) < R.Draft + 0.05f) { p = before; Motion.Speed = 0f; drift = Vector3.Zero; stream = Vector3.Zero; }
                 else p.Y = water;
                 // (the world's edge: no boat leaves it either)
                 const float m = WorldLayout.EdgeMargin;
@@ -231,31 +246,21 @@ namespace Hearthwick.Boats
             return !float.IsNaN(water) && water - w.Terrain.HeightAt(q) >= R.MinDepth && Mathf.Abs(water - level) < 0.45f;
         }
 
-        /// <summary>Adrift: down a river with the stream (turning to lie along it), on still water slowly round about.</summary>
+        /// <summary>Adrift: on a river the stream carries it (stream) and it turns to lie along it; on still water a breath
+        /// of wind takes it slowly round about.</summary>
         void Drift(GameWorld w, float dt)
         {
-            var p = GlobalPosition;
+            var (cx, cz) = R.Current(GlobalPosition.X, GlobalPosition.Z);
             var want = Vector3.Zero;
-            var at = new P2(p.X, p.Z);
-            float d = WorldLayout.RiverDist(at, out var river, out float along);
-            if (river != null && d < river.HalfWidthAt(along) + 2f && w != null && WorldLayout.CoastDist(p.X, p.Z) > 30f)
+            if (cx * cx + cz * cz > 0.04f)
             {
-                // downstream: the way `along` grows
-                WorldLayout.RiverDist(new P2(p.X + 1f, p.Z), out var r1, out float ax);
-                WorldLayout.RiverDist(new P2(p.X, p.Z + 1f), out var r2, out float az);
-                var flow = new Vector3(r1 == river ? ax - along : 0f, 0, r2 == river ? az - along : 0f);
-                if (flow.LengthSquared() > 1e-4f)
-                {
-                    want = flow.Normalized() * 0.55f;
-                    // lying along the stream, bow or stern first, whichever is nearer
-                    float yawTo = Mathf.Atan2(-want.X, -want.Z);
-                    if (Mathf.Abs(Mathf.AngleDifference(Yaw, yawTo)) > Mathf.Pi * 0.5f) yawTo += Mathf.Pi;
-                    Yaw = Mathf.LerpAngle(Yaw, yawTo, 1f - Mathf.Exp(-dt * 0.15f));
-                }
+                // lying along the stream, bow or stern first, whichever is nearer
+                float yawTo = Mathf.Atan2(-cx, -cz);
+                if (Mathf.Abs(Mathf.AngleDifference(Yaw, yawTo)) > Mathf.Pi * 0.5f) yawTo += Mathf.Pi;
+                Yaw = Mathf.LerpAngle(Yaw, yawTo, 1f - Mathf.Exp(-dt * 0.2f));
             }
             else
             {
-                // a breath of wind that wanders, and the boat turning slowly on the water
                 float a = time * 0.013f + Index * 2.1f + Mathf.Sin(time * 0.05f) * 1.5f;
                 want = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 0.16f;
                 Yaw += Mathf.Sin(time * 0.07f + Index) * 0.04f * dt;
@@ -292,7 +297,7 @@ namespace Hearthwick.Boats
         {
             var fx = w.Feature<WaterFx>();
             if (fx == null) return;
-            float sp = MoveSpeed;
+            float sp = ThroughWater;
             wakeIn -= dt;
             if (sp > 0.35f && wakeIn <= 0f)
             {
