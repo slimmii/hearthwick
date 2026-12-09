@@ -27,6 +27,10 @@ uniform float mist_density = 0.0;
 uniform vec3 mist_color : source_color = vec3(0.9, 0.93, 0.97);
 // how much of the cloud there is (it thins out toward the far plane)
 instance uniform float fade = 1.0;
+// the wall round the world's end (Clouds.Wall.cs) is merged into a few meshes: each vertex stays in its bank's model
+// space with the bank's number plus one in UV.x (0: a cloud of its own), and the bank's transform is column UV.x - 1 of
+// this texture (rows 0-2: the transform's rows; 3-5: its normal matrix' rows)
+uniform sampler2D wall_xf : filter_nearest, repeat_disable;
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -49,12 +53,21 @@ float noise3(vec3 x) {
 }
 
 void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wnrm = MODEL_NORMAL_MATRIX * NORMAL;
-	heapn = MODEL_NORMAL_MATRIX * (COLOR.rgb * 2.0 - 1.0);
 	opos = VERTEX;
 	hfrac = clamp(VERTEX.y, 0.0, 1.0);
 	crease = COLOR.a;
+	mat3 bank_nrm = mat3(1.0);
+	if (UV.x > 0.5) {
+		// a bank of the wall: stood where it is here (its instance is the world's origin)
+		int b = int(UV.x + 0.5) - 1;
+		vec4 r0 = texelFetch(wall_xf, ivec2(b, 0), 0), r1 = texelFetch(wall_xf, ivec2(b, 1), 0), r2 = texelFetch(wall_xf, ivec2(b, 2), 0);
+		VERTEX = vec3(dot(r0.xyz, VERTEX) + r0.w, dot(r1.xyz, VERTEX) + r1.w, dot(r2.xyz, VERTEX) + r2.w);
+		bank_nrm = transpose(mat3(texelFetch(wall_xf, ivec2(b, 3), 0).xyz, texelFetch(wall_xf, ivec2(b, 4), 0).xyz, texelFetch(wall_xf, ivec2(b, 5), 0).xyz));
+		NORMAL = bank_nrm * NORMAL;
+	}
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = MODEL_NORMAL_MATRIX * NORMAL;
+	heapn = MODEL_NORMAL_MATRIX * (bank_nrm * (COLOR.rgb * 2.0 - 1.0));
 }
 
 void fragment() {

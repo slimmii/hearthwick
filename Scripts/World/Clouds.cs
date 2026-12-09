@@ -49,9 +49,16 @@ namespace Hearthwick.World
             world = w;
             mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/clouds.gdshader") };
             var rng = new Random(5150);
+            // the shapes and the wall's banks one after another from the seed, the triangles side by side
+            var shapes = new List<Blob>[Variants + WallVariants];
+            for (int i = 0; i < Variants; i++) shapes[i] = CloudShape(rng, (float)i / (Variants - 1));
+            for (int i = 0; i < WallVariants; i++) shapes[Variants + i] = CloudShape(rng, 0.3f * i / (WallVariants - 1));
+            var banks = WallBanks(rng);
+            var geometry = new CloudGeometry[shapes.Length];
+            System.Threading.Tasks.Parallel.For(0, shapes.Length, i => geometry[i] = BuildCloud(shapes[i], coarse: i >= Variants));
             var meshes = new ArrayMesh[Variants];
-            for (int i = 0; i < Variants; i++) meshes[i] = BuildCloud(rng, (float)i / (Variants - 1));
-            BuildWall(rng);
+            for (int i = 0; i < Variants; i++) meshes[i] = CloudMesh(geometry[i]);
+            BuildWall(banks, geometry.AsSpan(Variants));
             // a jittered grid, so they never clump
             int grid = (int)Math.Ceiling(Math.Sqrt(Count));
             float cell = Range / grid;

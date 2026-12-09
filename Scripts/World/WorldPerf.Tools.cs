@@ -48,20 +48,38 @@ namespace Hearthwick.World
             return t;
         }
 
+        /// <summary>Each geometry's shadow casting before perf_set no_shadow turned it off.</summary>
+        readonly Dictionary<ulong, GeometryInstance3D.ShadowCastingSetting> shadowWas = new();
+
+        /// <summary>Whether a node of the world on n's path (n itself included) has a name starting with prefix.</summary>
+        bool OnPath(Node n, string prefix)
+        {
+            for (; n != null && n != world; n = n.GetParent())
+                if (n.Name.ToString().StartsWith(prefix)) return true;
+            return false;
+        }
+
+        /// <summary>A node's path below the world with its numbers left out (a kind of thing rather than one of them).</summary>
+        string Kind(Node n) => System.Text.RegularExpressions.Regex.Replace(n.GetPath().ToString().Replace(world.GetPath().ToString() + "/", ""), "-?[0-9]+", "#");
+
         void RegisterTools(McpRegistry r)
         {
             r.Add("perf_set", "Turns render settings off and on to see what each costs (for tuning; nothing is saved, and a new game " +
                 "does not put them back): ssao, glow, fog, debanding, msaa (0 to 3), the sun's shadows, their distance and splits " +
                 "(1, 2 or 4), the shadow atlas size, the 3D resolution scale, the camera's far plane, the mesh LOD threshold and " +
                 "occlusion culling. noprocess=\"Class\" stops _Process on every node of that C# or engine class, process=\"Class\" " +
-                "starts it again (the count is in 'touched').",
+                "starts it again (the count is in 'touched'). no_shadow=\"prefix\" stops every geometry instance with a node of that name " +
+                "prefix on its path below the world (\"rail_sleeper\", \"OpenMesh\", \"Ropes\") from casting shadows, shadow=\"prefix\" " +
+                "gives them their own setting back (for seeing whether a shadow shows; the count is in 'touched').",
                 S.Object(("ssao", S.Bool("SSAO on or off.")), ("glow", S.Bool("Glow on or off.")), ("fog", S.Bool("Fog on or off.")),
                     ("deband", S.Bool("Debanding on or off.")), ("msaa", S.Int("3D MSAA: 0 off, 1 2x, 2 4x, 3 8x.", 0, 3)),
                     ("shadows", S.Bool("The sun's shadows on or off.")), ("shadow_distance", S.Num("The sun's shadow distance (m).", 1)),
                     ("shadow_splits", S.Int("The sun's shadow cascades: 1, 2 or 4.", 1, 4)), ("shadow_size", S.Int("The directional shadow atlas size (px).", 256, 16384)),
                     ("scale", S.Num("The 3D resolution scale.", 0.1, 2)), ("far", S.Num("The camera's far plane (m).", 10)),
                     ("lod_threshold", S.Num("The viewport's mesh LOD threshold (px).", 0)), ("occlusion", S.Bool("Occlusion culling on or off.")),
-                    ("noprocess", S.Str("Stop _Process on every node of this class.")), ("process", S.Str("Start it again."))),
+                    ("noprocess", S.Str("Stop _Process on every node of this class.")), ("process", S.Str("Start it again.")),
+                    ("no_shadow", S.Str("Stop every geometry under a node of the world whose name starts with this from casting shadows.")),
+                    ("shadow", S.Str("Give those their own shadow casting back."))),
                 async (c, a) =>
                 {
                     var env = world.Time.Env.Environment;
@@ -92,6 +110,22 @@ namespace Hearthwick.World
                         if (string.IsNullOrEmpty(cls)) continue;
                         foreach (var n in Walk(GetTree().Root).ToList())
                             if (n.GetType().Name == cls || n.GetClass() == cls) { n.SetProcess(on); touched++; }
+                    }
+                    foreach (var (prefix, cast) in new[] { (a.Str("no_shadow"), false), (a.Str("shadow"), true) })
+                    {
+                        if (string.IsNullOrEmpty(prefix)) continue;
+                        foreach (var n in Walk(world))
+                            if (n is GeometryInstance3D g && OnPath(g, prefix))
+                            {
+                                ulong id = g.GetInstanceId();
+                                if (!cast)
+                                {
+                                    if (!shadowWas.ContainsKey(id)) shadowWas[id] = g.CastShadow;
+                                    g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                                    touched++;
+                                }
+                                else if (shadowWas.Remove(id, out var was)) { g.CastShadow = was; touched++; }
+                            }
                     }
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     return McpToolResult.Json(new JsonObject
@@ -151,13 +185,37 @@ namespace Hearthwick.World
             r.Add("perf_tris", "Counts the triangles of the visible geometry per child of the world (multimeshes times their " +
                 "instances): instances, surfaces, triangles, those that cast shadows, how many have no visibility range, and the " +
                 "biggest meshes by path. within=m only counts geometry that near the camera.",
-                S.Object(("within", S.Num("Only geometry within this distance of the camera (m).", 0)), ("top", S.Int("How many of the biggest to list per child (default 4).", 0, 100))),
+                S.Object(("within", S.Num("Only geometry within this distance of the camera (m).", 0)), ("top", S.Int("How many of the biggest to list per child (default 4).", 0, 100)),
+                    ("casters", S.Bool("Instead: the visible geometry that casts shadows by kind (its path with the numbers left out), with " +
+                        "instances and triangles, the biggest first; within then goes by the geometry's bounds."))),
                 async (c, a) =>
                 {
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     var cam = world.Cam.Camera.GlobalPosition;
                     float within = (float)a.Num("within", 1e9);
                     int k = a.Int("top", 4);
+                    if (a.Bool("casters", false))
+                    {
+                        var kinds = new Dictionary<string, (int Instances, long Tris)>();
+                        foreach (var n in Walk(world))
+                        {
+                            if (n is not GeometryInstance3D g || !g.IsVisibleInTree() || g.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off) continue;
+                            var box = g.GlobalTransform * g.GetAabb();
+                            var near = cam.Clamp(box.Position, box.End);
+                            if (near.DistanceTo(cam) > within) continue;
+                            long t = 0;
+                            if (g is MeshInstance3D mi && mi.Mesh != null) t = Triangles(mi.Mesh);
+                            else if (g is MultiMeshInstance3D mm && mm.Multimesh?.Mesh != null)
+                                t = Triangles(mm.Multimesh.Mesh) * (mm.Multimesh.VisibleInstanceCount >= 0 ? mm.Multimesh.VisibleInstanceCount : mm.Multimesh.InstanceCount);
+                            string kind = Kind(n);
+                            var was = kinds.GetValueOrDefault(kind);
+                            kinds[kind] = (was.Instances + 1, was.Tris + t);
+                        }
+                        var list = new JsonArray();
+                        foreach (var kv in kinds.OrderByDescending(x => x.Value.Tris).Take(k))
+                            list.Add((JsonNode)$"{kv.Value.Tris} {kv.Key} ({kv.Value.Instances})");
+                        return McpToolResult.Json(new JsonObject { ["kinds"] = kinds.Count, ["casters"] = list });
+                    }
                     string worldPath = world.GetPath().ToString() + "/";
                     var per = new JsonObject();
                     foreach (var top in world.GetChildren())

@@ -135,12 +135,15 @@ namespace Hearthwick.World
         /// about BaseSoft (model units).</summary>
         const float BaseSquash = 0.12f, BaseSoft = 0.06f;
 
-        /// <summary>One cumulus as a mesh (tower 0..1 heaps it higher); coarse for the wall round the world's end, which
-        /// is only ever seen from afar.</summary>
-        ArrayMesh BuildCloud(Random rng, float tower, bool coarse = false)
+        /// <summary>A cumulus' triangles: positions and puff normals in model units, the heap's normal and the crease
+        /// packed in the colours (clouds.gdshader).</summary>
+        readonly record struct CloudGeometry(Vector3[] V, Vector3[] N, Color[] C, int[] I);
+
+        /// <summary>One cumulus' triangles from its puffs (CloudShape); coarse for the wall round the world's end, which
+        /// is only ever seen from afar. Touches nothing of the engine, so the clouds are built side by side.</summary>
+        static CloudGeometry BuildCloud(List<Blob> puffs, bool coarse = false)
         {
-            var puffs = CloudShape(rng, tower);
-            var V = new List<Vector3>(); var N = new List<Vector3>(); var C = new List<Color>(); var UV = new List<Vector2>();  // (unused: zero)
+            var V = new List<Vector3>(); var N = new List<Vector3>(); var C = new List<Color>();
             var I = new List<int>();
             static Color Pack(Vector3 heap, float crease) => new(heap.X * 0.5f + 0.5f, heap.Y * 0.5f + 0.5f, heap.Z * 0.5f + 0.5f, crease);
             // Godot's front faces are clockwise seen from the front: the winding follows the normals
@@ -190,7 +193,7 @@ namespace Hearthwick.World
                             nb = new Vector3(nb.X, nb.Y / slope, nb.Z).Normalized();
                             nh = new Vector3(nh.X, nh.Y / slope, nh.Z).Normalized();
                         }
-                        V.Add(p); N.Add(nb); UV.Add(Vector2.Zero); C.Add(Pack(nh, crease));
+                        V.Add(p); N.Add(nb); C.Add(Pack(nh, crease));
                     }
                 }
                 for (int a = 0; a < lat; a++)
@@ -202,13 +205,20 @@ namespace Hearthwick.World
                         Tri(first + o0, first + o2, first + o3);
                     }
             }
+            return new CloudGeometry(V.ToArray(), N.ToArray(), C.ToArray(), I.ToArray());
+        }
+
+        /// <summary>A cloud's geometry as a mesh with the clouds' material. UV.x is zero for a cloud of its own and, for
+        /// the wall's merged banks, the bank's number plus one (clouds.gdshader takes its transform from wall_xf).</summary>
+        ArrayMesh CloudMesh(CloudGeometry g, Vector2[] uv = null)
+        {
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = V.ToArray();
-            arrays[(int)Mesh.ArrayType.Normal] = N.ToArray();
-            arrays[(int)Mesh.ArrayType.Color] = C.ToArray();
-            arrays[(int)Mesh.ArrayType.TexUV] = UV.ToArray();
-            arrays[(int)Mesh.ArrayType.Index] = I.ToArray();
+            arrays[(int)Mesh.ArrayType.Vertex] = g.V;
+            arrays[(int)Mesh.ArrayType.Normal] = g.N;
+            arrays[(int)Mesh.ArrayType.Color] = g.C;
+            arrays[(int)Mesh.ArrayType.TexUV] = uv ?? new Vector2[g.V.Length];
+            arrays[(int)Mesh.ArrayType.Index] = g.I;
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             mesh.SurfaceSetMaterial(0, mat);

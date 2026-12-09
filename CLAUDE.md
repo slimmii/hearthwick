@@ -301,7 +301,8 @@ README.md has the overview, controls and the extension points.
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
   instances share the GPU, so plain fps is noisy; with `frames` also frame-time percentiles, the phases of a frame,
   each feature's Tick, KB allocated per frame, GCs and slow frames), `perf_set` / `perf_census` / `perf_tris` (render
-  switches, node and triangle counts). `tools/perf_bench.py` measures a running session through fixed views into
+  switches, node and triangle counts; `perf_set` `no_shadow` / `shadow` turns a kind's shadows off and back by node name,
+  `perf_tris` `casters` lists what casts shadows by kind). `tools/perf_bench.py` measures a running session through fixed views into
   `dist/perf/<label>/` (`--compare a b`, `--server` for an idle dedicated host; docs/perf-plan.md), `sky_debug` (`aurora`: 0..1 forces the northern lights, -1 gives them
   back to the night; it reports `aurora_tonight`), `snowfall` (`force`, and how snowy the camera's place is),
   `ambient_list`. Railway: `railway_info`, `train_board`
