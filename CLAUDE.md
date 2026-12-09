@@ -230,6 +230,10 @@ README.md has the overview, controls and the extension points.
   as `PlayerAction.Wasd`), and neither should other per-frame code: no string handed to Godot where it wants a
   `StringName` (`GameInput.Pressed` / `JustPressed`, `static readonly StringName` shader parameters), no
   `IntersectRay` (a `RayCast3D` asked with `ForceRaycastUpdate`), no `GetChildren` / `GetNodesInGroup` per frame.
+  A rig nobody sees is not posed (`Characters/CharacterRig.Seen.cs`: `InSight`, the main camera's picture and the
+  shadows in it; never in a game without a window), so nothing that matters to play may hang on a joint's place:
+  ask the model (where someone stands, `Seat.RigAt`, `CharacterRig.GuitarAt`), not a bone. Whoever opens doors by
+  walking up to them registers with `World/DoorOpeners.cs`; lots do nothing by themselves (`LotsFeature.Tick`).
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
   shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,
