@@ -287,7 +287,7 @@ README.md has the overview, controls and the extension points.
   `--animal-gallery` stands a few of each farm animal, the mountain goats and the dogs in a row (`=dogs`: the dogs only, from close by). `--aurora[=0..1]` makes the northern lights play every
   night wherever you stand, `--snowfall[=0..1]` makes it snow there (the north starts around z = -450: try
   `--pos=-150,-640`, the snowy town Crowcross is at `--pos=75,-560`). `--storm[=0..1]` shows the storm of the world's
-  end wherever you stand (its look only: the wind holds nobody back, and one faints only where the real one is), `--map-png=<file>` saves the map's sheet when it is painted. `--faceted-characters` is a trial: characters and
+  end wherever you stand (its look only: the wind holds nobody back, and one faints only where the real one is), `--map-png=<file>` saves the map's sheet when it is painted. The world is drawn at the window's resolution up to 2560 x 1440 pixels and scaled up beyond (`World/RenderScale.cs`; `--render-scale=1` draws it at full size whatever the window). `--faceted-characters` is a trial: characters and
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
