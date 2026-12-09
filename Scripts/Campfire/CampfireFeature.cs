@@ -187,7 +187,8 @@ namespace Hearthwick.Campfire
                 }
             }
             if (SeatFire(p) is Fire sat && sat.Lit(Now)) world.Feature<Journal.JournalFeature>()?.Deed("campfire");
-            Draw(dt);
+            // (the flames, the glow, the light and the sparks are only for the eye: what burns follows from the clock)
+            if (!Display.Headless) Draw(dt);
         }
 
         void Press(PlayerCharacter p)

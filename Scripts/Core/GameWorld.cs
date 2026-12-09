@@ -189,7 +189,7 @@ namespace Hearthwick.Core
             Focus = null;
             inReach.Clear();
             scored.Clear();
-            if (Mode != GameMode.Play || Player.Fainted) { picked = null; return; }
+            if (Mode != GameMode.Play || Player.Fainted || SharedWorld.LocalAbsent) { picked = null; return; }
             var p = Player.GlobalPosition;
             bool riding = Player.Riding != null;
             if (riding) p = Player.Riding.GlobalPosition;

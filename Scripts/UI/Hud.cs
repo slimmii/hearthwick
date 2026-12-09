@@ -41,6 +41,8 @@ namespace Hearthwick.UI
 
         public override void _Ready()
         {
+            // (a headless game, a dedicated host or an agent's body, shows nobody a HUD; toasts still come and go)
+            if (Display.Headless) SetProcess(false);
             MouseFilter = MouseFilterEnum.Ignore;
             clock = UiTheme.Label("09:00", 20);
             clockPanel = UiTheme.Panel(clock, UiTheme.Box(new Color(UiTheme.Cream, 0.92f), UiTheme.Brown, 2, 12, 12, 3));
