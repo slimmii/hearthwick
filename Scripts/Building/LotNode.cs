@@ -21,7 +21,7 @@ namespace Hearthwick.Building
         public float GroundY { get; private set; }
 
         readonly List<Node3D> levelNodes = new();
-        readonly List<(MeshInstance3D Walls, MeshInstance3D Cut, MeshInstance3D Floor, MeshInstance3D Props, MeshInstance3D Roof)> levelMeshes = new();
+        readonly List<(MeshInstance3D Walls, MeshInstance3D Cut, MeshInstance3D Floor, MeshInstance3D Props, MeshInstance3D Yard, MeshInstance3D Roof)> levelMeshes = new();
         readonly List<StaticBody3D> bodies = new();
         // whether a level's cut-away walls are made for what stands now (they are made the first time they show)
         readonly bool[] cutMade = new bool[LotModel.MaxLevels];
@@ -60,9 +60,10 @@ namespace Hearthwick.Building
                 var c = new MeshInstance3D { Name = "WallsCut", Visible = false };
                 var f = new MeshInstance3D { Name = "Floor" };
                 var p = new MeshInstance3D { Name = "Props" };
+                var y = new MeshInstance3D { Name = "Yard" };
                 var r = new MeshInstance3D { Name = "Roof" };
-                foreach (var mi in new[] { w, c, f, p, r }) n.AddChild(mi);
-                levelMeshes.Add((w, c, f, p, r));
+                foreach (var mi in new[] { w, c, f, p, y, r }) n.AddChild(mi);
+                levelMeshes.Add((w, c, f, p, y, r));
             }
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
@@ -112,8 +113,8 @@ namespace Hearthwick.Building
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = meshes.Levels[l];
-                var (w, c, f, p, r) = levelMeshes[l];
-                w.Mesh = lm.Walls?.Mesh; c.Mesh = null; cutMade[l] = false; f.Mesh = lm.Floor?.Mesh; p.Mesh = lm.Props?.Mesh; r.Mesh = lm.Roof?.Mesh;
+                var (w, c, f, p, y, r) = levelMeshes[l];
+                w.Mesh = lm.Walls?.Mesh; c.Mesh = null; cutMade[l] = false; f.Mesh = lm.Floor?.Mesh; p.Mesh = lm.Props?.Mesh; y.Mesh = lm.Yard?.Mesh; r.Mesh = lm.Roof?.Mesh;
             }
             // collision
             foreach (var body in bodies)
@@ -139,10 +140,11 @@ namespace Hearthwick.Building
             // doors
             foreach (var d in doors) d.Hinge.QueueFree();
             doors.Clear();
+            ajar = false;
             foreach (var d in meshes.Doors)
             {
                 var hinge = new Node3D { Transform = d.Hinge, Name = "Door" };
-                hinge.AddChild(new MeshInstance3D { Mesh = d.Mesh.Mesh });
+                hinge.AddChild(new MeshInstance3D { Mesh = d.Mesh.Mesh, VisibilityRangeEnd = DoorRange });
                 levelNodes[d.Level].AddChild(hinge);
                 doors.Add((hinge, d, 0f));
             }
@@ -192,7 +194,8 @@ namespace Hearthwick.Building
                 levelNodes[l].Visible = vis;
                 // hidden floors stay solid for walkers but let the camera through
                 bodies[l].CollisionLayer = vis ? Terrain.LayerBuilding : Terrain.LayerHidden;
-                var (w, c, f, p, r) = levelMeshes[l];
+                var (w, c, f, p, _, r) = levelMeshes[l];
+                f.Visible = p.Visible = RoomsSeen;
                 bool cutNow = Editing && Cutaway && l == ViewLevel;
                 if (cutNow && !cutMade[l]) { c.Mesh = BuildingMesher.CutWalls(Model, l)?.Mesh; cutMade[l] = true; }
                 w.Visible = !cutNow;
@@ -209,6 +212,27 @@ namespace Hearthwick.Building
         }
 
         int insideLevel;
+
+        // Whether a door stands open (or swings). With every door shut and the roof on, the rooms are closed: walls, window
+        // glass (opaque) and roof all round, the door leaves filling their frames. Nothing inside them (their floors and
+        // props, LevelMeshes) can be seen then, nor can its shadow fall anywhere seen, so they are not drawn at all.
+        bool ajar;
+        bool RoomsSeen => ajar || interior || Editing || RoomsAlways;
+        /// <summary>Draws the rooms of every lot even while they are closed (MCP lots_perf: to compare pictures).</summary>
+        public static bool RoomsAlways;
+        /// <summary>Are this lot's rooms drawn right now?</summary>
+        public bool RoomsShown => RoomsSeen;
+
+        public void ShowRooms()
+        {
+            bool seen = RoomsSeen;
+            for (int l = 0; l < LotModel.MaxLevels; l++)
+            {
+                var (_, _, f, p, _, _) = levelMeshes[l];
+                f.Visible = p.Visible = seen;
+            }
+        }
+
         /// <summary>Is the player in one of this lot's rooms right now (its roof taken off)?</summary>
         public bool PlayerInside => interior && !Editing;
 
@@ -277,6 +301,7 @@ namespace Hearthwick.Building
                 if (playerNear || nearOpeners.Count > 0 || doorsMoving)
                 {
                     doorsMoving = false;
+                    bool open = false;
                     var lp = toLocal * pp;
                     float k = 1f - Mathf.Exp(-dt * 6f);
                     for (int i = 0; i < doors.Count; i++)
@@ -284,6 +309,8 @@ namespace Hearthwick.Building
                         var (h, leaf, ang) = doors[i];
                         bool near = (playerNear && lp.DistanceTo(leaf.Center) < DoorReach) || NearOpener(leaf.Center);
                         float target = near ? DoorOpen : 0f;
+                        // (the rooms show from the frame a door starts to open until it is shut again)
+                        if (near || ang != 0f) open = true;
                         if (ang == target) continue;
                         ang = Mathf.Lerp(ang, target, k);
                         // (settled: the last step to the end, so a door at rest is not written again)
@@ -292,6 +319,7 @@ namespace Hearthwick.Building
                         h.Transform = leaf.Hinge * new Transform3D(new Basis(Vector3.Up, ang * leaf.OpenSign), Vector3.Zero);
                         doors[i] = (h, leaf, ang);
                     }
+                    if (open != ajar) { ajar = open; ShowRooms(); }
                 }
             }
             foreach (var g in gates)
@@ -360,6 +388,13 @@ namespace Hearthwick.Building
         const float BoardY = 1.42f, BoardH = 0.46f, TextZ = -0.052f;
         const int TitlePx = 96, SmallPx = 50;
         const float LetterSize = 0.0018f;
+        // How far things are drawn that would be under a pixel beyond: at 1080p with the camera's 60 degrees a pixel is
+        // 2 tan(30°) / 1080 = 1.07 mm per metre away. A line of the name is TitlePx * LetterSize = 0.17 m high (a pixel at
+        // 162 m), the small lettering 0.09 m (84 m), a door leaf 0.98 m wide (917 m); twice that for the lettering and a
+        // fifth more for the leaves, so not even its smudge goes.
+        const float PxPerMetre = 1080f / 1.1547f;
+        const float TitleRange = 2f * TitlePx * LetterSize * PxPerMetre, SmallRange = 2f * SmallPx * LetterSize * PxPerMetre;
+        const float DoorRange = 1.2f * (DoorW - 0.02f) * PxPerMetre;
         static readonly Color Ink = Palette.Hex("#3a2213"), InkSoft = Palette.Hex("#6b4a30"), Cream = Palette.Hex("#fbefd5"), RiderRed = Palette.Hex("#c4513a");
         Label3D titleLabel, sizeLabel, riderLabel;
         MeshInstance3D rider;
@@ -378,6 +413,7 @@ namespace Hearthwick.Building
 
         Label3D Lettering(Font font, int px, Color c) => new()
         {
+            VisibilityRangeEnd = px > SmallPx ? TitleRange : SmallRange,
             Font = font, FontSize = px, PixelSize = LetterSize, Modulate = c, OutlineSize = 0, Shaded = true, DoubleSided = false,
             AlphaCut = Label3D.AlphaCutMode.OpaquePrepass, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             RotationDegrees = new Vector3(0, 180, 0), TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
