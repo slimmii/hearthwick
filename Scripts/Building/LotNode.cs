@@ -21,7 +21,7 @@ namespace Hearthwick.Building
         public float GroundY { get; private set; }
 
         readonly List<Node3D> levelNodes = new();
-        readonly List<(MeshInstance3D Walls, MeshInstance3D Cut, MeshInstance3D Floor, MeshInstance3D Props, MeshInstance3D Roof)> levelMeshes = new();
+        readonly List<(MeshInstance3D Walls, MeshInstance3D Cut, MeshInstance3D Floor, MeshInstance3D Props, MeshInstance3D Yard, MeshInstance3D Roof)> levelMeshes = new();
         readonly List<StaticBody3D> bodies = new();
         // whether a level's cut-away walls are made for what stands now (they are made the first time they show)
         readonly bool[] cutMade = new bool[LotModel.MaxLevels];
@@ -56,13 +56,14 @@ namespace Hearthwick.Building
                 var n = new Node3D { Name = "Level" + l };
                 AddChild(n);
                 levelNodes.Add(n);
-                var w = new MeshInstance3D { Name = "Walls" };
+                var w = new MeshInstance3D { Name = "Walls", LodBias = LodBias };
                 var c = new MeshInstance3D { Name = "WallsCut", Visible = false };
                 var f = new MeshInstance3D { Name = "Floor" };
-                var p = new MeshInstance3D { Name = "Props" };
-                var r = new MeshInstance3D { Name = "Roof" };
-                foreach (var mi in new[] { w, c, f, p, r }) n.AddChild(mi);
-                levelMeshes.Add((w, c, f, p, r));
+                var p = new MeshInstance3D { Name = "Props", LodBias = LodBias };
+                var y = new MeshInstance3D { Name = "Yard", LodBias = LodBias };
+                var r = new MeshInstance3D { Name = "Roof", LodBias = LodBias };
+                foreach (var mi in new[] { w, c, f, p, y, r }) n.AddChild(mi);
+                levelMeshes.Add((w, c, f, p, y, r));
             }
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
@@ -90,7 +91,9 @@ namespace Hearthwick.Building
 
         // ---- rebuilding
 
-        public void Rebuild() => Rebuild(MeshesOf(Model, Snowy));
+        /// <summary>Rebuilds what stands on the lot from its model, here and now (an edit, an undo, a change from the network).
+        /// Its levels of detail follow once the edits have stopped for a second and nobody builds on it (LodsLater).</summary>
+        public void Rebuild() => Rebuild(MeshesOf(Model, Snowy), LodDelay);
 
         /// <summary>(in the snowy north the roofs lie under snow)</summary>
         public bool Snowy => WorldLayout.Snowy(Site.Center);
@@ -103,17 +106,138 @@ namespace Hearthwick.Building
             catch (Exception e) { return (null, e); }
         }
 
-        /// <summary>Puts what the model draws (MeshesOf, worked out for this lot's model) in the world.</summary>
-        public void Rebuild((BuildingMeshes Meshes, Exception Failed) built)
+        // ---- levels of detail
+        // The walls, roofs, props and door leaves get the engine's levels of detail (MeshData.MakeLods): the same vertices,
+        // fewer triangles from further away. Only their plain vertex-coloured surfaces: the simplifier keeps colours and
+        // the shape but not texture coordinates, so the patterned ones (stone, plaster, roof tiles) stay whole. The engine
+        // takes a level once its error is under mesh_lod_threshold pixels (1); LodBias 4 makes that a quarter of a pixel,
+        // which leaves the picture as it was at any distance (compared at 20 to 400 m).
+        //
+        // They cost about a microsecond a triangle, as much again as the mesher, so they are not in the way of anything: a
+        // lot is put in the world without them (at start, on every rebuild) and a few worker threads (LodThreads) work
+        // them out afterwards and make the new meshes too, so all the main thread does is hand them to the instances
+        // (ApplyLods). Not in a game without a window, where nobody sees them.
+        const float LodBias = 4f;
+        const double LodDelay = 1.0;
+        static readonly int LodThreads = Math.Max(1, System.Environment.ProcessorCount / 4);
+
+        static bool Plain(Material m) => m == Mat.Toon || m == Mat.NightGlow;
+
+        static IEnumerable<MeshData> Lodded(BuildingMeshes m)
+        {
+            foreach (var lm in m.Levels)
+                foreach (var d in new[] { lm.Walls, lm.Roof, lm.Yard, lm.Props })
+                    if (d != null) yield return d;
+            foreach (var d in m.Doors) yield return d.Mesh;
+        }
+
+        // what the last rebuild drew without levels of detail: the instances, the meshes they were given, those meshes' data
+        List<(MeshInstance3D Mi, ArrayMesh Made, MeshData Data)> lodPending;
+        bool lodsAfterBuild;
+
+        /// <summary>Starts on the levels of detail of what Rebuild just drew, after a while (seconds).</summary>
+        void LodsLater(BuildingMeshes meshes, double after)
+        {
+            var list = new List<(MeshInstance3D, ArrayMesh, MeshData)>();
+            for (int l = 0; l < LotModel.MaxLevels; l++)
+            {
+                var lm = meshes.Levels[l];
+                var (w, _, _, p, y, r) = levelMeshes[l];
+                foreach (var (mi, d) in new[] { (w, lm.Walls), (r, lm.Roof), (y, lm.Yard), (p, lm.Props) })
+                    if (d != null) list.Add((mi, mi.Mesh as ArrayMesh, d));
+            }
+            foreach (var (hinge, leaf, _) in doors)
+                if (hinge.GetChildCount() > 0 && hinge.GetChild(0) is MeshInstance3D mi) list.Add((mi, mi.Mesh as ArrayMesh, leaf.Mesh));
+            lodPending = list;
+            int rev = Revision;
+            if (after > 0 && IsInsideTree()) GetTree().CreateTimer(after).Timeout += () => StartLods(rev);
+            else StartLods(rev);
+        }
+
+        void StartLods(int rev)
+        {
+            // (a newer rebuild waits for its own turn)
+            if (!IsInstanceValid(this) || rev != Revision || lodPending == null) return;
+            if (Editing) { lodsAfterBuild = true; return; }
+            var list = lodPending;
+            lodPending = null;
+            string id = Site.Id;
+            QueueLods(() =>
+            {
+                var made = new ArrayMesh[list.Count];
+                try
+                {
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        var d = list[i].Data;
+                        d.MakeLods(Plain);
+                        if (d.HasLods) made[i] = d.ToMesh();
+                    }
+                }
+                catch (Exception e) { GD.PrintErr($"[lot] {id}: levels of detail failed: {e.Message}"); made = new ArrayMesh[list.Count]; }
+                Callable.From(() => ApplyLods(rev, list, made)).CallDeferred();
+            });
+        }
+
+        /// <summary>Gives the instances their meshes with levels of detail (main thread), if nothing was rebuilt meanwhile.</summary>
+        void ApplyLods(int rev, List<(MeshInstance3D Mi, ArrayMesh Made, MeshData Data)> list, ArrayMesh[] made)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (IsInstanceValid(this))
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var (mi, was, d) = list[i];
+                    if (rev == Revision && made[i] != null && IsInstanceValid(mi) && mi.Mesh == was) mi.Mesh = made[i];
+                    d.Surfaces.Clear();
+                }
+            lodMainMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            if (--lodsOut == 0 && lodClock.ElapsedMilliseconds > 2000)
+                GD.Print($"[lots] levels of detail in after {lodClock.ElapsedMilliseconds} ms ({lodMainMs:0.0} ms of it on the main thread)");
+        }
+
+        // the jobs for the levels of detail, worked off by at most LodThreads threads of the pool at once
+        static readonly System.Collections.Concurrent.ConcurrentQueue<Action> lodQueue = new();
+        static int lodWorkers;
+        // (main thread: how many lots' levels are on the way, since when, how long the main thread spent on them)
+        static int lodsOut;
+        static readonly System.Diagnostics.Stopwatch lodClock = new();
+        static double lodMainMs;
+
+        static void QueueLods(Action job)
+        {
+            if (lodsOut++ == 0) { lodClock.Restart(); lodMainMs = 0; }
+            lodQueue.Enqueue(job);
+            if (System.Threading.Interlocked.Increment(ref lodWorkers) <= LodThreads) System.Threading.Tasks.Task.Run(DrainLods);
+            else System.Threading.Interlocked.Decrement(ref lodWorkers);
+        }
+
+        static void DrainLods()
+        {
+            while (true)
+            {
+                while (lodQueue.TryDequeue(out var job)) job();
+                System.Threading.Interlocked.Decrement(ref lodWorkers);
+                // (a job queued just now, after the queue looked empty, has started a worker of its own unless there were enough)
+                if (lodQueue.IsEmpty) return;
+                if (System.Threading.Interlocked.Increment(ref lodWorkers) > LodThreads) { System.Threading.Interlocked.Decrement(ref lodWorkers); return; }
+            }
+        }
+
+        /// <summary>Puts what the model draws (MeshesOf, worked out for this lot's model) in the world, and its levels of
+        /// detail lodsAfter seconds later.</summary>
+        public void Rebuild((BuildingMeshes Meshes, Exception Failed) built, double lodsAfter = 0)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             if (built.Failed != null) { GD.PrintErr($"[lot] {Site.Id}: mesher failed: {built.Failed}"); return; }
             var meshes = built.Meshes;
+            // (their arrays are wanted again for the levels of detail; those of what stood before are not)
+            lodPending = null;
+            if (!DoorOpeners.Headless) foreach (var d in Lodded(meshes)) d.Keep = true;
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = meshes.Levels[l];
-                var (w, c, f, p, r) = levelMeshes[l];
-                w.Mesh = lm.Walls?.Mesh; c.Mesh = null; cutMade[l] = false; f.Mesh = lm.Floor?.Mesh; p.Mesh = lm.Props?.Mesh; r.Mesh = lm.Roof?.Mesh;
+                var (w, c, f, p, y, r) = levelMeshes[l];
+                w.Mesh = lm.Walls?.Mesh; c.Mesh = null; cutMade[l] = false; f.Mesh = lm.Floor?.Mesh; p.Mesh = lm.Props?.Mesh; y.Mesh = lm.Yard?.Mesh; r.Mesh = lm.Roof?.Mesh;
             }
             // collision
             foreach (var body in bodies)
@@ -139,10 +263,11 @@ namespace Hearthwick.Building
             // doors
             foreach (var d in doors) d.Hinge.QueueFree();
             doors.Clear();
+            ajar = false;
             foreach (var d in meshes.Doors)
             {
                 var hinge = new Node3D { Transform = d.Hinge, Name = "Door" };
-                hinge.AddChild(new MeshInstance3D { Mesh = d.Mesh.Mesh });
+                hinge.AddChild(new MeshInstance3D { Mesh = d.Mesh.Mesh, VisibilityRangeEnd = DoorRange, LodBias = LodBias });
                 levelNodes[d.Level].AddChild(hinge);
                 doors.Add((hinge, d, 0f));
             }
@@ -179,6 +304,7 @@ namespace Hearthwick.Building
             UpdateSign();
             RefreshGrid();
             ApplyView();
+            if (!DoorOpeners.Headless) LodsLater(meshes, lodsAfter);
             if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id} rebuilt in {sw.ElapsedMilliseconds} ms ({meshes.Boxes.Count} shapes)");
         }
 
@@ -192,7 +318,8 @@ namespace Hearthwick.Building
                 levelNodes[l].Visible = vis;
                 // hidden floors stay solid for walkers but let the camera through
                 bodies[l].CollisionLayer = vis ? Terrain.LayerBuilding : Terrain.LayerHidden;
-                var (w, c, f, p, r) = levelMeshes[l];
+                var (w, c, f, p, _, r) = levelMeshes[l];
+                f.Visible = p.Visible = RoomsSeen;
                 bool cutNow = Editing && Cutaway && l == ViewLevel;
                 if (cutNow && !cutMade[l]) { c.Mesh = BuildingMesher.CutWalls(Model, l)?.Mesh; cutMade[l] = true; }
                 w.Visible = !cutNow;
@@ -206,9 +333,31 @@ namespace Hearthwick.Building
             }
             if (grid != null) grid.Visible = Editing;
             lightsDirty = true;
+            if (!Editing && lodsAfterBuild) { lodsAfterBuild = false; StartLods(Revision); }
         }
 
         int insideLevel;
+
+        // Whether a door stands open (or swings). With every door shut and the roof on, the rooms are closed: walls, window
+        // glass (opaque) and roof all round, the door leaves filling their frames. Nothing inside them (their floors and
+        // props, LevelMeshes) can be seen then, nor can its shadow fall anywhere seen, so they are not drawn at all.
+        bool ajar;
+        bool RoomsSeen => ajar || interior || Editing || RoomsAlways;
+        /// <summary>Draws the rooms of every lot even while they are closed (MCP lots_perf: to compare pictures).</summary>
+        public static bool RoomsAlways;
+        /// <summary>Are this lot's rooms drawn right now?</summary>
+        public bool RoomsShown => RoomsSeen;
+
+        public void ShowRooms()
+        {
+            bool seen = RoomsSeen;
+            for (int l = 0; l < LotModel.MaxLevels; l++)
+            {
+                var (_, _, f, p, _, _) = levelMeshes[l];
+                f.Visible = p.Visible = seen;
+            }
+        }
+
         /// <summary>Is the player in one of this lot's rooms right now (its roof taken off)?</summary>
         public bool PlayerInside => interior && !Editing;
 
@@ -277,6 +426,7 @@ namespace Hearthwick.Building
                 if (playerNear || nearOpeners.Count > 0 || doorsMoving)
                 {
                     doorsMoving = false;
+                    bool open = false;
                     var lp = toLocal * pp;
                     float k = 1f - Mathf.Exp(-dt * 6f);
                     for (int i = 0; i < doors.Count; i++)
@@ -284,6 +434,8 @@ namespace Hearthwick.Building
                         var (h, leaf, ang) = doors[i];
                         bool near = (playerNear && lp.DistanceTo(leaf.Center) < DoorReach) || NearOpener(leaf.Center);
                         float target = near ? DoorOpen : 0f;
+                        // (the rooms show from the frame a door starts to open until it is shut again)
+                        if (near || ang != 0f) open = true;
                         if (ang == target) continue;
                         ang = Mathf.Lerp(ang, target, k);
                         // (settled: the last step to the end, so a door at rest is not written again)
@@ -292,6 +444,7 @@ namespace Hearthwick.Building
                         h.Transform = leaf.Hinge * new Transform3D(new Basis(Vector3.Up, ang * leaf.OpenSign), Vector3.Zero);
                         doors[i] = (h, leaf, ang);
                     }
+                    if (open != ajar) { ajar = open; ShowRooms(); }
                 }
             }
             foreach (var g in gates)
@@ -360,6 +513,13 @@ namespace Hearthwick.Building
         const float BoardY = 1.42f, BoardH = 0.46f, TextZ = -0.052f;
         const int TitlePx = 96, SmallPx = 50;
         const float LetterSize = 0.0018f;
+        // How far things are drawn that would be under a pixel beyond: at 1080p with the camera's 60 degrees a pixel is
+        // 2 tan(30°) / 1080 = 1.07 mm per metre away. A line of the name is TitlePx * LetterSize = 0.17 m high (a pixel at
+        // 162 m), the small lettering 0.09 m (84 m), a door leaf 0.98 m wide (917 m); twice that for the lettering and a
+        // fifth more for the leaves, so not even its smudge goes.
+        const float PxPerMetre = 1080f / 1.1547f;
+        const float TitleRange = 2f * TitlePx * LetterSize * PxPerMetre, SmallRange = 2f * SmallPx * LetterSize * PxPerMetre;
+        const float DoorRange = 1.2f * (DoorW - 0.02f) * PxPerMetre;
         static readonly Color Ink = Palette.Hex("#3a2213"), InkSoft = Palette.Hex("#6b4a30"), Cream = Palette.Hex("#fbefd5"), RiderRed = Palette.Hex("#c4513a");
         Label3D titleLabel, sizeLabel, riderLabel;
         MeshInstance3D rider;
@@ -378,6 +538,7 @@ namespace Hearthwick.Building
 
         Label3D Lettering(Font font, int px, Color c) => new()
         {
+            VisibilityRangeEnd = px > SmallPx ? TitleRange : SmallRange,
             Font = font, FontSize = px, PixelSize = LetterSize, Modulate = c, OutlineSize = 0, Shaded = true, DoubleSided = false,
             AlphaCut = Label3D.AlphaCutMode.OpaquePrepass, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             RotationDegrees = new Vector3(0, 180, 0), TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,

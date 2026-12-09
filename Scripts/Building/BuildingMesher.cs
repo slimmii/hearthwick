@@ -19,7 +19,10 @@ namespace Hearthwick.Building
 {
     public sealed class LevelMeshes
     {
-        public MeshData Walls, Floor, Props, Roof;
+        /// <summary>Floor and Props are what stands inside the rooms (the floors and ceilings, the props on a room's tiles):
+        /// unseen from outside while the doors are shut, since the walls, the window glass and the roof close the rooms.
+        /// Yard is what stands outside them: the props and fences in the open, the foundation's rim.</summary>
+        public MeshData Walls, Floor, Props, Yard, Roof;
     }
 
     public sealed class DoorLeaf
@@ -90,9 +93,11 @@ namespace Hearthwick.Building
                 var lm = new LevelMeshes();
                 if (Drawn(m, l))
                 {
+                    var yard = new MeshBuilder();
                     lm.Walls = Walls(m, l, cut: false, r);
-                    lm.Floor = Floors(m, l, r);
-                    lm.Props = Props(m, l, r);
+                    lm.Floor = Floors(m, l, r, yard);
+                    lm.Props = Props(m, l, r, yard);
+                    lm.Yard = yard.IsEmpty ? null : yard.ToData();
                     lm.Roof = Roofs(m, l, snow);
                 }
                 r.Levels.Add(lm);
@@ -424,7 +429,8 @@ namespace Hearthwick.Building
 
         // ------------------------------------------------------------------ floors
 
-        static MeshData Floors(LotModel m, int level, BuildingMeshes r)
+        /// <summary>A level's floors (and the ceilings under them); the foundation's rim, seen from outside, goes to rim.</summary>
+        static MeshData Floors(LotModel m, int level, BuildingMeshes r, MeshBuilder rim)
         {
             var b = new MeshBuilder();
             var holes = m.StairHoles(level);
@@ -460,12 +466,14 @@ namespace Hearthwick.Building
                         else if (dx == -1) { p = new Vector3(x0, 0, z0); q = new Vector3(x0, 0, z1); }
                         else if (dz == 1) { p = new Vector3(x0, 0, z1); q = new Vector3(x1, 0, z1); }
                         else { p = new Vector3(x0, 0, z0); q = new Vector3(x1, 0, z0); }
-                        if (level == 0) UsePattern(b, "stone");
-                        b.Quad(p + Vector3.Up * ya, q + Vector3.Up * ya, q + Vector3.Up * y, p + Vector3.Up * y, col, n);
-                        UseToon(b);
+                        // (the foundation's rim is outside; upstairs the slab's rim is in the wall or the stairwell's)
+                        var into = level == 0 && !holes.Contains((nx, nz)) ? rim : b;
+                        if (level == 0) UsePattern(into, "stone");
+                        into.Quad(p + Vector3.Up * ya, q + Vector3.Up * ya, q + Vector3.Up * y, p + Vector3.Up * y, col, n);
+                        UseToon(into);
                     }
                 }
-            foreach (var rd in m.Rounds) if (rd.Level == level) RoundFloor(b, m, rd, r, holes, y);
+            foreach (var rd in m.Rounds) if (rd.Level == level) RoundFloor(b, m, rd, r, holes, y, level == 0 ? rim : b);
             // collision: rectangles of floor tiles
             if (r != null)
             {
@@ -495,7 +503,18 @@ namespace Hearthwick.Building
             return new Transform3D(new Basis(Vector3.Up, p.Rot * Mathf.Pi * 0.5f), pos);
         }
 
-        static MeshData Props(LotModel m, int level, BuildingMeshes r)
+        /// <summary>Is the whole of a prop's footprint inside rooms of its level?</summary>
+        static bool Indoors(LotModel m, Prop p, PropInfo info)
+        {
+            var (w, d) = LotModel.Footprint(info, p.Rot);
+            for (int z = p.Z; z < p.Z + d; z++)
+                for (int x = p.X; x < p.X + w; x++)
+                    if (m.RoomAt(p.Level, x, z) == 0) return false;
+            return true;
+        }
+
+        /// <summary>The props standing in the level's rooms; those in the open (and the fences) go to yard.</summary>
+        static MeshData Props(LotModel m, int level, BuildingMeshes r, MeshBuilder yard)
         {
             var b = new MeshBuilder();
             foreach (var p in m.Props.Where(p => p.Level == level))
@@ -503,10 +522,11 @@ namespace Hearthwick.Building
                 var info = PropInfos.Get(p.Id);
                 if (info == null) continue;
                 var xf = PropTransform(m, p);
-                using (b.PushXf(xf))
+                var into = Indoors(m, p, info) ? b : yard;
+                using (into.PushXf(xf))
                 {
-                    PropMeshes.Build(b, p.Id, p.Color, (int)(p.Uid & 0x7fffffff));
-                    UseToon(b);
+                    PropMeshes.Build(into, p.Id, p.Color, (int)(p.Uid & 0x7fffffff));
+                    UseToon(into);
                 }
                 if (r == null) continue;
                 var (w, d) = LotModel.Footprint(info, p.Rot);
@@ -558,7 +578,7 @@ namespace Hearthwick.Building
                 if (light != null)
                     r.Lights.Add(new LightSpec { Position = xf * light.Offset, Color = light.Color, Energy = light.Energy, Range = light.Range, Level = level });
             }
-            if (level == 0) Fences(b, m, r);
+            if (level == 0) Fences(yard, m, r);
             return b.IsEmpty ? null : b.ToData();
         }
 

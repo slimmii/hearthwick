@@ -188,7 +188,7 @@ namespace Hearthwick.Building
                 waited += sw.Elapsed.TotalMilliseconds - w0;
                 if (job.Failed != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(job.Failed).Throw();
                 Lots[i].Model = job.Model;
-                Lots[i].Rebuild(job.Built);
+                Lots[i].Rebuild(job.Built, lodsAfter: 0.5);   // (their levels of detail once they all stand)
             }
             GD.Print($"[lots] rebuilt {jobs.Length} lots in {sw.ElapsedMilliseconds} ms ({why}; {waited:0} ms of it waiting for the meshes)");
         }
@@ -289,6 +289,19 @@ namespace Hearthwick.Building
 
         public void RegisterMcp(McpRegistry r)
         {
+            r.AddSync("lots_perf", "For tuning the buildings' drawing: rooms_always=true draws every lot's rooms (their floors and props) " +
+                "even while the doors are shut and nobody is inside (false: only when they can be seen); lod_bias sets the level of detail " +
+                "bias of every lot's geometry (1 normal, a big number keeps the full meshes). Says how many lots show their rooms.",
+                S.Object(("rooms_always", S.Bool("Draw closed rooms too.")), ("lod_bias", S.Num("Level of detail bias (1 normal).", 0.01, 100000))), (c, a) =>
+            {
+                if (a.OptBool("rooms_always") is bool ra) { LotNode.RoomsAlways = ra; foreach (var lot in Lots) lot.ShowRooms(); }
+                if (a.OptNum("lod_bias") is double bias)
+                    foreach (var lot in Lots)
+                        foreach (var g in lot.FindChildren("*", "GeometryInstance3D", true, false))
+                            ((GeometryInstance3D)g).LodBias = (float)bias;
+                return McpToolResult.Json(new JsonObject { ["rooms_always"] = LotNode.RoomsAlways, ["rooms_shown"] = Lots.Count(l => l.RoomsShown), ["lots"] = Lots.Count });
+            });
+
             r.AddSync("lot_list", "Every building lot: id, name, region, world centre, size in tiles (1 tile = 1.5 m), which way its front faces, " +
                 "what is built, and custom=true for plots the player marked out. Lot coordinates: tiles (x, z) with z = 0 the front edge at the road.", S.Object(), (c, a) =>
             {
