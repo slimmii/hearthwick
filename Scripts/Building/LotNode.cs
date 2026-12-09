@@ -23,6 +23,8 @@ namespace Hearthwick.Building
         readonly List<Node3D> levelNodes = new();
         readonly List<(MeshInstance3D Walls, MeshInstance3D Cut, MeshInstance3D Floor, MeshInstance3D Props, MeshInstance3D Roof)> levelMeshes = new();
         readonly List<StaticBody3D> bodies = new();
+        // whether a level's cut-away walls are made for what stands now (they are made the first time they show)
+        readonly bool[] cutMade = new bool[LotModel.MaxLevels];
         readonly List<(Node3D Hinge, DoorLeaf Leaf, float Angle)> doors = new();
         readonly List<(OmniLight3D Light, int Level)> lights = new();
         readonly List<GateSpot> gates = new();
@@ -88,18 +90,30 @@ namespace Hearthwick.Building
 
         // ---- rebuilding
 
-        public void Rebuild()
+        public void Rebuild() => Rebuild(MeshesOf(Model, Snowy));
+
+        /// <summary>(in the snowy north the roofs lie under snow)</summary>
+        public bool Snowy => WorldLayout.Snowy(Site.Center);
+
+        /// <summary>What a model draws (BuildingMesher), or why the mesher failed: any thread (LotsFeature works out every
+        /// lot's at once at start).</summary>
+        public static (BuildingMeshes Meshes, Exception Failed) MeshesOf(LotModel model, bool snowy)
+        {
+            try { return (BuildingMesher.Build(model, snowy), null); }
+            catch (Exception e) { return (null, e); }
+        }
+
+        /// <summary>Puts what the model draws (MeshesOf, worked out for this lot's model) in the world.</summary>
+        public void Rebuild((BuildingMeshes Meshes, Exception Failed) built)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            BuildingMeshes meshes;
-            // (in the snowy north the roofs lie under snow)
-            try { meshes = BuildingMesher.Build(Model, WorldLayout.Snowy(Site.Center)); }
-            catch (Exception e) { GD.PrintErr($"[lot] {Site.Id}: mesher failed: {e}"); return; }
+            if (built.Failed != null) { GD.PrintErr($"[lot] {Site.Id}: mesher failed: {built.Failed}"); return; }
+            var meshes = built.Meshes;
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = meshes.Levels[l];
                 var (w, c, f, p, r) = levelMeshes[l];
-                w.Mesh = lm.Walls; c.Mesh = lm.WallsCut; f.Mesh = lm.Floor; p.Mesh = lm.Props; r.Mesh = lm.Roof;
+                w.Mesh = lm.Walls?.Mesh; c.Mesh = null; cutMade[l] = false; f.Mesh = lm.Floor?.Mesh; p.Mesh = lm.Props?.Mesh; r.Mesh = lm.Roof?.Mesh;
             }
             // collision
             foreach (var body in bodies)
@@ -128,7 +142,7 @@ namespace Hearthwick.Building
             foreach (var d in meshes.Doors)
             {
                 var hinge = new Node3D { Transform = d.Hinge, Name = "Door" };
-                hinge.AddChild(new MeshInstance3D { Mesh = d.Mesh });
+                hinge.AddChild(new MeshInstance3D { Mesh = d.Mesh.Mesh });
                 levelNodes[d.Level].AddChild(hinge);
                 doors.Add((hinge, d, 0f));
             }
@@ -142,7 +156,7 @@ namespace Hearthwick.Building
             {
                 bool open = Model.Fences.TryGetValue(g.Edge, out var f) && f.Open;
                 var hinge = new Node3D { Name = "Gate" };
-                hinge.AddChild(new MeshInstance3D { Mesh = g.Mesh });
+                hinge.AddChild(new MeshInstance3D { Mesh = g.Mesh.Mesh });
                 levelNodes[0].AddChild(hinge);
                 var shape = new CollisionShape3D { Shape = new BoxShape3D { Size = g.Box.Size }, Transform = new Transform3D(g.Box.Basis, g.Box.Center), Disabled = open };
                 fenceBody.AddChild(shape);
@@ -180,6 +194,7 @@ namespace Hearthwick.Building
                 bodies[l].CollisionLayer = vis ? Terrain.LayerBuilding : Terrain.LayerHidden;
                 var (w, c, f, p, r) = levelMeshes[l];
                 bool cutNow = Editing && Cutaway && l == ViewLevel;
+                if (cutNow && !cutMade[l]) { c.Mesh = BuildingMesher.CutWalls(Model, l)?.Mesh; cutMade[l] = true; }
                 w.Visible = !cutNow;
                 c.Visible = cutNow;
                 bool roofHere = Editing ? ShowRoof && l >= Model.TopLevel : !inside;

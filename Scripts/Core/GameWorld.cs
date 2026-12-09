@@ -106,6 +106,11 @@ namespace Hearthwick.Core
             }
             foreach (var f in Features)
             {
+                try { f.Prepare(this); }
+                catch (Exception ex) { GD.PrintErr($"[world] feature {f.GetType().Name} failed to prepare: {ex}"); }
+            }
+            foreach (var f in Features)
+            {
                 var t0 = sw.ElapsedMilliseconds;
                 try { f.Init(this); }
                 catch (Exception ex) { GD.PrintErr($"[world] feature {f.GetType().Name} failed to init: {ex}"); }
@@ -225,10 +230,13 @@ namespace Hearthwick.Core
             Player.Teleport(SpawnPoint(), 0f);
             Time.SetHour(9f);
             Time.Day = 1;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var f in Features)
             {
+                long t0 = sw.ElapsedMilliseconds;
                 try { f.NewGame(); }
                 catch (Exception ex) { GD.PrintErr($"[world] {f.GetType().Name}.NewGame: {ex}"); }
+                if (sw.ElapsedMilliseconds - t0 > 50) GD.Print($"[world] {f.GetType().Name} new game {sw.ElapsedMilliseconds - t0} ms");
             }
         }
 
@@ -280,12 +288,14 @@ namespace Hearthwick.Core
             foreach (var f in Features)
             {
                 var id = FeatureCatalog.All.FirstOrDefault(e => e.Type == f.GetType())?.Id ?? f.GetType().Name;
+                long t0 = System.Environment.TickCount64;
                 try
                 {
                     if (feats[id] != null) f.Load(feats[id]);
                     else f.NewGame();
                 }
                 catch (Exception ex) { GD.PrintErr($"[world] {id}.Load: {ex}"); }
+                if (System.Environment.TickCount64 - t0 > 50) GD.Print($"[world] {id} load {System.Environment.TickCount64 - t0} ms");
             }
         }
     }

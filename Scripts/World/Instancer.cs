@@ -5,6 +5,7 @@
 // materials.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearthwick.Art;
 
@@ -57,8 +58,12 @@ namespace Hearthwick.World
         public int Build(Node parent, string prefix = "")
         {
             int nodes = 0;
-            foreach (var ((cx, cz, k), list) in placed)
+            // (the buffers on worker threads, the nodes here in the order the chunks were first filled)
+            var all = placed.ToArray();
+            var bufs = new float[all.Length][];
+            System.Threading.Tasks.Parallel.For(0, all.Length, j =>
             {
+                var ((_, _, k), list) = all[j];
                 int stride = k.Tinted ? 16 : 12;
                 var buf = new float[list.Count * stride];
                 for (int i = 0; i < list.Count; i++)
@@ -69,6 +74,12 @@ namespace Hearthwick.World
                     buf[o + 8] = b.Row2.X; buf[o + 9] = b.Row2.Y; buf[o + 10] = b.Row2.Z; buf[o + 11] = t.Origin.Z;
                     if (k.Tinted) { buf[o + 12] = c.R; buf[o + 13] = c.G; buf[o + 14] = c.B; buf[o + 15] = c.A; }
                 }
+                bufs[j] = buf;
+            });
+            for (int j = 0; j < all.Length; j++)
+            {
+                var ((cx, cz, k), list) = all[j];
+                var buf = bufs[j];
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = k.Tinted, Mesh = k.Mesh, InstanceCount = list.Count };
                 mm.Buffer = buf;
                 var mi = new MultiMeshInstance3D
@@ -142,13 +153,26 @@ namespace Hearthwick.World
 
         public StaticShapes(World3D world) { space = world.Space; }
 
+        /// <summary>While set, the bodies stay out of the world (EndBatch puts them in): a body in the world redoes its
+        /// shape for every shape added, one out of it once, when it goes in. For filling them all at start.</summary>
+        public bool Batching;
+
+        public void EndBatch()
+        {
+            if (!Batching) return;
+            Batching = false;
+            foreach (var body in bodies.Values) PhysicsServer3D.BodySetSpace(body, space);
+        }
+
+        readonly Godot.Collections.Dictionary cylinder = new();
+
         Rid BodyAt(Vector3 p)
         {
             var key = ((int)Mathf.Floor(p.X / Cell), (int)Mathf.Floor(p.Z / Cell));
             if (bodies.TryGetValue(key, out var body)) return body;
             body = PhysicsServer3D.BodyCreate();
             PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-            PhysicsServer3D.BodySetSpace(body, space);
+            if (!Batching) PhysicsServer3D.BodySetSpace(body, space);
             PhysicsServer3D.BodySetCollisionLayer(body, Terrain.LayerWorld);
             PhysicsServer3D.BodySetCollisionMask(body, 0);
             bodies[key] = body;
@@ -168,7 +192,8 @@ namespace Hearthwick.World
         public void Cylinder(float x, float y, float z, float radius, float height)
         {
             var s = PhysicsServer3D.CylinderShapeCreate();
-            PhysicsServer3D.ShapeSetData(s, new Godot.Collections.Dictionary { ["radius"] = radius, ["height"] = height });
+            cylinder["radius"] = radius; cylinder["height"] = height;
+            PhysicsServer3D.ShapeSetData(s, cylinder);
             shapes.Add(s);
             var c = new Vector3(x, y + height * 0.5f, z);
             PhysicsServer3D.BodyAddShape(BodyAt(c), s, new Transform3D(Basis.Identity, c));

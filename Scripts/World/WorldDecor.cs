@@ -5,6 +5,7 @@
 // and bunting over the plaza.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearthwick.Art;
 using Hearthwick.Building;
@@ -36,7 +37,7 @@ namespace Hearthwick.World
             world = w;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             plan = WorldPlan.Get(w.HF);
-            shapes = new StaticShapes(GetWorld3D());
+            shapes = new StaticShapes(GetWorld3D()) { Batching = true };
             Props();
             Segments();
             Crops();
@@ -52,6 +53,7 @@ namespace Hearthwick.World
                 if (site.Kind == "harbour") Harbour(site);
                 if (site.Kind == "lighthouse") Lighthouse(site);
             }
+            shapes.EndBatch();
             int nodes = inst.Build(this, "decor_");
             Events.On(Events.GroundChanged, o => { if (o is GroundChange ch) OnGroundChanged(ch); });
             GD.Print($"[decor] {PropCount} props, {plan.Segments.Count} fence pieces, {CropCount} crops, {shapes.Count} shapes, {lights.Count} lights, {nodes} multimeshes in {sw.ElapsedMilliseconds} ms");
@@ -129,7 +131,12 @@ namespace Hearthwick.World
                 var light = PropMeshes.Light(p.Id);
                 if (light != null) AddLight(xf * light.Offset, light);
             }
-            foreach (var key in propChunks.Keys) BuildPropChunk(key);
+            // (the chunks' meshes on worker threads, their nodes here in the chunks' order)
+            Mat.Warm();
+            var keys = propChunks.Keys.ToArray();
+            var made = new (MeshData, int)[keys.Length];
+            System.Threading.Tasks.Parallel.For(0, keys.Length, i => made[i] = PropChunkMesh(keys[i]));
+            for (int i = 0; i < keys.Length; i++) PlacePropChunk(keys[i], made[i]);
             AddSeats();
         }
 
@@ -150,7 +157,10 @@ namespace Hearthwick.World
             new(new Basis(Vector3.Up, p.Yaw).Scaled(Vector3.One * p.Scale), new Vector3(p.X, world.HF.Height(p.X, p.Z) + p.Lift - 0.02f, p.Z));
 
         /// <summary>(Re)builds one chunk's merged prop mesh from the plan, standing on the ground as it is now.</summary>
-        void BuildPropChunk((int, int, bool) key)
+        void BuildPropChunk((int, int, bool) key) => PlacePropChunk(key, PropChunkMesh(key));
+
+        /// <summary>A chunk's merged prop mesh (any thread) and how many props are in it.</summary>
+        (MeshData Mesh, int Count) PropChunkMesh((int, int, bool) key)
         {
             var b = new MeshBuilder();
             int count = 0;
@@ -160,10 +170,16 @@ namespace Hearthwick.World
                 using (b.PushXf(PropXf(p))) PropMeshes.Build(b, p.Id, p.Color, p.Seed);
                 count++;
             }
+            return (count == 0 ? null : b.ToData(), count);
+        }
+
+        void PlacePropChunk((int, int, bool) key, (MeshData Mesh, int Count) made)
+        {
             if (propNodes.Remove(key, out var old)) old.QueueFree();
-            if (count == 0) return;
+            if (made.Count == 0) return;
             bool small = key.Item3;
-            var mi = b.ToInstance($"props_{(small ? "small" : "big")}_{key.Item1}_{key.Item2}", shadows: !small);
+            var mi = new MeshInstance3D { Mesh = made.Mesh.ToMesh(), Name = $"props_{(small ? "small" : "big")}_{key.Item1}_{key.Item2}" };
+            mi.CastShadow = !small ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             float r = small ? 110f : 180f;
             mi.VisibilityRangeEnd = r; mi.VisibilityRangeEndMargin = r * 0.1f;
             AddChild(mi);

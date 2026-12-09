@@ -12,7 +12,7 @@ namespace Hearthwick.Building
     {
         public Edge Edge;
         public Transform3D Hinge;      // lot-local; the leaf runs along +X from the hinge and turns around Y
-        public ArrayMesh Mesh;
+        public MeshData Mesh;
         public Vector3 Center;         // the middle of the gateway (lot-local, on the ground)
         public BoxShapeSpec Box;       // what blocks the way while it is shut
     }
@@ -68,11 +68,11 @@ namespace Hearthwick.Building
             }
         }
 
-        static ArrayMesh GateMesh(int color)
+        static MeshData GateMesh(int color)
         {
             var b = new MeshBuilder();
             PropMeshes.FenceGate(b, color, T - HingeInset * 2f);
-            return b.ToMesh();
+            return b.ToData();
         }
     }
 }

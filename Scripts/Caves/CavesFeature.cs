@@ -48,6 +48,22 @@ namespace Hearthwick.Caves
         static readonly Color Ice = C("#b4d6e8"), IceDeep = C("#86b6d2"), IceSpike = C("#cfe6f2"), Boulder = C("#7d808b");
         static readonly Color[] Glows = { C("#86dcff"), C("#7cf2d6"), C("#c0a4ff") };
 
+        System.Threading.Tasks.Task<Made[]> making;
+
+        public void Prepare(GameWorld w)
+        {
+            world = w;
+            Layout = w.Terrain.Caves;
+            if (Layout == null) return;
+            var caves = Layout.Caves;
+            making = System.Threading.Tasks.Task.Run(() =>
+            {
+                var made = new Made[caves.Count];
+                System.Threading.Tasks.Parallel.For(0, caves.Count, i => made[i] = Make(caves[i]));
+                return made;
+            });
+        }
+
         public void Init(GameWorld w)
         {
             world = w;
@@ -57,25 +73,26 @@ namespace Hearthwick.Caves
             rockMat ??= Toon(0f);
             iceMat ??= Toon(0.45f);
             int tris = 0, lights = 0;
-            foreach (var c in Layout.Caves)
+            // what the caves are made of (meshes, colours, collision) is worked out for all of them at once on worker
+            // threads from Prepare on; the nodes are made here, cave after cave, as before
+            var caves = Layout.Caves;
+            if (making == null) Prepare(w);
+            var made = making.Result;
+            making = null;
+            long waited = sw.ElapsedMilliseconds;
+            for (int i = 0; i < caves.Count; i++)
             {
-                var mesh = CaveMesher.Build(c, Layout);
+                var c = caves[i];
                 var node = new Node3D { Name = "Cave_" + c.Index };
                 AddChild(node);
-                // (what of the rock lies outside the cave's air is the mountain's own face round the mouth: drawn as
-                // the terrain is, so that the cliff runs on into it)
-                var outer = new List<NV>();
-                var inner = new List<int>();
-                for (int i = 0; i < mesh.Rock.Count; i += 3)
+                tris += Rock(node, c, made[i].Blocks, made[i].RockTris);
+                if (made[i].Ground is { } g)
                 {
-                    if (c.Air(mesh.Rock[i].X, mesh.Rock[i].Y, mesh.Rock[i].Z) > Outside && c.Air(mesh.Rock[i + 1].X, mesh.Rock[i + 1].Y, mesh.Rock[i + 1].Z) > Outside
-                        && c.Air(mesh.Rock[i + 2].X, mesh.Rock[i + 2].Y, mesh.Rock[i + 2].Z) > Outside)
-                        outer.AddRange(new[] { mesh.Rock[i], mesh.Rock[i + 1], mesh.Rock[i + 2] });
-                    else inner.Add(i);
+                    var mi = new MeshInstance3D { Name = "Ground", Mesh = Arrays(g.V, g.N, g.C, g.UV, world.Terrain.GroundMaterial) };
+                    mi.VisibilityRangeEnd = Terrain.FarFrom; mi.VisibilityRangeEndMargin = 24f;
+                    node.AddChild(mi);
                 }
-                tris += Rock(node, c, mesh, inner);
-                Ground(node, mesh.Ground, outer);
-                Collision(node, mesh);
+                Collision(node, made[i].Faces);
                 lights += Decor(node, c);
             }
             lantern = new OmniLight3D
@@ -84,7 +101,29 @@ namespace Hearthwick.Caves
                 ShadowEnabled = false, Position = new Vector3(0.25f, 1.55f, -0.3f), Visible = false,
             };
             w.Player.AddChild(lantern);
-            GD.Print($"[caves] {Layout.Caves.Count} caves, {tris} triangles of rock, {lights} lights, in {sw.ElapsedMilliseconds} ms");
+            GD.Print($"[caves] {Layout.Caves.Count} caves, {tris} triangles of rock, {lights} lights, in {sw.ElapsedMilliseconds} ms ({waited} ms of it waiting for the meshes)");
+        }
+
+        /// <summary>A cave's meshes' data (any thread): the rock's blocks, the ground at the mouth and the collision's faces.</summary>
+        sealed record Made(List<RockBlock> Blocks, int RockTris, MeshArrays Ground, Vector3[] Faces);
+        sealed record RockBlock((int, int, int) Key, Vector3[] V, Vector3[] N, Color[] C, NV Lo, NV Hi);
+        sealed record MeshArrays(Vector3[] V, Vector3[] N, Color[] C, Vector2[] UV);
+
+        Made Make(Cave c)
+        {
+            var mesh = CaveMesher.Build(c, Layout);
+            // (what of the rock lies outside the cave's air is the mountain's own face round the mouth: drawn as
+            // the terrain is, so that the cliff runs on into it)
+            var outer = new List<NV>();
+            var inner = new List<int>();
+            for (int i = 0; i < mesh.Rock.Count; i += 3)
+            {
+                if (c.Air(mesh.Rock[i].X, mesh.Rock[i].Y, mesh.Rock[i].Z) > Outside && c.Air(mesh.Rock[i + 1].X, mesh.Rock[i + 1].Y, mesh.Rock[i + 1].Z) > Outside
+                    && c.Air(mesh.Rock[i + 2].X, mesh.Rock[i + 2].Y, mesh.Rock[i + 2].Z) > Outside)
+                    outer.AddRange(new[] { mesh.Rock[i], mesh.Rock[i + 1], mesh.Rock[i + 2] });
+                else inner.Add(i);
+            }
+            return new Made(RockBlocks(c, mesh, inner), inner.Count, Ground(mesh.Ground, outer), Faces(mesh));
         }
 
         static ShaderMaterial Toon(float rim)
@@ -134,7 +173,7 @@ namespace Hearthwick.Caves
         /// <summary>The cliff's grey (Shaders/terrain.gdshader's rock, about): the cave's rock turns to it at the rim of the mouth.</summary>
         static readonly Color Cliff = new(0.5f, 0.49f, 0.485f);
 
-        int Rock(Node3D node, Cave c, CaveMesh m, List<int> tris)
+        List<RockBlock> RockBlocks(Cave c, CaveMesh m, List<int> tris)
         {
             var blocks = new Dictionary<(int, int, int), List<int>>();
             foreach (int i in tris)
@@ -144,6 +183,7 @@ namespace Hearthwick.Caves
                 if (!blocks.TryGetValue(key, out var l)) blocks[key] = l = new List<int>();
                 l.Add(i);
             }
+            var r = new List<RockBlock>(blocks.Count);
             foreach (var (key, list) in blocks)
             {
                 int n = list.Count * 3;
@@ -166,6 +206,15 @@ namespace Hearthwick.Caves
                         k++;
                     }
                 }
+                r.Add(new RockBlock(key, v, nr, col, lo, hi));
+            }
+            return r;
+        }
+
+        int Rock(Node3D node, Cave c, List<RockBlock> blocks, int tris)
+        {
+            foreach (var (key, v, nr, col, lo, hi) in blocks)
+            {
                 var mi = new MeshInstance3D { Name = $"Rock_{key.Item1}_{key.Item2}_{key.Item3}", Mesh = Arrays(v, nr, col, null, rockMat) };
                 // (the blocks at the mouth are seen from the valley, the rest only from inside; only the mouth's cast
                 // the sun's shadow: inside, the mountain over it does)
@@ -176,7 +225,7 @@ namespace Hearthwick.Caves
                 mi.CastShadow = mouth ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
                 node.AddChild(mi);
             }
-            return tris.Count;
+            return tris;
         }
 
         static ArrayMesh Arrays(Vector3[] v, Vector3[] n, Color[] c, Vector2[] uv, Material mat)
@@ -196,11 +245,11 @@ namespace Hearthwick.Caves
         /// <summary>The ground at the mouth and the mountain's face round it: the ground's own normals, colours and grass /
         /// snow, blended over the heightfield's triangles the way the terrain's mesh blends them (the face's own normal where
         /// it stands off the heights).</summary>
-        void Ground(Node3D node, List<NV> ground, List<NV> face)
+        MeshArrays Ground(List<NV> ground, List<NV> face)
         {
             var all = new List<NV>(ground);
             all.AddRange(face);
-            if (all.Count == 0) return;
+            if (all.Count == 0) return null;
             var hf = world.HF;
             var terrain = world.Terrain;
             var looks = new Dictionary<(int, int), (Vector3 N, Color C, Vector2 UV)>();
@@ -236,17 +285,20 @@ namespace Hearthwick.Caves
                     o++;
                 }
             }
-            var mi = new MeshInstance3D { Name = "Ground", Mesh = Arrays(v, nr, col, uv, terrain.GroundMaterial) };
-            mi.VisibilityRangeEnd = Terrain.FarFrom; mi.VisibilityRangeEndMargin = 24f;
-            node.AddChild(mi);
+            return new MeshArrays(v, nr, col, uv);
         }
 
-        void Collision(Node3D node, CaveMesh m)
+        static Vector3[] Faces(CaveMesh m)
         {
             var faces = new Vector3[m.Rock.Count + m.Ground.Count];
             int k = 0;
             foreach (var p in m.Rock) faces[k++] = new Vector3(p.X, p.Y, p.Z);
             foreach (var p in m.Ground) faces[k++] = new Vector3(p.X, p.Y, p.Z);
+            return faces;
+        }
+
+        void Collision(Node3D node, Vector3[] faces)
+        {
             var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
             shape.SetFaces(faces);
             var body = new StaticBody3D { Name = "Collision", CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
