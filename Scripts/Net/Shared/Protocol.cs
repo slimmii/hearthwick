@@ -37,7 +37,7 @@ namespace Hearthwick.Net
     }
 
     /// <summary>The shared things one game simulates (the authority) and every other game copies.</summary>
-    public enum EntityKind : byte { Train = 1, Horse = 2, Animal = 3, Villager = 4, Resident = 5, Dog = 6, CableCar = 7 }
+    public enum EntityKind : byte { Train = 1, Horse = 2, Animal = 3, Villager = 4, Resident = 5, Dog = 6, CableCar = 7, Boat = 8 }
 
     /// <summary>One shared thing's latest state: which (kind, id), where (x, z: for who hears about it), and the rest as
     /// bytes only the game reads (at most 255).</summary>

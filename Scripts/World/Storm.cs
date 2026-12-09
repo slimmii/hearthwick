@@ -1,7 +1,7 @@
 // The storm at the world's end (where it stands: WorldLayout.Storm, World/WorldLayout.Edge.cs). Walking, riding,
 // climbing or swimming toward the edge of the world one comes into mist; it thickens, snow drives out of it against
 // one, the going gets slow, and where the storm is at its worst (WorldLayout.Lost) it throws the player down. They
-// wake up on the plaza of the nearest town, their horse coming after them. It is each player's own: the others see
+// wake up on the plaza of the nearest town, their horse coming after them (a rowboat drifts back to its mooring). It is each player's own: the others see
 // them fall (the lying pose goes with their state) and be gone.
 //
 // The look: the fog closes in and turns white, over the sky too (DayNight.Mist), streaks of snow fly on the wind out
@@ -11,6 +11,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using Godot;
 using Hearthwick.Ambient;
+using Hearthwick.Boats;
 using Hearthwick.Core;
 using Hearthwick.Horses;
 using Hearthwick.Journal;
@@ -38,6 +39,7 @@ namespace Hearthwick.World
         StandardMaterial3D look;
         StormVeil veil;
         float phaseT, warned = -100f, clock;
+        Boats.Model.Mooring boatHome;
         Vector3 fellAt;
         bool fellAtSea;
         Horse horse;
@@ -182,6 +184,8 @@ namespace Hearthwick.World
             var p = world.Player;
             horse = p.Riding as Horse;
             if (horse != null) world.Feature<HorsesFeature>()?.Dismount();
+            // out of a rowboat into the water, and the boat drifts back to its mooring (Boats/BoatsFeature.cs)
+            if (p.Riding is Boat) { boatHome = world.Feature<BoatsFeature>()?.Lost(); sea = true; }
             if (p.Riding != null) return;
             if (world.Feature<HerdingFeature>() is HerdingFeature herding)
                 foreach (var a in herding.Led.ToList()) herding.Release(a, slipped: true, quiet: true);
@@ -218,6 +222,8 @@ namespace Hearthwick.World
                 : Loc.F("You wake up in {0}. Somebody found you in the storm and carried you here.", town));
             if (horse != null) world.Feature<HorsesFeature>()?.Bring(horse);
             horse = null;
+            if (boatHome != null) world.Toast(Loc.F("Your boat drifted back to its mooring by {0}.", Loc.T(boatHome.Near ?? Loc.N("the water"))));
+            boatHome = null;
             world.Feature<JournalFeature>()?.Deed(fellAtSea ? "adrift" : "storm");
         }
 

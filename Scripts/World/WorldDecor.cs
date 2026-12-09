@@ -1,7 +1,7 @@
 // Draws the world plan (WorldPlan.cs): the props (merged into one mesh per chunk and draw distance, so a whole yard of
 // crates is a couple of draw calls and far chunks are culled), the fence / hedge / wall runs and the field crops
 // (MultiMeshes), collision for what you would bump into (physics-server boxes, no nodes), night lights for campfires and
-// lanterns, and the set pieces: the windmill (WorldDecor.Windmill.cs, you can walk in), the shepherd's hut, the lake dock with a bobbing rowboat,
+// lanterns, and the set pieces: the windmill (WorldDecor.Windmill.cs, you can walk in), the shepherd's hut, the lake dock (its rowboat is a real one, Boats/),
 // and bunting over the plaza.
 using System;
 using System.Collections.Generic;
@@ -23,8 +23,7 @@ namespace Hearthwick.World
         /// <summary>Lights of props a plot covers (they stay off).</summary>
         readonly HashSet<OmniLight3D> darkLights = new();
         bool lit;
-        Node3D sails, boat;
-        Vector3 boatRest;
+        Node3D sails;
         readonly List<(Node3D Node, Vector3 RestAt, float Yaw, float Phase)> boats = new();
         readonly List<Node3D> beams = new();
         float time;
@@ -472,16 +471,7 @@ namespace Hearthwick.World
             shapes.Box(new Transform3D(basis, new Vector3(mid.X, deck - 0.06f, mid.Z)), new Vector3(width + 0.3f, 0.12f, len));
             var lanternAt = basis * new Vector3(-width * 0.5f + 0.3f, 1.5f, -len * 0.5f + 0.35f) + new Vector3(mid.X, deck, mid.Z);
             AddLight(lanternAt, PropMeshes.Light("lantern_stand"));
-            // a rowboat tied alongside, bobbing
-            var boatP = basis * new Vector3(width * 0.5f + 1.1f, 0, -len * 0.5f + 2.5f) + new Vector3(mid.X, 0, mid.Z);
-            var bb = new MeshBuilder();
-            PropMeshes.Build(bb, "rowboat", -1, 21);
-            boat = new Node3D { Name = "Rowboat" };
-            boatRest = new Vector3(boatP.X, water - 0.2f, boatP.Z);
-            boat.Position = boatRest;
-            boat.Rotation = new Vector3(0, yaw + 0.12f, 0);
-            boat.AddChild(bb.ToInstance("RowboatMesh"));
-            AddChild(boat);
+            // (the rowboat tied alongside is a real one: Boats/Model/Moorings.cs moors one here)
         }
 
         // ------------------------------------------------------------------ the village duck pond
@@ -670,12 +660,12 @@ namespace Hearthwick.World
                 shapes.Box(new Transform3D(basis, origin + basis * new Vector3(0, deck, (z0 + z1) * 0.5f)), new Vector3(w, 0.16f, len));
                 shapes.Box(new Transform3D(basis, origin + basis * new Vector3(0, deck, z1 + 3f)), new Vector3(w * 2.6f, 0.16f, 6f));
                 AddLight(origin + basis * new Vector3(w * 1.1f, deck + 1.6f, z1 + 0.6f), PropMeshes.Light("lantern_stand"));
-                // boats moored either side of the pier
-                foreach (var (bx, bz, sail) in new[] { (-3.6f, z0 - 9f, true), (3.8f, z0 - 16f, true), (-3.4f, z0 - 20f, false) })
+                // sailboats moored either side of the pier (and a rowboat one can take: Boats/Model/Moorings.cs)
+                foreach (var (bx, bz, sail) in new[] { (-3.6f, z0 - 9f, true), (3.8f, z0 - 16f, true) })
                 {
                     var p = origin + basis * new Vector3(bx, sea - 0.15f, bz);
                     var node = new Node3D { Name = "Boat", Position = p, Rotation = new Vector3(0, yaw + (bx < 0 ? 0.08f : -0.1f), 0) };
-                    node.AddChild((sail ? SailBoat(boats.Count) : RowBoatMesh()).ToInstance("BoatMesh"));
+                    node.AddChild(SailBoat(boats.Count).ToInstance("BoatMesh"));
                     AddChild(node);
                     boats.Add((node, p, yaw, boats.Count * 1.7f));
                 }
@@ -683,13 +673,6 @@ namespace Hearthwick.World
             var mi = b.ToInstance("Harbour");
             mi.VisibilityRangeEnd = 600f;
             AddChild(mi);
-        }
-
-        static MeshBuilder RowBoatMesh()
-        {
-            var b = new MeshBuilder();
-            PropMeshes.Build(b, "rowboat", -1, 31);
-            return b;
         }
 
         static MeshBuilder SailBoat(int seed)
@@ -800,12 +783,6 @@ namespace Hearthwick.World
         {
             time += (float)dt;
             TickWindmill((float)dt);
-            if (boat != null)
-            {
-                boat.Position = boatRest + new Vector3(0, Mathf.Sin(time * 1.3f) * 0.05f, 0);
-                var r = boat.Rotation;
-                boat.Rotation = new Vector3(Mathf.Sin(time * 0.9f) * 0.03f, r.Y, Mathf.Sin(time * 1.1f + 1f) * 0.04f);
-            }
             foreach (var (node, rest, yaw, phase) in boats)
             {
                 node.Position = rest + new Vector3(0, Mathf.Sin(time * 1.1f + phase) * 0.07f, 0);

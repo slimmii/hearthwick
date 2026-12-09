@@ -349,6 +349,8 @@ namespace Hearthwick.Net
             // (lying in a bed: the same, Player/PlayerCharacter.Sit.cs)
             else if (p.Lie > 0.01f) { s.Flags |= StateFlags.Leaning; s.Lean = Player.PlayerCharacter.Lying(p.Lie, 1f).Tilt; }
             if (p.Riding is Horse h) { s.Flags |= StateFlags.OnHorse; s.Horse = h.Id; s.HorseSpeed = h.Speed; }
+            // (a rowboat goes as a horse does: its id, "boatN", its speed, the stroke's effort as the ride's bounce)
+            if (p.Riding is Boats.Boat boat) { s.Flags |= StateFlags.OnHorse; s.Horse = boat.Id; s.HorseSpeed = boat.Speed; }
             if (p.Riding is Trains.TrainCar car && world.Feature<Trains.RailwayFeature>() is Trains.RailwayFeature rail)
             {
                 s.Flags |= StateFlags.OnTrain;

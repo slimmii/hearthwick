@@ -1,5 +1,5 @@
-// Dutch: the railway and the cable car (Railway/RailwayFeature.cs, RailwayFeature.Drive.cs, Train.cs,
-// CableCar/CableCarFeature.cs, CableCarFeature.Drive.cs).
+// Dutch: the railway, the cable car and the rowboats (Railway/RailwayFeature.cs, RailwayFeature.Drive.cs, Train.cs,
+// CableCar/CableCarFeature.cs, CableCarFeature.Drive.cs), Boats/).
 namespace Hearthwick
 {
     public static partial class Loc
@@ -91,6 +91,20 @@ namespace Hearthwick
             ("Down", "Omlaag"),
             ("Brake / back", "Remmen / terug"),
             ("Take the cable car's controls", "De kabelbaan bedienen"),
+            // Boats/: the rowboats
+            ("Get in the boat", "In de boot stappen"),
+            ("In the boat! W rows, A / D turn, Shift pulls hard. T lets it drift, Space steps ashore.", "In de boot! W roeit, A / D draaien, Shift trekt hard. T laat je dobberen, spatie stapt aan wal."),
+            ("Adrift. G plays the guitar; take the oars (W) to row again.", "Je dobbert. G speelt gitaar; pak de riemen (W) om weer te roeien."),
+            ("Adrift: W to take the oars again", "Je dobbert: W pakt de riemen weer"),
+            ("Row / back water", "Roeien / strijken"),
+            ("Turn", "Draaien"),
+            ("Pull hard", "Hard trekken"),
+            ("Row gently", "Rustig roeien"),
+            ("Let it drift", "Laten dobberen"),
+            ("Take the oars", "De riemen pakken"),
+            ("Step ashore", "Aan wal stappen"),
+            ("Jump in the water", "In het water springen"),
+            ("Your boat drifted back to its mooring by {0}.", "Je boot is teruggedreven naar zijn ligplaats bij {0}."),
         };
     }
 }

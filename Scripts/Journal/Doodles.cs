@@ -664,6 +664,43 @@ namespace Hearthwick.Journal
                     k.FillE(wood, 50f, 0.35f, 0.67f, 0.17f, 0.15f); k.FillE(wood, 50f, 0.52f, 0.5f, 0.12f, 0.11f);
                     break;
                 }
+                case "rowboat":
+                case "boat_fish":
+                case "boat_song":
+                {
+                    // a rowboat from the side on the waves, an oar dipping; with a rod and a fish, or adrift with a tune
+                    float[] hull = { 0.16f, 0.52f, 0.3f, 0.57f, 0.5f, 0.58f, 0.7f, 0.57f, 0.84f, 0.5f, 0.8f, 0.6f, 0.68f, 0.7f, 0.5f, 0.72f, 0.32f, 0.7f, 0.2f, 0.62f, 0.16f, 0.52f };
+                    k.L(hull);
+                    k.L(0.2f, 0.6f, 0.5f, 0.64f, 0.8f, 0.6f);
+                    k.C(0.04f, 0.72f, 0.14f, 0.68f, 0.24f, 0.72f, 0.34f, 0.68f, 0.44f, 0.72f, 0.54f, 0.68f, 0.64f, 0.72f, 0.74f, 0.68f, 0.84f, 0.72f, 0.94f, 0.68f);
+                    bool adrift = doodle == "boat_song";
+                    // the oar: out over the side and into the water, or shipped along the boat
+                    if (adrift) k.L(0.28f, 0.52f, 0.74f, 0.5f);
+                    else { k.L(0.5f, 0.5f, 0.28f, 0.8f); k.L(0.28f, 0.8f, 0.24f, 0.87f, 0.2f, 0.85f, 0.25f, 0.78f); }
+                    if (doodle == "boat_fish")
+                    {
+                        k.L(0.6f, 0.54f, 0.9f, 0.18f);
+                        k.C(0.9f, 0.18f, 0.93f, 0.45f, 0.92f, 0.66f);
+                    }
+                    if (!done) break;
+                    k.L(0.3f, 0.57f, 0.32f, 0.7f); k.L(0.68f, 0.57f, 0.66f, 0.7f);
+                    if (doodle == "boat_fish")
+                    {
+                        k.Loop(0.84f, 0.84f, 0.9f, 0.8f, 0.96f, 0.84f, 0.9f, 0.88f);
+                        k.L(0.84f, 0.84f, 0.8f, 0.8f, 0.8f, 0.88f, 0.84f, 0.84f);
+                    }
+                    else if (adrift)
+                    {
+                        k.L(0.4f, 0.36f, 0.4f, 0.16f, 0.48f, 0.19f); k.Dot(0.38f, 0.36f, 0.025f);
+                        k.L(0.58f, 0.3f, 0.58f, 0.12f, 0.66f, 0.15f); k.Dot(0.56f, 0.3f, 0.025f);
+                        k.E(0.84f, 0.2f, 0.07f, 0.07f, 70f, 290f);
+                    }
+                    else k.C(0.2f, 0.9f, 0.26f, 0.93f, 0.32f, 0.9f);
+                    k.Fill(Palette.Hex("#3f7f8c"), -40f, false, 0.16f, 0.52f, 0.3f, 0.57f, 0.5f, 0.58f, 0.7f, 0.57f, 0.84f, 0.5f, 0.8f, 0.6f, 0.5f, 0.64f, 0.2f, 0.6f);
+                    k.Fill(wood, 40f, false, 0.2f, 0.6f, 0.5f, 0.64f, 0.8f, 0.6f, 0.68f, 0.7f, 0.5f, 0.72f, 0.32f, 0.7f);
+                    k.Fill(blue, 30f, false, 0.04f, 0.72f, 0.24f, 0.72f, 0.44f, 0.72f, 0.64f, 0.72f, 0.94f, 0.7f, 0.94f, 0.82f, 0.04f, 0.82f);
+                    break;
+                }
                 default:   // a star
                 {
                     var pts = new List<float>();

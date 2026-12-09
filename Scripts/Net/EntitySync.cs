@@ -1,4 +1,4 @@
-// The living world between games (Core/SharedWorld.cs): the game that simulates it writes the train, the cable car, the horses, the farm
+// The living world between games (Core/SharedWorld.cs): the game that simulates it writes the train, the cable car, the horses, the rowboats, the farm
 // animals, the dogs and the villagers near the other players as entity records (Net/Shared/Protocol.cs EntityRecord: kind, index,
 // x, z and a few bytes of its own), only the ones that changed (and all of them now and then); the server passes each
 // on to the players near it, and their games hand them to the copies, which follow (Train.Follow, Horse.NetTo,
@@ -64,6 +64,16 @@ namespace Hearthwick.Net
                     if (!Near(p)) continue;
                     pw.Clear().Float(p.Y).Half(Mathf.Wrap(h.Yaw, -Mathf.Pi, Mathf.Pi)).Half(h.Speed).Byte((byte)h.State);
                     Add(EntityKind.Horse, i, p, all);
+                }
+            // the rowboats nobody is in (one rowed goes with its rower's state: Net/RemotePlayer.cs)
+            if (world.Feature<Boats.BoatsFeature>() is Boats.BoatsFeature bf)
+                for (int i = 0; i < bf.Boats.Count; i++)
+                {
+                    var b = bf.Boats[i];
+                    var p = b.GlobalPosition;
+                    if (b.Rider != null || b.Puppet || !Near(p)) continue;
+                    pw.Clear().Float(p.Y).Half(Mathf.Wrap(b.Yaw, -Mathf.Pi, Mathf.Pi)).Half(b.MoveSpeed);
+                    Add(EntityKind.Boat, i, p, all);
                 }
             if (world.Feature<AmbientFeature>() is AmbientFeature af)
                 for (int i = 0; i < af.Animals.Count; i++)
@@ -171,6 +181,14 @@ namespace Hearthwick.Net
                     if (hs == null || e.Id < 0 || e.Id >= hs.Count) return;
                     float y = r.Float(), yaw = r.Half(), spd = r.Half();
                     hs[e.Id].NetTo(new Vector3(e.X, y, e.Z), yaw, spd, (HorseState)r.Byte());
+                    break;
+                }
+                case EntityKind.Boat:
+                {
+                    var bs = world.Feature<Boats.BoatsFeature>()?.Boats;
+                    if (bs == null || e.Id < 0 || e.Id >= bs.Count) return;
+                    float y = r.Float(), yaw = r.Half(), spd = r.Half();
+                    if (bs[e.Id].Rider == null && !bs[e.Id].Puppet) bs[e.Id].NetTo(new Vector3(e.X, y, e.Z), yaw, spd);
                     break;
                 }
                 case EntityKind.Animal:

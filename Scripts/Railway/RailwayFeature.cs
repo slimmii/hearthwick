@@ -707,6 +707,7 @@ namespace Hearthwick.Trains
             {
                 if (Train == null) throw new McpToolException("this world has no railway");
                 if (world.Player.Riding is Horses.Horse) world.Feature<Horses.HorsesFeature>()?.Dismount();
+                if (world.Player.Riding is Boats.Boat) world.Feature<Boats.BoatsFeature>()?.GetOut(false);
                 if (Riding) Alight();
                 if (Driving) LeaveCab(true);
                 if (Train.Driven) throw new McpToolException("someone is driving the train: it stops where they stop it");

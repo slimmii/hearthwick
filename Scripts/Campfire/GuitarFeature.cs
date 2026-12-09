@@ -88,7 +88,9 @@ namespace Hearthwick.Campfire
         public string Problem()
         {
             var p = world.Player;
-            if (fires?.SeatFire(p) is not Fire f || !p.Sitting) return Loc.N("Sit down by a campfire to play.");
+            // (in a rowboat, adrift: Boats/BoatsFeature.cs lets it drift when the guitar comes out)
+            if (p.Riding is Boats.Boat) return p.Fainted ? Loc.N("Not now.") : null;
+            if (fires?.SeatFire(p) is not Fire f || !p.Sitting) return Loc.N("Sit down by a campfire, or in a boat, to play.");
             if (!f.Lit(fires.Now)) return Loc.N("Light the fire first.");
             return null;
         }
@@ -105,13 +107,14 @@ namespace Hearthwick.Campfire
         {
             float dt = Mathf.Min((float)delta, 0.1f);
             var p = world.Player;
-            if (world.Mode == GameMode.Play && !GameInput.Typing && GameInput.JustPressed(GameInput.Emote) && fires?.SeatFire(p) != null)
+            bool boat = p.Riding is Boats.Boat;
+            if (world.Mode == GameMode.Play && !GameInput.Typing && GameInput.JustPressed(GameInput.Emote) && (boat || fires?.SeatFire(p) != null))
                 Play(!p.Strumming);
-            if (p.Strumming && !p.Sitting) p.Strumming = false;
+            if (p.Strumming && !p.Sitting && !boat) p.Strumming = false;
             if (p.Strumming)
             {
                 played += dt;
-                if (played > DeedAfter) world.Feature<Journal.JournalFeature>()?.Deed("campfire_song");
+                if (played > DeedAfter) world.Feature<Journal.JournalFeature>()?.Deed(boat ? "boat_song" : "campfire_song");
             }
             else played = 0f;
 

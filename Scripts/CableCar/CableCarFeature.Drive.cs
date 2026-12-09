@@ -392,6 +392,7 @@ namespace Hearthwick.CableCar
                 {
                     if (Driven) throw new McpToolException("someone else is at the cable car's controls");
                     if (world.Player.Riding is Horses.Horse) world.Feature<Horses.HorsesFeature>()?.Dismount();
+                    if (world.Player.Riding is Boats.Boat) world.Feature<Boats.BoatsFeature>()?.GetOut(false);
                     if (world.Player.Riding is Trains.TrainCar) throw new McpToolException("get off the train first");
                     if (Riding) Alight();
                     var pp = world.Player.GlobalPosition;

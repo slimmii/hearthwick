@@ -627,6 +627,7 @@ namespace Hearthwick.CableCar
             {
                 if (Line == null) throw new McpToolException($"this world has no cable car ({CableLine.Report})");
                 if (world.Player.Riding is Horses.Horse) world.Feature<Horses.HorsesFeature>()?.Dismount();
+                if (world.Player.Riding is Boats.Boat) world.Feature<Boats.BoatsFeature>()?.GetOut(false);
                 if (world.Player.Riding is Trains.TrainCar) world.Feature<Trains.RailwayFeature>()?.Alight();
                 if (Riding) Alight();
                 var pp = world.Player.GlobalPosition;

@@ -14,7 +14,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show.</summary>
     public enum RigHold { None, Rod, RodBack, RodPull, Show }
 
@@ -38,6 +38,10 @@ namespace Hearthwick.Characters
         /// <summary>Flying the paraglider (RigPose.Glide): how far the pilot and the wing bank into a turn (radians, the
         /// roll; from how fast the facing turns and the airspeed in Speed, so a remote copy banks the same).</summary>
         public float GlideBank { get; private set; }
+        /// <summary>Rowing (RigPose.Row): where the hands hold the oars, in the rig's own frame (unscaled; null: in the lap),
+        /// and how far the body leans (radians, negative forward), both set by the boat (Boats/Boat.cs).</summary>
+        public Vector3? RowGripL, RowGripR;
+        public float RowLean;
         /// <summary>Gait of a ridden horse 0..1 (bounces the rider).</summary>
         public float RideBounce;
         /// <summary>Sitting: how far the seat runs on in front of the hips (metres, Building/Model/Seating.cs). Short, the
@@ -264,7 +268,7 @@ namespace Hearthwick.Characters
             // ---- the gait: each foot steps along a path (flat on the floor while it carries the body, lifted on the way
             // forward) and the legs reach it by IK; the stride grows with the speed as far as the short legs allow, the
             // cadence (cycles per second) does the rest
-            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && !Swimming && Climb <= 0f;
+            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && Pose != RigPose.Row && !Swimming && Climb <= 0f;
             // on rock, the way travelled turns the climb's cycle
             var here = GlobalPosition;
             float went = here.DistanceTo(cliffWas);
@@ -401,6 +405,7 @@ namespace Hearthwick.Characters
                     break;
                 case RigPose.Sit:
                 case RigPose.Guitar:
+                case RigPose.Row:
                 {
                     // thighs level on the seat; past its front edge the shins hang down a little forward of the knee, the
                     // feet flat. The nearer the edge comes to the knee the further forward the shins swing to clear it, and
@@ -427,6 +432,21 @@ namespace Hearthwick.Characters
                         bodyRoll = 0.035f * Mathf.Sin(time * 1.25f); bodyPitch = 0.07f + 0.015f * Mathf.Sin(time * 2.5f);
                         headPitch = -0.3f + 0.04f * Mathf.Sin(time * 2.5f); headYaw = 0.16f + 0.1f * Mathf.Sin(time * 0.37f);
                         happy = Mathf.Sin(time * 0.31f) > 0.55f;
+                    }
+                    if (Pose == RigPose.Row)
+                    {
+                        // rowing (Boats/Boat.cs): the feet on the boards, leaning in to the catch and back at the finish
+                        // (RowLean), the hands on the oars' handles wherever the stroke has them (RowGrip)
+                        kL = -1.55f; kR = kL; fL = -(lL + kL) * 0.9f; fR = fL;
+                        bodyPitch = RowLean; headPitch = -RowLean * 0.7f - 0.05f;
+                        skSY = 0.6f; skX = 0.3f;
+                        if (RowGripL is Vector3 gl && RowGripR is Vector3 gr)
+                        {
+                            var toBody = body.Transform.AffineInverse();
+                            (aL, aLy, aLz, eL) = ReachArm(-1, toBody * gl, new Vector4(1.1f, 0.25f, -0.25f, 0.7f));
+                            (aR, aRy, aRz, eR) = ReachArm(1, toBody * gr, new Vector4(1.1f, -0.25f, 0.25f, 0.7f));
+                            eLz = 0f; eRz = 0f;
+                        }
                     }
                     break;
                 }

@@ -197,6 +197,9 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "adrift", Name = Loc.N("Too far out"), How = Loc.N("Swam out into the mist, and woke up on dry land."), Doodle = "mist" });
             All.Add(new Deed { Id = "campfire", Name = Loc.N("By the fire"), How = Loc.N("Sat down by a campfire to rest."), Doodle = "campfire" });
             All.Add(new Deed { Id = "campfire_song", Name = Loc.N("A song by the fire"), How = Loc.N("Played the guitar by a campfire."), Doodle = "guitar" });
+            All.Add(new Deed { Id = "rowboat", Name = Loc.N("Oars in the water"), How = Loc.N("Rowed a boat out on the water."), Doodle = "rowboat" });
+            All.Add(new Deed { Id = "boat_fish", Name = Loc.N("A catch from the boat"), How = Loc.N("Caught a fish from a rowboat."), Doodle = "boat_fish" });
+            All.Add(new Deed { Id = "boat_song", Name = Loc.N("A song on the water"), How = Loc.N("Played the guitar adrift in a rowboat."), Doodle = "boat_song" });
         }
 
         /// <summary>The deeds the book itself shows were done and that are not written down yet.</summary>

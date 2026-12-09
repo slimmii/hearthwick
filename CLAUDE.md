@@ -170,6 +170,25 @@ README.md has the overview, controls and the extension points.
   `sleep`, events `sleepers`, `sleep_dark`, `sleep_cancel`, `slept`, `sleep_no`); the fires slept by are stoked
   (`CampfireFeature.Stoke`). MCP: `sleep` (`bed: true` lies down in the nearest free bed first, `on: false` wakes),
   `sleep_state`, `seat_sit` with `bed`.
+- **Rowboats** (`Boats/`): one moored on each kind of water from the seed and the generated ground
+  (`Model/Moorings.cs`, engine-free: the lake dock, the port's pier, a river or lake by each town, one across the lake,
+  the coast every 260 m; each on deep enough water by a walkable bank, off roads, lots and sites, out of the storm), a
+  post and a rope where there is no jetty. `Model/Rowing.cs` is the hull's numbers and the stroke (`Step`, `Stroke`,
+  the oars' sweep and dip); `Boat.cs` a floating body on the creatures' layer that runs aground in the shallows (`Floats`),
+  the rower on the thwart facing the stern (`RigPose.Row`; the hands reach the handles by the guitar's IK,
+  `CharacterRig.ReachArm`, and each oar runs from the hand through its lock). E gets in, Space or E with nothing in
+  focus gets out onto a landing in reach (`BoatsFeature.Landing`) or into the water; T lets it drift (`Drifting`: down a
+  river with the stream, on still water slowly round about), G plays the guitar adrift (`GuitarFeature.Problem` allows a
+  boat), and from a boat lying still one fishes (`FishingFeature.WhileRiding`, `Going`). Rowed into the storm the rower
+  is thrown overboard (`Storm.Fall` → `BoatsFeature.Lost`) and the boat goes back to its mooring (`SendHome`, request
+  `boat_home` to the authority). Where boats are is saved; in multiplayer a rower goes over the net as a rider does
+  (`StateFlags.OnHorse` with the boat's id, `boatN`, for the horse's; `RemotePlayer.Ride` puppets that boat) and the
+  unridden ones are `EntityKind.Boat` records. The hulls' floors lie under the waterline, so the water shader cuts the
+  water away inside the four boats nearest the camera (`hw_boat0..3`, `water.gdshader`'s `HULL` table: keep it in step
+  with the hull's shape). Deeds `rowboat`, `boat_fish`, `boat_song`. Sketched in `tools/blender_sketch/rowboat.py`.
+  `Tests/ModelTest -- --boats` lays out the moorings on 30 seeds and says what is wrong with them. MCP: `boat_list`,
+  `boat_board` (`teleport`), `boat_row` (`forward`, `steer`, `fast`, `seconds`; `drift`), `boat_leave` (`water`),
+  `boat_home`, `game_state.boats`.
 - **Dogs** (`Ambient/DogsFeature.cs`, `Dog.cs`) never go indoors: `DogsFeature.NoDogs` says where that is (a room of
   a lot: `LotNode.LevelAt`; the windmill: `WorldDecor.InWindmill`), and `Indoors` whether a player is there, which is
   when their dog waits at the door. A new place one can walk into belongs in both. Whose dog it is goes by the
@@ -292,7 +311,7 @@ README.md has the overview, controls and the extension points.
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
   `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `paraglider.py` the glider of
-  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
+  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot

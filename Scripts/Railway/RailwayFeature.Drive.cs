@@ -259,6 +259,7 @@ namespace Hearthwick.Trains
                     if (Train.Driven) throw new McpToolException("someone else is driving the train");
                     if (MathF.Abs(Train.Speed) > StillSpeed) throw new McpToolException($"the train is moving ({Train.Speed:0.0} m/s): wait until it stands");
                     if (world.Player.Riding is Horses.Horse) world.Feature<Horses.HorsesFeature>()?.Dismount();
+                    if (world.Player.Riding is Boats.Boat) world.Feature<Boats.BoatsFeature>()?.GetOut(false);
                     if (Riding) Alight();
                     if (world.Player.Riding != null) throw new McpToolException("get off what you ride first");
                     var cab = new CabPoint(this);

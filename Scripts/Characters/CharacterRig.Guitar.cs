@@ -54,9 +54,16 @@ namespace Hearthwick.Characters
                 var at = GuitarStrum + new Vector3(0.006f * Mathf.Sin(time * 1.7f), (GuitarString - 2.5f) * 0.006f - 0.012f * pick, 0.012f * pick);
                 target = GuitarAt * at;
             }
-            var p = side < 0 ? ikL : ikR;
             // relaxed: the upper arm forward and a little out, the elbow out (not into the body)
             var rest = side < 0 ? new Vector4(0.8f, 0.25f, -0.35f, 1.3f) : new Vector4(0.8f, -0.25f, 0.35f, 1.3f);
+            return ReachArm(side, target, rest);
+        }
+
+        /// <summary>The arm's turns (x, y, z) and elbow bend that bring this hand to a point in the hips' frame (Body's
+        /// own), kept near a relaxed pose: the guitar's spots, an oar's handle (RigPose.Row).</summary>
+        (float, float, float, float) ReachArm(int side, Vector3 target, Vector4 rest)
+        {
+            var p = side < 0 ? ikL : ikR;
             const float Reg = 0.02f, H = 1e-3f;
             for (int it = 0; it < 6; it++)
             {

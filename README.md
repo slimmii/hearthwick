@@ -66,7 +66,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip, or with the ground well below, the paraglider (in the water: climb out onto a dock or bank, or hop) |
-| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face |
 | Tab | more than one thing in reach: E goes to the next one (the marker over it moves) |
 | X | give the tame dog in front of you a treat |
 | V | tell your dog in front of you to stay (V again: come along) |
@@ -75,8 +75,8 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | P | mark out a new plot |
 | H | whistle for your horse |
 | L | your pets: every dog and horse of yours, where each is and what it is doing; call them, tell them to stay, rename them, show them on the map, let a dog go |
-| G | wave (sitting by a campfire: play the guitar, and again to put it away) |
-| T | in a bed or by a campfire: sleep (with others: once everyone sleeps); on the train or in the cable car: skip ahead |
+| G | wave (sitting by a campfire, or adrift in a rowboat: play the guitar, and again to put it away) |
+| T | in a bed or by a campfire: sleep (with others: once everyone sleeps); on the train or in the cable car: skip ahead; in a rowboat: let it drift, or take the oars again |
 | C | change your look |
 | M | world map: one sheet with height lines over valley and mountains alike (every 5 m, every fifth heavier), towns, roads, the railway, the peaks with their heights, and where you are |
 | J | your journal |
@@ -217,6 +217,14 @@ nothing is ever lost. You hold your catch up, it goes into the journal with its 
 fish comes to harm. Walking off winds the line in. Which fish there are depends on the water and the time of day (some
 only show at dawn and dusk, some at night), and the snowy north has its own. In a multiplayer game everyone sees the
 same fish and each other's rods and catches.
+
+**Rowboats** lie moored by the water: at the lake's dock and the port's pier, by the rivers and lakes of the towns, and
+along the coast. E gets in. You sit facing the stern and row: W pulls (the boat glides on between strokes), S backs
+water, A / D turn, Shift pulls long and hard, Ctrl gently; it runs aground in the shallows. Space steps ashore onto a
+bank or jetty in reach, or over the side into the water. T lets go of the oars and the boat drifts (down a river with
+the stream), and G brings out the guitar to play while you float along. From a boat lying still you can fish as from
+the bank. Row out into the storm at the world's end and you go overboard and wake up in town, while the boat drifts
+back to its mooring. The others see you row, and where you leave a boat it stays.
 
 **The journal** (J) is a book you keep in pencil. *Fish* has a place for each of the sixteen kinds: drawn and coloured in
 once you caught one, with the biggest you landed, a tally of how many and a star for a whopper, and until then a faint

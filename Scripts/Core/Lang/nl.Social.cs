@@ -101,7 +101,8 @@ namespace Hearthwick
             ("Stand somewhere first.", "Ga eerst ergens staan."),
 
             // Campfire/GuitarFeature.cs
-            ("Sit down by a campfire to play.", "Ga bij een kampvuur zitten om te spelen."),
+            ("Sit down by a campfire, or in a boat, to play.", "Ga bij een kampvuur of in een boot zitten om te spelen."),
+            ("Not now.", "Nu niet."),
             ("Light the fire first.", "Steek eerst het vuur aan."),
 
             // Net/NetFeature.cs

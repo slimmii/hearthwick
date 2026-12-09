@@ -253,7 +253,10 @@ namespace Hearthwick.Fishing
 
         /// <summary>Can this player fish as they are now (reading: with the journal open, which holds the player still)?</summary>
         static bool Able(GameWorld w, PlayerCharacter p, bool reading = false) =>
-            w.Mode == GameMode.Play && p.Riding == null && !p.Swimming && p.OnLadder == null && !p.Climbing && !p.OnCliff && (p.ControlsEnabled || reading) && (p.IsOnFloor() || p.Sitting);
+            w.Mode == GameMode.Play && (p.Riding == null || p.Riding is Boats.Boat) && !p.Swimming && p.OnLadder == null && !p.Climbing && !p.OnCliff && (p.ControlsEnabled || reading) && (p.IsOnFloor() || p.Sitting || p.Riding is Boats.Boat);
+
+        /// <summary>How fast the player goes: on foot, or in a rowboat (fishing from one that lies still or drifts).</summary>
+        static float Going(PlayerCharacter p) => p.Riding is Boats.Boat b ? Mathf.Abs(b.Speed) * 1.5f : p.MoveSpeed;
 
         /// <summary>Where a cast from here would land: out over the first water ahead (null: no water to fish in ahead).</summary>
         Vector3? FindSpot(PlayerCharacter p)
@@ -322,14 +325,14 @@ namespace Hearthwick.Fishing
             if (phase == FishPhase.None)
             {
                 spotIn -= dt;
-                if (spotIn <= 0f) { spotIn = 0.1f; spot = able && p.MoveSpeed < 1.5f ? FindSpot(p) : null; }
+                if (spotIn <= 0f) { spotIn = 0.1f; spot = able && Going(p) < 1.5f ? FindSpot(p) : null; }
                 return;
             }
             phaseT += dt;
             var fl = new Vector3(floatAt.X, p.GlobalPosition.Y, floatAt.Y);
             if (!able || fl.DistanceTo(p.GlobalPosition) > CastMax + 4f) { Stop("stopped"); return; }
             // walking off winds the line in; with a fish in hand it goes back in the water first
-            if (p.MoveSpeed > 0.5f)
+            if (Going(p) > 0.5f)
             {
                 if (phase == FishPhase.Show || (phase == FishPhase.Hooked && phaseT >= FishingGear.HookThrash)) Release();
                 else if (phase != FishPhase.Release) { Stop("walked off"); return; }
@@ -402,15 +405,16 @@ namespace Hearthwick.Fishing
                         Say("caught");
                         bool snowy = FishSchool.Snowy(floatAt.X, floatAt.Y);
                         world.Feature<JournalFeature>()?.NoteFish(caught, caughtCm, FishSchool.NameAt(world.HF, floatAt.X, floatAt.Y), snowy);
+                        if (p.Riding is Boats.Boat) world.Feature<JournalFeature>()?.Deed("boat_fish");
                     }
                     break;
                 case FishPhase.Show:
                     // round to whoever is looking, to show it off (from a seat one stays as one sits)
-                    if (!p.Sitting && GetViewport()?.GetCamera3D() is Camera3D cam) Turn(p, cam.GlobalPosition, dt * 6f);
+                    if (!p.Sitting && p.Riding == null && GetViewport()?.GetCamera3D() is Camera3D cam) Turn(p, cam.GlobalPosition, dt * 6f);
                     if (auto && phaseT > 2.5f) Release();
                     break;
                 case FishPhase.Release:
-                    if (!p.Sitting) Turn(p, fl, dt * 16f);              // and back to the water, to put it in again
+                    if (!p.Sitting && p.Riding == null) Turn(p, fl, dt * 16f);              // and back to the water, to put it in again
                     if (phaseT >= FishingGear.ReleaseTime + 0.15f)
                     {
                         Shy(45f);
@@ -499,11 +503,13 @@ namespace Hearthwick.Fishing
             }
         }
         public float InteractRadius => phase == FishPhase.None ? CastMax + 1f : 1f;
+        /// <summary>From a rowboat too (Boats/BoatsFeature.cs).</summary>
+        public bool WhileRiding => world.Player.Riding is Boats.Boat;
         /// <summary>The HUD (Core/PlayerActions.cs): with a line out, how it is wound in (the key itself is the prompt).</summary>
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             if (phase is FishPhase.Wait or FishPhase.Nibble or FishPhase.Bite or FishPhase.Hooked)
-                yield return PlayerAction.Note(Loc.T("Walk off to wind in"));
+                yield return PlayerAction.Note(w.Player.Riding is Boats.Boat ? Loc.T("Row off to wind in") : Loc.T("Walk off to wind in"));
         }
 
         public string InteractPrompt => phase switch

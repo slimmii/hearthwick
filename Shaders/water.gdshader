@@ -4,6 +4,27 @@ shader_type spatial;
 render_mode specular_disabled, cull_disabled, depth_draw_always;
 
 global uniform float hw_night;
+// the rowboats nearest the camera (Boats/BoatsFeature.cs): x, z, yaw, 1 when there is one. Their hulls' floors lie under
+// the waterline, so the water is cut away inside them.
+global uniform vec4 hw_boat0;
+global uniform vec4 hw_boat1;
+global uniform vec4 hw_boat2;
+global uniform vec4 hw_boat3;
+// the inside of the hull a little under the waterline, its half width from the bow (t = -1) to the stern (t = 1) in
+// steps of 1/8 (Boats/BoatMeshes.cs InnerHalf; Boats/Model/Rowing.cs HalfLen)
+const float HULL[17] = float[](0.0, 0.042, 0.188, 0.290, 0.370, 0.424, 0.463, 0.486, 0.494, 0.490, 0.477, 0.454, 0.421, 0.380, 0.325, 0.258, 0.184);
+
+bool in_boat(vec4 b, vec2 p) {
+	if (b.w < 0.5) return false;
+	vec2 d = p - b.xy;
+	float c = cos(b.z), s = sin(b.z);
+	float lx = d.x * c - d.y * s, lz = d.x * s + d.y * c;
+	float t = lz / 1.5;
+	if (t <= -1.0 || t >= 0.97) return false;
+	float f = (t + 1.0) * 8.0;
+	int i = int(floor(f));
+	return abs(lx) < mix(HULL[i], HULL[min(i + 1, 16)], fract(f));
+}
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
@@ -20,6 +41,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (in_boat(hw_boat0, world_pos.xz) || in_boat(hw_boat1, world_pos.xz) || in_boat(hw_boat2, world_pos.xz) || in_boat(hw_boat3, world_pos.xz)) discard;
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	vec4 ndc = vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	vec4 view = INV_PROJECTION_MATRIX * ndc;

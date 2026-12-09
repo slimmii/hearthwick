@@ -92,7 +92,7 @@ namespace Hearthwick.Horses
 
         public void NewGame()
         {
-            if (world.Player.Riding != null) Dismount();
+            if (world.Player.Riding is Horse) Dismount();
             Clear();
             var rnd = new Random(42);
             var c = WorldLayout.RanchCenter;
@@ -118,7 +118,7 @@ namespace Hearthwick.Horses
 
         public void Load(JsonNode data)
         {
-            if (world.Player.Riding != null) Dismount();
+            if (world.Player.Riding is Horse) Dismount();
             Clear();
             if (data?["horses"] is not JsonArray arr) { NewGame(); return; }
             foreach (var n in arr)
@@ -193,7 +193,7 @@ namespace Hearthwick.Horses
             if (p.Fainted) return;
             if (p.Riding != null)
             {
-                if (GameInput.JustPressed(GameInput.Interact) && world.Focus == null) { Dismount(); world.InteractUsed = true; }
+                if (p.Riding is Horse && GameInput.JustPressed(GameInput.Interact) && world.Focus == null) { Dismount(); world.InteractUsed = true; }
                 return;
             }
             if (GameInput.JustPressed(GameInput.Whistle) && whistleCooldown <= 0) Whistle();

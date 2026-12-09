@@ -181,6 +181,13 @@ namespace Hearthwick
             ("PULL!", "TREKKEN!"),
             ("Let it go", "Laat hem gaan"),
             ("Walk off to wind in", "Loop weg om je lijn in te halen"),
+            ("Row off to wind in", "Roei weg om je lijn in te halen"),
+            ("Oars in the water", "Riemen in het water"),
+            ("Rowed a boat out on the water.", "Met een roeiboot het water op gegaan."),
+            ("A catch from the boat", "Vangst vanuit de boot"),
+            ("Caught a fish from a rowboat.", "Een vis gevangen vanuit een roeiboot."),
+            ("A song on the water", "Een lied op het water"),
+            ("Played the guitar adrift in a rowboat.", "Gitaar gespeeld, dobberend in een roeiboot."),
             ("It got away. Wait for the next one...", "Hij is ontsnapt. Wacht op de volgende..."),
             ("Too soon! Wait until the float goes under.", "Te vroeg! Wacht tot de dobber onder gaat."),
         };

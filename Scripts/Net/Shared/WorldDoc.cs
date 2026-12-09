@@ -9,7 +9,7 @@ namespace Hearthwick.Net
     public static class WorldDoc
     {
         /// <summary>A save file as a world to share: without the player who made it (their look, where they stand, the
-        /// horse or train seat they are on). The same for the host's live world and for a save file a dedicated server
+        /// horse, boat or train seat they are on). The same for the host's live world and for a save file a dedicated server
         /// loads.</summary>
         public static JsonObject ForServer(JsonObject save)
         {
@@ -20,6 +20,7 @@ namespace Hearthwick.Net
             if (doc["features"] is JsonObject f)
             {
                 if (f["horses"] is JsonObject h) h["riding"] = null;
+                if (f["boats"] is JsonObject bo) bo["riding"] = null;
                 if (f["railway"] is JsonObject r) r["riding"] = null;
             }
             return doc;

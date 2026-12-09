@@ -43,7 +43,7 @@ namespace Hearthwick.Agents
             "player_teleport", "time_set", "game_new", "game_save", "get_screenshot", "camera_set", "camera_focus",
             "ui_list", "ui_click", "pointer", "plot_mode", "plot_pointer", "build_pointer", "build_tool", "sky_debug",
             "snowfall", "footprints", "world_perf", "journal_note", "journal_open", "cave_go", "resident_nav",
-            "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state", "pets_open",
+            "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state", "pets_open", "boat_home",
         };
 
         /// <summary>Arguments an agent may not pass, and why.</summary>
@@ -58,6 +58,7 @@ namespace Hearthwick.Agents
             ["resident_edit"] = new[] { ("ui", "the character creator is for the eye: pass name, set or random") },
             ["dog_name"] = new[] { ("ask", "the naming card is for the eye: pass name") },
             ["glide"] = new[] { ("go", "climb up there and jump off yourself") },
+            ["boat_board"] = new[] { ("teleport", "walk to the boat's bank yourself (boat_list gives it)") },
             ["sleep"] = new[] { ("bed", "walk to a bed and lie down in it first (seat_sit with bed=true and its x, z from seat_list)") },
         };
 
@@ -78,6 +79,7 @@ namespace Hearthwick.Agents
             "horse_list", "horse_whistle", "horse_name", "villager_list", "resident_list", "resident_add", "resident_edit", "resident_remove",
             "ambient_list", "dog_list", "dog_pet", "dog_treat", "dog_stay", "dog_release", "dog_name", "herd_state", "ladder_list", "seat_list", "seat_stand", "climb_state", "train_alight", "storm_state",
             "fire_list", "fire_make", "fire_toggle", "sleep_state", "pets_list", "pet_do", "fish_list", "fish_pull", "journal_get", "net_state", "net_chat",
+            "boat_list", "boat_row", "boat_leave",
         };
 
         public static bool Visible(string tool) => !Fair || !Hidden.Contains(tool);

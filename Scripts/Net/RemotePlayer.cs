@@ -29,7 +29,7 @@ namespace Hearthwick.Net
         // (as the living world sees them: Core/SharedWorld.cs)
         public int NetId => Id;
         public string DisplayName => PlayerName;
-        public Vector3 Ground => horse != null && IsInstanceValid(horse) ? horse.GlobalPosition : GlobalPosition;
+        public Vector3 Ground => horse != null && IsInstanceValid(horse) ? horse.GlobalPosition : boat != null && IsInstanceValid(boat) ? boat.GlobalPosition : GlobalPosition;
         public Vector3 FacingDir { get { float y = Rig.Rotation.Y; return new Vector3(-Mathf.Sin(y), 0, -Mathf.Cos(y)); } }
         public bool Mounted => (Latest.Flags & (StateFlags.OnHorse | StateFlags.OnTrain)) != 0;
         public bool Present => IsInstanceValid(this) && !IsQueuedForDeletion();
@@ -50,6 +50,7 @@ namespace Hearthwick.Net
         double bubbleT;
         bool flipping; float flipT = -1f;   // their front flip, played here
         Horse horse;
+        Boats.Boat boat;
 
         public void Setup(int id, string name, Appearance look)
         {
@@ -237,6 +238,18 @@ namespace Hearthwick.Net
         /// <summary>On a horse: our copy of that horse goes where theirs is, under them (and back to grazing when they get off).</summary>
         void Ride(in PlayerState s, Vector3 pos, float facing, float speed)
         {
+            // (in a rowboat: the same flag, the boat's id for the horse's, Boats/Boat.cs)
+            Boats.Boat wantBoat = null;
+            if ((s.Flags & StateFlags.OnHorse) != 0 && s.Horse != null && s.Horse.StartsWith("boat"))
+            {
+                if (boat != null && boat.Id == s.Horse) wantBoat = boat;
+                else if (GameWorld.Current?.Feature<Boats.BoatsFeature>() is Boats.BoatsFeature bf)
+                    foreach (var b in bf.Boats) if (b.Id == s.Horse) { wantBoat = b; break; }
+                if (wantBoat != null && (wantBoat.Rider != null || (wantBoat.Puppet && wantBoat != boat))) wantBoat = null;
+            }
+            if (wantBoat != boat) ReleaseBoat();
+            boat = wantBoat;
+            if (boat != null) { boat.PuppetTo(pos, facing, speed, speed < -0.05f ? -s.RideBounce : s.RideBounce, Rig); if (horse != null) ReleaseHorse(); return; }
             Horse want = null;
             if ((s.Flags & StateFlags.OnHorse) != 0 && !string.IsNullOrEmpty(s.Horse))
             {
@@ -268,6 +281,13 @@ namespace Hearthwick.Net
             horse = null;
         }
 
-        public override void _ExitTree() { ReleaseHorse(); Seats.Release(this); }
+        /// <summary>Out of the boat: it stays where they left it (the authority sends it on from there).</summary>
+        public void ReleaseBoat()
+        {
+            if (boat != null && IsInstanceValid(boat)) boat.Unpuppet();
+            boat = null;
+        }
+
+        public override void _ExitTree() { ReleaseHorse(); ReleaseBoat(); Seats.Release(this); }
     }
 }

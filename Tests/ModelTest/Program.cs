@@ -11,12 +11,14 @@
 //   --caves          the caves on the first 30 seeds (or --seed=N): their mouths, rooms, bears, meshes, and what is wrong with them
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
 //   --glide          the paraglider from every summit on the first 30 seeds (or --seed=N): where each one gets to
+//   --boats          the rowboats' moorings on the first 30 seeds (or --seed=N), and what is wrong with them
 //   (the world checks also find an agent's way from the spawn to every town and station: Agents/Model, docs/agents.md)
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
 using Hearthwick.Agents.Model;
+using Hearthwick.Boats.Model;
 using Hearthwick.Building.Model;
 using Hearthwick.Campfire.Model;
 using Hearthwick.CableCar;
@@ -88,6 +90,26 @@ static class Program
                     $"{line.Length:0} m, {line.Towers.Count} towers [{string.Join(", ", line.Towers.Select(t => $"{t.Along:0}:{t.Height:0}"))}], trip {line.Travel:0} s, " +
                     $"planned in {sw.ElapsedMilliseconds - gen} ms ({CableLine.Report}){(problems.Count > 0 ? "  " + string.Join("; ", problems) : "")}");
             }
+            return bad == 0 ? 0 : 1;
+        }
+        if (args.Contains("--boats"))
+        {
+            // the rowboats' moorings: where they lie, and what is wrong with them
+            bool one = args.Any(a => a.StartsWith("--seed="));
+            int bad = 0;
+            for (int sd = one ? seed : 1; sd <= (one ? seed : 30); sd++)
+            {
+                WorldLayout.Build(sd);
+                var hfb = WorldGen.Generate();
+                var sw = Stopwatch.StartNew();
+                var ms = Moorings.Find(hfb);
+                var wrong = BoatProblems(hfb, ms);
+                if (wrong.Count > 0) bad++;
+                Console.WriteLine($"seed {sd}: {ms.Count} moorings in {sw.ElapsedMilliseconds} ms: " +
+                    string.Join(", ", ms.Select(m => $"{m.Kind.ToString().ToLowerInvariant()} by {m.Near} ({m.At.X:0}, {m.At.Z:0})")) +
+                    (wrong.Count > 0 ? " WRONG: " + string.Join("; ", wrong) : ""));
+            }
+            Console.WriteLine(bad == 0 ? "every seed has its boats" : $"{bad} seeds do not");
             return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--glide"))
@@ -1804,4 +1826,30 @@ static class Program
     static int seed = WorldLayout.DefaultSeed;
     static string mapPath;
     static int mapSize = 512;
+    /// <summary>What is wrong with a world's moorings: too few, a hull aground or in the storm, a bank one cannot step onto.</summary>
+    static List<string> BoatProblems(Heightfield hf, List<Mooring> ms)
+    {
+        var wrong = new List<string>();
+        if (ms.Count < 4) wrong.Add($"only {ms.Count} moorings");
+        foreach (var m in ms)
+        {
+            string at = $"{m.Kind.ToString().ToLowerInvariant()} ({m.At.X:0}, {m.At.Z:0})";
+            var fwd = new P2(-MathF.Sin(m.Yaw), -MathF.Cos(m.Yaw)); var side = fwd.Right;
+            for (int i = -2; i <= 2; i++)
+                for (int j = -1; j <= 1; j++)
+                {
+                    var q = m.At + fwd * (i * Rowing.HalfLen / 2f) + side * (j * Rowing.Beam * 0.5f);
+                    float w = hf.WaterAt(q.X, q.Z);
+                    if (float.IsNaN(w) || w - hf.Height(q.X, q.Z) < Rowing.MinDepth) { wrong.Add($"{at} aground"); goto next; }
+                }
+            if (WorldLayout.Storm(m.At.X, m.At.Z) > 0f) wrong.Add($"{at} in the storm");
+            if (!float.IsNaN(hf.WaterAt(m.Bank.X, m.Bank.Z)) && m.HasPost) wrong.Add($"{at} bank in the water");
+            if ((m.Bank - m.At).Length > 5f) wrong.Add($"{at} bank {(m.Bank - m.At).Length:0.0} m off");
+            next:;
+        }
+        for (int i = 0; i < ms.Count; i++)
+            for (int k = i + 1; k < ms.Count; k++)
+                if ((ms[i].At - ms[k].At).Length < 6f) wrong.Add($"boats {i} and {k} on top of each other");
+        return wrong;
+    }
 }
