@@ -11,7 +11,7 @@ namespace Hearthwick.Characters
     public sealed partial class CharacterRig
     {
         /// <summary>No window: nobody sees any rig.</summary>
-        public static readonly bool Headless = DisplayServer.GetName() == "headless";
+        public static bool Headless => Core.Display.Headless;
         /// <summary>How far round the picture's edge a rig still counts as seen (radians), and how big a figure is for it
         /// (metres, at Scale 1).</summary>
         const float SeenMargin = 0.35f, SeenRadius = 1.6f;

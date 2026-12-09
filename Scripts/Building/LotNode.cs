@@ -232,7 +232,7 @@ namespace Hearthwick.Building
             var meshes = built.Meshes;
             // (their arrays are wanted again for the levels of detail; those of what stood before are not)
             lodPending = null;
-            if (!DoorOpeners.Headless) foreach (var d in Lodded(meshes)) d.Keep = true;
+            if (!Display.Headless) foreach (var d in Lodded(meshes)) d.Keep = true;
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = meshes.Levels[l];
@@ -304,7 +304,7 @@ namespace Hearthwick.Building
             UpdateSign();
             RefreshGrid();
             ApplyView();
-            if (!DoorOpeners.Headless) LodsLater(meshes, lodsAfter);
+            if (!Display.Headless) LodsLater(meshes, lodsAfter);
             if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id} rebuilt in {sw.ElapsedMilliseconds} ms ({meshes.Boxes.Count} shapes)");
         }
 
@@ -418,7 +418,7 @@ namespace Hearthwick.Building
             }
 
             // doors swing open for anyone close (the player, villagers, horses); in a headless game nobody sees them
-            if (doors.Count > 0 && !DoorOpeners.Headless)
+            if (doors.Count > 0 && !Display.Headless)
             {
                 nearOpeners.Clear();
                 foreach (var o in openers)

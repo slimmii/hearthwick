@@ -78,7 +78,10 @@ namespace Hearthwick.Art
         static float[] Values(string name)
         {
             var px = new float[Size * Size];
-            var rnd = new Random(name.GetHashCode() & 0x7fffffff);
+            // (a hash of the name that is the same in every run: string.GetHashCode is not, and the patterns should be)
+            uint seed = 2166136261;
+            foreach (char ch in name) seed = (seed ^ ch) * 16777619;
+            var rnd = new Random((int)(seed & 0x7fffffff));
             switch (name)
             {
                 case "stone": Blocks(px, rnd, rows: 5, minW: 0.18f, maxW: 0.42f, joint: 0.035f, bevel: 0.06f, var: 0.12f); break;

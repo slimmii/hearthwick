@@ -489,7 +489,7 @@ namespace Hearthwick.World
                 millTopBody.CollisionLayer = view == 0 ? Terrain.LayerBuilding : Terrain.LayerHidden;
             }
             // (in a headless game nobody sees the door; it has no collision of its own)
-            if (DoorOpeners.Headless) return;
+            if (Display.Headless) return;
             bool near = lp.DistanceTo(millDoorAt) < 2.2f;
             if (!near)
             {

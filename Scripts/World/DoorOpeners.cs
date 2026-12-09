@@ -12,9 +12,8 @@ namespace Hearthwick.World
         static readonly List<Vector3> positions = new();
         static ulong frame = ulong.MaxValue;
 
-        /// <summary>A headless game (a dedicated host, an agent's body) draws nothing: a door's angle is only for the eye
-        /// (doors have no collision; gates are shut or open by their shape, not by their angle), so they are not swung there.</summary>
-        public static readonly bool Headless = DisplayServer.GetName() == "headless";
+        // (a headless game, Display.Headless, swings no doors: a door's angle is only for the eye; doors have no
+        // collision, and gates are shut or open by their shape, not by their angle)
 
         /// <summary>Doors open for this one from now on (until it is freed, or Remove).</summary>
         public static void Add(Node3D who) { if (!openers.Contains(who)) openers.Add(who); }
