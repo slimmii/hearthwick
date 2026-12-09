@@ -30,8 +30,9 @@ namespace Hearthwick.World
     public sealed class Instancer
     {
         readonly Dictionary<(int, int, InstKind), List<(Transform3D T, Color C)>> placed = new();
-        /// <summary>The MultiMeshes Build made and the square their instances stand in (min x, min z, size).</summary>
-        readonly List<(MultiMesh Mm, float X, float Z, float Size)> built = new();
+        /// <summary>The MultiMeshes Build made, the square their instances stand in (min x, min z, size) and a copy of their
+        /// buffer (reading a MultiMesh's buffer back waits on the GPU: 3 ms each, 190 ms for the 56 under a plot).</summary>
+        readonly List<(MultiMesh Mm, float X, float Z, float Size, float[] Buf)> built = new();
         /// <summary>The instances hidden by Adjust (a zero basis) and the basis they had, per MultiMesh.</summary>
         readonly Dictionary<MultiMesh, Dictionary<int, Basis>> hidden = new();
         public int Count { get; private set; }
@@ -80,7 +81,7 @@ namespace Hearthwick.World
                 };
                 if (k.Override != null) mi.MaterialOverride = k.Override;
                 parent.AddChild(mi);
-                built.Add((mm, cx * k.Chunk - WorldLayout.HalfSize, cz * k.Chunk - WorldLayout.HalfSize, k.Chunk));
+                built.Add((mm, cx * k.Chunk - WorldLayout.HalfSize, cz * k.Chunk - WorldLayout.HalfSize, k.Chunk, buf));
                 nodes++;
             }
             placed.Clear();
@@ -91,11 +92,10 @@ namespace Hearthwick.World
         /// within clearMargin of a plot and brings back the ones a plot no longer covers.</summary>
         public void Adjust(GroundChange ch, float clearMargin)
         {
-            foreach (var (mm, x0, z0, size) in built)
+            foreach (var (mm, x0, z0, size, buf) in built)
             {
                 if (!ch.Overlaps(x0, z0, x0 + size, z0 + size)) continue;
                 int stride = 12 + (mm.UseColors ? 4 : 0) + (mm.UseCustomData ? 4 : 0);
-                var buf = mm.Buffer;
                 hidden.TryGetValue(mm, out var hid);
                 bool changed = false;
                 for (int i = 0, n = mm.InstanceCount; i < n; i++)
