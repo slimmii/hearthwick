@@ -116,6 +116,7 @@ namespace Hearthwick.Villagers
             Yaw = yaw;
             speed = net.Speed;
             Rig.Rotation = new Vector3(0, Yaw, 0);
+            rigYaw = Yaw;
             Rig.Speed = speed;
             Rig.Pose = netPose;
         }
@@ -123,12 +124,19 @@ namespace Hearthwick.Villagers
         public void Step(double delta, GameWorld w)
         {
             float dt = (float)delta;
+            float nearest = float.NaN;
             if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Visible = false; }
+            // (where they are is kept here and written to the node once: every write moves the rig's thirty-odd nodes. Far
+            // from every player, where nobody sees them and the net sends nothing of them, only now and then; whoever
+            // else moves the node is followed)
+            var node = GlobalPosition;
+            if (node != written) pos = node;
+            var p = pos;
             if (talkT > 0)
             {
                 talkT -= delta;
                 // face whoever they chat with
-                var to = (talkTo != null && talkTo.Present ? talkTo.Ground : w.Player.GlobalPosition) - GlobalPosition;
+                var to = (talkTo != null && talkTo.Present ? talkTo.Ground : w.Player.GlobalPosition) - p;
                 Yaw = Mathf.LerpAngle(Yaw, Mathf.Atan2(-to.X, -to.Z), 1f - Mathf.Exp(-dt * 8f));
                 speed = 0;
                 if (talkT <= 0) Rig.Pose = RigPose.Normal;
@@ -136,9 +144,17 @@ namespace Hearthwick.Villagers
             else if (waitT > 0) { waitT -= delta; speed = Mathf.MoveToward(speed, 0, dt * 6f); }
             else
             {
-                var to = Target - GlobalPosition; to.Y = 0;
+                var to = Target - p; to.Y = 0;
                 float d = to.Length();
-                if (d < 0.6f) { speed = 0; waitT = 2 + rnd.NextDouble() * 6; Arrived?.Invoke(this); }
+                if (d < 0.6f)
+                {
+                    speed = 0; waitT = 2 + rnd.NextDouble() * 6;
+                    // (the feature picks the next waypoint from where they are: the node must say so)
+                    if (p != written) { GlobalPosition = p; written = p; }
+                    Arrived?.Invoke(this);
+                    p = GlobalPosition;
+                    written = p;
+                }
                 else
                 {
                     float want = Mathf.Atan2(-to.X, -to.Z);
@@ -146,17 +162,34 @@ namespace Hearthwick.Villagers
                     speed = Mathf.MoveToward(speed, 2.0f, dt * 4f);
                     var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
                     // keep a little distance from the players instead of walking through them
-                    var pp = SharedWorld.Nearest(w.Player, GlobalPosition, out _).Ground - GlobalPosition; pp.Y = 0;
+                    var pp = SharedWorld.Nearest(w.Player, p, out nearest).Ground - p; pp.Y = 0;
                     if (pp.Length() < 1.0f && pp.Normalized().Dot(fwd) > 0.5f) { speed = 0; waitT = 0.6; }
-                    GlobalPosition += fwd * speed * dt;
+                    p += fwd * speed * dt;
                 }
             }
-            var p = GlobalPosition;
             p.Y = Mathf.Lerp(p.Y, w.Terrain.HeightAt(p) + GroundOffset(w, p), 1f - Mathf.Exp(-dt * 15f));
-            GlobalPosition = p;
-            Rig.Rotation = new Vector3(0, Yaw, 0);
+            pos = p;
+            if (float.IsNaN(nearest)) SharedWorld.Nearest(w.Player, p, out nearest);
+            if (nearest < FarFromAll || ++unwritten >= FarWrite)
+            {
+                unwritten = 0;
+                if (p != written) { GlobalPosition = p; written = p; }
+                if (Yaw != rigYaw) { Rig.Rotation = new Vector3(0, Yaw, 0); rigYaw = Yaw; }
+            }
             Rig.Speed = speed;
         }
+
+        /// <summary>Where they are (the node may lag behind this far from every player), what was last written to the
+        /// node, and how many steps ago.</summary>
+        Vector3 pos, written = new(float.NaN, 0, 0);
+        int unwritten;
+        /// <summary>Beyond this from every player (shown within 230 m, sent within NetInfo.EntityRange) the node is
+        /// written every FarWrite steps.</summary>
+        const float FarFromAll = 300f;
+        const int FarWrite = 15;
+
+        /// <summary>The yaw last given to the rig (Step sets it only when it changes).</summary>
+        float rigYaw = float.NaN;
 
         static float GroundOffset(GameWorld w, Vector3 p) => 0f;
 
