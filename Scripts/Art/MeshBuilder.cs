@@ -122,6 +122,15 @@ namespace Hearthwick.Art
             Tri(a, b, d);
         }
 
+        /// <summary>PlanarUv of one point.</summary>
+        Vector2 PlanarUv(Vector3 n, Vector3 q)
+        {
+            var an = new Vector3(Mathf.Abs(n.X), Mathf.Abs(n.Y), Mathf.Abs(n.Z));
+            var p = Xf * q;
+            Vector2 uv = an.Y >= an.X && an.Y >= an.Z ? new Vector2(p.X, p.Z) : an.X >= an.Z ? new Vector2(p.Z, -p.Y) : new Vector2(p.X, -p.Y);
+            return uv / UvScale;
+        }
+
         Vector2[] PlanarUv(Vector3 n, params Vector3[] ps)
         {
             // project on the plane most facing the normal; world-ish metres (local to Xf) / UvScale
@@ -209,17 +218,17 @@ namespace Hearthwick.Art
                 int i0 = (k + 1) % 3, i1 = (k + 2) % 3;
                 var A = ax[i0]; var B = ax[i1];
                 int baseIdx = -1;
+                float qk = sgn * h[k];
                 for (int a = 0; a < A.Length; a++)
                     for (int b = 0; b < B.Length; b++)
                     {
-                        var q = new float[3];
-                        q[k] = sgn * h[k]; q[i0] = A[a]; q[i1] = B[b];
-                        var qv = new Vector3(q[0], q[1], q[2]);
+                        var qv = Vector3.Zero;
+                        qv[k] = qk; qv[i0] = A[a]; qv[i1] = B[b];
                         var cl = new Vector3(Mathf.Clamp(qv.X, -inner.X, inner.X), Mathf.Clamp(qv.Y, -inner.Y, inner.Y), Mathf.Clamp(qv.Z, -inner.Z, inner.Z));
                         var d = qv - cl;
                         var n = d.LengthSquared() > 1e-10f ? d.Normalized() : FaceN[f];
                         var p = cl + n * radius;
-                        int vi = Vert(center + p, n, c, PlanarUv(n, center + p)[0]);
+                        int vi = Vert(center + p, n, c, PlanarUv(n, center + p));
                         if (baseIdx < 0) baseIdx = vi;
                     }
                 int nb = B.Length;
@@ -618,16 +627,16 @@ namespace Hearthwick.Art
 
         // ---- output
 
-        public ArrayMesh ToMesh(ArrayMesh into = null)
+        public ArrayMesh ToMesh(ArrayMesh into = null) => ToData().ToMesh(into);
+
+        /// <summary>What is built, as arrays (any thread); MeshData.ToMesh makes the ArrayMesh.</summary>
+        public MeshData ToData()
         {
-            var mesh = into ?? new ArrayMesh();
-            if (into != null) mesh.ClearSurfaces();
+            var data = new MeshData();
             foreach (var m in order)
             {
                 var s = surfs[m];
                 if (s.I.Count == 0) continue;
-                var arrays = new Godot.Collections.Array();
-                arrays.Resize((int)Mesh.ArrayType.Max);
                 if (Facet >= 0f)
                 {
                     // every triangle its own corners, its flat normal blended towards the smooth ones
@@ -647,21 +656,12 @@ namespace Hearthwick.Art
                             fn[k + e] = flat.Lerp(s.N[src], Facet).Normalized();
                         }
                     }
-                    arrays[(int)Mesh.ArrayType.Vertex] = fv; arrays[(int)Mesh.ArrayType.Normal] = fn; arrays[(int)Mesh.ArrayType.Color] = fc;
-                    arrays[(int)Mesh.ArrayType.TexUV] = fu; arrays[(int)Mesh.ArrayType.Index] = fi;
-                    mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-                    mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
+                    data.Surfaces.Add(new MeshData.Surface { Material = m, V = fv, N = fn, C = fc, UV = fu, I = fi });
                     continue;
                 }
-                arrays[(int)Mesh.ArrayType.Vertex] = s.V.ToArray();
-                arrays[(int)Mesh.ArrayType.Normal] = s.N.ToArray();
-                arrays[(int)Mesh.ArrayType.Color] = s.C.ToArray();
-                arrays[(int)Mesh.ArrayType.TexUV] = s.UV.ToArray();
-                arrays[(int)Mesh.ArrayType.Index] = s.I.ToArray();
-                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-                mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
+                data.Surfaces.Add(new MeshData.Surface { Material = m, V = s.V.ToArray(), N = s.N.ToArray(), C = s.C.ToArray(), UV = s.UV.ToArray(), I = s.I.ToArray() });
             }
-            return mesh;
+            return data;
         }
 
         public MeshInstance3D ToInstance(string name = null, bool shadows = true)

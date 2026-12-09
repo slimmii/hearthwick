@@ -54,29 +54,39 @@ namespace Hearthwick.World
             groundMat.SetShaderParameter("grass_tex", ProcTex.Get("grass"));
             if (Core.Args.Has("no-cloud-shadows")) groundMat.SetShaderParameter("cloud_shadow", 0f);
             int chunks = (hf.NX - 1) / ChunkCells, rows = (hf.NZ - 1) / ChunkCells;
-            // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread
-            var data = new ChunkData[chunks * rows];
-            var far = new ChunkData[chunks * rows];
+            // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread, each chunk's
+            // as soon as its data is ready (in the chunks' order)
+            int count = chunks * rows;
+            var jobs = new System.Threading.Tasks.Task<(ChunkData Near, ChunkData Far)>[count];
             long tMats = sw.ElapsedMilliseconds;
-            System.Threading.Tasks.Parallel.For(0, chunks * rows, i => { data[i] = ChunkArrays(i % chunks, i / chunks); far[i] = FarArrays(data[i]); });
-            long tArrays = sw.ElapsedMilliseconds;
-            for (int i = 0; i < data.Length; i++)
+            for (int i = 0; i < count; i++)
             {
-                var near = ChunkMesh(data[i]);
+                int k = i;
+                jobs[k] = System.Threading.Tasks.Task.Run(() => { var d = ChunkArrays(k % chunks, k / chunks); return (d, FarArrays(d)); });
+            }
+            double waited = 0;
+            for (int i = 0; i < count; i++)
+            {
+                double w0 = sw.Elapsed.TotalMilliseconds;
+                var (dn, df) = jobs[i].Result;
+                waited += sw.Elapsed.TotalMilliseconds - w0;
+                jobs[i] = null;
+                var near = ChunkMesh(dn);
                 near.VisibilityRangeEnd = FarFrom; near.VisibilityRangeEndMargin = 24f;
                 AddChild(near);
-                var lo = ChunkMesh(far[i]);
+                var lo = ChunkMesh(df);
                 lo.Name += "_far";
                 lo.VisibilityRangeBegin = FarFrom; lo.VisibilityRangeBeginMargin = 24f;
                 lo.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 AddChild(lo);
-                chunkNodes[(data[i].Cx, data[i].Cz)] = (near, lo);
+                chunkNodes[(dn.Cx, dn.Cz)] = (near, lo);
             }
+            long tArrays = tMats + (long)waited;
             long tMeshes = sw.ElapsedMilliseconds;
             BuildCollision();
             long tCollision = sw.ElapsedMilliseconds;
             BuildWater();
-            GD.Print($"[terrain] built in {sw.ElapsedMilliseconds} ms: caves {tCaves} ms, materials {tMats - tCaves} ms, arrays {tArrays - tMats} ms, " +
+            GD.Print($"[terrain] built in {sw.ElapsedMilliseconds} ms: caves {tCaves} ms, materials {tMats - tCaves} ms, waiting for the arrays {tArrays - tMats} ms, " +
                 $"meshes {tMeshes - tArrays} ms, collision {tCollision - tMeshes} ms, water {sw.ElapsedMilliseconds - tCollision} ms");
         }
 

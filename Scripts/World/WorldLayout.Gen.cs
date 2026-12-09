@@ -596,42 +596,54 @@ namespace Hearthwick.World
 
         static StationSite PlaceStation(Probe pr, Town t, P2 want, P2 toward)
         {
-            StationSite best = null; float bestScore = float.MaxValue;
             float half = StationSite.PlatformLength * 0.5f + StationRunway + 34f;
-            for (float d = t.Radius + 6f; d < t.Radius + 120f; d += 10f)
-                for (int ai = 0; ai < 24; ai++)
-                {
-                    float ang = ai * MathF.Tau / 24f;
-                    var center = t.Center + new P2(MathF.Cos(ang), MathF.Sin(ang)) * d;
-                    foreach (float turn in new[] { 0f, 0.26f, -0.26f, 0.52f, -0.52f })
-                    {
-                        float ca = MathF.Cos(turn), sa = MathF.Sin(turn);
-                        var dir = new P2(want.X * ca - want.Z * sa, want.X * sa + want.Z * ca);
-                        // the platform goes on the side facing the town
-                        int side = (t.Center - center).Dot(dir.Right) >= 0 ? 1 : -1;
-                        bool ok = true;
-                        float lo = float.MaxValue, hi = float.MinValue;
-                        for (float s = -half; s <= half && ok; s += 4f)
-                        {
-                            var p = center + dir * s;
-                            if (!RailClear(pr, p, 0f)) ok = false;
-                            float h = pr.HeightAt(p); lo = MathF.Min(lo, h); hi = MathF.Max(hi, h);
-                        }
-                        // room for the platform and the station house
-                        for (float s = -StationSite.PlatformLength * 0.5f; s <= StationSite.PlatformLength * 0.5f && ok; s += 4f)
-                            foreach (float off in new[] { 4f, 9f, 14f })
-                                if (!RailClear(pr, center + dir * s + dir.Right * (side * off), -6f)) ok = false;
-                        if (!ok || hi - lo > 7f) continue;
-                        var outward = (center - t.Center).Normalized;
-                        float score = d * 0.12f + (hi - lo) * 2f + MathF.Abs(turn) * 12f + (1f - outward.Dot(toward)) * 30f;
-                        if (score < bestScore)
-                        {
-                            bestScore = score;
-                            best = new StationSite { Center = center, Dir = dir, Side = side, Town = t, Name = t.Name, Id = t.Id + "_station" };
-                        }
-                    }
-                }
-            return best;
+            // every candidate scored by itself (in parallel), the best taken in the order they are listed (the first of
+            // equal scores, as one after another)
+            var ds = new List<float>();
+            for (float d = t.Radius + 6f; d < t.Radius + 120f; d += 10f) ds.Add(d);
+            float[] turns = { 0f, 0.26f, -0.26f, 0.52f, -0.52f };
+            int n = ds.Count * 24 * turns.Length;
+            var scores = new float[n];
+            System.Threading.Tasks.Parallel.For(0, n, k =>
+            {
+                float d = ds[k / (24 * turns.Length)];
+                int ai = k / turns.Length % 24;
+                float turn = turns[k % turns.Length];
+                scores[k] = StationScore(pr, t, want, toward, half, d, ai, turn, out _, out _, out _);
+            });
+            int best = -1; float bestScore = float.MaxValue;
+            for (int k = 0; k < n; k++)
+                if (scores[k] < bestScore) { bestScore = scores[k]; best = k; }
+            if (best < 0) return null;
+            StationScore(pr, t, want, toward, half, ds[best / (24 * turns.Length)], best / turns.Length % 24, turns[best % turns.Length], out var center, out var dir, out int side);
+            return new StationSite { Center = center, Dir = dir, Side = side, Town = t, Name = t.Name, Id = t.Id + "_station" };
+        }
+
+        /// <summary>A station's place at distance d from a town in direction ai (of 24), turned by turn from want: its score
+        /// (lower is better), or float.MaxValue where it does not fit.</summary>
+        static float StationScore(Probe pr, Town t, P2 want, P2 toward, float half, float d, int ai, float turn, out P2 center, out P2 dir, out int side)
+        {
+            float ang = ai * MathF.Tau / 24f;
+            center = t.Center + new P2(MathF.Cos(ang), MathF.Sin(ang)) * d;
+            float ca = MathF.Cos(turn), sa = MathF.Sin(turn);
+            dir = new P2(want.X * ca - want.Z * sa, want.X * sa + want.Z * ca);
+            // the platform goes on the side facing the town
+            side = (t.Center - center).Dot(dir.Right) >= 0 ? 1 : -1;
+            bool ok = true;
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (float s = -half; s <= half && ok; s += 4f)
+            {
+                var p = center + dir * s;
+                if (!RailClear(pr, p, 0f)) ok = false;
+                float h = pr.HeightAt(p); lo = MathF.Min(lo, h); hi = MathF.Max(hi, h);
+            }
+            // room for the platform and the station house
+            for (float s = -StationSite.PlatformLength * 0.5f; s <= StationSite.PlatformLength * 0.5f && ok; s += 4f)
+                foreach (float off in new[] { 4f, 9f, 14f })
+                    if (!RailClear(pr, center + dir * s + dir.Right * (side * off), -6f)) ok = false;
+            if (!ok || hi - lo > 7f) return float.MaxValue;
+            var outward = (center - t.Center).Normalized;
+            return d * 0.12f + (hi - lo) * 2f + MathF.Abs(turn) * 12f + (1f - outward.Dot(toward)) * 30f;
         }
 
         static void BuildRailway(Probe pr, List<Town> order)

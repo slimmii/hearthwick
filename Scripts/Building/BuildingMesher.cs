@@ -19,13 +19,13 @@ namespace Hearthwick.Building
 {
     public sealed class LevelMeshes
     {
-        public ArrayMesh Walls, WallsCut, Floor, Props, Roof;
+        public MeshData Walls, Floor, Props, Roof;
     }
 
     public sealed class DoorLeaf
     {
         public Transform3D Hinge;      // lot-local; the leaf extends along +X from the hinge, opening = rotate around Y
-        public ArrayMesh Mesh;
+        public MeshData Mesh;
         public float OpenSign;         // +1 / -1: which way it swings (into the room)
         public Vector3 Center;         // the doorway's centre (lot-local), for proximity
         public int Level;
@@ -80,16 +80,17 @@ namespace Hearthwick.Building
 
         /// <summary>Everything a lot's model draws. snow: the building stands in the snowy north, and its roofs lie under
         /// snow.</summary>
+        /// <summary>(The cut-away walls, WallsCut, are only seen in build mode: LotNode asks CutWalls for them when they
+        /// show.)</summary>
         public static BuildingMeshes Build(LotModel m, bool snow = false)
         {
             var r = new BuildingMeshes();
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = new LevelMeshes();
-                if (m.HasAnyRoom(l) || m.Props.Any(p => p.Level == l) || (l == 0 && m.Fences.Count > 0))
+                if (Drawn(m, l))
                 {
                     lm.Walls = Walls(m, l, cut: false, r);
-                    lm.WallsCut = Walls(m, l, cut: true, null);
                     lm.Floor = Floors(m, l, r);
                     lm.Props = Props(m, l, r);
                     lm.Roof = Roofs(m, l, snow);
@@ -98,6 +99,11 @@ namespace Hearthwick.Building
             }
             return r;
         }
+
+        static bool Drawn(LotModel m, int l) => m.HasAnyRoom(l) || m.Props.Any(p => p.Level == l) || (l == 0 && m.Fences.Count > 0);
+
+        /// <summary>A level's walls cut away to show the rooms (build mode), or null.</summary>
+        public static MeshData CutWalls(LotModel m, int level) => Drawn(m, level) ? Walls(m, level, cut: true, null) : null;
 
         // ------------------------------------------------------------------ helpers
 
@@ -174,7 +180,7 @@ namespace Hearthwick.Building
             return Floored(e.A) && Floored(e.B);
         }
 
-        static ArrayMesh Walls(LotModel m, int level, bool cut, BuildingMeshes r)
+        static MeshData Walls(LotModel m, int level, bool cut, BuildingMeshes r)
         {
             var b = new MeshBuilder();
             float y0 = level == 0 ? Foundation : FloorY(level);
@@ -299,7 +305,7 @@ namespace Hearthwick.Building
                 // door and window frames
                 if (op != null) Opening(b, m, e, op, y0, y1, outsideSide, roomA, roomB, r, cut);
             }
-            return b.IsEmpty ? null : b.ToMesh();
+            return b.IsEmpty ? null : b.ToData();
         }
 
         /// <summary>How far frames, sills and lintels reach past the edges of the hole in the wall, so none of their faces lies
@@ -398,7 +404,7 @@ namespace Hearthwick.Building
         }
 
         /// <summary>A door leaf: it extends along +x from its hinge, its foot at y 0.</summary>
-        static ArrayMesh DoorLeafMesh(Opening op)
+        static MeshData DoorLeafMesh(Opening op)
         {
             var lb = new MeshBuilder();
             var leafC = op.Color >= 0 ? Fabric(op.Color) : Palette.Wood;
@@ -413,12 +419,12 @@ namespace Hearthwick.Building
             // a little round window in the door
             lb.Use(Mat.NightGlow);
             lb.Cylinder(new Vector3(lw * 0.5f, lh * 0.75f, -0.045f), new Vector3(lw * 0.5f, lh * 0.75f, 0.045f), 0.12f, 0.12f, Palette.Glass, 12);
-            return lb.ToMesh();
+            return lb.ToData();
         }
 
         // ------------------------------------------------------------------ floors
 
-        static ArrayMesh Floors(LotModel m, int level, BuildingMeshes r)
+        static MeshData Floors(LotModel m, int level, BuildingMeshes r)
         {
             var b = new MeshBuilder();
             var holes = m.StairHoles(level);
@@ -475,7 +481,7 @@ namespace Hearthwick.Building
                     r.Boxes.Add(new BoxShapeSpec { Center = new Vector3((sx + w * 0.5f) * T, (ya + y) * 0.5f, (sz + d * 0.5f) * T), Size = new Vector3(w * T, y - ya, d * T), Level = level });
                 }
             }
-            return b.IsEmpty ? null : b.ToMesh();
+            return b.IsEmpty ? null : b.ToData();
         }
 
         // ------------------------------------------------------------------ props
@@ -489,7 +495,7 @@ namespace Hearthwick.Building
             return new Transform3D(new Basis(Vector3.Up, p.Rot * Mathf.Pi * 0.5f), pos);
         }
 
-        static ArrayMesh Props(LotModel m, int level, BuildingMeshes r)
+        static MeshData Props(LotModel m, int level, BuildingMeshes r)
         {
             var b = new MeshBuilder();
             foreach (var p in m.Props.Where(p => p.Level == level))
@@ -553,12 +559,12 @@ namespace Hearthwick.Building
                     r.Lights.Add(new LightSpec { Position = xf * light.Offset, Color = light.Color, Energy = light.Energy, Range = light.Range, Level = level });
             }
             if (level == 0) Fences(b, m, r);
-            return b.IsEmpty ? null : b.ToMesh();
+            return b.IsEmpty ? null : b.ToData();
         }
 
         // ------------------------------------------------------------------ roofs
 
-        static ArrayMesh Roofs(LotModel m, int level, bool snow)
+        static MeshData Roofs(LotModel m, int level, bool snow)
         {
             var rects = m.RoofRects(level);
             var rounds = m.RoofRounds(level);
@@ -602,7 +608,7 @@ namespace Hearthwick.Building
                 if (m.RoofShape == "flat") FlatRound(b, m, rd, yb, m.Rooms.GetValueOrDefault(m.RoomOf(rd)));
                 else ConeRoof(b, m, rd, yb, col, snow);
             }
-            return b.ToMesh();
+            return b.ToData();
         }
 
         static void FlatRoof(MeshBuilder b, LotModel m, Rect rc, float yb, Room room)

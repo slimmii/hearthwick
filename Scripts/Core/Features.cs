@@ -24,6 +24,10 @@ namespace Hearthwick.Core
 
     public interface IGameFeature
     {
+        /// <summary>Called for every feature before the first one's Init (the terrain is built): may start work on pure
+        /// data on worker threads for Init (or NewGame / Load) to pick up, so it runs while the features before it set
+        /// themselves up. No Godot objects there, and nothing that changes what Init would find.</summary>
+        void Prepare(GameWorld world) { }
         /// <summary>The world exists (terrain, player); create nodes and register interactables.</summary>
         void Init(GameWorld world);
         /// <summary>A fresh game (no save): set up the starting state.</summary>

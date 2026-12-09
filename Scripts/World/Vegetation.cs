@@ -61,8 +61,9 @@ namespace Hearthwick.World
             long tPlan = sw.ElapsedMilliseconds;
             MakeKinds();
             long tMesh = sw.ElapsedMilliseconds;
-            shapes = new StaticShapes(GetWorld3D());
+            shapes = new StaticShapes(GetWorld3D()) { Batching = true };
             Scatter();
+            shapes.EndBatch();
             long tScatter = sw.ElapsedMilliseconds;
             int nodes = inst.Build(this);
             // a player's plot: what grows on it (and a little around it) goes, the rest follows the new ground
@@ -306,7 +307,7 @@ namespace Hearthwick.World
         {
             tTest.Start();
             int rows = (int)MathF.Ceiling((z1 - z0) / cell);
-            var results = new List<Spot>[rows];
+            var results = new List<Placing>[rows];
             Parallel.For(0, rows, row =>
             {
                 var rnd = new Random(WorldGen.Seed * 977 + salt * 7919 + row * 104729);
@@ -317,35 +318,52 @@ namespace Hearthwick.World
                     float x = gx + (float)rnd.NextDouble() * cell, z = gz + (float)rnd.NextDouble() * cell;
                     visit(x, z, rnd, list);
                 }
-                results[row] = list;
+                // (where each one stands is worked out here too: only adding them up is left for the main thread)
+                var placing = new List<Placing>(list.Count);
+                foreach (var sp in list) placing.Add(Prepare(sp));
+                results[row] = placing;
             });
             tTest.Stop(); tPlace.Start();
             foreach (var list in results)
-                foreach (var s in list) Place(s);
+                foreach (var p in list) Commit(p);
             tPlace.Stop();
         }
 
-        void Place(Spot s)
+        /// <summary>A spot and where it stands (Prepare: any thread), to be added (Commit: the main thread).</summary>
+        readonly record struct Placing(Spot S, bool Ok, float Y, Transform3D T, Color Tint, Color FarTint);
+
+        void Place(Spot s) => Commit(Prepare(s));
+
+        Placing Prepare(Spot s)
         {
             var k = s.K;
             float y;
             if (k.OnWater)
             {
                 float w = world.HF.WaterAt(s.X, s.Z);
-                if (float.IsNaN(w)) return;
+                if (float.IsNaN(w)) return new Placing(s, false, 0, default, default, default);
                 y = w + 0.065f;                 // over the water's highest wave (0.06): under it they would show as foam
             }
             else y = world.HF.Height(s.X, s.Z) - 0.05f;
             Vector3? n = k.AlignToSlope ? world.Terrain.NormalAt(s.X, s.Z) : null;
             var t = Instancer.Stand(s.X, y, s.Z, s.Yaw, s.Scale, n);
             var tint = new Color(s.Tint.R, s.Tint.G, s.Tint.B, 1f);
-            inst.Add(k.Near, t, tint);
+            var farTint = default(Color);
             if (k.Far != null)
             {
                 // the shared far tree takes the near one's colour
-                var farTint = k.Tints != null ? tint : NatureMeshes.Leaves(AppleLeaf)(1f);
-                inst.Add(k.Far, t, new Color(farTint.R, farTint.G, farTint.B, 1f));
+                var ft = k.Tints != null ? tint : NatureMeshes.Leaves(AppleLeaf)(1f);
+                farTint = new Color(ft.R, ft.G, ft.B, 1f);
             }
+            return new Placing(s, true, y, t, tint, farTint);
+        }
+
+        void Commit(in Placing p)
+        {
+            if (!p.Ok) return;
+            var s = p.S; var k = s.K; float y = p.Y;
+            inst.Add(k.Near, p.T, p.Tint);
+            if (k.Far != null) inst.Add(k.Far, p.T, p.FarTint);
             Count++;
             counts[k.Id] = counts.TryGetValue(k.Id, out int c) ? c + 1 : 1;
             if (debugNearest != null)
