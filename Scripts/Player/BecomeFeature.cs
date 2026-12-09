@@ -54,9 +54,9 @@ namespace Hearthwick.Player
         public IBecomable Focus { get; private set; }
 
         /// <summary>The HUD's line (Core/PlayerActions.cs): who B would make you.</summary>
-        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        public void Actions(GameWorld w, List<PlayerAction> into)
         {
-            if (Focus?.BecomeLook is Appearance look) yield return PlayerAction.Key(Action, Loc.F("Become {0}", look.Name), ActionSlot.Focus, 20);
+            if (Focus?.BecomeLook is Appearance look) into.Add(PlayerAction.Key(Action, Loc.F("Become {0}", look.Name), ActionSlot.Focus, 20));
         }
         public bool Swapping => t >= 0f;
 

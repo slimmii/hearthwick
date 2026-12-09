@@ -31,17 +31,17 @@ namespace Hearthwick.Trains
         public float MoveSpeed => Train.Speed;
         /// <summary>The HUD's keys for whoever rides this car (Core/PlayerActions.cs); getting off at a stop is the
         /// interact key's own prompt (RailwayFeature's AlightPoint, LeaveCabPoint).</summary>
-        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        public void Actions(GameWorld w, List<PlayerAction> into)
         {
-            if (Index == 0) { foreach (var a in Train.DriveActions(w)) yield return a; yield break; }
+            if (Index == 0) { Train.DriveActions(w, into); return; }
             if (Train.State == TrainState.Dwelling && Train.AtStation != null)
             {
-                yield return PlayerAction.Note(Loc.F("Stopped at {0}", Train.AtStation.Name));
-                yield break;
+                into.Add(PlayerAction.Note(Loc.F("Stopped at {0}", Train.AtStation.Name)));
+                return;
             }
-            yield return PlayerAction.Note(Loc.F("Next stop: {0}", Train.NextStop?.Name));
-            if (SharedWorld.MaySkipTime && !Train.Driven) yield return PlayerAction.Key(GameInput.Skip, Loc.T("Skip to the stop"), ActionSlot.Context, 0);
-            if (w.Focus == null) yield return PlayerAction.Key(GameInput.Interact, Loc.T("Get off"), ActionSlot.Context, 1, Loc.T("at the next stop"));
+            into.Add(PlayerAction.Note(Loc.F("Next stop: {0}", Train.NextStop?.Name)));
+            if (SharedWorld.MaySkipTime && !Train.Driven) into.Add(PlayerAction.Key(GameInput.Skip, Loc.T("Skip to the stop"), ActionSlot.Context, 0));
+            if (w.Focus == null) into.Add(PlayerAction.Key(GameInput.Interact, Loc.T("Get off"), ActionSlot.Context, 1, Loc.T("at the next stop")));
         }
 
         /// <summary>A seat's transform in the world: (row, side) -> where the hips go (on the bench, back against its
@@ -325,16 +325,16 @@ namespace Hearthwick.Trains
         }
 
         /// <summary>What the HUD says to the driver (Core/PlayerActions.cs).</summary>
-        public IEnumerable<PlayerAction> DriveActions(GameWorld w)
+        public void DriveActions(GameWorld w, List<PlayerAction> into)
         {
             var where = State == TrainState.Dwelling && AtStation != null ? Loc.F("At {0}", AtStation.Name)
                 : DriveNext() is StationSite n ? Loc.F("{0} in {1:0} m", n.Name, MathF.Max(0f, Ahead(n))) : "";
             float kmh = MathF.Abs(Speed) * 3.6f;
             string driving = Speed < -0.05f ? Loc.F("Driving  {0:0} km/h backward", kmh) : Loc.F("Driving  {0:0} km/h", kmh);
-            yield return PlayerAction.Note(where != "" ? driving + "  ·  " + where : driving);
-            yield return PlayerAction.Key(GameInput.Forward, Loc.T("Steam"), ActionSlot.Move, 0);
-            yield return PlayerAction.Key(GameInput.Back, Loc.T("Brake / back up"), ActionSlot.Move, 1);
-            if (w.Focus == null) yield return PlayerAction.Key(GameInput.Interact, Loc.T("Leave the cab"), ActionSlot.Context, 1, Loc.T("stop first"));
+            into.Add(PlayerAction.Note(where != "" ? driving + "  ·  " + where : driving));
+            into.Add(PlayerAction.Key(GameInput.Forward, Loc.T("Steam"), ActionSlot.Move, 0));
+            into.Add(PlayerAction.Key(GameInput.Back, Loc.T("Brake / back up"), ActionSlot.Move, 1));
+            if (w.Focus == null) into.Add(PlayerAction.Key(GameInput.Interact, Loc.T("Leave the cab"), ActionSlot.Context, 1, Loc.T("stop first")));
         }
 
         // ------------------------------------------------------------------ a copy of someone else's train

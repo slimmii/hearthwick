@@ -65,6 +65,9 @@ namespace Hearthwick.Ambient
         /// <summary>This game's player's dogs.</summary>
         public IEnumerable<Dog> MyDogs => Dogs.Where(Mine);
 
+        /// <summary>Whether the player has a dog (MyDogs.Any() without an iterator: asked every frame).</summary>
+        public bool AnyMine { get { foreach (var d in Dogs) if (Mine(d)) return true; return false; } }
+
         /// <summary>Asks the player what their dog is to be called (just tamed, or from the pause menu).</summary>
         public void OfferName(Dog d, bool justTamed)
         {

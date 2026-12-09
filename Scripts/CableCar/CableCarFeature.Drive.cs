@@ -245,7 +245,7 @@ namespace Hearthwick.CableCar
                 bool keys = world.Mode == GameMode.Play && p.ControlsEnabled && !GameInput.Typing;
                 // the lever as the driver sees it (+ the way they face), then in cabin 0's terms
                 int axis = toolTo >= 0 ? (CabinNow(c.Index).Dock == toolTo ? 0 : (toolTo == 1) == driverUp ? 1 : -1)
-                    : toolThrottle ?? (keys ? (Input.IsActionPressed(GameInput.Forward) ? 1 : 0) - (Input.IsActionPressed(GameInput.Back) ? 1 : 0) : 0);
+                    : toolThrottle ?? (keys ? (GameInput.Pressed(GameInput.Forward) ? 1 : 0) - (GameInput.Pressed(GameInput.Back) ? 1 : 0) : 0);
                 int th = axis * (driverUp ? 1 : -1) * (c.Index == 0 ? 1 : -1);
                 if (SharedWorld.Follower)
                 {
@@ -313,16 +313,16 @@ namespace Hearthwick.CableCar
         }
 
         /// <summary>What the HUD says to the driver (Core/PlayerActions.cs).</summary>
-        public IEnumerable<PlayerAction> DriveActions(GameWorld w)
+        public void DriveActions(GameWorld w, List<PlayerAction> into)
         {
             var c = RidingCabin;
-            if (c == null) yield break;
+            if (c == null) return;
             var st = c.State;
             string where = st.Dock >= 0 ? StationShown(st.Dock) : st.Speed > 0.05f ? Loc.F("Up to {0}, {1:0} m to go", Line.Peak.Name, Line.Length - st.Along)
                 : st.Speed < -0.05f ? Loc.F("Down to the valley, {0:0} m to go", st.Along) : Loc.T("Stopped on the line");
-            yield return PlayerAction.Note(Loc.F("At the controls  {0:0} km/h  ·  {1}", MathF.Abs(st.Speed) * 3.6f, where));
-            yield return PlayerAction.Key(GameInput.Forward, Loc.T(driverUp ? "Up" : "Down"), ActionSlot.Move, 0);
-            yield return PlayerAction.Key(GameInput.Back, Loc.T("Brake / back"), ActionSlot.Move, 1);
+            into.Add(PlayerAction.Note(Loc.F("At the controls  {0:0} km/h  ·  {1}", MathF.Abs(st.Speed) * 3.6f, where)));
+            into.Add(PlayerAction.Key(GameInput.Forward, Loc.T(driverUp ? "Up" : "Down"), ActionSlot.Move, 0));
+            into.Add(PlayerAction.Key(GameInput.Back, Loc.T("Brake / back"), ActionSlot.Move, 1));
         }
 
         // ------------------------------------------------------------------ between games
