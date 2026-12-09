@@ -42,11 +42,15 @@ namespace Hearthwick.Villagers
         public Villager(Appearance look, int seed) { Look = look; rnd = new Random(seed); }
         public Villager() : this(new Appearance(), 0) { }
 
+        /// <summary>The rig's geometry, shaped beforehand (VillagersFeature.Init does all of them at once), or null.</summary>
+        public CharacterRig.RigShape Shape;
+
         public override void _Ready()
         {
             Rig = new CharacterRig { Name = "Rig" };
             AddChild(Rig);
-            Rig.Build(Look);
+            Rig.Build(Look, Shape);
+            Shape = null;
             bubble = new Label3D
             {
                 Position = new Vector3(0, 2.15f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40,
@@ -265,6 +269,11 @@ namespace Hearthwick.Villagers
         {
             world = w;
             int n = 0;
+            int builds0 = CharacterRig.Builds; double ms0 = CharacterRig.BuildsMs;
+            var initClock = System.Diagnostics.Stopwatch.StartNew();
+            // every town's waypoints and villagers' looks first, then their rigs' geometry shaped on all cores at once
+            // (most of what a rig costs)
+            var towns = new List<(Town Town, List<Vector3> Wps, List<LotSite> Homes, Appearance[] Looks)>();
             foreach (var town in WorldLayout.Towns)
             {
                 // waypoints: around the plaza, the lots' fronts, along the streets
@@ -273,12 +282,21 @@ namespace Hearthwick.Villagers
                 waypoints.AddRange(wps);
                 var homes = town.Lots.Where(l => l.Template != null).ToList();
                 if (homes.Count == 0 || wps.Count == 0) continue;
-                int count = town.Authored ? 12 : Math.Min(6, homes.Count + 1);
-                for (int i = 0; i < count; i++)
+                var looks = new Appearance[town.Authored ? 12 : Math.Min(6, homes.Count + 1)];
+                for (int i = 0; i < looks.Length; i++) looks[i] = Appearance.Random(new Random(town.Authored ? 1000 + i : town.Seed * 31 + i));
+                towns.Add((town, wps, homes, looks));
+            }
+            var all = towns.SelectMany(t => t.Looks).ToArray();
+            var shapes = new CharacterRig.RigShape[all.Length];
+            CharacterRig.WarmShapes();
+            System.Threading.Tasks.Parallel.For(0, all.Length, i => shapes[i] = CharacterRig.Shape(all[i]));
+            double shapedMs = initClock.Elapsed.TotalMilliseconds;
+            foreach (var (town, wps, homes, looks) in towns)
+            {
+                for (int i = 0; i < looks.Length; i++)
                 {
-                    int seed = town.Authored ? 1000 + i : town.Seed * 31 + i;
-                    var look = Appearance.Random(new Random(seed));
-                    var v = new Villager(look, 500 + n++) { Name = "Villager_" + look.Name, Town = town, Waypoints = wps, Index = All.Count };
+                    var look = looks[i];
+                    var v = new Villager(look, 500 + n++) { Name = "Villager_" + look.Name, Town = town, Waypoints = wps, Index = All.Count, Shape = shapes[All.Count] };
                     AddChild(v);
                     var home = town.Authored ? WorldLayout.Lots.Where(l => l.Region == "Hearthwick").ElementAt(i % 11) : homes[i % homes.Count];
                     v.Home = FrontOf(home, 1.2f);
@@ -290,6 +308,8 @@ namespace Hearthwick.Villagers
                     w.Interactables.Add(v);
                 }
             }
+            GD.Print($"[villagers] {All.Count} villagers in {initClock.ElapsedMilliseconds} ms (shaped in {shapedMs:F0} ms), {CharacterRig.Builds - builds0} rigs, {CharacterRig.BuildsMs - ms0:F0} ms of work " +
+                     $"(meshes {RigMeshes.Made} made, {RigMeshes.Shared} shared)");
             // another player talks to one (their game asks ours), and what ours say reaches theirs
             SharedWorld.On("talk", (who, arg) => { if (int.TryParse(arg, out int i) && i >= 0 && i < All.Count) All[i].Talk(who); });
             // a villager took someone's look (they became the villager): the authority keeps it and tells everyone

@@ -51,6 +51,9 @@ namespace Hearthwick.Characters
         /// <summary>Vertices and build time of the last Build (for the gallery / budget checks).</summary>
         public int LastVertexCount { get; private set; }
         public double LastBuildMs { get; private set; }
+        /// <summary>Every Build so far: how many, and their time on the main thread (ms).</summary>
+        public static int Builds;
+        public static double BuildsMs;
 
         Node3D body, head, eyes, eyesOpen, eyesClosed, eyesHappy, armL, armR, elbowL, elbowR, legL, legR, kneeL, kneeR, ankleL, ankleR, skirt, back;
         float cycle, time, blinkIn = 2f, blinkT, glanceIn = 3f, glanceYaw, glanceT;
@@ -72,28 +75,37 @@ namespace Hearthwick.Characters
         const float RideLift = 0.15f;
         static readonly bool Profile = OS.GetEnvironment("HW_RIG_PROFILE") == "1";
 
-        public void Build(Appearance a)
+        /// <summary>Builds the rig for a look. shape: its geometry made beforehand (Shape, e.g. on worker threads), or
+        /// null to make it here.</summary>
+        public void Build(Appearance a, RigShape shape = null)
         {
             var sw = Stopwatch.StartNew();
             int verts = 0;
+            shape ??= Shape(a);
+            a = shape.Look;
             Appearance = a.Clone();
             foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
+            lodsDue.Clear();
             Array.Clear(gaitWas);
             freeY = HipY; freeZ = 0f;
             stretchWas = 1f;
             eyesShown = 0; unposed = true;
-            tw = TorsoW * Mathf.Clamp(a.Build, 0.8f, 1.3f);
-            float td = TorsoD * Mathf.Lerp(1f, a.Build, 0.5f);
-            legX = 0.085f * Mathf.Clamp(a.Build, 0.8f, 1.3f);
+            tw = shape.TorsoW;
+            float td = shape.TorsoD;
+            legX = shape.LegX;
             Scale = Vector3.One * Mathf.Clamp(a.Height, 0.85f, 1.15f);
-            var outfit = Outfits.GetOrFirst(a.Outfit);
-            var extra = Extras.GetOrFirst(a.Extra);
 
             MeshInstance3D Mesh(MeshBuilder mb, string name, Node3D parent, bool shadows = true)
             {
+                if (mb == null) return null;
                 verts += mb.VertexCount;
                 if (mb.IsEmpty) return null;
-                var mi = mb.ToInstance(name, shadows);
+                var mi = new MeshInstance3D
+                {
+                    Name = name, Mesh = RigMeshes.For(mb, out var lods), LodBias = PartLodBias,
+                    CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
+                };
+                if (lods != null) lodsDue.Add((mi, lods));
                 parent.AddChild(mi);
                 return mi;
             }
@@ -101,6 +113,86 @@ namespace Hearthwick.Characters
             // roll, then pitch, then twist about its own length: lying flat to swim, it still rolls about its length
             body = new Node3D { Name = "Body", Position = new Vector3(0, HipY, 0), RotationOrder = EulerOrder.Zxy };
             AddChild(body);
+            Mesh(shape.Torso, "Torso", body);
+            skirt = new Node3D { Name = "Skirt", Position = new Vector3(0, 0.06f, 0) };
+            body.AddChild(skirt);
+            Mesh(shape.Skirt, "SkirtMesh", skirt);
+            back = new Node3D { Name = "Back", Position = new Vector3(0, TorsoH - 0.02f, td * 0.5f) };
+            body.AddChild(back);
+            Mesh(shape.Back, "BackMesh", back);
+
+            // head: pivot at the neck, the head's centre above it
+            head = new Node3D { Name = "Head", Position = new Vector3(0, TorsoH, 0), Scale = Vector3.One * Mathf.Clamp(a.HeadSize, 0.85f, 1.2f) };
+            body.AddChild(head);
+            var center = new Vector3(0, HH + HeadLift, 0);
+            Mesh(shape.Head, "HeadMesh", head);
+            eyes = new Node3D { Name = "Eyes", Position = center + new Vector3(0, EyeY, 0) };
+            head.AddChild(eyes);
+            Node3D EyeSet(string name, MeshBuilder eb, bool visible)
+            {
+                var n = new Node3D { Name = name, Visible = visible };
+                eyes.AddChild(n);
+                var emi = Mesh(eb, name + "Mesh", n, false);
+                if (emi != null) { emi.VisibilityRangeEnd = EyesRange; emi.VisibilityRangeEndMargin = EyesMargin; }
+                return n;
+            }
+            eyesOpen = EyeSet("Open", shape.EyesOpen, true);
+            eyesClosed = EyeSet("Closed", shape.EyesClosed, false);
+            eyesHappy = EyeSet("Happy", shape.EyesHappy, false);
+
+            // arms
+            (armL, elbowL) = MakeArm(shape, 0, Mesh);
+            (armR, elbowR) = MakeArm(shape, 1, Mesh);
+            // legs
+            (legL, kneeL, ankleL) = MakeLeg(shape, 0, Mesh);
+            (legR, kneeR, ankleR) = MakeLeg(shape, 1, Mesh);
+            if (shape.Profile != null) GD.Print($"[rig] {shape.Profile}nodes {sw.Elapsed.TotalMilliseconds:F1}");
+            joints[0] = legL; joints[1] = legR; joints[2] = kneeL; joints[3] = kneeR; joints[4] = ankleL; joints[5] = ankleR;
+            joints[6] = armL; joints[7] = armR; joints[8] = elbowL; joints[9] = elbowR; joints[10] = body;
+            joints[JHead] = head; joints[JSkirt] = skirt; joints[JBack] = back;
+            for (int i = 0; i < 6; i++) legAt[i] = joints[i].Position;
+            Array.Clear(rot); Array.Clear(shown);
+            skirtScale = skirtShown = bodyScale = bodyScaleShown = Vector3.One;
+            bodyShown = body.Position;
+
+            LastVertexCount = verts;
+            LastBuildMs = sw.Elapsed.TotalMilliseconds + shape.Ms;
+            BuildsMs += LastBuildMs; Builds++;
+        }
+
+        /// <summary>A rig's geometry: every part's builder, made by Shape without touching the scene.</summary>
+        public sealed class RigShape
+        {
+            public Appearance Look;
+            public float TorsoW, TorsoD, LegX;
+            public MeshBuilder Torso, Skirt, Back, Head, EyesOpen, EyesClosed, EyesHappy;
+            /// <summary>Left [0] and right [1].</summary>
+            public readonly MeshBuilder[] UpperArm = new MeshBuilder[2], Forearm = new MeshBuilder[2], Thigh = new MeshBuilder[2], Shin = new MeshBuilder[2], Foot = new MeshBuilder[2];
+            /// <summary>Its time (ms), and where it went (HW_RIG_PROFILE=1).</summary>
+            public double Ms;
+            public string Profile;
+        }
+
+        /// <summary>The materials the parts use, made on the main thread, so Shape may run on others.</summary>
+        public static void WarmShapes()
+        {
+            _ = Mat.Toon;
+            foreach (var p in new[] { "chainmail", "quilt", "weave" }) _ = Mat.Pattern(p);
+            _ = Outfits.Count + Hair.Count;   // the registries filled
+        }
+
+        /// <summary>Every part's geometry for a look. Thread-safe once WarmShapes ran (pure geometry: no nodes, no new
+        /// materials), so many looks can be shaped at once.</summary>
+        public static RigShape Shape(Appearance a)
+        {
+            var sw = Stopwatch.StartNew();
+            a = a.Clone();
+            var r = new RigShape { Look = a };
+            float tw = r.TorsoW = TorsoW * Mathf.Clamp(a.Build, 0.8f, 1.3f);
+            float td = r.TorsoD = TorsoD * Mathf.Lerp(1f, a.Build, 0.5f);
+            r.LegX = 0.085f * Mathf.Clamp(a.Build, 0.8f, 1.3f);
+            var outfit = Outfits.GetOrFirst(a.Outfit);
+            var extra = Extras.GetOrFirst(a.Extra);
             // HW_RIG_PROFILE=1 prints where the build time goes
             var prof = Profile ? new System.Text.StringBuilder() : null;
             double lastT = 0;
@@ -113,39 +205,28 @@ namespace Hearthwick.Characters
             }
 
             // torso (+ neck, + extras on the torso)
-            var tb = MeshBuilder.Sculpt();
+            var tb = r.Torso = MeshBuilder.Sculpt();
             tb.Coarse = 1;   // (clothing layers are offset from the torso's surface: coarser, they cut through each other)
             outfit.Build(tb, a, tw, td);
             tb.Cylinder(new Vector3(0, TorsoH - 0.03f, 0), new Vector3(0, TorsoH + 0.06f, 0), 0.056f, 0.054f, a.SkinC, 14, false, false);
             if (extra.Bone == Bone.Torso) extra.Build(tb, a, tw, td);
-            Mark("torso-geo");
-            Mesh(tb, "Torso", body);
-            Mark("torso-mesh");
-
-            skirt = new Node3D { Name = "Skirt", Position = new Vector3(0, 0.06f, 0) };
-            body.AddChild(skirt);
+            Mark("torso");
             if (outfit.BuildSkirt != null)
             {
-                var sb = MeshBuilder.Sculpt();
+                var sb = r.Skirt = MeshBuilder.Sculpt();
                 using (sb.PushXf(new Vector3(0, -0.06f, 0))) outfit.BuildSkirt(sb, a, tw, td);
-                Mesh(sb, "SkirtMesh", skirt);
             }
-            back = new Node3D { Name = "Back", Position = new Vector3(0, TorsoH - 0.02f, td * 0.5f) };
-            body.AddChild(back);
             if (extra.Bone == Bone.Back)
             {
-                var bb = MeshBuilder.Sculpt();
-                extra.Build(bb, a, tw, td);
-                Mesh(bb, "BackMesh", back);
+                r.Back = MeshBuilder.Sculpt();
+                extra.Build(r.Back, a, tw, td);
             }
 
-            // head: pivot at the neck, the head's centre above it
-            head = new Node3D { Name = "Head", Position = new Vector3(0, TorsoH, 0), Scale = Vector3.One * Mathf.Clamp(a.HeadSize, 0.85f, 1.2f) };
-            body.AddChild(head);
+            // the head around its centre (the pivot at the neck is below it)
             var center = new Vector3(0, HH + HeadLift, 0);
             var hair = Hair.GetOrFirst(a.Hair);
             var hat = HatOf(a);
-            var hb = MeshBuilder.Sculpt();
+            var hb = r.Head = MeshBuilder.Sculpt();
             using (hb.PushXf(center))
             {
                 HeadShape.Build(hb, a.SkinC);
@@ -166,78 +247,62 @@ namespace Hearthwick.Characters
                 Mark("hat");
                 if (extra.Bone == Bone.Head) extra.Build(hb, a, tw, td);
             }
-            Mesh(hb, "HeadMesh", head);
-            Mark("head-mesh");
-            eyes = new Node3D { Name = "Eyes", Position = center + new Vector3(0, EyeY, 0) };
-            head.AddChild(eyes);
-            Node3D EyeSet(string name, Action<MeshBuilder> build, bool visible)
+            MeshBuilder EyeSet(Action<MeshBuilder> build)
             {
-                var n = new Node3D { Name = name, Visible = visible };
-                eyes.AddChild(n);
                 var eb = new MeshBuilder();
                 using (eb.PushXf(new Vector3(0, -EyeY, 0))) build(eb);
-                Mesh(eb, name + "Mesh", n, false);
-                return n;
+                return eb;
             }
-            eyesOpen = EyeSet("Open", eb => Eyes.GetOrFirst(a.Eyes).Build(eb, a), true);
-            eyesClosed = EyeSet("Closed", eb => BuildClosedEyes(eb, a, false), false);
-            eyesHappy = EyeSet("Happy", eb => BuildClosedEyes(eb, a, true), false);
+            r.EyesOpen = EyeSet(eb => Eyes.GetOrFirst(a.Eyes).Build(eb, a));
+            r.EyesClosed = EyeSet(eb => BuildClosedEyes(eb, a, false));
+            r.EyesHappy = EyeSet(eb => BuildClosedEyes(eb, a, true));
             Mark("eyes");
 
-            // arms
-            (armL, elbowL) = MakeArm(a, outfit, -1, Mesh);
-            (armR, elbowR) = MakeArm(a, outfit, 1, Mesh);
+            for (int i = 0; i < 2; i++)
+            {
+                int side = i == 0 ? -1 : 1;
+                BuildUpperArm(r.UpperArm[i] = MeshBuilder.Sculpt(), a, outfit, side);
+                BuildForearm(r.Forearm[i] = MeshBuilder.Sculpt(), a, outfit, side);
+            }
             Mark("arms");
-            // legs
-            (legL, kneeL, ankleL) = MakeLeg(a, outfit, -1, Mesh);
-            (legR, kneeR, ankleR) = MakeLeg(a, outfit, 1, Mesh);
+            for (int i = 0; i < 2; i++)
+            {
+                int side = i == 0 ? -1 : 1;
+                BuildThigh(r.Thigh[i] = MeshBuilder.Sculpt(), a, outfit, side);
+                BuildShin(r.Shin[i] = MeshBuilder.Sculpt(), a, outfit, side);
+                BuildFoot(r.Foot[i] = MeshBuilder.Sculpt(), a, outfit, side);
+            }
             Mark("legs");
-            if (prof != null) GD.Print("[rig] " + prof);
-            joints[0] = legL; joints[1] = legR; joints[2] = kneeL; joints[3] = kneeR; joints[4] = ankleL; joints[5] = ankleR;
-            joints[6] = armL; joints[7] = armR; joints[8] = elbowL; joints[9] = elbowR; joints[10] = body;
-            joints[JHead] = head; joints[JSkirt] = skirt; joints[JBack] = back;
-            for (int i = 0; i < 6; i++) legAt[i] = joints[i].Position;
-            Array.Clear(rot); Array.Clear(shown);
-            skirtScale = skirtShown = bodyScale = bodyScaleShown = Vector3.One;
-            bodyShown = body.Position;
-
-            LastVertexCount = verts;
-            LastBuildMs = sw.Elapsed.TotalMilliseconds;
+            r.Ms = sw.Elapsed.TotalMilliseconds;
+            r.Profile = prof?.ToString();
+            return r;
         }
 
-        (Node3D Shoulder, Node3D Elbow) MakeArm(Appearance a, OutfitPart outfit, int side, Func<MeshBuilder, string, Node3D, bool, MeshInstance3D> mesh)
+        (Node3D Shoulder, Node3D Elbow) MakeArm(RigShape s, int i, Func<MeshBuilder, string, Node3D, bool, MeshInstance3D> mesh)
         {
+            int side = i == 0 ? -1 : 1;
             var n = new Node3D { Name = side < 0 ? "ArmL" : "ArmR", Position = new Vector3(side * (tw * 0.5f + 0.042f), TorsoH - 0.07f, 0) };
             body.AddChild(n);
-            var ub = MeshBuilder.Sculpt();
-            BuildUpperArm(ub, a, outfit, side);
-            mesh(ub, "UpperArm", n, true);
+            mesh(s.UpperArm[i], "UpperArm", n, true);
             var e = new Node3D { Name = "Elbow", Position = new Vector3(0, -UpperArmLen, 0) };
             n.AddChild(e);
-            var fb = MeshBuilder.Sculpt();
-            BuildForearm(fb, a, outfit, side);
-            mesh(fb, "Forearm", e, true);
+            mesh(s.Forearm[i], "Forearm", e, true);
             return (n, e);
         }
 
         /// <summary>A leg in three parts: hip (thigh), knee (shin), ankle (foot), so steps lift the feet.</summary>
-        (Node3D Hip, Node3D Knee, Node3D Ankle) MakeLeg(Appearance a, OutfitPart outfit, int side, Func<MeshBuilder, string, Node3D, bool, MeshInstance3D> mesh)
+        (Node3D Hip, Node3D Knee, Node3D Ankle) MakeLeg(RigShape s, int i, Func<MeshBuilder, string, Node3D, bool, MeshInstance3D> mesh)
         {
+            int side = i == 0 ? -1 : 1;
             var hip = new Node3D { Name = side < 0 ? "LegL" : "LegR", Position = new Vector3(side * legX, 0.02f, 0) };
             body.AddChild(hip);
-            var tb = MeshBuilder.Sculpt();
-            BuildThigh(tb, a, outfit, side);
-            mesh(tb, "Thigh", hip, true);
+            mesh(s.Thigh[i], "Thigh", hip, true);
             var knee = new Node3D { Name = "Knee", Position = new Vector3(0, -ThighLen, 0) };
             hip.AddChild(knee);
-            var sb = MeshBuilder.Sculpt();
-            BuildShin(sb, a, outfit, side);
-            mesh(sb, "Shin", knee, true);
+            mesh(s.Shin[i], "Shin", knee, true);
             var ankle = new Node3D { Name = "Ankle", Position = new Vector3(0, -ShinLen, 0) };
             knee.AddChild(ankle);
-            var fb = MeshBuilder.Sculpt();
-            BuildFoot(fb, a, outfit, side);
-            mesh(fb, "Foot", ankle, true);
+            mesh(s.Foot[i], "Foot", ankle, true);
             return (hip, knee, ankle);
         }
 
@@ -254,6 +319,7 @@ namespace Hearthwick.Characters
 
         public override void _Process(double delta)
         {
+            if (lodsDue.Count > 0) SwapLods();
             if (!Animate || body == null) return;
             float dt = (float)Math.Min(delta, 0.05);
             time += dt;

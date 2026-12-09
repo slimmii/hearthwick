@@ -664,6 +664,60 @@ namespace Hearthwick.Art
             return mesh;
         }
 
+        /// <summary>The same surfaces as ToMesh (smooth only: Facet is ignored) as an ImporterMesh, to generate LODs from
+        /// (ImporterMesh.GenerateLods, then GetMesh). Thread-safe: touches no scene.</summary>
+        public ImporterMesh ToImporterMesh()
+        {
+            var mesh = new ImporterMesh();
+            foreach (var m in order)
+            {
+                var s = surfs[m];
+                if (s.I.Count == 0) continue;
+                var arrays = new Godot.Collections.Array();
+                arrays.Resize((int)Mesh.ArrayType.Max);
+                arrays[(int)Mesh.ArrayType.Vertex] = s.V.ToArray();
+                arrays[(int)Mesh.ArrayType.Normal] = s.N.ToArray();
+                arrays[(int)Mesh.ArrayType.Color] = s.C.ToArray();
+                arrays[(int)Mesh.ArrayType.TexUV] = s.UV.ToArray();
+                arrays[(int)Mesh.ArrayType.Index] = s.I.ToArray();
+                mesh.AddSurface(Mesh.PrimitiveType.Triangles, arrays, material: m);
+            }
+            return mesh;
+        }
+
+        /// <summary>A 64-bit hash of everything ToMesh would output (surfaces, their materials, every vertex and index, and
+        /// Facet): two builders with the same hash give the same mesh, so a mesh can be shared by it.</summary>
+        public ulong ContentHash()
+        {
+            ulong h = 0x9E3779B97F4A7C15UL ^ (ulong)BitConverter.SingleToInt32Bits(Facet);
+            foreach (var m in order)
+            {
+                var s = surfs[m];
+                if (s.I.Count == 0) continue;
+                h = Mix(h, m == null ? 0UL : m.GetInstanceId());
+                h = Mix(h, Bytes((ReadOnlySpan<Vector3>)System.Runtime.InteropServices.CollectionsMarshal.AsSpan(s.V)));
+                h = Mix(h, Bytes((ReadOnlySpan<Vector3>)System.Runtime.InteropServices.CollectionsMarshal.AsSpan(s.N)));
+                h = Mix(h, Bytes((ReadOnlySpan<Color>)System.Runtime.InteropServices.CollectionsMarshal.AsSpan(s.C)));
+                h = Mix(h, Bytes((ReadOnlySpan<Vector2>)System.Runtime.InteropServices.CollectionsMarshal.AsSpan(s.UV)));
+                h = Mix(h, Bytes((ReadOnlySpan<int>)System.Runtime.InteropServices.CollectionsMarshal.AsSpan(s.I)));
+            }
+            return h;
+
+            static ulong Mix(ulong h, ulong v) { h ^= v * 0xC2B2AE3D27D4EB4FUL; h = (h << 31) | (h >> 33); return h * 0x9E3779B97F4A7C15UL + 0x165667B19E3779F9UL; }
+            static ulong Bytes<T>(ReadOnlySpan<T> span) where T : unmanaged
+            {
+                var b = System.Runtime.InteropServices.MemoryMarshal.AsBytes(span);
+                ulong h = (ulong)b.Length * 0x27D4EB2F165667C5UL;
+                var w = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ulong>(b);
+                for (int i = 0; i < w.Length; i++) h = Mix(h, w[i]);
+                for (int i = w.Length * 8; i < b.Length; i++) h = Mix(h, b[i]);
+                return h;
+            }
+        }
+
+        /// <summary>Triangles in all surfaces.</summary>
+        public int TriangleCount { get { int n = 0; foreach (var s in surfs.Values) n += s.I.Count / 3; return n; } }
+
         public MeshInstance3D ToInstance(string name = null, bool shadows = true)
         {
             var mi = new MeshInstance3D { Mesh = ToMesh(), Name = name ?? "Mesh" };
