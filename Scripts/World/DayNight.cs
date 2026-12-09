@@ -268,32 +268,40 @@ namespace Hearthwick.World
                 env.FogAerialPerspective = Mathf.Lerp(misty ? env.FogAerialPerspective : 0.6f, 0f, u);
             }
             if (sinceSkyPush >= SkyPushInterval) { sinceSkyPush = 0; PushSky(top, hor, light.Lightened(0.3f)); }
-            RenderingServer.GlobalShaderParameterSet("hw_night", Night);
-            RenderingServer.GlobalShaderParameterSet("hw_time", (float)Time.GetTicksMsec() / 1000f);
+            RenderingServer.GlobalShaderParameterSet(PHwNight, Night);
+            RenderingServer.GlobalShaderParameterSet(PHwTime, (float)Time.GetTicksMsec() / 1000f);
 
             int hr = (int)Hour;
             if (hr != lastHour) { lastHour = hr; Core.Events.Emit(Core.Events.HourChanged, hr); }
         }
 
+        // (shader parameters by name, made once: a string where Godot wants a StringName makes a new one per call)
+        static readonly StringName PHwNight = "hw_night", PHwTime = "hw_time", PTopColor = "top_color",
+            PHorizonColor = "horizon_color", PGroundColor = "ground_color", PSunColor = "sun_color",
+            PGlowColor = "glow_color", PGlowAmount = "glow_amount", PCloudLit = "cloud_lit",
+            PCloudShade = "cloud_shade", PCloudRim = "cloud_rim", PCloudiness = "cloudiness", PNight = "night",
+            PSunDir = "sun_dir", PMoonDir = "moon_dir", PLightDir = "light_dir", PCloudOffset = "cloud_offset",
+            PSkyClock = "sky_clock", PAurora = "aurora";
+
         void PushSky(Color top, Color hor, Color sunColor)
         {
-            skyMat.SetShaderParameter("top_color", top);
-            skyMat.SetShaderParameter("horizon_color", hor);
-            skyMat.SetShaderParameter("ground_color", SkyGround);
-            skyMat.SetShaderParameter("sun_color", sunColor);
-            skyMat.SetShaderParameter("glow_color", SkyGlow);
-            skyMat.SetShaderParameter("glow_amount", SkyGlowAmount);
-            skyMat.SetShaderParameter("cloud_lit", CloudLit);
-            skyMat.SetShaderParameter("cloud_shade", CloudShade);
-            skyMat.SetShaderParameter("cloud_rim", CloudRim);
-            skyMat.SetShaderParameter("cloudiness", Cloudiness);
-            skyMat.SetShaderParameter("night", Night);
-            skyMat.SetShaderParameter("sun_dir", SunDir);
-            skyMat.SetShaderParameter("moon_dir", MoonDir);
-            skyMat.SetShaderParameter("light_dir", LightDir);
-            skyMat.SetShaderParameter("cloud_offset", new Vector2((float)driftX, (float)driftZ));
-            skyMat.SetShaderParameter("sky_clock", (float)skyClock);
-            skyMat.SetShaderParameter("aurora", Aurora);
+            skyMat.SetShaderParameter(PTopColor, top);
+            skyMat.SetShaderParameter(PHorizonColor, hor);
+            skyMat.SetShaderParameter(PGroundColor, SkyGround);
+            skyMat.SetShaderParameter(PSunColor, sunColor);
+            skyMat.SetShaderParameter(PGlowColor, SkyGlow);
+            skyMat.SetShaderParameter(PGlowAmount, SkyGlowAmount);
+            skyMat.SetShaderParameter(PCloudLit, CloudLit);
+            skyMat.SetShaderParameter(PCloudShade, CloudShade);
+            skyMat.SetShaderParameter(PCloudRim, CloudRim);
+            skyMat.SetShaderParameter(PCloudiness, Cloudiness);
+            skyMat.SetShaderParameter(PNight, Night);
+            skyMat.SetShaderParameter(PSunDir, SunDir);
+            skyMat.SetShaderParameter(PMoonDir, MoonDir);
+            skyMat.SetShaderParameter(PLightDir, LightDir);
+            skyMat.SetShaderParameter(PCloudOffset, new Vector2((float)driftX, (float)driftZ));
+            skyMat.SetShaderParameter(PSkyClock, (float)skyClock);
+            skyMat.SetShaderParameter(PAurora, Aurora);
         }
 
         static Vector3 DirFrom(float azDeg, float elDeg)

@@ -86,7 +86,7 @@ namespace Hearthwick.Player
             bool typing = GameInput.Typing;
             if ((Mode == CamMode.Follow || Mode == CamMode.Orbit) && !typing)
             {
-                float turn = (Input.IsActionPressed(GameInput.CamRight) ? 1 : 0) - (Input.IsActionPressed(GameInput.CamLeft) ? 1 : 0);
+                float turn = (GameInput.Pressed(GameInput.CamRight) ? 1 : 0) - (GameInput.Pressed(GameInput.CamLeft) ? 1 : 0);
                 if (turn != 0) { Yaw -= turn * dt * 2.0f; lastManual = Time.GetTicksMsec() / 1000.0; }
             }
             switch (Mode)
@@ -97,6 +97,8 @@ namespace Hearthwick.Player
             }
             snap = false;
         }
+
+        RayCast3D ray;
 
         void Follow(float dt)
         {
@@ -115,12 +117,18 @@ namespace Hearthwick.Player
             var dir = Offset(Yaw, Pitch);
             float dist = far;
             // pull in front of walls and hills
-            var space = GetWorld3D().DirectSpaceState;
-            var q = PhysicsRayQueryParameters3D.Create(smoothPivot, smoothPivot + dir * (far + 0.3f), World.Terrain.LayerWorld | World.Terrain.LayerBuilding);
-            var hit = space.IntersectRay(q);
-            if (hit.Count > 0)
+            // (a ray node asked by hand, not IntersectRay: that makes a query object and a dictionary every frame)
+            if (ray == null)
             {
-                float d = ((Vector3)hit["position"]).DistanceTo(smoothPivot) - 0.35f;
+                ray = new RayCast3D { Name = "WallRay", Enabled = false, TopLevel = true, CollisionMask = World.Terrain.LayerWorld | World.Terrain.LayerBuilding };
+                AddChild(ray);
+            }
+            ray.GlobalTransform = new Transform3D(Basis.Identity, smoothPivot);
+            ray.TargetPosition = dir * (far + 0.3f);
+            ray.ForceRaycastUpdate();
+            if (ray.IsColliding())
+            {
+                float d = ray.GetCollisionPoint().DistanceTo(smoothPivot) - 0.35f;
                 dist = Mathf.Clamp(d, 0.6f, far);
             }
             smoothDist = dist < smoothDist ? dist : Mathf.Lerp(smoothDist, dist, 1f - Mathf.Exp(-dt * 4f));
@@ -143,10 +151,10 @@ namespace Hearthwick.Player
             if (Mode == CamMode.Orbit && OrbitPanLimit.X < 1e5f && !GameInput.Typing)
             {
                 var move = Vector2.Zero;
-                if (Input.IsActionPressed(GameInput.Forward)) move.Y -= 1;
-                if (Input.IsActionPressed(GameInput.Back)) move.Y += 1;
-                if (Input.IsActionPressed(GameInput.Left)) move.X -= 1;
-                if (Input.IsActionPressed(GameInput.Right)) move.X += 1;
+                if (GameInput.Pressed(GameInput.Forward)) move.Y -= 1;
+                if (GameInput.Pressed(GameInput.Back)) move.Y += 1;
+                if (GameInput.Pressed(GameInput.Left)) move.X -= 1;
+                if (GameInput.Pressed(GameInput.Right)) move.X += 1;
                 if (move != Vector2.Zero)
                 {
                     var m = (Forward * -move.Y + Right * move.X) * dt * Distance * 0.8f;

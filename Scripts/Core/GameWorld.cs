@@ -52,7 +52,22 @@ namespace Hearthwick.Core
         public GameMode Mode { get; private set; } = GameMode.Title;
         public bool Ready { get; private set; }
 
-        public T Feature<T>() where T : class => Features.OfType<T>().FirstOrDefault();
+        public T Feature<T>() where T : class
+        {
+            // (asked every frame all over: kept per type, so no iterator is made; looked up again when the list grew)
+            if (ReferenceEquals(Found<T>.World, this) && Found<T>.Count == Features.Count) return Found<T>.Value;
+            T v = null;
+            foreach (var f in Features) if (f is T t) { v = t; break; }
+            Found<T>.Value = v; Found<T>.Count = Features.Count; Found<T>.World = this;
+            return v;
+        }
+
+        static class Found<T> where T : class
+        {
+            public static GameWorld World;
+            public static int Count;
+            public static T Value;
+        }
 
         public override void _EnterTree() { Current = this; }
 

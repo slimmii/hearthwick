@@ -221,12 +221,15 @@ README.md has the overview, controls and the extension points.
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
 - **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud.cs`): every key's meaning here and now is a
-  `PlayerAction` yielded by whoever owns it (`IActionSource`: a feature, the thing in focus, the thing ridden;
+  `PlayerAction` added by whoever owns it (`IActionSource.Actions(w, into)`: a feature, the thing in focus, the thing ridden;
   `Player/PlayerMoves.cs` for walking, swimming, ladders, cliffs). The slot says where it shows: `Focus` / `Context` in the
   action bar (greyed with `Blocked`, the reason), `Move` / `Global` in the strip at the bottom left (`More`: only with F1),
   `Note` as a line over the bar. The interact key's own line is the focus's `InteractPrompt`; the marker floats at its
   `MarkerPoint`, and Tab picks another of `GameWorld.InReach`. A new key gets an action there, never a line in the HUD.
-  MCP `game_state.actions` lists them.
+  MCP `game_state.actions` lists them. Asked every frame, so it makes no garbage (no LINQ, key sets as shared arrays such
+  as `PlayerAction.Wasd`), and neither should other per-frame code: no string handed to Godot where it wants a
+  `StringName` (`GameInput.Pressed` / `JustPressed`, `static readonly StringName` shader parameters), no
+  `IntersectRay` (a `RayCast3D` asked with `ForceRaycastUpdate`), no `GetChildren` / `GetNodesInGroup` per frame.
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
   shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,

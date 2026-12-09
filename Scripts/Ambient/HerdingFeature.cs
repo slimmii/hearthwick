@@ -272,6 +272,12 @@ namespace Hearthwick.Ambient
 
         // ---- every frame
 
+        readonly List<IAvatar> goneTrails = new();
+        readonly Dictionary<IAvatar, int> leadCount = new();
+        readonly List<Lead> leadsNow = new();
+
+        bool Leads(IAvatar o) { foreach (var l in leads) if (l.By == o) return true; return false; }
+
         public void Tick(double delta)
         {
             if (ambient == null) return;
@@ -286,10 +292,15 @@ namespace Hearthwick.Ambient
             {
                 // the path each player walked: the animals on their rope follow it
                 Walked(Me);
-                foreach (var o in SharedWorld.Others) if (leads.Any(l => l.By == o)) Walked(o);
-                foreach (var gone in trails.Keys.Where(k => !k.Present).ToList()) trails.Remove(gone);
-                var count = new Dictionary<IAvatar, int>();
-                foreach (var lead in leads.ToList())
+                foreach (var o in SharedWorld.Others) if (Leads(o)) Walked(o);
+                // (the lists are kept: this runs every frame)
+                goneTrails.Clear();
+                foreach (var k in trails.Keys) if (!k.Present) goneTrails.Add(k);
+                foreach (var gone in goneTrails) trails.Remove(gone);
+                var count = leadCount;
+                count.Clear();
+                leadsNow.Clear(); leadsNow.AddRange(leads);
+                foreach (var lead in leadsNow)
                 {
                     var a = lead.A;
                     if (!lead.By.Present) { Release(a, quiet: true); continue; }

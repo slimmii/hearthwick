@@ -86,6 +86,9 @@ namespace Hearthwick.Campfire
             world.Mode == GameMode.Play && p.ControlsEnabled && !p.Fainted && p.Riding == null && !p.Swimming && p.OnLadder == null && !p.Climbing
             && !p.OnCliff && p.Seated == null && (p.IsOnFloor() || Mathf.Abs(p.Velocity.Y) < 0.01f);
 
+        RayCast3D groundRay;
+        PhysicsShapeQueryParameters3D roomQuery;
+
         /// <summary>Why no fire can be lit at (x, z), or null: it can. The logs lie to either side of the way `yaw` faces.</summary>
         public string Problem(float x, float z, float yaw)
         {
@@ -114,15 +117,21 @@ namespace Hearthwick.Campfire
                 if (f.State(Now) != FireState.Gone && new Vector2(f.X - x, f.Z - z).Length() < Campfires.Spacing) return Loc.N("There is a fire right here already.");
             // bare ground under it (not a dock, a bridge, a floor), and nothing standing where the fire and its logs go
             var space = GetWorld3D().DirectSpaceState;
-            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(c + Vector3.Up * 2f, c + Vector3.Down * 1f, Solid));
-            if (hit.Count == 0 || Mathf.Abs(hit["position"].AsVector3().Y - c.Y) > 0.2f) return Loc.N("Only on bare ground.");
+            // (the ray node and the query are kept: the HUD asks why not a few times a second)
+            if (groundRay == null)
+            {
+                groundRay = new RayCast3D { Name = "GroundRay", Enabled = false, TopLevel = true, CollisionMask = Solid };
+                AddChild(groundRay);
+                roomQuery = new PhysicsShapeQueryParameters3D { Shape = new SphereShape3D { Radius = 0.42f }, CollisionMask = Solid };
+            }
+            groundRay.GlobalTransform = new Transform3D(Basis.Identity, c + Vector3.Up * 2f);
+            groundRay.TargetPosition = Vector3.Down * 3f;
+            groundRay.ForceRaycastUpdate();
+            if (!groundRay.IsColliding() || Mathf.Abs(groundRay.GetCollisionPoint().Y - c.Y) > 0.2f) return Loc.N("Only on bare ground.");
             foreach (var s in spots)
             {
-                var q = new PhysicsShapeQueryParameters3D
-                {
-                    Shape = new SphereShape3D { Radius = 0.42f }, Transform = new Transform3D(Basis.Identity, s + Vector3.Up * 0.75f), CollisionMask = Solid,
-                };
-                if (space.IntersectShape(q, 1).Count > 0) return Loc.N("Something stands in the way.");
+                roomQuery.Transform = new Transform3D(Basis.Identity, s + Vector3.Up * 0.75f);
+                if (space.IntersectShape(roomQuery, 1).Count > 0) return Loc.N("Something stands in the way.");
             }
             return null;
         }
@@ -426,6 +435,9 @@ namespace Hearthwick.Campfire
             StepFx(dt);
         }
 
+        // (shader parameters by name, made once: a string where Godot wants a StringName makes a new one per call)
+        static readonly StringName PEmission = "emission";
+
         void Show(FireNode n, float dt)
         {
             var f = n.Fire;
@@ -440,7 +452,7 @@ namespace Hearthwick.Campfire
             n.Flames.Visible = flame > 0.02f;
             if (n.Flames.Visible) n.Flames.Scale = new Vector3(0.55f + 0.45f * flame, flame * (0.95f + 0.05f * flicker), 0.55f + 0.45f * flame);
             n.Embers.Visible = glow > 0.01f;
-            n.EmberMat.SetShaderParameter("emission", new Color(1f, 0.38f, 0.1f) * (0.4f + 1.6f * glow * flicker));
+            n.EmberMat.SetShaderParameter(PEmission, new Color(1f, 0.38f, 0.1f) * (0.4f + 1.6f * glow * flicker));
             float night = world.Time.Night;
             n.Light.Visible = glow > 0.01f;
             n.Light.LightEnergy = glow * flicker * Mathf.Lerp(0.9f, 2.6f, night);
@@ -574,21 +586,21 @@ namespace Hearthwick.Campfire
 
         /// <summary>What the campfire keys do here now (Core/PlayerActions.cs): the guitar on a log, putting a fire out or
         /// lighting it again by it, and K anywhere else (greyed where no fire can be lit, with why).</summary>
-        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        public void Actions(GameWorld w, List<PlayerAction> into)
         {
             var p = world.Player;
             if (SeatFire(p) is Fire sf)
             {
                 // (T, to rest: Player/SleepFeature.cs)
                 if (sf.Lit(Now) || p.Strumming)
-                    yield return PlayerAction.Key(GameInput.Emote, p.Strumming ? Loc.T("Put the guitar away") : Loc.T("Play the guitar"), ActionSlot.Context, 5);
-                yield break;
+                    into.Add(PlayerAction.Key(GameInput.Emote, p.Strumming ? Loc.T("Put the guitar away") : Loc.T("Play the guitar"), ActionSlot.Context, 5));
+                return;
             }
-            if (!PlayerFree(p)) yield break;
+            if (!PlayerFree(p)) return;
             if (Near(p.GlobalPosition, ToggleReach) is Fire f)
             {
-                yield return PlayerAction.Key(Action, f.Lit(Now) ? Loc.T("Put out the fire") : Loc.T("Light the fire again"), ActionSlot.Context, 5);
-                yield break;
+                into.Add(PlayerAction.Key(Action, f.Lit(Now) ? Loc.T("Put out the fire") : Loc.T("Light the fire again"), ActionSlot.Context, 5));
+                return;
             }
             // (where a fire would go costs a few physics queries: asked a few times a second)
             if (time - whyNotT > 0.35 || time < whyNotT)
@@ -596,7 +608,7 @@ namespace Hearthwick.Campfire
                 whyNotT = time;
                 whyNot = ProblemHere(out _, out _, out _);
             }
-            yield return PlayerAction.Key(Action, Loc.T("Campfire"), ActionSlot.Global, 13, Loc.T(whyNot));
+            into.Add(PlayerAction.Key(Action, Loc.T("Campfire"), ActionSlot.Global, 13, Loc.T(whyNot)));
         }
 
         // ---- new game / save / load

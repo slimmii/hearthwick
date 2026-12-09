@@ -24,9 +24,9 @@ namespace Hearthwick.UI
         GameWorld world;
         MapScreen screen;
 
-        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        public void Actions(GameWorld w, List<PlayerAction> into)
         {
-            yield return PlayerAction.Key(GameInput.Map, Loc.T("Map"), ActionSlot.Global, 10);
+            into.Add(PlayerAction.Key(GameInput.Map, Loc.T("Map"), ActionSlot.Global, 10));
         }
 
         public void Init(GameWorld w)

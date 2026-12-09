@@ -21,10 +21,10 @@ namespace Hearthwick.Building
     [GameFeature("plots", 95)]
     public sealed partial class PlotsFeature : Node3D, IGameFeature, IMcpState, IActionSource
     {
-        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        public void Actions(GameWorld w, List<PlayerAction> into)
         {
             if (w.Player.Riding == null && w.Player.Seated == null && !w.Player.Swimming && !w.Player.OnCliff)
-                yield return PlayerAction.Key(GameInput.Plot, Loc.T("Plot"), ActionSlot.Global, 14);
+                into.Add(PlayerAction.Key(GameInput.Plot, Loc.T("Plot"), ActionSlot.Global, 14));
         }
 
         /// <summary>The player's plots, in the order they were made.</summary>

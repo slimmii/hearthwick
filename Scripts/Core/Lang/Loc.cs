@@ -73,6 +73,30 @@ namespace Hearthwick
             catch (FormatException) { return string.Format(CultureInfo.InvariantCulture, english, args); }
         }
 
+        /// <summary>F with one text filled in. Remembers the last text it made from each template, and gives that back
+        /// while the text filled in is the same: prompts and labels are asked every frame, and make no garbage then.</summary>
+        public static string F(string english, string a0) => Memo(english, a0, null, 1);
+
+        /// <summary>F with two texts filled in, remembered like F(english, a0).</summary>
+        public static string F(string english, string a0, string a1) => Memo(english, a0, a1, 2);
+
+        sealed class Made { public string Lang, A0, A1, Text; }
+        static readonly Dictionary<string, Made> made = new(StringComparer.Ordinal);
+
+        static string Memo(string english, string a0, string a1, int n)
+        {
+            if (english == null) return null;
+            lock (made)
+                if (made.TryGetValue(english, out var m) && m.Lang == Lang && m.A0 == a0 && m.A1 == a1) return m.Text;
+            string text = n == 1 ? F(english, new object[] { a0 }) : F(english, new object[] { a0, a1 });
+            lock (made)
+            {
+                if (!made.TryGetValue(english, out var m)) made[english] = m = new Made();
+                m.Lang = Lang; m.A0 = a0; m.A1 = a1; m.Text = text;
+            }
+            return text;
+        }
+
         /// <summary>Whether a text has a translation in the language now.</summary>
         public static bool Has(string english) => table == null || (english != null && table.ContainsKey(english));
 

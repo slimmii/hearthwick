@@ -35,9 +35,9 @@ namespace Hearthwick.Net
     [GameFeature("net", 900)]
     public sealed partial class NetFeature : Node, IGameFeature, IMcpState, IActionSource
     {
-        public IEnumerable<PlayerAction> Actions(GameWorld w)
+        public void Actions(GameWorld w, List<PlayerAction> into)
         {
-            if (Online) yield return PlayerAction.Key(GameInput.Accept, Loc.T("Chat"), ActionSlot.Global, 16);
+            if (Online) into.Add(PlayerAction.Key(GameInput.Accept, Loc.T("Chat"), ActionSlot.Global, 16));
         }
 
         public static NetFeature Instance { get; private set; }
