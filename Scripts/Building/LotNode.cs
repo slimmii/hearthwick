@@ -56,12 +56,12 @@ namespace Hearthwick.Building
                 var n = new Node3D { Name = "Level" + l };
                 AddChild(n);
                 levelNodes.Add(n);
-                var w = new MeshInstance3D { Name = "Walls" };
+                var w = new MeshInstance3D { Name = "Walls", LodBias = LodBias };
                 var c = new MeshInstance3D { Name = "WallsCut", Visible = false };
                 var f = new MeshInstance3D { Name = "Floor" };
-                var p = new MeshInstance3D { Name = "Props" };
-                var y = new MeshInstance3D { Name = "Yard" };
-                var r = new MeshInstance3D { Name = "Roof" };
+                var p = new MeshInstance3D { Name = "Props", LodBias = LodBias };
+                var y = new MeshInstance3D { Name = "Yard", LodBias = LodBias };
+                var r = new MeshInstance3D { Name = "Roof", LodBias = LodBias };
                 foreach (var mi in new[] { w, c, f, p, y, r }) n.AddChild(mi);
                 levelMeshes.Add((w, c, f, p, y, r));
             }
@@ -91,7 +91,9 @@ namespace Hearthwick.Building
 
         // ---- rebuilding
 
-        public void Rebuild() => Rebuild(MeshesOf(Model, Snowy));
+        /// <summary>Rebuilds what stands on the lot from its model, here and now (an edit, an undo, a change from the network).
+        /// Its levels of detail follow once the edits have stopped for a second and nobody builds on it (LodsLater).</summary>
+        public void Rebuild() => Rebuild(MeshesOf(Model, Snowy), LodDelay);
 
         /// <summary>(in the snowy north the roofs lie under snow)</summary>
         public bool Snowy => WorldLayout.Snowy(Site.Center);
@@ -104,12 +106,133 @@ namespace Hearthwick.Building
             catch (Exception e) { return (null, e); }
         }
 
-        /// <summary>Puts what the model draws (MeshesOf, worked out for this lot's model) in the world.</summary>
-        public void Rebuild((BuildingMeshes Meshes, Exception Failed) built)
+        // ---- levels of detail
+        // The walls, roofs, props and door leaves get the engine's levels of detail (MeshData.MakeLods): the same vertices,
+        // fewer triangles from further away. Only their plain vertex-coloured surfaces: the simplifier keeps colours and
+        // the shape but not texture coordinates, so the patterned ones (stone, plaster, roof tiles) stay whole. The engine
+        // takes a level once its error is under mesh_lod_threshold pixels (1); LodBias 4 makes that a quarter of a pixel,
+        // which leaves the picture as it was at any distance (compared at 20 to 400 m).
+        //
+        // They cost about a microsecond a triangle, as much again as the mesher, so they are not in the way of anything: a
+        // lot is put in the world without them (at start, on every rebuild) and a few worker threads (LodThreads) work
+        // them out afterwards and make the new meshes too, so all the main thread does is hand them to the instances
+        // (ApplyLods). Not in a game without a window, where nobody sees them.
+        const float LodBias = 4f;
+        const double LodDelay = 1.0;
+        static readonly int LodThreads = Math.Max(1, System.Environment.ProcessorCount / 4);
+
+        static bool Plain(Material m) => m == Mat.Toon || m == Mat.NightGlow;
+
+        static IEnumerable<MeshData> Lodded(BuildingMeshes m)
+        {
+            foreach (var lm in m.Levels)
+                foreach (var d in new[] { lm.Walls, lm.Roof, lm.Yard, lm.Props })
+                    if (d != null) yield return d;
+            foreach (var d in m.Doors) yield return d.Mesh;
+        }
+
+        // what the last rebuild drew without levels of detail: the instances, the meshes they were given, those meshes' data
+        List<(MeshInstance3D Mi, ArrayMesh Made, MeshData Data)> lodPending;
+        bool lodsAfterBuild;
+
+        /// <summary>Starts on the levels of detail of what Rebuild just drew, after a while (seconds).</summary>
+        void LodsLater(BuildingMeshes meshes, double after)
+        {
+            var list = new List<(MeshInstance3D, ArrayMesh, MeshData)>();
+            for (int l = 0; l < LotModel.MaxLevels; l++)
+            {
+                var lm = meshes.Levels[l];
+                var (w, _, _, p, y, r) = levelMeshes[l];
+                foreach (var (mi, d) in new[] { (w, lm.Walls), (r, lm.Roof), (y, lm.Yard), (p, lm.Props) })
+                    if (d != null) list.Add((mi, mi.Mesh as ArrayMesh, d));
+            }
+            foreach (var (hinge, leaf, _) in doors)
+                if (hinge.GetChildCount() > 0 && hinge.GetChild(0) is MeshInstance3D mi) list.Add((mi, mi.Mesh as ArrayMesh, leaf.Mesh));
+            lodPending = list;
+            int rev = Revision;
+            if (after > 0 && IsInsideTree()) GetTree().CreateTimer(after).Timeout += () => StartLods(rev);
+            else StartLods(rev);
+        }
+
+        void StartLods(int rev)
+        {
+            // (a newer rebuild waits for its own turn)
+            if (!IsInstanceValid(this) || rev != Revision || lodPending == null) return;
+            if (Editing) { lodsAfterBuild = true; return; }
+            var list = lodPending;
+            lodPending = null;
+            string id = Site.Id;
+            QueueLods(() =>
+            {
+                var made = new ArrayMesh[list.Count];
+                try
+                {
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        var d = list[i].Data;
+                        d.MakeLods(Plain);
+                        if (d.HasLods) made[i] = d.ToMesh();
+                    }
+                }
+                catch (Exception e) { GD.PrintErr($"[lot] {id}: levels of detail failed: {e.Message}"); made = new ArrayMesh[list.Count]; }
+                Callable.From(() => ApplyLods(rev, list, made)).CallDeferred();
+            });
+        }
+
+        /// <summary>Gives the instances their meshes with levels of detail (main thread), if nothing was rebuilt meanwhile.</summary>
+        void ApplyLods(int rev, List<(MeshInstance3D Mi, ArrayMesh Made, MeshData Data)> list, ArrayMesh[] made)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (IsInstanceValid(this))
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var (mi, was, d) = list[i];
+                    if (rev == Revision && made[i] != null && IsInstanceValid(mi) && mi.Mesh == was) mi.Mesh = made[i];
+                    d.Surfaces.Clear();
+                }
+            lodMainMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            if (--lodsOut == 0 && lodClock.ElapsedMilliseconds > 2000)
+                GD.Print($"[lots] levels of detail in after {lodClock.ElapsedMilliseconds} ms ({lodMainMs:0.0} ms of it on the main thread)");
+        }
+
+        // the jobs for the levels of detail, worked off by at most LodThreads threads of the pool at once
+        static readonly System.Collections.Concurrent.ConcurrentQueue<Action> lodQueue = new();
+        static int lodWorkers;
+        // (main thread: how many lots' levels are on the way, since when, how long the main thread spent on them)
+        static int lodsOut;
+        static readonly System.Diagnostics.Stopwatch lodClock = new();
+        static double lodMainMs;
+
+        static void QueueLods(Action job)
+        {
+            if (lodsOut++ == 0) { lodClock.Restart(); lodMainMs = 0; }
+            lodQueue.Enqueue(job);
+            if (System.Threading.Interlocked.Increment(ref lodWorkers) <= LodThreads) System.Threading.Tasks.Task.Run(DrainLods);
+            else System.Threading.Interlocked.Decrement(ref lodWorkers);
+        }
+
+        static void DrainLods()
+        {
+            while (true)
+            {
+                while (lodQueue.TryDequeue(out var job)) job();
+                System.Threading.Interlocked.Decrement(ref lodWorkers);
+                // (a job queued just now, after the queue looked empty, has started a worker of its own unless there were enough)
+                if (lodQueue.IsEmpty) return;
+                if (System.Threading.Interlocked.Increment(ref lodWorkers) > LodThreads) { System.Threading.Interlocked.Decrement(ref lodWorkers); return; }
+            }
+        }
+
+        /// <summary>Puts what the model draws (MeshesOf, worked out for this lot's model) in the world, and its levels of
+        /// detail lodsAfter seconds later.</summary>
+        public void Rebuild((BuildingMeshes Meshes, Exception Failed) built, double lodsAfter = 0)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             if (built.Failed != null) { GD.PrintErr($"[lot] {Site.Id}: mesher failed: {built.Failed}"); return; }
             var meshes = built.Meshes;
+            // (their arrays are wanted again for the levels of detail; those of what stood before are not)
+            lodPending = null;
+            if (!DoorOpeners.Headless) foreach (var d in Lodded(meshes)) d.Keep = true;
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = meshes.Levels[l];
@@ -144,7 +267,7 @@ namespace Hearthwick.Building
             foreach (var d in meshes.Doors)
             {
                 var hinge = new Node3D { Transform = d.Hinge, Name = "Door" };
-                hinge.AddChild(new MeshInstance3D { Mesh = d.Mesh.Mesh, VisibilityRangeEnd = DoorRange });
+                hinge.AddChild(new MeshInstance3D { Mesh = d.Mesh.Mesh, VisibilityRangeEnd = DoorRange, LodBias = LodBias });
                 levelNodes[d.Level].AddChild(hinge);
                 doors.Add((hinge, d, 0f));
             }
@@ -181,6 +304,7 @@ namespace Hearthwick.Building
             UpdateSign();
             RefreshGrid();
             ApplyView();
+            if (!DoorOpeners.Headless) LodsLater(meshes, lodsAfter);
             if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id} rebuilt in {sw.ElapsedMilliseconds} ms ({meshes.Boxes.Count} shapes)");
         }
 
@@ -209,6 +333,7 @@ namespace Hearthwick.Building
             }
             if (grid != null) grid.Visible = Editing;
             lightsDirty = true;
+            if (!Editing && lodsAfterBuild) { lodsAfterBuild = false; StartLods(Revision); }
         }
 
         int insideLevel;

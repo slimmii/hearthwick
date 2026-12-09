@@ -188,7 +188,7 @@ namespace Hearthwick.Building
                 waited += sw.Elapsed.TotalMilliseconds - w0;
                 if (job.Failed != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(job.Failed).Throw();
                 Lots[i].Model = job.Model;
-                Lots[i].Rebuild(job.Built);
+                Lots[i].Rebuild(job.Built, lodsAfter: 0.5);   // (their levels of detail once they all stand)
             }
             GD.Print($"[lots] rebuilt {jobs.Length} lots in {sw.ElapsedMilliseconds} ms ({why}; {waited:0} ms of it waiting for the meshes)");
         }
