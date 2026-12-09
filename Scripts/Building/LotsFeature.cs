@@ -59,12 +59,35 @@ namespace Hearthwick.Building
         public void NewGame()
         {
             int seed = 1;
+            var times = new RebuildTimes();
             foreach (var lot in Lots)
             {
                 lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth);
                 if (lot.Site.Template != null) Templates.Apply(lot.Model, lot.Site.Template, seed++);
-                lot.Rebuild();
+                times.Rebuild(lot);
             }
+            times.Print("new game");
+        }
+
+        /// <summary>What rebuilding every lot at the start of a game costs, in one line of the log.</summary>
+        sealed class RebuildTimes
+        {
+            readonly System.Diagnostics.Stopwatch total = new();
+            long slowest; string slowestId; int count;
+
+            public void Rebuild(LotNode lot)
+            {
+                long t0 = total.ElapsedMilliseconds;
+                total.Start();
+                lot.Rebuild();
+                total.Stop();
+                long ms = total.ElapsedMilliseconds - t0;
+                count++;
+                if (ms > slowest) { slowest = ms; slowestId = lot.Site.Id; }
+            }
+
+            public void Print(string why) =>
+                GD.Print($"[lots] rebuilt {count} lots in {total.ElapsedMilliseconds} ms ({why}; slowest {slowestId} {slowest} ms)");
         }
 
         public JsonNode Save()
@@ -77,6 +100,7 @@ namespace Hearthwick.Building
         public void Load(JsonNode data)
         {
             int seed = 1;
+            var times = new RebuildTimes();
             foreach (var lot in Lots)
             {
                 seed++;
@@ -91,8 +115,9 @@ namespace Hearthwick.Building
                     lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth);
                     if (lot.Site.Template != null) Templates.Apply(lot.Model, lot.Site.Template, seed);
                 }
-                lot.Rebuild();
+                times.Rebuild(lot);
             }
+            times.Print("loaded");
         }
 
         public void EnterBuild(LotNode lot) => Build.Enter(lot);

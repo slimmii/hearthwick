@@ -296,7 +296,10 @@ README.md has the overview, controls and the extension points.
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
-  instances share the GPU, so plain fps is noisy), `sky_debug` (`aurora`: 0..1 forces the northern lights, -1 gives them
+  instances share the GPU, so plain fps is noisy; with `frames` also frame-time percentiles, the phases of a frame,
+  each feature's Tick, KB allocated per frame, GCs and slow frames), `perf_set` / `perf_census` / `perf_tris` (render
+  switches, node and triangle counts). `tools/perf_bench.py` measures a running session through fixed views into
+  `dist/perf/<label>/` (`--compare a b`, `--server` for an idle dedicated host; docs/perf-plan.md), `sky_debug` (`aurora`: 0..1 forces the northern lights, -1 gives them
   back to the night; it reports `aurora_tonight`), `snowfall` (`force`, and how snowy the camera's place is),
   `ambient_list`. Railway: `railway_info`, `train_board`
   (`{"station": "<name>"}` teleports there and boards), `train_skip`, `train_alight`. The train waits about 25 s of real

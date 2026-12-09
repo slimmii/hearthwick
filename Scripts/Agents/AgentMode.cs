@@ -44,6 +44,7 @@ namespace Hearthwick.Agents
             "ui_list", "ui_click", "pointer", "plot_mode", "plot_pointer", "build_pointer", "build_tool", "sky_debug",
             "snowfall", "footprints", "world_perf", "journal_note", "journal_open", "cave_go", "resident_nav",
             "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state", "pets_open",
+            "perf_set", "perf_census", "perf_tris",
         };
 
         /// <summary>Arguments an agent may not pass, and why.</summary>

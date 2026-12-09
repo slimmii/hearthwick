@@ -65,7 +65,8 @@ Turn that into something that stays:
    `perf_census`, `perf_tris`, `perf_hm`) only if they are tidy; `hide` should also reach `Terrain`.
 2. `tools/perf_bench.py [--label x] [--port n]`: starts nothing itself, drives a running session through these
    views (teleport, `camera_set` yaw, hour 10 frozen, 300 frames each, vsync off) and writes
-   `dist/perf/<label>/bench.json` plus a screenshot per view: spawn (0, 0) yaw 0 and 180; spawn at hour 23;
+   `dist/perf/<label>/bench.json` plus a screenshot per view: spawn (2.5, 4.5, `WorldLayout.Spawn`; at (0, 0) the
+   camera is pulled in against a prop) yaw 0 and 180; spawn at hour 23;
    Crowcross (75, -560); the north woods (-150, -640); the mountain foot (0, -900) yaw 0 and 180; the west range
    (-770, 150) yaw 90; the shore (0, 700) yaw 0. `--compare a b` prints the two side by side.
 3. `tools/perf_bench.py --server`: starts a headless dedicated copy on its own port with a copy of

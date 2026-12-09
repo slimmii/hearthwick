@@ -149,12 +149,18 @@ namespace Hearthwick.Core
             if (!Ready) return;
             float dt = (float)delta;
             InteractUsed = false;
+            bool timed = TickTimes.On;   // world_perf times the ticks (Core/TickTimes.cs)
+            if (timed) TickTimes.Frame();
             foreach (var f in Features)
             {
+                long t0 = timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 try { f.Tick(dt); }
                 catch (Exception ex) { GD.PrintErr($"[world] {f.GetType().Name}.Tick: {ex.Message}"); }
+                if (timed) TickTimes.Add(f, t0);
             }
+            long tf = timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             UpdateFocus();
+            if (timed) TickTimes.Add("(focus)", tf);
             if (Mode == GameMode.Play && Focus != null && !InteractUsed && GameInput.JustPressed(GameInput.Interact)) Interact(Focus);
         }
 

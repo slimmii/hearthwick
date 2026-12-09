@@ -33,12 +33,13 @@ namespace Hearthwick.World
         public void Build(Heightfield hf)
         {
             HF = hf;
+            var sw = System.Diagnostics.Stopwatch.StartNew();   // the stages' times go into one line at the end
             if (!Core.FeatureCatalog.Disabled.Contains("caves"))
             {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
                 Caves = Hearthwick.Caves.CaveLayout.Get(hf);
                 GD.Print($"[terrain] caves: {Hearthwick.Caves.CaveLayout.Report} ({sw.ElapsedMilliseconds} ms)");
             }
+            long tCaves = sw.ElapsedMilliseconds;
             groundMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/terrain.gdshader") };
             groundMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
             groundMat.SetShaderParameter("cobble_tex", ProcTex.Get("cobble"));
@@ -48,7 +49,9 @@ namespace Hearthwick.World
             // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread
             var data = new ChunkData[chunks * rows];
             var far = new ChunkData[chunks * rows];
+            long tMats = sw.ElapsedMilliseconds;
             System.Threading.Tasks.Parallel.For(0, chunks * rows, i => { data[i] = ChunkArrays(i % chunks, i / chunks); far[i] = FarArrays(data[i]); });
+            long tArrays = sw.ElapsedMilliseconds;
             for (int i = 0; i < data.Length; i++)
             {
                 var near = ChunkMesh(data[i]);
@@ -61,8 +64,12 @@ namespace Hearthwick.World
                 AddChild(lo);
                 chunkNodes[(data[i].Cx, data[i].Cz)] = (near, lo);
             }
+            long tMeshes = sw.ElapsedMilliseconds;
             BuildCollision();
+            long tCollision = sw.ElapsedMilliseconds;
             BuildWater();
+            GD.Print($"[terrain] built in {sw.ElapsedMilliseconds} ms: caves {tCaves} ms, materials {tMats - tCaves} ms, arrays {tArrays - tMats} ms, " +
+                $"meshes {tMeshes - tArrays} ms, collision {tCollision - tMeshes} ms, water {sw.ElapsedMilliseconds - tCollision} ms");
         }
 
         /// <summary>Redraws the ground over a range of heightfield samples (inclusive) after their heights changed: the chunks

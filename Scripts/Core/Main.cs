@@ -105,6 +105,7 @@ namespace Hearthwick.Core
                 World.Toast(err != null ? Net.NetText.Shown(err) : Loc.F("Open to the network: others join at {0}", Net.NetFeature.Instance?.JoinAddress));
             }
             if (Args.Has("agents") && World.Mode == GameMode.Play) Agents.AgentGatewayFeature.Instance?.OpenFromArgs();
+            GD.Print($"[main] {World.Mode} {Time.GetTicksMsec()} ms after launch");
 
             if (Args.Get("screenshot") is { Length: > 0 } shot)
             {
