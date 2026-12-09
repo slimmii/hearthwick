@@ -173,13 +173,11 @@ namespace Hearthwick.Building
             GD.Print($"[plots] ground changed over {range.X1 - range.X0 + 1} x {range.Z1 - range.Z0 + 1} samples in {sw.ElapsedMilliseconds} ms (pads {tStamp}, terrain {tTerrain - tStamp}, the rest {tEvents - tTerrain})");
         }
 
+        // (the engine's own search: walking the tree child by child from C# took 100 ms)
         static IEnumerable<CharacterBody3D> Bodies(Node n)
         {
-            foreach (var c in n.GetChildren())
-            {
+            foreach (var c in n.FindChildren("*", nameof(CharacterBody3D), true, false))
                 if (c is CharacterBody3D b) yield return b;
-                foreach (var d in Bodies(c)) yield return d;
-            }
         }
 
         // ---- new game / save / load
