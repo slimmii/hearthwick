@@ -5,7 +5,6 @@
 // materials.
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
 using Hearthwick.Art;
 
@@ -31,9 +30,8 @@ namespace Hearthwick.World
     public sealed class Instancer
     {
         readonly Dictionary<(int, int, InstKind), List<(Transform3D T, Color C)>> placed = new();
-        /// <summary>The MultiMeshes Build made, the square their instances stand in (min x, min z, size) and a copy of their
-        /// buffer (reading a MultiMesh's buffer back waits on the GPU: 3 ms each, 190 ms for the 56 under a plot).</summary>
-        readonly List<(MultiMesh Mm, float X, float Z, float Size, float[] Buf)> built = new();
+        /// <summary>The MultiMeshes Build made and the square their instances stand in (min x, min z, size).</summary>
+        readonly List<(MultiMesh Mm, float X, float Z, float Size)> built = new();
         /// <summary>The instances hidden by Adjust (a zero basis) and the basis they had, per MultiMesh.</summary>
         readonly Dictionary<MultiMesh, Dictionary<int, Basis>> hidden = new();
         public int Count { get; private set; }
@@ -58,12 +56,8 @@ namespace Hearthwick.World
         public int Build(Node parent, string prefix = "")
         {
             int nodes = 0;
-            // (the buffers on worker threads, the nodes here in the order the chunks were first filled)
-            var all = placed.ToArray();
-            var bufs = new float[all.Length][];
-            System.Threading.Tasks.Parallel.For(0, all.Length, j =>
+            foreach (var ((cx, cz, k), list) in placed)
             {
-                var ((_, _, k), list) = all[j];
                 int stride = k.Tinted ? 16 : 12;
                 var buf = new float[list.Count * stride];
                 for (int i = 0; i < list.Count; i++)
@@ -74,12 +68,6 @@ namespace Hearthwick.World
                     buf[o + 8] = b.Row2.X; buf[o + 9] = b.Row2.Y; buf[o + 10] = b.Row2.Z; buf[o + 11] = t.Origin.Z;
                     if (k.Tinted) { buf[o + 12] = c.R; buf[o + 13] = c.G; buf[o + 14] = c.B; buf[o + 15] = c.A; }
                 }
-                bufs[j] = buf;
-            });
-            for (int j = 0; j < all.Length; j++)
-            {
-                var ((cx, cz, k), list) = all[j];
-                var buf = bufs[j];
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = k.Tinted, Mesh = k.Mesh, InstanceCount = list.Count };
                 mm.Buffer = buf;
                 var mi = new MultiMeshInstance3D
@@ -92,7 +80,7 @@ namespace Hearthwick.World
                 };
                 if (k.Override != null) mi.MaterialOverride = k.Override;
                 parent.AddChild(mi);
-                built.Add((mm, cx * k.Chunk - WorldLayout.HalfSize, cz * k.Chunk - WorldLayout.HalfSize, k.Chunk, buf));
+                built.Add((mm, cx * k.Chunk - WorldLayout.HalfSize, cz * k.Chunk - WorldLayout.HalfSize, k.Chunk));
                 nodes++;
             }
             placed.Clear();
@@ -103,10 +91,11 @@ namespace Hearthwick.World
         /// within clearMargin of a plot and brings back the ones a plot no longer covers.</summary>
         public void Adjust(GroundChange ch, float clearMargin)
         {
-            foreach (var (mm, x0, z0, size, buf) in built)
+            foreach (var (mm, x0, z0, size) in built)
             {
                 if (!ch.Overlaps(x0, z0, x0 + size, z0 + size)) continue;
                 int stride = 12 + (mm.UseColors ? 4 : 0) + (mm.UseCustomData ? 4 : 0);
+                var buf = mm.Buffer;
                 hidden.TryGetValue(mm, out var hid);
                 bool changed = false;
                 for (int i = 0, n = mm.InstanceCount; i < n; i++)
@@ -153,26 +142,13 @@ namespace Hearthwick.World
 
         public StaticShapes(World3D world) { space = world.Space; }
 
-        /// <summary>While set, the bodies stay out of the world (EndBatch puts them in): a body in the world redoes its
-        /// shape for every shape added, one out of it once, when it goes in. For filling them all at start.</summary>
-        public bool Batching;
-
-        public void EndBatch()
-        {
-            if (!Batching) return;
-            Batching = false;
-            foreach (var body in bodies.Values) PhysicsServer3D.BodySetSpace(body, space);
-        }
-
-        readonly Godot.Collections.Dictionary cylinder = new();
-
         Rid BodyAt(Vector3 p)
         {
             var key = ((int)Mathf.Floor(p.X / Cell), (int)Mathf.Floor(p.Z / Cell));
             if (bodies.TryGetValue(key, out var body)) return body;
             body = PhysicsServer3D.BodyCreate();
             PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-            if (!Batching) PhysicsServer3D.BodySetSpace(body, space);
+            PhysicsServer3D.BodySetSpace(body, space);
             PhysicsServer3D.BodySetCollisionLayer(body, Terrain.LayerWorld);
             PhysicsServer3D.BodySetCollisionMask(body, 0);
             bodies[key] = body;
@@ -192,8 +168,7 @@ namespace Hearthwick.World
         public void Cylinder(float x, float y, float z, float radius, float height)
         {
             var s = PhysicsServer3D.CylinderShapeCreate();
-            cylinder["radius"] = radius; cylinder["height"] = height;
-            PhysicsServer3D.ShapeSetData(s, cylinder);
+            PhysicsServer3D.ShapeSetData(s, new Godot.Collections.Dictionary { ["radius"] = radius, ["height"] = height });
             shapes.Add(s);
             var c = new Vector3(x, y + height * 0.5f, z);
             PhysicsServer3D.BodyAddShape(BodyAt(c), s, new Transform3D(Basis.Identity, c));

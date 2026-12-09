@@ -11,13 +11,6 @@
 // too). It is written every two minutes and when the host is stopped (Ctrl+C, SIGTERM). Its own player stands frozen
 // and hidden up in the mountains, out of the storm; the server tells nobody of it (GameServer's Hidden player) and the
 // living world does not count it (SharedWorld.LocalAbsent).
-//
-// With nobody connected it idles (Idle): the frame rate drops to --idle-fps (default 5) and the physics to
-// --idle-physics ticks a second (default 10), so an empty server costs a few percent of a core. Nothing that matters is
-// lost: the clock is the server's, the cable car and the fires follow the clock, the train steps its larger dt in
-// pieces (RailwayFeature), and the animals, dogs and horses rest far from every player anyway. The moment someone
-// connects (GameServer.Quiet) it goes back to full rate, before they have joined; it drops again IdleAfter seconds
-// after the last one left. --idle-fps=0 never idles.
 using System;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
@@ -60,13 +53,6 @@ namespace Hearthwick.Net
         bool quitting;
         double report;
 
-        /// <summary>Nobody is connected and the world runs at the idle rate.</summary>
-        public bool Idle { get; private set; }
-        int fullFps, fullPhysics, idleFps, idlePhysics;
-        double quietFor;
-        /// <summary>How long nobody must have been connected before the rate drops (seconds of real time).</summary>
-        const double IdleAfter = 5;
-
         public void Init(GameWorld w)
         {
             world = w;
@@ -102,10 +88,7 @@ namespace Hearthwick.Net
             Park();
             SaveSystem.Save(world);
 
-            Engine.MaxFps = fullFps = (int)Args.GetFloat("server-fps", 30);
-            fullPhysics = Engine.PhysicsTicksPerSecond;
-            idleFps = Math.Min((int)Args.GetFloat("idle-fps", 5), fullFps);
-            idlePhysics = Math.Clamp((int)Args.GetFloat("idle-physics", 10), 1, fullPhysics);
+            Engine.MaxFps = (int)Args.GetFloat("server-fps", 30);
             int port = int.TryParse(Args.Get("port"), out int p) ? p : NetInfo.DefaultPort;
             string name = Args.Get("name") is { Length: > 0 } n ? n : "Hearthwick";
             var net = NetFeature.Instance;
@@ -158,37 +141,11 @@ namespace Hearthwick.Net
         public override void _Process(double delta)
         {
             if (!Dedicated.Active || NetFeature.Instance?.Server is not GameServer s) return;
-            Pace(s.Quiet, delta);
             report -= delta;
             if (report > 0) return;
             report = 600;
             GD.Print($"[dedicated] day {world.Time.Day} {world.Time.Clock}: {s.Roster.Count} playing" +
                      (s.Roster.Count > 0 ? ": " + string.Join(", ", System.Linq.Enumerable.Select(s.Roster, r => r.Name)) : ""));
-        }
-
-        /// <summary>Drops to the idle rate after IdleAfter seconds with nobody connected, and goes back at once when
-        /// someone connects.</summary>
-        void Pace(bool quiet, double delta)
-        {
-            if (idleFps <= 0) return;
-            quietFor = quiet ? quietFor + delta : 0;
-            bool idle = quietFor >= IdleAfter;
-            if (idle == Idle) return;
-            Idle = idle;
-            if (idle)
-            {
-                Engine.MaxFps = idleFps;
-                Engine.PhysicsTicksPerSecond = idlePhysics;
-                // (a frame must hold the physics steps of its time, or the physics would fall behind the clock)
-                Engine.MaxPhysicsStepsPerFrame = Math.Max(Engine.MaxPhysicsStepsPerFrame, (Engine.PhysicsTicksPerSecond + Engine.MaxFps - 1) / Engine.MaxFps + 1);
-                GD.Print($"[dedicated] nobody here: idling at {Engine.MaxFps} fps, {Engine.PhysicsTicksPerSecond} physics ticks");
-            }
-            else
-            {
-                Engine.MaxFps = fullFps;
-                Engine.PhysicsTicksPerSecond = fullPhysics;
-                GD.Print($"[dedicated] someone is here: {fullFps} fps, {fullPhysics} physics ticks");
-            }
         }
 
         public string StateKey => "dedicated";
@@ -199,9 +156,6 @@ namespace Hearthwick.Net
             ["world"] = Dedicated.Active ? Dedicated.WorldPath : null,
             ["join"] = NetFeature.Instance?.JoinAddress,
             ["playing"] = NetFeature.Instance?.Server?.Roster.Count,
-            ["idle"] = Idle,
-            ["fps"] = Engine.MaxFps,
-            ["physics_ticks"] = Engine.PhysicsTicksPerSecond,
         };
     }
 }

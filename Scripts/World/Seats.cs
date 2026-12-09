@@ -171,55 +171,17 @@ namespace Hearthwick.World
         };
 
         /// <summary>The seats within r (horizontally) of p.</summary>
-        public static Nearby Near(Vector3 p, float r) => new(p, r);
-
-        /// <summary>Near's seats, cell by cell of the grid. A struct with its own enumerator: the player's seat is looked for
-        /// every frame, and a foreach over it makes no garbage (LINQ over it still works).</summary>
-        public readonly struct Nearby : IEnumerable<Seat>
+        public static IEnumerable<Seat> Near(Vector3 p, float r)
         {
-            readonly Vector3 p; readonly float r;
-            public Nearby(Vector3 p, float r) { this.p = p; this.r = r; }
-            public Enumerator GetEnumerator() => new(p, r);
-            IEnumerator<Seat> IEnumerable<Seat>.GetEnumerator() => GetEnumerator();
-            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-
-            public struct Enumerator : IEnumerator<Seat>
-            {
-                readonly Vector3 p; readonly float r;
-                readonly int x0, x1, z0, z1;
-                int x, z, i;
-                List<Seat> cell;
-                public Seat Current { get; private set; }
-                object System.Collections.IEnumerator.Current => Current;
-
-                public Enumerator(Vector3 p, float r)
+            int x0 = (int)Mathf.Floor((p.X - r) / Cell), x1 = (int)Mathf.Floor((p.X + r) / Cell);
+            int z0 = (int)Mathf.Floor((p.Z - r) / Cell), z1 = (int)Mathf.Floor((p.Z + r) / Cell);
+            for (int x = x0; x <= x1; x++)
+                for (int z = z0; z <= z1; z++)
                 {
-                    this.p = p; this.r = r;
-                    x0 = (int)Mathf.Floor((p.X - r) / Cell); x1 = (int)Mathf.Floor((p.X + r) / Cell);
-                    z0 = (int)Mathf.Floor((p.Z - r) / Cell); z1 = (int)Mathf.Floor((p.Z + r) / Cell);
-                    x = x0; z = z0 - 1; i = 0; cell = null; Current = null;
+                    if (!grid.TryGetValue((x, z), out var l)) continue;
+                    foreach (var s in l)
+                        if (new Vector2(s.At.X - p.X, s.At.Z - p.Z).LengthSquared() <= r * r) yield return s;
                 }
-
-                public bool MoveNext()
-                {
-                    while (true)
-                    {
-                        if (cell != null)
-                            while (i < cell.Count)
-                            {
-                                var s = cell[i++];
-                                if (new Vector2(s.At.X - p.X, s.At.Z - p.Z).LengthSquared() <= r * r) { Current = s; return true; }
-                            }
-                        cell = null; i = 0;
-                        // the next cell (z fastest, as the loops it stands for)
-                        if (++z > z1) { z = z0; if (++x > x1) { x = x1 + 1; z = z1 + 1; Current = null; return false; } }
-                        grid.TryGetValue((x, z), out cell);
-                    }
-                }
-
-                public void Reset() { x = x0; z = z0 - 1; i = 0; cell = null; Current = null; }
-                public void Dispose() { }
-            }
         }
 
         /// <summary>A seat of an owner by its key (the way it faces first), or null.</summary>
@@ -322,11 +284,11 @@ namespace Hearthwick.World
             }
         }
 
-        public void Actions(GameWorld w, List<PlayerAction> into)
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             // (the interact key gets up only when nothing else is in focus: see Tick)
             if (w.Player.Seated != null && w.Focus == null && w.Player.ControlsEnabled)
-                into.Add(PlayerAction.Key(GameInput.Interact, Loc.T("Get up"), ActionSlot.Context, 50));
+                yield return PlayerAction.Key(GameInput.Interact, Loc.T("Get up"), ActionSlot.Context, 50);
         }
 
         static bool CanSit(PlayerCharacter p) =>

@@ -136,19 +136,17 @@ namespace Hearthwick.Agents
             planning = null;
         }
 
-        static readonly string[] moveKeys = { GameInput.Forward, GameInput.Back, GameInput.Left, GameInput.Right, GameInput.Sprint, GameInput.Walk, GameInput.Jump };
-
         void Release()
         {
-            foreach (var act in moveKeys)
-                if (GameInput.Pressed(act) && !GameInput.Held.ContainsKey(act)) Input.ActionRelease(GameInput.Name(act));
+            foreach (var act in new[] { GameInput.Forward, GameInput.Back, GameInput.Left, GameInput.Right, GameInput.Sprint, GameInput.Walk, GameInput.Jump })
+                if (Input.IsActionPressed(act) && !GameInput.Held.ContainsKey(act)) Input.ActionRelease(act);
             jumpHeld = false;
         }
 
         /// <summary>Every frame (AgentFeature.Tick).</summary>
         public void Tick(float dt)
         {
-            if (jumpHeld) { Input.ActionRelease(GameInput.Name(GameInput.Jump)); jumpHeld = false; }
+            if (jumpHeld) { Input.ActionRelease(GameInput.Jump); jumpHeld = false; }
             if (faceTo is float fy && !Busy)
             {
                 // turning on the spot: as a player taps a key the way they want to face
@@ -199,8 +197,8 @@ namespace Hearthwick.Agents
             if (P.OnCliff)
             {
                 // walked into rock: let go (the walk key) and find another way
-                Input.ActionPress(GameInput.Name(GameInput.Walk));
-                Input.ActionRelease(GameInput.Name(GameInput.Forward));
+                Input.ActionPress(GameInput.Walk);
+                Input.ActionRelease(GameInput.Forward);
                 fine.Clear();
                 return;
             }
@@ -252,20 +250,20 @@ namespace Hearthwick.Agents
                 // a horse is steered: left / right, and forward
                 float diff = Mathf.AngleDifference(horse.Yaw, yaw);
                 float steer = Mathf.Clamp(diff * 1.6f, -1f, 1f);
-                if (steer > 0.05f) { Input.ActionPress(GameInput.Name(GameInput.Left), steer); Input.ActionRelease(GameInput.Name(GameInput.Right)); }
-                else if (steer < -0.05f) { Input.ActionPress(GameInput.Name(GameInput.Right), -steer); Input.ActionRelease(GameInput.Name(GameInput.Left)); }
-                else { Input.ActionRelease(GameInput.Name(GameInput.Left)); Input.ActionRelease(GameInput.Name(GameInput.Right)); }
-                Input.ActionPress(GameInput.Name(GameInput.Forward), Mathf.Abs(diff) > 1.3f ? 0.4f : 1f);
+                if (steer > 0.05f) { Input.ActionPress(GameInput.Left, steer); Input.ActionRelease(GameInput.Right); }
+                else if (steer < -0.05f) { Input.ActionPress(GameInput.Right, -steer); Input.ActionRelease(GameInput.Left); }
+                else { Input.ActionRelease(GameInput.Left); Input.ActionRelease(GameInput.Right); }
+                Input.ActionPress(GameInput.Forward, Mathf.Abs(diff) > 1.3f ? 0.4f : 1f);
             }
             else
             {
                 // on foot: the camera looks the way to go, forward is held (the body turns toward it at its own pace)
                 world.Cam.Yaw = yaw;
-                Input.ActionPress(GameInput.Name(GameInput.Forward));
+                Input.ActionPress(GameInput.Forward);
             }
             bool sprint = pace == Pace.Sprint && !slowNear, walk = pace == Pace.Walk || slowNear;
-            if (sprint) Input.ActionPress(GameInput.Name(GameInput.Sprint)); else if (!GameInput.Held.ContainsKey(GameInput.Sprint)) Input.ActionRelease(GameInput.Name(GameInput.Sprint));
-            if (walk) Input.ActionPress(GameInput.Name(GameInput.Walk)); else if (!GameInput.Held.ContainsKey(GameInput.Walk)) Input.ActionRelease(GameInput.Name(GameInput.Walk));
+            if (sprint) Input.ActionPress(GameInput.Sprint); else if (!GameInput.Held.ContainsKey(GameInput.Sprint)) Input.ActionRelease(GameInput.Sprint);
+            if (walk) Input.ActionPress(GameInput.Walk); else if (!GameInput.Held.ContainsKey(GameInput.Walk)) Input.ActionRelease(GameInput.Walk);
         }
 
         void Unstick(Vector3 me, float dt)
@@ -279,7 +277,7 @@ namespace Hearthwick.Agents
             if (stuck == 1 || stuck == 3)
             {
                 // caught on a step or a root: hop
-                Input.ActionPress(GameInput.Name(GameInput.Jump));
+                Input.ActionPress(GameInput.Jump);
                 jumpHeld = true;
             }
             else if (stuck == 2 || stuck == 4)

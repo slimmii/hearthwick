@@ -59,7 +59,6 @@ namespace Hearthwick.Core
             Define(LevelUp, Key.Pageup);
             Define(LevelDown, Key.Pagedown);
             foreach (var a in new[] { Undo, Redo }) if (!gameActions.Contains(a)) gameActions.Add(a);
-            Rebound();
             if (!InputMap.HasAction(CamZoomIn))
             {
                 InputMap.AddAction(CamZoomIn);
@@ -83,49 +82,14 @@ namespace Hearthwick.Core
             if (InputMap.HasAction(action)) return;
             InputMap.AddAction(action, 0.2f);
             foreach (var k in keys) InputMap.ActionAddEvent(action, new InputEventKey { PhysicalKeycode = k });
-            Rebound();
         }
 
-        // ---- names, kept: a string handed to Godot where it wants a StringName makes a new (finalizable) one per call
-
-        static readonly Dictionary<string, StringName> names = new();
-        static readonly Dictionary<string, string> keyNames = new();
-
-        /// <summary>The action's StringName, made once.</summary>
-        public static StringName Name(string action)
-        {
-            if (!names.TryGetValue(action, out var n)) names[action] = n = new StringName(action);
-            return n;
-        }
-
-        /// <summary>Goes up whenever what a key cap shows may have changed (bindings, the language): whoever keeps key
-        /// names drops them then.</summary>
-        public static int Version { get; private set; }
-
-        static void Rebound() { keyNames.Clear(); Version++; }
-
-        static GameInput() { Loc.Changed += Rebound; }
-
-        /// <summary>The name of the first key bound to the action ("?" without one). Kept per action until the bindings or
-        /// the language change.</summary>
         public static string KeyName(string action)
         {
-            if (keyNames.TryGetValue(action, out var s)) return s;
-            s = "?";
-            foreach (var e in InputMap.ActionGetEvents(Name(action)))
-                if (e is InputEventKey k) { s = OS.GetKeycodeString(k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode); break; }
-            return keyNames[action] = s;
+            foreach (var e in InputMap.ActionGetEvents(action))
+                if (e is InputEventKey k) return OS.GetKeycodeString(k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode);
+            return "?";
         }
-
-        /// <summary>Input.IsActionPressed without a new StringName.</summary>
-        public static bool Pressed(string action) => Input.IsActionPressed(Name(action));
-
-        /// <summary>Input.GetActionStrength without a new StringName.</summary>
-        public static float Strength(string action) => Input.GetActionStrength(Name(action));
-
-        /// <summary>Input.GetVector without new StringNames.</summary>
-        public static Vector2 Vector(string negX, string posX, string negY, string posY) =>
-            Input.GetVector(Name(negX), Name(posX), Name(negY), Name(posY));
 
         public static void SetPointerLock(bool locked)
         {
@@ -136,19 +100,18 @@ namespace Hearthwick.Core
         // ---- held actions for scripted / MCP input
 
         static readonly Dictionary<string, double> held = new();
-        static readonly List<string> heldDone = new(), heldKeys = new();
 
         /// <summary>Presses an action for `seconds` (MCP and scripted tests).</summary>
         public static void Hold(string action, double seconds)
         {
             if (!InputMap.HasAction(action)) return;
-            Input.ActionPress(Name(action));
+            Input.ActionPress(action);
             held[action] = seconds;
         }
 
         public static void ReleaseHeld()
         {
-            foreach (var a in held.Keys) Input.ActionRelease(Name(a));
+            foreach (var a in held.Keys) Input.ActionRelease(a);
             held.Clear();
         }
 
@@ -157,7 +120,7 @@ namespace Hearthwick.Core
         /// <summary>The action was pressed this frame, and not by a key typed into a text field. Ask this instead of
         /// Input.IsActionJustPressed: since Godot 4.3 that stays true for the frame even once the action is let go, so
         /// letting go of the keys while typing does not stop it.</summary>
-        public static bool JustPressed(string action) => !Typing && Input.IsActionJustPressed(Name(action));
+        public static bool JustPressed(string action) => !Typing && Input.IsActionJustPressed(action);
 
         /// <summary>Whether `focus` is a text field the keys type into.</summary>
         internal static void Focused(Control focus) =>
@@ -166,21 +129,20 @@ namespace Hearthwick.Core
         /// <summary>Lets go of every game action (typing: the keys are the field's).</summary>
         internal static void LetGo()
         {
-            foreach (var a in gameActions) if (Input.IsActionPressed(Name(a))) Input.ActionRelease(Name(a));
+            foreach (var a in gameActions) if (Input.IsActionPressed(a)) Input.ActionRelease(a);
         }
 
         internal static void Tick(double dt)
         {
             if (Typing) LetGo();
             if (held.Count == 0) return;
-            var done = heldDone; done.Clear();
-            heldKeys.Clear(); heldKeys.AddRange(held.Keys);
-            foreach (var k in heldKeys)
+            var done = new List<string>();
+            foreach (var k in new List<string>(held.Keys))
             {
                 held[k] -= dt;
                 if (held[k] <= 0) done.Add(k);
             }
-            foreach (var k in done) { Input.ActionRelease(Name(k)); held.Remove(k); }
+            foreach (var k in done) { Input.ActionRelease(k); held.Remove(k); }
         }
     }
 

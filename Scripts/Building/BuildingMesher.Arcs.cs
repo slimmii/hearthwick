@@ -273,7 +273,7 @@ namespace Hearthwick.Building
         /// <summary>The part of a tower's disc inside a rectangle of ground (a tile, say): a convex polygon, empty when they miss.</summary>
         public static List<Vector2> RoundTile(Round rd, float x0, float x1, float z0, float z1) => ClipToTile(RoundDisc(rd), x0, x1, z0, z1);
 
-        static void RoundFloor(MeshBuilder b, LotModel m, Round rd, BuildingMeshes r, HashSet<(int X, int Z)> holes, float y, MeshBuilder rim)
+        static void RoundFloor(MeshBuilder b, LotModel m, Round rd, BuildingMeshes r, HashSet<(int X, int Z)> holes, float y)
         {
             var room = m.Rooms.GetValueOrDefault(m.RoomOf(rd));
             if (room == null) return;
@@ -310,10 +310,10 @@ namespace Hearthwick.Building
                     }
                 }
             // the round foundation (the slab's rim upstairs)
-            if (level == 0) UsePattern(rim, "stone");
+            if (level == 0) UsePattern(b, "stone");
             foreach (var (p, q) in rd.Arcs())
-                ArcBox(rim, c, p, q, level == 0 ? -0.4f : y - SlabT, y, rm - 0.05f, rm, level == 0 ? FoundationC : Palette.WoodDark, Faces.Outer);
-            UseToon(rim);
+                ArcBox(b, c, p, q, level == 0 ? -0.4f : y - SlabT, y, rm - 0.05f, rm, level == 0 ? FoundationC : Palette.WoodDark, Faces.Outer);
+            UseToon(b);
             // collision: strips half a tile deep, as wide as the circle is there (split at stairwells)
             if (r == null) return;
             float ya = level == 0 ? 0f : y - SlabT, half = T * 0.5f;

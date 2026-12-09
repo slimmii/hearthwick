@@ -122,15 +122,6 @@ namespace Hearthwick.Art
             Tri(a, b, d);
         }
 
-        /// <summary>PlanarUv of one point.</summary>
-        Vector2 PlanarUv(Vector3 n, Vector3 q)
-        {
-            var an = new Vector3(Mathf.Abs(n.X), Mathf.Abs(n.Y), Mathf.Abs(n.Z));
-            var p = Xf * q;
-            Vector2 uv = an.Y >= an.X && an.Y >= an.Z ? new Vector2(p.X, p.Z) : an.X >= an.Z ? new Vector2(p.Z, -p.Y) : new Vector2(p.X, -p.Y);
-            return uv / UvScale;
-        }
-
         Vector2[] PlanarUv(Vector3 n, params Vector3[] ps)
         {
             // project on the plane most facing the normal; world-ish metres (local to Xf) / UvScale
@@ -218,17 +209,17 @@ namespace Hearthwick.Art
                 int i0 = (k + 1) % 3, i1 = (k + 2) % 3;
                 var A = ax[i0]; var B = ax[i1];
                 int baseIdx = -1;
-                float qk = sgn * h[k];
                 for (int a = 0; a < A.Length; a++)
                     for (int b = 0; b < B.Length; b++)
                     {
-                        var qv = Vector3.Zero;
-                        qv[k] = qk; qv[i0] = A[a]; qv[i1] = B[b];
+                        var q = new float[3];
+                        q[k] = sgn * h[k]; q[i0] = A[a]; q[i1] = B[b];
+                        var qv = new Vector3(q[0], q[1], q[2]);
                         var cl = new Vector3(Mathf.Clamp(qv.X, -inner.X, inner.X), Mathf.Clamp(qv.Y, -inner.Y, inner.Y), Mathf.Clamp(qv.Z, -inner.Z, inner.Z));
                         var d = qv - cl;
                         var n = d.LengthSquared() > 1e-10f ? d.Normalized() : FaceN[f];
                         var p = cl + n * radius;
-                        int vi = Vert(center + p, n, c, PlanarUv(n, center + p));
+                        int vi = Vert(center + p, n, c, PlanarUv(n, center + p)[0]);
                         if (baseIdx < 0) baseIdx = vi;
                     }
                 int nb = B.Length;
@@ -627,16 +618,16 @@ namespace Hearthwick.Art
 
         // ---- output
 
-        public ArrayMesh ToMesh(ArrayMesh into = null) => ToData().ToMesh(into);
-
-        /// <summary>What is built, as arrays (any thread); MeshData.ToMesh makes the ArrayMesh.</summary>
-        public MeshData ToData()
+        public ArrayMesh ToMesh(ArrayMesh into = null)
         {
-            var data = new MeshData();
+            var mesh = into ?? new ArrayMesh();
+            if (into != null) mesh.ClearSurfaces();
             foreach (var m in order)
             {
                 var s = surfs[m];
                 if (s.I.Count == 0) continue;
+                var arrays = new Godot.Collections.Array();
+                arrays.Resize((int)Mesh.ArrayType.Max);
                 if (Facet >= 0f)
                 {
                     // every triangle its own corners, its flat normal blended towards the smooth ones
@@ -656,67 +647,22 @@ namespace Hearthwick.Art
                             fn[k + e] = flat.Lerp(s.N[src], Facet).Normalized();
                         }
                     }
-                    data.Surfaces.Add(new MeshData.Surface { Material = m, V = fv, N = fn, C = fc, UV = fu, I = fi });
+                    arrays[(int)Mesh.ArrayType.Vertex] = fv; arrays[(int)Mesh.ArrayType.Normal] = fn; arrays[(int)Mesh.ArrayType.Color] = fc;
+                    arrays[(int)Mesh.ArrayType.TexUV] = fu; arrays[(int)Mesh.ArrayType.Index] = fi;
+                    mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                    mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
                     continue;
                 }
-                data.Surfaces.Add(new MeshData.Surface { Material = m, V = s.V.ToArray(), N = s.N.ToArray(), C = s.C.ToArray(), UV = s.UV.ToArray(), I = s.I.ToArray() });
-            }
-            return data;
-        }
-
-        /// <summary>The same surfaces as ToMesh (smooth only: Facet is ignored) as an ImporterMesh, to generate LODs from
-        /// (ImporterMesh.GenerateLods, then GetMesh). Thread-safe: touches no scene.</summary>
-        public ImporterMesh ToImporterMesh()
-        {
-            var mesh = new ImporterMesh();
-            foreach (var m in order)
-            {
-                var s = surfs[m];
-                if (s.I.Count == 0) continue;
-                var arrays = new Godot.Collections.Array();
-                arrays.Resize((int)Mesh.ArrayType.Max);
                 arrays[(int)Mesh.ArrayType.Vertex] = s.V.ToArray();
                 arrays[(int)Mesh.ArrayType.Normal] = s.N.ToArray();
                 arrays[(int)Mesh.ArrayType.Color] = s.C.ToArray();
                 arrays[(int)Mesh.ArrayType.TexUV] = s.UV.ToArray();
                 arrays[(int)Mesh.ArrayType.Index] = s.I.ToArray();
-                mesh.AddSurface(Mesh.PrimitiveType.Triangles, arrays, material: m);
+                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
             }
             return mesh;
         }
-
-        /// <summary>A 64-bit hash of everything ToMesh would output (surfaces, their materials, every vertex and index, and
-        /// Facet): two builders with the same hash give the same mesh, so a mesh can be shared by it.</summary>
-        public ulong ContentHash()
-        {
-            ulong h = 0x9E3779B97F4A7C15UL ^ (ulong)BitConverter.SingleToInt32Bits(Facet);
-            foreach (var m in order)
-            {
-                var s = surfs[m];
-                if (s.I.Count == 0) continue;
-                h = Mix(h, m == null ? 0UL : m.GetInstanceId());
-                h = Mix(h, Bytes((ReadOnlySpan<Vector3>)System.Runtime.InteropServices.CollectionsMarshal.AsSpan(s.V)));
-                h = Mix(h, Bytes((ReadOnlySpan<Vector3>)System.Runtime.InteropServices.CollectionsMarshal.AsSpan(s.N)));
-                h = Mix(h, Bytes((ReadOnlySpan<Color>)System.Runtime.InteropServices.CollectionsMarshal.AsSpan(s.C)));
-                h = Mix(h, Bytes((ReadOnlySpan<Vector2>)System.Runtime.InteropServices.CollectionsMarshal.AsSpan(s.UV)));
-                h = Mix(h, Bytes((ReadOnlySpan<int>)System.Runtime.InteropServices.CollectionsMarshal.AsSpan(s.I)));
-            }
-            return h;
-
-            static ulong Mix(ulong h, ulong v) { h ^= v * 0xC2B2AE3D27D4EB4FUL; h = (h << 31) | (h >> 33); return h * 0x9E3779B97F4A7C15UL + 0x165667B19E3779F9UL; }
-            static ulong Bytes<T>(ReadOnlySpan<T> span) where T : unmanaged
-            {
-                var b = System.Runtime.InteropServices.MemoryMarshal.AsBytes(span);
-                ulong h = (ulong)b.Length * 0x27D4EB2F165667C5UL;
-                var w = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ulong>(b);
-                for (int i = 0; i < w.Length; i++) h = Mix(h, w[i]);
-                for (int i = w.Length * 8; i < b.Length; i++) h = Mix(h, b[i]);
-                return h;
-            }
-        }
-
-        /// <summary>Triangles in all surfaces.</summary>
-        public int TriangleCount { get { int n = 0; foreach (var s in surfs.Values) n += s.I.Count / 3; return n; } }
 
         public MeshInstance3D ToInstance(string name = null, bool shadows = true)
         {

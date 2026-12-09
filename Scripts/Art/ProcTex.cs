@@ -23,65 +23,12 @@ namespace Hearthwick.Art
             "chainmail" => 0.12f, "weave" => 0.16f, "quilt" => 0.16f, "grass" => 4f, _ => 2f,
         };
 
-        // the patterns' pixels are pure functions of their names: Prepare works them all out on worker threads at start,
-        // and Get only makes the texture from them (on the main thread)
-        static readonly Dictionary<string, System.Threading.Tasks.Task<byte[]>> pending = new();
-
-        /// <summary>Starts working out every pattern's pixels in the background (at launch), so Get finds them ready.</summary>
-        public static void Prepare()
-        {
-            lock (cache)
-                foreach (var name in Names)
-                    if (!cache.ContainsKey(name) && !pending.ContainsKey(name))
-                    {
-                        string n = name;
-                        pending[n] = System.Threading.Tasks.Task.Run(() => Pixels(n));
-                    }
-        }
-
         public static Texture2D Get(string name)
         {
-            System.Threading.Tasks.Task<byte[]> job;
-            lock (cache)
-            {
-                if (cache.TryGetValue(name, out var got)) return got;
-                pending.Remove(name, out job);
-            }
-            var data = job != null ? job.Result : Pixels(name);
-            var img = Image.CreateFromData(Size, Size, false, Image.Format.Rgb8, data);
-            img.GenerateMipmaps();
-            var t = ImageTexture.CreateFromImage(img);
-            lock (cache)
-            {
-                // (made twice at once on two threads: the first one stays)
-                if (cache.TryGetValue(name, out var other)) return other;
-                cache[name] = t;
-            }
-            return t;
-        }
-
-        /// <summary>A pattern's pixels, RGB8 (grey), as Image.SetPixel would store them.</summary>
-        static byte[] Pixels(string name)
-        {
-            var px = Values(name);
-            var data = new byte[Size * Size * 3];
-            for (int i = 0; i < px.Length; i++)
-            {
-                // (Godot's Image stores a channel as uint8_t(CLAMP(v * 255.0, 0, 255)))
-                float v = Mathf.Clamp(px[i], 0f, 1f);
-                byte b = (byte)Math.Clamp(v * 255.0, 0.0, 255.0);
-                data[i * 3] = data[i * 3 + 1] = data[i * 3 + 2] = b;
-            }
-            return data;
-        }
-
-        static float[] Values(string name)
-        {
+            if (cache.TryGetValue(name, out var t)) return t;
+            var img = Image.CreateEmpty(Size, Size, false, Image.Format.Rgb8);
             var px = new float[Size * Size];
-            // (a hash of the name that is the same in every run: string.GetHashCode is not, and the patterns should be)
-            uint seed = 2166136261;
-            foreach (char ch in name) seed = (seed ^ ch) * 16777619;
-            var rnd = new Random((int)(seed & 0x7fffffff));
+            var rnd = new Random(name.GetHashCode() & 0x7fffffff);
             switch (name)
             {
                 case "stone": Blocks(px, rnd, rows: 5, minW: 0.18f, maxW: 0.42f, joint: 0.035f, bevel: 0.06f, var: 0.12f); break;
@@ -100,28 +47,16 @@ namespace Hearthwick.Art
                 case "grass": Grass(px, rnd); break;
                 default: Noise(px, rnd, 0.85f, 0.15f, 4); break;
             }
-            return px;
-        }
-
-        /// <summary>A check that Pixels stores what Image.SetPixel did (--proctex-check).</summary>
-        public static void Check()
-        {
-            foreach (var name in Names)
-            {
-                var data = Pixels(name);
-                var px = Values(name);
-                var img = Image.CreateEmpty(Size, Size, false, Image.Format.Rgb8);
-                for (int y = 0; y < Size; y++)
-                    for (int x = 0; x < Size; x++)
-                    {
-                        float v = Mathf.Clamp(px[y * Size + x], 0f, 1f);
-                        img.SetPixel(x, y, new Color(v, v, v));
-                    }
-                var back = img.GetData();
-                int diff = 0;
-                for (int i = 0; i < back.Length; i++) if (back[i] != data[i]) diff++;
-                GD.Print($"[proctex] check {name}: {diff} bytes differ");
-            }
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                {
+                    float v = Mathf.Clamp(px[y * Size + x], 0f, 1f);
+                    img.SetPixel(x, y, new Color(v, v, v));
+                }
+            img.GenerateMipmaps();
+            t = ImageTexture.CreateFromImage(img);
+            cache[name] = t;
+            return t;
         }
 
         // ---- value noise (tileable)
@@ -282,9 +217,7 @@ namespace Hearthwick.Art
                 pts[i] = new Vector2((i % n + 0.2f + (float)rnd.NextDouble() * 0.6f) / n, (i / n + 0.2f + (float)rnd.NextDouble() * 0.6f) / n);
                 tones[i] = 0.82f + (float)rnd.NextDouble() * 0.16f;
             }
-            // (each pixel by itself, after every draw from rnd: the rows in parallel)
-            System.Threading.Tasks.Parallel.For(0, Size, y =>
-            {
+            for (int y = 0; y < Size; y++)
                 for (int x = 0; x < Size; x++)
                 {
                     var p = new Vector2((float)x / Size, (float)y / Size);
@@ -302,7 +235,6 @@ namespace Hearthwick.Art
                     v += (Fbm(p.X, p.Y, seed, 8, 3) - 0.5f) * 0.06f;
                     px[y * Size + x] = v;
                 }
-            });
         }
 
         /// <summary>The ground's grass marks: clover-like triples of dots, short dashes and a few pale dots and soft pale

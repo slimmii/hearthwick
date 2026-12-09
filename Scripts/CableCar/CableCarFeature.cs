@@ -42,12 +42,12 @@ namespace Hearthwick.CableCar
         public float MoveSpeed => MathF.Abs(State.Speed);
         /// <summary>The HUD's keys for whoever rides this cabin (Core/PlayerActions.cs); getting out is the interact key's
         /// own prompt (AlightPoint).</summary>
-        public void Actions(GameWorld w, List<PlayerAction> into)
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            if (Feature.Driving) { Feature.DriveActions(w, into); return; }
-            if (State.Dock >= 0) { into.Add(PlayerAction.Note(Feature.StationShown(State.Dock))); return; }
-            into.Add(PlayerAction.Note(State.Up ? Loc.F("Up to {0}", Feature.Line.Peak.Name) : Loc.T("Down to the valley")));
-            if (SharedWorld.MaySkipTime && !Feature.Driven) into.Add(PlayerAction.Key(GameInput.Skip, Loc.T("Skip to the station"), ActionSlot.Context, 0));
+            if (Feature.Driving) { foreach (var a in Feature.DriveActions(w)) yield return a; yield break; }
+            if (State.Dock >= 0) { yield return PlayerAction.Note(Feature.StationShown(State.Dock)); yield break; }
+            yield return PlayerAction.Note(State.Up ? Loc.F("Up to {0}", Feature.Line.Peak.Name) : Loc.T("Down to the valley"));
+            if (SharedWorld.MaySkipTime && !Feature.Driven) yield return PlayerAction.Key(GameInput.Skip, Loc.T("Skip to the station"), ActionSlot.Context, 0);
         }
 
         /// <summary>Hangs the cabin where the line says it is now.</summary>

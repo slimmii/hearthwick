@@ -155,24 +155,8 @@ namespace Hearthwick.Net
                 double now = sw.Elapsed.TotalSeconds;
                 Pump(now - last);
                 last = now;
-                bool q = NobodyHere();
-                if (q != quiet) { quiet = q; udp?.Quiet(q); }
-                Thread.Sleep(q ? QuietSleepMs : 4);
+                Thread.Sleep(4);
             }
-        }
-
-        /// <summary>No player is connected (joined or still joining; the dedicated host's own hidden game does not count).
-        /// The server then looks for messages less often (QuietSleepMs: a newcomer's first message, a game looking on the
-        /// network, waits that much longer), and the dedicated host runs its world at a lower rate (Net/DedicatedFeature.cs).
-        /// Safe to read from any thread.</summary>
-        public bool Quiet => quiet;
-        volatile bool quiet;
-        const int QuietSleepMs = 50;
-
-        bool NobodyHere()
-        {
-            foreach (var p in players.Values) if (!p.Hidden) return false;
-            return true;
         }
 
         /// <summary>One step: take in what arrived, move the clock on, send states and the clock. (Tests call this.)</summary>

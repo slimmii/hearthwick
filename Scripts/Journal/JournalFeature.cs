@@ -25,9 +25,9 @@ namespace Hearthwick.Journal
     [GameFeature("journal", 350)]
     public sealed partial class JournalFeature : Node, IGameFeature, IMcpState, IActionSource
     {
-        public void Actions(GameWorld w, List<PlayerAction> into)
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            into.Add(PlayerAction.Key(Action, Loc.T("Journal"), ActionSlot.Global, 11));
+            yield return PlayerAction.Key(Action, Loc.T("Journal"), ActionSlot.Global, 11);
         }
 
         public const string Action = "journal";

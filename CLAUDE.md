@@ -221,30 +221,12 @@ README.md has the overview, controls and the extension points.
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
 - **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud.cs`): every key's meaning here and now is a
-  `PlayerAction` added by whoever owns it (`IActionSource.Actions(w, into)`: a feature, the thing in focus, the thing ridden;
+  `PlayerAction` yielded by whoever owns it (`IActionSource`: a feature, the thing in focus, the thing ridden;
   `Player/PlayerMoves.cs` for walking, swimming, ladders, cliffs). The slot says where it shows: `Focus` / `Context` in the
   action bar (greyed with `Blocked`, the reason), `Move` / `Global` in the strip at the bottom left (`More`: only with F1),
   `Note` as a line over the bar. The interact key's own line is the focus's `InteractPrompt`; the marker floats at its
   `MarkerPoint`, and Tab picks another of `GameWorld.InReach`. A new key gets an action there, never a line in the HUD.
-  MCP `game_state.actions` lists them. Asked every frame, so it makes no garbage (no LINQ, key sets as shared arrays such
-  as `PlayerAction.Wasd`), and neither should other per-frame code: no string handed to Godot where it wants a
-  `StringName` (`GameInput.Pressed` / `JustPressed`, `static readonly StringName` shader parameters), no
-  `IntersectRay` (a `RayCast3D` asked with `ForceRaycastUpdate`), no `GetChildren` / `GetNodesInGroup` per frame.
-  A rig nobody sees is not posed (`Characters/CharacterRig.Seen.cs`: `InSight`, the main camera's picture and the
-  shadows in it; never in a game without a window), so nothing that matters to play may hang on a joint's place:
-  ask the model (where someone stands, `Seat.RigAt`, `CharacterRig.GuitarAt`), not a bone. Whoever opens doors by
-  walking up to them registers with `World/DoorOpeners.cs`; lots do nothing by themselves (`LotsFeature.Tick`).
-- **What is drawn, and from how far** (docs/perf-plan.md): big things are cut up so the camera and each shadow cascade
-  take only what they reach, and coarsened by distance with the same picture. The ground's far chunks are drawn 4 x 4
-  as one mesh from about 600 m (`World/Terrain.Blocks.cs`: a `VisibilityParent`; `Terrain.Refresh` patches the block
-  too). The world's dressing is a mesh per 64 m cell (`WorldDressing.BuildCells`), the cloud wall a mesh per 256 m
-  stretch placed by the shader (`Clouds.Wall.cs`, `wall_xf`). A lot's closed rooms (floors and indoor props; outdoor
-  ones are the level's `Yard`) are drawn only while a door is ajar, the player is inside or it is built on
-  (`LotNode.RoomsSeen`), and its plain surfaces get the engine's LODs a moment after a rebuild, off the main thread
-  (`MeshData.MakeLods`, `LotNode.LodsLater`), as do a character's big parts (`Characters/RigMeshes.cs`, which also
-  shares equal parts between rigs). Start-up work is pure data on worker threads and Godot objects in order on the
-  main thread (`IGameFeature.Prepare`, `Art/MeshData.cs`, `LotsFeature.Start`). Something new that is big or stands
-  all over the world goes the same way; MCP `perf_tris` / `perf_set` say what it costs.
+  MCP `game_state.actions` lists them.
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
   shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,
@@ -265,11 +247,7 @@ README.md has the overview, controls and the extension points.
   "near any player" (`SharedWorld.Nearest`), not `world.Player`.
   A dedicated host (`Net/DedicatedFeature.cs`, `--headless -- --dedicated --world=file`, `tools/server.sh`) is a host
   whose own player is hidden (`GameServer` `Player.Hidden`, `SharedWorld.LocalAbsent`): never let it show up to the
-  others or count as a player. With nobody connected (`GameServer.Quiet`) it idles at 5 fps and 10 physics ticks
-  (`--idle-fps`, `--idle-physics`; back to full rate the moment someone connects), so anything that integrates a dt
-  must cope with 0.2 s steps or cut them up (the train does), and nothing may be stirred for the parked host player.
-  A headless game (that host, an agent's body) skips what only the eye needs: ask `Display.Headless`, never for what
-  matters to play or to an agent's tools. Servers answer games looking on the network (`Shared/LanDiscovery.cs`, the join panel).
+  others or count as a player. Servers answer games looking on the network (`Shared/LanDiscovery.cs`, the join panel).
 - **AI agents** (docs/agents.md, `Scripts/Agents/`): an agent's player is a headless game (`--agent`) that joins as a
   guest; the gateway (`Shared/AgentGateway.cs`, engine-free, in the game and `Server/`; `--agents[=8780]`, the pause
   menu's *Let AI agents join*, MCP `agents_open`) gives each MCP session that calls `join` a body of its own and passes
@@ -318,11 +296,7 @@ README.md has the overview, controls and the extension points.
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
-  instances share the GPU, so plain fps is noisy; with `frames` also frame-time percentiles, the phases of a frame,
-  each feature's Tick, KB allocated per frame, GCs and slow frames), `perf_set` / `perf_census` / `perf_tris` (render
-  switches, node and triangle counts; `perf_set` `no_shadow` / `shadow` turns a kind's shadows off and back by node name,
-  `perf_tris` `casters` lists what casts shadows by kind). `tools/perf_bench.py` measures a running session through fixed views into
-  `dist/perf/<label>/` (`--compare a b`, `--server` for an idle dedicated host; docs/perf-plan.md), `sky_debug` (`aurora`: 0..1 forces the northern lights, -1 gives them
+  instances share the GPU, so plain fps is noisy), `sky_debug` (`aurora`: 0..1 forces the northern lights, -1 gives them
   back to the night; it reports `aurora_tonight`), `snowfall` (`force`, and how snowy the camera's place is),
   `ambient_list`. Railway: `railway_info`, `train_board`
   (`{"station": "<name>"}` teleports there and boards), `train_skip`, `train_alight`. The train waits about 25 s of real

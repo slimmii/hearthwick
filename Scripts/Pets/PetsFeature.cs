@@ -89,13 +89,12 @@ namespace Hearthwick.Pets
             world.Feature<MapFeature>()?.Show(id);
         }
 
-        public void Actions(GameWorld w, List<PlayerAction> into)
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            if (w.Player.Fainted) return;
+            if (w.Player.Fainted) yield break;
             // (asked every frame: only whether there are any, which the dogs and horses know cheaply)
-            bool any = w.Feature<Ambient.DogsFeature>()?.AnyMine ?? false;
-            if (!any && w.Feature<Horses.HorsesFeature>() is { } hf) foreach (var h in hf.Horses) if (h.Owned) { any = true; break; }
-            into.Add(PlayerAction.Key(Action, Loc.T("Pets"), ActionSlot.Global, 12, any ? null : Loc.T("No pets yet: tame a wild dog")));
+            bool any = (w.Feature<Ambient.DogsFeature>()?.MyDogs.Any() ?? false) || (w.Feature<Horses.HorsesFeature>()?.Horses.Any(h => h.Owned) ?? false);
+            yield return PlayerAction.Key(Action, Loc.T("Pets"), ActionSlot.Global, 12, any ? null : Loc.T("No pets yet: tame a wild dog"));
         }
 
         public IEnumerable<MapMark> MapMarks(GameWorld w)

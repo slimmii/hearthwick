@@ -24,10 +24,6 @@ namespace Hearthwick.Core
 
     public interface IGameFeature
     {
-        /// <summary>Called for every feature before the first one's Init (the terrain is built): may start work on pure
-        /// data on worker threads for Init (or NewGame / Load) to pick up, so it runs while the features before it set
-        /// themselves up. No Godot objects there, and nothing that changes what Init would find.</summary>
-        void Prepare(GameWorld world) { }
         /// <summary>The world exists (terrain, player); create nodes and register interactables.</summary>
         void Init(GameWorld world);
         /// <summary>A fresh game (no save): set up the starting state.</summary>
@@ -74,7 +70,6 @@ namespace Hearthwick.Core
                 var d = new HashSet<string>((Args.Get("disable", "") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));
                 // (an agent's game has no window: what is only for the eye is left out)
                 if (Agents.AgentMode.Active || Net.Dedicated.Active) d.UnionWith(Agents.AgentMode.Unneeded);
-                d.ExceptWith((Args.Get("enable", "") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));   // --enable=world_perf: back on
                 return d;
             }
         }

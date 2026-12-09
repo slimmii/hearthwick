@@ -319,7 +319,7 @@ namespace Hearthwick.Characters
         (Vector3[] H, Vector3[] N) Meridians(int cols, Basis basis, float th0)
         {
             var key = ((int)Mathf.Round(CrownBack * 1000f), (int)Mathf.Round(CrownSide * 1000f), (int)Mathf.Round(th0 * 1000f), cols);
-            lock (meridians) if (meridians.TryGetValue(key, out var m)) return m;   // (rigs are shaped on several threads)
+            if (meridians.TryGetValue(key, out var m)) return m;
             var H = new Vector3[cols * (K + 1)];
             var N = new Vector3[cols * (K + 1)];
             for (int j = 0; j < cols; j++)

@@ -155,7 +155,7 @@ namespace Hearthwick.Trains
             var p = world.Player;
             bool keys = world.Mode == GameMode.Play && p.ControlsEnabled && !GameInput.Typing;
             int th = autoTo != null ? AutoThrottle() : toolThrottle
-                ?? (keys ? (GameInput.Pressed(GameInput.Forward) ? 1 : 0) - (GameInput.Pressed(GameInput.Back) ? 1 : 0) : 0);
+                ?? (keys ? (Input.IsActionPressed(GameInput.Forward) ? 1 : 0) - (Input.IsActionPressed(GameInput.Back) ? 1 : 0) : 0);
             if (SharedWorld.Follower)
             {
                 // (sent when it changes, and again now and then in case the authority missed it)

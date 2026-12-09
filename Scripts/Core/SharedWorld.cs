@@ -50,35 +50,10 @@ namespace Hearthwick.Core
         static readonly Dictionary<string, Action<string>> events = new();
 
         /// <summary>The local player and the others.</summary>
-        public static Players Everyone(PlayerCharacter me) => new(me);
-
-        /// <summary>The local player (unless absent) and the others. A struct with its own enumerator: asked every frame by
-        /// several features, and a foreach over it makes no garbage (LINQ over it still works).</summary>
-        public readonly struct Players : IEnumerable<IAvatar>
+        public static IEnumerable<IAvatar> Everyone(PlayerCharacter me)
         {
-            readonly PlayerCharacter me;
-            public Players(PlayerCharacter me) { this.me = me; }
-            public Enumerator GetEnumerator() => new(me);
-            IEnumerator<IAvatar> IEnumerable<IAvatar>.GetEnumerator() => GetEnumerator();
-            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-
-            public struct Enumerator : IEnumerator<IAvatar>
-            {
-                readonly PlayerCharacter me;
-                int i;   // -2 before the start, -1 the local player, then the others
-                public Enumerator(PlayerCharacter me) { this.me = me; i = -2; Current = null; }
-                public IAvatar Current { get; private set; }
-                object System.Collections.IEnumerator.Current => Current;
-                public bool MoveNext()
-                {
-                    if (i == -2) { i = -1; if (!LocalAbsent) { Current = me; return true; } }
-                    if (++i < Others.Count) { Current = Others[i]; return true; }
-                    i = Others.Count; Current = null;
-                    return false;
-                }
-                public void Reset() { i = -2; Current = null; }
-                public void Dispose() { }
-            }
+            if (!LocalAbsent) yield return me;
+            foreach (var o in Others) yield return o;
         }
 
         /// <summary>How many players are in the game: the local one (not a hidden dedicated host) and the others.</summary>

@@ -30,14 +30,7 @@ namespace Hearthwick.World
             public MeshInstance3D Node;
             public float X, Z, Y, Size, Flat, Yaw, Threshold;
             public bool Active = true;   // follows the cloudiness, changed only while out of sight
-            public float Fade = float.NaN;   // the instance's fade as last set
         }
-
-        // (the shader's parameters by name, made once: a string where Godot wants a StringName makes a new one per call)
-        static readonly StringName FadeP = "fade", LitP = "lit_color", ShadeP = "shade_color", RimP = "rim_color",
-            SkyTopP = "sky_top",
-            SkyHorizonP = "sky_horizon", SkyGroundP = "sky_ground", GlowColorP = "glow_color", GlowAmountP = "glow_amount", SunDirP = "sun_dir",
-            LightDirP = "light_dir", MistDensityP = "mist_density", MistColorP = "mist_color";
 
         GameWorld world;
         ShaderMaterial mat;
@@ -49,16 +42,9 @@ namespace Hearthwick.World
             world = w;
             mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/clouds.gdshader") };
             var rng = new Random(5150);
-            // the shapes and the wall's banks one after another from the seed, the triangles side by side
-            var shapes = new List<Blob>[Variants + WallVariants];
-            for (int i = 0; i < Variants; i++) shapes[i] = CloudShape(rng, (float)i / (Variants - 1));
-            for (int i = 0; i < WallVariants; i++) shapes[Variants + i] = CloudShape(rng, 0.3f * i / (WallVariants - 1));
-            var banks = WallBanks(rng);
-            var geometry = new CloudGeometry[shapes.Length];
-            System.Threading.Tasks.Parallel.For(0, shapes.Length, i => geometry[i] = BuildCloud(shapes[i], coarse: i >= Variants));
             var meshes = new ArrayMesh[Variants];
-            for (int i = 0; i < Variants; i++) meshes[i] = CloudMesh(geometry[i]);
-            BuildWall(banks, geometry.AsSpan(Variants));
+            for (int i = 0; i < Variants; i++) meshes[i] = BuildCloud(rng, (float)i / (Variants - 1));
+            BuildWall(rng);
             // a jittered grid, so they never clump
             int grid = (int)Math.Ceiling(Math.Sqrt(Count));
             float cell = Range / grid;
@@ -109,8 +95,7 @@ namespace Hearthwick.World
                 p.Node.Visible = vis;
                 if (!vis) continue;
                 // (toward the far plane they thin out and shrink a little, rather than only shrinking)
-                float fade = Mathf.SmoothStep(0f, 1f, s);
-                if (fade != p.Fade) { p.Fade = fade; p.Node.SetInstanceShaderParameter(FadeP, fade); }
+                p.Node.SetInstanceShaderParameter("fade", Mathf.SmoothStep(0f, 1f, s));
                 float size = p.Size * (0.6f + 0.4f * s);
                 // (over the mountains they fly higher, clear of the peaks)
                 float cx = c.X + rx, cz = c.Z + rz;
@@ -119,19 +104,19 @@ namespace Hearthwick.World
                 p.Node.Transform = new Transform3D(new Basis(Vector3.Up, p.Yaw).Scaled(new Vector3(size, size * p.Flat, size)),
                     new Vector3(c.X + rx, p.Y + lift, c.Z + rz));
             }
-            mat.SetShaderParameter(LitP, time.CloudLit);
-            mat.SetShaderParameter(ShadeP, time.CloudShade);
-            mat.SetShaderParameter(RimP, time.CloudRim);
-            mat.SetShaderParameter(SkyTopP, time.SkyTop);
-            mat.SetShaderParameter(SkyHorizonP, time.SkyHorizon);
-            mat.SetShaderParameter(SkyGroundP, time.SkyGround);
-            mat.SetShaderParameter(GlowColorP, time.SkyGlow);
-            mat.SetShaderParameter(GlowAmountP, time.SkyGlowAmount);
-            mat.SetShaderParameter(SunDirP, time.SunDir);
-            mat.SetShaderParameter(LightDirP, time.LightDir);
+            mat.SetShaderParameter("lit_color", time.CloudLit);
+            mat.SetShaderParameter("shade_color", time.CloudShade);
+            mat.SetShaderParameter("rim_color", time.CloudRim);
+            mat.SetShaderParameter("sky_top", time.SkyTop);
+            mat.SetShaderParameter("sky_horizon", time.SkyHorizon);
+            mat.SetShaderParameter("sky_ground", time.SkyGround);
+            mat.SetShaderParameter("glow_color", time.SkyGlow);
+            mat.SetShaderParameter("glow_amount", time.SkyGlowAmount);
+            mat.SetShaderParameter("sun_dir", time.SunDir);
+            mat.SetShaderParameter("light_dir", time.LightDir);
             // (in the storm at the world's end the clouds go into the mist like everything else)
-            mat.SetShaderParameter(MistDensityP, time.MistDensity);
-            mat.SetShaderParameter(MistColorP, time.MistColor);
+            mat.SetShaderParameter("mist_density", time.MistDensity);
+            mat.SetShaderParameter("mist_color", time.MistColor);
         }
 
         static float Wrap(float v) => v - Range * Mathf.Floor(v / Range + 0.5f);

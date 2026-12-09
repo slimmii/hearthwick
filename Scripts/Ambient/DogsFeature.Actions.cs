@@ -6,12 +6,12 @@ namespace Hearthwick.Ambient
 {
     public sealed partial class DogsFeature : IActionSource
     {
-        public void Actions(GameWorld w, List<PlayerAction> into)
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            if (w.Focus is not Dog) return;
-            if (TreatFocus is Dog fed) into.Add(PlayerAction.Key(TreatAction, Loc.F("Give {0} a treat", fed.DogName), ActionSlot.Focus, 10));
+            if (w.Focus is not Dog) yield break;
+            if (TreatFocus is Dog fed) yield return PlayerAction.Key(TreatAction, Loc.F("Give {0} a treat", fed.DogName), ActionSlot.Focus, 10);
             if (StayFocus is Dog told)
-                into.Add(PlayerAction.Key(StayAction, told.Staying ? Loc.F("Call {0} along", told.DogName) : Loc.F("Tell {0} to stay", told.DogName), ActionSlot.Focus, 11));
+                yield return PlayerAction.Key(StayAction, told.Staying ? Loc.F("Call {0} along", told.DogName) : Loc.F("Tell {0} to stay", told.DogName), ActionSlot.Focus, 11);
         }
     }
 }

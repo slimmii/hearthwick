@@ -42,15 +42,11 @@ namespace Hearthwick.Villagers
         public Villager(Appearance look, int seed) { Look = look; rnd = new Random(seed); }
         public Villager() : this(new Appearance(), 0) { }
 
-        /// <summary>The rig's geometry, shaped beforehand (VillagersFeature.Init does all of them at once), or null.</summary>
-        public CharacterRig.RigShape Shape;
-
         public override void _Ready()
         {
             Rig = new CharacterRig { Name = "Rig" };
             AddChild(Rig);
-            Rig.Build(Look, Shape);
-            Shape = null;
+            Rig.Build(Look);
             bubble = new Label3D
             {
                 Position = new Vector3(0, 2.15f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40,
@@ -64,7 +60,7 @@ namespace Hearthwick.Villagers
                 OutlineSize = 8, Modulate = Colors.White, OutlineModulate = new Color(0.2f, 0.12f, 0.06f, 0.9f), VisibilityRangeEnd = 9f,
             };
             AddChild(nameLabel);
-            Hearthwick.World.DoorOpeners.Add(this);
+            AddToGroup("door_openers");
         }
 
         /// <summary>A new look (someone became them: Player/BecomeFeature.cs): the rig is built again.</summary>
@@ -120,7 +116,6 @@ namespace Hearthwick.Villagers
             Yaw = yaw;
             speed = net.Speed;
             Rig.Rotation = new Vector3(0, Yaw, 0);
-            rigYaw = Yaw;
             Rig.Speed = speed;
             Rig.Pose = netPose;
         }
@@ -128,19 +123,12 @@ namespace Hearthwick.Villagers
         public void Step(double delta, GameWorld w)
         {
             float dt = (float)delta;
-            float nearest = float.NaN;
             if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Visible = false; }
-            // (where they are is kept here and written to the node once: every write moves the rig's thirty-odd nodes. Far
-            // from every player, where nobody sees them and the net sends nothing of them, only now and then; whoever
-            // else moves the node is followed)
-            var node = GlobalPosition;
-            if (node != written) pos = node;
-            var p = pos;
             if (talkT > 0)
             {
                 talkT -= delta;
                 // face whoever they chat with
-                var to = (talkTo != null && talkTo.Present ? talkTo.Ground : w.Player.GlobalPosition) - p;
+                var to = (talkTo != null && talkTo.Present ? talkTo.Ground : w.Player.GlobalPosition) - GlobalPosition;
                 Yaw = Mathf.LerpAngle(Yaw, Mathf.Atan2(-to.X, -to.Z), 1f - Mathf.Exp(-dt * 8f));
                 speed = 0;
                 if (talkT <= 0) Rig.Pose = RigPose.Normal;
@@ -148,17 +136,9 @@ namespace Hearthwick.Villagers
             else if (waitT > 0) { waitT -= delta; speed = Mathf.MoveToward(speed, 0, dt * 6f); }
             else
             {
-                var to = Target - p; to.Y = 0;
+                var to = Target - GlobalPosition; to.Y = 0;
                 float d = to.Length();
-                if (d < 0.6f)
-                {
-                    speed = 0; waitT = 2 + rnd.NextDouble() * 6;
-                    // (the feature picks the next waypoint from where they are: the node must say so)
-                    if (p != written) { GlobalPosition = p; written = p; }
-                    Arrived?.Invoke(this);
-                    p = GlobalPosition;
-                    written = p;
-                }
+                if (d < 0.6f) { speed = 0; waitT = 2 + rnd.NextDouble() * 6; Arrived?.Invoke(this); }
                 else
                 {
                     float want = Mathf.Atan2(-to.X, -to.Z);
@@ -166,34 +146,17 @@ namespace Hearthwick.Villagers
                     speed = Mathf.MoveToward(speed, 2.0f, dt * 4f);
                     var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
                     // keep a little distance from the players instead of walking through them
-                    var pp = SharedWorld.Nearest(w.Player, p, out nearest).Ground - p; pp.Y = 0;
+                    var pp = SharedWorld.Nearest(w.Player, GlobalPosition, out _).Ground - GlobalPosition; pp.Y = 0;
                     if (pp.Length() < 1.0f && pp.Normalized().Dot(fwd) > 0.5f) { speed = 0; waitT = 0.6; }
-                    p += fwd * speed * dt;
+                    GlobalPosition += fwd * speed * dt;
                 }
             }
+            var p = GlobalPosition;
             p.Y = Mathf.Lerp(p.Y, w.Terrain.HeightAt(p) + GroundOffset(w, p), 1f - Mathf.Exp(-dt * 15f));
-            pos = p;
-            if (float.IsNaN(nearest)) SharedWorld.Nearest(w.Player, p, out nearest);
-            if (nearest < FarFromAll || ++unwritten >= FarWrite)
-            {
-                unwritten = 0;
-                if (p != written) { GlobalPosition = p; written = p; }
-                if (Yaw != rigYaw) { Rig.Rotation = new Vector3(0, Yaw, 0); rigYaw = Yaw; }
-            }
+            GlobalPosition = p;
+            Rig.Rotation = new Vector3(0, Yaw, 0);
             Rig.Speed = speed;
         }
-
-        /// <summary>Where they are (the node may lag behind this far from every player), what was last written to the
-        /// node, and how many steps ago.</summary>
-        Vector3 pos, written = new(float.NaN, 0, 0);
-        int unwritten;
-        /// <summary>Beyond this from every player (shown within 230 m, sent within NetInfo.EntityRange) the node is
-        /// written every FarWrite steps.</summary>
-        const float FarFromAll = 300f;
-        const int FarWrite = 15;
-
-        /// <summary>The yaw last given to the rig (Step sets it only when it changes).</summary>
-        float rigYaw = float.NaN;
 
         static float GroundOffset(GameWorld w, Vector3 p) => 0f;
 
@@ -269,11 +232,6 @@ namespace Hearthwick.Villagers
         {
             world = w;
             int n = 0;
-            int builds0 = CharacterRig.Builds; double ms0 = CharacterRig.BuildsMs;
-            var initClock = System.Diagnostics.Stopwatch.StartNew();
-            // every town's waypoints and villagers' looks first, then their rigs' geometry shaped on all cores at once
-            // (most of what a rig costs)
-            var towns = new List<(Town Town, List<Vector3> Wps, List<LotSite> Homes, Appearance[] Looks)>();
             foreach (var town in WorldLayout.Towns)
             {
                 // waypoints: around the plaza, the lots' fronts, along the streets
@@ -282,21 +240,12 @@ namespace Hearthwick.Villagers
                 waypoints.AddRange(wps);
                 var homes = town.Lots.Where(l => l.Template != null).ToList();
                 if (homes.Count == 0 || wps.Count == 0) continue;
-                var looks = new Appearance[town.Authored ? 12 : Math.Min(6, homes.Count + 1)];
-                for (int i = 0; i < looks.Length; i++) looks[i] = Appearance.Random(new Random(town.Authored ? 1000 + i : town.Seed * 31 + i));
-                towns.Add((town, wps, homes, looks));
-            }
-            var all = towns.SelectMany(t => t.Looks).ToArray();
-            var shapes = new CharacterRig.RigShape[all.Length];
-            CharacterRig.WarmShapes();
-            System.Threading.Tasks.Parallel.For(0, all.Length, i => shapes[i] = CharacterRig.Shape(all[i]));
-            double shapedMs = initClock.Elapsed.TotalMilliseconds;
-            foreach (var (town, wps, homes, looks) in towns)
-            {
-                for (int i = 0; i < looks.Length; i++)
+                int count = town.Authored ? 12 : Math.Min(6, homes.Count + 1);
+                for (int i = 0; i < count; i++)
                 {
-                    var look = looks[i];
-                    var v = new Villager(look, 500 + n++) { Name = "Villager_" + look.Name, Town = town, Waypoints = wps, Index = All.Count, Shape = shapes[All.Count] };
+                    int seed = town.Authored ? 1000 + i : town.Seed * 31 + i;
+                    var look = Appearance.Random(new Random(seed));
+                    var v = new Villager(look, 500 + n++) { Name = "Villager_" + look.Name, Town = town, Waypoints = wps, Index = All.Count };
                     AddChild(v);
                     var home = town.Authored ? WorldLayout.Lots.Where(l => l.Region == "Hearthwick").ElementAt(i % 11) : homes[i % homes.Count];
                     v.Home = FrontOf(home, 1.2f);
@@ -308,8 +257,6 @@ namespace Hearthwick.Villagers
                     w.Interactables.Add(v);
                 }
             }
-            GD.Print($"[villagers] {All.Count} villagers in {initClock.ElapsedMilliseconds} ms (shaped in {shapedMs:F0} ms), {CharacterRig.Builds - builds0} rigs, {CharacterRig.BuildsMs - ms0:F0} ms of work " +
-                     $"(meshes {RigMeshes.Made} made, {RigMeshes.Shared} shared)");
             // another player talks to one (their game asks ours), and what ours say reaches theirs
             SharedWorld.On("talk", (who, arg) => { if (int.TryParse(arg, out int i) && i >= 0 && i < All.Count) All[i].Talk(who); });
             // a villager took someone's look (they became the villager): the authority keeps it and tells everyone

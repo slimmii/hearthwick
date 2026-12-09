@@ -5,10 +5,11 @@
 //    anywhere (map, journal, horse...), greyed where they do nothing now; F1 (and the first seconds of a game) adds the
 //    basics (WASD, jump, the camera);
 //  - the marker: a key cap floating over the thing the interact key would use, and dots over the others in reach.
-// Everything is rebuilt only when what it shows changes (PlayerAction.Same), and asked every frame without making garbage:
-// the lists are kept, nothing is formatted unless it changed.
+// Everything is rebuilt only when what it shows changes (PlayerAction.Sig).
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using Godot;
 using Hearthwick.Core;
 
@@ -25,15 +26,7 @@ namespace Hearthwick.UI
         Label markerCapText;
         readonly List<Control> dots = new();
         double bannerT, helpT = 25, time;
-        string lastRegion, lastRegionRaw;
-        // what the bar and the strip show now (redrawn when the new frame's lists differ: Same)
-        readonly List<PlayerAction> acts = new(), barItems = new(), barShown = new(), stripMain = new(), stripExtra = new(),
-            stripMainShown = new(), stripExtraShown = new(), notes = new();
-        int barVersion = -1, barAt = -1, barOf = -1, stripVersion = -1;
-        bool barDrawn, stripDrawn, stripMore;
-        string markerCapShown, markerVerbShown;
-        int clockDay = -1, clockMinute = -1;
-        string lastVerbPrompt, lastVerb;
+        string lastRegion, barSig, stripSig;
         bool helpPinned;
         public bool ShowHud = true;
         /// <summary>The strip shows the basics too (F1; the first seconds of a game).</summary>
@@ -41,8 +34,6 @@ namespace Hearthwick.UI
 
         public override void _Ready()
         {
-            // (a headless game, a dedicated host or an agent's body, shows nobody a HUD; toasts still come and go)
-            if (Display.Headless) SetProcess(false);
             MouseFilter = MouseFilterEnum.Ignore;
             clock = UiTheme.Label("09:00", 20);
             clockPanel = UiTheme.Panel(clock, UiTheme.Box(new Color(UiTheme.Cream, 0.92f), UiTheme.Brown, 2, 12, 12, 3));
@@ -114,6 +105,8 @@ namespace Hearthwick.UI
             while (toasts.GetChildCount() > 4) { var old = toasts.GetChild(0); toasts.RemoveChild(old); old.QueueFree(); }
         }
 
+        static readonly List<PlayerAction> none = new();
+
         public override void _Process(double delta)
         {
             time += delta;
@@ -123,31 +116,20 @@ namespace Hearthwick.UI
             clockPanel.Visible = show;
             region.Visible = play && ShowHud;
             if (w == null) return;
-            // (formatted only when the minute or the day changes, or the language)
-            int minute = (int)w.Time.Hour * 60 + (int)((w.Time.Hour % 1f) * 60f);
-            if (minute != clockMinute || w.Time.Day != clockDay || clockLang != Loc.Lang)
-            {
-                clockMinute = minute; clockDay = w.Time.Day; clockLang = Loc.Lang;
-                clock.Text = Loc.F("Day {0}   {1}", w.Time.Day, w.Time.Clock);
-            }
+            clock.Text = Loc.F("Day {0}   {1}", w.Time.Day, w.Time.Clock);
 
             // (not while a page has the controls: the Pets page, the journal, a swap of bodies)
             bool keys = play && ShowHud && w.Player.ControlsEnabled && !PageOpen();
-            if (keys) PlayerActions.Collect(w, acts); else acts.Clear();
+            var acts = keys ? PlayerActions.Collect(w) : none;
             UpdateStrip(acts, keys);
             UpdateBar(w, acts);
             UpdateMarker(w, keys);
 
             if (play)
             {
-                string raw = RegionName(w, out bool shown);
-                if (raw != lastRegionRaw || regionLang != Loc.Lang)
-                {
-                    lastRegionRaw = raw; regionLang = Loc.Lang;
-                    string r = shown ? raw : World.WorldLayout.ShowRegion(raw);
-                    region.Text = r;
-                    if (r != lastRegion) { if (lastRegion != null) ShowBanner(r); lastRegion = r; }
-                }
+                string r = RegionName(w);
+                region.Text = r;
+                if (r != lastRegion) { if (lastRegion != null) ShowBanner(r); lastRegion = r; }
                 helpT -= delta;
             }
             bannerT -= delta;
@@ -158,24 +140,10 @@ namespace Hearthwick.UI
         /// <summary>A page covers the game (the map, the journal, the Pets page).</summary>
         bool PageOpen()
         {
-            // (child by child: GetChildren makes an array every frame)
-            var parent = GetParent();
-            for (int i = 0, n = parent.GetChildCount(); i < n; i++)
-                if (parent.GetChild(i) is IPage and Control { Visible: true }) return true;
+            foreach (var c in GetParent().GetChildren())
+                if (c is IPage && c is Control { Visible: true }) return true;
             return false;
         }
-
-        string clockLang, regionLang;
-
-        /// <summary>Whether two lists of actions show the same.</summary>
-        static bool Same(List<PlayerAction> a, List<PlayerAction> b)
-        {
-            if (a.Count != b.Count) return false;
-            for (int i = 0; i < a.Count; i++) if (!a[i].Same(b[i])) return false;
-            return true;
-        }
-
-        static void CopyTo(List<PlayerAction> from, List<PlayerAction> to) { to.Clear(); to.AddRange(from); }
 
         // ---- the action bar
 
@@ -183,36 +151,23 @@ namespace Hearthwick.UI
 
         void UpdateBar(GameWorld w, List<PlayerAction> acts)
         {
-            var items = barItems;
-            items.Clear();
-            foreach (var a in acts) if (InBar(a)) items.Add(a);
-            int n = w.InReach.Count, at = -1;
-            if (n > 1 && w.Focus != null)
-            {
-                at = 0;
-                foreach (var it in w.InReach) { if (it == w.Focus) break; at++; }
-                if (at == n) at = -1;   // (IndexOf: not in reach)
-            }
-            bool hasCycle = n > 1 && w.Focus != null;
+            var items = acts.Where(InBar).ToList();
+            int n = w.InReach.Count;
+            string cycle = n > 1 && w.Focus != null ? Loc.F("{0} of {1}", w.InReach.ToList().IndexOf(w.Focus) + 1, n) : null;
+            var sb = new StringBuilder(cycle);
+            foreach (var a in items) sb.Append('\n').Append(a.Sig);
+            string sig = sb.ToString();
             bar.Visible = items.Count > 0;
-            if (!barDrawn || barVersion != GameInput.Version || (hasCycle ? at != barAt || n != barOf : barOf != -1) || !Same(items, barShown))
+            if (sig != barSig)
             {
-                barDrawn = true; barVersion = GameInput.Version; barAt = hasCycle ? at : -1; barOf = hasCycle ? n : -1;
-                CopyTo(items, barShown);
-                string cycle = hasCycle ? Loc.F("{0} of {1}", at + 1, n) : null;
+                barSig = sig;
                 UiTheme.Clear(barCol);
-                notes.Clear();
-                foreach (var a in items) if (a.Slot == ActionSlot.Note) notes.Add(a);
+                var notes = items.Where(a => a.Slot == ActionSlot.Note).Select(a => a.Label).ToList();
                 if (notes.Count > 0 || cycle != null)
                 {
                     var head = UiTheme.HBox(10);
                     head.Alignment = BoxContainer.AlignmentMode.Center;
-                    if (notes.Count > 0)
-                    {
-                        var texts = new string[notes.Count];
-                        for (int i = 0; i < texts.Length; i++) texts[i] = notes[i].Label;
-                        head.AddChild(UiTheme.Label(string.Join("   ·   ", texts), 16, UiTheme.Brown));
-                    }
+                    if (notes.Count > 0) head.AddChild(UiTheme.Label(string.Join("   ·   ", notes), 16, UiTheme.Brown));
                     if (cycle != null)
                     {
                         var c = UiTheme.HBox(6);
@@ -226,9 +181,8 @@ namespace Hearthwick.UI
                 var row = UiTheme.HBox(20);
                 row.Alignment = BoxContainer.AlignmentMode.Center;
                 bool sepDone = false;
-                foreach (var a in items)
+                foreach (var a in items.Where(a => a.Inputs.Length > 0))
                 {
-                    if (a.Inputs.Length == 0) continue;
                     // (a thin line between what the thing in focus offers and what the situation does)
                     if (!sepDone && a.Slot == ActionSlot.Context && row.GetChildCount() > 0)
                     {
@@ -279,18 +233,16 @@ namespace Hearthwick.UI
             stripPanel.Visible = on;
             if (!on) return;
             bool more = Expanded;
-            var main = stripMain; var extra = stripExtra;
-            main.Clear(); extra.Clear();
-            foreach (var a in acts)
+            var main = acts.Where(a => a.Inputs.Length > 0 && a.Slot is ActionSlot.Move or ActionSlot.Global && !a.More).ToList();
+            var extra = more ? acts.Where(a => a.Inputs.Length > 0 && a.More).ToList() : new List<PlayerAction>();
+            var sb = new StringBuilder(more ? "+" : "-");
+            foreach (var a in main) sb.Append('\n').Append(a.Sig);
+            sb.Append("\n--");
+            foreach (var a in extra) sb.Append('\n').Append(a.Sig);
+            string sig = sb.ToString();
+            if (sig != stripSig)
             {
-                if (a.Inputs.Length == 0) continue;
-                if (a.Slot is ActionSlot.Move or ActionSlot.Global && !a.More) main.Add(a);
-                if (more && a.More) extra.Add(a);
-            }
-            if (!stripDrawn || more != stripMore || stripVersion != GameInput.Version || !Same(main, stripMainShown) || !Same(extra, stripExtraShown))
-            {
-                stripDrawn = true; stripMore = more; stripVersion = GameInput.Version;
-                CopyTo(main, stripMainShown); CopyTo(extra, stripExtraShown);
+                stripSig = sig;
                 UiTheme.Clear(strip);
                 if (extra.Count > 0) strip.AddChild(StripRow(extra, null));
                 strip.AddChild(StripRow(main, PlayerAction.Key(GameInput.ToggleHud, more ? Loc.T("Fewer keys") : Loc.T("More keys"), ActionSlot.Global)));
@@ -356,10 +308,8 @@ namespace Hearthwick.UI
                 // (things whose point is the player themselves: getting off, winding in a line, getting up)
                 if (new Vector2(ip.X - p.X, ip.Z - p.Z).Length() > 0.6f && At(cam, f.MarkerPoint, out var sp))
                 {
-                    string cap = PlayerAction.CapText(GameInput.Interact);
-                    if (cap != markerCapShown) markerCapText.Text = markerCapShown = cap;
-                    string verb = Verb(f);
-                    if (verb != markerVerbShown) markerVerb.Text = markerVerbShown = verb;
+                    markerCapText.Text = PlayerAction.CapText(GameInput.Interact);
+                    markerVerb.Text = Verb(f);
                     marker.ResetSize();
                     float bob = (float)Math.Sin(time * 3.2) * 3f;
                     marker.Position = new Vector2(Mathf.Round(sp.X - marker.Size.X * 0.5f), Mathf.Round(sp.Y - marker.Size.Y + bob));
@@ -389,16 +339,13 @@ namespace Hearthwick.UI
         }
 
         /// <summary>The first word of the prompt: "Talk", "Ride", "Build"...</summary>
-        string Verb(IInteractable f)
+        static string Verb(IInteractable f)
         {
             string s;
             try { s = f.InteractPrompt ?? ""; } catch { return ""; }
-            // (the same prompt as last frame: the same word, without cutting it out again)
-            if (s == lastVerbPrompt) return lastVerb;
-            lastVerbPrompt = s;
             s = s.Trim();
             int i = s.IndexOf(' ');
-            return lastVerb = i > 0 ? s[..i] : s;
+            return i > 0 ? s[..i] : s;
         }
 
         Control MakeDot()
@@ -418,15 +365,12 @@ namespace Hearthwick.UI
             }
         }
 
-        /// <summary>Where the player is: RegionAt's English name (`shown` false: show it with WorldLayout.ShowRegion, which
-        /// keeps names of places as they are), or a cave's name (`shown` true).</summary>
-        static string RegionName(GameWorld w, out bool shown)
+        static string RegionName(GameWorld w)
         {
             var p = w.Player.GlobalPosition;
-            shown = true;
             if (w.Feature<Caves.CavesFeature>()?.PlayerCave is Caves.Cave cave) return cave.Name;
-            shown = false;
-            return World.WorldLayout.RegionAt(new World.P2(p.X, p.Z));
+            // (in the language now: WorldLayout.ShowRegion; names of places stay)
+            return World.WorldLayout.ShowRegion(World.WorldLayout.RegionAt(new World.P2(p.X, p.Z)));
         }
     }
 }

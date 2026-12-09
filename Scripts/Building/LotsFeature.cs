@@ -7,7 +7,6 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Godot;
-using Hearthwick.Art;
 using Hearthwick.Building.Model;
 using Hearthwick.Core;
 using Hearthwick.Mcp;
@@ -33,8 +32,6 @@ namespace Hearthwick.Building
             foreach (var site in WorldLayout.Lots) AddLot(site, rebuild: false);
             Build = new BuildController { Name = "BuildController" };
             AddChild(Build);
-            // (started here rather than in Prepare: the features before this one build on all the cores themselves)
-            StartPrepared();
         }
 
         /// <summary>Puts a lot in the world (its pad height in HF.LotHeight), empty.</summary>
@@ -59,138 +56,15 @@ namespace Hearthwick.Building
             lot.QueueFree();
         }
 
-        // ---- building every lot at once (a new game, a loaded one)
-
-        /// <summary>A lot's model and its meshes' data, worked out on a worker thread (Failed: making the model threw).</summary>
-        sealed record Job(LotModel Model, Exception Failed, (BuildingMeshes, Exception) Built);
-
-        /// <summary>What StartPrepared started for the lots of these sites: a new game's houses, or the save's (Saved: its lots).</summary>
-        Task<Job>[] prepared;
-        LotSite[] preparedSites;
-        Task<JsonNode> preparedSave;
-        bool preparedNew;
-
-        /// <summary>Starts working out the lots' models and meshes on worker threads (at Init): a new game's (nothing to load),
-        /// or with --continue the save's, so that NewGame / Load find them ready.</summary>
-        void StartPrepared()
-        {
-            if (Net.Dedicated.Active || Args.Get("join") is { Length: > 0 }) return;
-            var sites = WorldLayout.Lots.ToArray();
-            if (Args.Has("continue") && SaveSystem.Exists)
-            {
-                if (SaveSystem.InMemory) return;
-                string path = SaveSystem.Path;
-                var save = Task.Run(() =>
-                {
-                    try { return JsonNode.Parse(System.IO.File.ReadAllText(path))?["features"]?["lots"]; }
-                    catch { return null; }
-                });
-                preparedSites = sites;
-                prepared = Start(sites, i =>
-                {
-                    var data = save.Result;
-                    if (data == null) throw new InvalidOperationException("no lots in the save");
-                    return SavedModel(sites[i], data, i);
-                });
-                preparedSave = save;
-                preparedNew = false;
-                return;
-            }
-            preparedSites = sites;
-            prepared = Start(sites, NewModels(sites));
-            preparedNew = true;
-        }
-
-        /// <summary>The jobs StartPrepared started, when they are for these lots and this kind of start (else null); once.</summary>
-        Task<Job>[] TakePrepared(bool isNew, JsonNode data)
-        {
-            var jobs = prepared; var sites = preparedSites;
-            prepared = null; preparedSites = null;
-            if (jobs == null || isNew != preparedNew || sites.Length != Lots.Count) return null;
-            for (int i = 0; i < sites.Length; i++) if (Lots[i].Site != sites[i]) return null;
-            if (!isNew)
-            {
-                // (the save's lots, as read by StartPrepared: the same as what is loaded now?)
-                Task.WaitAll(jobs);
-                var saved = preparedSave?.Result;
-                preparedSave = null;
-                if (saved == null || data == null || !JsonNode.DeepEquals(saved, data)) return null;
-                if (jobs.Any(j => j.Result.Failed != null)) return null;
-            }
-            return jobs;
-        }
-
-        static Func<int, LotModel> NewModels(LotSite[] sites)
-        {
-            // every lot's ready-made house from its own seed (in the lots' order, as one after another)
-            var seeds = new int[sites.Length];
-            int seed = 1;
-            for (int i = 0; i < sites.Length; i++) if (sites[i].Template != null) seeds[i] = seed++;
-            return i =>
-            {
-                var m = new LotModel(sites[i].Width, sites[i].Depth);
-                if (sites[i].Template != null) Templates.Apply(m, sites[i].Template, seeds[i]);
-                return m;
-            };
-        }
-
         public void NewGame()
         {
-            var sites = Lots.Select(l => l.Site).ToArray();
-            RebuildAll("new game", TakePrepared(true, null) ?? Start(sites, NewModels(sites)));
-        }
-
-        /// <summary>The model of the i-th lot in a save's lots (it throws on bad data: Load says so).</summary>
-        static LotModel SavedModel(LotSite site, JsonNode data, int i)
-        {
-            if (data?[site.Id] is JsonObject lo) return LotModel.FromJson(lo);
-            // a lot the save does not know (a town that came after it was written): its ready-made house
-            var m = new LotModel(site.Width, site.Depth);
-            if (site.Template != null) Templates.Apply(m, site.Template, i + 2);
-            return m;
-        }
-
-        /// <summary>Starts working out the lots' models (model(i)) and their meshes, each lot's on a worker thread of its own
-        /// (the mesher shares nothing but the materials, made beforehand).</summary>
-        static Task<Job>[] Start(LotSite[] sites, Func<int, LotModel> model)
-        {
-            Mat.Warm();
-            // (the static tables are set up here, not by two workers at once)
-            foreach (var t in new[] { typeof(Templates), typeof(Furnisher), typeof(RandomBuilding), typeof(BuildingMesher), typeof(PropMeshes), typeof(PropInfos),
-                typeof(Seating), typeof(Styles), typeof(HomeNav), typeof(Palette), typeof(MeshBuilder), typeof(Faceted) })
-                System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(t.TypeHandle);
-            var snowy = sites.Select(s => WorldLayout.Snowy(s.Center)).ToArray();
-            var jobs = new Task<Job>[sites.Length];
-            for (int i = 0; i < sites.Length; i++)
+            int seed = 1;
+            foreach (var lot in Lots)
             {
-                int k = i;
-                jobs[k] = Task.Run(() =>
-                {
-                    LotModel m;
-                    try { m = model(k); }
-                    catch (Exception e) { return new Job(null, e, default); }
-                    return new Job(m, null, LotNode.MeshesOf(m, snowy[k]));
-                });
+                lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth);
+                if (lot.Site.Template != null) Templates.Apply(lot.Model, lot.Site.Template, seed++);
+                lot.Rebuild();
             }
-            return jobs;
-        }
-
-        /// <summary>Gives every lot its job's model and puts what it draws in the world: on the main thread one lot after
-        /// another, in their order, each as soon as its job is done, the way LotNode.Rebuild puts one there.</summary>
-        void RebuildAll(string why, Task<Job>[] jobs)
-        {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            double waited = 0;
-            for (int i = 0; i < jobs.Length; i++)
-            {
-                var w0 = sw.Elapsed.TotalMilliseconds;
-                var job = jobs[i].Result;
-                waited += sw.Elapsed.TotalMilliseconds - w0;
-                if (job.Failed != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(job.Failed).Throw();
-                Lots[i].Model = job.Model;
-                Lots[i].Rebuild(job.Built, lodsAfter: 0.5);   // (their levels of detail once they all stand)
-            }
-            GD.Print($"[lots] rebuilt {jobs.Length} lots in {sw.ElapsedMilliseconds} ms ({why}; {waited:0} ms of it waiting for the meshes)");
         }
 
         public JsonNode Save()
@@ -202,23 +76,23 @@ namespace Hearthwick.Building
 
         public void Load(JsonNode data)
         {
-            var jobs = TakePrepared(false, data);
-            if (jobs == null)
+            int seed = 1;
+            foreach (var lot in Lots)
             {
-                for (int i = 0; i < Lots.Count; i++)
+                seed++;
+                if (data?[lot.Site.Id] is JsonObject lo)
                 {
-                    var lot = Lots[i];
-                    if (data?[lot.Site.Id] is JsonObject)
-                    {
-                        try { lot.Model = SavedModel(lot.Site, data, i); }
-                        catch (Exception e) { GD.PrintErr($"[lots] {lot.Site.Id}: bad save data: {e.Message}"); lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth); }
-                    }
-                    else lot.Model = SavedModel(lot.Site, data, i);
+                    try { lot.Model = LotModel.FromJson(lo); }
+                    catch (Exception e) { GD.PrintErr($"[lots] {lot.Site.Id}: bad save data: {e.Message}"); lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth); }
                 }
-                var models = Lots.Select(l => l.Model).ToArray();
-                jobs = Start(Lots.Select(l => l.Site).ToArray(), i => models[i]);
+                else
+                {
+                    // a lot the save does not know (a town that came after it was written): its ready-made house
+                    lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth);
+                    if (lot.Site.Template != null) Templates.Apply(lot.Model, lot.Site.Template, seed);
+                }
+                lot.Rebuild();
             }
-            RebuildAll("loaded", jobs);
         }
 
         public void EnterBuild(LotNode lot) => Build.Enter(lot);
@@ -289,19 +163,6 @@ namespace Hearthwick.Building
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("lots_perf", "For tuning the buildings' drawing: rooms_always=true draws every lot's rooms (their floors and props) " +
-                "even while the doors are shut and nobody is inside (false: only when they can be seen); lod_bias sets the level of detail " +
-                "bias of every lot's geometry (1 normal, a big number keeps the full meshes). Says how many lots show their rooms.",
-                S.Object(("rooms_always", S.Bool("Draw closed rooms too.")), ("lod_bias", S.Num("Level of detail bias (1 normal).", 0.01, 100000))), (c, a) =>
-            {
-                if (a.OptBool("rooms_always") is bool ra) { LotNode.RoomsAlways = ra; foreach (var lot in Lots) lot.ShowRooms(); }
-                if (a.OptNum("lod_bias") is double bias)
-                    foreach (var lot in Lots)
-                        foreach (var g in lot.FindChildren("*", "GeometryInstance3D", true, false))
-                            ((GeometryInstance3D)g).LodBias = (float)bias;
-                return McpToolResult.Json(new JsonObject { ["rooms_always"] = LotNode.RoomsAlways, ["rooms_shown"] = Lots.Count(l => l.RoomsShown), ["lots"] = Lots.Count });
-            });
-
             r.AddSync("lot_list", "Every building lot: id, name, region, world centre, size in tiles (1 tile = 1.5 m), which way its front faces, " +
                 "what is built, and custom=true for plots the player marked out. Lot coordinates: tiles (x, z) with z = 0 the front edge at the road.", S.Object(), (c, a) =>
             {
@@ -622,15 +483,6 @@ namespace Hearthwick.Building
                 }, mutates: true);
         }
 
-        static readonly List<Vector3> noOpeners = new();
-
-        /// <summary>Every lot's frame (LotNode.Step): one loop with a distance test, the door openers asked once.</summary>
-        public void Tick(double dt)
-        {
-            if (world.Player == null) return;
-            var openers = Display.Headless ? noOpeners : DoorOpeners.Positions();
-            bool night = world.Time.Night > 0.35f;
-            foreach (var lot in Lots) lot.Step((float)dt, world, night, openers);
-        }
+        public void Tick(double dt) { }
     }
 }

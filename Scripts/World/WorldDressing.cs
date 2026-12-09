@@ -16,56 +16,31 @@ namespace Hearthwick.World
         GameWorld world;
         StaticBody3D body;
         readonly List<OmniLight3D> lamps = new();
-        /// <summary>The props by grid cell: one merged mesh per cell, so the camera's frustum and each of the sun's shadow
-        /// cascades take only the cells they reach (one mesh for the whole world was in all of them, every frame). 64 m:
-        /// 128 m left twice the plaza's props in the near cascades, 32 m cost a third more draw calls for little.</summary>
-        const float Cell = 64f;
-        readonly Dictionary<(int, int), List<(string Id, Transform3D Xf, int Seed)>> cells = new();
+        MeshBuilder props;
 
         public void Init(GameWorld w)
         {
             world = w;
             body = new StaticBody3D { Name = "DressingBody", CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
             AddChild(body);
+            props = new MeshBuilder();
             Plaza();
             foreach (var t in WorldLayout.Towns) if (!t.Authored) TownPlaza(t);
             RoadLamps();
             Signposts();
             Bridges();
-            BuildCells();
-        }
-
-        /// <summary>The cells' meshes on worker threads, their nodes here in the cells' order, under one node "Props".</summary>
-        void BuildCells()
-        {
-            Mat.Warm();
-            var keys = new (int, int)[cells.Count];
-            cells.Keys.CopyTo(keys, 0);
-            var made = new MeshData[keys.Length];
-            System.Threading.Tasks.Parallel.For(0, keys.Length, i =>
-            {
-                var b = new MeshBuilder();
-                foreach (var (id, xf, seed) in cells[keys[i]])
-                {
-                    using (b.PushXf(xf)) PropMeshes.Build(b, id, -1, seed);
-                    b.Use(Mat.Toon); b.UvScale = 1f;
-                }
-                made[i] = b.ToData();
-            });
-            var root = new Node3D { Name = "Props" };
-            AddChild(root);
-            for (int i = 0; i < keys.Length; i++)
-                root.AddChild(new MeshInstance3D { Mesh = made[i].ToMesh(), Name = $"Props_{keys[i].Item1}_{keys[i].Item2}", CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
-            cells.Clear();
+            AddChild(props.ToInstance("Props"));
         }
 
         void Prop(string id, float x, float z, float yawDeg, float scale = 1f, Vector3? collide = null, float yOffset = 0f)
         {
             float y = world.Terrain.HeightAt(x, z) + yOffset;
             var xf = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yawDeg)).Scaled(Vector3.One * scale), new Vector3(x, y, z));
-            var key = ((int)Mathf.Floor(x / Cell), (int)Mathf.Floor(z / Cell));
-            if (!cells.TryGetValue(key, out var list)) cells[key] = list = new();
-            list.Add((id, xf, (int)(x * 13 + z * 7)));
+            using (props.PushXf(xf))
+            {
+                PropMeshes.Build(props, id, -1, (int)(x * 13 + z * 7));
+                props.Use(Mat.Toon); props.UvScale = 1f;
+            }
             // a bench to sit on (World/Seats.cs), bumped into only where it is (room to stand in front of it)
             Seats.AddProp(this, id, -1, xf, ground: v => world.Terrain.HeightAt(v.X, v.Z));
             if (collide != null && Building.Model.Seating.Body(id) is { } seat) collide = new Vector3(seat.W, seat.H, seat.D);

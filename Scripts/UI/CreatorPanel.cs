@@ -318,8 +318,8 @@ namespace Hearthwick.UI
             if (!Visible || Other) return;
             var p = GameWorld.Current?.Player;
             if (p == null) return;
-            if (GameInput.Pressed(GameInput.Left)) p.Facing -= (float)delta * 2f;
-            if (GameInput.Pressed(GameInput.Right)) p.Facing += (float)delta * 2f;
+            if (Input.IsActionPressed(GameInput.Left)) p.Facing -= (float)delta * 2f;
+            if (Input.IsActionPressed(GameInput.Right)) p.Facing += (float)delta * 2f;
         }
     }
 }

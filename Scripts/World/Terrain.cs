@@ -1,8 +1,7 @@
 // The ground's meshes (32 x 44 chunks of 64 m, painted with vertex colours: meadow greens, sand at the water and along
 // the beaches, rock on steep slopes and cliffs, snow on the peaks, dirt roads, cobbled plazas and streets, the railway's
-// gravel bed and paved platforms; each chunk a near mesh and a far one, and further out the far ones of 4 x 4 chunks
-// drawn as one, Terrain.Blocks.cs), its collision (square HeightMapShape3D tiles) and the water (a sheet at sea level
-// that runs on to the horizon, and a ribbon along every river). Where a cave of the mountains opens (Caves/Model/CaveLayout.cs) the
+// gravel bed and paved platforms), its collision (one HeightMapShape3D) and the water (a sheet at sea level that runs on
+// to the horizon, and a ribbon along every river). Where a cave of the mountains opens (Caves/Model/CaveLayout.cs) the
 // ground has a hole: its cells are left out of the mesh (a skirt hangs from the hole's rim) and its samples out of the
 // collision, and the cave's own mesh brings the ground back there (Caves/CavesFeature.cs).
 using System;
@@ -20,85 +19,55 @@ namespace Hearthwick.World
         public const int ChunkCells = 32;
 
         public Heightfield HF { get; private set; }
-        /// <summary>Whether a collider (a ray's or a contact's) is the ground: one of its collision tiles, each a body
-        /// with one HeightMapShape3D (TileCells).</summary>
-        public bool IsGround(GodotObject collider) => collider is StaticBody3D b && collisionRoot != null && b.GetParent() == collisionRoot;
-        Node3D collisionRoot;
+        /// <summary>The ground's collision body (the heightmap).</summary>
+        public StaticBody3D Body { get; private set; }
         /// <summary>The ground's material (the caves' mouths draw their piece of ground with it).</summary>
         public ShaderMaterial GroundMaterial => groundMat;
         /// <summary>The caves whose mouths the ground has holes for (null with the caves turned off).</summary>
         public Hearthwick.Caves.CaveLayout Caves { get; private set; }
         ShaderMaterial groundMat, waterMat;
         readonly Dictionary<(int, int), (MeshInstance3D Near, MeshInstance3D Far)> chunkNodes = new();
-        /// <summary>Cells per side of a collision tile (tiles share their border samples). A square heightmap of 2^k + 1
-        /// samples is a heightfield to the physics, anything else a triangle mesh (1025 x 1409 samples took 3.5 s to
-        /// build); 129 x 129 builds in about a millisecond, so a plot only rebuilds the few tiles it touches.</summary>
-        public const int TileCells = 128;
-        HeightMapShape3D[] tiles;
-        float[][] tileData;
-        int tilesX, tilesZ;
-        readonly HashSet<int> dirtyTiles = new();
+        HeightMapShape3D heightShape;
+        float[] heightData;
 
         public void Build(Heightfield hf)
         {
             HF = hf;
-            var sw = System.Diagnostics.Stopwatch.StartNew();   // the stages' times go into one line at the end
             if (!Core.FeatureCatalog.Disabled.Contains("caves"))
             {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 Caves = Hearthwick.Caves.CaveLayout.Get(hf);
                 GD.Print($"[terrain] caves: {Hearthwick.Caves.CaveLayout.Report} ({sw.ElapsedMilliseconds} ms)");
             }
-            long tCaves = sw.ElapsedMilliseconds;
             groundMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/terrain.gdshader") };
             groundMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
             groundMat.SetShaderParameter("cobble_tex", ProcTex.Get("cobble"));
             groundMat.SetShaderParameter("grass_tex", ProcTex.Get("grass"));
             if (Core.Args.Has("no-cloud-shadows")) groundMat.SetShaderParameter("cloud_shadow", 0f);
             int chunks = (hf.NX - 1) / ChunkCells, rows = (hf.NZ - 1) / ChunkCells;
-            // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread, each chunk's
-            // as soon as its data is ready (in the chunks' order)
-            int count = chunks * rows;
-            var jobs = new System.Threading.Tasks.Task<(ChunkData Near, ChunkData Far)>[count];
-            long tMats = sw.ElapsedMilliseconds;
-            for (int i = 0; i < count; i++)
+            // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread
+            var data = new ChunkData[chunks * rows];
+            var far = new ChunkData[chunks * rows];
+            System.Threading.Tasks.Parallel.For(0, chunks * rows, i => { data[i] = ChunkArrays(i % chunks, i / chunks); far[i] = FarArrays(data[i]); });
+            for (int i = 0; i < data.Length; i++)
             {
-                int k = i;
-                jobs[k] = System.Threading.Tasks.Task.Run(() => { var d = ChunkArrays(k % chunks, k / chunks); return (d, FarArrays(d)); });
-            }
-            // the far blocks' arrays (Terrain.Blocks.cs) are the far arrays of their chunks put together, each as soon as
-            // its chunks' are ready
-            var blockJobs = StartBlocks(jobs, chunks, rows);
-            double waited = 0;
-            for (int i = 0; i < count; i++)
-            {
-                double w0 = sw.Elapsed.TotalMilliseconds;
-                var (dn, df) = jobs[i].Result;
-                waited += sw.Elapsed.TotalMilliseconds - w0;
-                jobs[i] = null;
-                var near = ChunkMesh(dn);
-                near.VisibilityRangeEnd = FarFrom; near.VisibilityRangeEndMargin = FarMargin;
+                var near = ChunkMesh(data[i]);
+                near.VisibilityRangeEnd = FarFrom; near.VisibilityRangeEndMargin = 24f;
                 AddChild(near);
-                var lo = ChunkMesh(df);
+                var lo = ChunkMesh(far[i]);
                 lo.Name += "_far";
-                lo.VisibilityRangeBegin = FarFrom; lo.VisibilityRangeBeginMargin = FarMargin;
+                lo.VisibilityRangeBegin = FarFrom; lo.VisibilityRangeBeginMargin = 24f;
                 lo.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 AddChild(lo);
-                chunkNodes[(dn.Cx, dn.Cz)] = (near, lo);
+                chunkNodes[(data[i].Cx, data[i].Cz)] = (near, lo);
             }
-            long tArrays = tMats + (long)waited;
-            long tChunks = sw.ElapsedMilliseconds;
-            AddBlocks(blockJobs);
-            long tMeshes = sw.ElapsedMilliseconds;
             BuildCollision();
-            long tCollision = sw.ElapsedMilliseconds;
             BuildWater();
-            GD.Print($"[terrain] built in {sw.ElapsedMilliseconds} ms: caves {tCaves} ms, materials {tMats - tCaves} ms, waiting for the arrays {tArrays - tMats} ms, " +
-                $"meshes {tChunks - tArrays} ms, blocks {tMeshes - tChunks} ms, collision {tCollision - tMeshes} ms, water {sw.ElapsedMilliseconds - tCollision} ms");
         }
 
         /// <summary>Redraws the ground over a range of heightfield samples (inclusive) after their heights changed: the chunks
-        /// that hold them or their neighbours (normals look one sample further), the far blocks those are in, and the
-        /// collision (with collision=false only once CommitCollision is called).</summary>
+        /// that hold them or their neighbours (normals look one sample further), and the collision (with collision=false
+        /// only once CommitCollision is called).</summary>
         public void Refresh((int X0, int Z0, int X1, int Z1) r, bool collision = true)
         {
             int chunks = (HF.NX - 1) / ChunkCells, rows = (HF.NZ - 1) / ChunkCells;
@@ -109,61 +78,29 @@ namespace Hearthwick.World
                 {
                     if (!chunkNodes.TryGetValue((cx, cz), out var nodes)) continue;
                     var d = ChunkArrays(cx, cz);
-                    var far = FarArrays(d);
                     nodes.Near.Mesh = ChunkArrayMesh(d);
-                    nodes.Far.Mesh = ChunkArrayMesh(far);
-                    PatchBlock(d, far);
+                    nodes.Far.Mesh = ChunkArrayMesh(FarArrays(d));
                 }
-            CommitBlocks();
-            if (tiles == null) return;
-            int tx0 = Math.Max(0, (r.X0 - 1) / TileCells), tx1 = Math.Min(tilesX - 1, r.X1 / TileCells);
-            int tz0 = Math.Max(0, (r.Z0 - 1) / TileCells), tz1 = Math.Min(tilesZ - 1, r.Z1 / TileCells);
-            for (int tz = tz0; tz <= tz1; tz++)
-                for (int tx = tx0; tx <= tx1; tx++)
-                {
-                    FillTile(tx, tz, tileData[tz * tilesX + tx], r);
-                    dirtyTiles.Add(tz * tilesX + tx);
-                }
+            if (heightShape == null) return;
+            int n = HF.NX;
+            for (int iz = r.Z0; iz <= r.Z1; iz++)
+                for (int ix = r.X0; ix <= r.X1; ix++) heightData[iz * n + ix] = Caves != null && Caves.Marked.Contains(iz * n + ix) ? float.NaN : HF.H[iz * n + ix] * 0.5f;
             if (collision) CommitCollision();
         }
 
-        /// <summary>Hands the heights Refresh copied to the physics: only the tiles they touched are rebuilt.</summary>
+        /// <summary>Hands the heights Refresh copied to the physics (the whole shape is rebuilt: ~0.1 s, so batch it).</summary>
         public void CommitCollision()
         {
-            if (tiles == null || dirtyTiles.Count == 0) return;
+            if (heightShape == null) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            int count = dirtyTiles.Count;
-            foreach (int t in dirtyTiles) tiles[t].MapData = tileData[t];
-            dirtyTiles.Clear();
-            if (sw.ElapsedMilliseconds > 20) GD.Print($"[terrain] collision updated in {sw.ElapsedMilliseconds} ms ({count} tiles)");
-        }
-
-        /// <summary>Copies a tile's heights (within a range of samples, inclusive; all of them without one) from the
-        /// heightfield: halved (the tiles' scale is 2), NaN over the caves' mouths (Jolt leaves those triangles out).</summary>
-        void FillTile(int tx, int tz, float[] data, (int X0, int Z0, int X1, int Z1)? r = null)
-        {
-            int n = HF.NX, side = TileCells + 1, ox = tx * TileCells, oz = tz * TileCells;
-            int i0 = 0, i1 = TileCells, j0 = 0, j1 = TileCells;
-            if (r is { } q)
-            {
-                i0 = Math.Max(0, q.X0 - ox); i1 = Math.Min(TileCells, q.X1 - ox);
-                j0 = Math.Max(0, q.Z0 - oz); j1 = Math.Min(TileCells, q.Z1 - oz);
-            }
-            for (int j = j0; j <= j1; j++)
-                for (int i = i0; i <= i1; i++)
-                {
-                    int k = (oz + j) * n + ox + i;
-                    data[j * side + i] = Caves != null && Caves.Marked.Contains(k) ? float.NaN : HF.H[k] * 0.5f;
-                }
+            heightShape.MapData = heightData;
+            if (sw.ElapsedMilliseconds > 20) GD.Print($"[terrain] collision updated in {sw.ElapsedMilliseconds} ms");
         }
 
         sealed class ChunkData { public int Cx, Cz; public Vector3[] V, N; public Color[] C; public Vector2[] UV; public int[] I; }
 
         /// <summary>Past this distance a chunk is drawn from a mesh with a quarter of the vertices per side.</summary>
         public static readonly float FarFrom = Core.Args.Has("no-terrain-lod") ? 1e6f : 420f;
-        /// <summary>The near and far meshes' margin round FarFrom (with no fade it only keeps a mesh from switching back
-        /// and forth at the line).</summary>
-        const float FarMargin = 24f;
         const int FarStep = 4;
 
         /// <summary>The low-detail version of a chunk: every FarStep-th vertex, and a skirt hanging down from its rim so no
@@ -265,27 +202,19 @@ namespace Hearthwick.World
 
         MeshInstance3D ChunkMesh(ChunkData d) => new() { Mesh = ChunkArrayMesh(d), Name = $"Chunk_{d.Cx}_{d.Cz}" };
 
-        ArrayMesh ChunkArrayMesh(ChunkData d) => GroundMesh(d.V, d.N, d.C, d.UV, d.I);
-
-        /// <summary>A mesh of the ground (one surface with the shared ground material).</summary>
-        ArrayMesh GroundMesh(Vector3[] v, Vector3[] n, Color[] c, Vector2[] uv, int[] idx)
-        {
-            var mesh = new ArrayMesh();
-            AddGroundSurface(mesh, v, n, c, uv, idx);
-            return mesh;
-        }
-
-        void AddGroundSurface(ArrayMesh mesh, Vector3[] v, Vector3[] n, Color[] c, Vector2[] uv, int[] idx)
+        ArrayMesh ChunkArrayMesh(ChunkData d)
         {
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = v;
-            arrays[(int)Mesh.ArrayType.Normal] = n;
-            arrays[(int)Mesh.ArrayType.Color] = c;
-            arrays[(int)Mesh.ArrayType.TexUV] = uv;
-            arrays[(int)Mesh.ArrayType.Index] = idx;
+            arrays[(int)Mesh.ArrayType.Vertex] = d.V;
+            arrays[(int)Mesh.ArrayType.Normal] = d.N;
+            arrays[(int)Mesh.ArrayType.Color] = d.C;
+            arrays[(int)Mesh.ArrayType.TexUV] = d.UV;
+            arrays[(int)Mesh.ArrayType.Index] = d.I;
+            var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             mesh.SurfaceSetMaterial(0, groundMat);
+            return mesh;
         }
 
         static Color C(string h) => Color.FromHtml(h);
@@ -475,35 +404,21 @@ namespace Hearthwick.World
 
         void BuildCollision()
         {
-            tilesX = (HF.NX - 1) / TileCells; tilesZ = (HF.NZ - 1) / TileCells;
-            if (tilesX * TileCells != HF.NX - 1 || tilesZ * TileCells != HF.NZ - 1)
-                throw new InvalidOperationException($"the heightfield ({HF.NX} x {HF.NZ}) is not a whole number of {TileCells}-cell tiles");
-            int side = TileCells + 1;
-            tiles = new HeightMapShape3D[tilesX * tilesZ];
-            tileData = new float[tiles.Length][];
-            System.Threading.Tasks.Parallel.For(0, tiles.Length, t => { tileData[t] = new float[side * side]; FillTile(t % tilesX, t / tilesX, tileData[t]); });
-            collisionRoot = new Node3D { Name = "TerrainCollision" };
-            for (int t = 0; t < tiles.Length; t++)
-            {
-                int tx = t % tilesX, tz = t / tilesX;
-                // (the data is set last and once: each of width, depth and data rebuilds the shape, and the first two
-                // only build it small and flat)
-                var shape = new HeightMapShape3D();
-                shape.MapWidth = side; shape.MapDepth = side;
-                shape.MapData = tileData[t];
-                tiles[t] = shape;
-                // a body of its own per tile, so a change rebuilds only its tiles and no compound of all of them (the
-                // physics builds a tile's heightfield as it enters the tree: about 1 ms each, 90 ms in all), centred on
-                // the tile's middle sample; uniform scale 2 (a heightmap shape's cells are 1 unit), so heights are halved
-                var body = new StaticBody3D
-                {
-                    Name = $"Tile_{tx}_{tz}", CollisionLayer = LayerWorld, CollisionMask = 0,
-                    Position = new Vector3(Heightfield.WorldX(tx * TileCells + TileCells / 2), 0, Heightfield.WorldZ(tz * TileCells + TileCells / 2)),
-                };
-                body.AddChild(new CollisionShape3D { Shape = shape, Scale = new Vector3(WorldLayout.Cell, WorldLayout.Cell, WorldLayout.Cell) });
-                collisionRoot.AddChild(body);
-            }
-            AddChild(collisionRoot);
+            int n = HF.NX, nz = HF.NZ;
+            var data = new float[n * nz];
+            // uniform scale 2 (a heightmap shape's cells are 1 unit): heights halved
+            for (int i = 0; i < data.Length; i++) data[i] = HF.H[i] * 0.5f;
+            // (the caves' mouths: no ground there, the caves bring their own; Jolt leaves out a NaN sample's triangles)
+            if (Caves != null) foreach (int k in Caves.Marked) data[k] = float.NaN;
+            var shape = new HeightMapShape3D { MapWidth = n, MapDepth = nz, MapData = data };
+            heightShape = shape;
+            heightData = data;
+            // (the shape is centred on its body: the world's middle lies north of the origin, by half the mountains)
+            var body = new StaticBody3D { Name = "TerrainBody", CollisionLayer = LayerWorld, CollisionMask = 0, Position = new Vector3(0, 0, (WorldLayout.MinZ + WorldLayout.HalfSize) * 0.5f) };
+            Body = body;
+            var cs = new CollisionShape3D { Shape = shape, Scale = new Vector3(WorldLayout.Cell, WorldLayout.Cell, WorldLayout.Cell) };
+            body.AddChild(cs);
+            AddChild(body);
         }
 
         void BuildWater()

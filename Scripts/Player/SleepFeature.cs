@@ -185,42 +185,19 @@ namespace Hearthwick.Player
         }
 
         /// <summary>The players who have to sleep: everyone in the game (not a dedicated host's hidden player).</summary>
-        // (kept from frame to frame: Keep runs every frame and should make no garbage while nothing changes)
-        readonly List<IAvatar> players = new(), still = new();
-        readonly List<int> goneIds = new();
-        readonly List<string> names = new(), lastNames = new();
+        List<IAvatar> Players() => SharedWorld.Everyone(world.Player).Where(a => a != null && a.Present).ToList();
 
         void Keep(float dt)
         {
-            players.Clear();
-            foreach (var a in SharedWorld.Everyone(world.Player)) if (a != null && a.Present) players.Add(a);
-            goneIds.Clear();
-            foreach (var k in sleepers.Keys)
-            {
-                bool here = false;
-                foreach (var a in players) if (a.NetId == k) { here = true; break; }
-                if (!here) goneIds.Add(k);
-            }
-            foreach (var k in goneIds) sleepers.Remove(k);
-            still.Clear();
-            foreach (var a in players) if (!sleepers.ContainsKey(a.NetId)) still.Add(a);
+            var players = Players();
+            var ids = players.Select(a => a.NetId).ToHashSet();
+            foreach (var gone in sleepers.Keys.Where(k => !ids.Contains(k)).ToList()) sleepers.Remove(gone);
+            var still = players.Where(a => !sleepers.ContainsKey(a.NetId)).ToList();
             bool all = sleepers.Count > 0 && still.Count == 0;
 
             // who sleeps, who is awake: to everyone, when it changes (and now and then while anyone sleeps: a newcomer)
-            names.Clear();
-            foreach (var a in still) names.Add(a.DisplayName ?? "someone");
-            names.Add(null);
-            foreach (var z in sleepers.Values) names.Add(z.Who.DisplayName ?? "someone");
-            string status = lastStatus;
-            if (!SameNames(names, lastNames) || lastCounts != (sleepers.Count, players.Count))
-            {
-                lastNames.Clear(); lastNames.AddRange(names); lastCounts = (sleepers.Count, players.Count);
-                var wake = new List<string>(); var asleep = new List<string>();
-                foreach (var a in still) wake.Add(a.DisplayName ?? "someone");
-                foreach (var z in sleepers.Values) asleep.Add(z.Who.DisplayName ?? "someone");
-                status = string.Join("\n", sleepers.Count.ToString(CultureInfo.InvariantCulture), players.Count.ToString(CultureInfo.InvariantCulture),
-                    string.Join("\t", wake), string.Join("\t", asleep));
-            }
+            string status = string.Join("\n", sleepers.Count.ToString(CultureInfo.InvariantCulture), players.Count.ToString(CultureInfo.InvariantCulture),
+                string.Join("\t", still.Select(a => a.DisplayName ?? "someone")), string.Join("\t", sleepers.Values.Select(s => s.Who.DisplayName ?? "someone")));
             statusT -= dt;
             if (status != lastStatus || (sleepers.Count > 0 && statusT <= 0f))
             {
@@ -239,15 +216,6 @@ namespace Hearthwick.Player
         }
 
         /// <summary>Everyone sleeps: the clock moves on (the fires slept by tended first), and everyone wakes.</summary>
-        (int, int) lastCounts = (-1, -1);
-
-        static bool SameNames(List<string> a, List<string> b)
-        {
-            if (a.Count != b.Count) return false;
-            for (int i = 0; i < a.Count; i++) if (a[i] != b[i]) return false;
-            return true;
-        }
-
         void Pass()
         {
             pendT = -1f;
@@ -297,25 +265,25 @@ namespace Hearthwick.Player
         // ---- the HUD
 
         /// <summary>What T does here now, and who is still awake (Core/PlayerActions.cs).</summary>
-        public void Actions(GameWorld w, List<PlayerAction> into)
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             var p = world.Player;
             if (Asleep)
             {
                 if (phase == Phase.Dozing && !Alone)
                 {
-                    into.Add(PlayerAction.Note(awake.Length > 0 ? Loc.F("Asleep: waiting for {0}", Names(awake)) : Loc.T("Asleep")));
-                    into.Add(PlayerAction.Key(GameInput.Skip, Loc.T("Wake up"), ActionSlot.Context, 0));
+                    yield return PlayerAction.Note(awake.Length > 0 ? Loc.F("Asleep: waiting for {0}", Names(awake)) : Loc.T("Asleep"));
+                    yield return PlayerAction.Key(GameInput.Skip, Loc.T("Wake up"), ActionSlot.Context, 0);
                 }
-                return;
+                yield break;
             }
-            if (phase != Phase.None) return;
+            if (phase != Phase.None) yield break;
             string where = Where(p);
-            if (where == null) return;
+            if (where == null) yield break;
             bool night = CampfireFeature.RestNight(world.Time.Hour);
             string what = where == "bed" ? (night ? Loc.T("Sleep until morning") : Loc.T("Take a nap")) : (night ? Loc.T("Rest until morning") : Loc.T("Rest a couple of hours"));
             if (SharedWorld.PlayerCount > 1) what = Loc.F("{0} (when everyone sleeps)", what);
-            into.Add(PlayerAction.Key(GameInput.Skip, what, ActionSlot.Context, 0));
+            yield return PlayerAction.Key(GameInput.Skip, what, ActionSlot.Context, 0);
         }
 
         static string Names(string[] n) => n.Length switch

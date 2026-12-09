@@ -74,7 +74,7 @@ namespace Hearthwick.Net
             AddChild(bubble);
             SetLook(look);
             // doors open for other players too
-            Hearthwick.World.DoorOpeners.Add(this);
+            AddToGroup("door_openers");
             Visible = false;
             // after the world's features (the train moves first, then they sit in it)
             ProcessPriority = 10;

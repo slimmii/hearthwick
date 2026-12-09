@@ -84,8 +84,8 @@ namespace Hearthwick.UI
             if (!Visible || rig == null) return;
             if (!Core.GameInput.Typing)
             {
-                if (Core.GameInput.Pressed(Core.GameInput.Left)) Facing -= (float)delta * 2f;
-                if (Core.GameInput.Pressed(Core.GameInput.Right)) Facing += (float)delta * 2f;
+                if (Input.IsActionPressed(Core.GameInput.Left)) Facing -= (float)delta * 2f;
+                if (Input.IsActionPressed(Core.GameInput.Right)) Facing += (float)delta * 2f;
             }
             rig.Rotation = new Vector3(0, Facing, 0);
         }

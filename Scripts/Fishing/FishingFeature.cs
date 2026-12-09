@@ -111,8 +111,8 @@ namespace Hearthwick.Fishing
                 Scale = new Vector3(len * 0.6f * Mathf.Lerp(0.8f, 1.25f, Mathf.Clamp((f.Species.Wide - 0.1f) / 0.06f, 0f, 1f)), 1f, len),
             };
             AddChild(node);
-            node.SetInstanceShaderParameter(PFade, 0f);
-            node.SetInstanceShaderParameter(PGlow, f.Species.Glows ? 1f : 0f);       // (the shader lights it by night)
+            node.SetInstanceShaderParameter("fade", 0f);
+            node.SetInstanceShaderParameter("glow", f.Species.Glows ? 1f : 0f);       // (the shader lights it by night)
             return new View { Key = key, Fish = f, Node = node, Length = len, WagPhase = Rnd(0f, 6f), RiseIn = Rnd(1f, 12f) };
         }
 
@@ -124,9 +124,6 @@ namespace Hearthwick.Fishing
             foreach (var o in others.Values) if (o.State.Phase != FishPhase.None && o.State.FishCode == code) return o;
             return null;
         }
-
-        // (shader parameters by name, made once: a string where Godot wants a StringName makes a new one per call)
-        static readonly StringName PFade = "fade", PGlow = "glow", PWagPhase = "wag_phase", PWag = "wag";
 
         void UpdateViews(float dt, Angler me)
         {
@@ -199,9 +196,9 @@ namespace Hearthwick.Fishing
                         rings?.Ripple(new Vector3(want.X, surface, want.Y), 0.05f, 0.4f + v.Length * 0.3f, 1.5f, 0.45f);
                 }
                 v.Node.Rotation = new Vector3(0, v.Yaw, 0);
-                v.Node.SetInstanceShaderParameter(PFade, v.Fade);
-                v.Node.SetInstanceShaderParameter(PWagPhase, v.WagPhase);
-                v.Node.SetInstanceShaderParameter(PWag, Mathf.Clamp(0.35f + speed * 0.6f, 0f, 1.6f));
+                v.Node.SetInstanceShaderParameter("fade", v.Fade);
+                v.Node.SetInstanceShaderParameter("wag_phase", v.WagPhase);
+                v.Node.SetInstanceShaderParameter("wag", Mathf.Clamp(0.35f + speed * 0.6f, 0f, 1.6f));
             }
             if (dead.Count > 0)
             {
@@ -477,16 +474,13 @@ namespace Hearthwick.Fishing
             }
         }
 
-        readonly Angler self = new();
-
         public void Tick(double delta)
         {
             if (world?.Player == null) return;
             float dt = (float)Math.Min(delta, 0.1);
             now += dt;
             TickLine(dt);
-            var me = self;   // (one kept, not a new one every frame)
-            me.Gear = gear; me.State = NetState;
+            var me = new Angler { Gear = gear, State = NetState };
             DriveOthers(dt);
             UpdateViews(dt, me);
             gear.Drive(world, world.Player.Rig, me.State, dt);
@@ -506,10 +500,10 @@ namespace Hearthwick.Fishing
         }
         public float InteractRadius => phase == FishPhase.None ? CastMax + 1f : 1f;
         /// <summary>The HUD (Core/PlayerActions.cs): with a line out, how it is wound in (the key itself is the prompt).</summary>
-        public void Actions(GameWorld w, List<PlayerAction> into)
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             if (phase is FishPhase.Wait or FishPhase.Nibble or FishPhase.Bite or FishPhase.Hooked)
-                into.Add(PlayerAction.Note(Loc.T("Walk off to wind in")));
+                yield return PlayerAction.Note(Loc.T("Walk off to wind in"));
         }
 
         public string InteractPrompt => phase switch

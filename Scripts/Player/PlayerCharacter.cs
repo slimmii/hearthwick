@@ -121,14 +121,14 @@ namespace Hearthwick.Player
             if (climbT >= 0f) { ClimbStep(dt); return; }
             var cam = w?.Cam;
             bool controls = ControlsEnabled && !GameInput.Typing;
-            Vector2 input = controls ? GameInput.Vector(GameInput.Left, GameInput.Right, GameInput.Forward, GameInput.Back) : Vector2.Zero;
+            Vector2 input = controls ? Input.GetVector(GameInput.Left, GameInput.Right, GameInput.Forward, GameInput.Back) : Vector2.Zero;
             Vector3 wish = Vector3.Zero;
             if (cam != null && input != Vector2.Zero)
                 wish = (cam.Forward * -input.Y + cam.Right * input.X);
             if (wish.LengthSquared() > 1f) wish = wish.Normalized();
             bool jump = controls && GameInput.JustPressed(GameInput.Jump);
-            bool sprint = controls && GameInput.Pressed(GameInput.Sprint);
-            bool slow = controls && GameInput.Pressed(GameInput.Walk);
+            bool sprint = controls && Input.IsActionPressed(GameInput.Sprint);
+            bool slow = controls && Input.IsActionPressed(GameInput.Walk);
             if (OnLadder != null) { LadderStep(dt, wish, jump, sprint); return; }
             if (Seated != null) { SitStep(dt, wish, jump); return; }
             if (OnCliff) { CliffStep(dt, input, jump, slow); return; }
@@ -204,26 +204,11 @@ namespace Hearthwick.Player
             if (IsOnFloor() && !Swimming)
             {
                 var from = GlobalPosition + Vector3.Up * 0.3f;
-                if (Probe(from, GlobalPosition + Vector3.Down * 0.2f, FloorMask, out var floor)) drop = Mathf.Clamp(floor.Y - GlobalPosition.Y, -0.15f, 0.03f);
+                var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, GlobalPosition + Vector3.Down * 0.2f, FloorMask));
+                if (hit.Count > 0) drop = Mathf.Clamp(hit["position"].AsVector3().Y - GlobalPosition.Y, -0.15f, 0.03f);
             }
             rigDrop = Mathf.Lerp(rigDrop, drop, 1f - Mathf.Exp(-dt * 25f));
             Rig.Position = new Vector3(0, rigDrop, 0);
-        }
-
-        RayCast3D probe;
-
-        /// <summary>A ray from `from` to `to` against `mask`, cast by a ray node asked by hand (IntersectRay makes a query,
-        /// an exclude array and a dictionary per call, every frame). Where it hit, if it did.</summary>
-        bool Probe(Vector3 from, Vector3 to, uint mask, out Vector3 point)
-        {
-            if (probe == null) { probe = new RayCast3D { Name = "Probe", Enabled = false, TopLevel = true }; AddChild(probe); }
-            probe.CollisionMask = mask;
-            probe.GlobalTransform = new Transform3D(Basis.Identity, from);
-            probe.TargetPosition = to - from;
-            probe.ForceRaycastUpdate();
-            bool hit = probe.IsColliding();
-            point = hit ? probe.GetCollisionPoint() : default;
-            return hit;
         }
 
         /// <summary>On land (and wading): runs toward the stick, jumps; deeper water slows it down.</summary>

@@ -21,10 +21,10 @@ namespace Hearthwick.Building
     [GameFeature("plots", 95)]
     public sealed partial class PlotsFeature : Node3D, IGameFeature, IMcpState, IActionSource
     {
-        public void Actions(GameWorld w, List<PlayerAction> into)
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             if (w.Player.Riding == null && w.Player.Seated == null && !w.Player.Swimming && !w.Player.OnCliff)
-                into.Add(PlayerAction.Key(GameInput.Plot, Loc.T("Plot"), ActionSlot.Global, 14));
+                yield return PlayerAction.Key(GameInput.Plot, Loc.T("Plot"), ActionSlot.Global, 14);
         }
 
         /// <summary>The player's plots, in the order they were made.</summary>
@@ -173,11 +173,13 @@ namespace Hearthwick.Building
             GD.Print($"[plots] ground changed over {range.X1 - range.X0 + 1} x {range.Z1 - range.Z0 + 1} samples in {sw.ElapsedMilliseconds} ms (pads {tStamp}, terrain {tTerrain - tStamp}, the rest {tEvents - tTerrain})");
         }
 
-        // (the engine's own search: walking the tree child by child from C# took 100 ms)
         static IEnumerable<CharacterBody3D> Bodies(Node n)
         {
-            foreach (var c in n.FindChildren("*", nameof(CharacterBody3D), true, false))
+            foreach (var c in n.GetChildren())
+            {
                 if (c is CharacterBody3D b) yield return b;
+                foreach (var d in Bodies(c)) yield return d;
+            }
         }
 
         // ---- new game / save / load

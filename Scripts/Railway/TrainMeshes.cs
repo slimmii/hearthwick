@@ -243,10 +243,7 @@ namespace Hearthwick.Trains
         /// <summary>The station house, its front (local -Z) toward the platform, in the houses' pudgy look (BuildingMesher.Pudgy.cs):
         /// plaster and chunky rounded timbers, fat round corner posts, a stone plinth, the puffed hip roof with rolled edges, a
         /// door between windows, a clock over the door, a chubby chimney; with a canopy reaching out over the platform.</summary>
-        public static Mesh StationHouse(float canopyDepth, int seed, bool snow = false) => StationHouseData(canopyDepth, seed, snow).ToMesh();
-
-        /// <summary>StationHouse's arrays (any thread).</summary>
-        public static MeshData StationHouseData(float canopyDepth, int seed, bool snow = false)
+        public static Mesh StationHouse(float canopyDepth, int seed, bool snow = false)
         {
             var b = new MeshBuilder();
             var rnd = new Random(seed);
@@ -352,7 +349,7 @@ namespace Hearthwick.Trains
                 for (float x = -cl * 0.5f + 0.25f; x < cl * 0.5f - 0.1f; x += 0.5f)
                     b.Ellipsoid(new Vector3(x, top1 - 0.08f, -canopyDepth + 0.02f), new Vector3(0.2f, 0.17f, 0.08f), Palette.White, 6, 10);
             }
-            return b.ToData();
+            return b.ToMesh();
         }
 
         /// <summary>A station name board on two posts (the label is a Label3D the caller adds at y = 2.15).</summary>

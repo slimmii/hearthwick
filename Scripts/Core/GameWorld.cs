@@ -52,22 +52,7 @@ namespace Hearthwick.Core
         public GameMode Mode { get; private set; } = GameMode.Title;
         public bool Ready { get; private set; }
 
-        public T Feature<T>() where T : class
-        {
-            // (asked every frame all over: kept per type, so no iterator is made; looked up again when the list grew)
-            if (ReferenceEquals(Found<T>.World, this) && Found<T>.Count == Features.Count) return Found<T>.Value;
-            T v = null;
-            foreach (var f in Features) if (f is T t) { v = t; break; }
-            Found<T>.Value = v; Found<T>.Count = Features.Count; Found<T>.World = this;
-            return v;
-        }
-
-        static class Found<T> where T : class
-        {
-            public static GameWorld World;
-            public static int Count;
-            public static T Value;
-        }
+        public T Feature<T>() where T : class => Features.OfType<T>().FirstOrDefault();
 
         public override void _EnterTree() { Current = this; }
 
@@ -103,11 +88,6 @@ namespace Hearthwick.Core
                 var f = (IGameFeature)Activator.CreateInstance(e.Type);
                 if (f is Node n) { n.Name = e.Type.Name; AddChild(n); }
                 Features.Add(f);
-            }
-            foreach (var f in Features)
-            {
-                try { f.Prepare(this); }
-                catch (Exception ex) { GD.PrintErr($"[world] feature {f.GetType().Name} failed to prepare: {ex}"); }
             }
             foreach (var f in Features)
             {
@@ -169,18 +149,12 @@ namespace Hearthwick.Core
             if (!Ready) return;
             float dt = (float)delta;
             InteractUsed = false;
-            bool timed = TickTimes.On;   // world_perf times the ticks (Core/TickTimes.cs)
-            if (timed) TickTimes.Frame();
             foreach (var f in Features)
             {
-                long t0 = timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 try { f.Tick(dt); }
                 catch (Exception ex) { GD.PrintErr($"[world] {f.GetType().Name}.Tick: {ex.Message}"); }
-                if (timed) TickTimes.Add(f, t0);
             }
-            long tf = timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             UpdateFocus();
-            if (timed) TickTimes.Add("(focus)", tf);
             if (Mode == GameMode.Play && Focus != null && !InteractUsed && GameInput.JustPressed(GameInput.Interact)) Interact(Focus);
         }
 
@@ -189,7 +163,7 @@ namespace Hearthwick.Core
             Focus = null;
             inReach.Clear();
             scored.Clear();
-            if (Mode != GameMode.Play || Player.Fainted || SharedWorld.LocalAbsent) { picked = null; return; }
+            if (Mode != GameMode.Play || Player.Fainted) { picked = null; return; }
             var p = Player.GlobalPosition;
             bool riding = Player.Riding != null;
             if (riding) p = Player.Riding.GlobalPosition;
@@ -230,13 +204,10 @@ namespace Hearthwick.Core
             Player.Teleport(SpawnPoint(), 0f);
             Time.SetHour(9f);
             Time.Day = 1;
-            var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var f in Features)
             {
-                long t0 = sw.ElapsedMilliseconds;
                 try { f.NewGame(); }
                 catch (Exception ex) { GD.PrintErr($"[world] {f.GetType().Name}.NewGame: {ex}"); }
-                if (sw.ElapsedMilliseconds - t0 > 50) GD.Print($"[world] {f.GetType().Name} new game {sw.ElapsedMilliseconds - t0} ms");
             }
         }
 
@@ -288,14 +259,12 @@ namespace Hearthwick.Core
             foreach (var f in Features)
             {
                 var id = FeatureCatalog.All.FirstOrDefault(e => e.Type == f.GetType())?.Id ?? f.GetType().Name;
-                long t0 = System.Environment.TickCount64;
                 try
                 {
                     if (feats[id] != null) f.Load(feats[id]);
                     else f.NewGame();
                 }
                 catch (Exception ex) { GD.PrintErr($"[world] {id}.Load: {ex}"); }
-                if (System.Environment.TickCount64 - t0 > 50) GD.Print($"[world] {id} load {System.Environment.TickCount64 - t0} ms");
             }
         }
     }

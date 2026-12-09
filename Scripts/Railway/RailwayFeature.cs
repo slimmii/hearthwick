@@ -44,20 +44,11 @@ namespace Hearthwick.Trains
             hf = w.HF;
             if (rail.Points.Count < 8 || hf.RailTop.Length == 0) { GD.Print("[railway] no railway in this world"); return; }
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            shapes = new StaticShapes(GetWorld3D()) { Batching = true };
+            shapes = new StaticShapes(GetWorld3D());
             Track();
             Bridges();
-            // (the station houses' meshes worked out on worker threads first)
-            Mat.Warm();
-            var houses = new MeshData[rail.Stations.Count];
-            System.Threading.Tasks.Parallel.For(0, houses.Length, i =>
-            {
-                var (_, depth, seed, snow) = HouseOf(rail.Stations[i]);
-                houses[i] = TrainMeshes.StationHouseData(depth, seed, snow);
-            });
-            for (int i = 0; i < houses.Length; i++) Station(rail.Stations[i], houses[i]);
+            foreach (var st in rail.Stations) Station(st);
             Crossings();
-            shapes.EndBatch();
             int nodes = inst.Build(this, "rail_");
             Train = new Train();
             AddChild(Train);
@@ -102,9 +93,7 @@ namespace Hearthwick.Trains
             var sleeper = new InstKind { Id = "sleeper", Mesh = SleeperMesh(), VisibleTo = 240f, Chunk = 64f, Shadow = false };
             const float chunk = 64f;
             int chunks = (int)MathF.Ceiling(rail.Length / chunk);
-            // (each 64 m of track worked out on a worker thread, put in the world here in order)
-            var made = new (MeshData Mesh, List<Transform3D> Sleepers)[chunks];
-            System.Threading.Tasks.Parallel.For(0, chunks, k =>
+            for (int k = 0; k < chunks; k++)
             {
                 var b = new MeshBuilder();
                 float s0 = k * chunk, s1 = MathF.Min(rail.Length, (k + 1) * chunk);
@@ -134,19 +123,13 @@ namespace Hearthwick.Trains
                         }
                     }
                 }
-                var sleepers = new List<Transform3D>();
                 for (float s = s0 + 0.3f; s < s1; s += 0.68f)
                 {
                     var p = P(s); var f = Fwd(s);
-                    sleepers.Add(new Transform3D(Basis.LookingAt(f, Vector3.Up), p + Vector3.Down * 0.155f));
+                    inst.Add(sleeper, new Transform3D(Basis.LookingAt(f, Vector3.Up), p + Vector3.Down * 0.155f));
                 }
-                made[k] = (b.IsEmpty ? null : b.ToData(), sleepers);
-            });
-            for (int k = 0; k < chunks; k++)
-            {
-                foreach (var t in made[k].Sleepers) inst.Add(sleeper, t);
-                if (made[k].Mesh == null) continue;
-                var mi = new MeshInstance3D { Mesh = made[k].Mesh.ToMesh(), Name = $"Track_{k}", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                if (b.IsEmpty) continue;
+                var mi = b.ToInstance($"Track_{k}", shadows: false);
                 mi.VisibilityRangeEnd = 520f; mi.VisibilityRangeEndMargin = 40f;
                 AddChild(mi);
             }
@@ -248,18 +231,7 @@ namespace Hearthwick.Trains
 
         // ------------------------------------------------------------------ stations
 
-        /// <summary>Where a station's house stands (behind the middle of the platform) and what StationHouse makes it of.</summary>
-        (Vector3 At, float Depth, int Seed, bool Snow) HouseOf(StationSite st)
-        {
-            float platY = hf.RailAt(st.Along) + Heightfield.PlatformRise;
-            float back = StationSite.EdgeOffset + StationSite.PlatformWidth;
-            var mp = P(st.Along); var mr = Side(st.Along) * st.Side;
-            float houseD = back + 0.6f;
-            var houseAt = new Vector3(mp.X, platY - 0.06f, mp.Z) + mr * houseD;
-            return (houseAt, houseD - StationSite.EdgeOffset - 0.75f, st.Town.Seed + 3, WorldLayout.Snowy(new P2(houseAt.X, houseAt.Z)));
-        }
-
-        void Station(StationSite st, MeshData houseMesh)
+        void Station(StationSite st)
         {
             var b = new MeshBuilder();
             float half = StationSite.PlatformLength * 0.5f;
@@ -292,7 +264,7 @@ namespace Hearthwick.Trains
             float houseD = back + 0.6f;
             var houseAt = new Vector3(mp.X, platY - 0.06f, mp.Z) + mr * houseD;
             var houseBasis = Basis.LookingAt(-mr, Vector3.Up);
-            var house = new MeshInstance3D { Mesh = houseMesh.ToMesh(), Name = "StationHouse_" + st.Id, Transform = new Transform3D(houseBasis, houseAt) };
+            var house = new MeshInstance3D { Mesh = TrainMeshes.StationHouse(houseD - StationSite.EdgeOffset - 0.75f, st.Town.Seed + 3, WorldLayout.Snowy(new P2(houseAt.X, houseAt.Z))), Name = "StationHouse_" + st.Id, Transform = new Transform3D(houseBasis, houseAt) };
             house.VisibilityRangeEnd = 900f;
             AddChild(house);
             shapes.Box(new Transform3D(houseBasis, houseAt + houseBasis * new Vector3(0, 2.1f, 2.5f)), new Vector3(8.6f, 4.2f, 5.2f));
@@ -561,13 +533,7 @@ namespace Hearthwick.Trains
             if (Train == null) return;
             DriveTick(dt);
             if (SharedWorld.Follower) Train.Coast((float)dt);
-            else
-            {
-                // (in steps of a thirtieth of a second at most: a dedicated host with nobody in it runs at a few frames
-                // a second, and the train must stop at the platforms and keep its timetable as at full rate)
-                int n = Math.Max(1, (int)Math.Ceiling(dt * 30.0 - 1e-6));
-                for (int i = 0; i < n; i++) Train.Advance((float)(dt / n));
-            }
+            else Train.Advance((float)dt);
             Train.Place((float)dt, world);
             StandDriver();
             if (Riding)

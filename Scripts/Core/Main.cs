@@ -39,9 +39,6 @@ namespace Hearthwick.Core
         public override void _Ready()
         {
             Instance = this;
-            long tReady = (long)Time.GetTicksMsec();
-            ProcTex.Prepare();
-            if (Args.Has("proctex-check")) ProcTex.Check();
             GD.Print($"[main] {GameInfo.Title} {GameInfo.Version} (Godot {Engine.GetVersionInfo()["string"]})");
             Language.Init();
             GameInput.Setup();
@@ -51,28 +48,22 @@ namespace Hearthwick.Core
             // (a dedicated host generates the world of its world file)
             int seed = Args.Has("world-seed") ? (int)Args.GetFloat("world-seed", Hearthwick.World.WorldLayout.DefaultSeed)
                 : (Net.Dedicated.Active ? Net.Dedicated.WorldSeed() : null) ?? Hearthwick.World.WorldLayout.DefaultSeed;
-            long tPre = (long)Time.GetTicksMsec();
             Hearthwick.World.WorldLayout.Build(seed);
-            long tLayout = (long)Time.GetTicksMsec();
             GD.Print($"[main] world seed {Hearthwick.World.WorldLayout.Seed}: {Hearthwick.World.WorldLayout.BuildReport}");
             World = new GameWorld { Name = "World" };
             AddChild(World);
             World.Generate();
-            long tWorld = (long)Time.GetTicksMsec();
             Ui = new UiRoot { Name = "UI" };
             AddChild(Ui);
-            long tUi = (long)Time.GetTicksMsec();
 
             Mcp.McpHost.StartOnLaunch(GetTree(), Args.All);
             Stream.StreamHost.StartOnLaunch(GetTree(), Args.All);
-            GD.Print($"[main] start: engine {tReady} ms, setup {tPre - tReady} ms, layout {tLayout - tPre} ms, world {tWorld - tLayout} ms, ui {tUi - tWorld} ms, servers {(long)Time.GetTicksMsec() - tUi} ms");
 
             CallDeferred(MethodName.StartFlow);
         }
 
         void StartFlow()
         {
-            GD.Print($"[main] start flow {Time.GetTicksMsec()} ms after launch");
             if (Args.Has("hour")) World.Time.SetHour(Args.GetFloat("hour", 9));
             if (Args.Has("freeze-time")) World.Time.Frozen = true;
 
@@ -114,7 +105,6 @@ namespace Hearthwick.Core
                 World.Toast(err != null ? Net.NetText.Shown(err) : Loc.F("Open to the network: others join at {0}", Net.NetFeature.Instance?.JoinAddress));
             }
             if (Args.Has("agents") && World.Mode == GameMode.Play) Agents.AgentGatewayFeature.Instance?.OpenFromArgs();
-            GD.Print($"[main] {World.Mode} {Time.GetTicksMsec()} ms after launch (GCs {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}, paused {GC.GetTotalPauseDuration().TotalMilliseconds:0} ms, {GC.GetTotalAllocatedBytes() >> 20} MB allocated)");
 
             if (Args.Get("screenshot") is { Length: > 0 } shot)
             {
@@ -167,16 +157,12 @@ namespace Hearthwick.Core
 
         public void StartNewGame(Appearance a)
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
             Ui.Title.Close();
             World.NewGame(a);
-            long tNew = sw.ElapsedMilliseconds;
             World.SetMode(GameMode.Play);
             Ui.Hud.ShowBanner(Loc.T("Welcome to Hearthwick"));
             World.Toast(Loc.F("Welcome, {0}! Walk up to an empty lot's sign and press {1} to build.", a.Name, PlayerAction.CapText(GameInput.Interact)));
-            long tMode = sw.ElapsedMilliseconds;
             SaveSystem.Save(World);
-            GD.Print($"[main] new game: features {tNew} ms, play mode {tMode - tNew} ms, save {sw.ElapsedMilliseconds - tMode} ms");
         }
 
         // ---- multiplayer

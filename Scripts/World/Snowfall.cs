@@ -87,8 +87,6 @@ namespace Hearthwick.World
             AddChild(flakes);
         }
 
-        static readonly StringName WindP = "wind";   // (made once: a string where Godot wants a StringName makes one per call)
-
         public override void _Process(double delta)
         {
             var cam = world?.Cam?.Camera;
@@ -100,7 +98,7 @@ namespace Hearthwick.World
             flakes.Emitting = Falling > 0.02f;
             if (flakes.Emitting) flakes.AmountRatio = Mathf.Clamp(Falling, 0.05f, 1f);
             var wind = Wind(world.Time.Day, world.Time.Hour);
-            fall.SetShaderParameter(WindP, wind);
+            fall.SetShaderParameter("wind", wind);
             // the slab the flakes start in: round the camera, pushed a little the way it looks (more of them in view) and
             // upwind by about how far they drift on the way down
             var ahead = -cam.GlobalTransform.Basis.Z; ahead.Y = 0;

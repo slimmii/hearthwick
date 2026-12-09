@@ -139,18 +139,9 @@ namespace Hearthwick.Ambient
             float dt = Mathf.Min((float)delta, 0.1f);
             var player = world.Player.Riding?.GlobalPosition ?? world.Player.GlobalPosition;
             bool night = world.Time.Night > 0.6f, follower = SharedWorld.Follower, others = SharedWorld.Others.Count > 0;
-            // (a dedicated host's own player is parked out of the world: nothing is shown or stirred for it, and with
-            // nobody else here there is nothing to do)
-            bool absent = SharedWorld.LocalAbsent;
-            if (absent && !others && !follower)
-            {
-                if (!allHidden) { foreach (var a in Animals) if (a.Visible) a.Visible = false; allHidden = true; }
-                return;
-            }
-            allHidden = false;
             foreach (var a in Animals)
             {
-                float d = absent ? float.MaxValue : new Vector2(a.Position.X - player.X, a.Position.Z - player.Z).Length();
+                float d = new Vector2(a.Position.X - player.X, a.Position.Z - player.Z).Length();
                 bool asleep = (night && a is Chicken) || a.Away;
                 bool show = d < a.ShowRange && !asleep;
                 if (a.Visible != show) a.Visible = show;
@@ -172,11 +163,8 @@ namespace Hearthwick.Ambient
                 if (show) a.SetShadows(d < ShadowRange);
                 a.Step(dt, near);
             }
-            // (butterflies, bees, fireflies and birds are only for the eye)
-            if (!Display.Headless) flyers.Tick(dt, player);
+            flyers.Tick(dt, player);
         }
-
-        bool allHidden;
 
         public void RegisterMcp(McpRegistry r)
         {
