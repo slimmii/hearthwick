@@ -1,6 +1,7 @@
 // The ground's meshes (32 x 44 chunks of 64 m, painted with vertex colours: meadow greens, sand at the water and along
 // the beaches, rock on steep slopes and cliffs, snow on the peaks, dirt roads, cobbled plazas and streets, the railway's
-// gravel bed and paved platforms), its collision (square HeightMapShape3D tiles) and the water (a sheet at sea level
+// gravel bed and paved platforms; each chunk a near mesh and a far one, and further out the far ones of 4 x 4 chunks
+// drawn as one, Terrain.Blocks.cs), its collision (square HeightMapShape3D tiles) and the water (a sheet at sea level
 // that runs on to the horizon, and a ribbon along every river). Where a cave of the mountains opens (Caves/Model/CaveLayout.cs) the
 // ground has a hole: its cells are left out of the mesh (a skirt hangs from the hole's rim) and its samples out of the
 // collision, and the cave's own mesh brings the ground back there (Caves/CavesFeature.cs).
@@ -64,6 +65,9 @@ namespace Hearthwick.World
                 int k = i;
                 jobs[k] = System.Threading.Tasks.Task.Run(() => { var d = ChunkArrays(k % chunks, k / chunks); return (d, FarArrays(d)); });
             }
+            // the far blocks' arrays (Terrain.Blocks.cs) are the far arrays of their chunks put together, each as soon as
+            // its chunks' are ready
+            var blockJobs = StartBlocks(jobs, chunks, rows);
             double waited = 0;
             for (int i = 0; i < count; i++)
             {
@@ -72,27 +76,29 @@ namespace Hearthwick.World
                 waited += sw.Elapsed.TotalMilliseconds - w0;
                 jobs[i] = null;
                 var near = ChunkMesh(dn);
-                near.VisibilityRangeEnd = FarFrom; near.VisibilityRangeEndMargin = 24f;
+                near.VisibilityRangeEnd = FarFrom; near.VisibilityRangeEndMargin = FarMargin;
                 AddChild(near);
                 var lo = ChunkMesh(df);
                 lo.Name += "_far";
-                lo.VisibilityRangeBegin = FarFrom; lo.VisibilityRangeBeginMargin = 24f;
+                lo.VisibilityRangeBegin = FarFrom; lo.VisibilityRangeBeginMargin = FarMargin;
                 lo.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 AddChild(lo);
                 chunkNodes[(dn.Cx, dn.Cz)] = (near, lo);
             }
             long tArrays = tMats + (long)waited;
+            long tChunks = sw.ElapsedMilliseconds;
+            AddBlocks(blockJobs);
             long tMeshes = sw.ElapsedMilliseconds;
             BuildCollision();
             long tCollision = sw.ElapsedMilliseconds;
             BuildWater();
             GD.Print($"[terrain] built in {sw.ElapsedMilliseconds} ms: caves {tCaves} ms, materials {tMats - tCaves} ms, waiting for the arrays {tArrays - tMats} ms, " +
-                $"meshes {tMeshes - tArrays} ms, collision {tCollision - tMeshes} ms, water {sw.ElapsedMilliseconds - tCollision} ms");
+                $"meshes {tChunks - tArrays} ms, blocks {tMeshes - tChunks} ms, collision {tCollision - tMeshes} ms, water {sw.ElapsedMilliseconds - tCollision} ms");
         }
 
         /// <summary>Redraws the ground over a range of heightfield samples (inclusive) after their heights changed: the chunks
-        /// that hold them or their neighbours (normals look one sample further), and the collision (with collision=false
-        /// only once CommitCollision is called).</summary>
+        /// that hold them or their neighbours (normals look one sample further), the far blocks those are in, and the
+        /// collision (with collision=false only once CommitCollision is called).</summary>
         public void Refresh((int X0, int Z0, int X1, int Z1) r, bool collision = true)
         {
             int chunks = (HF.NX - 1) / ChunkCells, rows = (HF.NZ - 1) / ChunkCells;
@@ -103,9 +109,12 @@ namespace Hearthwick.World
                 {
                     if (!chunkNodes.TryGetValue((cx, cz), out var nodes)) continue;
                     var d = ChunkArrays(cx, cz);
+                    var far = FarArrays(d);
                     nodes.Near.Mesh = ChunkArrayMesh(d);
-                    nodes.Far.Mesh = ChunkArrayMesh(FarArrays(d));
+                    nodes.Far.Mesh = ChunkArrayMesh(far);
+                    PatchBlock(d, far);
                 }
+            CommitBlocks();
             if (tiles == null) return;
             int tx0 = Math.Max(0, (r.X0 - 1) / TileCells), tx1 = Math.Min(tilesX - 1, r.X1 / TileCells);
             int tz0 = Math.Max(0, (r.Z0 - 1) / TileCells), tz1 = Math.Min(tilesZ - 1, r.Z1 / TileCells);
@@ -152,6 +161,9 @@ namespace Hearthwick.World
 
         /// <summary>Past this distance a chunk is drawn from a mesh with a quarter of the vertices per side.</summary>
         public static readonly float FarFrom = Core.Args.Has("no-terrain-lod") ? 1e6f : 420f;
+        /// <summary>The near and far meshes' margin round FarFrom (with no fade it only keeps a mesh from switching back
+        /// and forth at the line).</summary>
+        const float FarMargin = 24f;
         const int FarStep = 4;
 
         /// <summary>The low-detail version of a chunk: every FarStep-th vertex, and a skirt hanging down from its rim so no
@@ -253,19 +265,27 @@ namespace Hearthwick.World
 
         MeshInstance3D ChunkMesh(ChunkData d) => new() { Mesh = ChunkArrayMesh(d), Name = $"Chunk_{d.Cx}_{d.Cz}" };
 
-        ArrayMesh ChunkArrayMesh(ChunkData d)
+        ArrayMesh ChunkArrayMesh(ChunkData d) => GroundMesh(d.V, d.N, d.C, d.UV, d.I);
+
+        /// <summary>A mesh of the ground (one surface with the shared ground material).</summary>
+        ArrayMesh GroundMesh(Vector3[] v, Vector3[] n, Color[] c, Vector2[] uv, int[] idx)
+        {
+            var mesh = new ArrayMesh();
+            AddGroundSurface(mesh, v, n, c, uv, idx);
+            return mesh;
+        }
+
+        void AddGroundSurface(ArrayMesh mesh, Vector3[] v, Vector3[] n, Color[] c, Vector2[] uv, int[] idx)
         {
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = d.V;
-            arrays[(int)Mesh.ArrayType.Normal] = d.N;
-            arrays[(int)Mesh.ArrayType.Color] = d.C;
-            arrays[(int)Mesh.ArrayType.TexUV] = d.UV;
-            arrays[(int)Mesh.ArrayType.Index] = d.I;
-            var mesh = new ArrayMesh();
+            arrays[(int)Mesh.ArrayType.Vertex] = v;
+            arrays[(int)Mesh.ArrayType.Normal] = n;
+            arrays[(int)Mesh.ArrayType.Color] = c;
+            arrays[(int)Mesh.ArrayType.TexUV] = uv;
+            arrays[(int)Mesh.ArrayType.Index] = idx;
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             mesh.SurfaceSetMaterial(0, groundMat);
-            return mesh;
         }
 
         static Color C(string h) => Color.FromHtml(h);
