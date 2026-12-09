@@ -60,7 +60,7 @@ namespace Hearthwick.Villagers
                 OutlineSize = 8, Modulate = Colors.White, OutlineModulate = new Color(0.2f, 0.12f, 0.06f, 0.9f), VisibilityRangeEnd = 9f,
             };
             AddChild(nameLabel);
-            AddToGroup("door_openers");
+            Hearthwick.World.DoorOpeners.Add(this);
         }
 
         /// <summary>A new look (someone became them: Player/BecomeFeature.cs): the rig is built again.</summary>

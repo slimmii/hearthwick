@@ -51,7 +51,7 @@ namespace Hearthwick.Horses
             horse.Ready += () =>
             {
                 // (nothing of the world's: no doors open for it, nobody bumps into it)
-                horse.RemoveFromGroup("door_openers");
+                Hearthwick.World.DoorOpeners.Remove(horse);
                 horse.CollisionLayer = 0;
                 horse.CollisionMask = 0;
                 horse.PuppetTo(Vector3.Zero, 0.8f, 0f);

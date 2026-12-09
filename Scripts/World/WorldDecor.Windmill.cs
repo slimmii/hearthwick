@@ -494,7 +494,7 @@ namespace Hearthwick.World
             if (!near)
             {
                 var doorAt = mill.ToGlobal(millDoorAt);
-                foreach (var o in DoorOpeners.Positions(GetTree()))
+                foreach (var o in DoorOpeners.Positions())
                     // (a cheap test on the ground first: the distance in the mill's frame is never shorter)
                     if (new Vector2(o.X - doorAt.X, o.Z - doorAt.Z).LengthSquared() < 4.0f && mill.ToLocal(o).DistanceTo(millDoorAt) < 2.0f) { near = true; break; }
             }

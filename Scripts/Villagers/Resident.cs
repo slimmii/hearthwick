@@ -90,7 +90,7 @@ namespace Hearthwick.Villagers
                 OutlineSize = 10, Modulate = Palette.Hex("#6a7fc4"), OutlineModulate = Palette.Hex("#f4f1ff"), Visible = false, VisibilityRangeEnd = 30f,
             };
             AddChild(zzz);
-            AddToGroup("door_openers");
+            Hearthwick.World.DoorOpeners.Add(this);
         }
 
         /// <summary>A new look (or name): the rig is built again.</summary>

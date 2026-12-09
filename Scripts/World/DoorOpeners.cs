@@ -1,6 +1,6 @@
-// Who swings doors open as they come near (remote players, residents, villagers, horses: the nodes in the group
-// "door_openers"). The group is asked once a frame for the whole world and the positions are kept in a list that is
-// reused, so the lots and the windmill do not each make a Godot array, a StringName and an enumerator per door.
+// Who swings doors open as they come near: remote players, residents, villagers and horses say so themselves (Add),
+// and their positions are gathered once a frame for the whole world into a list that is reused, so the lots and the
+// windmill ask nothing of the scene tree per door (a group query makes a Godot array and its wrappers every time).
 using System.Collections.Generic;
 using Godot;
 
@@ -8,7 +8,7 @@ namespace Hearthwick.World
 {
     public static class DoorOpeners
     {
-        static readonly StringName Group = "door_openers";
+        static readonly List<Node3D> openers = new();
         static readonly List<Vector3> positions = new();
         static ulong frame = ulong.MaxValue;
 
@@ -16,18 +16,24 @@ namespace Hearthwick.World
         /// (doors have no collision; gates are shut or open by their shape, not by their angle), so they are not swung there.</summary>
         public static readonly bool Headless = DisplayServer.GetName() == "headless";
 
-        /// <summary>Where every door opener stands this frame (asked of the tree at most once a frame).</summary>
-        public static List<Vector3> Positions(SceneTree tree)
+        /// <summary>Doors open for this one from now on (until it is freed, or Remove).</summary>
+        public static void Add(Node3D who) { if (!openers.Contains(who)) openers.Add(who); }
+
+        public static void Remove(Node3D who) => openers.Remove(who);
+
+        /// <summary>Where every door opener in the tree stands this frame (gathered at most once a frame).</summary>
+        public static List<Vector3> Positions()
         {
             ulong now = Engine.GetProcessFrames();
             if (now == frame) return positions;
             frame = now;
             positions.Clear();
-            var nodes = tree.GetNodesInGroup(Group);
-            for (int i = 0, n = nodes.Count; i < n; i++)
-                if (nodes[i] is Node3D c) positions.Add(c.GlobalPosition);
-            // (freed now rather than left to the finalizer: Array<T> is a view of an Array, which holds the native one)
-            ((Godot.Collections.Array)nodes).Dispose();
+            for (int i = openers.Count - 1; i >= 0; i--)
+            {
+                var n = openers[i];
+                if (!GodotObject.IsInstanceValid(n)) { openers.RemoveAt(i); continue; }
+                if (n.IsInsideTree()) positions.Add(n.GlobalPosition);
+            }
             return positions;
         }
     }

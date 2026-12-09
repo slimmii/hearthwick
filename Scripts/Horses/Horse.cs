@@ -128,7 +128,7 @@ namespace Hearthwick.Horses
             Face();
             FloorMaxAngle = Mathf.DegToRad(46f);
             FloorSnapLength = 0.5f;
-            AddToGroup("door_openers");
+            Hearthwick.World.DoorOpeners.Add(this);
             BuildRig();
         }
 
@@ -339,9 +339,9 @@ namespace Hearthwick.Horses
                 case HorseState.Ridden:
                 {
                     bool ctl = w != null && w.Mode == GameMode.Play && !GameInput.Typing;
-                    float fwd = ctl ? Input.GetActionStrength(GameInput.Forward) - Input.GetActionStrength(GameInput.Back) : 0f;
-                    float steer = ctl ? Input.GetActionStrength(GameInput.Right) - Input.GetActionStrength(GameInput.Left) : 0f;
-                    if (fwd > 0.1f) want = ctl && Input.IsActionPressed(GameInput.Sprint) ? GallopSpeed : ctl && Input.IsActionPressed(GameInput.Walk) ? WalkSpeed : CanterSpeed;
+                    float fwd = ctl ? GameInput.Strength(GameInput.Forward) - GameInput.Strength(GameInput.Back) : 0f;
+                    float steer = ctl ? GameInput.Strength(GameInput.Right) - GameInput.Strength(GameInput.Left) : 0f;
+                    if (fwd > 0.1f) want = ctl && GameInput.Pressed(GameInput.Sprint) ? GallopSpeed : ctl && GameInput.Pressed(GameInput.Walk) ? WalkSpeed : CanterSpeed;
                     else if (fwd < -0.1f) want = speed > 0.5f ? 0f : -1.6f;
                     float rate = Mathf.Lerp(2.4f, 1.4f, Mathf.Clamp(Mathf.Abs(speed) / GallopSpeed, 0f, 1f));
                     turn = -steer * rate * (Mathf.Abs(speed) > 0.3f || fwd != 0 ? 1f : 0.7f);

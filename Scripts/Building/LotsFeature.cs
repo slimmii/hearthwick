@@ -514,7 +514,7 @@ namespace Hearthwick.Building
         public void Tick(double dt)
         {
             if (world.Player == null) return;
-            var openers = DoorOpeners.Headless ? noOpeners : DoorOpeners.Positions(GetTree());
+            var openers = DoorOpeners.Headless ? noOpeners : DoorOpeners.Positions();
             bool night = world.Time.Night > 0.35f;
             foreach (var lot in Lots) lot.Step((float)dt, world, night, openers);
         }
