@@ -143,6 +143,8 @@ namespace Hearthwick.Horses
             rig?.QueueFree();
             rig = new Node3D { Name = "Rig" };
             AddChild(rig);
+            facedYaw = float.NaN;
+            posed = false;
             var coat = Look.CoatC;
             var light = coat.Lightened(0.25f);
             var dark = coat.Darkened(0.35f);
@@ -310,8 +312,13 @@ namespace Hearthwick.Horses
             way = new HorseWay(GameWorld.Current, GlobalPosition, where, 3.2f);
         }
 
+        /// <summary>The yaw the rig and the box were last turned to (NaN: not yet; Face does nothing while it holds).</summary>
+        float facedYaw = float.NaN;
+
         void Face()
         {
+            if (Yaw == facedYaw) return;
+            facedYaw = rig != null && box != null ? Yaw : float.NaN;
             if (rig != null) rig.Rotation = new Vector3(0, Yaw, 0);
             var turned = new Basis(Vector3.Up, Yaw);
             if (box != null) box.Transform = new Transform3D(turned, turned * new Vector3(0, 1.15f, -0.05f));
@@ -388,6 +395,14 @@ namespace Hearthwick.Horses
             float accel = want > speed ? (State == HorseState.Ridden ? 8f : 3f) : 8f;
             speed = Mathf.MoveToward(speed, want, accel * dt);
             Yaw += turn * dt;
+            // standing still on the floor where it was left: moving and sliding would leave it there, so it is done only
+            // now and then (the ground may change under it), and at once when something has moved it
+            if (Rider == null && want == 0f && speed == 0f && turn == 0f && State is HorseState.Idle or HorseState.Graze
+                && restFrames < RestCheck && GlobalPosition == restAt)
+            {
+                restFrames++;
+                return;
+            }
             var forward = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
             var v = Velocity;
             v.X = forward.X * speed; v.Z = forward.Z * speed;
@@ -400,8 +415,20 @@ namespace Hearthwick.Horses
                 float wa = w.Terrain.WaterAt(ahead.X, ahead.Z);
                 if (!float.IsNaN(wa) && wa - w.Terrain.HeightAt(ahead) > 1.3f && !DeckAt(ahead, wa)) { v.X = 0; v.Z = 0; speed = 0; }
             }
+            // far from every player and out of sight, walking on the floor, it moves and slides every few physics frames,
+            // the whole way of those frames at once (the shape is swept, so it bumps into the same things)
+            bool away = Rider == null && State != HorseState.Follow && IsOnFloor() && v.Y <= 0f && AwayFromAll();
+            if (away || pendingN > 0)
+            {
+                pending += v;
+                if (++pendingN < Batch && away) { Velocity = v; return; }
+                v = pending;
+            }
+            int frames = Math.Max(pendingN, 1);
+            pending = Vector3.Zero; pendingN = 0;
             Velocity = v;
             MoveAndSlide();
+            if (frames > 1) Velocity /= frames;
             if (w != null)
             {
                 float g = w.Terrain.HeightAt(GlobalPosition);
@@ -413,6 +440,8 @@ namespace Hearthwick.Horses
                 if (ex != q.X || ez != q.Z) { GlobalPosition = new Vector3(ex, q.Y, ez); speed = 0f; }
             }
             Face();
+            restAt = IsOnFloor() ? GlobalPosition : new Vector3(float.NaN, 0, 0);
+            restFrames = 0;
             // the rider sits in the saddle
             if (Rider != null)
             {
@@ -425,6 +454,29 @@ namespace Hearthwick.Horses
         }
 
         float wanted;
+        /// <summary>Where it stood on the floor after it last moved (NaN: not on the floor), and how many physics frames it
+        /// has stood there since without moving and sliding (RestCheck at most).</summary>
+        Vector3 restAt = new(float.NaN, 0, 0);
+        int restFrames;
+        const int RestCheck = 120;
+        /// <summary>The velocities of the physics frames not yet moved (far from everyone), and how many.</summary>
+        Vector3 pending;
+        int pendingN;
+        const int Batch = 3;
+        const float AwayRange = 100f;
+
+        bool AwayFromAll()
+        {
+            var w = GameWorld.Current;
+            if (w?.Player == null) return false;
+            SharedWorld.Nearest(w.Player, GlobalPosition, out float d);
+            return d > AwayRange && !CharacterRig.InSight(this, GlobalPosition, 2.2f, 2.2f);
+        }
+
+        // (a plot stamped into the ground, or taken away, under a horse at rest: it moves and slides at once)
+        Action<object> onGround;
+        public override void _EnterTree() => Events.On(Events.GroundChanged, onGround ??= _ => restAt = new Vector3(float.NaN, 0, 0));
+        public override void _ExitTree() { if (onGround != null) Events.Off(Events.GroundChanged, onGround); }
 
         /// <summary>Something to stand on over the water there (a bridge, a jetty)?</summary>
         bool DeckAt(Vector3 at, float water)
@@ -442,6 +494,9 @@ namespace Hearthwick.Horses
         }
 
         float BodyBob;
+        /// <summary>Whether the legs, neck and tail were posed last frame (false: unseen, the next pose goes straight there).</summary>
+        bool posed;
+        static readonly float[] GaitStill = { 0f, 0f, 0f, 0f }, GaitWalk = { 0.25f, 0.75f, 0f, 0.5f }, GaitTrot = { 0f, 0.5f, 0.5f, 0f }, GaitGallop = { 0.5f, 0.6f, 0f, 0.1f };
 
         public override void _Process(double delta)
         {
@@ -452,14 +507,22 @@ namespace Hearthwick.Horses
             float freq = 0.75f + s * 0.11f;
             phase = (phase + dt * freq * Math.Sign(speed == 0 ? 1 : speed)) % 1f;
             if (phase < 0) phase += 1f;
-            float k = 1f - Mathf.Exp(-dt * 12f);
+            bool grazing = State == HorseState.Graze && s < 0.2f;
+            float gallop = Mathf.Clamp((s - 7f) / 5f, 0f, 1f);
+            float bob = s > 0.2f ? Mathf.Abs(Mathf.Sin(Mathf.Tau * phase * (s < 7.5f ? 2f : 1f))) * (0.03f + gallop * 0.06f) : Mathf.Sin(time * 1.6f) * 0.008f;
+            BodyBob = bob;
+            // (the rest only poses the legs, neck and tail: a horse nobody sees skips it, and goes straight to the pose
+            // when it comes into view)
+            if (!CharacterRig.InSight(this, GlobalPosition, 2.2f, 2.2f)) { posed = false; return; }
+            float k = posed ? 1f - Mathf.Exp(-dt * 12f) : 1f, k4 = posed ? 1f - Mathf.Exp(-dt * 4f) : 1f;
+            posed = true;
             // gait offsets per leg (LF, RF, LH, RH) and swing size
             float[] off;
             float amp, knee;
-            if (s < 0.2f) { off = new[] { 0f, 0f, 0f, 0f }; amp = 0; knee = 0; }
-            else if (s < 3.6f) { off = new[] { 0.25f, 0.75f, 0f, 0.5f }; amp = 0.32f; knee = 0.5f; }
-            else if (s < 7.5f) { off = new[] { 0f, 0.5f, 0.5f, 0f }; amp = 0.45f; knee = 0.8f; }
-            else { off = new[] { 0.5f, 0.6f, 0f, 0.1f }; amp = 0.62f; knee = 1.0f; }
+            if (s < 0.2f) { off = GaitStill; amp = 0; knee = 0; }
+            else if (s < 3.6f) { off = GaitWalk; amp = 0.32f; knee = 0.5f; }
+            else if (s < 7.5f) { off = GaitTrot; amp = 0.45f; knee = 0.8f; }
+            else { off = GaitGallop; amp = 0.62f; knee = 1.0f; }
             for (int i = 0; i < 4; i++)
             {
                 float a = Mathf.Tau * (phase + off[i]);
@@ -468,18 +531,14 @@ namespace Hearthwick.Horses
                 upper[i].Rotation = upper[i].Rotation.Lerp(new Vector3(swing, 0, 0), k);
                 lower[i].Rotation = lower[i].Rotation.Lerp(new Vector3(bend, 0, 0), k);
             }
-            bool grazing = State == HorseState.Graze && s < 0.2f;
-            float gallop = Mathf.Clamp((s - 7f) / 5f, 0f, 1f);
-            float bob = s > 0.2f ? Mathf.Abs(Mathf.Sin(Mathf.Tau * phase * (s < 7.5f ? 2f : 1f))) * (0.03f + gallop * 0.06f) : Mathf.Sin(time * 1.6f) * 0.008f;
-            BodyBob = bob;
             body.Position = body.Position.Lerp(new Vector3(0, 1.05f + bob, 0), k);
             float pitch = gallop * Mathf.Sin(Mathf.Tau * phase) * 0.08f;
             body.Rotation = body.Rotation.Lerp(new Vector3(pitch, 0, 0), k);
             // rotation about +x lifts things toward +z (back): negative values bend the neck forward / down
             float neckDown = grazing ? 1.2f : s > 0.2f ? 0.08f + Mathf.Sin(Mathf.Tau * phase * 2f) * 0.06f + gallop * 0.3f : Mathf.Sin(time * 0.7f) * 0.05f;
-            neck.Rotation = neck.Rotation.Lerp(new Vector3(-neckDown, 0, 0), 1f - Mathf.Exp(-dt * 4f));
+            neck.Rotation = neck.Rotation.Lerp(new Vector3(-neckDown, 0, 0), k4);
             float headDown = grazing ? 0.15f : 0.5f + Mathf.Sin(time * 0.9f) * 0.04f;
-            head.Rotation = head.Rotation.Lerp(new Vector3(-headDown, 0, 0), 1f - Mathf.Exp(-dt * 4f));
+            head.Rotation = head.Rotation.Lerp(new Vector3(-headDown, 0, 0), k4);
             tail.Rotation = new Vector3(-(0.15f + gallop * 0.7f), Mathf.Sin(time * 2.3f) * 0.25f, Mathf.Sin(time * 1.7f) * 0.1f);
         }
 

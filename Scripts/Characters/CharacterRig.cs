@@ -60,8 +60,8 @@ namespace Hearthwick.Characters
         float freeZ;         // and how far behind the origin (a swimmer lying flat is centred over it)
         float lastYaw, turnLean;
         Vector3 cliffWas; float cliffPh;   // where the rig was last frame, and the climbing cycle that turns
-        float flipAng, flipWas;   // the flip's turn (forward: a negative pitch), and what of it is in the body's rotation
-        float whirlWas, stretchWas = 1f;   // what of Whirl / Stretch is in the body's rotation / scale
+        float flipAng;   // the flip's turn (forward: a negative pitch)
+        float stretchWas = 1f;   // what of Stretch is in the body's scale
         /// <summary>The height above the hips the figure turns about in a flip (its middle, legs tucked).</summary>
         const float FlipPivot = 0.4f;
         readonly Vector3[] gaitWas = new Vector3[11];
@@ -80,7 +80,8 @@ namespace Hearthwick.Characters
             foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
             Array.Clear(gaitWas);
             freeY = HipY; freeZ = 0f;
-            flipWas = 0f; whirlWas = 0f; stretchWas = 1f;
+            stretchWas = 1f;
+            eyesShown = 0; unposed = true;
             tw = TorsoW * Mathf.Clamp(a.Build, 0.8f, 1.3f);
             float td = TorsoD * Mathf.Lerp(1f, a.Build, 0.5f);
             legX = 0.085f * Mathf.Clamp(a.Build, 0.8f, 1.3f);
@@ -192,6 +193,13 @@ namespace Hearthwick.Characters
             (legR, kneeR, ankleR) = MakeLeg(a, outfit, 1, Mesh);
             Mark("legs");
             if (prof != null) GD.Print("[rig] " + prof);
+            joints[0] = legL; joints[1] = legR; joints[2] = kneeL; joints[3] = kneeR; joints[4] = ankleL; joints[5] = ankleR;
+            joints[6] = armL; joints[7] = armR; joints[8] = elbowL; joints[9] = elbowR; joints[10] = body;
+            joints[JHead] = head; joints[JSkirt] = skirt; joints[JBack] = back;
+            for (int i = 0; i < 6; i++) legAt[i] = joints[i].Position;
+            Array.Clear(rot); Array.Clear(shown);
+            skirtScale = skirtShown = bodyScale = bodyScaleShown = Vector3.One;
+            bodyShown = body.Position;
 
             LastVertexCount = verts;
             LastBuildMs = sw.Elapsed.TotalMilliseconds;
@@ -249,8 +257,6 @@ namespace Hearthwick.Characters
             if (!Animate || body == null) return;
             float dt = (float)Math.Min(delta, 0.05);
             time += dt;
-            // smoothing for pose changes (jump, ride, wave); the gait itself is followed exactly (see Drive)
-            float k = 1f - Mathf.Exp(-dt * 22f);
 
             // ---- in the water: the swim strokes blend in over the land pose; wading deep (knee to chest) lifts the arms
             // out of the water and the knees higher
@@ -267,6 +273,7 @@ namespace Hearthwick.Characters
             bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && !Swimming && Climb <= 0f;
             // on rock, the way travelled turns the climb's cycle
             var here = GlobalPosition;
+            bool seen = Seen(here);
             float went = here.DistanceTo(cliffWas);
             cliffWas = here;
             if (Pose == RigPose.Cliff && went < 0.8f) cliffPh += went / (0.95f * Mathf.Max(Scale.Y, 0.01f)) * Mathf.Tau;
@@ -278,12 +285,60 @@ namespace Hearthwick.Characters
             float cycleWas = cycle;
             if (gait > 0.001f) cycle = (cycle + dt * cadence) % 1f;
             else cycle = 0f;
-            // a heel strikes the floor: the left at the turn of the cycle, the right half way (Footprints)
+            // a heel strikes the floor: the left at the turn of the cycle, the right half way (Footprints; fired once the
+            // feet are posed, below)
+            int step = 0;
             if (Stepped != null && canWalk && gait > 0.5f)
             {
-                if (cycle < cycleWas) Stepped(this, -1);
-                else if (cycleWas < 0.5f && cycle >= 0.5f) Stepped(this, 1);
+                if (cycle < cycleWas) step = -1;
+                else if (cycleWas < 0.5f && cycle >= 0.5f) step = 1;
             }
+            // lean into turns (from how fast the rig's facing changes)
+            float yaw = Rotation.Y;
+            float yawRate = Mathf.Wrap(yaw - lastYaw, -Mathf.Pi, Mathf.Pi) / Math.Max(dt, 1e-4f);
+            lastYaw = yaw;
+            turnLean = Mathf.Lerp(turnLean, Mathf.Clamp(-yawRate * 0.035f * gait * Mathf.Clamp(Speed / 4f, 0f, 1.5f), -0.22f, 0.22f), 1f - Mathf.Exp(-dt * 8f));
+            // (the wing banks into a turn, and back level after it: Paragliding/Model/Glider.cs)
+            GlideBank = Mathf.Lerp(GlideBank, Pose == RigPose.Glide ? Hearthwick.Paragliding.Model.Glider.Bank(yawRate, Speed) : 0f, 1f - Mathf.Exp(-dt * 3f));
+            // idle glances
+            bool glancing = false;
+            if (gait < 0.05f && Pose == RigPose.Normal && !Still && swimMove < 0.3f && climbW <= 0f)
+            {
+                glanceIn -= dt;
+                if (glanceIn <= 0) { glanceIn = 2.5f + (float)rnd.NextDouble() * 4f; glanceYaw = ((float)rnd.NextDouble() - 0.5f) * 1.0f; glanceT = 1.4f; }
+                if (glanceT > 0) { glanceT -= dt; glancing = true; }
+            }
+            // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
+            // a wave mid-stride); in the air, riding or sitting the pose places the hips
+            // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
+            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer) && swimW <= 0.02f && climbW <= 0.02f;
+            plant = Mathf.MoveToward(plant, planted ? 1f : 0f, dt * 8f);
+            // a front flip: the whole figure turns once about its middle, slow into the turn and out of it. Cut short (into
+            // the water, onto a ladder), it comes upright the short way
+            if (Flip > 0f) flipAng = -(Mathf.Tau * Flip - 0.6f * Mathf.Sin(Mathf.Tau * Flip));
+            else if (flipAng != 0f) flipAng = Mathf.MoveToward(Mathf.Wrap(flipAng, -Mathf.Pi, Mathf.Pi), 0f, dt * 16f);
+            // blink
+            if (!Still)
+            {
+                blinkIn -= dt;
+                if (blinkIn <= 0) { blinkT = 0.13f; blinkIn = 2.5f + (float)rnd.NextDouble() * 3.5f; }
+            }
+            if (blinkT > 0) blinkT -= dt;
+
+            // ---- everything above is state (the gait, the heel strikes, timers); what follows only poses the joints, so
+            // a rig nobody sees skips it. The strokes in the water and the guitar's reach are worked out from last
+            // frame's answer, so those always pose; a heel strike poses the feet first (Footprints reads them)
+            if (!seen && swimW <= 0f && climbW <= 0f && !Swimming && Climb <= 0f && Pose != RigPose.Guitar && (step == 0 || Headless))
+            {
+                unposed = true;
+                if (step != 0) Stepped?.Invoke(this, step);
+                return;
+            }
+            // smoothing for pose changes (jump, ride, wave); the gait itself is followed exactly (see Drive). Coming into
+            // view, the joints go straight to the pose (nobody saw them get there)
+            float k = unposed ? 1f : 1f - Mathf.Exp(-dt * 22f);
+            bool snap = unposed;
+            unposed = false;
             var st = Stride.For(Speed / Mathf.Max(Scale.Y, 0.01f), run1, cadence, gait);
             st.Lift += 0.06f * wadeW * gait;                 // high steps through the water
             var footL = st.Foot(cycle);
@@ -292,11 +347,6 @@ namespace Hearthwick.Characters
             float armAmp = Mathf.Lerp(0.32f, 0.95f, run1) * gait * (1f - 0.5f * wadeW);
 
             float bodyPitch = -Mathf.Lerp(0.03f, 0.15f, run1) * gait;
-            // lean into turns (from how fast the rig's facing changes)
-            float yaw = Rotation.Y;
-            float yawRate = Mathf.Wrap(yaw - lastYaw, -Mathf.Pi, Mathf.Pi) / Math.Max(dt, 1e-4f);
-            lastYaw = yaw;
-            turnLean = Mathf.Lerp(turnLean, Mathf.Clamp(-yawRate * 0.035f * gait * Mathf.Clamp(Speed / 4f, 0f, 1.5f), -0.22f, 0.22f), 1f - Mathf.Exp(-dt * 8f));
             float bodyRoll = sw * 0.035f * gait + turnLean;
             float bodyYaw = sw * 0.1f * gait;                // hips and shoulders twist with the stride
             // the hips ride as high as the legs reach the feet (lowest as a foot lands, highest over the carrying foot)
@@ -329,8 +379,6 @@ namespace Hearthwick.Characters
             float capeX = -0.06f - (0.25f + 0.35f * run1) * gait - 0.04f * gait * Mathf.Cos(Mathf.Tau * 2f * cycle);
             bool happy = false, asleep = false;
 
-            // (the wing banks into a turn, and back level after it: Paragliding/Model/Glider.cs)
-            GlideBank = Mathf.Lerp(GlideBank, Pose == RigPose.Glide ? Hearthwick.Paragliding.Model.Glider.Bank(yawRate, Speed) : 0f, 1f - Mathf.Exp(-dt * 3f));
             if (!Grounded && Pose == RigPose.Normal)
             {
                 float up = Mathf.Clamp(VerticalSpeed / 5f, -1f, 1f);
@@ -552,80 +600,95 @@ namespace Hearthwick.Characters
             }
 
             // idle glances
-            if (gait < 0.05f && Pose == RigPose.Normal && !Still && swimMove < 0.3f && climbW <= 0f)
-            {
-                glanceIn -= dt;
-                if (glanceIn <= 0) { glanceIn = 2.5f + (float)rnd.NextDouble() * 4f; glanceYaw = ((float)rnd.NextDouble() - 0.5f) * 1.0f; glanceT = 1.4f; }
-                if (glanceT > 0) { glanceT -= dt; headYaw = glanceYaw * Mathf.Sin(Mathf.Clamp(glanceT / 1.4f, 0, 1) * Mathf.Pi); }
-            }
+            if (glancing) headYaw = glanceYaw * Mathf.Sin(Mathf.Clamp(glanceT / 1.4f, 0, 1) * Mathf.Pi);
 
-            // (the flip's turn is laid over the body after the joints are driven: taken out again here)
-            if (flipWas != 0f) body.Rotation -= new Vector3(flipWas, 0, 0);
-            if (whirlWas != 0f) body.Rotation -= new Vector3(0, whirlWas, 0);
-            Drive(0, legL, gLegL, new Vector3(lL, 0, lLz), k); Drive(1, legR, gLegR, new Vector3(lR, 0, lRz), k);
-            Drive(2, kneeL, gKneeL, new Vector3(kL, 0, kLz), k); Drive(3, kneeR, gKneeR, new Vector3(kR, 0, kRz), k);
-            Drive(4, ankleL, gAnkleL, new Vector3(fL, 0, fLz), k); Drive(5, ankleR, gAnkleR, new Vector3(fR, 0, fRz), k);
-            Drive(6, armL, gArmL, new Vector3(aL, aLy, aLz), k); Drive(7, armR, gArmR, new Vector3(aR, aRy, aRz), k);
-            Drive(8, elbowL, gElbowL, new Vector3(eL, 0, eLz), k); Drive(9, elbowR, gElbowR, new Vector3(eR, 0, eRz), k);
-            Drive(10, body, gBody, new Vector3(bodyPitch, bodyYaw, bodyRoll), k);
-            Lerp(head, headPitch, headYaw, 0, k);
-            Lerp(skirt, skX, 0, skZ, k);
-            skirt.Scale = skirt.Scale.Lerp(new Vector3(skSX, skSY, skSXZ), k);
-            Lerp(back, capeX, 0, -bodyRoll * 0.5f, 1f - Mathf.Exp(-dt * 9f));
-            // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
-            // a wave mid-stride); in the air, riding or sitting the pose places the hips
-            // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
-            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer) && swimW <= 0.02f && climbW <= 0.02f;
-            plant = Mathf.MoveToward(plant, planted ? 1f : 0f, dt * 8f);
+            // (the joints' angles are kept here, and a node is told only when its angle changes: every write moves the
+            // meshes under it)
+            Drive(0, gLegL, new Vector3(lL, 0, lLz), k); Drive(1, gLegR, new Vector3(lR, 0, lRz), k);
+            Drive(2, gKneeL, new Vector3(kL, 0, kLz), k); Drive(3, gKneeR, new Vector3(kR, 0, kRz), k);
+            Drive(4, gAnkleL, new Vector3(fL, 0, fLz), k); Drive(5, gAnkleR, new Vector3(fR, 0, fRz), k);
+            Drive(6, gArmL, new Vector3(aL, aLy, aLz), k); Drive(7, gArmR, new Vector3(aR, aRy, aRz), k);
+            Drive(8, gElbowL, new Vector3(eL, 0, eLz), k); Drive(9, gElbowR, new Vector3(eR, 0, eRz), k);
+            Drive(10, gBody, new Vector3(bodyPitch, bodyYaw, bodyRoll), k);
+            Lerp(JHead, headPitch, headYaw, 0, k);
+            Lerp(JSkirt, skX, 0, skZ, k);
+            skirtScale = skirtScale.Lerp(new Vector3(skSX, skSY, skSXZ), k);
+            if (skirtScale != skirtShown) skirt.Scale = skirtShown = skirtScale;
+            Lerp(JBack, capeX, 0, -bodyRoll * 0.5f, snap ? 1f : 1f - Mathf.Exp(-dt * 9f));
             freeY = Mathf.Lerp(freeY, bodyY, k);
             freeZ = Mathf.Lerp(freeZ, bodyZ, k);
             float y = plant > 0f ? Mathf.Lerp(freeY, -LowestSole() + idle, plant) : freeY;
-            body.Position = new Vector3(0, y, freeZ);
-            // a front flip: the whole figure turns once about its middle, slow into the turn and out of it. Cut short (into
-            // the water, onto a ladder), it comes upright the short way
-            if (Flip > 0f) flipAng = -(Mathf.Tau * Flip - 0.6f * Mathf.Sin(Mathf.Tau * Flip));
-            else if (flipAng != 0f) flipAng = Mathf.MoveToward(Mathf.Wrap(flipAng, -Mathf.Pi, Mathf.Pi), 0f, dt * 16f);
+            var bodyAt = new Vector3(0, y, freeZ);
+            // the flip's turn (worked out above) and becoming someone (the whole figure whirls round) go over the body's
+            // own angles
+            var bodyRot = rot[10];
             if (flipAng != 0f)
             {
-                body.Rotation += new Vector3(flipAng, 0, 0);
-                body.Position += new Vector3(0, FlipPivot * (1f - Mathf.Cos(flipAng)), -FlipPivot * Mathf.Sin(flipAng));
+                bodyRot += new Vector3(flipAng, 0, 0);
+                bodyAt += new Vector3(0, FlipPivot * (1f - Mathf.Cos(flipAng)), -FlipPivot * Mathf.Sin(flipAng));
             }
-            flipWas = flipAng;
-            // becoming someone: the whole figure whirls round and stretches up (or squashes) about its feet
-            if (Whirl != 0f) body.Rotation += new Vector3(0, Whirl, 0);
-            whirlWas = Whirl;
+            if (Whirl != 0f) bodyRot += new Vector3(0, Whirl, 0);
+            // becoming someone: it stretches up (or squashes) about its feet
             if (Stretch != 1f || stretchWas != 1f)
             {
                 float sy = Mathf.Clamp(Stretch, 0.5f, 2f), sxz = 1f / Mathf.Sqrt(sy);
-                body.Scale = new Vector3(sxz, sy, sxz);
-                body.Position = new Vector3(body.Position.X, body.Position.Y * sy, body.Position.Z);
+                bodyScale = new Vector3(sxz, sy, sxz);
+                bodyAt.Y *= sy;
                 stretchWas = sy;
+            }
+            // (turn, place and scale in one write: each write moves every mesh of the figure)
+            if (bodyRot != shown[10] || bodyAt != bodyShown || bodyScale != bodyScaleShown)
+            {
+                shown[10] = bodyRot; bodyShown = bodyAt; bodyScaleShown = bodyScale;
+                body.Transform = new Transform3D(M3.Euler(bodyRot, true).Scaled(bodyScale).ToBasis(), bodyAt);
             }
 
             // blink (closed lids), happy eyes while waving or cheering
-            if (!Still)
-            {
-                blinkIn -= dt;
-                if (blinkIn <= 0) { blinkT = 0.13f; blinkIn = 2.5f + (float)rnd.NextDouble() * 3.5f; }
-            }
-            if (blinkT > 0) blinkT -= dt;
             bool closed = (blinkT > 0 || asleep) && !happy;
-            eyesOpen.Visible = !closed && !happy;
-            eyesClosed.Visible = closed;
-            eyesHappy.Visible = happy;
+            int eyeSet = happy ? 2 : closed ? 1 : 0;
+            if (eyeSet != eyesShown)
+            {
+                eyesShown = eyeSet;
+                eyesOpen.Visible = eyeSet == 0;
+                eyesClosed.Visible = eyeSet == 1;
+                eyesHappy.Visible = eyeSet == 2;
+            }
+            if (step != 0) Stepped?.Invoke(this, step);
         }
 
         /// <summary>Eases a joint toward its target without lagging the gait: the gait's own change this frame is applied
         /// first, so a plain walk is followed exactly and only pose changes (jumping, riding, waving) blend in.</summary>
-        void Drive(int i, Node3D n, Vector3 gaitRot, Vector3 target, float k)
+        void Drive(int i, Vector3 gaitRot, Vector3 target, float k)
         {
             // (the shortest way round, kept within a turn: the crawl's arms go right round)
-            var r = Ang(n.Rotation + gaitRot - gaitWas[i], target, k);
-            n.Rotation = new Vector3(Mathf.Wrap(r.X, -Mathf.Pi, Mathf.Pi), Mathf.Wrap(r.Y, -Mathf.Pi, Mathf.Pi), Mathf.Wrap(r.Z, -Mathf.Pi, Mathf.Pi));
+            var r = Ang(rot[i] + gaitRot - gaitWas[i], target, k);
+            rot[i] = new Vector3(Mathf.Wrap(r.X, -Mathf.Pi, Mathf.Pi), Mathf.Wrap(r.Y, -Mathf.Pi, Mathf.Pi), Mathf.Wrap(r.Z, -Mathf.Pi, Mathf.Pi));
             gaitWas[i] = gaitRot;
+            if (i != 10) Show(i, rot[i]);   // (the body's turn gets the flip's and the whirl's laid over it first)
         }
 
-        static void Lerp(Node3D n, float x, float y, float z, float k) => n.Rotation = n.Rotation.Lerp(new Vector3(x, y, z), k);
+        void Lerp(int i, float x, float y, float z, float k)
+        {
+            rot[i] = rot[i].Lerp(new Vector3(x, y, z), k);
+            Show(i, rot[i]);
+        }
+
+        /// <summary>Turns a joint's node to r, if it is not turned so already.</summary>
+        void Show(int i, Vector3 r)
+        {
+            if (r == shown[i]) return;
+            shown[i] = r;
+            joints[i].Rotation = r;
+        }
+
+        // the joints by index: the legs, knees, ankles, arms, elbows (left, right), the body, then the head, skirt and back
+        const int JHead = 11, JSkirt = 12, JBack = 13;
+        readonly Node3D[] joints = new Node3D[14];
+        /// <summary>The joints' angles as posed, and as last given to their nodes (the body's with the flip and whirl).</summary>
+        readonly Vector3[] rot = new Vector3[14], shown = new Vector3[14];
+        /// <summary>The legs' joints' places on their parents (as built).</summary>
+        readonly Vector3[] legAt = new Vector3[6];
+        Vector3 skirtScale = Vector3.One, skirtShown = Vector3.One, bodyScale = Vector3.One, bodyScaleShown = Vector3.One, bodyShown;
 
         // ---- feet and legs
 
@@ -725,14 +788,51 @@ namespace Hearthwick.Characters
         /// <summary>The lowest point of either sole, relative to the hips, with the legs as they are posed now.</summary>
         float LowestSole()
         {
-            var b = new Transform3D(body.Basis, Vector3.Zero);
-            return Math.Min(Lowest(b * legL.Transform * kneeL.Transform * ankleL.Transform), Lowest(b * legR.Transform * kneeR.Transform * ankleR.Transform));
-            static float Lowest(Transform3D t)
+            // from the angles kept here, as the nodes have them (the body's scale is last frame's, as it is on its node).
+            // Worked out by hand: Godot's Basis.FromEuler and Transform3D products cost a microsecond apiece
+            var b = M3.Euler(rot[10], true).Scaled(bodyScale);
+            return Math.Min(Lowest(b, 0, 2, 4), Lowest(b, 1, 3, 5));
+        }
+
+        float Lowest(in M3 b, int hip, int knee, int ankle)
+        {
+            var mh = b * M3.Euler(rot[hip], false);
+            var mk = mh * M3.Euler(rot[knee], false);
+            var ma = mk * M3.Euler(rot[ankle], false);
+            // the ankle's place below the hips (the body's origin left out: only heights relative to it matter)
+            float ay = b.Row1(legAt[hip]) + mh.Row1(legAt[knee]) + mk.Row1(legAt[ankle]);
+            float low = float.MaxValue;
+            foreach (var p in SolePts) low = Math.Min(low, ay + ma.Row1(p));
+            return low;
+        }
+
+        /// <summary>A 3x3 rotation (and scale), row by row.</summary>
+        readonly struct M3
+        {
+            readonly float a, b, c, d, e, f, g, h, i;
+            M3(float a, float b, float c, float d, float e, float f, float g, float h, float i) { this.a = a; this.b = b; this.c = c; this.d = d; this.e = e; this.f = f; this.g = g; this.h = h; this.i = i; }
+
+            /// <summary>Godot's Euler angles: Y * X * Z (a node's default order), or Z * X * Y (zxy).</summary>
+            public static M3 Euler(Vector3 r, bool zxy)
             {
-                float low = float.MaxValue;
-                foreach (var p in SolePts) low = Math.Min(low, (t * p).Y);
-                return low;
+                var (sx, cx) = Mathf.SinCos(r.X);
+                var (sy, cy) = Mathf.SinCos(r.Y);
+                var (sz, cz) = Mathf.SinCos(r.Z);
+                var x = new M3(1, 0, 0, 0, cx, -sx, 0, sx, cx);
+                var y = new M3(cy, 0, sy, 0, 1, 0, -sy, 0, cy);
+                var z = new M3(cz, -sz, 0, sz, cz, 0, 0, 0, 1);
+                return zxy ? z * x * y : y * x * z;
             }
+
+            public Basis ToBasis() => new(new Vector3(a, d, g), new Vector3(b, e, h), new Vector3(c, f, i));
+            public M3 Scaled(Vector3 s) => new(a * s.X, b * s.Y, c * s.Z, d * s.X, e * s.Y, f * s.Z, g * s.X, h * s.Y, i * s.Z);
+            /// <summary>The height (y) of this times v.</summary>
+            public float Row1(Vector3 v) => d * v.X + e * v.Y + f * v.Z;
+
+            public static M3 operator *(in M3 l, in M3 r) => new(
+                l.a * r.a + l.b * r.d + l.c * r.g, l.a * r.b + l.b * r.e + l.c * r.h, l.a * r.c + l.b * r.f + l.c * r.i,
+                l.d * r.a + l.e * r.d + l.f * r.g, l.d * r.b + l.e * r.e + l.f * r.h, l.d * r.c + l.e * r.f + l.f * r.i,
+                l.g * r.a + l.h * r.d + l.i * r.g, l.g * r.b + l.h * r.e + l.i * r.h, l.g * r.c + l.h * r.f + l.i * r.i);
         }
     }
 }
