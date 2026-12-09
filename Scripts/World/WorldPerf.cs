@@ -179,7 +179,7 @@ namespace Hearthwick.World
                     int touched = 0;
                     if (a.Str("hide") is { Length: > 0 } hide) touched += SetVisible(hide, false);
                     if (a.Str("show") is { Length: > 0 } show) touched += SetVisible(show, true);
-                    await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+                    await ToSignal(GetTree().CreateTimer(0.5, true, false, true), SceneTreeTimer.SignalName.Timeout);
 
                     int frames = Math.Clamp(a.Int("frames", DefaultFrames), 1, MaxFrames);
                     sumDc = sumObj = sumPrim = sumGpu = 0; sampled = 0;
