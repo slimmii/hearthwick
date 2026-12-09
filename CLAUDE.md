@@ -250,7 +250,11 @@ README.md has the overview, controls and the extension points.
   "near any player" (`SharedWorld.Nearest`), not `world.Player`.
   A dedicated host (`Net/DedicatedFeature.cs`, `--headless -- --dedicated --world=file`, `tools/server.sh`) is a host
   whose own player is hidden (`GameServer` `Player.Hidden`, `SharedWorld.LocalAbsent`): never let it show up to the
-  others or count as a player. Servers answer games looking on the network (`Shared/LanDiscovery.cs`, the join panel).
+  others or count as a player. With nobody connected (`GameServer.Quiet`) it idles at 5 fps and 10 physics ticks
+  (`--idle-fps`, `--idle-physics`; back to full rate the moment someone connects), so anything that integrates a dt
+  must cope with 0.2 s steps or cut them up (the train does), and nothing may be stirred for the parked host player.
+  A headless game (that host, an agent's body) skips what only the eye needs: ask `Display.Headless`, never for what
+  matters to play or to an agent's tools. Servers answer games looking on the network (`Shared/LanDiscovery.cs`, the join panel).
 - **AI agents** (docs/agents.md, `Scripts/Agents/`): an agent's player is a headless game (`--agent`) that joins as a
   guest; the gateway (`Shared/AgentGateway.cs`, engine-free, in the game and `Server/`; `--agents[=8780]`, the pause
   menu's *Let AI agents join*, MCP `agents_open`) gives each MCP session that calls `join` a body of its own and passes

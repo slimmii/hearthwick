@@ -427,7 +427,7 @@ namespace Hearthwick.Trains
                 car.GlobalTransform = new Transform3D(Basis.LookingAt(fwd, Vector3.Up), (pf + pr) * 0.5f);
                 foreach (var (axle, r) in car.Axles) axle.Rotation = new Vector3(-wheelTurn / r, 0, 0);
             }
-            Smoke(dt, w);
+            if (!Display.Headless) Smoke(dt, w);
             bool night = w.Time.Night > 0.35f;
             if (headLamp.Visible != night) { headLamp.Visible = night; foreach (var l in carLamps) l.Visible = night; }
             NudgePlayer(w);

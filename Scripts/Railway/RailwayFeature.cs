@@ -533,7 +533,13 @@ namespace Hearthwick.Trains
             if (Train == null) return;
             DriveTick(dt);
             if (SharedWorld.Follower) Train.Coast((float)dt);
-            else Train.Advance((float)dt);
+            else
+            {
+                // (in steps of a thirtieth of a second at most: a dedicated host with nobody in it runs at a few frames
+                // a second, and the train must stop at the platforms and keep its timetable as at full rate)
+                int n = Math.Max(1, (int)Math.Ceiling(dt * 30.0 - 1e-6));
+                for (int i = 0; i < n; i++) Train.Advance((float)(dt / n));
+            }
             Train.Place((float)dt, world);
             StandDriver();
             if (Riding)

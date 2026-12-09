@@ -70,6 +70,7 @@ namespace Hearthwick.Core
                 var d = new HashSet<string>((Args.Get("disable", "") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));
                 // (an agent's game has no window: what is only for the eye is left out)
                 if (Agents.AgentMode.Active || Net.Dedicated.Active) d.UnionWith(Agents.AgentMode.Unneeded);
+                d.ExceptWith((Args.Get("enable", "") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));   // --enable=world_perf: back on
                 return d;
             }
         }

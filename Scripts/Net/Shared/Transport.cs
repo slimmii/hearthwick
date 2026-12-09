@@ -211,6 +211,14 @@ namespace Hearthwick.Net
 
         public void Poll() => net.PollEvents();
 
+        /// <summary>Nobody is connected: LiteNetLib's own thread (resends, pings) wakes less often. A connection request
+        /// and a LAN query are answered from the receive thread and the server's poll, so they do not wait for it.</summary>
+        public void Quiet(bool q)
+        {
+            net.UpdateTime = q ? 100 : 15;
+            if (!q) net.TriggerUpdate();
+        }
+
         public void Stop(string reason)
         {
             var w = new LiteNetLib.Utils.NetDataWriter();
