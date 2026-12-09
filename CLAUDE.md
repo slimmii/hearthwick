@@ -234,6 +234,17 @@ README.md has the overview, controls and the extension points.
   shadows in it; never in a game without a window), so nothing that matters to play may hang on a joint's place:
   ask the model (where someone stands, `Seat.RigAt`, `CharacterRig.GuitarAt`), not a bone. Whoever opens doors by
   walking up to them registers with `World/DoorOpeners.cs`; lots do nothing by themselves (`LotsFeature.Tick`).
+- **What is drawn, and from how far** (docs/perf-plan.md): big things are cut up so the camera and each shadow cascade
+  take only what they reach, and coarsened by distance with the same picture. The ground's far chunks are drawn 4 x 4
+  as one mesh from about 600 m (`World/Terrain.Blocks.cs`: a `VisibilityParent`; `Terrain.Refresh` patches the block
+  too). The world's dressing is a mesh per 64 m cell (`WorldDressing.BuildCells`), the cloud wall a mesh per 256 m
+  stretch placed by the shader (`Clouds.Wall.cs`, `wall_xf`). A lot's closed rooms (floors and indoor props; outdoor
+  ones are the level's `Yard`) are drawn only while a door is ajar, the player is inside or it is built on
+  (`LotNode.RoomsSeen`), and its plain surfaces get the engine's LODs a moment after a rebuild, off the main thread
+  (`MeshData.MakeLods`, `LotNode.LodsLater`), as do a character's big parts (`Characters/RigMeshes.cs`, which also
+  shares equal parts between rigs). Start-up work is pure data on worker threads and Godot objects in order on the
+  main thread (`IGameFeature.Prepare`, `Art/MeshData.cs`, `LotsFeature.Start`). Something new that is big or stands
+  all over the world goes the same way; MCP `perf_tris` / `perf_set` say what it costs.
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
   shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,
