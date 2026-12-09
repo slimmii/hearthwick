@@ -72,6 +72,7 @@ namespace Hearthwick.Building
             AddChild(fenceBody);
             BuildSign();
             BuildStakes();
+            PlaceBounds();
         }
 
         public Vector3 LocalToWorld(Vector3 local) => GlobalTransform * local;
@@ -189,6 +190,7 @@ namespace Hearthwick.Building
                 r.Visible = roofHere && (!inside || l < insideLevel);
             }
             if (grid != null) grid.Visible = Editing;
+            lightsDirty = true;
         }
 
         int insideLevel;
@@ -210,35 +212,71 @@ namespace Hearthwick.Building
         /// ones above the floor being worked on.)</summary>
         public bool LevelShown(int level) => level < 0 || level >= levelNodes.Count || levelNodes[level].Visible;
 
-        // ---- per frame
+        // ---- per frame (LotsFeature.Tick steps every lot)
 
-        public override void _Process(double delta)
+        // the lot's footprint as a circle on the ground (the lot never moves), the way from world to lot coordinates, and
+        // how far past the circle someone can still swing one of its doors open (a door's reach and then some)
+        Vector2 boundsCenter;
+        float boundsRadius;
+        Transform3D toLocal;
+        const float DoorReach = 2.2f, OpenerReach = 2.0f, DoorOpen = 1.65f, BoundsMargin = DoorReach + 2.5f;
+        bool doorsMoving, lightsDirty = true, lightsNight;
+        static readonly List<Vector3> nearOpeners = new();
+
+        void PlaceBounds()
         {
-            var w = GameWorld.Current;
-            if (w == null) return;
-            var player = w.Player;
-            float dt = (float)delta;
-            // inside a room? (hide the roof and the floors above)
-            bool nowInside = false; int lvl = 0;
-            if (!Editing && w.Mode == GameMode.Play && player.Riding == null)
-            {
-                int at = LevelAt(player.GlobalPosition);
-                if (at >= 0) { nowInside = true; lvl = at; }
-            }
-            if (nowInside != interior || (nowInside && lvl != insideLevel)) { interior = nowInside; insideLevel = lvl; ApplyView(); }
+            toLocal = GlobalTransform.AffineInverse();
+            var c = CenterWorld;
+            boundsCenter = new Vector2(c.X, c.Z);
+            boundsRadius = 0.5f * Tile * Mathf.Sqrt(Site.Width * Site.Width + Site.Depth * Site.Depth) + BoundsMargin;
+        }
 
-            // doors swing open for anyone close (the player, villagers, horses)
-            if (doors.Count > 0)
+        bool InBounds(Vector3 p) => new Vector2(p.X - boundsCenter.X, p.Z - boundsCenter.Y).LengthSquared() < boundsRadius * boundsRadius;
+
+        /// <summary>One frame of the lot: the roof off while the player is inside, doors that swing open for anyone close (the
+        /// player and the door openers, positions this frame), gates that swing, lamps at night. A lot nobody is near, with
+        /// its doors and gates at rest and the night and its floors as they were, does nothing but a distance test.</summary>
+        public void Step(float dt, GameWorld w, bool night, List<Vector3> openers)
+        {
+            var player = w.Player;
+            var pp = player.GlobalPosition;
+            bool playerNear = InBounds(pp);
+            // inside a room? (hide the roof and the floors above)
+            if (playerNear || interior)
             {
-                var lp = WorldToLocal(player.GlobalPosition);
-                for (int i = 0; i < doors.Count; i++)
+                bool nowInside = false; int lvl = 0;
+                if (!Editing && w.Mode == GameMode.Play && player.Riding == null)
                 {
-                    var (h, leaf, ang) = doors[i];
-                    bool near = lp.DistanceTo(leaf.Center) < 2.2f || NearCreature(leaf.Center);
-                    float target = near ? 1.65f : 0f;
-                    ang = Mathf.Lerp(ang, target, 1f - Mathf.Exp(-dt * 6f));
-                    h.Transform = leaf.Hinge * new Transform3D(new Basis(Vector3.Up, ang * leaf.OpenSign), Vector3.Zero);
-                    doors[i] = (h, leaf, ang);
+                    int at = LevelAt(pp);
+                    if (at >= 0) { nowInside = true; lvl = at; }
+                }
+                if (nowInside != interior || (nowInside && lvl != insideLevel)) { interior = nowInside; insideLevel = lvl; ApplyView(); }
+            }
+
+            // doors swing open for anyone close (the player, villagers, horses); in a headless game nobody sees them
+            if (doors.Count > 0 && !DoorOpeners.Headless)
+            {
+                nearOpeners.Clear();
+                foreach (var o in openers)
+                    if (InBounds(o)) nearOpeners.Add(toLocal * o);
+                if (playerNear || nearOpeners.Count > 0 || doorsMoving)
+                {
+                    doorsMoving = false;
+                    var lp = toLocal * pp;
+                    float k = 1f - Mathf.Exp(-dt * 6f);
+                    for (int i = 0; i < doors.Count; i++)
+                    {
+                        var (h, leaf, ang) = doors[i];
+                        bool near = (playerNear && lp.DistanceTo(leaf.Center) < DoorReach) || NearOpener(leaf.Center);
+                        float target = near ? DoorOpen : 0f;
+                        if (ang == target) continue;
+                        ang = Mathf.Lerp(ang, target, k);
+                        // (settled: the last step to the end, so a door at rest is not written again)
+                        if (Mathf.Abs(ang - target) < 0.0005f) ang = target;
+                        else doorsMoving = true;
+                        h.Transform = leaf.Hinge * new Transform3D(new Basis(Vector3.Up, ang * leaf.OpenSign), Vector3.Zero);
+                        doors[i] = (h, leaf, ang);
+                    }
                 }
             }
             foreach (var g in gates)
@@ -248,16 +286,23 @@ namespace Hearthwick.Building
                 g.Angle = Mathf.Abs(g.Angle - want) < 0.01f ? want : Mathf.Lerp(g.Angle, want, 1f - Mathf.Exp(-dt * 7f));
                 g.Apply();
             }
-            // lights at night
-            bool night = w.Time.Night > 0.35f;
-            foreach (var (light, level) in lights)
-                light.Visible = night && levelNodes[level].Visible;
+            // lights at night (on the floors shown); only when the night or the floors shown changed
+            if (night != lightsNight || lightsDirty)
+            {
+                lightsNight = night;
+                lightsDirty = false;
+                foreach (var (light, level) in lights)
+                {
+                    bool on = night && levelNodes[level].Visible;
+                    if (light.Visible != on) light.Visible = on;
+                }
+            }
         }
 
-        bool NearCreature(Vector3 localDoor)
+        static bool NearOpener(Vector3 localDoor)
         {
-            foreach (var n in GetTree().GetNodesInGroup("door_openers"))
-                if (n is Node3D c && WorldToLocal(c.GlobalPosition).DistanceTo(localDoor) < 2.0f) return true;
+            foreach (var o in nearOpeners)
+                if (o.DistanceTo(localDoor) < OpenerReach) return true;
             return false;
         }
 

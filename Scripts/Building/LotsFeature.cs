@@ -508,6 +508,15 @@ namespace Hearthwick.Building
                 }, mutates: true);
         }
 
-        public void Tick(double dt) { }
+        static readonly List<Vector3> noOpeners = new();
+
+        /// <summary>Every lot's frame (LotNode.Step): one loop with a distance test, the door openers asked once.</summary>
+        public void Tick(double dt)
+        {
+            if (world.Player == null) return;
+            var openers = DoorOpeners.Headless ? noOpeners : DoorOpeners.Positions(GetTree());
+            bool night = world.Time.Night > 0.35f;
+            foreach (var lot in Lots) lot.Step((float)dt, world, night, openers);
+        }
     }
 }
