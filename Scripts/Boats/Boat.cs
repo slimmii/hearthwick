@@ -3,8 +3,8 @@
 // rows long and hard, Ctrl gently. Each stroke surges it on and it glides between them; shallow water stops it (it
 // runs aground), and so do docks, piers and other boats (it is a body on the creatures' layer, floating). Let go of
 // the oars (T, or the guitar) and it drifts: down a river with the stream, on still water slowly round about. A river
-// carries it down to the sea whether one rows or not (Rowing.Current: rowing against it is a walk, with it more than a
-// run); moored, nobody in it, it stays put, and with a fishing line out the rower holds it against the stream.
+// carries it while one rows (Rowing.Current: rowing against it is a walk, with it more than a run) or lets it drift;
+// with the oars still the rower holds it where it is, and so they do with a fishing line out. Nobody in it, it stays put.
 //
 // The hands hold the handles where the stroke has them (the rig reaches them: CharacterRig.RowGrip) and each oar runs
 // from the hand through its lock, so oar and hand never part. Unridden, the oars lie in the boat.
@@ -188,15 +188,16 @@ namespace Hearthwick.Boats
             if (Drifting) Drift(w, dt);
             else drift = drift.Lerp(Vector3.Zero, 1f - Mathf.Exp(-dt * 0.8f));
             Rotation = new Vector3(0, Yaw, 0);
-            // the river's current: only with someone in it (a boat left alone is tied up or pulled in), and not while
-            // they fish (they hold it with the oars)
+            // the river's current: only while someone rows or lets it drift. With the oars still (resting, fishing) the
+            // rower holds it where it is, and a boat left alone is tied up or pulled in. Let go, it glides to a stop.
             var want = Vector3.Zero;
-            if (Rider != null && Rider.Rig.Hold == RigHold.None)
+            bool rowing = Mathf.Abs(fwd) > 0.1f || Mathf.Abs(steer) > 0.1f || Mathf.Abs(Motion.Effort) > 0.05f;
+            if (Rider != null && Rider.Rig.Hold == RigHold.None && (Drifting || rowing))
             {
                 var (cx, cz) = R.Current(GlobalPosition.X, GlobalPosition.Z);
                 want = new Vector3(cx, 0, cz);
             }
-            stream = stream.Lerp(want, 1f - Mathf.Exp(-dt * 1.2f));
+            stream = stream.Lerp(want, 1f - Mathf.Exp(-dt * (want == Vector3.Zero ? 0.6f : 1.2f)));
 
             var before = GlobalPosition;
             var v = Forward * Motion.Speed + drift + stream;

@@ -178,9 +178,9 @@ README.md has the overview, controls and the extension points.
   the rower on the thwart facing the stern (`RigPose.Row`; the hands reach the handles by the guitar's IK,
   `CharacterRig.ReachArm`, and each oar runs from the hand through its lock). E gets in, Space or E with nothing in
   focus gets out onto a landing in reach (`BoatsFeature.Landing`) or into the water. The rivers flow from their springs
-  in the north to the sea (`Rowing.Current`, `Stream`, down each river's polyline): a boat with someone in it is
+  in the north to the sea (`Rowing.Current`, `Stream`, down each river's polyline): a boat being rowed or adrift is
   carried along, so rowing (`Cruise`, faster than a walk on still water) upstream is a walk and downstream a little more
-  than a run; an empty boat, or one whose rower has a line out, is not. T lets it drift (`Drifting`: down a river with
+  than a run; one whose rower rests on the oars or has a line out glides to a stop and stays, and so does an empty one. T lets it drift (`Drifting`: down a river with
   the stream, on still water slowly round about), G plays the guitar adrift (`GuitarFeature.Problem` allows a
   boat), and from a boat lying still one fishes (`FishingFeature.WhileRiding`, `Going`). Rowed into the storm the rower
   is thrown overboard (`Storm.Fall` → `BoatsFeature.Lost`) and the boat goes back to its mooring (`SendHome`, request
