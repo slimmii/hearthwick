@@ -94,6 +94,7 @@ namespace Hearthwick.Building.Model
 
             // school and the doctor's practice
             Add(new PropInfo { Id = "chalkboard", Name = Loc.N("Chalkboard"), W = 2, D = 1, Place = PropPlace.Wall, Height = 2.1f, Tall = true, Category = Loc.N("School") });
+            Add(new PropInfo { Id = "teacher_desk", Name = Loc.N("Teacher's Desk"), Height = 0.85f, Category = Loc.N("School") });
             Add(new PropInfo { Id = "school_desk", Name = Loc.N("School Desk"), W = 2, D = 1, Height = 0.8f, Category = Loc.N("School") });
             Add(new PropInfo { Id = "globe", Name = Loc.N("Globe"), Height = 1.5f, Category = Loc.N("School") });
             Add(new PropInfo { Id = "lectern", Name = Loc.N("Lectern"), Height = 1.2f, Category = Loc.N("School") });

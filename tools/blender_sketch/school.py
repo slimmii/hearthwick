@@ -1,5 +1,6 @@
 # The classroom's furniture (game metres, y up, front -Z; wall props keep their back at z = Back1 = 0.61 of a one-tile
-# deep prop). Ports to PropMeshes.School.cs: the chalkboard, the pupils' desk with its bench, the globe and the lectern.
+# deep prop). Ports to PropMeshes.School.cs: the chalkboard, the pupils' desk with its bench, the teacher's
+# desk, the globe and the lectern.
 # Run in Blender: exec(open('<repo>/tools/blender_sketch/school.py').read()). It builds its own scene ("School"), with a
 # floor, a wall behind the wall pieces and a figure for scale.
 import os; S = os.path.dirname(os.path.abspath(__file__)) + '/' if '__file__' in dir() else '/home/slimmii/Git/dungeon-alchemist/fungeon/tools/blender_sketch/'
@@ -110,6 +111,67 @@ def school_desk(b, wood=P.Wood, seed=1):
         for k in range(rnd.randrange(1, 4)):
             b.box((x - 0.3 + k * 0.14, 0.56, -0.36), (0.1, 0.08 + 0.02 * k, 0.3), Books[rnd.randrange(len(Books))])
 
+def teacher_desk(b, wood=P.Wood, seed=1):
+    # the teacher's desk, a tile wide: a top on two pedestals of drawers, the knee hole between them, pushed to the front
+    # (-z), where the teacher sits facing +z; the side the pupils see (+z) is panelled. On it the register, an ink well
+    # and quill, books, the hand bell, an apple, a ruler
+    rnd = random.Random(seed)
+    w, d, top = 1.4, 0.8, 0.8
+    zc = -0.32                                   # the desk's middle (its front edge at zc - d / 2)
+    zf, zb = zc - d / 2, zc + d / 2
+    pw = 0.36                                    # a pedestal's width
+    for sx in (-1, 1):
+        x = sx * (w / 2 - pw / 2 - 0.03)
+        b.round_box((x, 0.04, zc), (pw + 0.04, 0.08, d - 0.02), 0.02, P.WoodDark, 1)              # plinth
+        b.round_box((x, 0.41, zc), (pw, 0.68, d - 0.06), 0.025, wood, 2)                          # the carcass
+        for k in range(3):                                                                        # its drawers
+            y = 0.2 + k * 0.21
+            b.round_box((x, y, zf + 0.02), (pw - 0.07, 0.17, 0.03), 0.012, light(wood, 0.12), 1)
+            b.sphere((x, y, zf - 0.005), 0.024, Brass, 4, 8)
+        b.round_box((x, 0.42, zb - 0.02), (pw - 0.1, 0.5, 0.03), 0.015, light(wood, 0.08), 1)    # a panel at the back
+    # the modesty panel between the pedestals, and the drawer over the knee hole
+    kw = w - 2 * pw - 0.06
+    b.round_box((0, 0.5, zb - 0.06), (kw, 0.5, 0.04), 0.015, dark(wood, 0.06), 1)
+    b.round_box((0, 0.5, zb - 0.035), (kw - 0.16, 0.36, 0.02), 0.01, light(wood, 0.06), 1)
+    b.round_box((0, 0.69, zc), (kw, 0.12, d - 0.08), 0.015, wood, 1)
+    b.round_box((0, 0.69, zf + 0.03), (0.4, 0.09, 0.03), 0.01, light(wood, 0.12), 1)
+    b.sphere((0, 0.69, zf + 0.005), 0.022, Brass, 4, 8)
+    # the top, with a green leather inlay
+    b.round_box((0, top - 0.03, zc), (w + 0.08, 0.06, d + 0.08), 0.025, light(wood, 0.15), 2)
+    b.box((0, top + 0.002, zc - 0.03), (w - 0.3, 0.006, d - 0.24), hexc('#4f7a4a'))
+    # the register, open in front of the teacher, with a pencil
+    with b.push((0.02, top + 0.004, zf + 0.24), yaw=rnd.uniform(-6, 6)):
+        for sx in (-1, 1):
+            b.round_box((sx * 0.14, 0.012, 0), (0.28, 0.02, 0.34), 0.008, hexc('#6b4a2e'), 1)
+            b.box((sx * 0.13, 0.024, 0), (0.25, 0.006, 0.31), Paper)
+            for k in range(6): b.box((sx * 0.13, 0.028, -0.12 + k * 0.05), (0.18, 0.002, 0.008), dark(Paper, 0.4))
+        b.cyl((0.08, 0.034, -0.04), (0.2, 0.034, 0.1), 0.007, 0.007, P.Gold, 6)                      # a pencil
+    # ink well and quill
+    ink = Vector((0.5, top, zf + 0.16))
+    b.cyl(ink, ink + Vector((0, 0.07, 0)), 0.045, 0.035, P.Ink, 8)
+    with b.push(tuple(ink + Vector((0, 0.06, 0))), axis=(0, 0, 1), deg=-22):
+        b.cyl((0, 0, 0), (0, 0.22, 0), 0.006, 0.006, P.White, 4)
+        b.ellipsoid((0, 0.16, 0), (0.035, 0.1, 0.01), P.White, 4, 8)
+    # a stack of books at one end
+    y = top
+    for k in range(3):
+        h = 0.05 + 0.015 * k
+        with b.push((-0.5, y + h / 2, zc + 0.08), yaw=rnd.uniform(-10, 10)):
+            b.round_box((0, 0, 0), (0.28 - k * 0.03, h, 0.34 - k * 0.03), 0.01, Books[rnd.randrange(len(Books))], 1)
+            b.box((0.012, 0, 0), (0.26 - k * 0.03, h - 0.016, 0.32 - k * 0.03), Paper)
+        y += h
+    # the hand bell at the other end
+    b.lathe((0.5, top, zc + 0.16), [(0.0, 0.0), (0.08, 0.0), (0.075, 0.02), (0.055, 0.07), (0.035, 0.11), (0.0, 0.12)], Brass, 12)
+    b.cyl((0.5, top + 0.11, zc + 0.16), (0.5, top + 0.2, zc + 0.16), 0.018, 0.016, P.WoodDark, 8)
+    b.sphere((0.5, top + 0.22, zc + 0.16), 0.028, P.WoodDark, 4, 8)
+    # an apple on the pupils' side, and a ruler
+    ap = Vector((-0.2, top + 0.055, zb - 0.1))
+    b.sphere(tuple(ap), 0.06, P.Apple, 6, 10)
+    b.cyl(tuple(ap + Vector((0, 0.05, 0))), tuple(ap + Vector((0.01, 0.09, 0))), 0.007, 0.006, P.WoodDark, 4)
+    b.ellipsoid(tuple(ap + Vector((0.03, 0.08, 0))), (0.03, 0.006, 0.015), P.Leaf, 3, 6)
+    with b.push((0.15, top + 0.008, zb - 0.1), yaw=8):
+        b.box((0, 0, 0), (0.5, 0.012, 0.05), P.WoodLight)
+
 def globe(b):
     # a turned stand on three splayed feet, a brass half-ring holding the earth tilted, land in blobs on the sea
     rnd = random.Random(7)
@@ -179,5 +241,10 @@ def build():
     b = FB(); globe(b); b.build('globe', 3.6, 0, sc)
     b = FB(); lectern(b); b.build('lectern', 5.0, 0, sc)
     b = FB(); figure(b, 0.6, -0.42, 0.18); b.build('pupil', -2.6, -2.7, sc)
+    # the teacher's desk beside the board, one row out, turned to face the wall: the teacher sits between, facing the class
+    b = FB()
+    with b.push((0, 0, 0), yaw=180): teacher_desk(b)
+    b.build('teacher_desk', -0.75, -1.5, sc)
+    b = FB(); figure(b, 0, 0.1, 0.2); b.build('teacher', -0.75, 0.0, sc)
 
 build()

@@ -846,10 +846,26 @@ static class Program
                     Check(LotModel.PropFront(desk) == (-bx, -bz), $"{tag}: the desk at {desk.X},{desk.Z} faces the board");
                     Check(m.FootprintTiles(desk).All(t => m.RoomAt(0, t.X + bx, t.Z + bz) == id && !taken.Contains((t.X + bx, t.Z + bz))), $"{tag}: the row behind the desk at {desk.X},{desk.Z} is free");
                 }
+                // the teacher's desk: a row out beside the board, turned to it, the chair between it and the wall,
+                // facing the class
+                var td = m.Props.FirstOrDefault(p => p.Id == "teacher_desk");
+                Check(td != null, $"{tag}: has a teacher's desk");
                 var nav = HomeNav.Build(m);
+                if (td != null)
+                {
+                    var boardTiles = m.FootprintTiles(board).ToHashSet();
+                    int across((int X, int Z) t) => t.X * -bz + t.Z * bx;
+                    Check(LotModel.PropFront(td) == (-bx, -bz) && m.FootprintTiles(td).All(t => boardTiles.Contains((t.X - bx, t.Z - bz)) == false
+                        && boardTiles.Any(bt => across(bt) == across(t)) == false && boardTiles.Any(bt => bt.X * bx + bt.Z * bz == t.X * bx + t.Z * bz - 1)),
+                        $"{tag}: the teacher's desk stands a row out beside the board, facing it");
+                    var knee = m.FootprintTiles(td).Single();
+                    var chair = m.Props.FirstOrDefault(p => p.Id == "chair" && m.FootprintTiles(p).Contains((knee.X - bx, knee.Z - bz)));
+                    Check(chair != null && LotModel.PropFront(chair) == (bx, bz), $"{tag}: the teacher's chair is behind the desk, facing the class");
+                    Check(chair == null || nav.Seats.Any(sp => sp.PropUid == chair.Uid), $"{tag}: the teacher can sit down");
+                }
                 Check(desks.Count == 0 || nav.Seats.Count(sp => desks.Any(dk => dk.Uid == sp.PropUid)) == desks.Count * 2, $"{tag}: residents can sit at every desk");
             }
-        foreach (var (tid, must) in new[] { ("school", new[] { "chalkboard", "school_desk", "globe" }), ("practice", new[] { "sickbed", "medicine_cabinet", "apothecary_bench" }) })
+        foreach (var (tid, must) in new[] { ("school", new[] { "chalkboard", "teacher_desk", "school_desk", "globe" }), ("practice", new[] { "sickbed", "medicine_cabinet", "apothecary_bench" }) })
             foreach (var size in WorldLayout.Lots.Select(l => (l.Width, l.Depth)).Distinct())
             {
                 var m = new LotModel(size.Width, size.Depth);

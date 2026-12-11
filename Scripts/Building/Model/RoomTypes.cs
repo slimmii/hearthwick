@@ -8,8 +8,10 @@ namespace Hearthwick.Building.Model
     /// <summary>Where the furnisher puts a piece. WallMiddle: against a wall like Wall, in the middle of the one with
     /// the most room in front of it (the chalkboard). NextTo: beside the latest piece of another kind, facing it (seats at a
     /// table). Facing: in rows across the room in front of the latest piece of another kind, facing it, every other row
-    /// left free to walk and sit down from, the first a row away from it (school desks before the chalkboard).</summary>
-    public enum FurnishMode { Wall, Corner, Center, NextTo, Anywhere, Facing, WallMiddle }
+    /// left free to walk and sit down from, the first a row away from it (school desks before the chalkboard). Beside: a row
+    /// out from the latest piece of another kind and off to its side, facing back toward its wall, room to sit on that side
+    /// (the teacher's desk by the chalkboard: the teacher sits between it and the wall, facing the class).</summary>
+    public enum FurnishMode { Wall, Corner, Center, NextTo, Anywhere, Facing, WallMiddle, Beside }
 
     public sealed record FurnishItem(string Prop, int Min, int Max, FurnishMode Mode, string NextTo = null);
 
@@ -147,8 +149,8 @@ namespace Hearthwick.Building.Model
             Add(new RoomType
             {
                 Id = "classroom", Name = Loc.N("Classroom"), InteriorColor = 0, FloorStyle = "boards", FloorColor = 10,
-                Recipe = { new("chalkboard", 1, 1, FurnishMode.WallMiddle), new("school_desk", 4, 8, FurnishMode.Facing, "chalkboard"),
-                           new("desk", 1, 1, FurnishMode.Wall), new("chair", 1, 1, FurnishMode.NextTo, "desk"), new("globe", 1, 1, FurnishMode.Corner),
+                Recipe = { new("chalkboard", 1, 1, FurnishMode.WallMiddle), new("teacher_desk", 1, 1, FurnishMode.Beside, "chalkboard"),
+                           new("chair", 1, 1, FurnishMode.NextTo, "teacher_desk"), new("school_desk", 4, 8, FurnishMode.Facing, "chalkboard"), new("globe", 1, 1, FurnishMode.Corner),
                            new("bookshelf", 1, 2, FurnishMode.Wall), new("lectern", 0, 1, FurnishMode.Corner), new("lantern_stand", 0, 1, FurnishMode.Corner),
                            new("potted_plant", 0, 1, FurnishMode.Corner) },
             });

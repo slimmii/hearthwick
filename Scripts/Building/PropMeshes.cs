@@ -143,6 +143,7 @@ namespace Hearthwick.Building
             // the classroom (PropMeshes.School.cs) and the doctor's practice (PropMeshes.Practice.cs)
             ["chalkboard"] = Chalkboard,
             ["school_desk"] = SchoolDesk,
+            ["teacher_desk"] = TeacherDesk,
             ["globe"] = Globe,
             ["lectern"] = Lectern,
             ["sickbed"] = Sickbed,

@@ -287,6 +287,7 @@ namespace Hearthwick
             ("Writing Desk", "Schrijfbureau"),
             ("Chalkboard", "Krijtbord"),
             ("School Desk", "Schoolbank"),
+            ("Teacher's Desk", "Lerarenbureau"),
             ("Globe", "Wereldbol"),
             ("Lectern", "Lessenaar"),
             ("Sickbed", "Ziekenbed"),

@@ -1,5 +1,5 @@
 // The classroom's furniture (sketched in tools/blender_sketch/school.py): the chalkboard, the pupils' desk with its
-// bench, the globe and the teacher's lectern.
+// bench, the teacher's desk, the globe and the lectern.
 using System;
 using Godot;
 using Hearthwick.Art;
@@ -196,6 +196,83 @@ namespace Hearthwick.Building
             // the arm from the stand to the ring's foot
             var foot = c + new Basis(Vector3.Back, Mathf.DegToRad(Tilt)) * V(0, -(R + 0.035f), 0);
             b.Cylinder(V(0, 0.85f, 0), foot, 0.03f, 0.025f, Brass, 8);
+        }
+
+        /// <summary>The teacher's desk, a tile wide: a top on two pedestals of drawers, the knee hole between them, pushed
+        /// to the front, where the teacher sits (the furnisher turns it to face the board, so the teacher faces the class).
+        /// The side the pupils see is panelled. The register, ink and quill, books, the hand bell, an apple, a ruler.</summary>
+        static void TeacherDesk(MeshBuilder b, int color, int seed)
+        {
+            var rnd = Rng(seed, 37);
+            var wood = Pick(color, Palette.Wood);
+            const float w = 1.4f, d = 0.8f, top = 0.8f, zc = -0.32f, pw = 0.36f;
+            float zf = zc - d * 0.5f, zb = zc + d * 0.5f;
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                float x = sx * (w * 0.5f - pw * 0.5f - 0.03f);
+                b.RoundBox(V(x, 0.04f, zc), V(pw + 0.04f, 0.08f, d - 0.02f), 0.02f, Palette.WoodDark, 1);
+                b.RoundBox(V(x, 0.41f, zc), V(pw, 0.68f, d - 0.06f), 0.025f, wood, 2);
+                for (int k = 0; k < 3; k++)
+                {
+                    float y = 0.2f + k * 0.21f;
+                    b.RoundBox(V(x, y, zf + 0.02f), V(pw - 0.07f, 0.17f, 0.03f), 0.012f, wood.Lightened(0.12f), 1);
+                    b.Sphere(V(x, y, zf - 0.005f), 0.024f, Brass, 4, 8);
+                }
+                b.RoundBox(V(x, 0.42f, zb - 0.02f), V(pw - 0.1f, 0.5f, 0.03f), 0.015f, wood.Lightened(0.08f), 1);
+            }
+            // the modesty panel between the pedestals, and the drawer over the knee hole
+            float kw = w - 2 * pw - 0.06f;
+            b.RoundBox(V(0, 0.5f, zb - 0.06f), V(kw, 0.5f, 0.04f), 0.015f, wood.Darkened(0.06f), 1);
+            b.RoundBox(V(0, 0.5f, zb - 0.035f), V(kw - 0.16f, 0.36f, 0.02f), 0.01f, wood.Lightened(0.06f), 1);
+            b.RoundBox(V(0, 0.69f, zc), V(kw, 0.12f, d - 0.08f), 0.015f, wood, 1);
+            b.RoundBox(V(0, 0.69f, zf + 0.03f), V(0.4f, 0.09f, 0.03f), 0.01f, wood.Lightened(0.12f), 1);
+            b.Sphere(V(0, 0.69f, zf + 0.005f), 0.022f, Brass, 4, 8);
+            // the top, with a green leather inlay
+            b.RoundBox(V(0, top - 0.03f, zc), V(w + 0.08f, 0.06f, d + 0.08f), 0.025f, wood.Lightened(0.15f), 2);
+            b.Box(V(0, top + 0.002f, zc - 0.03f), V(w - 0.3f, 0.006f, d - 0.24f), Palette.Hex("#4f7a4a"));
+            // the register, open in front of the teacher, with a pencil
+            using (b.PushXf(V(0.02f, top + 0.004f, zf + 0.24f), Rf(rnd, -6f, 6f)))
+            {
+                foreach (float sx in new[] { -1f, 1f })
+                {
+                    b.RoundBox(V(sx * 0.14f, 0.012f, 0), V(0.28f, 0.02f, 0.34f), 0.008f, Palette.Hex("#6b4a2e"), 1);
+                    b.Box(V(sx * 0.13f, 0.024f, 0), V(0.25f, 0.006f, 0.31f), Paper);
+                    for (int k = 0; k < 6; k++) b.Box(V(sx * 0.13f, 0.028f, -0.12f + k * 0.05f), V(0.18f, 0.002f, 0.008f), Paper.Darkened(0.4f));
+                }
+                b.Cylinder(V(0.08f, 0.034f, -0.04f), V(0.2f, 0.034f, 0.1f), 0.007f, 0.007f, Palette.Gold, 6);
+            }
+            // ink well and quill
+            var ink = V(0.5f, top, zf + 0.16f);
+            b.Cylinder(ink, ink + V(0, 0.07f, 0), 0.045f, 0.035f, Palette.Ink, 8);
+            using (b.PushXf(Rot(Vector3.Back, -22f, ink + V(0, 0.06f, 0))))
+            {
+                b.Cylinder(Vector3.Zero, V(0, 0.22f, 0), 0.006f, 0.006f, Palette.White, 4, false, false);
+                b.Ellipsoid(V(0, 0.16f, 0), V(0.035f, 0.1f, 0.01f), Palette.White, 4, 8);
+            }
+            // a stack of books at one end
+            float yb = top;
+            for (int k = 0; k < 3; k++)
+            {
+                float h = 0.05f + 0.015f * k;
+                using (b.PushXf(V(-0.5f, yb + h * 0.5f, zc + 0.08f), Rf(rnd, -10f, 10f)))
+                {
+                    b.RoundBox(Vector3.Zero, V(0.28f - k * 0.03f, h, 0.34f - k * 0.03f), 0.01f, BookCols[rnd.Next(BookCols.Length)], 1);
+                    b.Box(V(0.012f, 0, 0), V(0.26f - k * 0.03f, h - 0.016f, 0.32f - k * 0.03f), Paper);
+                }
+                yb += h;
+            }
+            // the hand bell at the other end
+            var bell = V(0.5f, top, zc + 0.16f);
+            b.Lathe(bell, new[] { new Vector2(0f, 0f), new Vector2(0.08f, 0f), new Vector2(0.075f, 0.02f), new Vector2(0.055f, 0.07f), new Vector2(0.035f, 0.11f), new Vector2(0f, 0.12f) }, Brass, 12);
+            b.Cylinder(bell + V(0, 0.11f, 0), bell + V(0, 0.2f, 0), 0.018f, 0.016f, Palette.WoodDark, 8);
+            b.Sphere(bell + V(0, 0.22f, 0), 0.028f, Palette.WoodDark, 4, 8);
+            // an apple on the pupils' side, and a ruler
+            var ap = V(-0.2f, top + 0.055f, zb - 0.1f);
+            b.Sphere(ap, 0.06f, Palette.Hex("#e0453a"), 6, 10);
+            b.Cylinder(ap + V(0, 0.05f, 0), ap + V(0.01f, 0.09f, 0), 0.007f, 0.006f, Palette.WoodDark, 4);
+            b.Ellipsoid(ap + V(0.03f, 0.08f, 0), V(0.03f, 0.006f, 0.015f), Palette.Leaf, 3, 6);
+            using (b.PushXf(V(0.15f, top + 0.008f, zb - 0.1f), 8f))
+                b.Box(Vector3.Zero, V(0.5f, 0.012f, 0.05f), Palette.WoodLight);
         }
 
         /// <summary>A sloping book rest on a turned post over a cross of feet, an open book with a ribbon.</summary>

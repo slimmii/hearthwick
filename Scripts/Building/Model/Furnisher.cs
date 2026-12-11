@@ -141,6 +141,9 @@ namespace Hearthwick.Building.Model
                             var (fx, fz) = LotModel.PropFront(p);
                             foreach (var t in m.FootprintTiles(p)) reserved.Add((t.X - fx, t.Z - fz));
                         }
+                        // (beside the board: the way round its far end in to where one sits stays free)
+                        if (item.Mode == FurnishMode.Beside && Anchor(m, level, tiles, item) is Prop a)
+                            foreach (var t in BesideWay(m, a, p)) reserved.Add(t);
                         break;
                     }
                 }
@@ -154,9 +157,9 @@ namespace Hearthwick.Building.Model
             var b = m.Bounds(roomId).Value;
             float cx = b.X + b.W * 0.5f, cz = b.Z + b.D * 0.5f;
             Prop anchor = null;
-            if (item.Mode is FurnishMode.NextTo or FurnishMode.Facing)
+            if (item.Mode is FurnishMode.NextTo or FurnishMode.Facing or FurnishMode.Beside)
             {
-                anchor = m.Props.Where(p => p.Level == level && p.Id == item.NextTo && m.FootprintTiles(p).Any(tiles.Contains)).LastOrDefault();
+                anchor = Anchor(m, level, tiles, item);
                 if (anchor == null) yield break;
             }
             var anchorTiles = anchor != null ? m.FootprintTiles(anchor).ToHashSet() : null;
@@ -164,6 +167,9 @@ namespace Hearthwick.Building.Model
             var (afx, afz) = anchor != null ? LotModel.PropFront(anchor) : (0, 0);
             int anchorRow = anchorTiles?.Max(t => t.X * afx + t.Z * afz) ?? 0;
             double anchorMid = anchorTiles?.Average(t => t.X * -afz + t.Z * afx) ?? 0;
+            int acrossMin = anchorTiles?.Min(t => t.X * -afz + t.Z * afx) ?? 0, acrossMax = anchorTiles?.Max(t => t.X * -afz + t.Z * afx) ?? 0;
+            // (where one sits at a desk: in front of it)
+            var sitAt = anchor != null && SitInFront.Contains(anchor.Id) ? anchorTiles.Select(t => (t.X + afx, t.Z + afz)).ToHashSet() : null;
 
             for (int rot = 0; rot < 4; rot++)
             {
@@ -226,11 +232,23 @@ namespace Hearthwick.Building.Model
                                 break;
                             }
                             case FurnishMode.NextTo:
-                                // adjacent to the anchor and facing it
+                                // adjacent to the anchor and facing it (at a desk: where one sits at it)
                                 bool faces = fp.Any(t => anchorTiles.Contains((t.X + fx, t.Z + fz)));
                                 if (!faces) continue;
-                                yield return (x, z, rot, 0);
+                                yield return (x, z, rot, sitAt == null || fp.Any(sitAt.Contains) ? 0 : 2);
                                 break;
+                            case FurnishMode.Beside:
+                            {
+                                // a row out from the anchor, facing back toward its wall, off to its side as near it as it
+                                // goes, with room to sit between it and the wall
+                                if (fx != -afx || fz != -afz) continue;
+                                if (fp.Min(t => t.X * afx + t.Z * afz) - anchorRow != 1) continue;
+                                if (fp.Any(t => !tiles.Contains((t.X + fx, t.Z + fz)) || reserved.Contains((t.X + fx, t.Z + fz)) || anchorTiles.Contains((t.X + fx, t.Z + fz)))) continue;
+                                if (BesideWay(m, anchor, p).Any(t => !tiles.Contains(t) || reserved.Contains(t))) continue;
+                                int lo = fp.Min(t => t.X * -afz + t.Z * afx), hi = fp.Max(t => t.X * -afz + t.Z * afx);
+                                yield return (x, z, rot, lo > acrossMax ? lo - acrossMax : acrossMin - hi);
+                                break;
+                            }
                             default:
                                 yield return (x, z, rot, backOnWall ? 0 : 1);
                                 break;
@@ -238,6 +256,30 @@ namespace Hearthwick.Building.Model
                     }
             }
         }
+
+        /// <summary>The latest piece of the item's anchor kind in the room.</summary>
+        static Prop Anchor(LotModel m, int level, HashSet<(int X, int Z)> tiles, FurnishItem item) =>
+            m.Props.Where(p => p.Level == level && p.Id == item.NextTo && m.FootprintTiles(p).Any(tiles.Contains)).LastOrDefault();
+
+        /// <summary>What stays free round a piece standing Beside its anchor (a row out, facing back toward the wall): the
+        /// way in to where one sits, between it and the wall, round its end away from the anchor (the tile beyond that end
+        /// in its row and the one against the wall).</summary>
+        static IEnumerable<(int X, int Z)> BesideWay(LotModel m, Prop anchor, Prop p)
+        {
+            var (afx, afz) = LotModel.PropFront(anchor);
+            int Across((int X, int Z) t) => t.X * -afz + t.Z * afx;
+            int aMax = m.FootprintTiles(anchor).Max(Across);
+            var fp = m.FootprintTiles(p).ToList();
+            int row = fp[0].X * afx + fp[0].Z * afz;
+            int lo = fp.Min(Across), hi = fp.Max(Across);
+            int c = lo > aMax ? hi + 1 : lo - 1;
+            (int, int) At(int across, int r) => (across * -afz + r * afx, across * afx + r * afz);
+            yield return At(c, row);
+            yield return At(c, row - 1);
+        }
+
+        /// <summary>Desks one sits at from their front: their chair goes there.</summary>
+        static readonly HashSet<string> SitInFront = new() { "desk", "teacher_desk" };
 
         static Edge EdgeBetween(int level, (int X, int Z) a, (int X, int Z) b)
         {
