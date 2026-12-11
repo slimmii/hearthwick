@@ -280,6 +280,7 @@ namespace Hearthwick.Building.Model
             {
                 ("living", 4, 1.5), ("kitchen", 3, 0.7), ("bedroom", 2, 5), ("study", 1.5, 2.5), ("storage", 2, 2),
                 ("shop", 1.5, 0.3), ("tavern", 1.5, 0.15), ("bakery", 1.2, 0.15), ("smithy", 1.2, 0.1), ("stable", 1.2, 0.1),
+                ("classroom", 0.5, 0.2), ("infirmary", 0.6, 0.3),
             };
 
             /// <summary>What a room is for: any type, the ones the house has already a little less likely.</summary>
@@ -293,7 +294,7 @@ namespace Hearthwick.Building.Model
                     var odds = TypeOdds.FirstOrDefault(t => t.Id == id);
                     double v = odds.Id == null ? 1 : level == 0 ? odds.Ground : odds.Up;
                     // (the halls and workshops want room)
-                    if (tiles < 9 && id is "tavern" or "stable" or "bakery" or "smithy") v *= 0.2;
+                    if (tiles < 9 && id is "tavern" or "stable" or "bakery" or "smithy" or "classroom") v *= 0.2;
                     if (typeUse.TryGetValue(id, out int n)) v *= Math.Pow(0.45, n);
                     w[i] = v;
                 }

@@ -9,7 +9,7 @@ using Hearthwick.Art;
 
 namespace Hearthwick.Building
 {
-    public static class PropMeshes
+    public static partial class PropMeshes
     {
         public sealed record PropLight(Vector3 Offset, Color Color, float Energy, float Range);
 
@@ -140,6 +140,15 @@ namespace Hearthwick.Building
             ["pig_sty"] = PigSty,
             ["feed_trough"] = FeedTrough,
             ["mud_wallow"] = MudWallow,
+            // the classroom (PropMeshes.School.cs) and the doctor's practice (PropMeshes.Practice.cs)
+            ["chalkboard"] = Chalkboard,
+            ["school_desk"] = SchoolDesk,
+            ["globe"] = Globe,
+            ["lectern"] = Lectern,
+            ["sickbed"] = Sickbed,
+            ["medicine_cabinet"] = MedicineCabinet,
+            ["apothecary_bench"] = ApothecaryBench,
+            ["folding_screen"] = FoldingScreen,
         };
 
         static readonly Dictionary<string, PropLight> lights = new()

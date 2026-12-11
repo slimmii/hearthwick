@@ -361,6 +361,7 @@ namespace Hearthwick.World
             "log bench" => Loc.T("Sit on the log bench"),
             "log by the fire" => Loc.T("Sit on the log by the fire"),
             "picnic bench" => Loc.T("Sit on the picnic bench"),
+            "school desk" => Loc.T("Sit at the school desk"),
             _ => s.Bed ? Loc.F("Lie down in the {0}", s.Name) : Loc.F("Sit on the {0}", s.Name),
         };
         public bool CanInteract(PlayerCharacter p) => pick != null;

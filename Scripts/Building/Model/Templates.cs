@@ -154,6 +154,44 @@ namespace Hearthwick.Building.Model
                 m.AddProp("haystack", 0, m.W - 2, 1, 0);
                 m.AddProp("tree_fruit", 0, 0, m.D - 2, 0);
             }));
+            Add(new Template("school", Loc.N("Schoolhouse"), (m, s) =>
+            {
+                // a classroom with rows of desks before the chalkboard, a cloakroom with the stairs up to the teacher's room
+                int hw = Math.Min(10, m.W - 4), hd = Math.Min(7, m.D - 5);
+                int x0 = (m.W - hw) / 2, z0 = 3;
+                m.AddRoom(0, new Rect(x0, z0, hw - 3, hd), "classroom");
+                m.AddRoom(0, new Rect(x0 + hw - 3, z0, 3, hd), "storage");
+                // the back wall stays whole for the chalkboard, facing the pupils from the front door
+                for (int x = x0; x < x0 + hw - 3; x++) m.RemoveOpening(new Edge(0, x, z0 + hd, false));
+                m.AddProp("stairs", 0, x0 + hw - 1, z0 + hd - 3, 0);
+                m.AddRoom(1, new Rect(x0 + hw - 5, z0, 5, hd), "bedroom");
+                m.RoofShape = "hip"; m.RoofMaterial = "rooftiles"; m.RoofColor = 1;
+                Paint(m, "timber", 1);
+                Furnisher.FurnishAll(m, s);
+                Garden(m, s, z0, x0, hw);
+                // the schoolyard: somewhere to sit at playtime, a board for the notices
+                m.AddProp("bench", 0, x0, 1, 0, 4);
+                m.AddProp("notice_board", 0, x0 + hw - 2, 1, 0);
+            }));
+            Add(new Template("practice", Loc.N("Doctor's Practice"), (m, s) =>
+            {
+                // the consulting room, a kitchen with the stairs, the doctor's bedroom upstairs; herbs in the garden
+                int hw = Math.Min(9, m.W - 4), hd = Math.Min(6, m.D - 5);
+                int x0 = (m.W - hw) / 2, z0 = 3;
+                m.AddRoom(0, new Rect(x0, z0, hw - 4, hd), "infirmary");
+                m.AddRoom(0, new Rect(x0 + hw - 4, z0, 4, hd), "kitchen");
+                m.AddProp("stairs", 0, x0 + hw - 1, z0 + hd - 3, 0);
+                m.AddRoom(1, new Rect(x0 + 2, z0, hw - 2, hd), "bedroom");
+                m.RoofShape = "gable"; m.RoofMaterial = "shingles"; m.RoofColor = 4;
+                Paint(m, "plaster", 4);
+                Furnisher.FurnishAll(m, s);
+                Garden(m, s, z0, x0, hw);
+                // the herb garden beside the house
+                int gx = x0 + hw + 1;
+                if (gx + 2 <= m.W) m.AddProp("veggie_patch", 0, gx, z0, 0);
+                if (gx + 1 <= m.W) { m.AddProp("planter_box", 0, gx, z0 + 3, 0); m.AddProp("beehive", 0, gx, z0 + 4, 0); }
+                if (x0 >= 2) { m.AddProp("planter_box", 0, x0 - 2, z0, 0); m.AddProp("flower_pot", 0, x0 - 2, z0 + 1, 0); }
+            }));
             // not ready-made at all: a new building for every seed (the build menu has it apart, on top)
             Add(new Template(RandomBuilding.Id, Loc.N("Random Building"), RandomBuilding.Build));
         }

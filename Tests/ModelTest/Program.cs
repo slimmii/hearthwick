@@ -763,7 +763,7 @@ static class Program
     static void Seats()
     {
         const float Capsule = 0.3f;
-        foreach (var id in new[] { "chair", "stool", "bench", "log_bench", "picnic_table" })
+        foreach (var id in new[] { "chair", "stool", "bench", "log_bench", "picnic_table", "school_desk" })
             foreach (int color in new[] { -1, 3 })
             {
                 var body = Seating.Body(id);
@@ -825,6 +825,37 @@ static class Program
             int again = Furnisher.Furnish(m, id, 3);
             Check(again == n, $"{rt.Id}: furnishing is deterministic and replaces what was there ({again} vs {n})");
         }
+        // a classroom: the desks in rows before the chalkboard, facing it, a free row behind each to sit down from;
+        // the ready-made school and practice have what makes them one
+        foreach (var (w, d) in new[] { (5, 4), (6, 5), (7, 7), (9, 6) })
+            for (int seed = 1; seed <= 5; seed++)
+            {
+                var m = new LotModel(w + 6, d + 6);
+                int id = m.AddRoom(0, new Rect(3, 3, w, d), "classroom");
+                Furnisher.Furnish(m, id, seed);
+                string tag = $"classroom {w}x{d} (seed {seed})";
+                var board = m.Props.FirstOrDefault(p => p.Id == "chalkboard");
+                var desks = m.Props.Where(p => p.Id == "school_desk").ToList();
+                Check(board != null, $"{tag}: has a chalkboard");
+                Check(desks.Count >= (w * d >= 30 ? 2 : 1), $"{tag}: has school desks ({desks.Count})");
+                if (board == null) continue;
+                var (bx, bz) = LotModel.PropFront(board);
+                var taken = m.Props.Where(p => !PropInfos.Get(p.Id).Flat).SelectMany(m.FootprintTiles).ToHashSet();
+                foreach (var desk in desks)
+                {
+                    Check(LotModel.PropFront(desk) == (-bx, -bz), $"{tag}: the desk at {desk.X},{desk.Z} faces the board");
+                    Check(m.FootprintTiles(desk).All(t => m.RoomAt(0, t.X + bx, t.Z + bz) == id && !taken.Contains((t.X + bx, t.Z + bz))), $"{tag}: the row behind the desk at {desk.X},{desk.Z} is free");
+                }
+                var nav = HomeNav.Build(m);
+                Check(desks.Count == 0 || nav.Seats.Count(sp => desks.Any(dk => dk.Uid == sp.PropUid)) == desks.Count * 2, $"{tag}: residents can sit at every desk");
+            }
+        foreach (var (tid, must) in new[] { ("school", new[] { "chalkboard", "school_desk", "globe" }), ("practice", new[] { "sickbed", "medicine_cabinet", "apothecary_bench" }) })
+            foreach (var size in WorldLayout.Lots.Select(l => (l.Width, l.Depth)).Distinct())
+            {
+                var m = new LotModel(size.Width, size.Depth);
+                Templates.Apply(m, tid, 2);
+                foreach (var id in must) Check(m.Props.Any(p => p.Id == id), $"{tid} on {size.Width}x{size.Depth}: has a {id}");
+            }
     }
 
     static void TemplatesOnEveryLot()

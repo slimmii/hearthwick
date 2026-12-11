@@ -2,7 +2,7 @@
 // stage, a row each, three times over with a small, a middling and a big character sitting on every place of it (a
 // backless seat: one place each way round), seated exactly as the game seats them (World/Seats.cs). For checking that
 // nobody sinks into a seat, hovers over it or puts their legs through it.
-//   ids: chair, stool, bench, bench_cushion, log_bench, picnic_table (default all), joined with '+'
+//   ids: chair, stool, bench, bench_cushion, log_bench, picnic_table, school_desk (default all), joined with '+'
 //   --seat-gallery-at=x,z        where the stage stands (default 0,-60)
 //   --seat-gallery-view=deg      the camera's angle round the stage (0 from the front, 90 from the right side)
 //   --seat-gallery-zoom=k, --seat-gallery-pitch=deg, --seat-gallery-focus=y
@@ -30,7 +30,7 @@ namespace Hearthwick.World
         static readonly (string Label, string Id, int Color)[] Kinds =
         {
             ("chair", "chair", -1), ("stool", "stool", -1), ("bench", "bench", -1), ("bench_cushion", "bench", 4), ("log_bench", "log_bench", -1),
-            ("picnic_table", "picnic_table", 2),
+            ("picnic_table", "picnic_table", 2), ("school_desk", "school_desk", -1),
         };
 
         static Appearance Look(int size, int i)

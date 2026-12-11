@@ -92,6 +92,16 @@ namespace Hearthwick.Building.Model
             Add(new PropInfo { Id = "hay_bale", Name = Loc.N("Hay Bale"), Height = 0.8f, Category = Loc.N("Farm"), Place = PropPlace.Any });
             Add(new PropInfo { Id = "trough", Name = Loc.N("Water Trough"), W = 2, D = 1, Height = 0.6f, Category = Loc.N("Farm"), Place = PropPlace.Any });
 
+            // school and the doctor's practice
+            Add(new PropInfo { Id = "chalkboard", Name = Loc.N("Chalkboard"), W = 2, D = 1, Place = PropPlace.Wall, Height = 2.1f, Tall = true, Category = Loc.N("School") });
+            Add(new PropInfo { Id = "school_desk", Name = Loc.N("School Desk"), W = 2, D = 1, Height = 0.8f, Category = Loc.N("School") });
+            Add(new PropInfo { Id = "globe", Name = Loc.N("Globe"), Height = 1.5f, Category = Loc.N("School") });
+            Add(new PropInfo { Id = "lectern", Name = Loc.N("Lectern"), Height = 1.2f, Category = Loc.N("School") });
+            Add(new PropInfo { Id = "sickbed", Name = Loc.N("Sickbed"), W = 1, D = 2, Place = PropPlace.Wall, Height = 0.7f, Category = Loc.N("Practice") });
+            Add(new PropInfo { Id = "medicine_cabinet", Name = Loc.N("Medicine Cabinet"), Place = PropPlace.Wall, Height = 2.0f, Tall = true, Category = Loc.N("Practice") });
+            Add(new PropInfo { Id = "apothecary_bench", Name = Loc.N("Apothecary's Bench"), W = 2, D = 1, Place = PropPlace.Wall, Height = 1.0f, Category = Loc.N("Practice") });
+            Add(new PropInfo { Id = "folding_screen", Name = Loc.N("Folding Screen"), Height = 1.75f, Category = Loc.N("Practice") });
+
             // garden / village (outside)
             // (the garden fence and the hedge are not props: they are built with the Fence tool, on the grid lines: LotModel.Fences)
             Add(new PropInfo { Id = "flowerbed", Name = Loc.N("Flower Bed"), Place = PropPlace.Outdoor, Height = 0.4f, Solid = false, Category = Loc.N("Garden") });

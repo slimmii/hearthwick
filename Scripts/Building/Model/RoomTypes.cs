@@ -5,7 +5,11 @@ using Hearthwick.Core;
 
 namespace Hearthwick.Building.Model
 {
-    public enum FurnishMode { Wall, Corner, Center, NextTo, Anywhere }
+    /// <summary>Where the furnisher puts a piece. WallMiddle: against a wall like Wall, in the middle of the one with
+    /// the most room in front of it (the chalkboard). NextTo: beside the latest piece of another kind, facing it (seats at a
+    /// table). Facing: in rows across the room in front of the latest piece of another kind, facing it, every other row
+    /// left free to walk and sit down from, the first a row away from it (school desks before the chalkboard).</summary>
+    public enum FurnishMode { Wall, Corner, Center, NextTo, Anywhere, Facing, WallMiddle }
 
     public sealed record FurnishItem(string Prop, int Min, int Max, FurnishMode Mode, string NextTo = null);
 
@@ -139,6 +143,22 @@ namespace Hearthwick.Building.Model
                 Id = "study", Name = Loc.N("Study"), InteriorColor = 3, FloorStyle = "carpet", FloorColor = 6,
                 Recipe = { new("bookshelf", 2, 3, FurnishMode.Wall), new("desk", 1, 1, FurnishMode.Wall), new("chair", 1, 1, FurnishMode.NextTo, "desk"),
                            new("rug", 0, 1, FurnishMode.Center), new("lantern_stand", 1, 1, FurnishMode.Corner), new("potted_plant", 0, 1, FurnishMode.Corner) },
+            });
+            Add(new RoomType
+            {
+                Id = "classroom", Name = Loc.N("Classroom"), InteriorColor = 0, FloorStyle = "boards", FloorColor = 10,
+                Recipe = { new("chalkboard", 1, 1, FurnishMode.WallMiddle), new("school_desk", 4, 8, FurnishMode.Facing, "chalkboard"),
+                           new("desk", 1, 1, FurnishMode.Wall), new("chair", 1, 1, FurnishMode.NextTo, "desk"), new("globe", 1, 1, FurnishMode.Corner),
+                           new("bookshelf", 1, 2, FurnishMode.Wall), new("lectern", 0, 1, FurnishMode.Corner), new("lantern_stand", 0, 1, FurnishMode.Corner),
+                           new("potted_plant", 0, 1, FurnishMode.Corner) },
+            });
+            Add(new RoomType
+            {
+                Id = "infirmary", Name = Loc.N("Consulting Room"), InteriorColor = 4, FloorStyle = "stone", FloorColor = 0,
+                Recipe = { new("sickbed", 1, 2, FurnishMode.Wall), new("medicine_cabinet", 1, 1, FurnishMode.Wall), new("apothecary_bench", 1, 1, FurnishMode.Wall),
+                           new("folding_screen", 0, 1, FurnishMode.NextTo, "sickbed"), new("desk", 0, 1, FurnishMode.Wall), new("chair", 1, 1, FurnishMode.NextTo, "desk"),
+                           new("washtub", 0, 1, FurnishMode.Corner), new("lantern_stand", 1, 1, FurnishMode.Corner), new("bench", 0, 1, FurnishMode.Wall),
+                           new("potted_plant", 0, 1, FurnishMode.Corner) },
             });
         }
     }

@@ -135,6 +135,12 @@ namespace Hearthwick.Building.Model
                         if (p == null) continue;
                         if (guard && info.Solid && !info.Flat && !WaysJoined(m, level, tiles, ways)) { m.RemoveProp(p.Uid); continue; }
                         placed++;
+                        // (the row behind desks in rows stays free: one sits down from it)
+                        if (item.Mode == FurnishMode.Facing)
+                        {
+                            var (fx, fz) = LotModel.PropFront(p);
+                            foreach (var t in m.FootprintTiles(p)) reserved.Add((t.X - fx, t.Z - fz));
+                        }
                         break;
                     }
                 }
@@ -148,10 +154,16 @@ namespace Hearthwick.Building.Model
             var b = m.Bounds(roomId).Value;
             float cx = b.X + b.W * 0.5f, cz = b.Z + b.D * 0.5f;
             Prop anchor = null;
-            if (item.Mode == FurnishMode.NextTo)
+            if (item.Mode is FurnishMode.NextTo or FurnishMode.Facing)
+            {
                 anchor = m.Props.Where(p => p.Level == level && p.Id == item.NextTo && m.FootprintTiles(p).Any(tiles.Contains)).LastOrDefault();
-            if (item.Mode == FurnishMode.NextTo && anchor == null) yield break;
+                if (anchor == null) yield break;
+            }
             var anchorTiles = anchor != null ? m.FootprintTiles(anchor).ToHashSet() : null;
+            // (facing it: the anchor's front, its front row, and its middle across the room)
+            var (afx, afz) = anchor != null ? LotModel.PropFront(anchor) : (0, 0);
+            int anchorRow = anchorTiles?.Max(t => t.X * afx + t.Z * afz) ?? 0;
+            double anchorMid = anchorTiles?.Average(t => t.X * -afz + t.Z * afx) ?? 0;
 
             for (int rot = 0; rot < 4; rot++)
             {
@@ -182,6 +194,16 @@ namespace Hearthwick.Building.Model
                                 if (!backOnWall) continue;
                                 yield return (x, z, rot, -distC * 0.1 + (IsCorner(m, roomId, level, fp) ? 0.6 : 0));
                                 break;
+                            case FurnishMode.WallMiddle:
+                            {
+                                if (!backOnWall) continue;
+                                // the room in front of it (along its facing, to the far side of the room's bounds), and how
+                                // far it stands from the middle of its wall
+                                int depth = fx > 0 ? b.X + b.W - (x + w) : fx < 0 ? x - b.X : fz > 0 ? b.Z + b.D - (z + d) : z - b.Z;
+                                double off = fx != 0 ? Math.Abs(z + d * 0.5 - cz) : Math.Abs(x + w * 0.5 - cx);
+                                yield return (x, z, rot, -depth + off * 0.6);
+                                break;
+                            }
                             case FurnishMode.Corner:
                                 if (!IsCorner(m, roomId, level, fp)) continue;
                                 yield return (x, z, rot, info.Place == PropPlace.Wall && !backOnWall ? 5 : 0);
@@ -192,6 +214,17 @@ namespace Hearthwick.Building.Model
                                 int margin = Math.Min(x - b.X, Math.Min(z - b.Z, Math.Min(b.X + b.W - (x + w), b.Z + b.D - (z + d))));
                                 yield return (x, z, rot, distC + (margin == 0 && b.W > 3 && b.D > 3 ? 3 : 0) + (rot % 2 != (b.W >= b.D ? 0 : 1) ? 0.5 : 0));
                                 break;
+                            case FurnishMode.Facing:
+                            {
+                                if (fx != -afx || fz != -afz) continue;
+                                // rows 2, 4, ... in front of the anchor; the row behind each stays free (one sits down from it)
+                                int row = fp.Min(t => t.X * afx + t.Z * afz) - anchorRow;
+                                if (row < 2 || row % 2 != 0) continue;
+                                if (fp.Any(t => !tiles.Contains((t.X + afx, t.Z + afz)) || reserved.Contains((t.X + afx, t.Z + afz)))) continue;
+                                double across = fp.Average(t => t.X * -afz + t.Z * afx) - anchorMid;
+                                yield return (x, z, rot, row + Math.Abs(across) * 0.3);
+                                break;
+                            }
                             case FurnishMode.NextTo:
                                 // adjacent to the anchor and facing it
                                 bool faces = fp.Any(t => anchorTiles.Contains((t.X + fx, t.Z + fz)));

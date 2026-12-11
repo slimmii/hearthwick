@@ -104,6 +104,8 @@ namespace Hearthwick.Building.Model
                 case "camp_log": return CampLog;
                 // a bench on either side of the table, facing it
                 case "picnic_table": return Picnic;
+                // two pupils on the bench behind a school desk, facing it (one steps in over the bench from behind)
+                case "school_desk": return SchoolDesk;
                 // (not a prop: the windmill's bench, World/WorldDecor.Windmill.cs; it stands out from the wall, its +x end
                 // against it)
                 case "mill_bench": return MillBench;
@@ -123,6 +125,7 @@ namespace Hearthwick.Building.Model
             "log_bench" => (2.25f, 0.44f, 0.65f),
             "camp_log" => (0.95f, 0.36f, 0.36f),
             "picnic_table" => (2.3f, 1.42f, 0.78f),
+            "school_desk" => (2.5f, 1.4f, 0.82f),
             _ => null,
         };
 
@@ -133,6 +136,7 @@ namespace Hearthwick.Building.Model
         static readonly SeatPlace[] LogBench = { new(-0.55f, -0.08f, 0.625f, 0.12f, TwoSided: true), new(0.55f, -0.08f, 0.625f, 0.12f, TwoSided: true) };
         static readonly SeatPlace[] CampLog = { new(0f, 0.02f, 0.36f, 0.12f) };
         static readonly SeatPlace[] MillBench = { new(-0.25f, -0.06f, 0.455f, 0.11f, TwoSided: true) };
+        static readonly SeatPlace[] SchoolDesk = { new(-0.6f, 0.44f, 0.48f, 0.14f, StandAt: -0.62f), new(0.6f, 0.44f, 0.48f, 0.14f, StandAt: -0.62f) };
         static readonly SeatPlace[] Picnic =
         {
             // (one steps in over the bench from behind it)

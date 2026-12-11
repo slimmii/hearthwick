@@ -23,6 +23,7 @@ namespace Hearthwick
             ("Sit on the log bench", "Op de boomstambank gaan zitten"),
             ("Sit on the log by the fire", "Op de boomstam bij het vuur gaan zitten"),
             ("Sit on the picnic bench", "Op de picknickbank gaan zitten"),
+            ("Sit at the school desk", "In de schoolbank gaan zitten"),
             ("Lie down in the {0}", "Gaan liggen in: {0}"),
             ("Sit on the {0}", "Gaan zitten op: {0}"),
             // signposts (World/WorldDressing.cs)
