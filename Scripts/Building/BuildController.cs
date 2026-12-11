@@ -1,6 +1,7 @@
 // Build mode on one lot: the orbit camera over the lot, the tools (draw rooms, erase, doors, windows, furniture, remove,
-// paint walls / floors, furnish, roof, templates), the pointer picking (tiles on the current floor's plane, wall edges),
-// previews (the rectangle being drawn, the highlighted wall, a ghost of the prop), and undo / redo per lot.
+// paint outside walls / inside walls / floors, furnish, roof, templates), the pointer picking (tiles on the current floor's
+// plane, wall edges), previews (the rectangle being drawn, the highlighted wall, a ghost of the prop, the room pointed at
+// with the paint it would get: LotNode.ShowLook), and undo / redo per lot.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,7 +16,8 @@ using static Hearthwick.Building.BuildingDims;
 
 namespace Hearthwick.Building
 {
-    public enum BuildTool { Room, Erase, Door, Window, Prop, Remove, PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate, Residents, Ladder }
+    // (PaintWall is the outside walls, PaintInterior the inside ones; new tools go at the end)
+    public enum BuildTool { Room, Erase, Door, Window, Prop, Remove, PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate, Residents, Ladder, PaintInterior }
 
     public sealed partial class BuildController : Node3D
     {
@@ -32,6 +34,8 @@ namespace Hearthwick.Building
         public int PropColor = -1;
         public string WallStyle = "timber";
         public int WallColor;
+        public string InteriorStyle = Styles.PlainInside;
+        /// <summary>The inside walls' colour; -1: the one the room's type comes with.</summary>
         public int InteriorColor = -1;
         public string FloorStyle = "boards";
         public int FloorColor = 10;
@@ -48,6 +52,13 @@ namespace Hearthwick.Building
         ArcSlot? hoverSlot;
         Vector3 pressLocal;
         bool hoverValid;
+        /// <summary>The room last pointed at with a paint tool, and what is tried on it now (null: nothing).</summary>
+        int lookRoom, lookShown;
+        string lookKey, waitKey;
+        ulong waitSince;
+        /// <summary>How long the pointer rests on a room before it is tried on (sweeping over a house builds nothing).</summary>
+        const ulong TryOnDelayMs = 80;
+        (int Room, int Level, int Revision)? outlined;
         readonly Dictionary<string, (List<JsonObject> Undo, List<JsonObject> Redo)> history = new();
 
         public override void _Ready()
@@ -105,6 +116,7 @@ namespace Hearthwick.Building
             if (Lot == null) return;
             var w = GameWorld.Current;
             if (Dressing) UiRoot.Instance.Creator.Close();
+            EndLook();
             Lot.Editing = false;
             Lot.ShowRoof = true;
             Lot.Cutaway = false;
@@ -113,6 +125,7 @@ namespace Hearthwick.Building
             Lot = null;
             panel.Visible = false;
             HidePreviews();
+            if (wellPreview != null) wellPreview.Visible = false;
             w.Cam.MinDistance = 2.2f; w.Cam.MaxDistance = 16f;
             w.Cam.OrbitPanLimit = new Vector2(1e6f, 1e6f);
             w.SetMode(GameMode.Play);
@@ -133,6 +146,7 @@ namespace Hearthwick.Building
             // the build panel steps aside and the camera holds still until they are dressed
             panel.Visible = false;
             HidePreviews();
+            EndLook();
             dragStart = null;
             w.Cam.Mode = CamMode.Fixed;
             void Back()
@@ -167,6 +181,7 @@ namespace Hearthwick.Building
             Tool = t;
             dragStart = null;
             HidePreviews();
+            EndLook();
             panel.ShowOptions();
         }
 
@@ -175,6 +190,7 @@ namespace Hearthwick.Building
             if (Lot == null) return;
             int max = Math.Min(LotModel.MaxLevels - 1, Lot.Model.TopLevel + 1);
             Level = Math.Clamp(level, 0, Math.Max(0, max));
+            EndLook();
             if (Level != 0 && Tool is BuildTool.Fence or BuildTool.Gate) { Tool = BuildTool.Room; panel.ShowOptions(); }
             Lot.ViewLevel = Level;
             Lot.SetGridLevel(Level);
@@ -236,6 +252,7 @@ namespace Hearthwick.Building
         {
             if (Lot == null) return false;
             var before = Lot.Model.ToJson();
+            int refused = Refused(Lot.Model);
             bool ok;
             try { ok = op(Lot.Model); }
             catch (Exception e) { GD.PrintErr($"[build] {e}"); ok = false; }
@@ -249,6 +266,8 @@ namespace Hearthwick.Building
             Lot.Rebuild();
             Events.Emit(Events.LotChanged, Lot);
             panel.Refresh();
+            // (a room drawn upstairs across a stairwell, say: the stairs stay, drawn red, and the player is told)
+            if (Refused(Lot.Model) > refused) GameWorld.Current.Toast(Loc.T("Stairs from below now come up against a wall or under something: they are shown in red"));
             return true;
         }
 
@@ -316,12 +335,28 @@ namespace Hearthwick.Building
         {
             if (Lot == null || GameWorld.Current.Mode != GameMode.Build || Dressing) return;
             if (GetTree().Paused) return;
+            hoverStairs = null;
+            Hover();
+            // (where stairs come out upstairs: BuildController.Stairwells.cs)
+            ShowStairwells();
+            WarnStairs();
+        }
+
+        void Hover()
+        {
             var lp = PointerLocal();
             bool overUi = panel.PointerOverUi();
-            if (lp == null || overUi) { HidePreviews(); return; }
+            var m = Lot.Model;
+            if (lp == null || overUi)
+            {
+                HidePreviews();
+                // the room last pointed at keeps showing the paint while it is picked in the panel, and follows the picks
+                if (overUi && Painting && m.Rooms.ContainsKey(lookRoom) && m.LevelOf(lookRoom) == Level) { ShowRoomOutline(lookRoom); TryOn(lookRoom); }
+                else TryOn(0);
+                return;
+            }
             var p = lp.Value;
             hoverTile = ((int)Mathf.Floor(p.X / Tile), (int)Mathf.Floor(p.Z / Tile));
-            var m = Lot.Model;
             switch (Tool)
             {
                 case BuildTool.Room:
@@ -402,13 +437,25 @@ namespace Hearthwick.Building
                     int x0 = hoverTile.X - (w - 1) / 2, z0 = hoverTile.Z - (d - 1) / 2;
                     var pr = new Prop { Uid = -5, Id = PlaceId, Level = Level, X = x0, Z = z0, Rot = PropRot };
                     hoverValid = m.PropFits(pr);
+                    if (info.Stairs) hoverStairs = pr;
                     ShowGhost(pr, hoverValid);
                     ShowRect(new Rect(x0, z0, w, d), hoverValid ? new Color(0.55f, 0.95f, 0.5f, 0.3f) : new Color(1f, 0.45f, 0.4f, 0.4f));
                     edgePreview.Visible = false;
                     break;
                 }
                 case BuildTool.PaintWall:
+                case BuildTool.PaintInterior:
                 case BuildTool.PaintFloor:
+                {
+                    // the room pointed at, as it would look: only its outline drawn over it, so the paint shows
+                    int id = m.RoomAt(Level, hoverTile.X, hoverTile.Z);
+                    lookRoom = id;
+                    if (id != 0) ShowRoomOutline(id);
+                    else rectPreview.Visible = false;
+                    TryOn(id);
+                    edgePreview.Visible = false; ghost.Visible = false;
+                    break;
+                }
                 case BuildTool.Furnish:
                 {
                     int id = m.RoomAt(Level, hoverTile.X, hoverTile.Z);
@@ -510,31 +557,24 @@ namespace Hearthwick.Building
                     var (w, d) = LotModel.Footprint(info, PropRot);
                     int x0 = tile.X - (w - 1) / 2, z0 = tile.Z - (d - 1) / 2;
                     Prop made = null;
-                    string no = Loc.T(info.Ladder ? "A ladder stands on a room's floor, on a free tile" : info.Place == PropPlace.Outdoor ? "That goes outside, on open ground" : "It doesn't fit there");
-                    if (Apply(mm => (made = mm.AddProp(id, Level, x0, z0, PropRot, PropColor)) != null, no) && info.Ladder && Lot.Model.LadderExit(made) == null)
-                        GameWorld.Current.Toast(Loc.T(Level + 1 >= LotModel.MaxLevels ? "There is no floor above this one: the ladder leads nowhere"
-                            : "The ladder leads nowhere yet: it needs a room above (go up with +), with floor next to its hatch"));
+                    var well = m.StairwellOf(new Prop { Uid = -5, Id = id, Level = Level, X = x0, Z = z0, Rot = PropRot });
+                    string no = well is { Refused: true } ? StairWarning(well, info.Ladder)
+                        : Loc.T(info.Ladder ? "A ladder stands on a room's floor, on a free tile" : info.Place == PropPlace.Outdoor ? "That goes outside, on open ground" : "It doesn't fit there");
+                    // (stairs that only lead nowhere yet go in, and say so)
+                    if (Apply(mm => (made = mm.AddProp(id, Level, x0, z0, PropRot, PropColor)) != null, no) && info.Stairs
+                        && StairWarning(Lot.Model.StairwellOf(made), info.Ladder) is string later)
+                        GameWorld.Current.Toast(later);
                     if (info.Ladder) panel.ShowOptions();
                     break;
                 }
                 case BuildTool.PaintWall:
-                {
-                    int id = m.RoomAt(Level, tile.X, tile.Z);
-                    if (id == 0) return;
-                    Apply(mm =>
-                    {
-                        var r = mm.Rooms[id];
-                        r.WallStyle = WallStyle; r.WallColor = WallColor;
-                        if (InteriorColor >= 0) r.InteriorColor = InteriorColor;
-                        return true;
-                    });
-                    break;
-                }
+                case BuildTool.PaintInterior:
                 case BuildTool.PaintFloor:
                 {
                     int id = m.RoomAt(Level, tile.X, tile.Z);
                     if (id == 0) return;
-                    Apply(mm => { var r = mm.Rooms[id]; r.FloorStyle = FloorStyle; r.FloorColor = FloorColor; return true; });
+                    // (it looks like that already: no undo step for nothing)
+                    Apply(mm => Paint(mm, id));
                     break;
                 }
                 case BuildTool.Furnish:
@@ -608,6 +648,59 @@ namespace Hearthwick.Building
             return r.Area == 0 ? null : r;
         }
 
+        // ---- painting, and trying the paint on
+
+        bool Painting => Tool is BuildTool.PaintWall or BuildTool.PaintInterior or BuildTool.PaintFloor;
+
+        /// <summary>Gives a room what the paint tool in hand is set to: the outside walls' style and colour, the inside
+        /// walls' finish and colour (-1: the room type's own), or the floor. False when it changes nothing.</summary>
+        bool Paint(LotModel mm, int id)
+        {
+            if (!mm.Rooms.TryGetValue(id, out var r)) return false;
+            var was = (r.WallStyle, r.WallColor, r.InteriorStyle, r.InteriorColor, r.FloorStyle, r.FloorColor);
+            switch (Tool)
+            {
+                case BuildTool.PaintWall: r.WallStyle = WallStyle; r.WallColor = WallColor; break;
+                case BuildTool.PaintInterior:
+                    r.InteriorStyle = InteriorStyle;
+                    r.InteriorColor = InteriorColor >= 0 ? InteriorColor : RoomTypes.GetOrDefault(r.Type).InteriorColor;
+                    break;
+                case BuildTool.PaintFloor: r.FloorStyle = FloorStyle; r.FloorColor = FloorColor; break;
+                default: return false;
+            }
+            return was != (r.WallStyle, r.WallColor, r.InteriorStyle, r.InteriorColor, r.FloorStyle, r.FloorColor);
+        }
+
+        /// <summary>Shows a room (0: none) as the paint tool would leave it, on a copy of the lot's model: the lot itself,
+        /// what is saved and what goes over the net stay as they are until the click. Built again only when the room, the
+        /// picks or the lot change.</summary>
+        void TryOn(int id)
+        {
+            string key = id != 0 && Painting && Lot.Model.Rooms.ContainsKey(id)
+                ? $"{Tool}|{id}|{Level}|{Lot.Revision}|{Lot.Cutaway}|{WallStyle}|{WallColor}|{InteriorStyle}|{InteriorColor}|{FloorStyle}|{FloorColor}"
+                : null;
+            if (key == lookKey) return;
+            // another room (or none): the last one is itself again at once; a new pick on the same room shows until the
+            // next is ready
+            if ((key == null || id != lookShown) && lookKey != null) { lookKey = null; Lot.EndLook(); }
+            if (key == null) return;
+            ulong now = Time.GetTicksMsec();
+            if (key != waitKey) { waitKey = key; waitSince = now; }
+            if (now - waitSince < TryOnDelayMs) return;
+            lookKey = key;
+            lookShown = id;
+            var look = Lot.Model.Clone();
+            if (Paint(look, id)) Lot.ShowLook(look, Level, Lot.Cutaway);
+            else Lot.EndLook();   // (it looks like that already)
+        }
+
+        void EndLook()
+        {
+            lookKey = waitKey = null;
+            lookRoom = 0;
+            Lot?.EndLook();
+        }
+
         // ---- previews
 
         void HidePreviews()
@@ -625,6 +718,7 @@ namespace Hearthwick.Building
             var b = new MeshBuilder(Mat.Overlay(c.A, noDepth: false));
             var cc = new Color(c.R, c.G, c.B);
             b.Box(new Vector3((r.X + r.W * 0.5f) * Tile, PreviewY, (r.Z + r.D * 0.5f) * Tile), new Vector3(r.W * Tile - 0.06f, 0.04f, r.D * Tile - 0.06f), cc);
+            outlined = null;
             rectPreview.Mesh = b.ToMesh();
             rectPreview.GlobalTransform = Lot.GlobalTransform;
             rectPreview.Visible = true;
@@ -636,6 +730,7 @@ namespace Hearthwick.Building
             var b = new MeshBuilder(Mat.Overlay(c.A, noDepth: false));
             var centre = new Vector3((sq.X + sq.W * 0.5f) * Tile, PreviewY, (sq.Z + sq.D * 0.5f) * Tile);
             b.Cylinder(centre - Vector3.Up * 0.02f, centre + Vector3.Up * 0.02f, sq.W * 0.5f * Tile, sq.W * 0.5f * Tile, new Color(c.R, c.G, c.B), 40);
+            outlined = null;
             rectPreview.Mesh = b.ToMesh();
             rectPreview.GlobalTransform = Lot.GlobalTransform;
             rectPreview.Visible = true;
@@ -663,7 +758,59 @@ namespace Hearthwick.Building
             var cc = new Color(c.R, c.G, c.B);
             foreach (var (x, z) in Lot.Model.TilesOf(roomId, Level))
                 b.Box(new Vector3((x + 0.5f) * Tile, PreviewY, (z + 0.5f) * Tile), new Vector3(Tile - 0.04f, 0.04f, Tile - 0.04f), cc);
+            outlined = null;
             rectPreview.Mesh = b.ToMesh();
+            rectPreview.GlobalTransform = Lot.GlobalTransform;
+            rectPreview.Visible = true;
+        }
+
+        /// <summary>A room's outline on its floor: a thin band just inside its walls (the paint tools, which leave the floor
+        /// itself to be seen). Built again only when the room, the floor or the lot change.</summary>
+        void ShowRoomOutline(int roomId)
+        {
+            var now = (roomId, Level, Lot.Revision);
+            if (outlined != now)
+            {
+                outlined = now;
+                var m = Lot.Model;
+                var tiles = m.TilesOf(roomId, Level).ToHashSet();
+                var b = new MeshBuilder(Mat.Overlay(0.8f));
+                var cc = new Color(0.6f, 0.85f, 1f);
+                const float band = 0.14f, k = WallT * 0.5f;   // (from the wall's face inward)
+                float y = PreviewY + 0.01f;
+                int lv = Level;
+                // (a tower's round wall has a ring of its own, below)
+                bool Side(int nx, int nz, Edge e) => !tiles.Contains((nx, nz)) && !m.ArcCovers(e);
+                foreach (var (x, z) in tiles)
+                {
+                    float x0 = x * Tile, z0 = z * Tile;
+                    // a band along each side of the tile that is the room's edge, running into the corners
+                    bool n = Side(x, z - 1, new Edge(lv, x, z, false)), s = Side(x, z + 1, new Edge(lv, x, z + 1, false)),
+                        w = Side(x - 1, z, new Edge(lv, x, z, true)), e = Side(x + 1, z, new Edge(lv, x + 1, z, true));
+                    float a0 = w ? k : 0, a1 = e ? Tile - k : Tile, c0 = n ? k : 0, c1 = s ? Tile - k : Tile;
+                    if (n) b.Box(new Vector3(x0 + (a0 + a1) * 0.5f, y, z0 + k + band * 0.5f), new Vector3(a1 - a0, 0.04f, band), cc);
+                    if (s) b.Box(new Vector3(x0 + (a0 + a1) * 0.5f, y, z0 + Tile - k - band * 0.5f), new Vector3(a1 - a0, 0.04f, band), cc);
+                    if (w) b.Box(new Vector3(x0 + k + band * 0.5f, y, z0 + (c0 + c1) * 0.5f), new Vector3(band, 0.04f, c1 - c0), cc);
+                    if (e) b.Box(new Vector3(x0 + Tile - k - band * 0.5f, y, z0 + (c0 + c1) * 0.5f), new Vector3(band, 0.04f, c1 - c0), cc);
+                }
+                if (m.RoundOf(roomId) is Round rd && rd.Level == lv)
+                {
+                    float rr = rd.R * Tile - k - band * 0.5f;
+                    var centre = BuildingMesher.RoundCentre(rd) + Vector3.Up * y;
+                    foreach (var (p0, p1) in rd.Clip(0f, Mathf.Tau))
+                    {
+                        int segs = Math.Max(1, Mathf.CeilToInt((p1 - p0) * rr / 0.25f));
+                        for (int i = 0; i < segs; i++)
+                        {
+                            float a0 = p0 + (p1 - p0) * i / segs, a1 = p0 + (p1 - p0) * (i + 1) / segs, mid = (a0 + a1) * 0.5f;
+                            var outward = BuildingMesher.ADir(mid);
+                            using (b.PushXf(new Transform3D(new Basis(new Vector3(Mathf.Cos(mid), 0, Mathf.Sin(mid)), Vector3.Up, -outward), centre + outward * rr)))
+                                b.Box(Vector3.Zero, new Vector3(2f * rr * Mathf.Sin((a1 - a0) * 0.5f) + 0.02f, 0.04f, band), cc);
+                        }
+                    }
+                }
+                rectPreview.Mesh = b.ToMesh();
+            }
             rectPreview.GlobalTransform = Lot.GlobalTransform;
             rectPreview.Visible = true;
         }

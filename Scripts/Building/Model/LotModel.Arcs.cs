@@ -262,9 +262,15 @@ namespace Hearthwick.Building.Model
         bool InsideRound(Round r, Prop p, PropInfo info)
         {
             var (w, d) = Footprint(info, p.Rot);
+            return RectInsideRound(r, p.X, p.Z, w, d);
+        }
+
+        /// <summary>Does a rectangle of tiles keep inside the round wall (where that quarter is still curved)?</summary>
+        bool RectInsideRound(Round r, int px, int pz, int w, int d)
+        {
             float s = r.R == 1 ? 0.3f : 0.2f, reach = r.R + 0.05f;
-            foreach (float x in new[] { p.X + s, p.X + w - s })
-                foreach (float z in new[] { p.Z + s, p.Z + d - s })
+            foreach (float x in new[] { px + s, px + w - s })
+                foreach (float z in new[] { pz + s, pz + d - s })
                     if (r.Curved(x >= r.Cx ? (z < r.Cz ? 0 : 1) : (z >= r.Cz ? 2 : 3))
                         && (x - r.Cx) * (x - r.Cx) + (z - r.Cz) * (z - r.Cz) > reach * reach) return false;
             return true;

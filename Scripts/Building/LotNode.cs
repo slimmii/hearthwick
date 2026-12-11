@@ -89,6 +89,7 @@ namespace Hearthwick.Building
 
         public void Rebuild()
         {
+            ownLook = null;   // (a look tried on ends: the lot's own meshes are built anew)
             var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildingMeshes meshes;
             // (in the snowy north the roofs lie under snow)
@@ -165,6 +166,40 @@ namespace Hearthwick.Building
             RefreshGrid();
             ApplyView();
             if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id} rebuilt in {sw.ElapsedMilliseconds} ms ({meshes.Boxes.Count} shapes)");
+        }
+
+        // ---- trying a look on (build mode's paint tools)
+
+        /// <summary>The lot's own meshes while another look is shown in their place.</summary>
+        (Mesh Walls, Mesh Cut, Mesh Floor, Mesh Props, Mesh Roof)[] ownLook;
+
+        /// <summary>Shows one floor of the lot as another model would paint it (its own, repainted: walls, floor, roofs; the
+        /// cut-away walls too when cut), until EndLook or the next Rebuild. Only those meshes are swapped: the model, the
+        /// furniture, the collision, the doors, the seats and what is saved stay the lot's own.</summary>
+        public void ShowLook(LotModel look, int level, bool cut)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            LevelMeshes lm;
+            try { lm = BuildingMesher.Painted(look, level, cut, WorldLayout.Snowy(Site.Center)); }
+            catch (Exception e) { GD.PrintErr($"[lot] {Site.Id}: mesher failed on a look: {e}"); return; }
+            EndLook();   // (the last look's floor back first)
+            ownLook = levelMeshes.Select(t => (t.Walls.Mesh, t.Cut.Mesh, t.Floor.Mesh, t.Props.Mesh, t.Roof.Mesh)).ToArray();
+            var (w, c, f, _, r) = levelMeshes[level];
+            w.Mesh = lm.Walls; f.Mesh = lm.Floor; r.Mesh = lm.Roof;
+            if (cut) c.Mesh = lm.WallsCut;
+            if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id}: a look in {sw.ElapsedMilliseconds} ms");
+        }
+
+        /// <summary>Puts the lot's own meshes back after ShowLook.</summary>
+        public void EndLook()
+        {
+            if (ownLook == null) return;
+            for (int l = 0; l < LotModel.MaxLevels; l++)
+            {
+                var (w, c, f, p, r) = levelMeshes[l];
+                (w.Mesh, c.Mesh, f.Mesh, p.Mesh, r.Mesh) = ownLook[l];
+            }
+            ownLook = null;
         }
 
         public void ApplyView()

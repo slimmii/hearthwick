@@ -84,6 +84,12 @@ README.md has the overview, controls and the extension points.
   A yaw of y faces `(-sin y, 0, -cos y)`.
 - **Building grid:** a tile is 1.5 m. Lot-local tiles have z = 0 at the lot's front edge, toward the road. Edge ids
   look like `H0:3,3` / `V0:3,4` (`Building/Model/LotModel.cs`). The model is engine-free: no Godot types in `Model/`.
+- **Painting rooms** (build mode's Outside walls, Inside walls and Floors: `BuildController.Paint`): a room's outside
+  walls (`WallStyle`, `WallColor`), its inside walls (`InteriorStyle`, a finish of `Styles.Interiors`; `InteriorColor`)
+  and its floor are separate. The room pointed at is shown painted before the click (`TryOn`: a copy of the model,
+  `LotNode.ShowLook` swaps in that floor's walls, floor and roofs from `BuildingMesher.Painted`; the lot's model,
+  collision and save stay its own until the click, and a `Rebuild` ends the look). The plain finish is written into
+  no save (no `interior` key), so lots saved before finishes read and write as they were.
 - **Round rooms (towers):** a `Round` (`Building/Model/LotModel.Arcs.cs`) is a circle of a whole number of tiles around
   a grid point; its tiles are the ones with their centre inside. The circle is the wall (`BuildingMesher.Arcs.cs`), with
   doors and windows in slots (`A0:5,5:3` = level 0, centre (5, 5), slot 3; slot 0 faces the lot front, counting on toward
@@ -94,7 +100,10 @@ README.md has the overview, controls and the extension points.
   its foot and top, the yaw they face, where they step off) and takes it away again (`Ladders.RemoveOf`). The player gets
   on by walking into it or toward its hatch (`Player/PlayerCharacter.Ladder.cs`, `RigPose.Ladder`). In a lot a ladder is
   a prop that counts as stairs of one tile (`PropInfo.Ladder`: the hatch is its own tile, `LotModel.LadderExit` the tile
-  one steps off onto; residents climb it along `HomeNav`'s `NavKind.Ladder` nodes).
+  one steps off onto; residents climb it along `HomeNav`'s `NavKind.Ladder` nodes). Stairs and ladders leave an opening in the floor above
+  (`LotModel.Stairwell.cs`: `StairwellOf` gives it, the walls up there that cut it, what stands in it, where one steps
+  off, and a `StairTrouble`): one a wall would cut or something stands in does not fit (`PropFits`), nothing goes in an
+  opening, and build mode draws it on the hidden floor above with that floor's plan (`BuildController.Stairwells.cs`).
 - **Climbing** (`World/Cliffs.cs`, engine-free: what a cliff is, what it costs; `Player/PlayerCharacter.Cliff.cs`): only
   the terrain is climbed, and there is no physics in it: the climber's feet are a point of the heights (`CliffAt`), moved
   up the gradient or along the contour, the body held `Cliffs.Hold` off the rock and tipped in against it (`CliffLean`,

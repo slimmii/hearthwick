@@ -171,7 +171,9 @@ way back. E at a station gets you out, and the cable car goes back to its timeta
 - **Fence** (a picket fence or a hedge) draws a pen like a room: drag a rectangle of open ground, and one drawn next to or over another pen joins
   it (Erase cuts a piece out again; a click puts up, or takes away, one piece on a grid line);
   **Gate** turns a fence piece into a gate.
-- **Walls** and **Floors** paint styles and colours.
+- **Outside walls**, **Inside walls** and **Floors** paint a room: the outside walls' style and colour, the inside walls'
+  finish (smooth plaster, limewash, wood panelling, boards, bare stone or brick) and colour, the floor. Point at a room
+  to see it painted before the click; while you pick in the panel, the room pointed at last follows the picks.
 - **Furnish** fills a room to suit its type.
 - **Roof** sets its shape, material and colour.
 - **Residents** moves villagers into the house (up to six; rename them, let them move out, or *Customize* them: the
@@ -388,7 +390,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | hair, eyes, mouths, hats, outfits, accessories | `Scripts/Characters/CharacterParts*.cs` (`.Hair`, `.Face`, `.Outfits`, `.Limbs`; head geometry in `CharacterGeo.cs`) |
 | furniture / decorations | `Scripts/Building/Model/PropInfos.cs` (footprint, rules) + `Scripts/Building/PropMeshes.cs` (mesh) |
 | room types and what furnishes them | `Scripts/Building/Model/RoomTypes.cs` |
-| wall / floor / roof styles | `Styles` in `RoomTypes.cs`, patterns in `Scripts/Art/ProcTex.cs` |
+| outside wall / inside wall / floor / roof styles | `Styles` in `RoomTypes.cs` (`Walls`, `Interiors`, `Floors`...), patterns in `Scripts/Art/ProcTex.cs` |
 | ready-made houses | `Scripts/Building/Model/Templates.cs` |
 | what a random building may come out as | `Scripts/Building/Model/RandomBuilding.cs` (the `random` template; new room types, wall and roof styles and outdoor props join in by themselves) |
 | something to climb (a ladder anywhere in the world) | register a `Ladder` in `Scripts/World/Ladders.cs` (foot, top, facing, where one steps off); the player's climbing is `Scripts/Player/PlayerCharacter.Ladder.cs`, a lot's ladder props are `PropInfo.Ladder` (`LotModel.LadderExit`, `HomeNav`'s `NavKind.Ladder` for residents) |

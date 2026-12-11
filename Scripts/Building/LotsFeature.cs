@@ -147,7 +147,7 @@ namespace Hearthwick.Building
                 {
                     ["id"] = r.Id, ["type"] = r.Type, ["level"] = m.LevelOf(r.Id), ["tiles"] = m.TileCount(r.Id),
                     ["bounds"] = b is Rect bb ? new JsonObject { ["x"] = bb.X, ["z"] = bb.Z, ["w"] = bb.W, ["d"] = bb.D } : null,
-                    ["wall"] = r.WallStyle, ["wall_color"] = r.WallColor, ["floor"] = r.FloorStyle,
+                    ["wall"] = r.WallStyle, ["wall_color"] = r.WallColor, ["interior"] = r.InteriorStyle, ["interior_color"] = r.InteriorColor, ["floor"] = r.FloorStyle,
                     // a round room (a tower): its centre grid point, its radius in tiles and how many wall slots it has
                     ["round"] = m.RoundOf(r.Id) is Round rd ? new JsonObject { ["x"] = rd.Cx, ["z"] = rd.Cz, ["r"] = rd.R, ["slots"] = rd.Slots, ["quarters"] = rd.Q } : null,
                 });
@@ -251,10 +251,11 @@ namespace Hearthwick.Building
                     return Edit(lot, m => { m.EraseTiles(a.Int("level", 0), RectArg(a)); return "erased"; });
                 }, mutates: true);
 
-            r.AddSync("build_room_update", "Changes a room: type, wall_style, wall_color, interior_color, floor_style, floor_color; furnish=true " +
+            r.AddSync("build_room_update", "Changes a room: type, wall_style, wall_color, interior_style, interior_color, floor_style, floor_color; furnish=true " +
                 "refurnishes it; delete=true removes it.", S.Object(
                     ("lot", S.Str("Lot id.")), ("room", S.Int("Room id (lot_get).")), ("type", S.Str("Room type.")), ("wall_style", S.Str("Outside wall style.")),
-                    ("wall_color", S.Int("Palette.WallPaint index.")), ("interior_color", S.Int("Palette.WallPaint index.")), ("floor_style", S.Str("Floor style.")),
+                    ("wall_color", S.Int("Palette.WallPaint index.")), ("interior_style", S.Str("Inside walls' finish: plain, limewash, panelling, boards, stone, brick.")),
+                    ("interior_color", S.Int("Palette.WallPaint index.")), ("floor_style", S.Str("Floor style.")),
                     ("floor_color", S.Int("Palette.WallPaint index.")), ("furnish", S.Bool("Refurnish.")), ("delete", S.Bool("Delete the room."))), (c, a) =>
                 {
                     var lot = Lot(a);
@@ -266,6 +267,7 @@ namespace Hearthwick.Building
                         if (a.Str("type") is string t) m.SetRoomType(id, t, restyle: true);
                         if (a.Str("wall_style") is string ws) room.WallStyle = ws;
                         if (a.OptInt("wall_color") is int wc) room.WallColor = wc;
+                        if (a.Str("interior_style") is string ist) room.InteriorStyle = ist;
                         if (a.OptInt("interior_color") is int ic) room.InteriorColor = ic;
                         if (a.Str("floor_style") is string fs) room.FloorStyle = fs;
                         if (a.OptInt("floor_color") is int fc) room.FloorColor = fc;
@@ -343,7 +345,11 @@ namespace Hearthwick.Building
                     return Edit(lot, m =>
                     {
                         var p = m.AddProp(a.ReqStr("id"), a.Int("level", 0), a.ReqInt("x"), a.ReqInt("z"), a.Int("rot", 0), a.Int("color", -1));
-                        if (p == null) throw new McpToolException("it does not fit there (outside the lot, overlapping, indoor props need a room's floor, outdoor ones open ground)");
+                        var well = m.StairwellOf(new Prop { Uid = -1, Id = a.ReqStr("id"), Level = a.Int("level", 0), X = a.ReqInt("x"), Z = a.ReqInt("z"), Rot = ((a.Int("rot", 0) % 4) + 4) % 4 });
+                        if (p == null && well is { Refused: true })
+                            throw new McpToolException(well.Trouble == StairTrouble.Wall ? $"the opening upstairs would be cut by a wall of the floor above ({string.Join(" ", well.Walls)})"
+                                : $"something stands upstairs where it comes up (tiles {string.Join(" ", well.Blocked)})");
+                        if (p == null) throw new McpToolException("it does not fit there (outside the lot, overlapping, in a stairwell, indoor props need a room's floor, outdoor ones open ground)");
                         return p.Uid;
                     });
                 }, mutates: true);
@@ -428,9 +434,12 @@ namespace Hearthwick.Building
                 }, mutates: true);
 
             r.AddSync("build_tool", "Picks the build tool and its option as the build panel would: tool (Room, Erase, Door, Window, Prop, Remove, " +
-                "PaintWall, PaintFloor, Furnish, Roof, Templates, Fence, Gate, Ladder: a click stands a ladder, rot turns it), fence_style (fence | hedge), room_type, room_shape (rect | round), prop (+ rot), wall_style / wall_color, floor_style / floor_color, level.", S.Object(
+                "PaintWall (outside walls), PaintInterior (inside walls), PaintFloor, Furnish, Roof, Templates, Fence, Gate, Ladder: a click stands a ladder, rot turns it), " +
+                "fence_style (fence | hedge), room_type, room_shape (rect | round), prop (+ rot), wall_style / wall_color, interior_style / interior_color (-1: the room type's), " +
+                "floor_style / floor_color, level. With a paint tool, pointing at a room (build_pointer move) shows it painted before the click.", S.Object(
                     ("tool", S.Str("Tool.")), ("fence_style", S.Str("fence | hedge")), ("room_type", S.Str("Room type.")), ("room_shape", S.Str("rect | round (towers)", "rect", "round")), ("prop", S.Str("Prop id.")), ("rot", S.Int("Prop rotation.", 0, 3)),
-                    ("wall_style", S.Str("Wall style.")), ("wall_color", S.Int("Colour.")), ("floor_style", S.Str("Floor style.")), ("floor_color", S.Int("Colour.")),
+                    ("wall_style", S.Str("Wall style.")), ("wall_color", S.Int("Colour.")), ("interior_style", S.Str("Inside walls' finish.")), ("interior_color", S.Int("Colour, -1 the room type's.")),
+                    ("floor_style", S.Str("Floor style.")), ("floor_color", S.Int("Colour.")),
                     ("level", S.Int("Floor.", 0, 2))), (c, a) =>
                 {
                     if (Build.Lot == null) throw new McpToolException("not in build mode (build_enter)");
@@ -441,6 +450,8 @@ namespace Hearthwick.Building
                     if (a.OptInt("rot") is int rot) Build.PropRot = rot;
                     if (a.Str("wall_style") is string ws) Build.WallStyle = ws;
                     if (a.OptInt("wall_color") is int wc) Build.WallColor = wc;
+                    if (a.Str("interior_style") is string ist) Build.InteriorStyle = ist;
+                    if (a.OptInt("interior_color") is int ic) Build.InteriorColor = ic;
                     if (a.Str("floor_style") is string fs) Build.FloorStyle = fs;
                     if (a.OptInt("floor_color") is int fc) Build.FloorColor = fc;
                     if (a.OptInt("level") is int lv) Build.SetLevel(lv);

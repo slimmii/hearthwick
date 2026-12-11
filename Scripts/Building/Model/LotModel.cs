@@ -43,6 +43,7 @@ namespace Hearthwick.Building.Model
         public string WallStyle = "timber";
         public int WallColor;          // Palette.WallPaint index (exterior)
         public int InteriorColor = 1;  // Palette.WallPaint index
+        public string InteriorStyle = Styles.PlainInside;   // the inside walls' finish (Styles.Interiors)
         public string FloorStyle = "boards";
         public int FloorColor = 10;    // Palette.WallPaint index (tint of the floor pattern)
     }
@@ -190,7 +191,7 @@ namespace Hearthwick.Building.Model
             Rooms[id] = new Room
             {
                 Id = id, Type = rt.Id, WallStyle = rt.WallStyle, WallColor = rt.WallColor, InteriorColor = rt.InteriorColor,
-                FloorStyle = rt.FloorStyle, FloorColor = rt.FloorColor,
+                InteriorStyle = rt.InteriorStyle, FloorStyle = rt.FloorStyle, FloorColor = rt.FloorColor,
             };
             // an upper room inherits the outside look of the building below it
             if (level > 0)
@@ -252,7 +253,7 @@ namespace Hearthwick.Building.Model
             if (!Rooms.TryGetValue(roomId, out var r)) return false;
             var rt = RoomTypes.GetOrDefault(type);
             r.Type = rt.Id;
-            if (restyle) { r.FloorStyle = rt.FloorStyle; r.FloorColor = rt.FloorColor; r.InteriorColor = rt.InteriorColor; }
+            if (restyle) { r.FloorStyle = rt.FloorStyle; r.FloorColor = rt.FloorColor; r.InteriorColor = rt.InteriorColor; r.InteriorStyle = rt.InteriorStyle; }
             return true;
         }
 
@@ -398,7 +399,12 @@ namespace Hearthwick.Building.Model
                 if (room == -1) room = r; else if (room != r && info.Place != PropPlace.Outdoor) return false;
             }
             if (room > 0 && RoundOf(room) is Round rd && !InsideRound(rd, p, info)) return false;
-            if (ignoreOverlap || info.Flat) return true;
+            if (ignoreOverlap) return true;
+            // nothing goes in the opening of stairs coming up from below, and stairs (or a ladder) need theirs upstairs
+            // clear: no wall of the floor above through it, nothing standing there (LotModel.Stairwell.cs)
+            if (p.Level > 0 && StairHoles(p.Level) is var holes && FootprintTiles(p).Any(holes.Contains)) return false;
+            if (info.Stairs && StairwellOf(p).Refused) return false;
+            if (info.Flat) return true;
             var mine = FootprintTiles(p).ToHashSet();
             foreach (var o in Props)
             {
@@ -407,7 +413,6 @@ namespace Hearthwick.Building.Model
                 if (oi == null || oi.Flat) continue;
                 foreach (var t in FootprintTiles(o)) if (mine.Contains(t)) return false;
             }
-            // stairs need head room: nothing may stand on the floor above the stairwell
             return true;
         }
 
@@ -442,20 +447,8 @@ namespace Hearthwick.Building.Model
         {
             var set = new HashSet<(int, int)>();
             foreach (var p in Props)
-            {
-                if (p.Level != upperLevel - 1 || PropInfos.Get(p.Id) is not { Stairs: true } info) continue;
-                var tiles = FootprintTiles(p).ToList();
-                // (a ladder goes straight up: the hatch is its own tile)
-                if (info.Ladder) { foreach (var t in tiles) set.Add(t); continue; }
-                // the stairs climb toward the prop's back; the hole covers all but the first (lowest) tile
-                var front = PropFront(p);
-                foreach (var t in tiles)
-                {
-                    bool lowest = (front.dx != 0 && t.X == (front.dx < 0 ? tiles.Min(q => q.X) : tiles.Max(q => q.X))) ||
-                                  (front.dz != 0 && t.Z == (front.dz < 0 ? tiles.Min(q => q.Z) : tiles.Max(q => q.Z)));
-                    if (!lowest) set.Add(t);
-                }
-            }
+                if (p.Level == upperLevel - 1)
+                    foreach (var t in OpeningOf(p)) set.Add(t);
             return set;
         }
 
@@ -501,11 +494,17 @@ namespace Hearthwick.Building.Model
             }
             var rooms = new JsonArray();
             foreach (var r in Rooms.Values.OrderBy(r => r.Id))
-                rooms.Add(new JsonObject
+            {
+                var jr = new JsonObject
                 {
                     ["id"] = r.Id, ["type"] = r.Type, ["wall"] = r.WallStyle, ["wall_color"] = r.WallColor, ["interior_color"] = r.InteriorColor,
                     ["floor"] = r.FloorStyle, ["floor_color"] = r.FloorColor,
-                });
+                };
+                // (only when it is not the plain plaster every room had before there were finishes: a lot without one is
+                // written as it always was, and an older game reading it misses nothing but the finish)
+                if (r.InteriorStyle != Styles.PlainInside) jr["interior"] = r.InteriorStyle;
+                rooms.Add(jr);
+            }
             var ops = new JsonArray();
             foreach (var (e, o) in Openings.OrderBy(k => k.Key.ToString()))
                 ops.Add(new JsonObject { ["edge"] = e.ToString(), ["kind"] = o.Kind, ["style"] = o.Style, ["color"] = o.Color });
@@ -554,6 +553,7 @@ namespace Hearthwick.Building.Model
                     {
                         Id = (int)rn["id"], Type = (string)rn["type"] ?? "living", WallStyle = (string)rn["wall"] ?? "timber",
                         WallColor = (int?)rn["wall_color"] ?? 0, InteriorColor = (int?)rn["interior_color"] ?? 1,
+                        InteriorStyle = (string)rn["interior"] ?? Styles.PlainInside,
                         FloorStyle = (string)rn["floor"] ?? "boards", FloorColor = (int?)rn["floor_color"] ?? 10,
                     };
                     m.Rooms[r.Id] = r;

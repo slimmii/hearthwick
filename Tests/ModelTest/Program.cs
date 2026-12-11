@@ -360,6 +360,20 @@ static class Program
         Check(p != null && m.FootprintTiles(p).Count() == 2, "rotated bed: footprint 2x1");
         m.EraseTiles(0, new Rect(6, 5, 2, 1));
         Check(!m.Props.Contains(p), "furniture goes with its floor");
+
+        // the inside walls' finish: a lot saved before there were finishes is read and written as it was
+        var before = m.ToJson();
+        Check(before["rooms"].AsArray().All(r => r["interior"] == null), "plain inside walls write no finish into the save");
+        var back = LotModel.FromJson(before);
+        Check(back.Rooms.Values.All(r => r.InteriorStyle == Styles.PlainInside) && back.ToJson().ToJsonString() == before.ToJsonString(),
+            "a save without finishes reads as plain plaster and is written back unchanged");
+        var any = m.Rooms.Values.First();
+        any.InteriorStyle = "panelling"; any.InteriorColor = 4;
+        var painted = LotModel.FromJson(m.ToJson()).Rooms[any.Id];
+        Check(painted.InteriorStyle == "panelling" && painted.InteriorColor == 4 && painted.WallStyle == any.WallStyle, "a finish is saved, the outside walls untouched");
+        Check(Styles.InteriorPattern(Styles.PlainInside) == null && Styles.InteriorPattern("no-such-finish") == null && Styles.InteriorPattern("panelling") == "planks",
+            "the plain finish and an unknown one are flat paint");
+        any.InteriorStyle = Styles.PlainInside;
     }
 
     static void Fences()
@@ -654,6 +668,28 @@ static class Program
         boxed.AddProp("wardrobe", 1, 4, 6, 0, check: false);
         boxed.AddProp("wardrobe", 1, 3, 5, 0, check: false);
         Check(bl != null && boxed.LadderExit(bl) == null, "a hatch boxed in by cupboards leads nowhere");
+
+        // stairs come out upstairs in one room, with nothing standing there (LotModel.Stairwell.cs)
+        var sw = new LotModel(12, 12);
+        sw.AddRoom(0, new Rect(2, 2, 6, 6), "living");
+        Check(sw.StairwellOf(new Prop { Uid = -1, Id = "stairs", Level = 0, X = 2, Z = 4, Rot = 1 }).Trouble == StairTrouble.NoRoomAbove, "stairs with no room above lead nowhere yet");
+        sw.AddRoom(1, new Rect(2, 2, 3, 6), "bedroom");
+        sw.AddRoom(1, new Rect(5, 2, 3, 6), "study");
+        var across = new Prop { Uid = -1, Id = "stairs", Level = 0, X = 3, Z = 4, Rot = 1 };
+        var aw = sw.StairwellOf(across);
+        Check(aw.Trouble == StairTrouble.Wall && aw.Walls.SequenceEqual(new[] { new Edge(1, 5, 4, true) }) && sw.AddProp("stairs", 0, 3, 4, 1) == null,
+            $"stairs that would come up through a wall upstairs do not fit ({aw.Trouble}, {string.Join(" ", aw.Walls)})");
+        var st = sw.AddProp("stairs", 0, 2, 4, 1);
+        var well = st == null ? null : sw.StairwellOf(st);
+        Check(well is { Trouble: StairTrouble.None, Opening.Count: 2 } && well.Top == (4, 4) && well.Landing.Count == 2 && !well.Landing.Contains((5, 4)),
+            $"stairs within one room above: an opening of two tiles, stepped off beside the top ({well?.Trouble}, {string.Join(" ", well?.Landing ?? new())})");
+        Check(sw.AddProp("chair", 1, 3, 4, 0) == null && sw.AddProp("rug", 1, 4, 4, 0) == null, "nothing goes in the stairwell");
+        Check(sw.AddProp("chair", 1, 6, 2, 0) != null, "a chair upstairs");
+        var under = new Prop { Uid = -1, Id = "stairs", Level = 0, X = 6, Z = 2, Rot = 2 };
+        Check(sw.StairwellOf(under) is { Trouble: StairTrouble.Blocked } bw && bw.Blocked.Contains((6, 2)) && sw.AddProp("stairs", 0, 6, 2, 2) == null,
+            "stairs that would come up under the chair do not fit");
+        sw.AddRoom(1, new Rect(4, 2, 1, 6), "storage");
+        Check(sw.Props.Contains(st) && sw.StairwellOf(st).Trouble == StairTrouble.Wall, "a wall drawn upstairs through the stairwell later leaves the stairs, and says so");
     }
 
     /// <summary>Campfires (Campfire/Model/Campfires.cs): they burn, glow and go out by the clock; the list survives the

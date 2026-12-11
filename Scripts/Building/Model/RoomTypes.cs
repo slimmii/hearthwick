@@ -16,6 +16,7 @@ namespace Hearthwick.Building.Model
         public string WallStyle { get; init; } = "timber";
         public int WallColor { get; init; }
         public int InteriorColor { get; init; } = 1;
+        public string InteriorStyle { get; init; } = Styles.PlainInside;
         public string FloorStyle { get; init; } = "boards";
         public int FloorColor { get; init; } = 10;
         public List<FurnishItem> Recipe { get; init; } = new();
@@ -34,6 +35,19 @@ namespace Hearthwick.Building.Model
             ("stone_timber", Loc.N("Stone & Timber"), "stone", true),
         };
 
+        /// <summary>The inside walls' finishes: (id, name, pattern texture). The plain one has no pattern: the flat paint
+        /// every room had before there were finishes, so a lot saved without one looks as it did.</summary>
+        public const string PlainInside = "plain";
+        public static readonly (string Id, string Name, string Pattern)[] Interiors =
+        {
+            (PlainInside, Loc.N("Smooth Plaster"), null),
+            ("limewash", Loc.N("Limewash"), "plaster"),
+            ("panelling", Loc.N("Wood Panelling"), "planks"),
+            ("boards", Loc.N("Boarded"), "boards"),
+            ("stone", Loc.N("Bare Stone"), "stone"),
+            ("brick", Loc.N("Bare Brick"), "brick"),
+        };
+
         public static readonly (string Id, string Name, string Pattern)[] Floors =
         {
             ("boards", Loc.N("Floorboards"), "boards"),
@@ -49,6 +63,8 @@ namespace Hearthwick.Building.Model
 
         public static string WallPattern(string id) { foreach (var w in Walls) if (w.Id == id) return w.Pattern; return "plaster"; }
         public static bool WallTimber(string id) { foreach (var w in Walls) if (w.Id == id) return w.Timber; return false; }
+        /// <summary>The pattern of an inside finish, or null: plain paint (also for an id this game does not know).</summary>
+        public static string InteriorPattern(string id) { foreach (var w in Interiors) if (w.Id == id) return w.Pattern; return null; }
         public static string FloorPattern(string id) { foreach (var f in Floors) if (f.Id == id) return f.Pattern; return "boards"; }
     }
 

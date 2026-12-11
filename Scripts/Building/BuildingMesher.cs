@@ -99,6 +99,19 @@ namespace Hearthwick.Building
             return r;
         }
 
+        /// <summary>What paint changes on one floor of a lot, for a look tried on in build mode (LotNode.ShowLook): its
+        /// walls (cut away too when cut), its floor and its roofs. Furniture, doors, collision and the other floors stay
+        /// as they were built.</summary>
+        public static LevelMeshes Painted(LotModel m, int level, bool cut, bool snow)
+        {
+            var scratch = new BuildingMeshes();   // (the shapes, doors and lights are the lot's own already)
+            return new LevelMeshes
+            {
+                Walls = Walls(m, level, cut: false, scratch), WallsCut = cut ? Walls(m, level, cut: true, null) : null,
+                Floor = Floors(m, level, scratch), Roof = Roofs(m, level, snow),
+            };
+        }
+
         // ------------------------------------------------------------------ helpers
 
         static Color WallPaint(int i) => Palette.WallPaint[((i % Palette.WallPaint.Length) + Palette.WallPaint.Length) % Palette.WallPaint.Length];
@@ -112,6 +125,12 @@ namespace Hearthwick.Building
         }
 
         static void UseToon(MeshBuilder b) { b.Use(Mat.Toon); b.UvScale = 1f; }
+
+        /// <summary>The material of a room's inside walls: its finish's pattern, or plain paint.</summary>
+        static void UseInside(MeshBuilder b, Room room)
+        {
+            if (Styles.InteriorPattern(room?.InteriorStyle) is string p) UsePattern(b, p); else UseToon(b);
+        }
 
         /// <summary>Start point (lot-local xz at y=0), direction along the edge and normal (side A -> side B).</summary>
         static (Vector3 P0, Vector3 U, Vector3 N) Frame(Edge e) => e.Vertical
@@ -241,20 +260,24 @@ namespace Hearthwick.Building
                     r.Boxes.Add(EdgeShape(e, (T - WindowW) * 0.5f, (T + WindowW) * 0.5f, y0 + WindowSill, y0 + WindowTop, -0.05f, 0.05f));
 
                 // interior skins on each room side
-                UseToon(b);
                 foreach (int side in new[] { -1, 1 })
                 {
                     var room = side < 0 ? roomA : roomB;
                     if (room == null) continue;
-                    if (!exterior && side < 0) continue;      // the core already has side A's interior colour
+                    // the core already has side A's interior colour: a skin there only for a finish with a pattern
+                    bool coreSide = !exterior && side < 0;
+                    if (coreSide && Styles.InteriorPattern(room.InteriorStyle) == null) continue;
                     var c = WallPaint(room.InteriorColor);
                     // inside a room the skin stops at the perpendicular walls' faces
                     float k0 = perp0 ? h : 0, k1 = perp1 ? T - h : T;
+                    UseInside(b, room);
                     foreach (var pc in pieces)
                     {
                         float a = Math.Max(pc.S0, k0), d = Math.Min(pc.S1, k1);
                         Skin(b, e, side, a, d, pc.Ya, pc.Yb, c);
                     }
+                    UseToon(b);
+                    if (coreSide) continue;   // (that side has never had a skirting board)
                     // a skirting board
                     float bt = Math.Min(0.14f, y1 - y0);
                     foreach (var pc in pieces.Where(p => p.Ya <= y0 + 0.01f))

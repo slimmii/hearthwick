@@ -272,8 +272,9 @@ namespace Hearthwick.Building
                         var d = new Vector3(x, 0, half);
                         var t = new Vector3(x, rh - 0.02f, 0);
                         b.Triangle(a, d, t, room?.WallStyle == "stone_timber" ? WallPaint(0) : wc, new Vector3(side, 0, 0));
-                        UseToon(b);
+                        UseInside(b, room);
                         b.Triangle(a, d, t, WallPaint(room?.InteriorColor ?? 1), new Vector3(-side, 0, 0));
+                        UseToon(b);
                         if (room != null && Styles.WallTimber(room.WallStyle))
                         {
                             var off = new Vector3(side * 0.05f, 0, 0);

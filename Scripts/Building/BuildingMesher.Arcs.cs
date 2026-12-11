@@ -130,14 +130,13 @@ namespace Hearthwick.Building
                     ArcShapes(r, c, rd.Level, pc.A0, pc.A1, pc.Ya, pc.Yb, rm, WallT);
                 }
                 if (op != null && op.Kind == "window") ArcShapes(r, c, rd.Level, mid - hw, mid + hw, y0 + WindowSill, y0 + WindowTop, rm, 0.1f);
-                // the inside: the room's own colour, and a skirting board
+                // the inside: the room's own colour and finish, and a skirting board
+                UseInside(b, room);
+                foreach (var pc in pieces) ArcBox(b, c, pc.A0, pc.A1, pc.Ya, pc.Yb, rm - h, rm, skin, Faces.Inner);
                 UseToon(b);
                 float bt = Math.Min(0.14f, y1 - y0);
                 foreach (var pc in pieces)
-                {
-                    ArcBox(b, c, pc.A0, pc.A1, pc.Ya, pc.Yb, rm - h, rm, skin, Faces.Inner);
                     if (pc.Ya <= y0 + 0.01f) ArcBox(b, c, pc.A0, pc.A1, y0, y0 + bt, rm - h - 0.04f, rm - h, Palette.Wood, Faces.Inner | Faces.Top | Faces.Ends);
-                }
                 // timber framing outside: a sill beam, a top beam, a post where two slots meet
                 if (timber)
                 {

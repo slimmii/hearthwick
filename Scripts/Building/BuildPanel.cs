@@ -1,6 +1,6 @@
 // The build mode UI: a header (lot name, floor up / down, roof and cut-away toggles, undo / redo, done), a toolbar along
-// the bottom and an options panel for the current tool (room types, the furniture catalogue, wall / floor / roof
-// styles and colours, templates). Lists come from the registries, so new content shows up here by itself.
+// the bottom and an options panel for the current tool (room types, the furniture catalogue, outside wall / inside wall /
+// floor / roof styles and colours, templates). Lists come from the registries, so new content shows up here by itself.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -34,8 +34,9 @@ namespace Hearthwick.Building
             (BuildTool.Fence, Loc.N("Fence"), Loc.N("Fence or hedge: drag to draw a pen (one drawn next to or over another joins it), click a grid line for one piece")),
             (BuildTool.Gate, Loc.N("Gate"), Loc.N("Click a piece of fence or hedge to make it a gate. Out in the game, E opens and shuts it")),
             (BuildTool.Remove, Loc.N("Remove"), Loc.N("Click furniture, a door, a window or a piece of fence or hedge to remove it")),
-            (BuildTool.PaintWall, Loc.N("Walls"), Loc.N("Pick a style and colour, then click a room")),
-            (BuildTool.PaintFloor, Loc.N("Floors"), Loc.N("Pick a floor and colour, then click a room")),
+            (BuildTool.PaintWall, Loc.N("Outside walls"), Loc.N("Pick a style and colour, then click a room: its outside walls get them. Point at a room to see it first")),
+            (BuildTool.PaintInterior, Loc.N("Inside walls"), Loc.N("Pick a finish and colour, then click a room: the walls inside it get them. Point at a room to see it first")),
+            (BuildTool.PaintFloor, Loc.N("Floors"), Loc.N("Pick a floor and colour, then click a room. Point at a room to see it first")),
             (BuildTool.Furnish, Loc.N("Furnish"), Loc.N("Click a room to furnish it to suit its type")),
             (BuildTool.Roof, Loc.N("Roof"), Loc.N("The roof's shape, material and colour")),
             (BuildTool.Residents, Loc.N("Residents"), Loc.N("Who lives here: they potter about the house, go out now and then, come home at night and sleep in its beds")),
@@ -131,7 +132,18 @@ namespace Hearthwick.Building
                     if (sel) b.AddThemeStyleboxOverride("normal", UiTheme.Box(UiTheme.Cream, UiTheme.Accent, 3, 10, 10, 0));
                     else b.RemoveThemeStyleboxOverride("normal");
                 }
-            hint.Text = Loc.T(ToolDefs.First(t => t.Tool == c.Tool).Hint);
+            hint.Text = warning ?? Loc.T(ToolDefs.First(t => t.Tool == c.Tool).Hint);
+        }
+
+        string warning;
+
+        /// <summary>Shows a warning in the hint line instead of the tool's hint (null: the hint again).</summary>
+        public void Warn(string text)
+        {
+            warning = text;
+            if (hint == null) return;
+            hint.AddThemeColorOverride("font_color", text == null ? UiTheme.Brown : new Color(0.75f, 0.2f, 0.12f));
+            hint.Text = text ?? Loc.T(ToolDefs.First(t => t.Tool == c.Tool).Hint);
         }
 
         public void ShowOptions()
@@ -204,8 +216,20 @@ namespace Hearthwick.Building
                     }
                     Heading(Loc.T("Outside colour"));
                     Swatches(Palette.WallPaint, c.WallColor, i => { c.WallColor = i; ShowOptions(); });
+                    Note(Loc.T("The walls inside have a tool of their own: Inside walls."));
+                    TryOnNote();
+                    break;
+                case BuildTool.PaintInterior:
+                    Heading(Loc.T("Inside walls"));
+                    foreach (var w in Styles.Interiors)
+                    {
+                        var id = w.Id;
+                        Choice(Loc.T(w.Name), id == c.InteriorStyle, () => { c.InteriorStyle = id; ShowOptions(); });
+                    }
                     Heading(Loc.T("Inside colour"));
-                    Swatches(Palette.WallPaint, c.InteriorColor, i => { c.InteriorColor = i; ShowOptions(); }, allowDefault: true);
+                    Swatches(Palette.WallPaint, c.InteriorColor, i => { c.InteriorColor = i; ShowOptions(); }, allowDefault: true, defaultTip: Loc.T("The colour the room's type comes with"));
+                    Note(Loc.T("A wall between two rooms gets each room's own on its side."));
+                    TryOnNote();
                     break;
                 case BuildTool.PaintFloor:
                     Heading(Loc.T("Floor"));
@@ -216,6 +240,7 @@ namespace Hearthwick.Building
                     }
                     Heading(Loc.T("Colour"));
                     Swatches(Palette.WallPaint, c.FloorColor, i => { c.FloorColor = i; ShowOptions(); });
+                    TryOnNote();
                     break;
                 case BuildTool.Door:
                 case BuildTool.Window:
@@ -338,6 +363,8 @@ namespace Hearthwick.Building
             Note(Loc.T("By day they potter about the house, sit on its chairs and go out for a stroll now and then. In the evening they come home, and at bedtime they go to bed."));
         }
 
+        void TryOnNote() => Note(Loc.T("Point at a room to see how it would look; a click paints it. The room pointed at last keeps showing what you pick here."));
+
         void RoofOn() { if (c.Lot != null && !c.Lot.ShowRoof) { c.Lot.ShowRoof = true; c.Lot.ApplyView(); Refresh(); } }
 
         void Heading(string t) => options.AddChild(UiTheme.Label(t, 19, UiTheme.Brown));
@@ -360,7 +387,7 @@ namespace Hearthwick.Building
             options.AddChild(b);
         }
 
-        void Swatches(Color[] pal, int selected, Action<int> pick, bool allowDefault = false)
+        void Swatches(Color[] pal, int selected, Action<int> pick, bool allowDefault = false, string defaultTip = null)
         {
             var grid = new GridContainer { Columns = 7 };
             grid.AddThemeConstantOverride("h_separation", 5);
@@ -368,7 +395,8 @@ namespace Hearthwick.Building
             if (allowDefault)
             {
                 var d = UiTheme.Button("-", () => pick(-1), 14, new Vector2(32, 32));
-                d.TooltipText = Loc.T("Default");
+                d.TooltipText = defaultTip ?? Loc.T("Default");
+                if (selected < 0) d.AddThemeStyleboxOverride("normal", UiTheme.Box(Color.FromHtml("#fff2cf"), UiTheme.Accent, 3, 10, 10, 0));
                 grid.AddChild(d);
             }
             for (int i = 0; i < pal.Length; i++)
