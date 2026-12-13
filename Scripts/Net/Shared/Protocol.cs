@@ -18,7 +18,7 @@ namespace Hearthwick.Net
     public static class NetInfo
     {
         /// <summary>Bumped whenever a message changes shape; the server refuses another version.</summary>
-        public const int ProtocolVersion = 6;
+        public const int ProtocolVersion = 7;
         /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;
@@ -107,7 +107,7 @@ namespace Hearthwick.Net
     }
 
     [Flags]
-    public enum StateFlags : byte
+    public enum StateFlags : ushort
     {
         None = 0,
         Grounded = 1,
@@ -126,6 +126,8 @@ namespace Hearthwick.Net
         Fishing = 64,
         /// <summary>On rock (or just off it): Lean says how far they lean in against it.</summary>
         Leaning = 128,
+        /// <summary>A mermaid now, a tail in place of the legs (Diving/MermaidFeature.cs; what it looks like is in their look).</summary>
+        Mermaid = 256,
     }
 
     /// <summary>What everyone else needs to draw a player: where they are and what their rig is doing.</summary>
@@ -152,7 +154,7 @@ namespace Hearthwick.Net
         {
             w.Float(X); w.Float(Y); w.Float(Z); w.Float(Facing);
             w.Half(Speed); w.Half(VerticalSpeed); w.Float(WaterLine); w.Byte(Q(RideBounce)); w.Byte(Q(Climb));
-            w.Byte(Pose); w.Byte((byte)Flags);
+            w.Byte(Pose); w.Byte((byte)Flags); w.Byte((byte)((ushort)Flags >> 8));
             if ((Flags & StateFlags.OnHorse) != 0) { w.Str(Horse ?? ""); w.Half(HorseSpeed); }
             if ((Flags & StateFlags.OnTrain) != 0) { w.Byte(TrainCar); w.Byte(TrainSeat); }
             if ((Flags & StateFlags.Fishing) != 0) { w.Float(FloatX); w.Float(FloatZ); w.Byte(FishPhase); w.Int(FishCode); w.Byte(FishKind); w.Byte(FishCm); }
@@ -165,7 +167,7 @@ namespace Hearthwick.Net
             {
                 X = r.Float(), Y = r.Float(), Z = r.Float(), Facing = r.Float(),
                 Speed = r.Half(), VerticalSpeed = r.Half(), WaterLine = r.Float(), RideBounce = r.Byte() / 255f, Climb = r.Byte() / 255f,
-                Pose = r.Byte(), Flags = (StateFlags)r.Byte(), Horse = "",
+                Pose = r.Byte(), Flags = (StateFlags)(r.Byte() | r.Byte() << 8), Horse = "",
             };
             if ((s.Flags & StateFlags.OnHorse) != 0) { s.Horse = r.Str(); s.HorseSpeed = r.Half(); }
             if ((s.Flags & StateFlags.OnTrain) != 0) { s.TrainCar = r.Byte(); s.TrainSeat = r.Byte(); }

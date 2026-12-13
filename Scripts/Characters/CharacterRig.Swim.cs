@@ -1,5 +1,6 @@
 // Swimming for the rig: treading water when still, a breaststroke when swimming, a head-up front crawl when sprinting,
-// and the scramble out of the water onto a ledge. Each style is a looping cycle of joint angles (keyframes eased with
+// the scramble out of the water onto a ledge, and diving (deeper than a swimmer floats: the body along the way it
+// swims, an underwater breaststroke, or hanging upright sculling). Each style is a looping cycle of joint angles (keyframes eased with
 // Catmull-Rom, or a formula); CharacterRig blends them by speed and lays the result over its land pose while it is in
 // the water. WaterLine places the body: the head and shoulders ride above the surface, the rest is under it.
 //
@@ -33,12 +34,19 @@ namespace Hearthwick.Characters
         public int BeatSide { get; private set; }
 
         float swimW, wadeW, climbW, lastClimb, swimSpeedS, swimLean, swimMove;
+        float diveW, divePitch;
+        /// <summary>The water line (rig units) past which the rig dives (a swimmer floats at about 0.9).</summary>
+        const float DiveLine = 1.15f;
         float treadU, breastU, crawlU;
 
         /// <summary>A hand's position in the world (the middle of the mitten).</summary>
         public Vector3 HandPosition(int side) => (side < 0 ? elbowL : elbowR).GlobalTransform * new Vector3(0, -ForearmLen - 0.03f, 0);
-        /// <summary>A foot's position in the world (under the ball of the foot).</summary>
-        public Vector3 FootPosition(int side) => (side < 0 ? ankleL : ankleR).GlobalTransform * new Vector3(0, SoleY, -0.05f);
+        /// <summary>The mouth's position in the world (where a diver's bubbles come from).</summary>
+        public Vector3 MouthPosition => head.GlobalTransform * new Vector3(0, HH * 0.8f, FaceZ * 0.95f);
+        /// <summary>Under water as a diver (deeper than a swimmer floats): 0 .. 1.</summary>
+        public float Diving => diveW;
+        /// <summary>A foot's position in the world (under the ball of the foot; a mermaid's: the fluke).</summary>
+        public Vector3 FootPosition(int side) => Mermaid ? FlukePosition : (side < 0 ? ankleL : ankleR).GlobalTransform * new Vector3(0, SoleY, -0.05f);
 
         /// <summary>One pose: the joint angles and where the hips sit (rig units: HipY above the origin, HipZ behind it).</summary>
         struct Frame
@@ -117,7 +125,44 @@ namespace Hearthwick.Characters
             swimLean = Mathf.Lerp(swimLean, Mathf.Clamp(-yawRate * 0.12f, -0.35f, 0.35f), 1f - Mathf.Exp(-dt * 5f));
             var f = Frame.Mix(Tread(line), Frame.Mix(Breast(line), Crawl(line), c), m);
             f.Body.Z += swimLean * m;
+            // diving: told by the water line (deeper than a swimmer floats) and pitched by the way up or down it swims
+            diveW = Mathf.MoveToward(diveW, Smooth((line - DiveLine) / 0.35f), dt * 2.5f);
+            if (diveW > 0f)
+            {
+                float flat = Mathf.Sqrt(Mathf.Max(Speed * Speed - VerticalSpeed * VerticalSpeed, 0f));
+                float want = Mathf.Clamp(Mathf.Atan2(VerticalSpeed, Mathf.Max(flat, 0.35f)), -1.15f, 1.15f) * m;
+                divePitch = Mathf.Lerp(divePitch, want, 1f - Mathf.Exp(-dt * 4f));
+                var d = DiveFrame(m);
+                d.Body.Z += swimLean * m;
+                f = Frame.Mix(f, d, Smooth(diveW));
+            }
+            else divePitch = 0f;
             return f;
+        }
+
+        // ---- under water: the breaststroke's long pull (the hands sweep out and back to the hips, then glide forward again
+        // under the chest) with the frog kick, the body lying along the way it swims
+        static readonly float[] DvArmX = { 0f, 2.6f, 0.3f, 2.3f, 0.5f, 0.2f, 0.65f, 0.1f, 0.85f, 1.6f, 0.95f, 2.5f };
+        static readonly float[] DvArmZ = { 0f, 0.1f, 0.3f, 0.9f, 0.5f, 0.3f, 0.65f, 0.15f, 0.85f, 0.05f, 0.95f, 0.08f };
+        static readonly float[] DvElbow = { 0f, 0.05f, 0.3f, 0.35f, 0.5f, 0.8f, 0.65f, 0.15f, 0.85f, 1.4f, 0.95f, 0.15f };
+
+        /// <summary>Diving: swimming (m 1), the body along the way it goes, pitched up or down (divePitch), the face looking
+        /// ahead; hanging still (m 0), upright and sculling, legs pedalling slowly. The hips stay where they stand.</summary>
+        Frame DiveFrame(float m)
+        {
+            float u = breastU;
+            var f = new Frame
+            {
+                ArmR = new(Track(u, DvArmX), 0, Track(u, DvArmZ)), ElbowR = new(Track(u, DvElbow), 0, 0),
+                LegR = new(Track(u, BrLegX), 0, Track(u, BrLegZ)), KneeR = new(Track(u, BrKnee), 0, 0), AnkleR = new(Track(u, BrAnkle), 0, 0),
+                Body = new(-1.52f + divePitch, 0, 0), Head = new(0.75f, 0, 0),
+                HipY = HipY, HipZ = 0f, Cape = 0f,
+            };
+            f.MirrorLeft();
+            var hang = Tread(HipY + 0.45f);
+            hang.Body.X = -0.3f;
+            hang.Head = new(0.1f, 0, 0);
+            return Frame.Mix(hang, f, m);
         }
 
         /// <summary>Treading water: upright, sculling (forearms forward under the surface, the hands sweeping apart and

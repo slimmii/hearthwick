@@ -49,6 +49,8 @@ namespace Hearthwick.UI
                 int n = pets.Collect().Count;
                 col.AddChild(UiTheme.Button(n > 0 ? Loc.F("Pets ({0})", n) : Loc.T("Pets"), () => { Close(); pets.Toggle(true); }, 21, size));
             }
+            if (w.Feature<Bags.BagFeature>() is { } bag)
+                col.AddChild(UiTheme.Button(Loc.T("Bag"), () => { Close(); bag.Toggle(true); }, 21, size));
             if (w.Feature<Building.PlotsFeature>() is { } plots && w.Player.Riding == null)
                 col.AddChild(UiTheme.Button(Loc.T("Mark out a new plot"), () => { Close(); plots.Mode.Enter(); }, 21, size));
             col.AddChild(UiTheme.Button(Loc.T(w.Cam.MouseLook ? "Camera: mouse look" : "Camera: right-drag"), () => { w.Cam.MouseLook = !w.Cam.MouseLook; Open(); }, 21, size));
@@ -78,6 +80,8 @@ namespace Hearthwick.UI
             Loc.N("X   give a dog a treat     V   tell your dog to stay / come"),
             Loc.N("E   facing water: cast a line, pull when the float goes under"),
             Loc.N("J   journal"),
+            Loc.N("I   your bag"),
+            Loc.N("U   in the sea, with its crystal: become a mermaid, and back"),
             Loc.N("P   mark out a new plot"),
             Loc.N("H   whistle for your horse"),
             Loc.N("L   your pets: where they are; call, stay, rename"),

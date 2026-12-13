@@ -618,6 +618,25 @@ namespace Hearthwick.Art
 
         // ---- output
 
+        /// <summary>For a mesh bent by a Skeleton3D: the two bones a point follows, and how much of it the first has (the
+        /// rest is the second's). Null: no bones.</summary>
+        public Func<Vector3, (int A, int B, float W)> Bind;
+
+        void AddBones(Godot.Collections.Array arrays, Vector3[] v)
+        {
+            if (Bind == null) return;
+            var bones = new int[v.Length * 4];
+            var weights = new float[v.Length * 4];
+            for (int i = 0; i < v.Length; i++)
+            {
+                var (a, b, w) = Bind(v[i]);
+                bones[i * 4] = a; bones[i * 4 + 1] = b;
+                weights[i * 4] = w; weights[i * 4 + 1] = 1f - w;
+            }
+            arrays[(int)Mesh.ArrayType.Bones] = bones;
+            arrays[(int)Mesh.ArrayType.Weights] = weights;
+        }
+
         public ArrayMesh ToMesh(ArrayMesh into = null)
         {
             var mesh = into ?? new ArrayMesh();
@@ -649,15 +668,18 @@ namespace Hearthwick.Art
                     }
                     arrays[(int)Mesh.ArrayType.Vertex] = fv; arrays[(int)Mesh.ArrayType.Normal] = fn; arrays[(int)Mesh.ArrayType.Color] = fc;
                     arrays[(int)Mesh.ArrayType.TexUV] = fu; arrays[(int)Mesh.ArrayType.Index] = fi;
+                    AddBones(arrays, fv);
                     mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
                     mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
                     continue;
                 }
-                arrays[(int)Mesh.ArrayType.Vertex] = s.V.ToArray();
+                var sv = s.V.ToArray();
+                arrays[(int)Mesh.ArrayType.Vertex] = sv;
                 arrays[(int)Mesh.ArrayType.Normal] = s.N.ToArray();
                 arrays[(int)Mesh.ArrayType.Color] = s.C.ToArray();
                 arrays[(int)Mesh.ArrayType.TexUV] = s.UV.ToArray();
                 arrays[(int)Mesh.ArrayType.Index] = s.I.ToArray();
+                AddBones(arrays, sv);
                 mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
                 mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
             }

@@ -63,6 +63,9 @@ How playing together works, and where to change it. For how to play it, see the 
 | campfires | the authority | the whole list (where, whose, when lit) as the event `fires` on every change and to every newcomer; how a fire burns now follows from the shared clock (`Campfire/Model/Campfires.cs`); saved with the world |
 | the fish in the water | nobody: every game works them out | which fish swims where is a function of the seed and the shared clock (`Fishing/Model/FishSchool.cs`), so everyone sees the same fish and nothing is sent |
 | the journal | each player's own game | not shared and not in the world's save: a file next to the player's own save (`Journal/JournalFeature.cs`), written also while a guest |
+| the bag, and the Crystal of the Sea | each player's own game | not shared and not in the world's save: a file next to the player's own save (`Bag/BagFeature.cs`), kept while a guest. The crystal lies in the same place in every game (from the seed), for whoever does not have it in their bag |
+| being a mermaid | the player's game | `StateFlags.Mermaid`; the tail itself is part of their look. The others' copies grow it with a puff (`MermaidFeature.Puff`) |
+| Nerissa and her shack | every game | the same spot in every game (from the seed); she only talks to the player of this game, so nothing is sent. Having met her is in that player's journal |
 | birds, butterflies, bees, fireflies | every game | decoration, each game its own |
 
 ## The living world

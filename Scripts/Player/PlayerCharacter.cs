@@ -6,8 +6,10 @@
 // (the gap keeps it from flickering at the shore). Afloat, a damped spring holds the body FloatDepth under the surface,
 // so jumping in plunges and bobs back up. The swimmer turns toward the stick and swims along its facing (gliding round in
 // arcs, slow to start, long glides), Shift for the crawl, Ctrl to paddle slowly. Space climbs out onto a ledge in reach
-// (a dock, a quay, a steep bank: Ledge), or hops up out of the water. Landing in water emits Events.Splash.
+// (a dock, a quay, a steep bank: Ledge), or hops up out of the water. Landing in water emits Events.Splash. In water
+// deep enough, Ctrl dives (PlayerCharacter.Dive.cs).
 // Space again in the air is a second jump with a front flip (one a jump; the rig turns: CharacterRig.Flip).
+// With the Crystal of the Sea they are a mermaid in the sea (PlayerCharacter.Mermaid.cs).
 // Ladders are climbed in PlayerCharacter.Ladder.cs, rock in PlayerCharacter.Cliff.cs, seats sat on in PlayerCharacter.Sit.cs,
 // the paraglider flown in PlayerCharacter.Glide.cs (Space in the air, with the ground well below, opens it in place of the flip).
 using System;
@@ -94,7 +96,7 @@ namespace Hearthwick.Player
             Velocity = Vector3.Zero;
             climbT = -1f; Rig.Climb = 0f; hopped = false;
             airJumped = false; flipT = -1f; Rig.Flip = 0f;
-            Swimming = false; Immersion = 0f; Ledge = null;
+            Swimming = false; Immersion = 0f; Ledge = null; EndDive();
             LeaveLadder(); ladderLeft = null; ladderWait = 0f; ladderDropped = false;
             LeaveSeat(false);
             EndCliff(); CliffLean = 0f; cliffPush = 0f;
@@ -117,13 +119,15 @@ namespace Hearthwick.Player
             Rig.Flip = flipT >= 0f ? Math.Max(flipT, 1e-3f) : 0f;
             if (Riding != null)
             {
-                Swimming = false; Immersion = 0f; Ledge = null;
+                Swimming = false; Immersion = 0f; Ledge = null; EndDive();
                 Rig.Swimming = false; Rig.WaterLine = float.NaN;
                 LeaveLadder(); LeaveSeat(false); EndCliff(); CliffLean = 0f; StowGlider(); GliderReady = false;
                 return;
             }
             var w = GameWorld.Current;
             if (FaintStep(dt)) return;
+            // (the breath held under water, by last step's depth and speed)
+            AirStep(dt, moveSpeed > DiveSpeed * 1.15f);
             if (climbT >= 0f) { ClimbStep(dt); return; }
             var cam = w?.Cam;
             bool controls = ControlsEnabled && !GameInput.Typing;
@@ -135,12 +139,13 @@ namespace Hearthwick.Player
             bool jump = controls && GameInput.JustPressed(GameInput.Jump);
             bool sprint = controls && Input.IsActionPressed(GameInput.Sprint);
             bool slow = controls && Input.IsActionPressed(GameInput.Walk);
+            bool rise = controls && Input.IsActionPressed(GameInput.Jump);
             if (OnLadder != null) { LadderStep(dt, wish, jump, sprint); return; }
             if (Seated != null) { SitStep(dt, wish, jump); return; }
             if (OnCliff) { CliffStep(dt, input, jump, slow); return; }
             // the paraglider: flying it, or Space in the air opening it (in place of the flip)
             if (Gliding) { GlideStep(dt, wish, jump, sprint, slow); return; }
-            ReadyGlider(dt);
+            if (Mermaid) GliderReady = false; else ReadyGlider(dt);
             if (jump && GliderReady && OpenGlider()) { GlideStep(dt, wish, false, sprint, slow); return; }
 
             // ---- water: how deep it is here, how deep we are in it
@@ -149,6 +154,7 @@ namespace Hearthwick.Player
             float size = Rig.Scale.Y;
             Immersion = wet ? Math.Max(0f, water - GlobalPosition.Y) : 0f;
             float bottom = wet ? water - w.Terrain.HeightAt(GlobalPosition) : 0f;
+            DeepHere = Swimming && CanDive(bottom);
             hopLock -= dt;
             bool was = Swimming;
             Swimming = Swimming
@@ -161,17 +167,24 @@ namespace Hearthwick.Player
                 Velocity = new Vector3(Velocity.X, Math.Max(Velocity.Y, -3.5f), Velocity.Z);
                 hopped = false;
             }
+            if (!Swimming) EndDive();
 
             // (afloat near the bottom, don't get pulled down onto it)
             FloorSnapLength = Swimming ? 0f : 0.4f;
             if (Swimming)
             {
-                // (afloat under a cliff: up the rock out of the water)
-                if (TryCliff(dt, wish, controls, water)) return;
-                Swim(dt, wish, water, jump, sprint, slow);
+                // (deep enough: Ctrl dives; under water Space rises and Ctrl sinks)
+                if (!Diving && slow && hopLock <= 0f && CanDive(bottom)) StartDive(water);
+                if (Diving) Dive(dt, input, water, rise, slow, sprint);
+                else
+                {
+                    // (afloat under a cliff: up the rock out of the water)
+                    if (!Mermaid && TryCliff(dt, wish, controls, water)) return;
+                    Swim(dt, wish, water, jump, sprint, slow);
+                }
             }
-            else if (TryLadder(ref wish, controls)) return;
-            else if (TryCliff(dt, wish, controls)) return;
+            else if (!Mermaid && TryLadder(ref wish, controls)) return;
+            else if (!Mermaid && TryCliff(dt, wish, controls)) return;
             else Walk(dt, wish, jump, sprint, slow, wet ? Immersion / size : 0f);
             StayInWorld();
 
@@ -192,7 +205,8 @@ namespace Hearthwick.Player
                 else if (gp.Y < g - 2f) Teleport(new Vector3(gp.X, g + 0.5f, gp.Z));
             }
 
-            moveSpeed = new Vector2(Velocity.X, Velocity.Z).Length();
+            // (under water the way up and down counts too: the rig swims by it)
+            moveSpeed = Diving ? Velocity.Length() : new Vector2(Velocity.X, Velocity.Z).Length();
             // (just off the rock: upright again, not at once)
             CliffLean = Mathf.MoveToward(CliffLean, 0f, dt * 5f);
             Rig.Rotation = new Vector3(-CliffLean, Facing, 0);
@@ -200,10 +214,12 @@ namespace Hearthwick.Player
             Rig.Grounded = IsOnFloor() || Swimming;
             Rig.VerticalSpeed = Velocity.Y;
             Rig.RunSpeed = RunSpeed;
-            Rig.SwimSpeed = SwimSpeed;
+            Rig.SwimSpeed = Mermaid ? MerSpeed : SwimSpeed;
+            if (Mermaid) FeelFloor();
             Rig.Swimming = Swimming;
-            // afloat, the rig is told the depth the body rests at (not the depth now), so plunges and bobs show
-            Rig.WaterLine = Swimming ? FloatDepth : wet ? water - GlobalPosition.Y : float.NaN;
+            // afloat, the rig is told the depth the body rests at (not the depth now), so plunges and bobs show; diving,
+            // the depth now (deeper than it floats: the rig dives)
+            Rig.WaterLine = Swimming ? (Diving ? Math.Max(FloatDepth, water - GlobalPosition.Y) : FloatDepth) : wet ? water - GlobalPosition.Y : float.NaN;
             // the body rides SafeMargin above the floor while it moves, and higher on slopes (the capsule's round bottom
             // touches uphill of its centre): set the rig down on the floor right under the character
             float drop = 0f;
@@ -230,7 +246,7 @@ namespace Hearthwick.Player
             speed *= 1f - 0.55f * Hindered;
             if (Burden > 0f) speed = Math.Min(speed, Mathf.Lerp(RunSpeed * 0.75f, WalkSpeed * 0.8f, Mathf.Clamp(Burden, 0f, 1f)));
             // hopping out of the water is no quicker than swimming
-            if (hopped) speed = Math.Min(speed, SwimSprintSpeed);
+            if (hopped) speed = Math.Min(speed, Mermaid ? MerSprintSpeed : SwimSprintSpeed);
 
             var v = Velocity;
             var target = wish * speed;
@@ -243,7 +259,7 @@ namespace Hearthwick.Player
                 if (jump) v.Y = JumpSpeed;
                 else v.Y = Math.Min(v.Y, 0);
             }
-            else if (jump && !airJumped)
+            else if (jump && !airJumped && !Mermaid)
             {
                 // the second jump: up again from wherever the first one got to, turning a front flip
                 airJumped = true;
@@ -262,10 +278,10 @@ namespace Hearthwick.Player
         void Swim(float dt, Vector3 wish, float water, bool jump, bool sprint, bool slow)
         {
             ledgeIn -= dt;
-            if (ledgeIn <= 0f) { ledgeIn = 0.1f; Ledge = FindLedge(water); }
+            if (ledgeIn <= 0f) { ledgeIn = 0.1f; Ledge = Mermaid ? null : FindLedge(water); }
             if (jump && Ledge is Vector3 to) { StartClimb(to, water); return; }
 
-            float speed = (sprint ? SwimSprintSpeed : slow ? SwimSlowSpeed : SwimSpeed) * (1f - 0.5f * Hindered);
+            float speed = (Mermaid ? (sprint ? MerTopSprint : MerTopSpeed) : sprint ? SwimSprintSpeed : slow ? SwimSlowSpeed : SwimSpeed) * (1f - 0.5f * Hindered);
             float amount = wish.Length();
             float along = 0f;
             if (amount > 0.01f)
@@ -286,9 +302,9 @@ namespace Hearthwick.Player
             if (jump)
             {
                 // a hop up out of the water (and back in with a splash)
-                v.Y = HopSpeed;
+                v.Y = Mermaid ? LeapSpeed : HopSpeed;
                 Swimming = false; hopped = true; hopLock = 0.3f; Ledge = null;
-                Events.Emit(Events.Splash, new WaterSplash(new Vector3(GlobalPosition.X, water, GlobalPosition.Z), 0.25f));
+                Events.Emit(Events.Splash, new WaterSplash(new Vector3(GlobalPosition.X, water, GlobalPosition.Z), Mermaid ? 0.5f : 0.25f));
             }
             Velocity = v;
             MoveAndSlide();

@@ -31,6 +31,22 @@ namespace Hearthwick.Characters
         public float Build = 1f;    // 0.85 .. 1.2
         public float HeadSize = 1f; // 0.9 .. 1.15
 
+        // as a mermaid (CharacterParts.Mermaid.cs; colours from Palette.Sea): the tail in place of the legs, what is worn
+        // on top and on the head ("own": what they wear on land)
+        public string Tail = "flowing";
+        public string TailPattern = "fade";
+        public int TailColor = 0;
+        public int TailColor2 = 5;
+        public int FinColor = 1;
+        public string MerTop = "shells";
+        public int MerTopColor = 7;
+        public string MerHead = "star";
+        public int MerHeadColor = 8;
+
+        /// <summary>Worn as a mermaid now (only in the copy a rig builds from, CharacterRig.Mermaid; never saved or sent): the
+        /// hat and the outfit are the mermaid's.</summary>
+        public bool AsMermaid;
+
         public Appearance Clone() => FromJson(ToJson());
 
         /// <summary>How many of the settings differ from another look's.</summary>
@@ -50,7 +66,8 @@ namespace Hearthwick.Characters
             ["brows"] = Brows, ["mouth"] = Mouth, ["nose"] = Nose, ["blush"] = Blush, ["outfit"] = Outfit, ["outfit_color"] = OutfitColor,
             ["outfit_color2"] = OutfitColor2, ["pants_color"] = PantsColor, ["shoe_color"] = ShoeColor, ["hat"] = Hat,
             ["hat_color"] = HatColor, ["extra"] = Extra, ["extra_color"] = ExtraColor, ["height"] = Height, ["build"] = Build,
-            ["head_size"] = HeadSize,
+            ["head_size"] = HeadSize, ["tail"] = Tail, ["tail_pattern"] = TailPattern, ["tail_color"] = TailColor, ["tail_color2"] = TailColor2,
+            ["fin_color"] = FinColor, ["mer_top"] = MerTop, ["mer_top_color"] = MerTopColor, ["mer_head"] = MerHead, ["mer_head_color"] = MerHeadColor,
         };
 
         public static Appearance FromJson(JsonNode n)
@@ -67,6 +84,9 @@ namespace Hearthwick.Characters
             a.OutfitColor2 = I("outfit_color2", a.OutfitColor2); a.PantsColor = I("pants_color", a.PantsColor); a.ShoeColor = I("shoe_color", a.ShoeColor);
             a.Hat = S("hat", a.Hat); a.HatColor = I("hat_color", a.HatColor); a.Extra = S("extra", a.Extra); a.ExtraColor = I("extra_color", a.ExtraColor);
             a.Height = F("height", a.Height); a.Build = F("build", a.Build); a.HeadSize = F("head_size", a.HeadSize);
+            a.Tail = S("tail", a.Tail); a.TailPattern = S("tail_pattern", a.TailPattern); a.TailColor = I("tail_color", a.TailColor); a.TailColor2 = I("tail_color2", a.TailColor2);
+            a.FinColor = I("fin_color", a.FinColor); a.MerTop = S("mer_top", a.MerTop); a.MerTopColor = I("mer_top_color", a.MerTopColor);
+            a.MerHead = S("mer_head", a.MerHead); a.MerHeadColor = I("mer_head_color", a.MerHeadColor);
             return a;
         }
 
@@ -145,7 +165,37 @@ namespace Hearthwick.Characters
                 Build = 0.9f + (float)r.NextDouble() * 0.25f,
                 HeadSize = 0.95f + (float)r.NextDouble() * 0.15f,
             };
+            // (a tail to go with it, out of a stream of its own: the look itself stays what the seed always gave)
+            a.RandomTail(new Random(main * 101 + accent * 7 + a.HairColor * 1009 + a.Skin));
             return a;
+        }
+
+        // Palette.Sea: 0 teal, 1 aqua, 2 sky, 3 blue, 4 navy, 5 violet, 6 purple, 7 pink, 8 coral, 9 red, 10 orange, 11 gold,
+        // 12 lime, 13 green, 14 pearl, 15 slate. A tail's colour, its second one, its fins, the top.
+        static readonly int[][] SeaSets =
+        {
+            new[] { 0, 5, 1, 7 }, new[] { 14, 10, 8, 14 }, new[] { 2, 14, 2, 13 }, new[] { 11, 6, 11, 7 }, new[] { 13, 11, 12, 11 }, new[] { 5, 7, 7, 1 },
+            new[] { 4, 1, 2, 14 }, new[] { 7, 11, 14, 5 }, new[] { 9, 11, 10, 11 }, new[] { 15, 0, 1, 0 }, new[] { 1, 14, 0, 8 }, new[] { 6, 2, 5, 2 },
+        };
+
+        /// <summary>A random mermaid's tail, top and headpiece (colours that go together); the rest of the look stays.</summary>
+        public void RandomTail(Random r)
+        {
+            T Pick<T>(T[] arr) => arr[r.Next(arr.Length)];
+            var set = Pick(SeaSets);
+            Tail = Pick(CharacterParts.Tails.Ids); TailPattern = Pick(CharacterParts.TailPatterns.Ids);
+            TailColor = set[0]; TailColor2 = set[1]; FinColor = set[2]; MerTopColor = set[3];
+            string[] tops = Array.FindAll(CharacterParts.MerTops.Ids, t => t != "own"), heads = Array.FindAll(CharacterParts.MerHeads.Ids, t => t != "own");
+            MerTop = Pick(tops); MerHead = Pick(heads);
+            if (MerTop == "kelp") MerTopColor = r.Next(2) == 0 ? 13 : 12;
+            MerHeadColor = r.Next(2) == 0 ? 8 : set[1];
+        }
+
+        /// <summary>Takes over another look's mermaid: its tail, top and headpiece.</summary>
+        public void CopyTail(Appearance o)
+        {
+            Tail = o.Tail; TailPattern = o.TailPattern; TailColor = o.TailColor; TailColor2 = o.TailColor2; FinColor = o.FinColor;
+            MerTop = o.MerTop; MerTopColor = o.MerTopColor; MerHead = o.MerHead; MerHeadColor = o.MerHeadColor;
         }
 
         // palette lookups (indices wrap so old saves never break)
@@ -158,6 +208,12 @@ namespace Hearthwick.Characters
         public Godot.Color ShoeC => Palette.Fabric[Mod(ShoeColor, Palette.Fabric.Length)];
         public Godot.Color HatC => Palette.Fabric[Mod(HatColor, Palette.Fabric.Length)];
         public Godot.Color ExtraC => Palette.Fabric[Mod(ExtraColor, Palette.Fabric.Length)];
+        static Godot.Color Sea(int i) => Palette.Sea[Mod(i, Palette.Sea.Length)];
+        public Godot.Color TailC => Sea(TailColor);
+        public Godot.Color Tail2C => Sea(TailColor2);
+        public Godot.Color FinC => Sea(FinColor);
+        public Godot.Color MerTopC => Sea(MerTopColor);
+        public Godot.Color MerHeadC => Sea(MerHeadColor);
         static int Mod(int i, int n) => ((i % n) + n) % n;
     }
 }

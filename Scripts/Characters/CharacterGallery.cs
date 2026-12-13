@@ -5,6 +5,7 @@
 //           mouths, noses, extras, skin, random[:count], poses (rigs walking / running in place, jumping, emotes, sitting,
 //           riding, swimming in a pool of water, climbing out); add ":id+id" for a few (e.g. hair:bob+long,
 //           poses:walk+ride_armor, poses:tread+swim+crawl)
+//           mermaids (tails, tops and headpieces hanging over the stage; mermaids:poses)
 //   --character-gallery-views=front,34,side,back   (default front,34)
 //   --character-gallery-cols=N                       (looks per row, default 5; 9 with one view)
 //   --character-gallery-zoom=k, -focus=y, -pan=x   (close-ups: 1/k of the width, aimed y m above the stage)
@@ -28,7 +29,7 @@ namespace Hearthwick.Characters
         Vector3 camFrom, camTo;
 
         /// <summary>A look to line up; Water puts it in a pool with the surface that high above the stage (swim poses).</summary>
-        sealed record Item(string Label, Appearance Look, Action<CharacterRig> Setup = null, float Water = 0f);
+        sealed record Item(string Label, Appearance Look, Action<CharacterRig> Setup = null, float Water = 0f, float Lift = 0f);
 
         static Appearance Base(int i = 0)
         {
@@ -97,6 +98,32 @@ namespace Hearthwick.Characters
                     for (int k = 0; k < n; k++) { var a = Appearance.Random(new Random(1000 + k)); l.Add(new Item(a.Name, a)); }
                     break;
                 }
+                case "mermaids":
+                {
+                    // every tail, pattern, top and headpiece once round (mermaids:tails, :poses), hanging as in water
+                    static void Hang(CharacterRig r) { r.SetMermaid(true); r.Grounded = false; r.Swimming = true; r.WaterLine = 9f; }
+                    string[] tails = CharacterParts.Tails.Ids, pats = CharacterParts.TailPatterns.Ids, tops = CharacterParts.MerTops.Ids, heads = CharacterParts.MerHeads.Ids;
+                    string[] hairs = { "long", "wavy", "bob", "ponytail", "braid", "curly", "short" };
+                    if (ids == "poses")
+                    {
+                        foreach (var (name, setup) in new (string, Action<CharacterRig>)[]
+                        {
+                            ("still", r => { }), ("swim", r => r.Speed = 4.5f), ("race", r => r.Speed = 7.5f), ("up", r => { r.Speed = 4.5f; r.VerticalSpeed = 3f; }),
+                            ("on the floor", r => r.TailRoom = 0f), ("leap", r => { r.Swimming = false; r.Speed = 4f; r.VerticalSpeed = 2f; }),
+                        })
+                        { var a = Base(i++); a.Hair = hairs[i % hairs.Length]; l.Add(new Item(name, a, r => { Hang(r); r.SwimSpeed = 4.5f; setup(r); }, Lift: name == "on the floor" ? 0f : 1f)); }
+                        break;
+                    }
+                    for (int k = ids == "b" ? 4 : 0; k < (ids == "a" ? 4 : 8); k++)
+                    {
+                        var a = Base(i++);
+                        a.RandomTail(new Random(40 + k));
+                        a.Tail = tails[k % tails.Length]; a.TailPattern = pats[(k + k / 4) % pats.Length]; a.MerTop = tops[k % tops.Length]; a.MerHead = heads[(k + 1) % heads.Length];
+                        a.Hair = hairs[k % hairs.Length];
+                        l.Add(new Item($"{a.Tail} {a.TailPattern} {a.MerTop} {a.MerHead}", a, Hang, Lift: 1f));
+                    }
+                    break;
+                }
                 case "poses":
                 {
                     var poses = new (string name, string outfit, string hair, string extra, Action<CharacterRig> setup)[]
@@ -145,7 +172,7 @@ namespace Hearthwick.Characters
             int cols = Math.Max(1, (int)Args.GetFloat("character-gallery-cols", nv > 1 ? 5 : 9));
             cols = Math.Min(cols, items.Count);
             int rows = (items.Count + cols - 1) / cols;
-            const float dv = 0.85f, gap = 0.45f, dz = 2.4f;
+            float dv = items.Any(it => it.Lift > 0f) ? 1.35f : 0.85f; const float gap = 0.45f, dz = 2.4f;
             float itemW = nv * dv + gap;
 
             var at = (Args.Get("character-gallery-at", "0,-40") ?? "0,-40").Split(',');
@@ -176,7 +203,7 @@ namespace Hearthwick.Characters
                     if (v == 0)
                         for (int k = 1; k < bench; k++) { rig.Build(items[i].Look); best = Math.Min(best, rig.LastBuildMs); }
                     items[i].Setup?.Invoke(rig);
-                    rig.GlobalPosition = pos;
+                    rig.GlobalPosition = pos + Vector3.Up * items[i].Lift;
                     rig.Rotation = new Vector3(0, Mathf.DegToRad(views[v]), 0);
                     if (v == 0)
                     {

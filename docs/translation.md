@@ -31,6 +31,10 @@ Informal and warm: *je* / *jij*, never *u*. Short sentences, the cozy tone of th
 | English | Dutch |
 | --- | --- |
 | journal | dagboek |
+| bag | tas |
+| Crystal of the Sea | Kristal van de Zee |
+| mermaid | zeemeermin |
+| Nerissa's shack | het hutje van Nerissa |
 | deed(s) (the journal's achievements) | wapenfeit(en) |
 | plot (a player's lot) / mark out | perceel / afbakenen |
 | lot (a house's place) | kavel |

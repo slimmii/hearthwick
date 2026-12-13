@@ -66,6 +66,47 @@ README.md has the overview, controls and the extension points.
   `--layout-hash` stays as it was; `WorldLayout.PlainSea` builds the old sea for the tests.
   `Tests/ModelTest -- --sea` checks 30 seeds (nothing laid out or in the shallows moved, room before the mist, the deep
   reached, walls at the drop-off, every kind, the trench); run it, `--layout-hash` and `--boats` after touching the sea.
+- **Diving** (`Player/PlayerCharacter.Dive.cs`, `Diving/DivingFeature.cs`): afloat on water `DiveMin` deep (`DeepHere`),
+  Ctrl goes under (`Diving`): the swimmer moves where the camera looks (levelled at `LevelPitch`), Space / Ctrl up and
+  down, the capsule shortened. The breath (`Air`, `AirTime` 45 s, back in `AirBack`) is spent while `HoldingBreath`; out
+  of it `DivingFeature` darkens the screen (a `StormVeil` tinted dark), faints the player and lays them on the nearest
+  beach (`World/Beach.cs`, engine-free: `Near`, `Fits`, `FacingWater`; checked by the physics), deeds `deep_dive`,
+  `washed_up`. Remote copies dive from their water line and speeds (`CharacterRig.Swim.cs`: `DiveFrame`, `Diving`), so
+  nothing new is sent or saved. The look goes by the camera, not the player: `DayNight.Submerged` / `SubmergedDepth`
+  (light, fog), the global `hw_sea` (surface height, strength) for the caustics and the depth's tint in the terrain and
+  toon shaders (`Shaders/caustics.gdshaderinc`), `water.gdshader`'s underside (`!FRONT_FACING`), the clouds hidden;
+  `CameraDirector.LowPitch` lets a diver's camera look up. MCP `dive_state`, `dive` (`go` shelf / deep / trench,
+  `to_depth`, `air`).
+- **The bag** (`Bag/`, I or the pause menu) is the player's own, as the journal is: a file next to the save
+  (`*.bag.json`), kept as a guest, emptied by a real new game, never sent. `Model/Bag.cs` (engine-free) has the kinds of
+  things (`BagItems.All`: a new one is an entry there and a line in `BagArt`) and the bag (`Put` / `Take` up to
+  `BagItem.Max`; kinds this version does not know stay in the file, unshown). `BagFeature.Put(id)` puts one in from
+  anywhere; a `Pickup` is one lying in the world (E, it flies to the taker), drawn and offered while `Here`. MCP
+  `bag_list`, `bag_open`, `bag_put` (`take`).
+- **The Crystal of the Sea** (`Diving/SeaCrystalFeature.cs`) lies in a giant clam on the shelf: `Model/CrystalSpot.cs`
+  (engine-free, from the seed) finds level seabed 8 to 12 m down, out of the mist, `Off` what is laid out, `MaxSwim` of
+  a beach at most (checked by `ModelTest --sea` on 30 seeds). It is there for whoever has none in their bag, so each
+  player finds their own and nothing is sent; the clam shuts once it is gone. Its motes and the twinkle on the surface
+  over it are functions of the clock, drawn larger from afar; `LightAt` keeps the shell from outshining it. Deed
+  `sea_crystal`. Sketched in `tools/blender_sketch/seacrystal.py`. MCP `crystal_state` (`go`: above, beside, beach).
+- **Mermaids** (`Diving/MermaidFeature.cs`, U): the crystal in the bag, used by hand while swimming in the sea deep enough
+  for a tail (`Problem`), turns the player into one and back; never by itself, except back in the shallows, on land, riding
+  or fainting (`Stay`). How one swims is `Player/PlayerCharacter.Mermaid.cs` (faster, no breath spent, no drift up, leaps
+  at the surface: `LeapSpeed`, `Breach`), the rig `Characters/CharacterRig.Mermaid.cs` (`SetMermaid` builds it anew: one
+  tail mesh bent by a `Skeleton3D`, whose vertices are bound through `MeshBuilder.Bind`; `TailRoom` curls it along the
+  floor), the parts `CharacterParts.Mermaid.cs` (registries `Tails`, `TailPatterns`, `MerTops`, `MerHeads`; `own` is what
+  they wear on land). The look is in `Appearance` (`tail` ... `mer_head_color`, colours of `Palette.Sea`), so it is saved
+  and sent with it; being one is `StateFlags.Mermaid` (the flags are two bytes since protocol 7). `AsMermaid` is only set
+  in the rig's copy. Sketched in `tools/blender_sketch/mermaid.py`; `--character-gallery=mermaids[:a|:b|:poses]` lines
+  them up. Deed `mermaid`. MCP `mermaid` (`on`), `game_state.mermaid`.
+- **Nerissa's shack** (`Shack/`) stands on the beach: `Model/ShackSpot.cs` (engine-free, from the seed: level dry sand by
+  the water, a walk (`Stroll`) from the crystal's beach, near a road, `Clear` of everything; checked by `ModelTest --sea`).
+  The world plan, plots and dogs (`Inside`) keep off it. Nerissa is local to every game: she talks to its own player, and
+  nothing is sent or saved. The first talk gives the hint at once (`ShackFeature.Hint`), writes the deed `nerissa` (which
+  is how the game knows they met) and marks the place on the map (`MapMark` with a `MapSign`) until the crystal is in the
+  bag; with it she explains U, and her mirror opens the creator on the tail (`CreatorPanel.OpenTail`, the dressing room
+  under water: `CreatorStage.Sea`). That she is a mermaid herself is hinted at, never said: keep it so. Sketched in
+  `tools/blender_sketch/shack.py`. MCP `shack` (`go`: beach, porch, mirror; `talk`, `mirror`), `game_state.shack`.
   `--map` shades the water by its depth.
 - `WorldLayout.Build(seed)` is explicit (`Ensure()` builds the default), not a static constructor: generation runs
   `Parallel.For`, and threads touching a type that is still initialising would deadlock.

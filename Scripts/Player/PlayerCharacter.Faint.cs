@@ -32,6 +32,7 @@ namespace Hearthwick.Player
         {
             if (Fainted) return;
             Fainted = true;
+            EndDive();
             LeaveLadder(); LeaveSeat(false); EndCliff(); CliffLean = 0f; StowGlider();
             climbT = -1f; Rig.Climb = 0f; flipT = -1f; Rig.Flip = 0f;
         }
@@ -57,7 +58,8 @@ namespace Hearthwick.Player
             // what speed there was dies away; on land they drop, in deep water they float on their back
             float slow = 1f - Mathf.Exp(-dt * (afloat ? 1.5f : 6f));
             v.X += (0f - v.X) * slow; v.Z += (0f - v.Z) * slow;
-            if (afloat) v.Y += ((water - 0.28f * size - GlobalPosition.Y) * 28f - v.Y * 7f) * dt;
+            // (from deep down they float up, not shoot up)
+            if (afloat) v.Y = Mathf.Clamp(v.Y + ((water - 0.28f * size - GlobalPosition.Y) * 28f - v.Y * 7f) * dt, -3f, 2.5f);
             else { if (IsOnFloor()) v.Y = Math.Min(v.Y, 0f); v.Y -= Gravity * dt; }
             Velocity = v;
             FloorSnapLength = afloat ? 0f : 0.4f;

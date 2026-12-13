@@ -44,6 +44,11 @@ namespace Hearthwick.World
         /// where the sun and the sky give way to the cave's own dim, cold light and the dark closes in.</summary>
         public float Underground;
         bool wasUnder;
+        /// <summary>How far under water the camera is (Diving/DivingFeature.cs sets both): 0 above the surface .. 1 under
+        /// it, and how deep (metres). The light comes down teal from the surface and dims with the depth, and the water
+        /// closes in a few tens of metres off.</summary>
+        public float Submerged, SubmergedDepth;
+        bool wasSubmerged;
         /// <summary>What the storm adds to the fog's density right now, and the colour it turns the fog (for what is
         /// drawn without the world's fog: the clouds).</summary>
         public float MistDensity { get; private set; }
@@ -53,6 +58,10 @@ namespace Hearthwick.World
         /// <summary>A cave's own light and fog (Underground).</summary>
         static readonly Color CaveLight = new(0.42f, 0.5f, 0.66f), CaveFog = new(0.1f, 0.12f, 0.17f);
         const float CaveLightEnergy = 0.32f, CaveFogDensity = 0.03f;
+        /// <summary>The water's own colour near the surface and far down, and how thick it is (fog density) just under the
+        /// surface; it thickens with the depth.</summary>
+        static readonly Color ShallowWater = new(0.13f, 0.45f, 0.52f), DeepWater = new(0.02f, 0.1f, 0.17f);
+        const float WaterFog = 0.055f;
 
         /// <summary>The wind (m/s, x east / y south) that drifts the clouds.</summary>
         public Vector2 Wind = new(4.2f, -1.6f);
@@ -266,6 +275,24 @@ namespace Hearthwick.World
                 env.FogLightEnergy = Mathf.Lerp(env.FogLightEnergy, 0.35f, u);
                 if (!misty) env.FogDensity = Mathf.Lerp(ClearFog, CaveFogDensity, u);
                 env.FogAerialPerspective = Mathf.Lerp(misty ? env.FogAerialPerspective : 0.6f, 0f, u);
+            }
+            // under water: the daylight that is left at this depth, teal; the water closes in (from what the fog would be
+            // this frame without it: the storm's and a cave's are set afresh, the clear day's are the defaults)
+            if (Submerged > 0f || wasSubmerged)
+            {
+                wasSubmerged = Submerged > 0f;
+                float sub = Submerged, lit = Mathf.Exp(-SubmergedDepth / 28f);
+                var water = DeepWater.Lerp(ShallowWater, lit) * Mathf.Lerp(1f, 0.3f, Night);
+                bool fresh = misty || Underground > 0f;
+                float fog = fresh ? env.FogDensity : ClearFog, aerial = fresh ? env.FogAerialPerspective : 0.6f, sky = misty ? env.FogSkyAffect : 0f;
+                Sun.LightEnergy *= Mathf.Lerp(1f, 0.3f + 0.7f * lit, sub);
+                env.AmbientLightColor = env.AmbientLightColor.Lerp(water.Lightened(0.35f), sub * 0.85f);
+                env.AmbientLightEnergy *= Mathf.Lerp(1f, 0.55f + 0.45f * lit, sub);
+                env.FogLightColor = env.FogLightColor.Lerp(water, sub);
+                env.FogLightEnergy = Mathf.Lerp(env.FogLightEnergy, 1f, sub);
+                env.FogDensity = Mathf.Lerp(fog, WaterFog + SubmergedDepth * 0.0009f, sub);
+                env.FogAerialPerspective = Mathf.Lerp(aerial, 0f, sub);
+                env.FogSkyAffect = Mathf.Lerp(sky, 1f, sub);
             }
             if (sinceSkyPush >= SkyPushInterval) { sinceSkyPush = 0; PushSky(top, hor, light.Lightened(0.3f)); }
             RenderingServer.GlobalShaderParameterSet("hw_night", Night);

@@ -44,19 +44,7 @@ namespace Hearthwick.Pets
                 RenderTargetUpdateMode = SubViewport.UpdateMode.Once,
             };
             AddChild(v);
-            var env = new Godot.Environment
-            {
-                BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Backdrop,
-                AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = Color.FromHtml("#fff1dc"), AmbientLightEnergy = 0.6f,
-                TonemapMode = Godot.Environment.ToneMapper.Filmic,
-            };
-            v.AddChild(new WorldEnvironment { Environment = env });
-            var sun = new DirectionalLight3D { LightEnergy = 1.1f, LightColor = Color.FromHtml("#fff4e0"), ShadowEnabled = true };
-            v.AddChild(sun);
-            sun.RotationDegrees = new Vector3(-55f, 160f, 0f);
-            var fill = new DirectionalLight3D { LightEnergy = 0.35f, LightColor = Color.FromHtml("#dbe6ff") };
-            v.AddChild(fill);
-            fill.RotationDegrees = new Vector3(-20f, -40f, 0f);
+            Light(v, Backdrop);
             // a floor of the backdrop's colour, so the shadow is all that shows of it
             v.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(200, 200), Material = new StandardMaterial3D { AlbedoColor = Backdrop, Roughness = 1f } } });
             if (p.Model?.Invoke() is Node3D model) v.AddChild(model);
@@ -68,6 +56,25 @@ namespace Hearthwick.Pets
             cam.Position = at + new Vector3(0.9f, 0.8f, -1.9f).Normalized() * 2.2f * s;
             cam.LookAt(at, Vector3.Up);
             return v;
+        }
+
+        /// <summary>The warm light of a portrait, in a little world of its own (the bag's things are lit by it too:
+        /// Bag/BagScreen.cs). clear: nothing behind it, for a viewport with a transparent background.</summary>
+        public static void Light(SubViewport v, Color backdrop, bool clear = false)
+        {
+            var env = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = clear ? new Color(backdrop, 0f) : backdrop,
+                AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = Color.FromHtml("#fff1dc"), AmbientLightEnergy = 0.6f,
+                TonemapMode = Godot.Environment.ToneMapper.Filmic,
+            };
+            v.AddChild(new WorldEnvironment { Environment = env });
+            var sun = new DirectionalLight3D { LightEnergy = 1.1f, LightColor = Color.FromHtml("#fff4e0"), ShadowEnabled = true };
+            v.AddChild(sun);
+            sun.RotationDegrees = new Vector3(-55f, 160f, 0f);
+            var fill = new DirectionalLight3D { LightEnergy = 0.35f, LightColor = Color.FromHtml("#dbe6ff") };
+            v.AddChild(fill);
+            fill.RotationDegrees = new Vector3(-20f, -40f, 0f);
         }
     }
 }

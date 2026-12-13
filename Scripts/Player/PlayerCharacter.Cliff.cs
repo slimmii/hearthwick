@@ -63,7 +63,7 @@ namespace Hearthwick.Player
         }
 
         /// <summary>All of one's breath back (a teleport by a tool, a test).</summary>
-        public void Rest() { Stamina = Cliffs.Stamina; Winded = false; }
+        public void Rest() { Stamina = Cliffs.Stamina; Winded = false; FillAir(); }
 
         /// <summary>Walking, in the air or afloat: takes hold of rock when the stick pushes into it. True when it did.</summary>
         bool TryCliff(float dt, Vector3 wish, bool controls, float water = float.NaN)

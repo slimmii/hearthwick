@@ -142,7 +142,8 @@ namespace Hearthwick.Player
         void Emit(PlayerCharacter p, float dt)
         {
             var rig = p.Rig;
-            if (!p.Swimming) lastBeat = rig.Beat;
+            // (a diver breaks no surface: Diving/DivingFeature.cs gives them bubbles)
+            if (!p.Swimming || p.Diving) { lastBeat = rig.Beat; if (p.Diving) return; }
             var pos = p.GlobalPosition;
             float water = world.Terrain.WaterAt(pos.X, pos.Z);
             if (float.IsNaN(water)) return;

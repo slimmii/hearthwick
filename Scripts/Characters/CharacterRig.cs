@@ -85,6 +85,7 @@ namespace Hearthwick.Characters
             var sw = Stopwatch.StartNew();
             int verts = 0;
             Appearance = a.Clone();
+            if (Mermaid) { a = a.Clone(); a.AsMermaid = true; }
             foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
             Array.Clear(gaitWas);
             freeY = HipY; freeZ = 0f;
@@ -93,8 +94,9 @@ namespace Hearthwick.Characters
             float td = TorsoD * Mathf.Lerp(1f, a.Build, 0.5f);
             legX = 0.085f * Mathf.Clamp(a.Build, 0.8f, 1.3f);
             Scale = Vector3.One * Mathf.Clamp(a.Height, 0.85f, 1.15f);
-            var outfit = Outfits.GetOrFirst(a.Outfit);
+            var outfit = OutfitOf(a);
             var extra = Extras.GetOrFirst(a.Extra);
+            if (Mermaid && extra.Bone != Bone.Head) extra = Extras.GetOrFirst("none");
 
             MeshInstance3D Mesh(MeshBuilder mb, string name, Node3D parent, bool shadows = true)
             {
@@ -131,7 +133,7 @@ namespace Hearthwick.Characters
 
             skirt = new Node3D { Name = "Skirt", Position = new Vector3(0, 0.06f, 0) };
             body.AddChild(skirt);
-            if (outfit.BuildSkirt != null)
+            if (outfit.BuildSkirt != null && !Mermaid)
             {
                 var sb = MeshBuilder.Sculpt();
                 using (sb.PushXf(new Vector3(0, -0.06f, 0))) outfit.BuildSkirt(sb, a, tw, td);
@@ -195,9 +197,11 @@ namespace Hearthwick.Characters
             (armL, elbowL) = MakeArm(a, outfit, -1, Mesh);
             (armR, elbowR) = MakeArm(a, outfit, 1, Mesh);
             Mark("arms");
-            // legs
+            // legs (a mermaid's are joints alone: the tail is in their place)
             (legL, kneeL, ankleL) = MakeLeg(a, outfit, -1, Mesh);
             (legR, kneeR, ankleR) = MakeLeg(a, outfit, 1, Mesh);
+            if (Mermaid) BuildMermaid(a, td, Mesh);
+            else tail = null;
             Mark("legs");
             if (prof != null) GD.Print("[rig] " + prof);
 
@@ -225,16 +229,17 @@ namespace Hearthwick.Characters
         {
             var hip = new Node3D { Name = side < 0 ? "LegL" : "LegR", Position = new Vector3(side * legX, 0.02f, 0) };
             body.AddChild(hip);
+            var knee = new Node3D { Name = "Knee", Position = new Vector3(0, -ThighLen, 0) };
+            hip.AddChild(knee);
+            var ankle = new Node3D { Name = "Ankle", Position = new Vector3(0, -ShinLen, 0) };
+            knee.AddChild(ankle);
+            if (Mermaid) return (hip, knee, ankle);
             var tb = MeshBuilder.Sculpt();
             BuildThigh(tb, a, outfit, side);
             mesh(tb, "Thigh", hip, true);
-            var knee = new Node3D { Name = "Knee", Position = new Vector3(0, -ThighLen, 0) };
-            hip.AddChild(knee);
             var sb = MeshBuilder.Sculpt();
             BuildShin(sb, a, outfit, side);
             mesh(sb, "Shin", knee, true);
-            var ankle = new Node3D { Name = "Ankle", Position = new Vector3(0, -ShinLen, 0) };
-            knee.AddChild(ankle);
             var fb = MeshBuilder.Sculpt();
             BuildFoot(fb, a, outfit, side);
             mesh(fb, "Foot", ankle, true);
@@ -263,8 +268,8 @@ namespace Hearthwick.Characters
             // ---- in the water: the swim strokes blend in over the land pose; wading deep (knee to chest) lifts the arms
             // out of the water and the knees higher
             float line = float.IsNaN(WaterLine) ? 0f : WaterLine / Mathf.Max(Scale.Y, 0.01f);
-            swimW = Mathf.MoveToward(swimW, Swimming ? 1f : 0f, dt * 2.4f);
-            wadeW = Mathf.MoveToward(wadeW, Swimming || float.IsNaN(WaterLine) ? 0f : Smooth((line - 0.3f) / 0.4f), dt * 3f);
+            swimW = Mermaid ? 1f : Mathf.MoveToward(swimW, Swimming ? 1f : 0f, dt * 2.4f);
+            wadeW = Mathf.MoveToward(wadeW, Mermaid || Swimming || float.IsNaN(WaterLine) ? 0f : Smooth((line - 0.3f) / 0.4f), dt * 3f);
             climbW = Mathf.MoveToward(climbW, Climb > 0f ? 1f : 0f, dt * 8f);
             if (Climb > 0f) lastClimb = Climb;
             if (swimW <= 0f) { SwimStyle = -1; SwimSurge = 1f; swimMove = 0f; }
@@ -272,7 +277,7 @@ namespace Hearthwick.Characters
             // ---- the gait: each foot steps along a path (flat on the floor while it carries the body, lifted on the way
             // forward) and the legs reach it by IK; the stride grows with the speed as far as the short legs allow, the
             // cadence (cycles per second) does the rest
-            bool canWalk = Grounded && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && Pose != RigPose.Row && !Swimming && Climb <= 0f;
+            bool canWalk = Grounded && !Mermaid && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && Pose != RigPose.Row && !Swimming && Climb <= 0f;
             // on rock, the way travelled turns the climb's cycle
             var here = GlobalPosition;
             float went = here.DistanceTo(cliffWas);
@@ -375,7 +380,7 @@ namespace Hearthwick.Characters
                     ElbowL = new(eL, 0, eLz), ElbowR = new(eR, 0, eRz), Body = new(bodyPitch, bodyYaw, bodyRoll), Head = new(headPitch, headYaw, 0),
                     HipY = bodyY, HipZ = bodyZ, Cape = capeX,
                 };
-                if (swimW > 0f) f = Frame.Mix(f, SwimFrame(dt, line, yawRate), Smooth(swimW));
+                if (swimW > 0f) f = Frame.Mix(f, Mermaid ? MerFrame(dt, line, yawRate) : SwimFrame(dt, line, yawRate), Smooth(swimW));
                 if (climbW > 0f) f = Frame.Mix(f, ClimbFrame(lastClimb), Smooth(climbW));
                 (lL, lLz, lR, lRz) = (f.LegL.X, f.LegL.Z, f.LegR.X, f.LegR.Z);
                 (kL, kLz, kR, kRz) = (f.KneeL.X, f.KneeL.Z, f.KneeR.X, f.KneeR.Z);

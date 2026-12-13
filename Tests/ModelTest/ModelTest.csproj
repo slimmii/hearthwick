@@ -18,6 +18,10 @@
     <Compile Include="../../Scripts/World/WorldGen.cs" />
     <Compile Include="../../Scripts/World/Plots.cs" />
     <Compile Include="../../Scripts/World/Cliffs.cs" />
+    <Compile Include="../../Scripts/World/Beach.cs" />
+    <Compile Include="../../Scripts/Bag/Model/*.cs" />
+    <Compile Include="../../Scripts/Diving/Model/*.cs" />
+    <Compile Include="../../Scripts/Shack/Model/*.cs" />
     <Compile Include="../../Scripts/Fishing/Model/*.cs" />
     <Compile Include="../../Scripts/Journal/Model/*.cs" />
     <Compile Include="../../Scripts/CableCar/Model/*.cs" />

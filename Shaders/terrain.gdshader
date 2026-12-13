@@ -1,12 +1,14 @@
 // The ground: painted vertex colours, a soft world-space variation, stamped grass marks where UV.x says grass, the blue
 // hollows of wind-blown drifts where UV.y says snow (the north), cobbles where the vertex alpha says so (plaza),
 // drifting cloud shadows, and the same soft toon light as everything else. Ground too steep to walk on is bare rock, in
-// layers: what looks like rock is what one climbs (Player/PlayerCharacter.Cliff.cs).
+// layers: what looks like rock is what one climbs (Player/PlayerCharacter.Cliff.cs). Under water, seen by a diver,
+// the light ripples over it (caustics.gdshaderinc).
 shader_type spatial;
 render_mode specular_disabled;
 
 global uniform float hw_night;
 global uniform float hw_time;
+#include "res://Shaders/caustics.gdshaderinc"
 
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D cobble_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -80,6 +82,8 @@ void fragment() {
 	// cloud shadows drifting east (none at night)
 	float cl = texture(noise_tex, world_pos.xz / 310.0 + vec2(hw_time * 0.004, hw_time * 0.0015)).r;
 	c *= 1.0 - cloud_shadow * (1.0 - hw_night) * smoothstep(0.78, 0.9, cl) * 1.0;
+	c *= 1.0 + 1.6 * caustic_light(world_pos, normalize(world_normal).y, hw_time, hw_night);
+	c *= sea_tint(world_pos);
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

@@ -83,6 +83,9 @@ namespace Hearthwick.World
             var time = world.Time;
             var cam = GetViewport().GetCamera3D();
             var c = cam != null ? cam.GlobalPosition : Vector3.Zero;
+            // (from under the water the sky is out of sight: Diving/DivingFeature.cs)
+            bool under = time.Submerged > 0f;
+            if (wall != null) wall.Visible = !under;
             foreach (var p in puffs)
             {
                 p.X = Wrap(p.X + time.Wind.X * dt);
@@ -91,7 +94,7 @@ namespace Hearthwick.World
                 float dist = Mathf.Sqrt(rx * rx + rz * rz);
                 float s = 1f - Mathf.SmoothStep(FadeFrom, FadeTo, dist);
                 if (s <= 0f || dt == 0f) p.Active = time.Cloudiness > p.Threshold;
-                bool vis = s > 0.02f && p.Active;
+                bool vis = s > 0.02f && p.Active && !under;
                 p.Node.Visible = vis;
                 if (!vis) continue;
                 // (toward the far plane they thin out and shrink a little, rather than only shrinking)

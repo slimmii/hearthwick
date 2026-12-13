@@ -343,6 +343,7 @@ namespace Hearthwick.Net
             if (p.Rig.Grounded) s.Flags |= StateFlags.Grounded;
             if (p.Rig.Swimming) s.Flags |= StateFlags.Swimming;
             if (p.Rig.Flip > 0f) s.Flags |= StateFlags.Flipping;
+            if (p.Mermaid) s.Flags |= StateFlags.Mermaid;
             if (p.CliffLean > 0.01f) { s.Flags |= StateFlags.Leaning; s.Lean = p.CliffLean; }
             // (thrown down by the storm: how far down they are goes the same way, with the lying pose)
             else if (p.Down > 0.01f) { s.Flags |= StateFlags.Leaning; s.Lean = Player.PlayerCharacter.Lying(p.Down, 1f).Tilt; }

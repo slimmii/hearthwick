@@ -1,5 +1,7 @@
 // Stylised water: a teal body that gets deeper and less transparent away from the shore, a soft foam line where it
-// meets the ground (scene depth), moving ripples and a few sparkles in the sun.
+// meets the ground (scene depth), moving ripples and a few sparkles in the sun. From under the water (a diver,
+// Diving/DivingFeature.cs) the surface shows the sky's light straight overhead, wobbling with the waves, and further
+// off a dim silvery mirror.
 shader_type spatial;
 render_mode specular_disabled, cull_disabled, depth_draw_always;
 
@@ -53,25 +55,37 @@ void fragment() {
 	vec2 uv1 = world_pos.xz / 9.0 + vec2(TIME * 0.02, TIME * 0.013) + flow * TIME;
 	vec2 uv2 = world_pos.xz / 5.0 - vec2(TIME * 0.017, -TIME * 0.021) + flow * TIME * 1.3;
 	float n = texture(noise_tex, uv1).r * 0.6 + texture(noise_tex, uv2).r * 0.4;
-
-	float d = clamp(thickness / 2.2, 0.0, 1.0);
-	vec3 col = mix(shallow, deep, d);
-	// ripples: soft bright bands
 	float rip = smoothstep(0.88, 0.95, n);
-	col += vec3(0.12) * rip;
-	// foam along the shore
-	float foam = 1.0 - smoothstep(0.0, 0.35 + n * 0.25, thickness);
-	col = mix(col, vec3(0.97, 0.99, 1.0), foam * 0.85);
 
-	// see the ground through shallow water
-	vec3 behind = texture(screen_tex, SCREEN_UV + (n - 0.85) * 0.01).rgb;
-	float clarity = (1.0 - d) * 0.55 * (1.0 - foam);
-	ALBEDO = mix(col, behind, clarity);
-	ALPHA = 1.0;
-	ROUGHNESS = 1.0;
-	float sparkle = smoothstep(0.955, 0.985, n) * (1.0 - hw_night);
-	EMISSION = vec3(0.6) * sparkle + ALBEDO * 0.05;
-	NORMAL = normalize(NORMAL + vec3((n - 0.85) * 0.15, 0.0, 0.0));
+	if (!FRONT_FACING) {
+		// from under the water: how straight up one looks at this bit of the surface (VIEW runs from it to the camera)
+		vec3 to_cam = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+		float overhead = smoothstep(0.55, 0.85, -to_cam.y);
+		vec3 sky = texture(screen_tex, SCREEN_UV + (n - 0.85) * 0.04).rgb;
+		vec3 mirror = deep * 0.45 + shallow * 0.08 * n;
+		ALBEDO = vec3(0.0);
+		ROUGHNESS = 1.0;
+		EMISSION = mix(mirror, sky * 1.15 + shallow * 0.2, overhead) + vec3(0.35) * rip * overhead;
+		ALPHA = 1.0;
+	} else {
+		float d = clamp(thickness / 2.2, 0.0, 1.0);
+		vec3 col = mix(shallow, deep, d);
+		// ripples: soft bright bands
+		col += vec3(0.12) * rip;
+		// foam along the shore
+		float foam = 1.0 - smoothstep(0.0, 0.35 + n * 0.25, thickness);
+		col = mix(col, vec3(0.97, 0.99, 1.0), foam * 0.85);
+
+		// see the ground through shallow water
+		vec3 behind = texture(screen_tex, SCREEN_UV + (n - 0.85) * 0.01).rgb;
+		float clarity = (1.0 - d) * 0.55 * (1.0 - foam);
+		ALBEDO = mix(col, behind, clarity);
+		ALPHA = 1.0;
+		ROUGHNESS = 1.0;
+		float sparkle = smoothstep(0.955, 0.985, n) * (1.0 - hw_night);
+		EMISSION = vec3(0.6) * sparkle + ALBEDO * 0.05;
+		NORMAL = normalize(NORMAL + vec3((n - 0.85) * 0.15, 0.0, 0.0));
+	}
 }
 
 void light() {

@@ -29,6 +29,9 @@ using Hearthwick.Fishing;
 using Hearthwick.Journal;
 using Hearthwick.Paragliding.Model;
 using Hearthwick.World;
+using Hearthwick.Bags;
+using Hearthwick.Diving.Model;
+using Hearthwick.Shack.Model;
 
 static class Program
 {
@@ -273,6 +276,7 @@ static class Program
         TemplatesOnEveryLot();
         RandomBuildings();
         Journal();
+        BagTest();
         World();
         Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed");
         return failed == 0 ? 0 : 1;
@@ -1609,9 +1613,56 @@ static class Program
         if (trench < 60f) o.Add($"the trench is only {trench:0} m deep");
         if (trenchClear < 30f) o.Add($"the trench is deep and clear of the mist for only {trenchClear:0} m");
 
+        // a diver who runs out of air anywhere at sea is laid on a beach (World/Beach.cs) not too far off
+        float farBeach = 0f;
+        for (float x = -900f; x <= 900f; x += 75f)
+            foreach (float off in new[] { 60f, 140f, 220f })
+            {
+                float z = WorldLayout.CoastZ(x) + off;
+                if (!WorldLayout.Inside(x, z, WorldLayout.EdgeMargin + 4f) || WorldLayout.Lost(x, z) || float.IsNaN(hf.WaterAt(x, z))) continue;
+                var from = new P2(x, z);
+                var at = Beach.Near(hf, from).Cast<P2?>().FirstOrDefault();
+                if (at is not P2 b) { o.Add($"no beach within {Beach.Reach:0} m of ({x:0}, {z:0})"); continue; }
+                farBeach = MathF.Max(farBeach, (b - from).Length);
+            }
+        if (farBeach > 400f) o.Add($"a diver may be laid down {farBeach:0} m off");
+
+        // the Crystal of the Sea (Diving/Model/CrystalSpot.cs): one spot, there and back on one breath
+        var cs = CrystalSpot.Find(hf);
+        string crystal = "nowhere";
+        if (cs == null) o.Add("no place for the Crystal of the Sea");
+        else
+        {
+            float swim = (cs.Beach - cs.At).Length;
+            crystal = $"at ({cs.At.X:0}, {cs.At.Z:0}), {cs.Depth:0.0} m down on the {cs.Floor.ToString().ToLowerInvariant()}, {swim:0} m off a beach";
+            if (cs.Depth < CrystalSpot.MinDepth || cs.Depth > CrystalSpot.MaxDepth) o.Add($"the crystal lies {cs.Depth:0.0} m down");
+            if (swim > CrystalSpot.MaxSwim + 1f) o.Add($"the crystal is a {swim:0} m swim");
+            if (WorldLayout.Storm(cs.At.X, cs.At.Z) > 0f) o.Add("the crystal lies in the mist");
+            var again = CrystalSpot.Find(hf);
+            if (again == null || again.At != cs.At || again.Yaw != cs.Yaw) o.Add("the crystal is somewhere else the second time");
+        }
+
+        // Nerissa's shack (Shack/Model/ShackSpot.cs): one on the sand, by the water, clear of everything, its stairs on the beach
+        var sh = ShackSpot.Find(hf);
+        string shack = "nowhere";
+        if (sh == null) o.Add("no place for the shack");
+        else
+        {
+            float toCrystal = cs == null ? 0f : (cs.At - sh.At).Length;
+            shack = $"at ({sh.At.X:0}, {sh.At.Z:0}), {sh.Ground:0.0} m over the sea, {sh.Steps} steps, {toCrystal:0} m from the crystal";
+            var foot = sh.Foot;
+            if (!float.IsNaN(hf.WaterAt(foot.X, foot.Z))) o.Add("the shack's stairs end in the water");
+            if (toCrystal > 900f) o.Add($"the shack is {toCrystal:0} m from the crystal");
+            if (sh.Steps > 7) o.Add($"the shack has {sh.Steps} steps");
+            var (lx, lz) = sh.Local(foot.X, foot.Z);
+            if (MathF.Abs(lx) > 0.01f || lz > -(ShackSpot.D * 0.5f + ShackSpot.Porch)) o.Add($"the stairs are at ({lx:0.0}, {lz:0.0}) in the shack's frame");
+            if (!sh.Inside(sh.At.X, sh.Ground + ShackSpot.Deck, sh.At.Z) || sh.Inside(foot.X, sh.Ground, foot.Z)) o.Add("inside the shack is not inside it");
+        }
+
         report = $"{string.Join(" ", WorldLayout.SeaReaches.Select(r => $"{r.Kind.ToString().ToLowerInvariant()}@{r.X0:0}"))}; " +
             $"trench at x {WorldLayout.TrenchX:0}, {trench:0} m deep ({trenchClear:0} m of it clear); sea before the mist {room[0]:0} / {lo:0} / {mid:0} m (least, tenth, half); " +
-            $"{deepCols} of {cols} free stretches deep, {walls} of {wallCols} walled; deepest {deepest:0} m; the land moved {landMoved:0.00} m at most";
+            $"{deepCols} of {cols} free stretches deep, {walls} of {wallCols} walled; deepest {deepest:0} m; the land moved {landMoved:0.00} m at most; " +
+            $"the farthest beach {farBeach:0} m; the crystal {crystal}; the shack {shack}";
         return o;
     }
 
@@ -1998,6 +2049,27 @@ static class Program
         for (int i = 0; i < hf.H.Length && restored; i++) if (hf.H[i] != before[i]) restored = false;
         Check(restored, "removing the plot gives the ground back exactly");
         Check(!Plots.Covers(free.Center, 0f), "and the land is open again");
+    }
+
+    /// <summary>The bag (Bag/Model): what goes in stays in, no more than fits, and it survives a save.</summary>
+    static void BagTest()
+    {
+        var b = new Bag();
+        string id = BagItems.SeaCrystal;
+        Check(b.Put("no_such_thing") == 0 && b.Entries.Count == 0, "what does not exist does not go in the bag");
+        Check(b.Put(id, 1, 3, "The Sea") == 1 && b.Has(id) && b.Count(id) == 1 && !b.Get(id).Seen, "the crystal goes in the bag");
+        Check(b.Put(id) == 0 && b.Count(id) == 1, "there is only one Crystal of the Sea in a bag");
+        int rev = b.Revision;
+        b.MarkSeen(id); b.MarkSeen(id);
+        Check(b.Get(id).Seen && b.Revision == rev + 1, "a thing is looked at once");
+        var json = b.ToJson();
+        ((System.Text.Json.Nodes.JsonArray)json["items"]).Add(new System.Text.Json.Nodes.JsonObject { ["id"] = "from_the_future", ["count"] = 2 });
+        var c = Bag.FromJson(System.Text.Json.Nodes.JsonNode.Parse(json.ToJsonString()));
+        Check(c.Count(id) == 1 && c.Get(id).Day == 3 && c.Get(id).Place == "The Sea" && c.Get(id).Seen, "the bag survives a save");
+        Check(c.Count("from_the_future") == 2 && c.Known.Count() == 1 && c.ToJson()["items"].AsArray().Count == 2, "what this version does not know stays in the file, unseen");
+        Check(Bag.FromJson(null).Entries.Count == 0 && Bag.FromJson(new System.Text.Json.Nodes.JsonObject()).Entries.Count == 0, "no file is an empty bag");
+        Check(c.Take(id, 5) == 1 && !c.Has(id) && c.Take(id) == 0, "what is taken out is gone");
+        Check(BagItems.All.All.All(i => i.Max > 0 && !string.IsNullOrEmpty(i.Name) && !string.IsNullOrEmpty(i.About)), "every thing has a name and something to say about it");
     }
 
     /// <summary>The journal's book (Journal/Model): things are written down once and kept up to date, it survives a save,

@@ -9,8 +9,11 @@ using Hearthwick.World;
 
 namespace Hearthwick.UI
 {
-    /// <summary>Something a feature marks on the map (a pet's paw: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.</summary>
-    public readonly record struct MapMark(Vector3 At, string Label, string Id);
+    /// <summary>What a mark looks like: a pet's paw, a little house, a twinkle.</summary>
+    public enum MapSign { Paw, House, Twinkle }
+
+    /// <summary>Something a feature marks on the map (a pet: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.</summary>
+    public readonly record struct MapMark(Vector3 At, string Label, string Id, MapSign Sign = MapSign.Paw);
 
     /// <summary>A feature with marks on the map, asked whenever the map is drawn.</summary>
     public interface IMapMarks
@@ -309,20 +312,20 @@ namespace Hearthwick.UI
                 DrawCircle(m, 7f, new Color("#3b3330"));
                 DrawCircle(m, 5f, new Color("#d9553f"));
             }
-            // the features' marks (the pets' paws), the one asked for ringed; marks that stand together share a paw and a label
-            var marks = new List<(Vector2 At, List<string> Names, bool Ringed)>();
+            // the features' marks (the pets' paws, Nerissa's shack), the one asked for ringed; marks of a kind that stand together share a sign and a label
+            var marks = new List<(Vector2 At, List<string> Names, bool Ringed, MapSign Sign)>();
             foreach (var f in Screen.World.Features)
                 if (f is IMapMarks mm)
                     foreach (var mk in mm.MapMarks(Screen.World))
                     {
                         var m = ToMap(mk.At.X, mk.At.Z);
                         bool ringed = mk.Id != null && mk.Id == Screen.Highlight;
-                        int k = marks.FindIndex(x => x.At.DistanceTo(m) < 16f);
-                        if (k < 0) marks.Add((m, new List<string> { mk.Label }, ringed));
-                        else { marks[k].Names.Add(mk.Label); if (ringed) marks[k] = (marks[k].At, marks[k].Names, true); }
+                        int k = marks.FindIndex(x => x.Sign == mk.Sign && x.At.DistanceTo(m) < 16f);
+                        if (k < 0) marks.Add((m, new List<string> { mk.Label }, ringed, mk.Sign));
+                        else { marks[k].Names.Add(mk.Label); if (ringed) marks[k] = (marks[k].At, marks[k].Names, true, mk.Sign); }
                     }
-            bool anyMarks = marks.Count > 0;
-            foreach (var (m, names, ringed) in marks)
+            bool anyMarks = marks.Exists(x => x.Sign == MapSign.Paw);
+            foreach (var (m, names, ringed, sign) in marks)
             {
                 if (ringed)
                 {
@@ -331,13 +334,29 @@ namespace Hearthwick.UI
                 }
                 DrawCircle(m, 10f, UiTheme.Cream);
                 DrawArc(m, 10f, 0, Mathf.Tau, 32, UiTheme.Brown, 2f, true);
-                DrawCircle(m + new Vector2(0, 2.4f), 3.4f, UiTheme.Brown);
-                foreach (var toe in new[] { new Vector2(-4f, -1.6f), new Vector2(-1.4f, -4.2f), new Vector2(1.4f, -4.2f), new Vector2(4f, -1.6f) })
-                    DrawCircle(m + toe, 1.7f, UiTheme.Brown);
+                switch (sign)
+                {
+                    case MapSign.House:
+                        DrawColoredPolygon(new[] { m + new Vector2(-6f, 0f), m + new Vector2(-3f, -4.5f), m + new Vector2(3f, -4.5f), m + new Vector2(6f, 0f) }, new Color("#3f8f95"));
+                        DrawRect(new Rect2(m + new Vector2(-4f, 0.5f), new Vector2(8f, 5f)), UiTheme.Brown);
+                        break;
+                    case MapSign.Twinkle:
+                    {
+                        var star = new Vector2[8];
+                        for (int i = 0; i < 8; i++) star[i] = m + Vector2.FromAngle(Mathf.Pi / 4f * i) * (i % 2 == 0 ? 7.5f : 2.4f);
+                        DrawColoredPolygon(star, new Color("#2a9fb8"));
+                        break;
+                    }
+                    default:
+                        DrawCircle(m + new Vector2(0, 2.4f), 3.4f, UiTheme.Brown);
+                        foreach (var toe in new[] { new Vector2(-4f, -1.6f), new Vector2(-1.4f, -4.2f), new Vector2(1.4f, -4.2f), new Vector2(4f, -1.6f) })
+                            DrawCircle(m + toe, 1.7f, UiTheme.Brown);
+                        break;
+                }
                 string label = string.Join(" · ", names);
                 int ls = ringed ? 15 : 12;
                 var lsz = font.GetStringSize(label, HorizontalAlignment.Left, -1, ls);
-                var lat = m + new Vector2(-lsz.X * 0.5f, 24f);
+                var lat = m + new Vector2(-lsz.X * 0.5f, sign == MapSign.Twinkle ? -15f : 24f);   // (over it: the shack is never far)
                 DrawStringOutline(font, lat, label, HorizontalAlignment.Left, -1, ls, 6, new Color("#fbf3e0"));
                 DrawString(font, lat, label, HorizontalAlignment.Left, -1, ls, UiTheme.Ink);
             }

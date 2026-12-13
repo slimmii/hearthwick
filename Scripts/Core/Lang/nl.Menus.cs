@@ -47,6 +47,8 @@ namespace Hearthwick
             ("X   give a dog a treat     V   tell your dog to stay / come", "X   een hond een koekje geven     V   je hond laten blijven / roepen"),
             ("E   facing water: cast a line, pull when the float goes under", "E   bij het water: je lijn uitwerpen, trekken als de dobber onder gaat"),
             ("J   journal", "J   dagboek"),
+            ("I   your bag", "I   je tas"),
+            ("U   in the sea, with its crystal: become a mermaid, and back", "U   in zee, met haar kristal: zeemeermin worden, en terug"),
             ("P   mark out a new plot", "P   een nieuw perceel afbakenen"),
             ("H   whistle for your horse", "H   je paard roepen met een fluitje"),
             ("L   your pets: where they are; call, stay, rename", "L   je huisdieren: waar ze zijn; roepen, laten blijven, hernoemen"),

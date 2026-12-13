@@ -496,6 +496,73 @@ namespace Hearthwick.Journal
                     k.C(0.12f, 0.9f, 0.26f, 0.85f, 0.4f, 0.91f, 0.54f, 0.86f, 0.68f, 0.91f, 0.84f, 0.86f);
                     k.Fill(blue.Lerp(Colors.White, 0.5f), 0f, false, 0.08f, 0.8f, 0.92f, 0.8f, 0.92f, 0.94f, 0.08f, 0.94f);
                     break;
+                case "dive":
+                    // the waves above, and a diver going down head first, bubbles rising behind
+                    k.C(0.06f, 0.16f, 0.2f, 0.12f, 0.34f, 0.17f, 0.48f, 0.12f, 0.62f, 0.17f, 0.76f, 0.12f, 0.94f, 0.16f);
+                    k.E(0.56f, 0.74f, 0.045f, 0.045f);
+                    k.L(0.53f, 0.7f, 0.44f, 0.5f);
+                    k.L(0.44f, 0.5f, 0.36f, 0.36f); k.L(0.44f, 0.5f, 0.42f, 0.33f);
+                    k.L(0.52f, 0.66f, 0.62f, 0.62f, 0.68f, 0.7f); k.L(0.5f, 0.64f, 0.4f, 0.66f, 0.38f, 0.75f);
+                    if (!done) break;
+                    k.E(0.62f, 0.56f, 0.02f, 0.02f); k.E(0.66f, 0.46f, 0.03f, 0.03f); k.E(0.63f, 0.34f, 0.022f, 0.022f); k.E(0.67f, 0.25f, 0.016f, 0.016f);
+                    k.C(0.06f, 0.92f, 0.2f, 0.88f, 0.3f, 0.93f, 0.42f, 0.9f, 0.5f, 0.94f);
+                    k.Fill(blue.Lerp(Colors.White, 0.35f), 80f, false, 0.06f, 0.18f, 0.94f, 0.18f, 0.94f, 0.94f, 0.06f, 0.94f);
+                    break;
+                case "sea_crystal":
+                    // a clam gaping on the sand, the crystal standing in it
+                    k.C(0.2f, 0.62f, 0.28f, 0.78f, 0.5f, 0.84f, 0.72f, 0.78f, 0.8f, 0.62f);
+                    k.L(0.2f, 0.62f, 0.3f, 0.68f, 0.4f, 0.64f, 0.5f, 0.7f, 0.6f, 0.64f, 0.7f, 0.68f, 0.8f, 0.62f);
+                    k.C(0.2f, 0.6f, 0.14f, 0.36f, 0.28f, 0.2f); k.C(0.8f, 0.6f, 0.86f, 0.36f, 0.72f, 0.2f);
+                    k.L(0.28f, 0.2f, 0.36f, 0.26f, 0.43f, 0.16f, 0.5f, 0.24f, 0.57f, 0.16f, 0.64f, 0.26f, 0.72f, 0.2f);
+                    k.L(0.5f, 0.32f, 0.57f, 0.42f, 0.56f, 0.64f, 0.5f, 0.68f, 0.44f, 0.64f, 0.43f, 0.42f, 0.5f, 0.32f);
+                    if (!done) break;
+                    k.L(0.5f, 0.32f, 0.5f, 0.66f);
+                    k.L(0.34f, 0.4f, 0.38f, 0.44f); k.L(0.66f, 0.4f, 0.62f, 0.44f); k.L(0.33f, 0.54f, 0.38f, 0.54f); k.L(0.67f, 0.54f, 0.62f, 0.54f);
+                    k.Fill(blue.Lerp(Colors.White, 0.2f), 60f, false, 0.5f, 0.32f, 0.57f, 0.42f, 0.56f, 0.64f, 0.5f, 0.68f, 0.44f, 0.64f, 0.43f, 0.42f);
+                    k.C(0.08f, 0.88f, 0.3f, 0.86f, 0.6f, 0.9f, 0.92f, 0.87f);
+                    break;
+                case "shack":
+                    // a boat turned over on three plank walls, on stilts over the sand, a fishtail for a sign
+                    k.C(0.14f, 0.42f, 0.2f, 0.24f, 0.46f, 0.16f, 0.74f, 0.22f, 0.9f, 0.42f);
+                    k.L(0.14f, 0.42f, 0.9f, 0.42f);
+                    k.L(0.22f, 0.42f, 0.22f, 0.7f); k.L(0.8f, 0.42f, 0.8f, 0.7f); k.L(0.12f, 0.7f, 0.88f, 0.7f);
+                    k.L(0.2f, 0.7f, 0.2f, 0.84f); k.L(0.5f, 0.7f, 0.5f, 0.82f); k.L(0.8f, 0.7f, 0.8f, 0.84f);
+                    if (!done) break;
+                    k.L(0.17f, 0.34f, 0.87f, 0.34f); k.L(0.24f, 0.26f, 0.8f, 0.26f);
+                    k.L(0.38f, 0.42f, 0.38f, 0.48f); k.C(0.38f, 0.48f, 0.34f, 0.52f, 0.37f, 0.57f, 0.31f, 0.62f, 0.38f, 0.6f, 0.45f, 0.62f, 0.39f, 0.57f, 0.42f, 0.52f, 0.38f, 0.48f);
+                    k.E(0.64f, 0.54f, 0.06f, 0.06f);
+                    k.L(0.5f, 0.74f, 0.64f, 0.74f); k.L(0.52f, 0.79f, 0.67f, 0.79f);
+                    k.Fill(blue.Lerp(Colors.White, 0.25f), 20f, false, 0.14f, 0.42f, 0.2f, 0.24f, 0.46f, 0.16f, 0.74f, 0.22f, 0.9f, 0.42f);
+                    k.C(0.04f, 0.88f, 0.24f, 0.84f, 0.5f, 0.88f, 0.76f, 0.85f, 0.96f, 0.89f);
+                    break;
+                case "mermaid":
+                    // a mermaid from the side, swimming up, hair streaming, a star and some bubbles
+                    k.E(0.6f, 0.24f, 0.075f, 0.08f);
+                    k.C(0.6f, 0.16f, 0.5f, 0.16f, 0.44f, 0.28f, 0.36f, 0.32f, 0.3f, 0.42f);
+                    k.C(0.54f, 0.3f, 0.48f, 0.36f, 0.44f, 0.42f);
+                    k.C(0.58f, 0.32f, 0.58f, 0.44f, 0.54f, 0.54f, 0.48f, 0.66f, 0.36f, 0.74f);
+                    k.C(0.5f, 0.34f, 0.46f, 0.46f, 0.42f, 0.56f, 0.38f, 0.66f, 0.33f, 0.72f);
+                    k.C(0.34f, 0.73f, 0.22f, 0.7f, 0.12f, 0.76f, 0.22f, 0.8f, 0.3f, 0.79f, 0.32f, 0.88f, 0.4f, 0.92f, 0.42f, 0.82f, 0.36f, 0.74f);
+                    k.C(0.57f, 0.36f, 0.66f, 0.4f, 0.74f, 0.32f);
+                    if (!done) break;
+                    k.L(0.62f, 0.23f, 0.625f, 0.24f); k.C(0.61f, 0.28f, 0.635f, 0.285f, 0.65f, 0.27f);
+                    k.C(0.46f, 0.52f, 0.5f, 0.54f, 0.54f, 0.53f); k.C(0.44f, 0.58f, 0.47f, 0.6f, 0.51f, 0.6f); k.C(0.4f, 0.65f, 0.43f, 0.67f, 0.46f, 0.67f);
+                    k.E(0.78f, 0.56f, 0.03f, 0.03f); k.E(0.83f, 0.44f, 0.02f, 0.02f); k.E(0.76f, 0.7f, 0.022f, 0.022f);
+                    k.Fill(blue.Lerp(new Color(0.2f, 0.75f, 0.6f), 0.5f), 60f, false, 0.46f, 0.46f, 0.57f, 0.48f, 0.5f, 0.64f, 0.36f, 0.74f, 0.34f, 0.72f, 0.42f, 0.56f);
+                    break;
+                case "washed_up":
+                    // somebody lying on the sand by the waves, and out in them, just going under, a fishtail
+                    k.C(0.06f, 0.72f, 0.3f, 0.7f, 0.56f, 0.74f, 0.94f, 0.7f);
+                    k.E(0.24f, 0.64f, 0.04f, 0.04f);
+                    k.L(0.28f, 0.66f, 0.5f, 0.67f); k.L(0.5f, 0.67f, 0.62f, 0.66f); k.L(0.5f, 0.67f, 0.6f, 0.7f);
+                    k.L(0.34f, 0.66f, 0.4f, 0.6f);
+                    k.C(0.08f, 0.44f, 0.24f, 0.4f, 0.4f, 0.45f, 0.56f, 0.4f, 0.72f, 0.45f, 0.92f, 0.41f);
+                    if (!done) break;
+                    k.L(0.7f, 0.42f, 0.73f, 0.33f);
+                    k.C(0.73f, 0.33f, 0.66f, 0.28f, 0.7f, 0.25f, 0.74f, 0.31f, 0.78f, 0.25f, 0.82f, 0.28f, 0.75f, 0.33f);
+                    k.C(0.12f, 0.3f, 0.26f, 0.27f, 0.4f, 0.31f);
+                    k.Fill(new Color(0.86f, 0.76f, 0.52f), 30f, false, 0.06f, 0.72f, 0.94f, 0.7f, 0.94f, 0.94f, 0.06f, 0.94f);
+                    break;
                 case "cliff":
                 {
                     // a wall of rock, and somebody on it

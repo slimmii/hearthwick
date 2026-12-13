@@ -144,10 +144,13 @@ namespace Hearthwick.Mcp
                     ["hair"] = Ids(CharacterParts.Hair.Ids), ["eyes"] = Ids(CharacterParts.Eyes.Ids), ["brows"] = Ids(CharacterParts.Brows.Ids),
                     ["mouth"] = Ids(CharacterParts.Mouths.Ids), ["nose"] = Ids(CharacterParts.Noses.Ids), ["hat"] = Ids(CharacterParts.Hats.Ids),
                     ["outfit"] = Ids(CharacterParts.Outfits.Ids), ["extra"] = Ids(CharacterParts.Extras.Ids),
+                    ["tail"] = Ids(CharacterParts.Tails.Ids), ["tail_pattern"] = Ids(CharacterParts.TailPatterns.Ids),
+                    ["mer_top"] = Ids(CharacterParts.MerTops.Ids), ["mer_head"] = Ids(CharacterParts.MerHeads.Ids),
                     ["palettes"] = new JsonObject
                     {
                         ["skin"] = Art.Palette.Skin.Length, ["hair_color"] = Art.Palette.Hair.Length, ["eye_color"] = Art.Palette.Eyes.Length,
                         ["fabric (outfit_color, outfit_color2, pants_color, shoe_color, hat_color, extra_color)"] = Art.Palette.Fabric.Length,
+                        ["sea (tail_color, tail_color2, fin_color, mer_top_color, mer_head_color: the look as a mermaid)"] = Art.Palette.Sea.Length,
                     },
                     ["sliders"] = "height 0.9..1.1, build 0.85..1.2, head_size 0.9..1.15",
                 });

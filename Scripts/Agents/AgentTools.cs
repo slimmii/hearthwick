@@ -119,6 +119,8 @@ namespace Hearthwick.Agents
                 }
                 l.Add(new Place("landmark", name, s.Id, G(s.Center), null));
             }
+            if (w.Feature<Shack.ShackFeature>() is { Spot: not null } sh)
+                l.Add(new Place("landmark", "Nerissa's shack", "shack", G(sh.Spot.Foot), "on the beach; Nerissa knows about the sea: walk up the stairs and interact"));
             l.Add(new Place("landmark", "the lake", "lake", G(WorldLayout.LakeCenter), "water: fish here"));
             l.Add(new Place("landmark", "Clover Ranch", "ranch", G(WorldLayout.RanchCenter), "horses"));
             return places = l;
@@ -526,6 +528,7 @@ namespace Hearthwick.Agents
                     f.IdentityFile = file;
                     SaveSystem.PathOverride = file;
                     w.Feature<Journal.JournalFeature>()?.Reload();
+                    w.Feature<Bags.BagFeature>()?.Reload();
                     w.Player.SetAppearance(look);
                     f.SaveIdentity();
                     f.Nav.Stop("joining");

@@ -47,6 +47,13 @@ namespace Hearthwick.Art
             Hex("#5a5f6e"), Hex("#2f3340"),
         };
 
+        /// <summary>A mermaid's tail, fins, top and headpiece.</summary>
+        public static readonly Color[] Sea =
+        {
+            Hex("#2fa7a0"), Hex("#55c9c4"), Hex("#5cb8e6"), Hex("#4f6bd8"), Hex("#2f4583"), Hex("#6a5fd0"), Hex("#9a58c0"), Hex("#e88cc0"),
+            Hex("#f2806b"), Hex("#d9473f"), Hex("#ee7f3b"), Hex("#f2c14e"), Hex("#9fc75a"), Hex("#3f9a6a"), Hex("#f7efe2"), Hex("#4a5164"),
+        };
+
         public static readonly Color[] Metal = { Hex("#b9bcc4"), Hex("#8a8d96"), Hex("#f2c14e"), Hex("#c98b4a") };
 
         public static readonly Color[] WallPaint =

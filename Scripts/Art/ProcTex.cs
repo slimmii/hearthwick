@@ -13,14 +13,14 @@ namespace Hearthwick.Art
         static readonly Dictionary<string, Texture2D> cache = new();
 
         public static readonly string[] Names = { "stone", "brick", "planks", "boards", "rooftiles", "thatch", "slate", "shingles", "cobble", "noise", "plaster",
-            "chainmail", "weave", "quilt", "grass" };
+            "chainmail", "weave", "quilt", "grass", "scales" };
 
         /// <summary>How many metres one repeat of the pattern covers (the UvScale to build with).</summary>
         public static float Metres(string name) => name switch
         {
             "stone" => 2.4f, "brick" => 1.6f, "planks" => 2.0f, "boards" => 2.0f, "rooftiles" => 1.6f, "thatch" => 2.0f,
             "slate" => 1.6f, "shingles" => 1.6f, "cobble" => 2.5f, "noise" => 8f, "plaster" => 3f,
-            "chainmail" => 0.12f, "weave" => 0.16f, "quilt" => 0.16f, "grass" => 4f, _ => 2f,
+            "chainmail" => 0.12f, "weave" => 0.16f, "quilt" => 0.16f, "grass" => 4f, "scales" => 0.3f, _ => 2f,
         };
 
         public static Texture2D Get(string name)
@@ -45,6 +45,7 @@ namespace Hearthwick.Art
                 case "weave": Weave(px, rnd); break;
                 case "quilt": Quilt(px); break;
                 case "grass": Grass(px, rnd); break;
+                case "scales": Scales(px); break;
                 default: Noise(px, rnd, 0.85f, 0.15f, 4); break;
             }
             for (int y = 0; y < Size; y++)
@@ -97,6 +98,32 @@ namespace Hearthwick.Art
         }
 
         // ---- patterns
+
+        /// <summary>Fish scales: rows of round scales, each overlapping the row below it (further along v), light at its lower
+        /// edge, shaded where it slips under the one above. 8 to a row, 8 rows, every other row half a scale over.</summary>
+        static void Scales(float[] px)
+        {
+            const int n = 8;
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                {
+                    float u = (x + 0.5f) / Size * n, v = (y + 0.5f) / Size * n;
+                    // the scale on top here: of the rows above, the lowest one whose disc still covers the point
+                    float best = 0.6f;
+                    int row = (int)Mathf.Floor(v);
+                    for (int r = row; r >= row - 1; r--)
+                    {
+                        float off = (((r % 2) + 2) % 2) * 0.5f, cx = Mathf.Floor(u - off) + 0.5f + off;
+                        float dx = (u - cx) / 0.56f, dy = (v - r) / 1.28f;
+                        float d = Mathf.Sqrt(dx * dx + dy * dy);
+                        if (d > 1f) continue;
+                        // (the older row lies on top: it hides the foot of the next one)
+                        float rim = Mathf.SmoothStep(0.8f, 0.97f, d);
+                        best = Mathf.Lerp(0.74f + 0.22f * dy, 1f, Mathf.SmoothStep(0.55f, 0.85f, d)) - 0.42f * rim;
+                    }
+                    px[y * Size + x] = best;
+                }
+        }
 
         static void Blocks(float[] px, Random rnd, int rows, float minW, float maxW, float joint, float bevel, float var)
         {

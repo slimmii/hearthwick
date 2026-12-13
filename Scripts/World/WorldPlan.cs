@@ -274,6 +274,12 @@ namespace Hearthwick.World
                 foreach (var (c, r) in cable.Footprints()) Reserve(c.X, c.Z, r);
                 foreach (var (c, r) in cable.Clearings()) Reserve(c.X, c.Z, r);
             }
+            // Nerissa's shack on the beach, and the sand before its stairs (Shack/Model/ShackSpot.cs)
+            if (Hearthwick.Shack.Model.ShackSpot.Get(hf) is Hearthwick.Shack.Model.ShackSpot shack)
+            {
+                Reserve(shack.At.X, shack.At.Z, Hearthwick.Shack.Model.ShackSpot.Clear);
+                Reserve(shack.Foot.X, shack.Foot.Z, 3.6f);
+            }
             // the caves' mouths (Caves/Model/CaveLayout.cs)
             if (!Core.FeatureCatalog.Disabled.Contains("caves"))
                 foreach (var (c, r) in Hearthwick.Caves.CaveLayout.Get(hf).Clearings()) Reserve(c.X, c.Z, r);

@@ -39,13 +39,23 @@ namespace Hearthwick.Player
                     yield return A.Key(GameInput.Jump, Loc.T("Leap"), Slot.Context, 10);
                     yield return A.Key(GameInput.Walk, Loc.T("Let go"), Slot.Context, 11);
                 }
-                else if (p.Swimming)
+                else if (p.Diving)
+                {
+                    // (the breath is the ring by the diver: Diving/DivingFeature.cs)
+                    if (p.Air < 0.3f) yield return A.Note(Loc.T("Running out of air: up to the surface!"));
+                    yield return A.Keys(Loc.T("Swim where you look"), Slot.Move, 0, GameInput.Forward, GameInput.Left, GameInput.Back, GameInput.Right);
+                    yield return A.Key(GameInput.Sprint, Loc.T("Faster"), Slot.Move, 1);
+                    yield return A.Key(GameInput.Jump, Loc.T("Up"), Slot.Move, 2);
+                    yield return A.Key(GameInput.Walk, Loc.T("Down"), Slot.Move, 3);
+                }
+                else if (p.Swimming || p.Mermaid)
                 {
                     yield return A.Keys(Loc.T("Swim"), Slot.Move, 0, GameInput.Forward, GameInput.Left, GameInput.Back, GameInput.Right);
-                    yield return A.Key(GameInput.Sprint, Loc.T("Crawl"), Slot.Move, 1);
-                    yield return A.Key(GameInput.Walk, Loc.T("Paddle"), Slot.Move, 2, more: true);
+                    yield return A.Key(GameInput.Sprint, p.Mermaid ? Loc.T("Faster") : Loc.T("Crawl"), Slot.Move, 1);
+                    if (p.DeepHere) yield return A.Key(GameInput.Walk, Loc.T("Dive"), Slot.Context, 1);
+                    else if (!p.Mermaid) yield return A.Key(GameInput.Walk, Loc.T("Paddle"), Slot.Move, 2, more: true);
                     if (p.Ledge != null) yield return A.Key(GameInput.Jump, Loc.T("Climb out"), Slot.Context, 0);
-                    else yield return A.Key(GameInput.Jump, Loc.T("Hop"), Slot.Move, 3);
+                    else yield return A.Key(GameInput.Jump, p.Mermaid ? Loc.T("Leap") : Loc.T("Hop"), Slot.Move, 3);
                 }
                 else if (p.Seated == null)
                 {

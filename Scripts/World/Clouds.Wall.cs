@@ -13,13 +13,14 @@ namespace Hearthwick.World
         const int WallVariants = 6;
         /// <summary>One bank about every so many metres along the outline, in each of its rows.</summary>
         const float WallStep = 62f;
+        Node3D wall;
 
         void BuildWall(Random rng)
         {
             var hf = world.HF;
             var meshes = new ArrayMesh[WallVariants];
             for (int i = 0; i < WallVariants; i++) meshes[i] = BuildCloud(rng, 0.3f * i / (WallVariants - 1), coarse: true);
-            var wall = new Node3D { Name = "StormWall" };
+            wall = new Node3D { Name = "StormWall" };
             AddChild(wall);
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
             int count = 0;

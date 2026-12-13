@@ -2,7 +2,9 @@
 // rebuilds the player's rig at once, framed by the creator camera. Drag on the character (or A / D) to turn it.
 // Rows are built from the part registries, so new styles appear without touching this file.
 // OpenFor dresses someone else (a resident of a house, from build mode): then the character stands in a dressing room
-// of its own (CreatorStage) behind the panel, and Done / Cancel (Esc) hand the look back to whoever asked.
+// of its own (CreatorStage) behind the panel, and Done / Cancel (Esc) hand the look back to whoever asked. OpenTail does
+// the same for the player's look as a mermaid (the mirror in Nerissa's shack, Shack/ShackFeature.cs): tabs of its own, and
+// the dressing room under water.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -32,7 +34,12 @@ namespace Hearthwick.UI
 
         // (ids of the tabs, and their labels: shown through Loc.T)
         static readonly string[] Tabs = { Loc.N("Body"), Loc.N("Face"), Loc.N("Hair"), Loc.N("Outfit"), Loc.N("Extras") };
+        static readonly string[] TailTabs = { Loc.N("Tail"), Loc.N("Top and crown") };
+        /// <summary>Choosing a mermaid's tail (OpenTail): the rest of the look stays.</summary>
+        bool tail;
+        string tailTab = "Tail";
         Label nameLabel, hint;
+        HBoxContainer nameRow;
 
         public override void _Ready()
         {
@@ -50,7 +57,7 @@ namespace Hearthwick.UI
             heading = UiTheme.Label(Loc.T("Create your villager"), 30);
             heading.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(heading);
-            var nameRow = UiTheme.HBox(10);
+            nameRow = UiTheme.HBox(10);
             nameLabel = UiTheme.Label(Loc.T("Name"), 20);
             nameRow.AddChild(nameLabel);
             nameEdit = new LineEdit { PlaceholderText = Loc.T("Your name"), SizeFlagsHorizontal = SizeFlags.ExpandFill, MaxLength = 20 };
@@ -85,6 +92,7 @@ namespace Hearthwick.UI
         {
             doneFor = null; cancelFor = null;
             stage.Visible = false;
+            SetTail(false);
             editing = isEditing;
             original = start.Clone();
             a = start.Clone();
@@ -96,12 +104,32 @@ namespace Hearthwick.UI
             if (editing) bottom.AddChild(UiTheme.Button(Loc.T("Cancel"), () => { a = original.Clone(); Apply(); Main.Instance.CloseCreator(a, editing); }, 20, new Vector2(120, 46)));
             bottom.AddChild(UiTheme.Button(editing ? Loc.T("Done") : Loc.T("Start!"), () => Main.Instance.CloseCreator(a, editing), 22, new Vector2(150, 46)));
             Visible = true;
-            ShowTab(tab);
+            ShowTab(tail ? tailTab : tab);
         }
 
         /// <summary>Dresses someone else (a resident): the look and name start as given, the character stands in the
         /// dressing room, and Done hands the look (its Name the name typed) to done; Cancel or Esc calls cancelled.</summary>
         public void OpenFor(Appearance start, string title, Action<Appearance> done, Action cancelled = null)
+        {
+            SetTail(false);
+            OpenOther(start, title, done, cancelled);
+        }
+
+        /// <summary>The player's tail, top and headpiece as a mermaid; done gets the whole look, only those changed.</summary>
+        public void OpenTail(Appearance start, Action<Appearance> done, Action cancelled = null)
+        {
+            SetTail(true);
+            OpenOther(start, Loc.T("Your tail"), done, cancelled);
+        }
+
+        void SetTail(bool on)
+        {
+            tail = on;
+            nameRow.Visible = !on;
+            stage.Sea(on);
+        }
+
+        void OpenOther(Appearance start, string title, Action<Appearance> done, Action cancelled)
         {
             doneFor = done;
             cancelFor = cancelled;
@@ -119,7 +147,7 @@ namespace Hearthwick.UI
             stage.Visible = true;
             Visible = true;
             Apply();
-            ShowTab(tab);
+            ShowTab(tail ? tailTab : tab);
         }
 
         /// <summary>The texts made once in _Ready, in the language now (it may have changed since).</summary>
@@ -169,12 +197,17 @@ namespace Hearthwick.UI
 
         void Randomize()
         {
-            string keepName = a.Name;
-            a = Appearance.Random(rnd);
-            if (editing) a.Name = keepName;
+            if (tail) a.RandomTail(rnd);
+            else
+            {
+                var old = a;
+                a = Appearance.Random(rnd);
+                // (who they are, and the tail they chose, stay)
+                if (editing) { a.Name = old.Name; a.CopyTail(old); }
+            }
             nameEdit.Text = a.Name;
             Apply();
-            ShowTab(tab);
+            ShowTab(tail ? tailTab : tab);
         }
 
         void Apply()
@@ -185,19 +218,32 @@ namespace Hearthwick.UI
 
         public void ShowTab(string t)
         {
-            tab = t;
+            if (tail) tailTab = t; else tab = t;
             UiTheme.Clear(tabs);
-            foreach (var name in Tabs)
+            foreach (var name in tail ? TailTabs : Tabs)
             {
                 var n = name;
                 var b = UiTheme.Button(Loc.T(n), () => ShowTab(n), 17);
                 b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                if (n == tab) b.AddThemeStyleboxOverride("normal", UiTheme.Box(UiTheme.Cream, UiTheme.Accent, 3, 10, 8, 0));
+                if (n == t) b.AddThemeStyleboxOverride("normal", UiTheme.Box(UiTheme.Cream, UiTheme.Accent, 3, 10, 8, 0));
                 tabs.AddChild(b);
             }
             UiTheme.Clear(rows);
-            switch (tab)
+            switch (t)
             {
+                case "Tail":
+                    StyleRow(Loc.T("Tail fin"), CharacterParts.Tails.Ids, id => CharacterParts.Tails.Get(id)?.Name, () => a.Tail, v => a.Tail = v);
+                    StyleRow(Loc.T("Pattern"), CharacterParts.TailPatterns.Ids, id => CharacterParts.TailPatterns.Get(id)?.Name, () => a.TailPattern, v => a.TailPattern = v);
+                    ColorRow(Loc.T("Scales"), Palette.Sea, () => a.TailColor, v => a.TailColor = v);
+                    ColorRow(Loc.T("Second colour"), Palette.Sea, () => a.TailColor2, v => a.TailColor2 = v);
+                    ColorRow(Loc.T("Fins"), Palette.Sea, () => a.FinColor, v => a.FinColor = v);
+                    break;
+                case "Top and crown":
+                    StyleRow(Loc.T("Top"), CharacterParts.MerTops.Ids, id => CharacterParts.MerTops.Get(id)?.Name, () => a.MerTop, v => a.MerTop = v);
+                    ColorRow(Loc.T("Top colour"), Palette.Sea, () => a.MerTopColor, v => a.MerTopColor = v);
+                    StyleRow(Loc.T("In your hair"), CharacterParts.MerHeads.Ids, id => CharacterParts.MerHeads.Get(id)?.Name, () => a.MerHead, v => a.MerHead = v);
+                    ColorRow(Loc.T("Its colour"), Palette.Sea, () => a.MerHeadColor, v => a.MerHeadColor = v);
+                    break;
                 case "Body":
                     ColorRow(Loc.T("Skin"), Palette.Skin, () => a.Skin, v => a.Skin = v);
                     SliderRow(Loc.T("Height"), 0.9f, 1.1f, () => a.Height, v => a.Height = v);

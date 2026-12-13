@@ -83,6 +83,8 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | P | mark out a new plot |
 | H | whistle for your horse |
 | L | your pets: every dog and horse of yours, where each is and what it is doing; call them, tell them to stay, rename them, show them on the map, let a dog go |
+| U | in the sea, with its crystal in your bag: become a mermaid, and U again to turn back |
+| I | your bag: what you found on your way, what it is and where you found it |
 | G | wave (sitting by a campfire, or adrift in a rowboat: play the guitar, and again to put it away) |
 | T | in a bed or by a campfire: sleep (with others: once everyone sleeps); on the train or in the cable car: skip ahead; in a rowboat: let it drift, or take the oars again |
 | C | change your look |
@@ -154,6 +156,29 @@ and press B to swap back. A swap is kept like everything else (saved, and in a m
 tread water; WASD swims breaststroke, Shift sprints into a front crawl and Ctrl paddles slowly. You turn round in arcs and
 glide on when you let go. By a dock, a quay or a steep bank the HUD shows *[Space] Climb out*; anywhere else Space hops
 up out of the water. Jumping in makes a splash; wading slows you down and you hold your arms up out of the water.
+
+**Diving:** afloat in water more than about 2 m deep (the sea past the shallows), Ctrl takes you under. Under water you
+swim where the camera looks, Space rises, Ctrl sinks, Shift swims faster; let go and you hang in the water and drift
+slowly up. The light turns teal and dims the deeper you go, ripples of light play on the seabed, and looking up you see
+the sky through the surface. A breath lasts about 45 seconds (the ring beside you; faster swimming spends it quicker)
+and comes back at the surface. Run out of it and the dark closes in: you wake up coughing on the nearest beach, pulled
+ashore by something nobody saw.
+
+**The Crystal of the Sea** lies somewhere on the shelf off the coast, in a giant clam 8 to 12 m down, one breath there
+and back. Look for a twinkle on the water; at night it glows. E takes it, and it goes into **your bag** (I), where you can look at it
+from all sides and read what there is to say about it. Everyone finds their own: somebody else taking theirs leaves
+yours where it is. The bag is yours like the journal (a file next to your save), and comes along into other people's
+worlds.
+
+**Becoming a mermaid:** with the crystal in your bag, swim out to sea until your feet don't touch the bottom and press U.
+You whirl round in a cloud of bubbles and come out of it with a tail. A mermaid needs no air, swims where the camera looks
+and a good deal faster, rests with the tail curled on the seabed, and can leap out of the water (Space at the surface, or
+just race up through it). U turns you back, and so does swimming into the shallows.
+
+**Nerissa** lives in a shack on the beach with an old boat for a roof. She knows where the sea keeps its crystal: talk to
+her and she tells you, and marks it on your map. Come back with it and her mirror lets you choose your tail: its fin, its
+pattern, the colours, what you wear on top and in your hair. How does she know all this? She has a tub in there. For her
+feet.
 
 **The train** runs round the loop and waits about 25 seconds at every station. Walk up to it on the platform and press E
 to board: you sit in an open carriage and the camera follows the train. At a stop, E gets you off. T skips ahead to the
@@ -429,6 +454,11 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the mountains: their shape and peaks, what a cliff is, what climbing costs | `Scripts/World/WorldLayout.Mountains.cs` (the front, the peaks and their names, the feet of the ranges on the valley's sides: `SideFront`, `Into`), `WorldGen.Mountains` and `WorldGen.Sides` (the ground), `Scripts/World/Cliffs.cs` (engine-free: the angles, the breath, `Explore`, which the tests use to check every summit can be climbed); the player's side is `Scripts/Player/PlayerCharacter.Cliff.cs` and `ClimbingFeature.cs` (the ring, the MCP tools) |
 | the world's end: where the storm stands, what it does to a player, how the land's rim winds | `Scripts/World/WorldLayout.Edge.cs` (engine-free: `Storm`, `Lost`, `EdgeDist`, the rim's `RimOut`), `Scripts/World/Storm.cs` (`storm`: the mist, the snow, the fall and the waking in town), `Scripts/Player/PlayerCharacter.Faint.cs` (lying down and getting up), `Scripts/World/Clouds.Wall.cs` (the wall of cloud) |
 | the sea floor: the shelf, the drop-off, the deep, the reaches and the trench | `Scripts/World/WorldLayout.Seabed.cs` (engine-free: `SeabedHeight`, `SeaReaches`, `SeaFloorAt`, `DropOff`, `TrenchX`), asked by `WorldGen.Coast`; `Tests/ModelTest -- --sea` checks it on 30 seeds |
+| diving: going under, the breath, the look under water, running out of air | `Scripts/Player/PlayerCharacter.Dive.cs` (the dive and the breath), `Scripts/Diving/DivingFeature.cs` (`diving`: the underwater look, the air ring, the bubbles, waking up on a beach), `Scripts/World/Beach.cs` (engine-free: where somebody is laid down by the water), `Shaders/caustics.gdshaderinc` (the light on the seabed), `water.gdshader` (its underside) |
+| the bag: what one carries, its page, things to pick up | `Scripts/Bag/Model/Bag.cs` (engine-free: `BagItems.All`, a new thing is one entry), `BagArt.cs` (its looks), `BagFeature.cs` (`bag`: the file, the key, `Put`), `BagScreen.cs` (the page), `Pickup.cs` (a thing lying in the world: E takes it) |
+| the Crystal of the Sea | `Scripts/Diving/Model/CrystalSpot.cs` (engine-free: where it lies), `Scripts/Diving/SeaCrystalFeature.cs` (`sea_crystal`: the clam, the glint), `SeaCrystalMeshes.cs`; sketched in `tools/blender_sketch/seacrystal.py` |
+| mermaids: turning into one, how they swim, their tails | `Scripts/Diving/MermaidFeature.cs` (`mermaid`: the key, when it works, turning back), `Scripts/Player/PlayerCharacter.Mermaid.cs` (swimming, leaping), `Scripts/Characters/CharacterRig.Mermaid.cs` (the tail's bones and poses), `CharacterParts.Mermaid.cs` (a new tail, pattern, top or headpiece is one entry); sketched in `tools/blender_sketch/mermaid.py` |
+| Nerissa and her shack | `Scripts/Shack/Model/ShackSpot.cs` (engine-free: where it stands), `Scripts/Shack/ShackFeature.cs` (`shack`: Nerissa, what she says, the mirror, the marks on the map), `ShackMeshes.cs`; the mirror is `CreatorPanel.OpenTail`; sketched in `tools/blender_sketch/shack.py` |
 | what lives and stands in the mountains | the goats' ledges are `Cliffs.Herds` (yards of kind `goats`, `Scripts/Ambient/Goat.cs`), the plants `Vegetation.Heights`, the summit cairns `Scripts/World/WorldDecor.Summits.cs` |
 | the caves: where they open, their rooms and tunnels, their rock, what is in them | `Scripts/Caves/Model/CaveLayout.cs` (engine-free: the sites, growing a cave, the holes in the ground at the mouths), `Cave.cs` (a cave's air as a distance field: `Air`, `FloorAt`, `Route`; the chasm's pit and pillars: `Chasm`, `PitAir`), `CaveMesher.cs` (its surface); `Scripts/Caves/CavesFeature.cs` (`caves`: the meshes, the decor, the dark and the lantern), `CavesFeature.Chasm.cs` (falling into a chasm and waking up outside); the bears are `Scripts/Ambient/PolarBear.cs` (`AnimalMeshes.PolarBear`) |
 | dogs: wild packs, taming, following, waiting outside | `Scripts/Ambient/DogsFeature.cs` (`dogs`: where they live, what a wild and a tame dog does), `DogsFeature.Ways.cs` (where dogs do not go: `NoDogs`; the path they follow; the way round things), `Dog.cs` (the body, its poses and gaits); coats in `AnimalMeshes.Dog` |

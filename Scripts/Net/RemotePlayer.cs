@@ -214,6 +214,13 @@ namespace Hearthwick.Net
             bool lying = (RigPose)s.Pose == RigPose.Sleep;
             Rig.Rotation = new Vector3(lying ? lean : -lean, facing, 0);
             Rig.Position = lying ? new Vector3(0, Player.PlayerCharacter.LieLift * Rig.Scale.Y * lean / Player.PlayerCharacter.LieTilt, 0) : Vector3.Zero;
+            // (they used the Crystal of the Sea: the tail comes, or goes, in a puff, Diving/MermaidFeature.cs)
+            bool mermaid = (s.Flags & StateFlags.Mermaid) != 0;
+            if (mermaid != Rig.Mermaid)
+            {
+                Rig.SetMermaid(mermaid);
+                if (Visible) Diving.MermaidFeature.Puff(this, Rig);
+            }
             Rig.Speed = Mathf.Lerp(a.Speed, b.Speed, t);
             Rig.VerticalSpeed = s.VerticalSpeed;
             Rig.Grounded = (s.Flags & StateFlags.Grounded) != 0;

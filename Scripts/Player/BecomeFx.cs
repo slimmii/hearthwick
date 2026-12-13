@@ -118,6 +118,17 @@ namespace Hearthwick.Player
             Burst(body, rig.Appearance, 0.7f);
         }
 
+        /// <summary>A turn (into a mermaid and back, Diving/MermaidFeature.cs): when the figure changes, and when it is over.</summary>
+        public const float TurnAt = 0.5f, TurnLength = 1.25f;
+
+        /// <summary>One figure whirls into another shape, in these colours; the caller changes it at TurnAt and has Burst puff
+        /// over it.</summary>
+        public void Turn(Node3D body, CharacterRig rig, Color main, Color accent)
+        {
+            var w = AddWhirl(body, rig, 3f, 1f, TurnAt, TurnLength);
+            w.Main = main; w.Accent = accent;
+        }
+
         Whirl AddWhirl(Node3D body, CharacterRig rig, float turns, float dir, float peak, float length)
         {
             whirls.RemoveAll(w => w.Rig == rig);
@@ -131,9 +142,14 @@ namespace Hearthwick.Player
         /// the colours of the look it has now.</summary>
         public void Burst(Node3D body, Appearance look, float strength = 1f)
         {
-            if (body == null || !GodotObject.IsInstanceValid(body)) return;
             look ??= new Appearance();
-            foreach (var w in whirls) if (w.Body == body) { w.Main = look.OutfitC; w.Accent = look.Outfit2C; }
+            Burst(body, look.OutfitC, look.Outfit2C, strength);
+        }
+
+        public void Burst(Node3D body, Color main, Color accent, float strength = 1f)
+        {
+            if (body == null || !GodotObject.IsInstanceValid(body)) return;
+            foreach (var w in whirls) if (w.Body == body) { w.Main = main; w.Accent = accent; }
             var at = body.GlobalPosition;
             int nPuff = (int)(22 * strength);
             for (int i = 0; i < nPuff && nPuffs < MaxPuffs; i++)
@@ -146,7 +162,7 @@ namespace Hearthwick.Player
                     From = at + dir * Range(0.05f, 0.25f) + Vector3.Up * h,
                     Drift = dir * Range(0.45f, 0.9f) * strength + Vector3.Up * Range(0.1f, 0.5f),
                     Age = -Range(0f, 0.06f), Life = Range(0.6f, 0.9f), Size = Range(0.17f, 0.3f) * (1.15f - 0.35f * Math.Abs(h - 0.9f)),
-                    Spin = Range(-3f, 3f), C = Rnd() < 0.2f ? Cloud.Lerp(look.OutfitC, 0.25f) : Cloud,
+                    Spin = Range(-3f, 3f), C = Rnd() < 0.2f ? Cloud.Lerp(main, 0.25f) : Cloud,
                 };
             }
             // a ring of streaks out over the ground, and sparkles up and away
@@ -156,7 +172,7 @@ namespace Hearthwick.Player
                 float ang = Mathf.Tau * i / nRing + Range(-0.05f, 0.05f);
                 var dir = new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang));
                 AddFree(at + dir * 0.3f + Vector3.Up * 0.12f, dir * Range(5.5f, 7f) * strength + Vector3.Up * Range(0f, 0.4f), Range(0.35f, 0.5f),
-                    Range(0.08f, 0.11f), i % 3 == 0 ? Gold : look.OutfitC);
+                    Range(0.08f, 0.11f), i % 3 == 0 ? Gold : main);
             }
             int nUp = (int)(28 * strength);
             for (int i = 0; i < nUp; i++)
@@ -164,7 +180,7 @@ namespace Hearthwick.Player
                 float ang = Rnd() * Mathf.Tau;
                 var dir = new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang));
                 AddFree(at + Vector3.Up * Range(0.4f, 1.5f), dir * Range(1.5f, 4f) + Vector3.Up * Range(1.5f, 4.5f), Range(0.5f, 0.9f),
-                    Range(0.06f, 0.1f), Pick(look.OutfitC, look.Outfit2C));
+                    Range(0.06f, 0.1f), Pick(main, accent));
             }
         }
 

@@ -187,6 +187,7 @@ namespace Hearthwick
             ("Too close to {0}", "Te dicht bij {0}"),
             ("Too close to {0} Station", "Te dicht bij station {0}"),
             ("Too close to the cable car", "Te dicht bij de kabelbaan"),
+            ("Too close to the shack on the beach", "Te dicht bij het hutje op het strand"),
             ("The ground is too steep here", "De grond is hier te steil"),
             ("Too close to the cave", "Te dicht bij de grot"),
             ("That's where the mountain goats live", "Daar wonen de berggeiten"),

@@ -31,6 +31,9 @@ namespace Hearthwick.Player
         public bool AutoAlign = true;
         public Vector2 OrbitPanLimit = new(1e6f, 1e6f);
         public float OrbitMinPitch = 0.25f, OrbitMaxPitch = 1.45f;
+        /// <summary>How far below the target the follow camera may swing (negative pitch: looking up at it). A diver's
+        /// camera goes further down, to look up at the surface (Diving/DivingFeature.cs).</summary>
+        public float LowPitch = -0.35f;
 
         Vector3 smoothPivot;
         float smoothDist;
@@ -67,7 +70,7 @@ namespace Hearthwick.Player
             else if (e is InputEventMouseMotion mm && (dragging || (MouseLook && Mode == CamMode.Follow)))
             {
                 Yaw -= mm.Relative.X * Sensitivity;
-                Pitch = Mathf.Clamp(Pitch + mm.Relative.Y * Sensitivity, Mode == CamMode.Orbit ? OrbitMinPitch : -0.35f, Mode == CamMode.Orbit ? OrbitMaxPitch : 1.2f);
+                Pitch = Mathf.Clamp(Pitch + mm.Relative.Y * Sensitivity, Mode == CamMode.Orbit ? OrbitMinPitch : LowPitch, Mode == CamMode.Orbit ? OrbitMaxPitch : 1.2f);
                 lastManual = Time.GetTicksMsec() / 1000.0;
             }
         }
@@ -125,13 +128,25 @@ namespace Hearthwick.Player
             }
             smoothDist = dist < smoothDist ? dist : Mathf.Lerp(smoothDist, dist, 1f - Mathf.Exp(-dt * 4f));
             var pos = smoothPivot + dir * smoothDist;
-            // never below the ground (but in a cave), nor under the water (looking up at a swimmer)
+            // never below the ground (but in a cave), and on the same side of the water's surface as the one it follows:
+            // over it looking at a swimmer, under it with a diver
             if (GameWorld.Current?.Terrain is World.Terrain terrain && Caves.Caverns.At(pos.X, pos.Y, pos.Z, 0.5f) == null)
             {
                 float g = terrain.HeightAt(pos) + 0.4f;
                 float water = terrain.WaterAt(pos.X, pos.Z);
-                if (!float.IsNaN(water)) g = Math.Max(g, water + 0.35f);
-                if (pos.Y < g) pos.Y = g;
+                float atPivot = terrain.WaterAt(smoothPivot.X, smoothPivot.Z);
+                bool under = !float.IsNaN(atPivot) && smoothPivot.Y < atPivot - 0.2f;
+                if (under)
+                {
+                    float top = (float.IsNaN(water) ? atPivot : water) - 0.3f;
+                    if (pos.Y > top) pos.Y = top;
+                    if (pos.Y < g) pos.Y = Math.Min(g, top);
+                }
+                else
+                {
+                    if (!float.IsNaN(water)) g = Math.Max(g, water + 0.35f);
+                    if (pos.Y < g) pos.Y = g;
+                }
             }
             Camera.GlobalPosition = pos;
             Camera.LookAt(smoothPivot, Vector3.Up);

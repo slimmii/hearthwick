@@ -195,6 +195,11 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "tumble", Name = Loc.N("Down the hole"), How = Loc.N("Fell into a chasm, and woke up outside the cave."), Doodle = "hole" });
             All.Add(new Deed { Id = "storm", Name = Loc.N("The world's end"), How = Loc.N("Walked into the storm, and woke up in town."), Doodle = "storm" });
             All.Add(new Deed { Id = "adrift", Name = Loc.N("Too far out"), How = Loc.N("Swam out into the mist, and woke up on dry land."), Doodle = "mist" });
+            All.Add(new Deed { Id = "deep_dive", Name = Loc.N("Into the deep"), How = Loc.N("Dived twenty metres down under the sea."), Doodle = "dive" });
+            All.Add(new Deed { Id = "washed_up", Name = Loc.N("Washed up"), How = Loc.N("Ran out of air under the water, and woke up on a beach."), Doodle = "washed_up" });
+            All.Add(new Deed { Id = "sea_crystal", Name = Loc.N("The sea's own jewel"), How = Loc.N("Found the Crystal of the Sea in its clam."), Doodle = "sea_crystal" });
+            All.Add(new Deed { Id = "nerissa", Name = Loc.N("The shack on the beach"), How = Loc.N("Met Nerissa, who knows a lot about the sea."), Doodle = "shack" });
+            All.Add(new Deed { Id = "mermaid", Name = Loc.N("Scales and all"), How = Loc.N("Became a mermaid."), Doodle = "mermaid" });
             All.Add(new Deed { Id = "big_snowball", Name = Loc.N("A big one"), How = Loc.N("Rolled a snowball as big as they get."), Doodle = "snowball" });
             All.Add(new Deed { Id = "snowman", Name = Loc.N("Snowman"), How = Loc.N("Stacked three snowballs and dressed them up."), Doodle = "snowman" });
             All.Add(new Deed { Id = "campfire", Name = Loc.N("By the fire"), How = Loc.N("Sat down by a campfire to rest."), Doodle = "campfire" });

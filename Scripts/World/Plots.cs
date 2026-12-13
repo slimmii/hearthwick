@@ -128,6 +128,7 @@ namespace Hearthwick.World
                 if (WorldLayout.LotDist(st.PlatformCenter, s) < 32f) return new Reason(Loc.N("Too close to {0} Station"), st.Name);
             // every metre over the plot, its edges included: what is there and how high the ground is
             var cable = Hearthwick.CableCar.CableLine.Get(hf);
+            var shack = Hearthwick.Shack.Model.ShackSpot.Get(hf);
             float lo = float.MaxValue, hi = float.MinValue, sum = 0;
             int nx = Math.Max(2, (int)MathF.Ceiling(x1 - x0) + 1), nz = Math.Max(2, (int)MathF.Ceiling(z1 - z0) + 1);
             for (int j = 0; j < nz; j++)
@@ -137,6 +138,7 @@ namespace Hearthwick.World
                     var why = PointProblem(p, hf);
                     if (why != null) return why;
                     if (cable != null && cable.Blocks(p, 8f)) return new Reason(Loc.N("Too close to the cable car"));
+                    if (shack != null && (p - shack.At).Length < Hearthwick.Shack.Model.ShackSpot.Clear + 10f) return new Reason(Loc.N("Too close to the shack on the beach"));
                     float h = hf.Height(p.X, p.Z);
                     lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); sum += h;
                 }

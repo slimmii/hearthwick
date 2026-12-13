@@ -25,6 +25,15 @@ namespace Hearthwick.Art
             return m;
         });
 
+        /// <summary>A mermaid's scales and fins: a wet sheen at the edges, the scales' pattern or none.</summary>
+        public static ShaderMaterial Fishy(bool scales) => Get("fishy:" + scales, () =>
+        {
+            var m = New();
+            if (scales) { m.SetShaderParameter("pattern", ProcTex.Get("scales")); m.SetShaderParameter("pattern_mix", 0.85f); }
+            m.SetShaderParameter("rim", scales ? 0.75f : 0.5f);
+            return m;
+        });
+
         /// <summary>Glows warmly at night (windows, lantern glass, fire).</summary>
         public static ShaderMaterial NightGlow => Get("glow", () =>
         {
