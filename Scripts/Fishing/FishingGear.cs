@@ -100,7 +100,8 @@ namespace Hearthwick.Fishing
             if (phase == FishPhase.None || rig == null || !IsInstanceValid(rig))
             {
                 rod.Visible = bobber.Visible = fish.Visible = lineNode.Visible = bang.Visible = false;
-                if (rig != null && IsInstanceValid(rig)) rig.Hold = RigHold.None;
+                // (only the rod's holds: a snowball in the arms is Snowmen's)
+                if (rig != null && IsInstanceValid(rig) && rig.Hold is RigHold.Rod or RigHold.RodBack or RigHold.RodPull or RigHold.Show) rig.Hold = RigHold.None;
                 return;
             }
             // ---- the hands

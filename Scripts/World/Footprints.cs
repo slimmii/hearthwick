@@ -2,8 +2,11 @@
 // Terrain.GroundColor's snow), each heel strike (CharacterRig.Stepped) leaves the print of a shoe's sole, lying on the
 // ground along the way they went, mirrored for the left foot. A print fills in again: it fades over a couple of minutes,
 // faster while it snows (Snowfall.Falling). Everyone leaves them (the player, other players' copies, villagers), but
-// only near the camera; they are nobody's state, so nothing is sent or saved. One pooled MultiMesh, drawn by
+// only near the camera; they are nobody's state, so nothing is sent or saved. A pooled MultiMesh, drawn by
 // Shaders/footprint.gdshader (it darkens the snow under it). Sketched in tools/blender_sketch/footprints.py.
+//
+// A snowball rolled over the snow (Snowmen/) leaves a track the same way (Track): a band of pressed snow as wide as the
+// ball sinks in, laid as overlapping stamps along the way it went, that fills in again like the prints.
 using System;
 using System.Text.Json.Nodes;
 using Godot;
@@ -19,7 +22,7 @@ namespace Hearthwick.World
     [GameFeature("footprints", 330)]
     public sealed partial class Footprints : Node3D, IGameFeature, IMcpState
     {
-        const int Max = 600;
+        const int Max = 600, MaxTracks = 1400;
         /// <summary>Seconds a print lasts while it does not snow (it fades over the last 40% of that).</summary>
         const float Life = 150f;
         /// <summary>How far from the camera a step still leaves a print.</summary>
@@ -29,10 +32,26 @@ namespace Hearthwick.World
 
         struct Print { public Transform3D T; public float Age, Depth; }
 
-        readonly Print[] prints = new Print[Max];
-        int next, alive, made;
-        bool drawn;
-        Swarm swarm;
+        /// <summary>One kind of print: the soles, or a rolled snowball's track.</summary>
+        sealed class Pool
+        {
+            public Print[] Prints;
+            public Swarm Swarm;
+            public int Next, Alive;
+            public bool Drawn;
+            public Pool(string name, ArrayMesh mesh, Material mat, int max)
+            {
+                Prints = new Print[max];
+                Swarm = new Swarm(name, mesh, mat, max);
+                for (int i = 0; i < max; i++) Swarm.Hide(i);
+                Swarm.Commit();
+                Drawn = true;
+            }
+            public void Add(Print p) { Prints[Next] = p; Next = (Next + 1) % Prints.Length; Drawn = false; }
+        }
+
+        Pool soles, tracks;
+        int alive, made, tracked;
         GameWorld world;
         Snowfall snowfall;
 
@@ -41,19 +60,21 @@ namespace Hearthwick.World
             world = w;
             Name = "Footprints";
             var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/footprint.gdshader") };
-            swarm = new Swarm("Footprints", SoleMesh(mat), mat, Max);
-            AddChild(swarm.Node);
-            for (int i = 0; i < Max; i++) swarm.Hide(i);
-            swarm.Commit();
-            drawn = true;
+            soles = new Pool("Footprints", SoleMesh(mat), mat, Max);
+            tracks = new Pool("SnowTracks", TrackMesh(mat), mat, MaxTracks);
+            AddChild(soles.Swarm.Node);
+            AddChild(tracks.Swarm.Node);
             CharacterRig.Stepped += OnStep;
             // (the ground under a plot is stamped: the prints there would hang in the air or sink)
             Events.On(Events.GroundChanged, o =>
             {
                 if (o is not GroundChange ch) return;
-                for (int i = 0; i < Max; i++)
-                    if (prints[i].Depth > 0f && ch.Contains(prints[i].T.Origin.X, prints[i].T.Origin.Z)) prints[i].Depth = 0f;
-                drawn = false;
+                foreach (var pool in new[] { soles, tracks })
+                {
+                    for (int i = 0; i < pool.Prints.Length; i++)
+                        if (pool.Prints[i].Depth > 0f && ch.Contains(pool.Prints[i].T.Origin.X, pool.Prints[i].T.Origin.Z)) pool.Prints[i].Depth = 0f;
+                    pool.Drawn = false;
+                }
             });
         }
 
@@ -116,6 +137,57 @@ namespace Hearthwick.World
             return b.ToMesh();
         }
 
+        // ---- a rolled snowball's track: a stamp one unit long (z) and wide (x), pressed deepest down its middle and fading
+        // out to its edges and both ends, so stamps laid half their length apart make an even band
+
+        static ArrayMesh TrackMesh(Material mat)
+        {
+            var b = new MeshBuilder(mat);
+            float[] xs = { -0.5f, -0.36f, -0.18f, 0f, 0.18f, 0.36f, 0.5f };
+            float[] zs = { -0.5f, -0.25f, 0f, 0.25f, 0.5f };
+            var idx = new int[zs.Length, xs.Length];
+            for (int r = 0; r < zs.Length; r++)
+                for (int i = 0; i < xs.Length; i++)
+                {
+                    float across = MathF.Abs(xs[i]) * 2f, along = MathF.Abs(zs[r]) * 2f;
+                    // (a little ridge of pushed-aside snow at each edge reads lighter: the band is deepest inside it)
+                    float d = (1f - along) * (across >= 1f ? 0f : 1f - across * across * 0.55f);
+                    idx[r, i] = b.Vert(new Vector3(xs[i], 0f, zs[r]), Vector3.Up, new Color(1f, 1f, 1f, d), Vector2.Zero);
+                }
+            for (int r = 0; r < zs.Length - 1; r++)
+                for (int i = 0; i < xs.Length - 1; i++)
+                {
+                    int a = idx[r, i], c = idx[r, i + 1], e = idx[r + 1, i + 1], g = idx[r + 1, i];
+                    b.Tri(a, c, e); b.Tri(a, e, g);
+                }
+            return b.ToMesh();
+        }
+
+        /// <summary>A snowball rolled over (x, z) along `dir` presses a stamp of its track there, `width` wide and `step` on
+        /// to the next one (Snowmen/SnowmenFeature.cs lays one every step it rolls). Only on open snow near the camera.</summary>
+        public void Track(float x, float z, Vector3 dir, float width, float step)
+        {
+            if (world?.Terrain == null) return;
+            var cam = world.Cam?.Camera;
+            var hf = world.Terrain.HF;
+            float h = hf.Height(x, z);
+            if (cam == null || cam.GlobalPosition.DistanceSquaredTo(new Vector3(x, h, z)) > Reach * Reach) return;
+            float water = hf.WaterAt(x, z);
+            if (!float.IsNaN(water) && water > h - 0.05f) return;
+            if (WorldLayout.Snow(x, z) < 0.5f) return;
+            world.Terrain.GroundColor(x, z, h, hf.Slope(x, z), out _, out float snow);
+            if (snow < 0.5f) return;
+            const float e = 0.05f;
+            var up = new Vector3(-(hf.Height(x + e, z) - hf.Height(x - e, z)) / (2f * e), 1f, -(hf.Height(x, z + e) - hf.Height(x, z - e)) / (2f * e)).Normalized();
+            var back = -dir; back.Y = 0f;
+            if (back.LengthSquared() < 1e-6f) return;
+            back = (back - up * back.Dot(up)).Normalized();
+            var right = up.Cross(back).Normalized();
+            var basis = new Basis(right * width, up, back * (step * 2f));
+            tracks.Add(new Print { T = new Transform3D(basis, new Vector3(x, h + Lift, z)), Age = 0f, Depth = 0.85f * Mathf.Clamp((snow - 0.5f) / 0.35f, 0.3f, 1f) });
+            tracked++;
+        }
+
         // ---- leaving prints
 
         void OnStep(CharacterRig rig, int side)
@@ -143,10 +215,8 @@ namespace Hearthwick.World
             float size = rig.GlobalTransform.Basis.Scale.Y;
             // (the left foot's print is the right's mirrored: its arch on the inside)
             var basis = new Basis(right * size * side, up * size, back * size);
-            prints[next] = new Print { T = new Transform3D(basis, new Vector3(x, h + Lift, z)), Age = 0f, Depth = Mathf.Clamp((snow - 0.5f) / 0.35f, 0.3f, 1f) };
-            next = (next + 1) % Max;
+            soles.Add(new Print { T = new Transform3D(basis, new Vector3(x, h + Lift, z)), Age = 0f, Depth = Mathf.Clamp((snow - 0.5f) / 0.35f, 0.3f, 1f) });
             made++;
-            drawn = false;
         }
 
         public void Tick(double delta)
@@ -155,25 +225,33 @@ namespace Hearthwick.World
             float dt = (float)Math.Min(delta, 0.1);
             // falling snow fills them in
             float fill = 1f + 4f * (snowfall?.Falling ?? 0f);
-            alive = 0;
-            for (int i = 0; i < Max; i++)
+            Age(soles, dt * fill);
+            Age(tracks, dt * fill);
+            alive = soles.Alive;
+        }
+
+        static void Age(Pool pool, float dt)
+        {
+            var prints = pool.Prints;
+            pool.Alive = 0;
+            for (int i = 0; i < prints.Length; i++)
             {
                 ref var p = ref prints[i];
                 if (p.Depth <= 0f) continue;
-                p.Age += dt * fill;
-                if (p.Age >= Life) { p.Depth = 0f; drawn = false; continue; }
-                alive++;
+                p.Age += dt;
+                if (p.Age >= Life) { p.Depth = 0f; pool.Drawn = false; continue; }
+                pool.Alive++;
             }
-            if (alive == 0 && drawn) return;
-            for (int i = 0; i < Max; i++)
+            if (pool.Alive == 0 && pool.Drawn) return;
+            for (int i = 0; i < prints.Length; i++)
             {
                 var p = prints[i];
-                if (p.Depth <= 0f) { swarm.Hide(i); continue; }
+                if (p.Depth <= 0f) { pool.Swarm.Hide(i); continue; }
                 float a = p.Depth * (1f - Smooth((p.Age / Life - 0.6f) / 0.4f)) * Mathf.Clamp(p.Age * 10f + 0.3f, 0f, 1f);
-                swarm.Set(i, p.T, new Color(1f, 1f, 1f, a), default);
+                pool.Swarm.Set(i, p.T, new Color(1f, 1f, 1f, a), default);
             }
-            swarm.Commit();
-            drawn = alive == 0;
+            pool.Swarm.Commit();
+            pool.Drawn = pool.Alive == 0;
         }
 
         static float Smooth(float x) { x = Mathf.Clamp(x, 0f, 1f); return x * x * (3f - 2f * x); }
@@ -181,23 +259,27 @@ namespace Hearthwick.World
         // ---- MCP
 
         public string StateKey => "footprints";
-        public JsonNode McpState() => new JsonObject { ["alive"] = alive, ["made"] = made };
+        public JsonNode McpState() => new JsonObject { ["alive"] = alive, ["made"] = made, ["tracks"] = tracks.Alive };
 
         public void RegisterMcp(McpRegistry r)
         {
             r.AddSync("footprints", "The footprints in the snow: how many lie on the ground now (alive), how many have been left since the " +
-                "start (made), and whether the player stands on open snow where they would leave some (snow_here, 0..1). clear: true " +
+                "start (made), the stamps of rolled snowballs' tracks lying there (tracks; tracked: laid since the start), and whether the player stands on open snow where they would leave some (snow_here, 0..1). clear: true " +
                 "takes them all away.", S.Object(("clear", S.Bool("Take every print away."))), (c, a) =>
                 {
                     if (a.Bool("clear", false))
                     {
-                        for (int i = 0; i < Max; i++) prints[i].Depth = 0f;
-                        alive = 0; drawn = false;
+                        foreach (var pool in new[] { soles, tracks })
+                        {
+                            for (int i = 0; i < pool.Prints.Length; i++) pool.Prints[i].Depth = 0f;
+                            pool.Alive = 0; pool.Drawn = false;
+                        }
+                        alive = 0;
                     }
                     var p = world.Player.GlobalPosition;
                     var hf = world.Terrain.HF;
                     world.Terrain.GroundColor(p.X, p.Z, hf.Height(p.X, p.Z), hf.Slope(p.X, p.Z), out _, out float snow);
-                    return McpToolResult.Json(new JsonObject { ["alive"] = alive, ["made"] = made, ["snow_here"] = Math.Round(snow, 2) });
+                    return McpToolResult.Json(new JsonObject { ["alive"] = alive, ["made"] = made, ["tracks"] = tracks.Alive, ["tracked"] = tracked, ["snow_here"] = Math.Round(snow, 2) });
                 }, mutates: true);
         }
     }

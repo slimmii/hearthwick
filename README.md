@@ -72,6 +72,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | V | tell your dog in front of you to stay (V again: come along) |
 | B | become the villager (or resident) in front of you: you swap bodies |
 | K | light a campfire in front of you (by a fire: put it out, or light it again) |
+| N | in the snowy north: roll a snowball, let go of it (by a lone ball: roll it on; by a stack: decorate the snowman) |
 | P | mark out a new plot |
 | H | whistle for your horse |
 | L | your pets: every dog and horse of yours, where each is and what it is doing; call them, tell them to stay, rename them, show them on the map, let a dog go |
@@ -127,6 +128,15 @@ out or lights it again; you can have three going at once. Not in the water, the 
 not too steep. Sitting by a burning fire, G brings out a guitar and you play a slow fingerpicked tune on it (made by
 the game itself, string by string: there are no recordings), heard all round the fire; others hear yours, and your
 dogs look up at you while you play. G again, or getting up, puts it away.
+
+**Snowmen:** in the snowy north, N starts a snowball at your feet and you push it along in front of you wherever you
+walk; it grows as it rolls over open snow (quick at first, slower as it gets big) and leaves a track of pressed snow
+behind it that fills in again after a while. N lets go of it, and N by a lone ball rolls it on. E picks up a ball that
+is not too big to lift and you carry it in both arms; E by another ball puts it on top, where it snaps into place (no
+bigger than the one under it, up to three high), and E anywhere else sets it down. N by a stack of two or three
+decorates it: eyes, a carrot nose, a smile, buttons, twig arms, a scarf and a hat, picked at random each time (N again
+for others), the face turned to you. E by a stack takes its top ball off again. Snowmen are shared with the other
+players and saved with the world.
 
 **Becoming someone else:** walk up to any villager, or anyone living in a house, and press B. You both whirl round in a
 tornado of sparkles, streams of them swirl across from each of you to the other, and in a puff of cloud you swap bodies:

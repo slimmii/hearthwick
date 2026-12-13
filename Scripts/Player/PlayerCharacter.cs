@@ -37,6 +37,12 @@ namespace Hearthwick.Player
         public bool Climbing => climbT >= 0f;
 
         public float WalkSpeed = 2.6f, RunSpeed = 5.6f, SprintSpeed = 8.2f;
+        /// <summary>Something heavy in the hands (a snowball carried or pushed, Snowmen/): 0 nothing .. 1 the heaviest. It
+        /// caps the speed on foot, from a slow run down to an amble.</summary>
+        public float Burden;
+        /// <summary>Something in both hands (a snowball): the interact key only reaches what takes it
+        /// (IInteractable.WhileHandsFull).</summary>
+        public bool HandsFull;
         public float SwimSpeed = 2.4f, SwimSprintSpeed = 3.8f, SwimSlowSpeed = 1.2f;
         public float JumpSpeed = 6.2f, Gravity = 18f;
         /// <summary>The second jump, in the air (with a front flip), and how long the flip takes.</summary>
@@ -222,6 +228,7 @@ namespace Hearthwick.Player
             speed *= Mathf.Lerp(1f, 0.5f, Mathf.SmoothStep(0.25f, 0.85f, wade));
             // (against the storm's wind)
             speed *= 1f - 0.55f * Hindered;
+            if (Burden > 0f) speed = Math.Min(speed, Mathf.Lerp(RunSpeed * 0.75f, WalkSpeed * 0.8f, Mathf.Clamp(Burden, 0f, 1f)));
             // hopping out of the water is no quicker than swimming
             if (hopped) speed = Math.Min(speed, SwimSprintSpeed);
 

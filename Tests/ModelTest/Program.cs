@@ -21,6 +21,7 @@ using Hearthwick.Agents.Model;
 using Hearthwick.Boats.Model;
 using Hearthwick.Building.Model;
 using Hearthwick.Campfire.Model;
+using Hearthwick.Snowmen.Model;
 using Hearthwick.CableCar;
 using Hearthwick.Caves;
 using Hearthwick.Fishing;
@@ -250,6 +251,7 @@ static class Program
         Residents();
         Seats();
         CampfireChecks();
+        SnowmanChecks();
         GuitarChecks();
         TemplatesOnEveryLot();
         RandomBuildings();
@@ -690,6 +692,31 @@ static class Program
             "stairs that would come up under the chair do not fit");
         sw.AddRoom(1, new Rect(4, 2, 1, 6), "storage");
         Check(sw.Props.Contains(st) && sw.StairwellOf(st).Trouble == StairTrouble.Wall, "a wall drawn upstairs through the stairwell later leaves the stairs, and says so");
+    }
+
+    /// <summary>Snowballs and snowmen (Snowmen/Model/Snowballs.cs): a ball grows as it rolls, slower as it gets big, and no
+    /// bigger than MaxR; stacks go three high, a smaller ball (or one a little bigger) on top; the list survives the wire.</summary>
+    static void SnowmanChecks()
+    {
+        float r10 = Snowballs.Rolled(Snowballs.Start, 10f), r20 = Snowballs.Rolled(Snowballs.Start, 20f);
+        Check(r10 > Snowballs.Start && r20 > r10 && r20 - r10 < r10 - Snowballs.Start, "a snowball grows as it rolls, slower as it gets big");
+        Check(Snowballs.Rolled(Snowballs.Start, 1e5f) == Snowballs.MaxR, "and no bigger than MaxR");
+        float toCarry = Snowballs.MetresTo(Snowballs.MaxCarry), toMax = Snowballs.MetresTo(Snowballs.MaxR);
+        Check(toCarry > 5f && toMax < 40f, $"a ball one can still lift takes {toCarry:0} m of rolling, the biggest {toMax:0} m");
+        var s = new SnowPile { Id = 7, X = -150.25f, Z = -640.5f, Balls = { 0.5f } };
+        Check(Snowballs.StackProblem(s, 0.4f) == null && Snowballs.StackProblem(s, 0.52f) == null, "a smaller ball, or one a little bigger, goes on top");
+        Check(Snowballs.StackProblem(s, 0.55f * 1.2f) == "too_big", "a much bigger one does not");
+        s.Balls.Add(0.38f); s.Balls.Add(0.26f);
+        Check(Snowballs.StackProblem(s, 0.2f) == "full", "three high is as high as it gets");
+        Check(Snowballs.CentreY(s.Balls, 1) > s.Balls[0] && Snowballs.CentreY(s.Balls, 2) < Snowballs.CentreY(s.Balls, 1) + s.Balls[1] + s.Balls[2]
+              && s.Height > 1.6f && s.Height < 2.4f, $"the balls sit down into each other ({s.Height:0.00} m tall)");
+        s.Decor = 12345; s.Yaw = 1.25f; s.Owner = "Ann Smith; the 2nd";
+        var held = new SnowPile { Id = 8, Balls = { 0.2f }, Holder = 3, Rolling = true };
+        var back = Snowballs.Unpack(Snowballs.Pack(new[] { s, held }));
+        Check(back.Count == 2 && back[0].Id == 7 && back[0].Count == 3 && Math.Abs(back[0].Balls[2] - 0.26f) < 1e-4f && back[0].Decor == 12345
+              && back[0].Owner == s.Owner && Math.Abs(back[0].Yaw - 1.25f) < 1e-3f && !back[0].Held, "a snowman survives the wire");
+        Check(back[1].Holder == 3 && back[1].Rolling && back[1].Held, "and so does who pushes a ball");
+        Check(Snowballs.NewDecor(new Random(1), 5) != 0, "a decoration is never bare");
     }
 
     /// <summary>Campfires (Campfire/Model/Campfires.cs): they burn, glow and go out by the clock; the list survives the

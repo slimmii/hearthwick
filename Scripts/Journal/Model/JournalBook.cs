@@ -195,6 +195,8 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "tumble", Name = Loc.N("Down the hole"), How = Loc.N("Fell into a chasm, and woke up outside the cave."), Doodle = "hole" });
             All.Add(new Deed { Id = "storm", Name = Loc.N("The world's end"), How = Loc.N("Walked into the storm, and woke up in town."), Doodle = "storm" });
             All.Add(new Deed { Id = "adrift", Name = Loc.N("Too far out"), How = Loc.N("Swam out into the mist, and woke up on dry land."), Doodle = "mist" });
+            All.Add(new Deed { Id = "big_snowball", Name = Loc.N("A big one"), How = Loc.N("Rolled a snowball as big as they get."), Doodle = "snowball" });
+            All.Add(new Deed { Id = "snowman", Name = Loc.N("Snowman"), How = Loc.N("Stacked three snowballs and dressed them up."), Doodle = "snowman" });
             All.Add(new Deed { Id = "campfire", Name = Loc.N("By the fire"), How = Loc.N("Sat down by a campfire to rest."), Doodle = "campfire" });
             All.Add(new Deed { Id = "campfire_song", Name = Loc.N("A song by the fire"), How = Loc.N("Played the guitar by a campfire."), Doodle = "guitar" });
             All.Add(new Deed { Id = "rowboat", Name = Loc.N("Oars in the water"), How = Loc.N("Rowed a boat out on the water."), Doodle = "rowboat" });

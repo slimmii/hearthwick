@@ -15,8 +15,9 @@ using static Hearthwick.Characters.CharacterParts;
 namespace Hearthwick.Characters
 {
     public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row }
-    /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show.</summary>
-    public enum RigHold { None, Rod, RodBack, RodPull, Show }
+    /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show; a
+    /// snowball carried in both arms, or pushed along the ground in front (Snowmen/: its size in HoldSize).</summary>
+    public enum RigHold { None, Rod, RodBack, RodPull, Show, Carry, Push }
 
     public sealed partial class CharacterRig : Node3D
     {
@@ -35,6 +36,9 @@ namespace Hearthwick.Characters
         /// <summary>Something held in the hands (the arms only, over whatever the rest of the pose is: standing or
         /// sitting): a fishing rod, a fish one caught (Fishing/FishingFeature.cs).</summary>
         public RigHold Hold = RigHold.None;
+        /// <summary>How big what is carried or pushed is (0 small .. 1 as big as it gets): the arms go wider round it, and
+        /// one bends lower over a small snowball.</summary>
+        public float HoldSize;
         /// <summary>Flying the paraglider (RigPose.Glide): how far the pilot and the wing bank into a turn (radians, the
         /// roll; from how fast the facing turns and the airspeed in Speed, so a remote copy banks the same).</summary>
         public float GlideBank { get; private set; }
@@ -569,6 +573,24 @@ namespace Hearthwick.Characters
                     headPitch = -0.12f;
                     happy = true;
                     break;
+                case RigHold.Carry:      // a snowball in both arms, held in front of the chest, leaning back under it
+                {
+                    float sz = Mathf.Clamp(HoldSize, 0f, 1f);
+                    aR = 1.1f + 0.15f * sz; aL = aR; aRy = 0f; aLy = 0f; aRz = -0.05f + 0.55f * sz; aLz = -aRz;
+                    eR = 0.55f - 0.3f * sz; eL = eR; eRz = -0.25f * sz; eLz = -eRz;
+                    bodyPitch += 0.04f + 0.08f * sz; headPitch -= 0.05f;
+                    happy = true;
+                    break;
+                }
+                case RigHold.Push:       // bent over a snowball, pushing it along with both hands
+                {
+                    float sz = Mathf.Clamp(HoldSize, 0f, 1f);
+                    aR = 0.95f + 0.4f * sz; aL = aR; aRy = 0f; aLy = 0f; aRz = 0.08f + 0.3f * sz; aLz = -aRz;
+                    eR = 0.2f; eL = 0.2f; eRz = 0f; eLz = 0f;
+                    bodyPitch -= 0.42f - 0.25f * sz; headPitch += 0.2f - 0.1f * sz;
+                    happy = true;
+                    break;
+                }
             }
 
             // idle glances

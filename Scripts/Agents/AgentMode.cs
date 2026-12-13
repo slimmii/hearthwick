@@ -80,6 +80,7 @@ namespace Hearthwick.Agents
             "ambient_list", "dog_list", "dog_pet", "dog_treat", "dog_stay", "dog_release", "dog_name", "herd_state", "ladder_list", "seat_list", "seat_stand", "climb_state", "train_alight", "storm_state",
             "fire_list", "fire_make", "fire_toggle", "sleep_state", "pets_list", "pet_do", "fish_list", "fish_pull", "journal_get", "net_state", "net_chat",
             "boat_list", "boat_row", "boat_leave",
+            "snowman_list", "snowball_roll", "snowball_carry", "snowball_put", "snowman_decorate",
         };
 
         public static bool Visible(string tool) => !Fair || !Hidden.Contains(tool);

@@ -26,6 +26,8 @@ namespace Hearthwick.Core
         bool WhileRiding => false;
         /// <summary>Where the HUD's marker floats over it (UI/Hud.cs): a little over the interact point unless told.</summary>
         Vector3 MarkerPoint => InteractPoint + Vector3.Up * 0.9f;
+        /// <summary>Usable with something in the hands (PlayerCharacter.HandsFull: a snowball); most things are not.</summary>
+        bool WhileHandsFull => false;
     }
 
     public sealed partial class GameWorld : Node3D
@@ -170,6 +172,7 @@ namespace Hearthwick.Core
             foreach (var it in Interactables)
             {
                 if (riding && !it.WhileRiding) continue;
+                if (Player.HandsFull && !it.WhileHandsFull) continue;
                 var ip = it.InteractPoint;
                 float d = new Vector2(ip.X - p.X, ip.Z - p.Z).Length();
                 if (d > it.InteractRadius + (riding ? 1.5f : 0f) || Mathf.Abs(ip.Y - p.Y) > 3f) continue;
