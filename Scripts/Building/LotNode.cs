@@ -54,6 +54,8 @@ namespace Hearthwick.Building
         public bool Cutaway;
         public bool Editing;
         bool interior;
+        /// <summary>Does the lot lie in the snow of the north? (Roofs under snow; snow blocks and igloos are built here only.)</summary>
+        public bool Snowy => WorldLayout.Snowy(Site.Center);
 
         public void Setup(LotSite site, float groundY)
         {
@@ -111,7 +113,7 @@ namespace Hearthwick.Building
             var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildingMeshes meshes;
             // (in the snowy north the roofs lie under snow)
-            try { meshes = BuildingMesher.Build(Model, WorldLayout.Snowy(Site.Center)); }
+            try { meshes = BuildingMesher.Build(Model, Snowy); }
             catch (Exception e) { GD.PrintErr($"[lot] {Site.Id}: mesher failed: {e}"); return; }
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
@@ -198,7 +200,7 @@ namespace Hearthwick.Building
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             LevelMeshes lm;
-            try { lm = BuildingMesher.Painted(look, level, cut, WorldLayout.Snowy(Site.Center)); }
+            try { lm = BuildingMesher.Painted(look, level, cut, Snowy); }
             catch (Exception e) { GD.PrintErr($"[lot] {Site.Id}: mesher failed on a look: {e}"); return; }
             EndLook();   // (the last look's floor back first)
             ownLook = levelMeshes.Select(t => (t.Walls.Mesh, t.Cut.Mesh, t.Floor.Mesh, t.Props.Mesh, t.Roof.Mesh)).ToArray();

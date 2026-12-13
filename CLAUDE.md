@@ -194,6 +194,14 @@ README.md has the overview, controls and the extension points.
   +x). Each quarter of the circle stands by itself (`Round.Q`): where another room meets a quarter, or its tiles change,
   that quarter turns into plain tiles with straight walls and ordinary edge openings, and the rest stays round. So a
   tower joins a house on its corner or against its wall.
+- **Igloos** (`Building/Model/LotModel.Igloo.cs`, `BuildingMesher.Igloo.cs`): a round room on the ground floor, all
+  four quarters round, with snow-block walls (`Styles.SnowWall`, not one of `Styles.Walls`) and nothing built on it is
+  an igloo (`LotModel.IsIgloo`): no round wall or cone but a dome of blocks (`Dome`: its profile, the tunnel's sizes), a
+  tunnel at each door slot (no door leaf; `HomeNav` walks residents out to its mouth), ice panes at the windows. Its
+  courses up to above the doors are the walls, the rest the roof (hidden when the player is inside). Props must clear
+  the shell (`UnderDome`, in `PropFits`). Nothing new is saved: painting it timber gives a tower back. Snow blocks and
+  the template `igloo` (`Template.NeedsSnow`) are offered and accepted only on a lot in the snow (`LotNode.Snowy`;
+  MCP `build_template`, `room_set`, `lot_get` `snowy`). Sketched in `tools/blender_sketch/igloo.py`.
 - **Ladders** (`World/Ladders.cs`): whoever stands a ladder in the world registers a `Ladder` (the climber's feet at
   its foot and top, the yaw they face, where they step off) and takes it away again (`Ladders.RemoveOf`). The player gets
   on by walking into it or toward its hatch (`Player/PlayerCharacter.Ladder.cs`, `RigPose.Ladder`). In a lot a ladder is
@@ -431,7 +439,7 @@ README.md has the overview, controls and the extension points.
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
   `Snowmen/SnowmanMeshes.cs` (on white ground) and `paraglider.py` the glider of
   `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched

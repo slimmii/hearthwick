@@ -267,12 +267,22 @@ namespace Hearthwick.Building.Model
                     }
                     return -1;
                 }
-                int inN = Find(r.R - 0.5f, -0.4f, true), outN = Find(r.R + 0.5f, 0.4f, false);
+                // (an igloo's door is at the end of a tunnel: out through it to its mouth first, LotModel.Igloo.cs)
+                bool igloo = m.IsIgloo(r);
+                float mouth = igloo ? Dome.Mouth(r.R * Tile) / Tile + 0.25f : 0f;
+                int inN = Find(r.R - 0.5f, -0.4f, true), outN = Find(igloo ? mouth : r.R + 0.5f, 0.4f, false);
                 if (inN < 0 || outN < 0) continue;
                 var dp = new NavPoint((r.Cx + dx * r.R) * Tile, FloorY(sl.Level), (r.Cz + dz * r.R) * Tile, sl.Level);
                 int door = Add(dp, NavKind.Door);
                 Link(inN, door, Dist(pos[inN], dp));
-                Link(door, outN, Dist(dp, pos[outN]));
+                if (igloo)
+                {
+                    var mp = new NavPoint((r.Cx + dx * mouth) * Tile, 0f, (r.Cz + dz * mouth) * Tile, sl.Level);
+                    int mn = Add(mp, NavKind.Yard);
+                    Link(door, mn, Dist(dp, mp));
+                    Link(mn, outN, Dist(mp, pos[outN]));
+                }
+                else Link(door, outN, Dist(dp, pos[outN]));
             }
         }
 

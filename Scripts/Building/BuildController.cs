@@ -660,7 +660,11 @@ namespace Hearthwick.Building
             var was = (r.WallStyle, r.WallColor, r.InteriorStyle, r.InteriorColor, r.FloorStyle, r.FloorColor);
             switch (Tool)
             {
-                case BuildTool.PaintWall: r.WallStyle = WallStyle; r.WallColor = WallColor; break;
+                case BuildTool.PaintWall:
+                    // (snow blocks only in the snow: the brush may still hold them from a lot up north)
+                    if (WallStyle == Styles.SnowWall && Lot?.Snowy != true) return false;
+                    r.WallStyle = WallStyle; r.WallColor = WallColor;
+                    break;
                 case BuildTool.PaintInterior:
                     r.InteriorStyle = InteriorStyle;
                     r.InteriorColor = InteriorColor >= 0 ? InteriorColor : RoomTypes.GetOrDefault(r.Type).InteriorColor;

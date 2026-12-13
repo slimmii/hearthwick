@@ -89,7 +89,17 @@ namespace Hearthwick.Building.Model
         public static readonly (string Id, string Name)[] RoofShapes = { ("gable", Loc.N("Gable")), ("hip", Loc.N("Hipped")), ("flat", Loc.N("Flat")) };
         public static readonly (string Id, string Name)[] RoofMaterials = { ("rooftiles", Loc.N("Clay Tiles")), ("thatch", Loc.N("Thatch")), ("slate", Loc.N("Slate")), ("shingles", Loc.N("Shingles")), (Shells, Loc.N("Shells")) };
 
-        public static string WallPattern(string id) { foreach (var w in Walls) if (w.Id == id) return w.Pattern; return "plaster"; }
+        /// <summary>Snow blocks: an outside wall offered only on lots in the snow of the north, so it is not one of Walls
+        /// (which random buildings pick from anywhere). A lone round room of it is an igloo (LotModel.Igloo.cs).</summary>
+        public const string SnowWall = "snow";
+        public static readonly string SnowWallName = Loc.N("Snow Blocks");
+
+        public static string WallPattern(string id)
+        {
+            if (id == SnowWall) return "snowblock";
+            foreach (var w in Walls) if (w.Id == id) return w.Pattern;
+            return "plaster";
+        }
         public static bool WallTimber(string id) { foreach (var w in Walls) if (w.Id == id) return w.Timber; return false; }
         /// <summary>The pattern of an inside finish, or null: plain paint (also for an id this game does not know).</summary>
         public static string InteriorPattern(string id) { foreach (var w in Interiors) if (w.Id == id) return w.Pattern; return null; }

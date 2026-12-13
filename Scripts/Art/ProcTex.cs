@@ -13,14 +13,14 @@ namespace Hearthwick.Art
         static readonly Dictionary<string, Texture2D> cache = new();
 
         public static readonly string[] Names = { "stone", "brick", "planks", "boards", "rooftiles", "thatch", "slate", "shingles", "cobble", "noise", "plaster",
-            "chainmail", "weave", "quilt", "grass", "scales", "shellsand" };
+            "chainmail", "weave", "quilt", "grass", "scales", "shellsand", "snowblock" };
 
         /// <summary>How many metres one repeat of the pattern covers (the UvScale to build with).</summary>
         public static float Metres(string name) => name switch
         {
             "stone" => 2.4f, "brick" => 1.6f, "planks" => 2.0f, "boards" => 2.0f, "rooftiles" => 1.6f, "thatch" => 2.0f,
             "slate" => 1.6f, "shingles" => 1.6f, "cobble" => 2.5f, "noise" => 8f, "plaster" => 3f,
-            "chainmail" => 0.12f, "weave" => 0.16f, "quilt" => 0.16f, "grass" => 4f, "scales" => 0.3f, "shellsand" => 2.4f, _ => 2f,
+            "chainmail" => 0.12f, "weave" => 0.16f, "quilt" => 0.16f, "grass" => 4f, "scales" => 0.3f, "shellsand" => 2.4f, "snowblock" => 2.1f, _ => 2f,
         };
 
         public static Texture2D Get(string name)
@@ -47,6 +47,11 @@ namespace Hearthwick.Art
                 case "grass": Grass(px, rnd); break;
                 case "scales": Scales(px); break;
                 case "shellsand": ShellSand(px, rnd); break;
+                // (snow blocks: big, soft edged, hardly a tone between them; the joints only a shade darker)
+                case "snowblock":
+                    Blocks(px, rnd, rows: 5, minW: 0.28f, maxW: 0.36f, joint: 0.025f, bevel: 0.1f, var: 0.05f);
+                    for (int i = 0; i < px.Length; i++) px[i] = 0.35f + px[i] * 0.68f;
+                    break;
                 default: Noise(px, rnd, 0.85f, 0.15f, 4); break;
             }
             for (int y = 0; y < Size; y++)

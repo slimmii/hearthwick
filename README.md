@@ -222,6 +222,8 @@ way back. E at a station gets you out, and the cable car goes back to its timeta
 - **Houses** places a ready-made building, or rolls a random one (*Roll a random building*): its shape, wings and
   towers, the floors, the rooms, the colours, the roof, the furniture and the garden are all left to chance, bigger on a
   bigger plot, and every roll is another building you can walk into. Not it? Roll again (Undo brings the last one back).
+  On a lot in the snow of the north the list has an *Igloo*: a dome of snow blocks with an entrance tunnel and ice
+  windows. *Snow Blocks* are an outside wall there too: a lone round room of them is an igloo.
 - **Rooms** drags out rooms: the walls, a front door, connecting doors and windows appear by themselves.
 - **Erase**, **Door**, **Window** and **Remove** edit what you built.
 - **Furniture** places props from the catalogue (R rotates).

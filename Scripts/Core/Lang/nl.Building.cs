@@ -96,6 +96,7 @@ namespace Hearthwick
             ("Built a {0}! Change anything you like.", "{0} gebouwd! Verander maar wat je wilt."),
             ("Empty the lot", "Kavel leegmaken"),
             ("A building replaces everything on the lot. Undo brings it back.", "Een gebouw vervangt alles op de kavel. Met Ongedaan maken komt het terug."),
+            ("An igloo is built only in the snow of the north.", "Een iglo bouw je alleen in de sneeuw van het noorden."),
             ("Default", "Standaard"),
             // the residents
             ("Who lives here", "Wie woont hier"),
@@ -250,6 +251,7 @@ namespace Hearthwick
             ("Schoolhouse", "Schoolgebouw"),
             ("Doctor's Practice", "Dokterspraktijk"),
             ("Random Building", "Willekeurig gebouw"),
+            ("Igloo", "Iglo"),
 
             // Building/Model/RoomTypes.cs: room types and styles
             ("Living Room", "Woonkamer"),
@@ -294,6 +296,7 @@ namespace Hearthwick
             ("Sea Grass", "Zeegras"),
             ("Giant Scallop", "Reuzenschelp"),
             ("Sea Lantern", "Zeelantaarn"),
+            ("Snow Blocks", "Sneeuwblokken"),
             ("Floorboards", "Vloerplanken"),
             ("Flagstones", "Plavuizen"),
             ("Cobbles", "Kinderkopjes"),

@@ -204,7 +204,10 @@ namespace Hearthwick.Building
             float yTop = FloorY(level + 1);
             float y1 = cut ? y0 + 0.95f : yTop;
             var holesAbove = level + 1 < LotModel.MaxLevels ? m.StairHoles(level + 1) : new HashSet<(int, int)>();
-            foreach (var rd in m.Rounds) if (rd.Level == level) RoundWalls(b, m, rd, cut, r, y0, y1);
+            foreach (var rd in m.Rounds)
+                if (rd.Level != level) continue;
+                else if (m.IsIgloo(rd)) IglooWalls(b, m, rd, cut, r, y0, y1);   // (BuildingMesher.Igloo.cs)
+                else RoundWalls(b, m, rd, cut, r, y0, y1);
             Corners(b, m, level, y0, y1);
             if (level == 0) Plinths(b, m);
             foreach (var e in m.Walls(level))
@@ -659,7 +662,10 @@ namespace Hearthwick.Building
                 foreach (var rc in m.RoofRects(level)) roofH = Math.Max(roofH, Math.Min(rc.W, rc.D) * T * 0.5f * RoofPitch);
                 // (in a tower: as high as its cone is there)
                 foreach (var rd in rounds)
-                    if (m.RoundRoofCovers(rd, p.X, p.Z)) roofH = (IsShell(m, rd) ? ShellRise(rd) : ConeRise(rd)) * Math.Max(0f, 1f - new Vector2(basePos.X - rd.Cx * T, basePos.Z - rd.Cz * T).Length() / (rd.R * T));
+                    if (!m.RoundRoofCovers(rd, p.X, p.Z)) continue;
+                    // (in an igloo: as high as its dome is there)
+                    else if (m.IsIgloo(rd)) roofH = Math.Max(0f, IglooHeightAt(rd, basePos) - FloorY(level + 1));
+                    else roofH = (IsShell(m, rd) ? ShellRise(rd) : ConeRise(rd)) * Math.Max(0f, 1f - new Vector2(basePos.X - rd.Cx * T, basePos.Z - rd.Cz * T).Length() / (rd.R * T));
                 if (m.RoofShape == "flat") roofH = 0.6f;
                 if (m.Sea || (m.RoofMaterial == Styles.Shells && m.RoofShape != "flat")) Sponge(b, basePos - Vector3.Up * 0.4f, roofH + RoofTh + 1.15f);
                 else Chimney(b, basePos - Vector3.Up * 0.4f, roofH + RoofTh + 1.25f, snow);
@@ -682,7 +688,8 @@ namespace Hearthwick.Building
             }
             foreach (var rd in rounds)
             {
-                if (m.RoofShape == "flat") FlatRound(b, m, rd, yb, m.Rooms.GetValueOrDefault(m.RoomOf(rd)));
+                if (m.IsIgloo(rd)) IglooTop(b, m, rd);
+                else if (m.RoofShape == "flat") FlatRound(b, m, rd, yb, m.Rooms.GetValueOrDefault(m.RoomOf(rd)));
                 else if (IsShell(m, rd)) ShellRoof(b, rd, yb, col, snow);
                 else ConeRoof(b, m, rd, yb, col, snow);
             }

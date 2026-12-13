@@ -276,6 +276,7 @@ static class Program
         SnowmanChecks();
         GuitarChecks();
         TemplatesOnEveryLot();
+        Igloos();
         RandomBuildings();
         Journal();
         BagTest();
@@ -996,6 +997,48 @@ static class Program
                     Check(shut.Count == 0, $"{tag}: residents reach every room (not {string.Join(",", shut.Select(id => m.Rooms[id].Type))})\n{nav.Describe(nav.Street[nav.Street.Count / 2])}");
                     Check(nav.Beds.All(b => b.ApproachIn(s) >= 0), $"{tag}: residents reach every bed\n{nav.Describe(nav.Street[nav.Street.Count / 2])}");
                 }
+    }
+
+    /// <summary>Igloos (LotModel.Igloo.cs): the template makes one on every lot size from the smallest plot up, with its
+    /// door, a bed and nothing poking through the dome; painting it timber gives a tower back, and a lone tower painted
+    /// with snow blocks is one; nothing tall stands by the shell.</summary>
+    static void Igloos()
+    {
+        var sizes = WorldLayout.Lots.Select(l => (l.Width, l.Depth)).Concat(new[] { (6, 6), (6, 8), (8, 9), (24, 24) }).Distinct();
+        foreach (var (w, d) in sizes)
+        {
+            var m = new LotModel(w, d);
+            Templates.Apply(m, Igloo.Id, 3);
+            string tag = $"igloo on {w}x{d}";
+            var rd = m.Rounds.FirstOrDefault();
+            Check(m.Rounds.Count == 1 && m.IsIgloo(rd), $"{tag}: is an igloo");
+            if (m.Rounds.Count != 1) continue;
+            Check(m.ArcOpenings.Count(o => o.Value.Kind == "door") == 1 && m.ArcOpenings.Count(o => o.Value.Kind == "window") == 2, $"{tag}: a door and two windows");
+            Check(m.Props.Any(p => p.Id is "bed" or "bed_double"), $"{tag}: a bed");
+            // (its tunnel reaches out from the circle, and stays on the lot)
+            float mouth = Dome.Mouth(rd.R * HomeNav.Tile) / HomeNav.Tile;
+            Check(rd.Cz - mouth >= 0, $"{tag}: the tunnel's mouth is on the lot ({rd.Cz - mouth:0.00} tiles from its front)");
+            Check(m.Props.Where(p => p.Level == 0 && m.RoomAt(0, p.X, p.Z) != 0).All(p => m.PropFits(p, ignoreOverlap: true)), $"{tag}: the furniture stands under the dome");
+            var paint = LotModel.FromJson(m.ToJson());
+            paint.Rooms[paint.RoomOf(paint.Rounds[0])].WallStyle = "timber";
+            Check(!paint.IsIgloo(paint.Rounds[0]), $"{tag}: painted timber, it is a tower");
+        }
+        {
+            var m = new LotModel(12, 12);
+            int id = m.AddRoundRoom(0, new Rect(2, 2, 6, 6), "living");
+            var rd = m.RoundOf(id).Value;
+            Check(!m.IsIgloo(rd), "a tower is no igloo");
+            m.Rooms[id].WallStyle = Styles.SnowWall;
+            Check(m.IsIgloo(rd), "a lone tower of snow blocks is an igloo");
+            // a wardrobe (2 m) does not fit by the shell, a chest does, and both do by the middle
+            Check(m.AddProp("wardrobe", 0, rd.Cx - 3, rd.Cz, 0) == null, "no wardrobe by the igloo's shell");
+            Check(m.AddProp("chest", 0, rd.Cx - 3, rd.Cz, 0) != null, "a chest by the igloo's shell");
+            Check(m.AddProp("wardrobe", 0, rd.Cx, rd.Cz, 0) != null, "a wardrobe under the middle of the dome");
+            m.AddRoom(1, new Rect(2, 2, 6, 6), "bedroom");
+            Check(!m.IsIgloo(m.RoundOf(id) ?? rd), "with a floor built on it, an igloo is a tower");
+        }
+        Check(Dome.HeightAt(4.5f, 0f) > 3.5f && Dome.HeightAt(4.5f, Dome.Radius(4.5f)) == 0f, "the dome stands over its middle and comes down to its foot");
+        Check(MathF.Abs(Dome.RadiusAt(4.5f, Dome.HeightAt(4.5f, 3f)) - 3f) < 0.01f, "the dome's height and radius agree");
     }
 
     /// <summary>The random building (the "random" template): whatever the roll, on lots from the smallest plot to the

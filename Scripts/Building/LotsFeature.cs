@@ -149,12 +149,12 @@ namespace Hearthwick.Building
                     ["bounds"] = b is Rect bb ? new JsonObject { ["x"] = bb.X, ["z"] = bb.Z, ["w"] = bb.W, ["d"] = bb.D } : null,
                     ["wall"] = r.WallStyle, ["wall_color"] = r.WallColor, ["interior"] = r.InteriorStyle, ["interior_color"] = r.InteriorColor, ["floor"] = r.FloorStyle,
                     // a round room (a tower): its centre grid point, its radius in tiles and how many wall slots it has
-                    ["round"] = m.RoundOf(r.Id) is Round rd ? new JsonObject { ["x"] = rd.Cx, ["z"] = rd.Cz, ["r"] = rd.R, ["slots"] = rd.Slots, ["quarters"] = rd.Q } : null,
+                    ["round"] = m.RoundOf(r.Id) is Round rd ? new JsonObject { ["x"] = rd.Cx, ["z"] = rd.Cz, ["r"] = rd.R, ["slots"] = rd.Slots, ["quarters"] = rd.Q, ["igloo"] = m.IsIgloo(rd) } : null,
                 });
             }
             return new JsonObject
             {
-                ["id"] = lot.Site.Id, ["name"] = lot.Site.Name, ["w"] = m.W, ["d"] = m.D, ["rooms"] = rooms,
+                ["id"] = lot.Site.Id, ["name"] = lot.Site.Name, ["w"] = m.W, ["d"] = m.D, ["snowy"] = lot.Snowy, ["rooms"] = rooms,
                 ["doors"] = m.Openings.Count(o => o.Value.Kind == "door") + m.ArcOpenings.Count(o => o.Value.Kind == "door"),
                 ["windows"] = m.Openings.Count(o => o.Value.Kind == "window") + m.ArcOpenings.Count(o => o.Value.Kind == "window"),
                 ["props"] = m.Props.Count, ["fences"] = m.Fences.Count, ["gates"] = m.Fences.Count(f => f.Value.Gate), ["pens"] = m.Pens().Count, ["roof"] = $"{m.RoofShape} {m.RoofMaterial} {m.RoofColor}", ["top_level"] = m.TopLevel,
@@ -172,7 +172,7 @@ namespace Hearthwick.Building
                     var s = lot.Site;
                     var f = WorldLayout.FrontDir(s.Turns);
                     var o = Summary(lot);
-                    o["region"] = s.Region; o["center"] = McpCtx.V3(lot.CenterWorld); o["front_faces"] = new JsonArray(f.X, f.Z); o["template"] = s.Template; o["custom"] = s.Custom;
+                    o["region"] = s.Region; o["center"] = McpCtx.V3(lot.CenterWorld); o["front_faces"] = new JsonArray(f.X, f.Z); o["template"] = s.Template; o["custom"] = s.Custom; o["snowy"] = lot.Snowy;
                     arr.Add(o);
                 }
                 return McpToolResult.Json(new JsonObject { ["lots"] = arr });
@@ -202,6 +202,8 @@ namespace Hearthwick.Building
                     ["room_types"] = new JsonArray(RoomTypes.All.All.Select(t => (JsonNode)$"{t.Id} ({t.Name})").ToArray()),
                     ["props"] = new JsonArray(PropInfos.All.All.Select(p => (JsonNode)$"{p.Id}: {p.W}x{p.D} {p.Place} {p.Category}").ToArray()),
                     ["wall_styles"] = new JsonArray(Styles.Walls.Select(w => (JsonNode)w.Id).ToArray()),
+                    ["snow_only"] = "wall style '" + Styles.SnowWall + "' and the template '" + Igloo.Id + "' are built only on lots in the snow (lot_get 'snowy'); " +
+                        "a lone round room with snow-block walls is an igloo",
                     ["floor_styles"] = new JsonArray(Styles.Floors.Select(w => (JsonNode)w.Id).ToArray()),
                     ["roof_shapes"] = new JsonArray(Styles.RoofShapes.Select(w => (JsonNode)w.Id).ToArray()),
                     ["roof_materials"] = new JsonArray(Styles.RoofMaterials.Select(w => (JsonNode)w.Id).ToArray()),
@@ -265,7 +267,11 @@ namespace Hearthwick.Building
                         if (!m.Rooms.TryGetValue(id, out var room)) throw new McpToolException($"no room {id} (lot_get)");
                         if (a.Bool("delete", false)) { m.DeleteRoom(id); return "deleted"; }
                         if (a.Str("type") is string t) m.SetRoomType(id, t, restyle: true);
-                        if (a.Str("wall_style") is string ws) room.WallStyle = ws;
+                        if (a.Str("wall_style") is string ws)
+                        {
+                            if (ws == Styles.SnowWall && !lot.Snowy) throw new McpToolException("snow blocks are built only in the snow of the north");
+                            room.WallStyle = ws;
+                        }
                         if (a.OptInt("wall_color") is int wc) room.WallColor = wc;
                         if (a.Str("interior_style") is string ist) room.InteriorStyle = ist;
                         if (a.OptInt("interior_color") is int ic) room.InteriorColor = ic;
@@ -397,6 +403,7 @@ namespace Hearthwick.Building
                     string id = a.ReqStr("template");
                     bool random = string.Equals(id, RandomBuilding.Id, StringComparison.OrdinalIgnoreCase);
                     int seed = a.OptInt("seed") ?? (random ? System.Environment.TickCount : 1);
+                    if (Templates.All.Get(id) is { NeedsSnow: true } && !lot.Snowy) throw new McpToolException($"the template '{id}' is built only in the snow of the north: pick a lot there (lot_list 'snowy', or a plot north of the snow line)");
                     return Edit(lot, m => !Templates.Apply(m, id, seed) ? throw new McpToolException("unknown template")
                         : random ? new JsonObject { ["template"] = id, ["seed"] = seed, ["built"] = RandomBuilding.Describe(m) } : (JsonNode)id);
                 }, mutates: true);

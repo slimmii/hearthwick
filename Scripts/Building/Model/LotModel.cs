@@ -405,6 +405,8 @@ namespace Hearthwick.Building.Model
                 if (room == -1) room = r; else if (room != r && info.Place != PropPlace.Outdoor) return false;
             }
             if (room > 0 && RoundOf(room) is Round rd && !InsideRound(rd, p, info)) return false;
+            // (under an igloo's dome nothing pokes through the snow)
+            if (room > 0 && IglooOf(room) is Round dome && !UnderDome(dome, p, info)) return false;
             if (ignoreOverlap) return true;
             // nothing goes in the opening of stairs coming up from below, and stairs (or a ladder) need theirs upstairs
             // clear: no wall of the floor above through it, nothing standing there (LotModel.Stairwell.cs)

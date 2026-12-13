@@ -230,6 +230,8 @@ namespace Hearthwick.Building
                         var id = w.Id;
                         Choice(Loc.T(w.Name), id == c.WallStyle, () => { c.WallStyle = id; ShowOptions(); });
                     }
+                    // (snow blocks in the snow only: a round room of them on its own is an igloo)
+                    if (c.Lot.Snowy) Choice(Loc.T(Styles.SnowWallName), c.WallStyle == Styles.SnowWall, () => { c.WallStyle = Styles.SnowWall; ShowOptions(); });
                     Heading(Loc.T("Outside colour"));
                     Swatches(Palette.WallPaint, c.WallColor, i => { c.WallColor = i; ShowOptions(); });
                     Note(Loc.T("The walls inside have a tool of their own: Inside walls."));
@@ -299,7 +301,7 @@ namespace Hearthwick.Building
                     Heading(Loc.T("Ready-made buildings"));
                     foreach (var t in Templates.All.All)
                     {
-                        if (t.Id == RandomBuilding.Id || (c.Lot.Sea && t.SeaName == null)) continue;
+                        if (t.Id == RandomBuilding.Id || (c.Lot.Sea && t.SeaName == null) || (t.NeedsSnow && !c.Lot.Snowy)) continue;
                         var id = t.Id;
                         string name = Loc.T(c.Lot.Sea ? t.SeaName : t.Name);
                         Choice(name, false, () =>
@@ -310,6 +312,7 @@ namespace Hearthwick.Building
                         });
                     }
                     Choice(Loc.T("Empty the lot"), false, () => c.Apply(mm => { mm.Clear(); return true; }));
+                    if (!c.Lot.Snowy) Note(Loc.T("An igloo is built only in the snow of the north."));
                     Note(Loc.T("A building replaces everything on the lot. Undo brings it back."));
                     break;
                 case BuildTool.Residents:

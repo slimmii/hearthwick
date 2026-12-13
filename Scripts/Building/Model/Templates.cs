@@ -14,6 +14,8 @@ namespace Hearthwick.Building.Model
         /// <summary>What it is called on the seabed, where it is built of sea rooms (SeaStyle.Dress); null: not offered there.</summary>
         public string SeaName { get; init; }
         public readonly Action<LotModel, int> Build;
+        /// <summary>Built only on a lot in the snow of the north (WorldLayout.Snowy): the igloo.</summary>
+        public bool NeedsSnow { get; init; }
         public Template(string id, string name, Action<LotModel, int> build) { Id = id; Name = name; Build = build; }
     }
 
@@ -195,6 +197,8 @@ namespace Hearthwick.Building.Model
                 if (gx + 1 <= m.W) { m.AddProp("planter_box", 0, gx, z0 + 3, 0); m.AddProp("beehive", 0, gx, z0 + 4, 0); }
                 if (x0 >= 2) { m.AddProp("planter_box", 0, x0 - 2, z0, 0); m.AddProp("flower_pot", 0, x0 - 2, z0 + 1, 0); }
             }));
+            // the igloo, for lots in the snow only (Model/LotModel.Igloo.cs)
+            Add(new Template(Igloo.Id, Loc.N("Igloo"), Igloo.Build) { NeedsSnow = true });
             // not ready-made at all: a new building for every seed (the build menu has it apart, on top)
             Add(new Template(RandomBuilding.Id, Loc.N("Random Building"), RandomBuilding.Build));
         }
