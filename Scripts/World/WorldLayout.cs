@@ -219,6 +219,7 @@ namespace Hearthwick.World
             MarkLaidOut();
             WindFront();
             WindSides();
+            PlaceSea();
             PlaceSnowLine();
             Index();
         }

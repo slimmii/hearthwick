@@ -25,7 +25,20 @@ static class WorldMap
                 float h = hf.Height(wx, wz);
                 var p = new P2(wx, wz);
                 (int, int, int) c;
-                if (!float.IsNaN(hf.WaterAt(wx, wz))) c = h < -4 ? (40, 90, 160) : (80, 150, 200);
+                float water = hf.WaterAt(wx, wz);
+                if (!float.IsNaN(water))
+                {
+                    // the water by its depth (the seabed: WorldLayout.Seabed.cs), shaded by the ground under it, and the
+                    // storm at the world's end as a grey veil over it
+                    float d = Math.Clamp((water - h) / 75f, 0f, 1f);
+                    d = MathF.Sqrt(d);
+                    var n = hf.Normal(wx, wz);
+                    float shade = 0.8f + 0.4f * (n.X * -0.5f + n.Y * 0.7f + n.Z * -0.5f);
+                    float r = (90 - 75 * d) * shade, g = (165 - 125 * d) * shade, b = (210 - 120 * d) * shade;
+                    float storm = WorldLayout.Storm(wx, wz) * 0.75f;
+                    r += (150 - r) * storm; g += (150 - g) * storm; b += (155 - b) * storm;
+                    c = ((int)Math.Clamp(r, 0, 255), (int)Math.Clamp(g, 0, 255), (int)Math.Clamp(b, 0, 255));
+                }
                 else
                 {
                     float t = Math.Clamp(h / 60f, 0, 1);

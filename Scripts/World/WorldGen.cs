@@ -384,7 +384,8 @@ namespace Hearthwick.World
             return rim;
         }
 
-        /// <summary>Shapes the ground toward the sea: a beach sloping into the water, or (where a noise says so) a cliff.</summary>
+        /// <summary>Shapes the ground toward the sea: a beach sloping into the water, or (where a noise says so) a cliff; out
+        /// past the shallows the seabed (WorldLayout.Seabed.cs).</summary>
         static float Coast(float x, float z, float h)
         {
             float dc = WorldLayout.CoastDist(x, z);
@@ -395,7 +396,8 @@ namespace Hearthwick.World
             float cliffP = dc >= 7f ? top : dc >= 0 ? -2.5f + (top + 2.5f) * Noise.Smooth(0f, 7f, dc) : -2.5f + dc * 0.12f;
             float shore = beach + (cliffP - beach) * cliff;
             shore = MathF.Max(shore, -16f + Noise.Fbm(x / 60f, z / 60f, Seed + 23, 2) * 2f);
-            if (dc <= 0) return shore;
+            // (out past the shallows the seabed has a shape of its own: a shelf, the drop-off, the deep)
+            if (dc <= 0) return WorldLayout.SeabedHeight(x, z, shore);
             return shore + (h - shore) * Noise.Smooth(30f, 150f, dc);
         }
 

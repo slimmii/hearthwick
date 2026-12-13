@@ -56,6 +56,17 @@ README.md has the overview, controls and the extension points.
   (the rim of rock round the mountains follows the storm, but is the plain one round a peak: `WorldGen.Mountains`).
   The rim's ramp begins just in front of a side range's wall and does not rise under the range (`SideShift`,
   `WorldGen.Rim`): a bare ramp is a steep slab of rock, which is what the valley's sides were before the ranges.
+- The sea floor (`WorldLayout.Seabed.cs`, engine-free, asked by `WorldGen.Coast`): the first `Shallows` metres off the
+  coast are what they were; out past them a shelf a few metres down, a drop-off (`DropOff`: its lip, metres off the
+  coast) where the floor falls away (a wall, or off the sand a long slope) to a deep floor 30 to 50 m down, out into the
+  storm, which stands `OffCoast` (250 m) off the coast (the edge's own storm is kept thin at sea). The coast comes in
+  reaches of a kind (`SeaReaches`, `SeaFloorAt`: `SeaFloor` Reef, Kelp, Sand, Canyon; they blend where they meet), and
+  one trench (`TrenchX`, `TrenchDepth`) runs out from the shelf. Like the winding rim it is shaped only once the valley
+  is laid out (the layout reads the ground while it is made) and not within `SeaHold` of anything laid out, so
+  `--layout-hash` stays as it was; `WorldLayout.PlainSea` builds the old sea for the tests.
+  `Tests/ModelTest -- --sea` checks 30 seeds (nothing laid out or in the shallows moved, room before the mist, the deep
+  reached, walls at the drop-off, every kind, the trench); run it, `--layout-hash` and `--boats` after touching the sea.
+  `--map` shades the water by its depth.
 - `WorldLayout.Build(seed)` is explicit (`Ensure()` builds the default), not a static constructor: generation runs
   `Parallel.For`, and threads touching a type that is still initialising would deadlock.
 - Ask the spatial index (`RoadEdgeDist`, `RiverDist`, `RailSide`, `NearestLot`, `FieldAt`, `PlazaEdgeDist`...) instead

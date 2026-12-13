@@ -12,6 +12,7 @@
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
 //   --glide          the paraglider from every summit on the first 30 seeds (or --seed=N): where each one gets to
 //   --boats          the rowboats' moorings and the rivers' current on the first 30 seeds (or --seed=N), and what is wrong with them
+//   --sea            the seabed on the first 30 seeds (or --seed=N): the reaches, the drop-off, the trench, the room before the storm
 //   (the world checks also find an agent's way from the spawn to every town and station: Agents/Model, docs/agents.md)
 using System;
 using System.Collections.Generic;
@@ -117,6 +118,22 @@ static class Program
             Console.WriteLine($"rowing: {Rowing.Cruise} m/s on still water, {up} upstream, {down} downstream");
             if (MathF.Abs(up - 2.6f) > 0.15f || down < 5.6f || down > 6.6f) { bad++; Console.WriteLine("  SPEEDS WRONG: upstream should be a walk, downstream a little more than a run"); }
             Console.WriteLine(bad == 0 ? "every seed has its boats" : $"{bad} seeds do not");
+            return bad == 0 ? 0 : 1;
+        }
+        if (args.Contains("--sea"))
+        {
+            // the seabed off the coast (World/WorldLayout.Seabed.cs): what it is like, and what is wrong with it
+            bool one = args.Any(a => a.StartsWith("--seed="));
+            int bad = 0;
+            for (int sd = one ? seed : 1; sd <= (one ? seed : 30); sd++)
+            {
+                WorldLayout.Build(sd);
+                var hfs = WorldGen.Generate();
+                var wrong = SeaProblems(hfs, out string report);
+                if (wrong.Count > 0) bad++;
+                Console.WriteLine($"seed {sd}: {report}" + (wrong.Count > 0 ? "  WRONG: " + string.Join("; ", wrong) : ""));
+            }
+            Console.WriteLine(bad == 0 ? "every seed has its seabed" : $"{bad} seeds do not");
             return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--glide"))
@@ -1281,6 +1298,12 @@ static class Program
         if (mapPath != null) WorldMap.Save(hf, mapPath, mapSize);
         Mountains(hf);
         WorldsEnd(hf);
+        {
+            var sp = SeaProblems(hf, out string seaReport);
+            foreach (var why in sp) Check(false, "the seabed: " + why);
+            Check(true, "the seabed");
+            Console.WriteLine($"  seabed: {seaReport}");
+        }
         // the cable car up the highest peak (CableCar/Model/CableLine.cs)
         var cable = CableLine.Get(hf);
         Check(cable != null, $"there is a cable car up the highest peak ({CableLine.Report})");
@@ -1504,6 +1527,94 @@ static class Program
         return o;
     }
 
+    /// <summary>The seabed off the coast (WorldLayout.Seabed.cs): the shallows, and the ground within reach of anything
+    /// laid out, are what they were with a plain sea; out past them there is room before the storm, a drop-off from a
+    /// shelf to deep water all along the coast, no new land, every kind of seabed, and a trench out of the storm.</summary>
+    static List<string> SeaProblems(Heightfield hf, out string report)
+    {
+        var o = new List<string>();
+        // the same world with a plain sea: what the seabed may not touch must be the same to the last bit
+        WorldLayout.PlainSea = true;
+        var plain = WorldGen.Generate();
+        WorldLayout.PlainSea = false;
+        int moved = 0, risen = 0;
+        float landMoved = 0f;
+        for (float z = 300f; z <= WorldLayout.HalfSize; z += WorldLayout.Cell)
+            for (float x = -WorldLayout.HalfSize; x <= WorldLayout.HalfSize; x += WorldLayout.Cell)
+            {
+                float a = hf.Height(x, z), b = plain.Height(x, z), off = -WorldLayout.CoastDist(x, z);
+                if (a == b) continue;
+                if (off < 0f) landMoved = MathF.Max(landMoved, MathF.Abs(a - b));
+                if ((off >= 0f && off <= WorldLayout.Shallows) || WorldLayout.LaidOutDist(x, z) < 60f) moved++;
+                else if (off > 0f && a > WorldLayout.WaterLevel - 2f && a > b) risen++;
+            }
+        if (moved > 0) o.Add($"{moved} samples of the shallows, the land or near what is laid out moved");
+        // (the land moves only where a side range's foot comes down to the sea, and only a little)
+        if (landMoved > 0.5f) o.Add($"the land moved by up to {landMoved:0.00} m");
+        if (risen > 0) o.Add($"{risen} samples of the seabed rose to within 2 m of the surface");
+
+        // along the coast, every 8 m: how far out one swims before the mist, how deep it gets before that, and how
+        // steep the drop-off is
+        var room = new List<float>();
+        int cols = 0, deepCols = 0, walls = 0, wallCols = 0;
+        float deepest = 0f;
+        for (float x = -700f; x <= 700f; x += 8f)
+        {
+            float coast = WorldLayout.CoastZ(x);
+            float clear = 0f, maxDepth = 0f;
+            bool held = false;
+            for (float off = 0f; off < 400f; off += 2f)
+            {
+                float z = coast + off;
+                if (z > WorldLayout.HalfSize || WorldLayout.Storm(x, z) > 0f) break;
+                clear = off;
+                if (off > WorldLayout.Shallows && WorldLayout.LaidOutDist(x, z) < WorldLayout.SeaFree) held = true;
+                maxDepth = MathF.Max(maxDepth, WorldLayout.WaterLevel - hf.Height(x, z));
+            }
+            room.Add(clear);
+            deepest = MathF.Max(deepest, maxDepth);
+            if (held) continue;
+            cols++;
+            if (maxDepth >= (WorldLayout.SeaFloorAt(x) == WorldLayout.SeaFloor.Sand ? 20f : 25f)) deepCols++;
+            var kind = WorldLayout.SeaFloorAt(x);
+            if (kind == WorldLayout.SeaFloor.Sand || MathF.Abs(x - WorldLayout.TrenchX) < 60f) continue;
+            // (a wall: somewhere over the drop-off it is steeper than 50 degrees)
+            float lip = WorldLayout.DropOff(x, coast);
+            float steep = 0f;
+            for (float off = lip - 10f; off < lip + 40f; off += 1f) steep = MathF.Max(steep, hf.Steepness(x, coast + off));
+            wallCols++;
+            if (steep >= 50f) walls++;
+        }
+        room.Sort();
+        float lo = room[room.Count / 10], mid = room[room.Count / 2];
+        if (mid < 150f) o.Add($"half the coast has less than {mid:0} m of sea before the mist");
+        if (lo < 110f) o.Add($"a tenth of the coast has less than {lo:0} m of sea before the mist");
+        if (cols == 0 || deepCols < cols * 0.9f) o.Add($"only {deepCols} of {cols} stretches of the coast get deep (25 m, off the sand 20) before the mist");
+        if (wallCols > 0 && walls < wallCols * 0.85f) o.Add($"only {walls} of {wallCols} stretches off reef, kelp and canyons have a wall at the drop-off");
+
+        // every kind of seabed has a reach of its own along the open coast
+        var kinds = WorldLayout.SeaReaches.Where(r => r.X1 > -900f && r.X0 < 900f).Select(r => r.Kind).Distinct().Count();
+        if (kinds < 4) o.Add($"only {kinds} kinds of seabed along the coast");
+        // the trench: deep, and clear of the mist for a good way out
+        float tc = WorldLayout.CoastZ(WorldLayout.TrenchX), tl = WorldLayout.DropOff(WorldLayout.TrenchX, tc);
+        float trench = 0f, trenchClear = 0f;
+        for (float off = tl; off < tl + 120f; off += 2f)
+        {
+            float z = tc + off, best = 0f;
+            for (float dx = -WorldLayout.TrenchHalf * 1.5f; dx <= WorldLayout.TrenchHalf * 1.5f; dx += 2f)
+                best = MathF.Max(best, WorldLayout.WaterLevel - hf.Height(WorldLayout.TrenchX + dx, z));
+            trench = MathF.Max(trench, best);
+            if (best >= 55f && WorldLayout.Storm(WorldLayout.TrenchX, z) <= 0f) trenchClear += 2f;
+        }
+        if (trench < 60f) o.Add($"the trench is only {trench:0} m deep");
+        if (trenchClear < 30f) o.Add($"the trench is deep and clear of the mist for only {trenchClear:0} m");
+
+        report = $"{string.Join(" ", WorldLayout.SeaReaches.Select(r => $"{r.Kind.ToString().ToLowerInvariant()}@{r.X0:0}"))}; " +
+            $"trench at x {WorldLayout.TrenchX:0}, {trench:0} m deep ({trenchClear:0} m of it clear); sea before the mist {room[0]:0} / {lo:0} / {mid:0} m (least, tenth, half); " +
+            $"{deepCols} of {cols} free stretches deep, {walls} of {wallCols} walled; deepest {deepest:0} m; the land moved {landMoved:0.00} m at most";
+        return o;
+    }
+
     static void WorldsEnd(Heightfield hf)
     {
         float S(P2 p) => WorldLayout.Storm(p.X, p.Z);
@@ -1545,10 +1656,11 @@ static class Program
         for (float x = -WorldLayout.HalfSize + 20f; x <= WorldLayout.HalfSize - 20f; x += 8f)
         {
             float coast = WorldLayout.CoastZ(x);
-            if (coast + 245f < WorldLayout.HalfSize && !WorldLayout.Lost(x, coast + 245f)) far++;
+            float out_ = WorldLayout.OffCoast * 1.25f + 5f;
+            if (coast + out_ < WorldLayout.HalfSize - WorldLayout.EdgeMargin && !WorldLayout.Lost(x, coast + out_)) far++;
             if (MathF.Abs(x) < 700f && WorldLayout.Storm(x, coast + 60f) > 0f) near++;
         }
-        Check(far == 0, $"nobody swims far out to sea ({far} places 245 m off the coast are open)");
+        Check(far == 0, $"nobody swims far out to sea ({far} places {WorldLayout.OffCoast * 1.25f + 5f:0} m off the coast are open)");
         Check(near == 0, $"the water near the shore is clear of the mist ({near} places 60 m off the coast are not)");
         // the wind blows out of the storm: a step along it and the storm is thinner
         int wind = 0, against = 0;

@@ -57,6 +57,13 @@ holds you back; go on regardless and it throws you down. You wake up on the plaz
 carried you, your horse trotting in after you. On the map the storm is the blank paper round the sheet, so the map
 has no straight border either.
 
+The sea is deep. Past the shallows by the beach a shelf lies a few metres down, out to a drop-off where the floor falls
+away, mostly as a sheer wall, to a deep floor thirty to fifty metres down; the storm stands a good 250 m off the coast,
+so there is plenty of it. Along the coast the seabed changes from reach to reach (a reef with coral heads and
+pinnacles, a rocky kelp shelf, rippled sand flats sloping gently into the deep, canyons cut through the shelf), and
+somewhere a trench runs out from the shelf, over seventy metres deep. By the harbour and wherever something was built by
+the water, the sea floor is what it always was.
+
 Everything you see is generated in code (no imported models or textures): characters, horses, houses, furniture,
 trees and the terrain are built from rounded shapes with a soft toon shader.
 
@@ -421,6 +428,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | animals and flying critters | `Scripts/Ambient/` (an animal class in `Animals.cs`, spawned per yard kind in `AmbientFeature.cs`; yards come from `WorldPlan*.cs`) |
 | the mountains: their shape and peaks, what a cliff is, what climbing costs | `Scripts/World/WorldLayout.Mountains.cs` (the front, the peaks and their names, the feet of the ranges on the valley's sides: `SideFront`, `Into`), `WorldGen.Mountains` and `WorldGen.Sides` (the ground), `Scripts/World/Cliffs.cs` (engine-free: the angles, the breath, `Explore`, which the tests use to check every summit can be climbed); the player's side is `Scripts/Player/PlayerCharacter.Cliff.cs` and `ClimbingFeature.cs` (the ring, the MCP tools) |
 | the world's end: where the storm stands, what it does to a player, how the land's rim winds | `Scripts/World/WorldLayout.Edge.cs` (engine-free: `Storm`, `Lost`, `EdgeDist`, the rim's `RimOut`), `Scripts/World/Storm.cs` (`storm`: the mist, the snow, the fall and the waking in town), `Scripts/Player/PlayerCharacter.Faint.cs` (lying down and getting up), `Scripts/World/Clouds.Wall.cs` (the wall of cloud) |
+| the sea floor: the shelf, the drop-off, the deep, the reaches and the trench | `Scripts/World/WorldLayout.Seabed.cs` (engine-free: `SeabedHeight`, `SeaReaches`, `SeaFloorAt`, `DropOff`, `TrenchX`), asked by `WorldGen.Coast`; `Tests/ModelTest -- --sea` checks it on 30 seeds |
 | what lives and stands in the mountains | the goats' ledges are `Cliffs.Herds` (yards of kind `goats`, `Scripts/Ambient/Goat.cs`), the plants `Vegetation.Heights`, the summit cairns `Scripts/World/WorldDecor.Summits.cs` |
 | the caves: where they open, their rooms and tunnels, their rock, what is in them | `Scripts/Caves/Model/CaveLayout.cs` (engine-free: the sites, growing a cave, the holes in the ground at the mouths), `Cave.cs` (a cave's air as a distance field: `Air`, `FloorAt`, `Route`; the chasm's pit and pillars: `Chasm`, `PitAir`), `CaveMesher.cs` (its surface); `Scripts/Caves/CavesFeature.cs` (`caves`: the meshes, the decor, the dark and the lantern), `CavesFeature.Chasm.cs` (falling into a chasm and waking up outside); the bears are `Scripts/Ambient/PolarBear.cs` (`AnimalMeshes.PolarBear`) |
 | dogs: wild packs, taming, following, waiting outside | `Scripts/Ambient/DogsFeature.cs` (`dogs`: where they live, what a wild and a tame dog does), `DogsFeature.Ways.cs` (where dogs do not go: `NoDogs`; the path they follow; the way round things), `Dog.cs` (the body, its poses and gaits); coats in `AnimalMeshes.Dog` |

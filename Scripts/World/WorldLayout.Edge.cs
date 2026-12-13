@@ -18,8 +18,9 @@ namespace Hearthwick.World
         public const float StormReachMin = 22f, StormReachMax = 150f;
         /// <summary>The storm keeps this far from anything the seed laid out.</summary>
         public const float StormClear = 30f;
-        /// <summary>At sea the storm throws one down about this far off the coast (a quarter more or less).</summary>
-        public const float OffCoast = 190f;
+        /// <summary>At sea the storm throws one down about this far off the coast (a quarter more or less): room for the
+        /// seabed's deep water (WorldLayout.Seabed.cs).</summary>
+        public const float OffCoast = 250f;
         /// <summary>What the HUD calls the storm, on land and at sea.</summary>
         public static readonly string StormName = Loc.N("The World's End"), StormSeaName = Loc.N("The Misty Deep");
 
@@ -45,10 +46,12 @@ namespace Hearthwick.World
         public static float Storm(float x, float z)
         {
             float reach = StormReach(x, z);
+            float off = z - CoastZ(x);
+            // (at sea the storm along the world's edge stays thin: the sea's own, OffCoast out, is what ends it there)
+            if (off > 0f) reach += (StormReachMin - reach) * Noise.Smooth(0f, 80f, off);
             float s = Noise.Smooth(reach + StormWidth, reach, EdgeDist(x, z));
             if (s > 0f && z < -900f)
                 foreach (var p in Peaks) s *= Noise.Smooth(30f, 110f, (new P2(x, z) - p.At).Length);
-            float off = z - CoastZ(x);
             if (off > OffCoast * 0.75f - StormWidth)
             {
                 float far = OffCoast * (1f + 0.25f * Noise.Fbm(x / 210f, z / 210f, Seed + 321, 2));
