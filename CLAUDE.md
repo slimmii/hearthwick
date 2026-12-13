@@ -104,10 +104,28 @@ README.md has the overview, controls and the extension points.
   The world plan, plots and dogs (`Inside`) keep off it. Nerissa is local to every game: she talks to its own player, and
   nothing is sent or saved. The first talk gives the hint at once (`ShackFeature.Hint`), writes the deed `nerissa` (which
   is how the game knows they met) and marks the place on the map (`MapMark` with a `MapSign`) until the crystal is in the
-  bag; with it she explains U, and her mirror opens the creator on the tail (`CreatorPanel.OpenTail`, the dressing room
+  bag; once the player has been a mermaid she tells where the sunken places are (`Tale`), one at a time, the next when
+  that one is found (`SeaRuinsFeature.ToTell`, `Tell`: the place `told:sea:<id>` in the journal, a mark on the map). With
+  the crystal she explains U, and her mirror opens the creator on the tail (`CreatorPanel.OpenTail`, the dressing room
   under water: `CreatorStage.Sea`). That she is a mermaid herself is hinted at, never said: keep it so. Sketched in
   `tools/blender_sketch/shack.py`. MCP `shack` (`go`: beach, porch, mirror; `talk`, `mirror`), `game_state.shack`.
   `--map` shades the water by its depth.
+- **What lives and lies in the sea** (`SeaLife/`; all of it from the seed, the generated ground and the shared clock, so
+  nothing is sent or saved; everything is drawn only while the camera is under water, `DayNight.Submerged`). The sunken
+  places (`Model/SeaPlaces.cs`, engine-free: two wrecks, the town of Underholm, the lighthouse, the grotto in the trench,
+  each a list of `SeaPart`s; `At` is where one is, `Taken` keeps plants and creatures off): `SeaRuinsFeature` builds one
+  when somebody comes near, a part a frame, what one sees being what one bumps into; one swims in at the doors. The
+  chapel's bell (`SeaBell`, E; request and event `sea_bell`) also tolls by itself every `TollHours`. Finding one is a
+  place `sea:<id>` in the journal and on the map (`MapSign.Sunken`, called only what it is, "Wreck"; a `MapMark` without a label is just its sign, and `MapCanvas` puts the labels where there is room). The creatures (`Model/SeaRoutes.cs`, engine-free:
+  `SeaRoute`s round which shoals, turtles, rays and the whale swim, `SeaHome`s of jellyfish, octopuses and sea horses;
+  `SeaCreaturesFeature` draws them and writes who one met (`Meet`) as a `JournalBook.Sea` entry). The garden
+  (`SeaGardenFeature`) is planted in cells round the camera: `Choose` says what grows where, by `WorldLayout.SeaFloorAt`
+  and the depth. `Shaders/sealife.gdshader` does sway, swimming, glow and caustics (vertex alpha 0.5 takes the instance's
+  tint, 0.25 shines: `SeaMat.Lit`); what is see-through down there needs a `RenderPriority` above the water's, or the
+  surface paints over it. Sounds are made in code (`Model/SeaSounds.cs`). `ModelTest -- --sea` checks the places and the
+  routes on 30 seeds. Deeds `wreck`, `sea_bell`, `trench`, `sea_friends`, `every_sea_place`. Sketched in
+  `tools/blender_sketch/seagarden.py`, `searuins.py` and `seacreatures.py`. MCP `sea_places` (`go`: marigold, grey_heron,
+  underholm, lighthouse, grotto; `inside`, `ring`), `sea_life` (`go`: a creature, `nth`, `sing`).
 - `WorldLayout.Build(seed)` is explicit (`Ensure()` builds the default), not a static constructor: generation runs
   `Parallel.For`, and threads touching a type that is still initialising would deadlock.
 - Ask the spatial index (`RoadEdgeDist`, `RiverDist`, `RailSide`, `NearestLot`, `FieldAt`, `PlazaEdgeDist`...) instead
@@ -426,7 +444,7 @@ README.md has the overview, controls and the extension points.
   on the bank facing it; `quick: true` brings a fish at once, `auto: true` pulls and lets go by itself), `fish_pull` (the
   key: pull at the bite, let go while it is held up). `game_state`'s `fishing.phase` goes cast, wait, nibble, bite,
   hooked, show, release. The duck pond (`x: -22, z: 53`) always has two goldfish; fish change with the hour (`time_set`).
-  Journal: `journal_get` (`missing: true` lists what is not found yet), `journal_open` (`section` fish / animals / deeds,
+  Journal: `journal_get` (`missing: true` lists what is not found yet), `journal_open` (`section` fish / animals / sea / deeds,
   `page`; take the screenshot within a second to see the pencil writing), `journal_note` (writes a fish, an animal, a
   dog or a deed as if it had happened; `kind: everything` fills the book, `clear: true` empties it). The mountains write
   themselves in by looking (`JournalFeature.Poll`): a goat within a few metres, a cliff climbed, standing on a summit

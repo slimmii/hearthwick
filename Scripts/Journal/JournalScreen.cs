@@ -1,6 +1,6 @@
-// The journal as one sees it: an open book, written and drawn in pencil (Scribble.cs, Doodles.cs). Three chapters with a
+// The journal as one sees it: an open book, written and drawn in pencil (Scribble.cs, Doodles.cs). Four chapters with a
 // tab each: the fish (every kind there is: the ones not caught yet are faint outlines with a hint where to look), the
-// animals and the dogs, and the deeds. Whatever is new since the book was last open scribbles itself in, one entry after
+// animals and the dogs, the sea (what lives there and what lies there), and the deeds. Whatever is new since the book was last open scribbles itself in, one entry after
 // the other, while one watches: the outline, the details, the colour, then the words.
 // JournalCard is the slip of paper in the corner of the screen that does the same for one entry, the moment it is
 // written down (a fish just caught, a new friend, a deed).
@@ -18,8 +18,11 @@ namespace Hearthwick.Journal
     public sealed partial class JournalScreen : Control, UI.IPage
     {
         public JournalFeature Feature;
-        public static readonly string[] Sections = { "fish", "animals", "deeds" };
-        static readonly string[] TabNames = { Loc.N("Fish"), Loc.N("Animals"), Loc.N("Deeds") };
+        public static readonly string[] Sections = { "fish", "animals", "sea", "deeds" };
+        static readonly string[] TabNames = { Loc.N("Fish"), Loc.N("Animals"), Loc.N("Sea"), Loc.N("Deeds") };
+        /// <summary>Where a chapter's tab sticks out of the book.</summary>
+        static float TabX(int i) => 606f + i * 146f;
+        const float TabW = 136f;
         public string Section { get; private set; } = "fish";
         public int Spread { get; private set; }
 
@@ -36,7 +39,7 @@ namespace Hearthwick.Journal
         bool skip;
         JournalEntry writing, finished;
         readonly HashSet<JournalEntry> fresh = new();     // new on this visit: they keep their "new!"
-        readonly Rect2[] tabRects = new Rect2[3];
+        readonly Rect2[] tabRects = new Rect2[Sections.Length];
         Rect2 prevRect, nextRect;
         Pencil pen;
 
@@ -54,6 +57,7 @@ namespace Hearthwick.Journal
         {
             "fish" => Math.Max(1, (FishKinds.All.Count + 11) / 12),
             "animals" => 1 + Math.Max(0, (Book.Count(JournalBook.Dog) - 6 + 11) / 12),
+            "sea" => 1,
             _ => Math.Max(1, (Deeds.All.Count + 9) / 10),
         };
 
@@ -98,6 +102,7 @@ namespace Hearthwick.Journal
         {
             "fish" => Book.Of(JournalBook.Fish).Count(e => !e.Seen),
             "animals" => Book.Entries.Count(e => !e.Seen && (e.Kind == JournalBook.Animal || e.Kind == JournalBook.Dog)),
+            "sea" => Book.Entries.Count(e => !e.Seen && JournalBook.OfTheSea(e)),
             _ => Book.Of(JournalBook.Deed).Count(e => !e.Seen),
         };
 
@@ -112,6 +117,10 @@ namespace Hearthwick.Journal
                 case "animals":
                     if (spread == 0) foreach (var a in JournalBook.Animals) yield return Book.Find(JournalBook.Animal, a);
                     foreach (var d in Dogs(spread)) yield return d;
+                    break;
+                case "sea":
+                    foreach (var a in JournalBook.SeaLife) yield return Book.Find(JournalBook.Sea, a);
+                    foreach (var p in Feature.SunkenPlaces) yield return Book.Find(JournalFeature.Place, p.JournalId);
                     break;
                 default:
                     foreach (var d in Deeds.All.All.Skip(spread * 10).Take(10)) yield return Book.Find(JournalBook.Deed, d.Id);
@@ -139,7 +148,7 @@ namespace Hearthwick.Journal
         public override void _Input(InputEvent e)
         {
             if (!Visible || e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb) return;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < Sections.Length; i++)
                 if (tabRects[i].HasPoint(mb.Position)) { Go(Sections[i]); GetViewport().SetInputAsHandled(); return; }
             if (prevRect.HasPoint(mb.Position)) { Turn(-1); GetViewport().SetInputAsHandled(); }
             else if (nextRect.HasPoint(mb.Position)) { Turn(1); GetViewport().SetInputAsHandled(); }
@@ -182,9 +191,9 @@ namespace Hearthwick.Journal
             int sec = Array.IndexOf(Sections, Section);
 
             // the tabs stick out over the top of the right page (the open chapter's is part of the page)
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < Sections.Length; i++)
             {
-                var r = R(650f + i * 172f, i == sec ? -64f : -56f, 158f, 90f);
+                var r = R(TabX(i), i == sec ? -64f : -56f, TabW, 90f);
                 tabRects[i] = r;
                 Box(r, i == sec ? Paper : PaperEdge.Darkened(0.06f), 12f, CoverDark, 2f);
             }
@@ -194,8 +203,8 @@ namespace Hearthwick.Journal
             Box(R(-7f, -5f, BookW + 14f, BookH + 13f), PaperEdge.Darkened(0.12f), 9f);
             Box(R(-3f, -2f, BookW + 6f, BookH + 7f), PaperEdge, 8f);
             Box(R(0f, 0f, BookW, BookH), Paper, 7f);
-            for (int i = 0; i < 3; i++)
-                if (i == sec) DrawRect(R(652f + i * 172f, -4f, 154f, 12f), Paper);   // the open tab runs into the page
+            for (int i = 0; i < Sections.Length; i++)
+                if (i == sec) DrawRect(R(TabX(i) + 2f, -4f, TabW - 4f, 12f), Paper);   // the open tab runs into the page
             for (int i = 0; i < 16; i++)
             {
                 float a = 0.11f * Mathf.Pow(1f - i / 16f, 2f);
@@ -213,10 +222,12 @@ namespace Hearthwick.Journal
 
             // ---- everything from here on is pencil
             pen.Begin();
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < Sections.Length; i++)
             {
                 var r = tabRects[i];
-                float sz = 19f * u;
+                float sz = 19f;
+                while (sz > 11f && Pencil.Measure(Loc.T(TabNames[i]), sz) > TabW - 22f) sz -= 0.5f;
+                sz *= u;
                 pen.TextCentred(Loc.T(TabNames[i]), r.Position + new Vector2(r.Size.X * 0.5f, 31f * u), sz, i == sec ? Lead : Soft, 1.7f, 40 + i);
                 int nu = Unseen(Sections[i]);
                 if (nu > 0 && i != sec) pen.Stroke(Pencil.Ellipse(r.Position + new Vector2(r.Size.X - 18f * u, 14f * u), 7f * u, 7f * u), Red, 2.2f, 1f, 90 + i);
@@ -226,6 +237,7 @@ namespace Hearthwick.Journal
             {
                 case "fish": FishPages(); break;
                 case "animals": AnimalPages(); break;
+                case "sea": SeaPages(); break;
                 default: DeedPages(); break;
             }
             pen.Begin();
@@ -431,6 +443,46 @@ namespace Hearthwick.Journal
             }
         }
 
+        // ---- the sea: who lives there on the left, what lies there on the right
+
+        void SeaPages()
+        {
+            Heading(0, Loc.T("The sea"), Loc.F("{0} of {1} met", Book.Count(JournalBook.Sea), JournalBook.SeaLife.Length), 500);
+            for (int i = 0; i < JournalBook.SeaLife.Length; i++)
+                SeaThing(0, i, false, JournalBook.SeaLife[i], Book.Find(JournalBook.Sea, JournalBook.SeaLife[i]), true, null);
+            var places = Feature.SunkenPlaces;
+            Heading(1, Loc.T("Down below"), Loc.F("{0} of {1} found", places.Count(p => Book.Has(JournalFeature.Place, p.JournalId)), places.Count), 540);
+            for (int i = 0; i < places.Count; i++)
+                SeaThing(1, i, i == places.Count - 1 && i % 2 == 0, places[i].JournalId, Book.Find(JournalFeature.Place, places[i].JournalId), false,
+                    Book.Has(JournalFeature.Place, places[i].ToldId) ? Loc.T("Nerissa put it on my map") : null);
+        }
+
+        /// <summary>A creature or a place, six to a page; what is not found yet is an outline with a question mark, or a hint.</summary>
+        void SeaThing(int page, int i, bool alone, string id, JournalEntry e, bool creature, string hint)
+        {
+            float cx = page * PageW + Margin + (alone ? 124f : (i % 2) * 248f), cy = 138f + (i / 2) * 204f;
+            int seed = 5000 + page * 500 + i * 31;
+            if (e == null)
+            {
+                pen.Begin();
+                Doodles.Sea(pen, id, R(cx + 52f, cy, 130f, 130f), seed, false);
+                if (hint != null) pen.TextCentred(hint, D(cx + 117f, cy + 160f), 12.5f * u, Blue, 1.35f, seed + 1);
+                else pen.TextCentred("?", D(cx + 117f, cy + 160f), 22f * u, Faint, 1.9f, seed + 1);
+                return;
+            }
+            Entry(e, () =>
+            {
+                Doodles.Sea(pen, id, R(cx + 46f, cy - 6f, 142f, 142f), seed);
+                string name = NameOf(e);
+                float size = 19f;
+                while (size > 11f && Pencil.Measure(name, size) > 238f) size -= 0.5f;
+                pen.TextCentred(name, D(cx + 117f, cy + 152f), size * u, Lead, 1.9f, seed + 1);
+                pen.TextCentred(creature ? Loc.F("met one on day {0}", e.Day) : Loc.F("found on day {0}", e.Day), D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
+                if (creature && !string.IsNullOrEmpty(e.Place)) pen.TextCentred(Hearthwick.World.WorldLayout.ShowRegion(e.Place), D(cx + 117f, cy + 189f), 11.5f * u, Blue, 1.3f, seed + 3);
+                if (fresh.Contains(e)) NewMark(D(cx + 180f, cy + 18f), seed + 6);
+            });
+        }
+
         // ---- deeds: five to a page, a box to tick
 
         void DeedPages()
@@ -562,12 +614,16 @@ namespace Hearthwick.Journal
                 JournalBook.Fish => cur.New ? Loc.T("a new fish!") : Loc.T("caught one!"),
                 JournalBook.Dog => Loc.T("a new friend!"),
                 JournalBook.Deed => Loc.T("a deed done!"),
+                JournalFeature.Place => Loc.T("found down below!"),
                 _ => Loc.T("for my journal:"),
             };
             pen.Text(head, D(18f, 34f), 15f * u, cur.New || e.Kind != JournalBook.Fish ? Red : Soft, 1.7f, seed);
             var box = fish ? new Rect2(D(40f, 44f), D(220f, 110f)) : new Rect2(D(92f, 42f), D(116f, 116f));
             Doodles.Entry(pen, e, box, seed + 1);
-            pen.TextCentred(JournalScreen.NameOf(e), D(w * 0.5f, h - 52f), 21f * u, Lead, 2f, seed + 2);
+            string name = JournalScreen.NameOf(e);
+            float big = 21f;
+            while (big > 12f && Pencil.Measure(name, big) > w - 24f) big -= 0.5f;
+            pen.TextCentred(name, D(w * 0.5f, h - 52f), big * u, Lead, 2f, seed + 2);
             string line = e.Kind switch
             {
                 JournalBook.Fish => cur.Record ? Loc.F("{0} cm  - my biggest yet!", (int)MathF.Round(cur.Size))
@@ -575,6 +631,16 @@ namespace Hearthwick.Journal
                     : Loc.F("{0} cm", (int)MathF.Round(cur.Size)),
                 JournalBook.Deed => Loc.T(Deeds.All.Get(e.Id)?.How ?? ""),
                 JournalBook.Dog => Loc.T("we are friends now"),
+                JournalFeature.Place => e.Id switch
+                {
+                    "sea:marigold" => Loc.T("the fish are her crew now"), "sea:grey_heron" => Loc.T("broken in two, but still proud"), "sea:underholm" => Loc.T("a whole town, and nobody home"),
+                    "sea:lighthouse" => Loc.T("who keeps the light on?"), _ => Loc.T("so many colours, so far down!"),
+                },
+                JournalBook.Sea => e.Id switch
+                {
+                    "turtle" => Loc.T("we swam side by side"), "seahorse" => Loc.T("so small! it held on to the weed"), "octopus" => Loc.T("it waved, I waved back"),
+                    "jellyfish" => Loc.T("look, but do not touch"), "ray" => Loc.T("it flew right past me"), _ => Loc.T("I heard it sing"),
+                },
                 _ => e.Id switch { "horse" => Loc.T("I rode one!"), "goat" => Loc.T("I got close to one"), "polar_bear" => Loc.T("face to face, in its cave!"), _ => Loc.T("I led one on a rope") },
             };
             float size = 13.5f;

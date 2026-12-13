@@ -180,6 +180,13 @@ her and she tells you, and marks it on your map. Come back with it and her mirro
 pattern, the colours, what you wear on top and in your hair. How does she know all this? She has a tub in there. For her
 feet.
 
+**Down below** there is a lot to swim past: coral gardens, kelp forests, lanterns that grow in the dark, shoals that part
+for you, turtles, manta rays, jellyfish, sea horses in the grass, an octopus that waves and a whale that sings. And there
+is what the sea took: two wrecks, the town of Underholm with its chapel (swim up to the bell and ring it), a lighthouse
+with its stairs still going up, and at the bottom of the trench a grotto full of crystals. Once you have been a mermaid,
+Nerissa tells you where to look, one place at a time, and puts it on your map. The chapel's bell also tolls every few
+hours: follow it.
+
 **The train** runs round the loop and waits about 25 seconds at every station. Walk up to it on the platform and press E
 to board: you sit in an open carriage and the camera follows the train. At a stop, E gets you off. T skips ahead to the
 next stop (the clock moves on). If the train isn't there, press E at the station house to wait for it: time passes and
@@ -275,7 +282,8 @@ back to its mooring. The others see you row, and where you leave a boat it stays
 **The journal** (J) is a book you keep in pencil. *Fish* has a place for each of the sixteen kinds: drawn and coloured in
 once you caught one, with the biggest you landed, a tally of how many and a star for a whopper, and until then a faint
 outline with a hint where to look. *Animals* has the farm animals you led on a rope, the horse you rode, the mountain
-goat and the polar bear you met and the dogs that became your friends, each as it looked. *Deeds* is the list of things done (a first
+goat and the polar bear you met and the dogs that became your friends, each as it looked. *Sea* has who you met under the water, and the sunken places
+you found. *Deeds* is the list of things done (a first
 catch, fishing by moonlight, a ride on the train, a ride in the cable car, the northern lights, a first cliff climbed, a summit, every summit of
 the range, deep into a cave, face to face with a polar bear, over a chasm in a cave (or down it), waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
 itself in while you watch (Space hurries the pencil), and a slip of paper in the corner of the screen shows each new
@@ -459,6 +467,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the Crystal of the Sea | `Scripts/Diving/Model/CrystalSpot.cs` (engine-free: where it lies), `Scripts/Diving/SeaCrystalFeature.cs` (`sea_crystal`: the clam, the glint), `SeaCrystalMeshes.cs`; sketched in `tools/blender_sketch/seacrystal.py` |
 | mermaids: turning into one, how they swim, their tails | `Scripts/Diving/MermaidFeature.cs` (`mermaid`: the key, when it works, turning back), `Scripts/Player/PlayerCharacter.Mermaid.cs` (swimming, leaping), `Scripts/Characters/CharacterRig.Mermaid.cs` (the tail's bones and poses), `CharacterParts.Mermaid.cs` (a new tail, pattern, top or headpiece is one entry); sketched in `tools/blender_sketch/mermaid.py` |
 | Nerissa and her shack | `Scripts/Shack/Model/ShackSpot.cs` (engine-free: where it stands), `Scripts/Shack/ShackFeature.cs` (`shack`: Nerissa, what she says, the mirror, the marks on the map), `ShackMeshes.cs`; the mirror is `CreatorPanel.OpenTail`; sketched in `tools/blender_sketch/shack.py` |
+| what lives in the sea, and the sunken places | `Scripts/SeaLife/Model/` (engine-free: `SeaPlaces.cs` where the wrecks, the town, the lighthouse and the grotto lie, `SeaRoutes.cs` who swims where); `SeaRuinsFeature.cs` and `SeaRuinMeshes.cs`, `SeaCreaturesFeature.cs` and `SeaCreatureMeshes.cs`, `SeaGardenFeature.cs` (`Choose`: what grows where) and `SeaGardenMeshes.cs`; the drawings in the journal are `Scripts/Journal/Doodles.Sea.cs`; sketched in `tools/blender_sketch/seagarden.py`, `searuins.py`, `seacreatures.py` |
 | what lives and stands in the mountains | the goats' ledges are `Cliffs.Herds` (yards of kind `goats`, `Scripts/Ambient/Goat.cs`), the plants `Vegetation.Heights`, the summit cairns `Scripts/World/WorldDecor.Summits.cs` |
 | the caves: where they open, their rooms and tunnels, their rock, what is in them | `Scripts/Caves/Model/CaveLayout.cs` (engine-free: the sites, growing a cave, the holes in the ground at the mouths), `Cave.cs` (a cave's air as a distance field: `Air`, `FloorAt`, `Route`; the chasm's pit and pillars: `Chasm`, `PitAir`), `CaveMesher.cs` (its surface); `Scripts/Caves/CavesFeature.cs` (`caves`: the meshes, the decor, the dark and the lantern), `CavesFeature.Chasm.cs` (falling into a chasm and waking up outside); the bears are `Scripts/Ambient/PolarBear.cs` (`AnimalMeshes.PolarBear`) |
 | dogs: wild packs, taming, following, waiting outside | `Scripts/Ambient/DogsFeature.cs` (`dogs`: where they live, what a wild and a tame dog does), `DogsFeature.Ways.cs` (where dogs do not go: `NoDogs`; the path they follow; the way round things), `Dog.cs` (the body, its poses and gaits); coats in `AnimalMeshes.Dog` |

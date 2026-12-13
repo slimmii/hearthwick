@@ -10,7 +10,7 @@ using Hearthwick.World;
 namespace Hearthwick.UI
 {
     /// <summary>What a mark looks like: a pet's paw, a little house, a twinkle.</summary>
-    public enum MapSign { Paw, House, Twinkle }
+    public enum MapSign { Paw, House, Twinkle, Sunken }
 
     /// <summary>Something a feature marks on the map (a pet: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.</summary>
     public readonly record struct MapMark(Vector3 At, string Label, string Id, MapSign Sign = MapSign.Paw);
@@ -119,6 +119,15 @@ namespace Hearthwick.UI
         /// <summary>The painted sheet, painting it first if it is not yet (the Pets page's little map).</summary>
         public Texture2D Sheet() { if (tex == null) Paint(); return tex; }
 
+        /// <summary>Water by how deep it is, in bands like a sea chart's: the shallows, the shelf, the deep behind the drop-off,
+        /// the trench.</summary>
+        static Color Water(float deep)
+        {
+            var c = new Color("#7cc7d9").Lerp(new Color("#4f9cc6"), Mathf.Clamp(deep / 6f, 0f, 1f));
+            foreach (var (from, to, tint) in new[] { (15f, 19f, "#3a7fb0"), (29f, 33f, "#2f6c9e"), (52f, 58f, "#24517f") }) c = c.Lerp(new Color(tint), Mathf.SmoothStep(from, to, deep));
+            return c;
+        }
+
         void Paint()
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -135,7 +144,7 @@ namespace Hearthwick.UI
                     var p = new P2(wx, wz);
                     Color c;
                     float water = hf.WaterAt(wx, wz);
-                    if (!float.IsNaN(water)) c = new Color("#7cc7d9").Lerp(new Color("#3f86b8"), Mathf.Clamp((water - h) / 6f, 0f, 1f));
+                    if (!float.IsNaN(water)) c = Water(water - h);
                     else
                     {
                         float t = Mathf.Clamp(h / 70f, 0f, 1f);
@@ -220,6 +229,7 @@ namespace Hearthwick.UI
             DrawRect(new Rect2(origin - new Vector2(10, 10), new Vector2(side + 20, tall + 20)), UiTheme.Brown, false, 3f);
             DrawTextureRect(tex, new Rect2(origin, new Vector2(side, tall)), false);
             var font = GetThemeDefaultFont();
+            var taken = new List<Rect2>();       // what the marks' labels keep off: the towns' names, the signs, each other
             // the railway (sleepers and rails), its stations
             var rail = WorldLayout.Rail;
             var hf = Screen.World.HF;
@@ -264,6 +274,7 @@ namespace Hearthwick.UI
                 var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, size);
                 DrawStringOutline(font, m - new Vector2(sz.X * 0.5f, 0), name, HorizontalAlignment.Left, -1, size, 6, new Color("#fbf3e0"));
                 DrawString(font, m - new Vector2(sz.X * 0.5f, 0), name, HorizontalAlignment.Left, -1, size, UiTheme.Ink);
+                taken.Add(new Rect2(m.X - sz.X * 0.5f, m.Y - size, sz.X, size + 4f));
             }
             // the mountains: the range's name along its foot, a little triangle on every peak with its name and height
             {
@@ -296,13 +307,6 @@ namespace Hearthwick.UI
                         Label(m + new Vector2(0, 18), cv.Name, 12, new Color("#3b3f4b"));
                     }
             }
-            // the coast and the sea's name
-            {
-                var m = ToMap(0, WorldLayout.CoastBase + 230f);
-                string name = WorldLayout.ShowRegion(WorldLayout.CoastName);
-                var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 18);
-                DrawString(font, m - new Vector2(sz.X * 0.5f, 0), name, HorizontalAlignment.Left, -1, 18, new Color("#eaf6fb"));
-            }
             // the train, and you (an arrow the way you face)
             var train = Screen.World.Feature<Trains.RailwayFeature>()?.Train;
             if (train != null)
@@ -322,11 +326,11 @@ namespace Hearthwick.UI
                         bool ringed = mk.Id != null && mk.Id == Screen.Highlight;
                         int k = marks.FindIndex(x => x.Sign == mk.Sign && x.At.DistanceTo(m) < 16f);
                         if (k < 0) marks.Add((m, new List<string> { mk.Label }, ringed, mk.Sign));
-                        else { marks[k].Names.Add(mk.Label); if (ringed) marks[k] = (marks[k].At, marks[k].Names, true, mk.Sign); }
+                        else { if (!marks[k].Names.Contains(mk.Label)) marks[k].Names.Add(mk.Label); if (ringed) marks[k] = (marks[k].At, marks[k].Names, true, mk.Sign); }
                     }
-            bool anyMarks = marks.Exists(x => x.Sign == MapSign.Paw);
-            foreach (var (m, names, ringed, sign) in marks)
+            foreach (var (m, _, ringed, sign) in marks)
             {
+                taken.Add(new Rect2(m - new Vector2(11f, 11f), new Vector2(22f, 22f)));
                 if (ringed)
                 {
                     float pulse = 15f + 3f * Mathf.Sin(Time.GetTicksMsec() * 0.006f);
@@ -347,22 +351,56 @@ namespace Hearthwick.UI
                         DrawColoredPolygon(star, new Color("#2a9fb8"));
                         break;
                     }
+                    case MapSign.Sunken:
+                        // (an anchor)
+                        DrawArc(m + new Vector2(0f, -4.6f), 1.8f, 0f, Mathf.Tau, 12, UiTheme.Brown, 1.4f, true);
+                        DrawLine(m + new Vector2(0f, -2.8f), m + new Vector2(0f, 6f), UiTheme.Brown, 1.8f, true);
+                        DrawLine(m + new Vector2(-3f, -0.8f), m + new Vector2(3f, -0.8f), UiTheme.Brown, 1.6f, true);
+                        DrawArc(m + new Vector2(0f, 0.8f), 5.2f, 0.25f, Mathf.Pi - 0.25f, 16, UiTheme.Brown, 1.8f, true);
+                        break;
                     default:
                         DrawCircle(m + new Vector2(0, 2.4f), 3.4f, UiTheme.Brown);
                         foreach (var toe in new[] { new Vector2(-4f, -1.6f), new Vector2(-1.4f, -4.2f), new Vector2(1.4f, -4.2f), new Vector2(4f, -1.6f) })
                             DrawCircle(m + toe, 1.7f, UiTheme.Brown);
                         break;
                 }
-                string label = string.Join(" · ", names);
-                int ls = ringed ? 15 : 12;
-                var lsz = font.GetStringSize(label, HorizontalAlignment.Left, -1, ls);
-                var lat = m + new Vector2(-lsz.X * 0.5f, sign == MapSign.Twinkle ? -15f : 24f);   // (over it: the shack is never far)
-                DrawStringOutline(font, lat, label, HorizontalAlignment.Left, -1, ls, 6, new Color("#fbf3e0"));
-                DrawString(font, lat, label, HorizontalAlignment.Left, -1, ls, UiTheme.Ink);
             }
             var pl = Screen.World.Player;
             var pp = (pl.Riding ?? (Node3D)pl).GlobalPosition;
             var pm = ToMap(pp.X, pp.Z);
+            taken.Add(new Rect2(pm - new Vector2(11f, 11f), new Vector2(22f, 22f)));
+            // a name goes where there is room for it: the first of these places that is free, or else the freest
+            void Name(string text, int size, Color ink, Color? edge, IEnumerable<Vector2> middles)
+            {
+                var sz = font.GetStringSize(text, HorizontalAlignment.Left, -1, size);
+                float best = float.MaxValue; var at = new Rect2();
+                foreach (var mid in middles)
+                {
+                    var r = new Rect2(mid - new Vector2(sz.X * 0.5f, size * 0.6f), new Vector2(sz.X, size * 1.2f));
+                    float over = 0f;
+                    foreach (var t in taken) { var x = t.Intersection(r); over += x.Size.X * x.Size.Y; }
+                    if (over < best) { best = over; at = r; }
+                    if (over <= 0f) break;
+                }
+                taken.Add(at);
+                var foot = at.Position + new Vector2(0f, size * 0.96f);
+                if (edge is Color e) DrawStringOutline(font, foot, text, HorizontalAlignment.Left, -1, size, 6, e);
+                DrawString(font, foot, text, HorizontalAlignment.Left, -1, size, ink);
+            }
+            foreach (var (m, names, ringed, _) in marks)
+            {
+                string label = string.Join(" · ", names.FindAll(n => !string.IsNullOrEmpty(n)));
+                if (label.Length == 0) continue;
+                int ls = ringed ? 15 : 12;
+                float half = font.GetStringSize(label, HorizontalAlignment.Left, -1, ls).X * 0.5f;
+                Name(label, ls, UiTheme.Ink, new Color("#fbf3e0"), new[] { m + new Vector2(0f, 20f), m + new Vector2(half + 15f, 0f), m - new Vector2(half + 15f, 0f), m - new Vector2(0f, 20f) });
+            }
+            // the coast's name, out at sea where nothing lies in its way
+            {
+                var along = new List<Vector2>();
+                foreach (float x in new[] { 0f, -120f, 120f, -240f, 240f, -360f, 360f, -480f, 480f, -600f, 600f }) along.Add(ToMap(x, WorldLayout.CoastZ(x) + 125f));
+                Name(WorldLayout.ShowRegion(WorldLayout.CoastName), 17, new Color("#eaf6fb"), null, along);
+            }
             float yaw = pl.Facing;
             var fwd = new Vector2(-Mathf.Sin(yaw), -Mathf.Cos(yaw));
             var right = new Vector2(-fwd.Y, fwd.X);
@@ -370,14 +408,15 @@ namespace Hearthwick.UI
             DrawColoredPolygon(arrow, Colors.White);
             DrawPolyline(new[] { arrow[0], arrow[1], arrow[2], arrow[3], arrow[0] }, UiTheme.Ink, 2f, true);
             // a legend
-            // (under the sheet, in as many lines as it takes to stay as wide as it)
+            bool Any(MapSign s) => marks.Exists(x => x.Sign == s);
+            // (under the sheet, as wide as the window has room for; only the signs there are)
             var lines = new List<string>();
             const string gap = "      ";
-            foreach (var item in new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), anyMarks ? Loc.T("Your pets: paws") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") })
+            foreach (var item in new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), Any(MapSign.Paw) ? Loc.T("Your pets: paws") : null, Any(MapSign.Sunken) ? Loc.T("Sunken places: anchors") : null, Any(MapSign.Twinkle) ? Loc.T("Something to find: stars") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") })
             {
                 if (item == null) continue;
                 string longer = lines.Count == 0 ? item : lines[^1] + gap + item;
-                if (lines.Count > 0 && font.GetStringSize(longer, HorizontalAlignment.Left, -1, 16).X <= side + 20f) lines[^1] = longer;
+                if (lines.Count > 0 && font.GetStringSize(longer, HorizontalAlignment.Left, -1, 16).X <= vp.X - 80f) lines[^1] = longer;
                 else lines.Add(item);
             }
             for (int i = 0; i < lines.Count; i++)

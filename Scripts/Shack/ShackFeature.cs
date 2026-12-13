@@ -2,7 +2,8 @@
 // keeps it. The first time someone talks to her she tells them where to look for the Crystal of the Sea (which way along
 // the beach, and how far), and the place is marked on their map until they have it. With the crystal in the bag she says
 // how to use it, and her mirror shows them as a mermaid: the creator's tail tabs (UI/CreatorPanel.cs, OpenTail). Why she
-// knows all this, she never quite says.
+// knows all this, she never quite says. Whoever has been a mermaid hears from her where the sunken places are
+// (SeaLife/SeaRuinsFeature.cs), one at a time, the next when that one is found.
 //
 // She is the same in every game and only talks to the player of this one, so nothing is sent; nothing is saved either:
 // having met her is the deed `nerissa` in the player's journal, and the tail is part of their look.
@@ -21,6 +22,8 @@ using Hearthwick.Diving.Model;
 using Hearthwick.Journal;
 using Hearthwick.Mcp;
 using Hearthwick.Player;
+using Hearthwick.SeaLife;
+using Hearthwick.SeaLife.Model;
 using Hearthwick.Shack.Model;
 using Hearthwick.UI;
 using Hearthwick.Villagers;
@@ -129,7 +132,7 @@ namespace Hearthwick.Shack
         Nerissa her;
         SeaMirror mirror;
         bool called, explained;
-        int chat;
+        int chat, idle;
 
         public ShackSpot Spot { get; private set; }
         public bool HasCrystal => world.Feature<BagFeature>()?.Has(BagItems.SeaCrystal) ?? false;
@@ -196,7 +199,7 @@ namespace Hearthwick.Shack
             Post(HerSpot.X, HerSpot.Y, HerSpot.Z, 0.28f, 1.5f);
         }
 
-        public void NewGame() { called = explained = false; chat = 0; her?.Hush(); }
+        public void NewGame() { called = explained = false; chat = idle = 0; her?.Hush(); }
         public void Load(JsonNode data) => NewGame();
 
         public void Tick(double delta)
@@ -278,7 +281,37 @@ namespace Hearthwick.Shack
                 chat = 0;
                 return;
             }
-            her.Say(Friendly[chat++ % Friendly.Length]);
+            // (where to go next comes first, and again every other time)
+            if (Wrote("mermaid") && world.Feature<SeaRuinsFeature>() is SeaRuinsFeature ruins && ruins.ToTell(Spot.Foot) is SeaPlace lies && (ruins.Tell(lies) is bool news && news || chat % 2 == 0))
+            {
+                if (news) world.Toast(Loc.T("Marked on your map: where Nerissa says something lies"));
+                her.Say(Tale(lies), Tens(MathF.Abs(lies.At.X - Spot.Foot.X)), Tens(MathF.Max(0f, lies.At.Z - WorldLayout.CoastZ(lies.At.X))));
+                chat = 1;
+                return;
+            }
+            chat++;
+            her.Say(Friendly[idle++ % Friendly.Length]);
+        }
+
+        static string Tens(float metres) => (Math.Max(1, (int)MathF.Round(metres / 10f)) * 10).ToString();
+
+        /// <summary>What she says about a sunken place: {0} metres along the beach, {1} out to sea.</summary>
+        string Tale(SeaPlace p)
+        {
+            bool west = p.At.X < Spot.Foot.X;
+            return p.Kind switch
+            {
+                SeaPlaceKind.Wreck => west ? Loc.N("Have you been to the Marigold? A pretty little ship, she only wanted a rest. {0} metres west along the beach, then {1} straight out. Mind the mast.")
+                    : Loc.N("Have you been to the Marigold? A pretty little ship, she only wanted a rest. {0} metres east along the beach, then {1} straight out. Mind the mast."),
+                SeaPlaceKind.DeepWreck => west ? Loc.N("The Grey Heron broke in two, poor thing, and her captain never came back for his chest. {0} metres west, then {1} out. She lies deep.")
+                    : Loc.N("The Grey Heron broke in two, poor thing, and her captain never came back for his chest. {0} metres east, then {1} out. She lies deep."),
+                SeaPlaceKind.Town => west ? Loc.N("Underholm! {0} metres west and {1} out, and then down. If you get lost, wait for the chapel's bell and follow it. I learned to swim there. To walk. I said walk.")
+                    : Loc.N("Underholm! {0} metres east and {1} out, and then down. If you get lost, wait for the chapel's bell and follow it. I learned to swim there. To walk. I said walk."),
+                SeaPlaceKind.Lighthouse => west ? Loc.N("There's a lighthouse that forgot to stay above the water. {0} metres west, {1} out. Go in at the door and swim up the stairs, it's quicker than climbing them.")
+                    : Loc.N("There's a lighthouse that forgot to stay above the water. {0} metres east, {1} out. Go in at the door and swim up the stairs, it's quicker than climbing them."),
+                _ => west ? Loc.N("Now the best one. {0} metres west and {1} out the sea floor drops away. Go all the way down into the dark, until it isn't dark any more.")
+                    : Loc.N("Now the best one. {0} metres east and {1} out the sea floor drops away. Go all the way down into the dark, until it isn't dark any more."),
+            };
         }
 
         /// <summary>Into the mirror: the tail, with the crystal in the bag. Null when it opens, or why not.</summary>
@@ -317,7 +350,7 @@ namespace Hearthwick.Shack
             if (Spot == null || !Met) yield break;
             yield return new MapMark(new Vector3(Spot.At.X, Spot.Ground, Spot.At.Z), Loc.T("Nerissa's shack"), "shack", MapSign.House);
             if (!HasCrystal && CrystalSpot.Get(w.HF) is CrystalSpot c)
-                yield return new MapMark(new Vector3(c.Beach.X, 0f, c.Beach.Z), Loc.T("The sea twinkles here"), "crystal_hint", MapSign.Twinkle);
+                yield return new MapMark(new Vector3(c.Beach.X, 0f, c.Beach.Z), null, "crystal_hint", MapSign.Twinkle);
         }
 
         // ---------------------------------------------------------------- MCP

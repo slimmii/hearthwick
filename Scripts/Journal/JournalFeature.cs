@@ -1,5 +1,5 @@
 // The player's journal (J): the fish they caught (and let go), the farm animals they led, the dogs that became their
-// friends, and the deeds they did. The book itself is data (Model/JournalBook.cs); this feature keeps it, writes things
+// friends, what they met and found in the sea, and the deeds they did. The book itself is data (Model/JournalBook.cs); this feature keeps it, writes things
 // down as they happen, and shows it (JournalScreen.cs: the book; JournalCard: the slip of paper that scribbles a new
 // entry in the corner of the screen).
 // The journal is the player's own, so it is not part of the world's save (which a guest gets from the host, and which
@@ -36,6 +36,8 @@ namespace Hearthwick.Journal
 
         public JournalBook Book { get; private set; } = new();
         GameWorld world;
+        /// <summary>The sunken places of this sea, for the sea's chapter.</summary>
+        public IReadOnlyList<SeaLife.Model.SeaPlace> SunkenPlaces => world?.Feature<SeaLife.SeaRuinsFeature>()?.Places ?? Array.Empty<SeaLife.Model.SeaPlace>();
         JournalScreen screen;
         JournalCard card;
         float pollIn;
@@ -97,7 +99,7 @@ namespace Hearthwick.Journal
         public Noted Note(string kind, string id, string name, string place = null, float size = 0f, string look = null, bool count = false, bool hold = false)
         {
             var n = Book.Note(kind, id, name, world.Time.Day, world.Time.Hour, place ?? Here(), size, look, count);
-            if (kind != Place && (n.New || hold)) card?.Show(n, hold);
+            if ((kind != Place || JournalBook.OfTheSea(n.Entry)) && (n.New || hold)) card?.Show(n, hold);
             return n;
         }
 
@@ -225,7 +227,8 @@ namespace Hearthwick.Journal
         {
             ["open"] = IsOpen, ["section"] = screen?.Section, ["page"] = screen?.Spread ?? 0,
             ["fish"] = Book.Count(JournalBook.Fish), ["animals"] = Book.Count(JournalBook.Animal), ["dogs"] = Book.Count(JournalBook.Dog),
-            ["deeds"] = Book.Count(JournalBook.Deed), ["unseen"] = Book.Entries.Count(e => !e.Seen && e.Kind != Place),
+            ["sea"] = Book.Count(JournalBook.Sea), ["sunken_places"] = Book.Of(Place).Count(JournalBook.OfTheSea),
+            ["deeds"] = Book.Count(JournalBook.Deed), ["unseen"] = Book.Entries.Count(e => !e.Seen && (e.Kind != Place || JournalBook.OfTheSea(e))),
         };
 
         static JsonObject EntryJson(JournalEntry e)
@@ -243,7 +246,7 @@ namespace Hearthwick.Journal
                 S.Object(("missing", S.Bool("also list what is not found yet (default false)"))), (c, a) =>
             {
                 var o = (JsonObject)McpState();
-                foreach (var kind in new[] { JournalBook.Fish, JournalBook.Animal, JournalBook.Dog, JournalBook.Deed, Place })
+                foreach (var kind in new[] { JournalBook.Fish, JournalBook.Animal, JournalBook.Dog, JournalBook.Sea, JournalBook.Deed, Place })
                 {
                     var arr = new JsonArray();
                     foreach (var e in Book.Of(kind)) arr.Add(EntryJson(e));
@@ -259,9 +262,9 @@ namespace Hearthwick.Journal
                 }
                 return McpToolResult.Json(o);
             });
-            reg.AddSync("journal_open", "Opens the journal (the J key) at a chapter, or shuts it. Chapters: fish, animals, deeds. 'page' turns to a " +
+            reg.AddSync("journal_open", "Opens the journal (the J key) at a chapter, or shuts it. Chapters: fish, animals, sea, deeds. 'page' turns to a " +
                 "spread of that chapter (0 is the first). Take a screenshot to see it: new entries scribble themselves in over a second or two.",
-                S.Object(("open", S.Bool("false shuts it (default true)")), ("section", S.Str("the chapter", "fish", "animals", "deeds")), ("page", S.Num("the spread, from 0", 0, 20))), (c, a) =>
+                S.Object(("open", S.Bool("false shuts it (default true)")), ("section", S.Str("the chapter", "fish", "animals", "sea", "deeds")), ("page", S.Num("the spread, from 0", 0, 20))), (c, a) =>
             {
                 if (screen == null) throw new McpToolException("the journal is not ready yet (the game has to be playing)");
                 bool open = a.Bool("open", true);
@@ -271,9 +274,9 @@ namespace Hearthwick.Journal
                 return McpToolResult.Json(McpState());
             });
             reg.AddSync("journal_note", "Writes something in the journal as if it had happened (for looking at the journal's pages without playing " +
-                "for hours): a fish by its species id with a length, an animal (sheep, pig, cow, horse, goat), a dog by name, a deed " +
+                "for hours): a fish by its species id with a length, an animal (sheep, pig, cow, horse, goat), a dog by name, a creature of the sea (turtle, seahorse, octopus, jellyfish, ray, whale) or a sunken place (sea:marigold...), a deed " +
                 "by id, or 'everything'. 'clear' empties the journal first.",
-                S.Object(("kind", S.Str("what to write down", "fish", "animal", "dog", "deed", "everything")), ("id", S.Str("the species, animal kind, dog's name or deed id")),
+                S.Object(("kind", S.Str("what to write down", "fish", "animal", "dog", "sea", "deed", "everything")), ("id", S.Str("the species, animal kind, dog's name or deed id")),
                     ("cm", S.Num("a fish's length (default: a middling one)", 1, 300)), ("clear", S.Bool("empty the journal first (default false)")),
                     ("seen", S.Bool("mark what is written as already seen, so it does not scribble itself in (default false)"))), (c, a) =>
             {
@@ -296,6 +299,11 @@ namespace Hearthwick.Journal
                         if (id.Length == 0) throw new McpToolException("a dog needs a name (id)");
                         Note(JournalBook.Dog, id, id, look: (Math.Abs(id.GetHashCode()) % AnimalMeshes.DogLooks) + (id.Length % 3 == 0 ? ",pup" : ""));
                         break;
+                    case "sea":
+                        if (SunkenPlaces.FirstOrDefault(q => q.JournalId == id) is SeaLife.Model.SeaPlace lies) Note(Place, lies.JournalId, lies.Name, lies.Name);
+                        else if (JournalBook.SeaLife.Contains(id)) Note(JournalBook.Sea, id, JournalBook.SeaName(id));
+                        else throw new McpToolException("what the sea has: " + string.Join(", ", JournalBook.SeaLife.Concat(SunkenPlaces.Select(q => q.JournalId))));
+                        break;
                     case "deed":
                         if (Deeds.All.Get(id) == null) throw new McpToolException("no deed '" + id + "': " + string.Join(", ", Deeds.All.All.Select(d => d.Id)));
                         Deed(id);
@@ -306,11 +314,13 @@ namespace Hearthwick.Journal
                         foreach (var s in FishKinds.All.All) { if (i++ % 4 != 3) FishOf(s, MathF.Round(s.MinCm + (s.MaxCm - s.MinCm) * (0.2f + 0.6f * ((i * 37) % 10) / 10f))); }
                         foreach (var k in JournalBook.Animals.Take(3)) Book.Note(JournalBook.Animal, k, JournalBook.AnimalName(k), world.Time.Day, world.Time.Hour, Here(), count: false);
                         foreach (var (n, l) in new[] { ("Biscuit", "0"), ("Pepper", "1,pup"), ("Snowy", "3") }) Book.Note(JournalBook.Dog, n, n, world.Time.Day, world.Time.Hour, Here(), look: l, count: false);
+                        foreach (var k in JournalBook.SeaLife.Take(4)) Book.Note(JournalBook.Sea, k, JournalBook.SeaName(k), world.Time.Day, world.Time.Hour, Here(), count: false);
+                        foreach (var q in SunkenPlaces.Take(3)) Book.Note(Place, q.JournalId, q.Name, world.Time.Day, world.Time.Hour, q.Name, count: false);
                         foreach (var d in Deeds.All.All.Take(9)) Book.Note(JournalBook.Deed, d.Id, d.Name, world.Time.Day, world.Time.Hour, Here(), count: false);
                         break;
                     }
                     default:
-                        if (!a.Bool("clear", false)) throw new McpToolException("kind is one of: fish, animal, dog, deed, everything");
+                        if (!a.Bool("clear", false)) throw new McpToolException("kind is one of: fish, animal, dog, sea, deed, everything");
                         break;
                 }
                 if (a.Bool("seen", false)) foreach (var e in Book.Entries.ToList()) Book.MarkSeen(e);

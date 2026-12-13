@@ -64,7 +64,6 @@ namespace Hearthwick
             ("You are turning already", "Je bent al aan het veranderen"),
             // Nerissa and her shack on the beach (Shack/ShackFeature.cs)
             ("Nerissa's shack", "Het hutje van Nerissa"),
-            ("The sea twinkles here", "Hier glinstert de zee"),
             ("Marked on your map: where Nerissa saw the sea twinkle", "Op je kaart gezet: waar Nerissa de zee zag glinsteren"),
             ("Look in the mirror", "In de spiegel kijken"),
             ("Choose your tail in the mirror", "Je staart kiezen in de spiegel"),
@@ -85,6 +84,30 @@ namespace Hearthwick
             ("You found her! Listen. Swim out until your feet don't touch the bottom, and press {0}. Once more to turn back. And do look in my mirror first: you'll want to choose your tail.", "Je hebt het gevonden! Luister. Zwem tot je niet meer kunt staan en druk op {0}. Nog een keer om terug te veranderen. En kijk eerst even in mijn spiegel: je wilt vast je staart kiezen."),
             ("That one only shows what the sea sees. Bring me something of hers first, and look again.", "Die laat alleen zien wat de zee ziet. Breng me eerst iets van haar, en kijk dan nog eens."),
             ("Oh, that suits you! The tide will be jealous.", "O, wat staat dat je goed! Het tij wordt er jaloers van."),
+            // the sunken places (SeaLife/Model/SeaPlaces.cs), and what Nerissa tells about them
+            ("The wreck of the Marigold", "Het wrak van de Goudsbloem"),
+            ("The wreck of the Grey Heron", "Het wrak van de Blauwe Reiger"),
+            ("Drowned Underholm", "Het verdronken Underholm"),
+            ("The drowned lighthouse", "De verdronken vuurtoren"),
+            ("The crystal grotto", "De kristalgrot"),
+            ("Ring the bell", "Luid de klok"),
+            ("Town", "Dorp"),
+            ("Lighthouse", "Vuurtoren"),
+            ("Grotto", "Grot"),
+            ("Wreck", "Wrak"),
+            ("Sunken places: anchors", "Gezonken plekken: ankers"),
+            ("Something to find: stars", "Iets te vinden: sterren"),
+            ("Marked on your map: where Nerissa says something lies", "Op je kaart gezet: waar volgens Nerissa iets ligt"),
+            ("Have you been to the Marigold? A pretty little ship, she only wanted a rest. {0} metres west along the beach, then {1} straight out. Mind the mast.", "Ben je al bij de Goudsbloem geweest? Een lief scheepje, ze wilde alleen maar even rusten. {0} meter naar het westen langs het strand, dan {1} recht de zee in. Pas op voor de mast."),
+            ("Have you been to the Marigold? A pretty little ship, she only wanted a rest. {0} metres east along the beach, then {1} straight out. Mind the mast.", "Ben je al bij de Goudsbloem geweest? Een lief scheepje, ze wilde alleen maar even rusten. {0} meter naar het oosten langs het strand, dan {1} recht de zee in. Pas op voor de mast."),
+            ("The Grey Heron broke in two, poor thing, and her captain never came back for his chest. {0} metres west, then {1} out. She lies deep.", "De Blauwe Reiger is in tweeën gebroken, het arme ding, en haar kapitein is nooit teruggekomen voor zijn kist. {0} meter naar het westen, dan {1} de zee in. Ze ligt diep."),
+            ("The Grey Heron broke in two, poor thing, and her captain never came back for his chest. {0} metres east, then {1} out. She lies deep.", "De Blauwe Reiger is in tweeën gebroken, het arme ding, en haar kapitein is nooit teruggekomen voor zijn kist. {0} meter naar het oosten, dan {1} de zee in. Ze ligt diep."),
+            ("Underholm! {0} metres west and {1} out, and then down. If you get lost, wait for the chapel's bell and follow it. I learned to swim there. To walk. I said walk.", "Underholm! {0} meter naar het westen en {1} de zee in, en dan naar beneden. Als je verdwaalt, wacht dan op de klok van de kapel en zwem eropaf. Daar heb ik leren zwemmen. Lopen. Ik zei lopen."),
+            ("Underholm! {0} metres east and {1} out, and then down. If you get lost, wait for the chapel's bell and follow it. I learned to swim there. To walk. I said walk.", "Underholm! {0} meter naar het oosten en {1} de zee in, en dan naar beneden. Als je verdwaalt, wacht dan op de klok van de kapel en zwem eropaf. Daar heb ik leren zwemmen. Lopen. Ik zei lopen."),
+            ("There's a lighthouse that forgot to stay above the water. {0} metres west, {1} out. Go in at the door and swim up the stairs, it's quicker than climbing them.", "Er is een vuurtoren die vergat boven water te blijven. {0} meter naar het westen, {1} de zee in. Ga door de deur naar binnen en zwem de trap op, dat gaat sneller dan klimmen."),
+            ("There's a lighthouse that forgot to stay above the water. {0} metres east, {1} out. Go in at the door and swim up the stairs, it's quicker than climbing them.", "Er is een vuurtoren die vergat boven water te blijven. {0} meter naar het oosten, {1} de zee in. Ga door de deur naar binnen en zwem de trap op, dat gaat sneller dan klimmen."),
+            ("Now the best one. {0} metres west and {1} out the sea floor drops away. Go all the way down into the dark, until it isn't dark any more.", "En dan nu de mooiste. {0} meter naar het westen en {1} de zee in valt de zeebodem weg. Zwem helemaal naar beneden, het donker in, tot het niet donker meer is."),
+            ("Now the best one. {0} metres east and {1} out the sea floor drops away. Go all the way down into the dark, until it isn't dark any more.", "En dan nu de mooiste. {0} meter naar het oosten en {1} de zee in valt de zeebodem weg. Zwem helemaal naar beneden, het donker in, tot het niet donker meer is."),
         };
     }
 }

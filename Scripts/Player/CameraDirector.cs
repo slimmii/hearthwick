@@ -7,6 +7,7 @@
 // Yaw is the camera's angle around the target: 0 puts the camera south (+z) of the target looking north (-z).
 using System;
 using Godot;
+using Hearthwick.Characters;
 using Hearthwick.Core;
 
 namespace Hearthwick.Player
@@ -84,7 +85,7 @@ namespace Hearthwick.Player
         public override void _Process(double delta)
         {
             float dt = (float)Math.Min(delta, 0.05);
-            if (Mode == CamMode.Fixed) return;
+            if (Mode == CamMode.Fixed) { if (unseen != null && IsInstanceValid(unseen)) unseen.Visible = true; unseen = null; return; }
             // keys typed into a text field are not for the camera
             bool typing = GameInput.Typing;
             if ((Mode == CamMode.Follow || Mode == CamMode.Orbit) && !typing)
@@ -99,7 +100,16 @@ namespace Hearthwick.Player
                 case CamMode.Creator: CreatorView(dt); break;
             }
             snap = false;
+            // in a tight spot (a drowned tower, a narrow cave) it comes so close that it would be inside the player's head:
+            // then one looks out of their eyes, and they are not drawn
+            var close = Mode == CamMode.Follow && Target is PlayerCharacter me && IsInstanceValid(me) && smoothDist < (unseen != null ? 1.35f : 1.1f) ? me.Rig : null;
+            if (close == unseen) return;
+            if (unseen != null && IsInstanceValid(unseen)) unseen.Visible = true;
+            unseen = close;
+            if (unseen != null) unseen.Visible = false;
         }
+
+        CharacterRig unseen;
 
         void Follow(float dt)
         {

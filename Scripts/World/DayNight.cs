@@ -61,7 +61,7 @@ namespace Hearthwick.World
         /// <summary>The water's own colour near the surface and far down, and how thick it is (fog density) just under the
         /// surface; it thickens with the depth.</summary>
         static readonly Color ShallowWater = new(0.13f, 0.45f, 0.52f), DeepWater = new(0.02f, 0.1f, 0.17f);
-        const float WaterFog = 0.055f;
+        const float WaterFog = 0.044f;
 
         /// <summary>The wind (m/s, x east / y south) that drifts the clouds.</summary>
         public Vector2 Wind = new(4.2f, -1.6f);

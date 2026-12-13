@@ -32,6 +32,7 @@ using Hearthwick.World;
 using Hearthwick.Bags;
 using Hearthwick.Diving.Model;
 using Hearthwick.Shack.Model;
+using Hearthwick.SeaLife.Model;
 
 static class Program
 {
@@ -1659,10 +1660,18 @@ static class Program
             if (!sh.Inside(sh.At.X, sh.Ground + ShackSpot.Deck, sh.At.Z) || sh.Inside(foot.X, sh.Ground, foot.Z)) o.Add("inside the shack is not inside it");
         }
 
+        // the sunken places and the creatures' ways (SeaLife/Model)
+        var places = SeaPlaces.Get(hf);
+        foreach (var why in SeaRoutes.Check(hf)) o.Add(why);
+        var placesAgain = SeaPlaces.Find(hf);
+        if (!placesAgain.Select(p => (p.Kind, p.At, p.Yaw, p.Parts.Count)).SequenceEqual(places.Select(p => (p.Kind, p.At, p.Yaw, p.Parts.Count)))) o.Add("the sunken places are somewhere else the second time");
+        string sunken = string.Join(", ", places.Select(p => $"{p.Id} {p.Depth:0} m down ({p.At.X:0}, {p.At.Z:0}){(p.Kind == SeaPlaceKind.Town ? $" {p.Parts.Count(q => q.Kind == SeaPartKind.House)} houses" : "")}"));
+        string swimmers = string.Join(" ", SeaRoutes.Get(hf).Routes.GroupBy(r => r.Kind).Select(g => $"{g.Count()} {g.Key}").Concat(SeaRoutes.Get(hf).Homes.GroupBy(r => r.Kind).Select(g => $"{g.Count()} {g.Key}")));
+
         report = $"{string.Join(" ", WorldLayout.SeaReaches.Select(r => $"{r.Kind.ToString().ToLowerInvariant()}@{r.X0:0}"))}; " +
             $"trench at x {WorldLayout.TrenchX:0}, {trench:0} m deep ({trenchClear:0} m of it clear); sea before the mist {room[0]:0} / {lo:0} / {mid:0} m (least, tenth, half); " +
             $"{deepCols} of {cols} free stretches deep, {walls} of {wallCols} walled; deepest {deepest:0} m; the land moved {landMoved:0.00} m at most; " +
-            $"the farthest beach {farBeach:0} m; the crystal {crystal}; the shack {shack}";
+            $"the farthest beach {farBeach:0} m; the crystal {crystal}; the shack {shack}; sunken: {sunken}; {swimmers}";
         return o;
     }
 

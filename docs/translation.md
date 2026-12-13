@@ -35,6 +35,8 @@ Informal and warm: *je* / *jij*, never *u*. Short sentences, the cozy tone of th
 | Crystal of the Sea | Kristal van de Zee |
 | mermaid | zeemeermin |
 | Nerissa's shack | het hutje van Nerissa |
+| the wreck of the Marigold / the Grey Heron | het wrak van de Goudsbloem / de Blauwe Reiger |
+| the drowned lighthouse / the crystal grotto | de verdronken vuurtoren / de kristalgrot |
 | deed(s) (the journal's achievements) | wapenfeit(en) |
 | plot (a player's lot) / mark out | perceel / afbakenen |
 | lot (a house's place) | kavel |

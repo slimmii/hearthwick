@@ -12,7 +12,7 @@ using Hearthwick.Fishing;
 
 namespace Hearthwick.Journal
 {
-    public static class Doodles
+    public static partial class Doodles
     {
         public static readonly Color Lead = Palette.Hex("#4a3a2e");
         static readonly Color Faint = new(Palette.Hex("#8a7a66"), 0.42f);
@@ -310,6 +310,7 @@ namespace Hearthwick.Journal
         /// <summary>The little drawing beside a deed (Deed.Doodle).</summary>
         public static void Icon(Pencil pen, string doodle, Rect2 box, int seed, bool done = true)
         {
+            if (SeaIcon(pen, doodle, box, seed, done)) return;
             var k = In(pen, box, seed, done);
             Color gold = Palette.Hex("#f2c14e"), blue = Palette.Hex("#3b97b3"), red = Palette.Hex("#d9553f"), wood = Palette.Hex("#9a6640"), grey = Palette.Hex("#8f949c");
             switch (doodle)
@@ -811,7 +812,7 @@ namespace Hearthwick.Journal
             }
         }
 
-        /// <summary>The drawing for a journal entry (a fish, an animal, a dog, a deed).</summary>
+        /// <summary>The drawing for a journal entry (a fish, an animal, a dog, a creature of the sea or a sunken place, a deed).</summary>
         public static void Entry(Pencil pen, JournalEntry e, Rect2 box, int seed)
         {
             switch (e.Kind)
@@ -819,6 +820,7 @@ namespace Hearthwick.Journal
                 case JournalBook.Fish: if (FishKinds.All.Get(e.Id) is FishSpecies sp) Fish(pen, sp, box, seed); break;
                 case JournalBook.Animal: Animal(pen, e.Id, box, seed); break;
                 case JournalBook.Dog: { var (look, pup) = DogLook(e.Look); Dog(pen, look, pup, box, seed); break; }
+                case JournalBook.Sea: case JournalFeature.Place: Sea(pen, e.Id, box, seed); break;
                 case JournalBook.Deed: Icon(pen, Deeds.All.Get(e.Id)?.Doodle ?? "star", box, seed); break;
             }
         }

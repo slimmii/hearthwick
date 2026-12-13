@@ -51,6 +51,18 @@ namespace Hearthwick.Player
             Velocity = new Vector3(Velocity.X, Math.Min(Velocity.Y, -1.2f), Velocity.Z);
         }
 
+        /// <summary>For the tools: under water here and now (after a teleport), with a full breath and no splash.</summary>
+        public void DiveNow()
+        {
+            float water = GameWorld.Current?.Terrain.WaterAt(GlobalPosition.X, GlobalPosition.Z) ?? float.NaN;
+            if (float.IsNaN(water) || water - GlobalPosition.Y < FloatDepth) return;
+            Swimming = Diving = true;
+            Immersion = water - GlobalPosition.Y;
+            capsule.Height = DiveCapsule;
+            Velocity = Vector3.Zero;
+            FillAir();
+        }
+
         /// <summary>Ends a dive (at the surface, out of the water, fainting, a teleport).</summary>
         void EndDive()
         {
