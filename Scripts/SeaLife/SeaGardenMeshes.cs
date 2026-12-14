@@ -25,10 +25,11 @@ namespace Hearthwick.SeaLife
         }
 
         public static ShaderMaterial Still => Get("still", _ => { });
-        /// <summary>Swaying `amount` metres at `height` over the foot, parted `push` metres by a diver.</summary>
-        public static ShaderMaterial Sway(float amount, float height, float push = 0f) => Get($"sway{amount}:{height}:{push}", m =>
+        /// <summary>Swaying `amount` metres at `height` over the foot, parted `push` metres by a diver; it starts to shrink away
+        /// `sight` metres off (gone 14 m on, before its cell is hidden).</summary>
+        public static ShaderMaterial Sway(float amount, float height, float push = 0f, float sight = 47f) => Get($"sway{amount}:{height}:{push}:{sight}", m =>
         {
-            m.SetShaderParameter("sway", amount); m.SetShaderParameter("sway_height", height); m.SetShaderParameter("push", push);
+            m.SetShaderParameter("sway", amount); m.SetShaderParameter("sway_height", height); m.SetShaderParameter("push", push); m.SetShaderParameter("sight", sight);
         });
         public static ShaderMaterial Fish => Get("fish", m => { m.SetShaderParameter("swim", 0.13f); m.SetShaderParameter("rim", 0.4f); });
 

@@ -12,6 +12,7 @@ using Godot;
 using Hearthwick.Ambient;
 using Hearthwick.Art;
 using Hearthwick.Core;
+using Hearthwick.Diving;
 using Hearthwick.Fishing;
 using Hearthwick.Journal;
 using Hearthwick.Mcp;
@@ -53,6 +54,8 @@ namespace Hearthwick.SeaLife
         List<SeaRoute> shoals;
         Swarm[] fish;
         Swarm jelly, horses;
+        readonly Dictionary<(int, int), float> lit = new();
+        double drifted;
         AudioStreamPlayer3D song;
         double frozenT;
         long sung = long.MinValue;
@@ -246,12 +249,24 @@ namespace Hearthwick.SeaLife
         {
             int j = 0, h = 0;
             float t = (float)(now % 100000.0);
+            var glow = world.Feature<MermaidGlowFeature>();
+            float since = (float)Math.Clamp(now - drifted, 0.0, 0.25);
+            drifted = now;
+            // (one a mermaid swims by lights up, and fades slowly behind her)
+            float Lit((int, int) who, float stir)
+            {
+                if (!lit.TryGetValue(who, out float v) && stir <= 0f) return 0f;
+                v = stir > v ? Mathf.MoveToward(v, stir, since * 2.5f) : Mathf.Max(v - since * 0.16f, 0f);
+                if (v > 0f) lit[who] = v; else lit.Remove(who);
+                return v;
+            }
             foreach (var o in life.Homes)
             {
                 if (o.Kind == SeaCreature.Jellyfish)
                 {
                     var mid = new Vector3(o.X, o.Y, o.Z);
                     if (mid.DistanceSquaredTo(eye) > Sight * Sight) continue;
+                    bool near = glow != null && glow.Stir(mid, 14f) > 0f;
                     var tint = SeaCreatureMeshes.JellyTints[(o.Seed >> 3) % SeaCreatureMeshes.JellyTints.Length];
                     int n = 12 + (o.Seed >> 7) % 12;
                     for (int i = 0; i < n && j < Jellies; i++)
@@ -260,7 +275,7 @@ namespace Hearthwick.SeaLife
                         var p = mid + new Vector3(Mathf.Cos(a) * d, (H(o.Seed, i * 4 + 2) - 0.5f) * 7f + 1.1f * Mathf.Sin(t * 0.11f + ph * 30f), Mathf.Sin(a) * d);
                         float size = Mathf.Lerp(0.6f, 2f, Mathf.Pow(H(o.Seed, i * 4 + 3), 2f));
                         var b = new Basis(new Vector3(Mathf.Sin(ph * 9f), 0f, Mathf.Cos(ph * 9f)), 0.18f * Mathf.Sin(t * 0.2f + ph * 12f)) * new Basis(Vector3.Up, ph * 6f);
-                        jelly.Set(j++, new Transform3D(b.Scaled(Vector3.One * size), p), tint, new Color(ph, 0.6f * H(o.Seed, i + 90), 0f, 0f));
+                        jelly.Set(j++, new Transform3D(b.Scaled(Vector3.One * size), p), tint, new Color(ph, 0.6f * H(o.Seed, i + 90), Lit((o.Seed, i), near ? glow.Stir(p, 5.5f) : 0f), 0f));
                     }
                 }
                 else if (o.Kind == SeaCreature.Seahorse)

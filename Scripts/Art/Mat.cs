@@ -25,12 +25,14 @@ namespace Hearthwick.Art
             return m;
         });
 
-        /// <summary>A mermaid's scales and fins: a wet sheen at the edges, the scales' pattern or none.</summary>
+        /// <summary>A mermaid's scales and fins: a wet sheen at the edges, the scales' pattern or none; in the dark of
+        /// the sea they shine of themselves (Diving/MermaidGlow.cs).</summary>
         public static ShaderMaterial Fishy(bool scales) => Get("fishy:" + scales, () =>
         {
             var m = New();
             if (scales) { m.SetShaderParameter("pattern", ProcTex.Get("scales")); m.SetShaderParameter("pattern_mix", 0.85f); }
             m.SetShaderParameter("rim", scales ? 0.75f : 0.5f);
+            m.SetShaderParameter("sea_glow", scales ? 0.35f : 0.28f);
             return m;
         });
 

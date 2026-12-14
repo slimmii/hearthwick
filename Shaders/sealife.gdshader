@@ -13,12 +13,16 @@ render_mode specular_disabled;
 global uniform float hw_night;
 global uniform float hw_time;
 global uniform vec4 hw_push0;
+// where mermaids swam a moment ago (Diving/MermaidGlow.cs): 0..1 over the floor, one texel a metre, going round every
+// 128 m; what grows there has lit up and fades again
+global uniform sampler2D hw_wake : filter_linear, repeat_enable;
 #include "res://Shaders/caustics.gdshaderinc"
 
 uniform float sway = 0.0;
 uniform float sway_height = 1.0;
 uniform float sway_speed = 0.7;
 uniform float push = 0.0;
+uniform float sight = 47.0;
 uniform float swim = 0.0;
 uniform float flap = 0.0;
 uniform float wave = 0.0;
@@ -32,6 +36,7 @@ uniform float softness = 0.5;
 varying vec3 world_pos;
 varying vec3 world_normal;
 varying float lit_part;
+varying float alive;
 
 vec3 srgb_to_linear(vec3 c) {
 	return mix(c / 12.92, pow((c + vec3(0.055)) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
@@ -39,6 +44,7 @@ vec3 srgb_to_linear(vec3 c) {
 
 void vertex() {
 	lit_part = COLOR.a < 0.4 ? 1.0 : 0.0;
+	alive = INSTANCE_CUSTOM.a > 0.5 && swim <= 0.0 && COLOR.a < 0.75 ? 1.0 : 0.0;
 	if (swim <= 0.0 && COLOR.a < 0.75 && INSTANCE_CUSTOM.a > 0.5) COLOR.rgb *= INSTANCE_CUSTOM.rgb;
 	COLOR.a = 1.0;
 	if (swim > 0.0) {
@@ -76,6 +82,10 @@ void vertex() {
 		}
 		VERTEX += transpose(MODEL_NORMAL_MATRIX) * off;
 	}
+	if (swim <= 0.0 && INSTANCE_CUSTOM.a > 0.5) {
+		// (what grows comes up out of the floor as one nears it, before its cell is hidden: SeaGardenFeature's Sight)
+		VERTEX *= 1.0 - smoothstep(sight, sight + 14.0, distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD));
+	}
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -88,6 +98,14 @@ void fragment() {
 	SPECULAR = 0.0;
 	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	EMISSION = a * pow(f, 3.0) * rim + c * lit_part * glow * (0.75 + 0.35 * f);
+	if (alive > 0.5 && hw_sea.y > 0.0) {
+		float w = texture(hw_wake, world_pos.xz / 128.0).r * (1.0 - smoothstep(44.0, 56.0, distance(world_pos.xz, CAMERA_POSITION_WORLD.xz)));
+		if (w > 0.004) {
+			// (a shimmer running up it)
+			float run = 0.72 + 0.28 * sin(hw_time * 3.2 - world_pos.y * 5.0 + world_pos.x * 1.7 + world_pos.z * 1.3);
+			EMISSION += c * w * run * mix(0.18, 1.0, sea_dark(world_pos, hw_night)) * (0.4 + 1.7 * f * f + 1.5 * lit_part);
+		}
+	}
 }
 
 void light() {

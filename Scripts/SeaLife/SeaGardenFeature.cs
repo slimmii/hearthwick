@@ -61,15 +61,15 @@ namespace Hearthwick.SeaLife
             Add("table", SeaGardenMeshes.Table(), SeaMat.Still);
             Add("tubes", SeaGardenMeshes.Tubes(), SeaMat.Still);
             Add("anemone", SeaGardenMeshes.Anemone(), SeaMat.Sway(0.05f, 0.35f), 36f);
-            Add("kelp0", SeaGardenMeshes.Kelp(70), SeaMat.Sway(0.75f, 6f, 0.7f), 76f);
-            Add("kelp1", SeaGardenMeshes.Kelp(170), SeaMat.Sway(0.75f, 6f, 0.7f), 76f);
+            Add("kelp0", SeaGardenMeshes.Kelp(70), SeaMat.Sway(0.75f, 6f, 0.7f, 62f), 76f);
+            Add("kelp1", SeaGardenMeshes.Kelp(170), SeaMat.Sway(0.75f, 6f, 0.7f, 62f), 76f);
             Add("grass", SeaGardenMeshes.Grass(), SeaMat.Sway(0.16f, 0.7f, 0.35f), 42f);
             for (int i = 0; i < 3; i++) Add("rock" + i, SeaGardenMeshes.Rock(7 + i * 5), SeaMat.Still, 66f);
             Add("star", SeaGardenMeshes.Starfish(), SeaMat.Still, 26f);
             Add("urchin", SeaGardenMeshes.Urchin(), SeaMat.Still, 24f);
             Add("shell", SeaGardenMeshes.Shell(), SeaMat.Still, 22f);
-            Add("lantern0", SeaGardenMeshes.Lantern(120), SeaMat.Sway(0.12f, 1f, 0.25f), 66f);
-            Add("lantern1", SeaGardenMeshes.Lantern(220), SeaMat.Sway(0.12f, 1f, 0.25f), 66f);
+            Add("lantern0", SeaGardenMeshes.Lantern(120), SeaMat.Sway(0.12f, 1f, 0.25f, 62f), 76f);
+            Add("lantern1", SeaGardenMeshes.Lantern(220), SeaMat.Sway(0.12f, 1f, 0.25f, 62f), 76f);
             Add("pen", SeaGardenMeshes.SeaPen(), SeaMat.Sway(0.1f, 1f, 0.2f), 60f);
         }
 

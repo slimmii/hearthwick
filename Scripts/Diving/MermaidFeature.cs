@@ -4,6 +4,7 @@
 // how they swim then is Player/PlayerCharacter.Mermaid.cs. It never happens by itself; U again turns them back, and so
 // does leaving the sea: the shallows, a boat, fainting. For the others it is a flag of the player's state
 // (StateFlags.Mermaid) and the tail is in the look they have anyway. Nothing is saved: one wakes up on legs. Deed `mermaid`.
+// A mermaid sees further and clearer under water than a diver (DayNight.SeaEyes), and she glows: Diving/MermaidGlow.cs.
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
@@ -25,6 +26,9 @@ namespace Hearthwick.Diving
         public const string Action = "mermaid";
         /// <summary>Water this deep (metres, scaled by the character's height) to turn in, and the least a mermaid stays one in.</summary>
         const float TurnDepth = 1.7f, StayDepth = 1.25f;
+
+        /// <summary>How long the eyes take to change (seconds).</summary>
+        const float EyesTime = 1.4f;
 
         GameWorld world;
         BecomeFx fx;
@@ -136,6 +140,8 @@ namespace Hearthwick.Diving
             }
             else if (p.Mermaid) Stay(dt);
             fx.Tick(dt);
+            // (the sea opens up to her as she turns, and closes in again)
+            world.Time.SeaEyes = Mathf.MoveToward(world.Time.SeaEyes, p.Mermaid ? 1f : 0f, dt / EyesTime);
 
             // (the others' tails lie along the seabed as the player's does)
             foreach (var o in SharedWorld.Others)

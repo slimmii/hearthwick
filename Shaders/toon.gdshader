@@ -14,6 +14,8 @@ uniform float pattern_mix = 0.0;
 uniform float rim = 0.22;
 uniform vec4 emission : source_color = vec4(0.0);
 uniform float night_emission = 0.0;
+// shining of itself in the dark of the sea (a mermaid's tail)
+uniform float sea_glow = 0.0;
 uniform float wrap = 0.18;
 uniform float softness = 0.5;
 
@@ -40,6 +42,7 @@ void fragment() {
 	SPECULAR = 0.0;
 	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	EMISSION = emission.rgb + ALBEDO * pow(f, 3.0) * rim + ALBEDO * night_emission * hw_night;
+	if (sea_glow > 0.0) EMISSION += c.rgb * sea_glow * sea_dark(world_pos, hw_night) * (0.55 + 0.9 * f);
 }
 
 void light() {

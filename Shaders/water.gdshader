@@ -32,6 +32,8 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform vec3 shallow : source_color = vec3(0.45, 0.85, 0.86);
+// the water's own colour as a diver sees it now (DayNight.WaterColor)
+uniform vec3 under : source_color = vec3(0.13, 0.45, 0.52);
 uniform vec3 deep : source_color = vec3(0.13, 0.47, 0.66);
 uniform vec2 flow = vec2(0.0, 0.0);
 
@@ -62,7 +64,8 @@ void fragment() {
 		vec3 to_cam = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 		float overhead = smoothstep(0.55, 0.85, -to_cam.y);
 		vec3 sky = texture(screen_tex, SCREEN_UV + (n - 0.85) * 0.04).rgb;
-		vec3 mirror = deep * 0.45 + shallow * 0.08 * n;
+		// (the colour of the water round it, so the surface runs out into it)
+		vec3 mirror = under * (0.82 + 0.2 * n);
 		ALBEDO = vec3(0.0);
 		ROUGHNESS = 1.0;
 		EMISSION = mix(mirror, sky * 1.15 + shallow * 0.2, overhead) + vec3(0.35) * rip * overhead;

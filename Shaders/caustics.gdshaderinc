@@ -1,6 +1,7 @@
 // Light rippling on what lies under the water (the seabed, a diver, a wreck): a web of bright lines that wobble and
 // drift, two layers of it crossing. hw_sea (Diving/DivingFeature.cs): x the height of the surface the camera is under,
-// y how strong (0 with the camera out of the water: nothing is drawn then).
+// y how strong (0 with the camera out of the water: nothing is drawn then), z whether a mermaid looks (0..1: the light
+// reaches further down for her).
 global uniform vec4 hw_sea;
 
 float caustic_layer(vec2 p, float t) {
@@ -20,7 +21,7 @@ float caustics(vec2 xz, float t) {
 float caustic_light(vec3 p, float n_up, float t, float night) {
 	if (hw_sea.y < 0.001 || p.y > hw_sea.x - 0.05) return 0.0;
 	float depth = hw_sea.x - p.y;
-	float k = caustics(p.xz, t) * hw_sea.y * exp(-depth / 16.0) * smoothstep(0.0, 0.8, depth);
+	float k = caustics(p.xz, t) * hw_sea.y * exp(-depth / mix(16.0, 30.0, hw_sea.z)) * smoothstep(0.0, 0.8, depth);
 	return k * (1.0 - 0.85 * night) * clamp(n_up * 0.8 + 0.2, 0.0, 1.0);
 }
 
@@ -28,5 +29,11 @@ float caustic_light(vec3 p, float n_up, float t, float night) {
 vec3 sea_tint(vec3 p) {
 	if (hw_sea.y < 0.001 || p.y > hw_sea.x) return vec3(1.0);
 	float depth = hw_sea.x - p.y;
-	return mix(vec3(1.0), vec3(0.42, 0.78, 0.84), smoothstep(0.0, 14.0, depth));
+	return mix(vec3(1.0), mix(vec3(0.42, 0.78, 0.84), vec3(0.62, 0.88, 0.95), hw_sea.z), smoothstep(0.0, 14.0, depth));
+}
+
+// How dark it is at a point under the water (0: daylight, or the camera is not under it .. 1: the deep, or night).
+float sea_dark(vec3 p, float night) {
+	if (hw_sea.y < 0.001 || p.y > hw_sea.x) return 0.0;
+	return max(night, smoothstep(4.0, 42.0, hw_sea.x - p.y));
 }

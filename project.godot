@@ -63,6 +63,10 @@ hw_sea={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+hw_wake={
+"type": "sampler2D",
+"value": ""
+}
 hw_boat0={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

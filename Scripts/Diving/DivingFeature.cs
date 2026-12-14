@@ -5,7 +5,7 @@
 //
 // Under the water (the camera, not the player: a diver's camera may still be above the surface): DayNight.Submerged
 // turns the light teal and dim with the depth and closes the water in, the global hw_sea (the surface's height, how
-// strong) has the terrain and toon shaders ripple light over what lies under it (Shaders/caustics.gdshaderinc), and the
+// strong, whether a mermaid looks) has the terrain and toon shaders ripple light over what lies under it (Shaders/caustics.gdshaderinc), and the
 // water's underside (water.gdshader, !FRONT_FACING) shows the sky overhead. Nothing here is sent or saved: remote divers
 // dive in their rigs from their water line and speeds, and breathe their bubbles out here.
 using System;
@@ -138,7 +138,8 @@ namespace Hearthwick.Diving
             // (in and out at once: the surface is a hard line)
             world.Time.Submerged = under ? 1f : 0f;
             world.Time.SubmergedDepth = depth;
-            RenderingServer.GlobalShaderParameterSet("hw_sea", new Vector4(under ? water : -1000f, under ? 1f : 0f, 0f, 0f));
+            RenderingServer.GlobalShaderParameterSet("hw_sea", new Vector4(under ? water : -1000f, under ? 1f : 0f, world.Time.SeaEyes, 0f));
+            if (under) world.Terrain.Underside(world.Time.WaterColor);
 
             bool diving = world.Player.Diving;
             world.Cam.LowPitch = diving ? DiveLowPitch : LowPitch;

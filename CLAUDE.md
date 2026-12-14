@@ -99,6 +99,13 @@ README.md has the overview, controls and the extension points.
   and sent with it; being one is `StateFlags.Mermaid` (the flags are two bytes since protocol 7). `AsMermaid` is only set
   in the rig's copy. Sketched in `tools/blender_sketch/mermaid.py`; `--character-gallery=mermaids[:a|:b|:poses]` lines
   them up. Deed `mermaid`. MCP `mermaid` (`on`), `game_state.mermaid`.
+  She sees about twice as far under water as a diver (`DayNight.SeaEyes`, eased by the feature; the shaders have it in
+  `hw_sea.z`), and she glows (`Diving/MermaidGlow.cs`, `mermaid_glow`): a light and a halo in her tail's colours,
+  stronger the darker it is, a tail that shines (`toon.gdshader`'s `sea_glow`), a trail of plankton
+  (`plankton.gdshader`), and `hw_wake`, a map of the floor (a metre a texel, repeating every 128 m) of where mermaids
+  were just now: what grows there lights up and fades (`sealife.gdshader`), the jellyfish by `Stir`. All of it follows
+  from the rigs, for remote players too, so nothing is sent or saved. Keep a diver's water murky: the clear sea is the
+  tail's reward. The surface seen from below takes the water's colour (`Terrain.Underside`), or a line shows at the horizon.
 - **Nerissa's shack** (`Shack/`) stands on the beach: `Model/ShackSpot.cs` (engine-free, from the seed: level dry sand by
   the water, a walk (`Stroll`) from the crystal's beach, near a road, `Clear` of everything; checked by `ModelTest --sea`).
   The world plan, plots and dogs (`Inside`) keep off it. Nerissa is local to every game: she talks to its own player, and

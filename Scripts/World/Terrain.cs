@@ -421,6 +421,9 @@ namespace Hearthwick.World
             AddChild(body);
         }
 
+        /// <summary>The colour the water's surface has seen from under it.</summary>
+        public void Underside(Color water) => waterMat?.SetShaderParameter("under", water);
+
         void BuildWater()
         {
             waterMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/water.gdshader") };
