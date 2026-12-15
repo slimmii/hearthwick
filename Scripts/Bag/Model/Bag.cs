@@ -54,8 +54,8 @@ namespace Hearthwick.Bags
             });
             All.Add(new BagItem
             {
-                Id = Cabbage, Name = Loc.N("Cabbage"), Max = 12, Price = 6, From = Area.Farm,
-                About = Loc.N("Firm, green and heavier than it looks. In the snow they make soup of it, and then more soup."),
+                Id = Cabbage, Name = Loc.N("Red cabbage"), Max = 12, Price = 6, From = Area.Farm,
+                About = Loc.N("Firm, heavier than it looks, and plainly purple, whatever people call it. In the snow they make soup of it, and then more soup."),
             });
             All.Add(new BagItem
             {

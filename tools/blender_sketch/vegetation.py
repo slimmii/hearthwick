@@ -9,7 +9,7 @@ exec(open(S + 'faceted.py').read())
 Bark = hexc('#8a5a3a'); BarkDark = hexc('#6b4129'); WoodCut = hexc('#e2b77e'); WoodRing = hexc('#c8915e')
 Moss = hexc('#7fb05a'); Leaf = hexc('#5fae4b'); LeafDark = hexc('#3f8a3a'); Stone = hexc('#a7a59f')
 Birch = hexc('#f1ede2'); BirchMark = hexc('#3a3236'); Gold = hexc('#f2c14e'); White = hexc('#fbf7ee')
-Wheat = hexc('#e8c46a'); Cabbage = hexc('#9ccc65'); CabbageDark = hexc('#6fa64a'); Pumpkin = hexc('#f08a2a')
+Wheat = hexc('#e8c46a'); Cabbage = hexc('#9ccc65'); CabbageDark = hexc('#6fa64a'); Pumpkin = hexc('#6fa03c')
 Lavender = hexc('#9a7fd6'); LavenderLeaf = hexc('#8fae86'); Cattail = hexc('#7a4a2e'); Reed = hexc('#7fae58'); LilyPad = hexc('#5aa844')
 Red = hexc('#e8483a')
 Snow = hexc('#f4f7fa'); SnowEdge = hexc('#dbe6f2'); BarkCold = hexc('#5d4636'); ReedDry = hexc('#c9b98a')
@@ -319,7 +319,8 @@ def cabbage(b, seed):
     b.lump((0, 0.17, 0), (0.17, 0.15, 0.17), Cabbage, seed, 1, 0.12); b.lump((0, 0.27, 0), (0.09, 0.06, 0.09), light(Cabbage, 0.12), seed + 1, 0, 0.1)
 
 def pumpkin(b, seed):
-    rnd = random.Random(seed); s = rnd.uniform(0.85, 1.2); pc = light(Pumpkin, rnd.uniform(0, 0.06))
+    # (still green, and smaller than the ripe ones one picks: trade.py)
+    rnd = random.Random(seed); s = rnd.uniform(0.85, 1.2) * 0.8; pc = light(Pumpkin, rnd.uniform(0, 0.06))
     prof = [(0.0, 0.0), (0.16 * s, 0.01 * s), (0.26 * s, 0.1 * s), (0.27 * s, 0.2 * s), (0.2 * s, 0.3 * s), (0.05 * s, 0.33 * s), (0, 0.31 * s)]
     b.turned((0, 0, 0), prof, pc, 10, seed, ripple=lambda j: 1.0 if j % 2 == 0 else 0.86, row_color=lambda i: dark(pc, 0.1) if i < 2 else pc)
     b.limb([(0, 0.3 * s, 0), (0.02, 0.38 * s, 0.01), (0.07, 0.43 * s, 0.03)], [0.04, 0.03, 0.022], hexc('#6b8a3a'), 5, seed)

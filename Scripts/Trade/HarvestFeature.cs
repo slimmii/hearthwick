@@ -1,4 +1,4 @@
-// What lies about to be picked up and sold (where: Model/Harvest.cs, from the seed and the day): ripe cabbages and
+// What lies about to be picked up and sold (where: Model/Harvest.cs, from the seed and the day): ripe (red) cabbages and
 // pumpkins between the rows of the fields, windfalls in the old orchard, oysters on the seabed near the harbour. They
 // glint, bubbles rise from the oysters. E takes one into the bag. At six in the morning there are new ones,
 // somewhere else.
@@ -182,7 +182,7 @@ namespace Hearthwick.Trade
             n.Pickup = new Pickup
             {
                 Name = "Pickup", Item = f.Item, Take = () => Press(f), Reach = f.Kind == FindKind.Oyster ? 2.4f : 1.9f, Height = f.Kind == FindKind.Oyster ? 2f : 1.5f,
-                Prompt = f.Kind switch { FindKind.Oyster => Loc.N("Open the oyster"), FindKind.Windfall => Loc.N("Pick up the apple"), _ => f.Item == BagItems.Cabbage ? Loc.N("Pick the cabbage") : Loc.N("Pick the pumpkin") },
+                Prompt = f.Kind switch { FindKind.Oyster => Loc.N("Open the oyster"), FindKind.Windfall => Loc.N("Pick up the apple"), _ => f.Item == BagItems.Cabbage ? Loc.N("Pick the red cabbage") : Loc.N("Pick the pumpkin") },
             };
             if (f.Kind == FindKind.Oyster)
             {
@@ -346,7 +346,7 @@ namespace Hearthwick.Trade
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("harvest_list", "What lies about today to be picked up and sold to traders, nearest first: cabbages and pumpkins in the fields, apples in the old orchard, " +
+            r.AddSync("harvest_list", "What lies about today to be picked up and sold to traders, nearest first: red cabbages and orange pumpkins in the fields (the green ones are not ripe), apples in the old orchard, " +
                 "oysters on the seabed near the harbour (dive for them: mother-of-pearl, some with a pearl). It is shared by all players; at six in the morning there is new. " +
                 "Pick things up with harvest_pick or the interact key.", S.Object(
                     ("item", S.Str("Only this: an item's id, or 'oyster'.")), ("limit", S.Num("How many to list (default 12).", 1, 200))), (c, a) =>

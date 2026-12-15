@@ -3,10 +3,10 @@
 # with a scalloped edge, goods on a stepped shelf in front, a shaft to pull it by and a round sign on an iron bracket.
 # The grocer's is green, with crates of apples, cabbages and pumpkins (and snow on the canvas: they stand in the north);
 # the jeweller's is plum, the shelf draped in velvet, with pearls in scallop shells, a necklace on a stand and scales.
-# The finds: a ripe cabbage, a ripe pumpkin, an apple, an oyster on its stone (shut, and gaping with its pearl), and what
+# The finds: a ripe (red) cabbage, a ripe pumpkin, an apple, an oyster on its stone (shut, and gaping with its pearl), and what
 # goes into the bag from it: a piece of mother-of-pearl, a pearl. And a coin.
 # Game metres, y up, a wagon's front is -Z. It renders a picture, without Blender's window:
-#   blender -b --factory-startup --python tools/blender_sketch/trade.py -- out.png grocer|jeweller|finds samples width height
+#   blender -b --factory-startup --python tools/blender_sketch/trade.py -- out.png grocer|jeweller|finds|field samples width height
 import sys, os, math
 ARG = sys.argv[sys.argv.index('--') + 1:]
 OUT, VIEW, SPP, W_, H_ = ARG[0], ARG[1], int(ARG[2]), int(ARG[3]), int(ARG[4])
@@ -16,7 +16,8 @@ tau = math.tau
 def D(a): return Vector((math.cos(a), 0, math.sin(a)))
 
 Wood, WoodD, WoodL, Iron = P.Wood, P.WoodDark, P.WoodLight, P.Iron
-CabD, Cab, CabL = hexc('#4f9a4a'), hexc('#9ccf6a'), hexc('#d6edA0'.lower())
+CabD = hexc('#4f9a4a')
+RedLeaf, RedD, Red, RedL, RedV = hexc('#5f8a78'), hexc('#5d3a78'), hexc('#8e4a94'), hexc('#b76bb0'), hexc('#e3b4d8')
 Pump, PumpD, Stem = hexc('#f08a2c'), hexc('#d66a1c'), hexc('#6b8a3a')
 AppleR, AppleL, Leaf = hexc('#e0453a'), hexc('#f2b04a'), hexc('#5fae4b')
 ShellO, ShellD, NacreA, NacreB, NacreC = hexc('#8f8a92'), hexc('#5f5a68'), hexc('#f6e6ea'), hexc('#bfe3e0'), hexc('#d9c4ea')
@@ -26,14 +27,44 @@ Snow = hexc('#f4f8fc')
 
 # ---------------------------------------------------------------- the finds
 def cabbage(b, c=(0, 0, 0), s=1.0, seed=1, leaves=True):
+    """The ripe one is red, so it stands out between the green ones of its row from across the field (view: field)."""
     b.push(c); b.stack[-1] = b.xf @ Matrix.Scale(s, 4)
     if leaves:
-        b.petals((0, 0.02, 0), 0.40, 6, CabD, None, 0.30, 0.2, 1.15)
-        b.petals((0, 0.05, 0), 0.32, 6, mix(CabD, Cab, 0.45), None, 0.62, 0.75, 1.15)
-    b.petals((0, 0.07, 0), 0.25, 5, Cab, None, 1.05, 0.3, 1.2)
-    b.lump((0, 0.19, 0), (0.19, 0.17, 0.19), mix(Cab, CabL, 0.45), seed, 1, 0.09)
-    b.lump((0.01, 0.30, 0), (0.11, 0.07, 0.10), CabL, seed + 1, 0, 0.1)
+        b.petals((0, 0.02, 0), 0.42, 6, RedLeaf, None, 0.30, 0.2, 1.15)
+        b.petals((0, 0.05, 0), 0.34, 6, RedD, None, 0.62, 0.75, 1.15)
+    b.petals((0, 0.07, 0), 0.26, 5, Red, None, 1.05, 0.3, 1.2)
+    b.lump((0, 0.19, 0), (0.19, 0.17, 0.19), mix(Red, RedL, 0.5), seed, 1, 0.09)
+    b.lump((0.01, 0.30, 0), (0.11, 0.07, 0.10), RedV, seed + 1, 0, 0.1)
     b.pop()
+
+def field_cabbage(b, c, seed):
+    """One of the field's own (vegetation.py: cabbage)."""
+    b.push(c); g, d = hexc('#9ccc65'), hexc('#6fa64a')
+    b.petals((0, 0.03, 0), 0.34, 5, d, None, 0.35, seed * 0.7, 1.15); b.petals((0, 0.06, 0), 0.26, 5, light(d, 0.08), None, 0.7, seed * 0.7 + 0.6, 1.1)
+    b.lump((0, 0.17, 0), (0.17, 0.15, 0.17), g, seed, 1, 0.12); b.lump((0, 0.27, 0), (0.09, 0.06, 0.09), light(g, 0.12), seed + 1, 0, 0.1)
+    b.pop()
+
+def field_pumpkin(b, c, seed):
+    """One of the field's own, still green (vegetation.py: pumpkin)."""
+    b.push(c); s = (0.85 + 0.35 * H(seed, 5)) * 0.8; g = light(hexc('#6fa03c'), 0.06 * H(seed, 6))
+    prof = [(0.0, 0.0), (0.16 * s, 0.01 * s), (0.26 * s, 0.1 * s), (0.27 * s, 0.2 * s), (0.2 * s, 0.3 * s), (0.05 * s, 0.33 * s), (0, 0.31 * s)]
+    b.turned((0, 0, 0), prof, g, 10, seed, lambda i: dark(g, 0.1) if i < 2 else g, lambda j: 1 if j % 2 == 0 else 0.86)
+    b.limb([(0, 0.3 * s, 0), (0.02, 0.38 * s, 0.01), (0.07, 0.43 * s, 0.03)], [0.04, 0.03, 0.022], Stem, 5, seed)
+    for i in range(3): a = i * 2.1 + seed; b.blade(D(a) * 0.2 + UP * 0.02, D(a) * 0.58 + UP * 0.05, 0.15, CabD, 0.3, 2, None, 0.2)
+    b.pop()
+
+def field(b):
+    """Rows of a field with ripe ones in it: can one see which to go for?"""
+    ripe = {(2, 5), (8, 3), (10, 8), (7, 13), (3, 12)}
+    for i in range(12):
+        for j in range(18):
+            at = ((i - 5.5) * 0.95 + 0.1 * H(i * 40 + j, 1), 0, j * 0.7 + 0.1 * H(i * 40 + j, 2))
+            if i < 5:   # pumpkins on one side
+                if j % 2: continue
+                at = ((i - 4.4) * 1.5 - 0.6, 0, j * 0.65)
+                pumpkin(b, at, 1.5) if (i, j) in ((3, 4), (1, 8), (4, 12)) else field_pumpkin(b, at, i * 40 + j)
+            elif (i, j) in ripe: cabbage(b, at, 1.45)
+            else: field_cabbage(b, at, i * 40 + j)
 
 def pumpkin(b, c=(0, 0, 0), s=1.0, seed=3, leaves=True):
     b.push(c); b.stack[-1] = b.xf @ Matrix.Scale(s, 4)
@@ -234,12 +265,14 @@ def view(sc, at, eye, lens=50):
     a, e = Vector((at[0], -at[2], at[1])), Vector((eye[0], -eye[2], eye[1])); co.location = e; co.rotation_euler = (a - e).to_track_quat('-Z', 'Y').to_euler()
 
 def build():
-    sc = sketch_scene('Trade', (14, 14, 14), {'grocer': (0.86, 0.9, 0.95), 'jeweller': (0.45, 0.38, 0.29)}.get(VIEW, (0.25, 0.5, 0.16)), 'TradeGround' + VIEW)
+    sc = sketch_scene('Trade', (14, 14, 14), {'grocer': (0.86, 0.9, 0.95), 'jeweller': (0.45, 0.38, 0.29), 'field': (0.42, 0.25, 0.11)}.get(VIEW, (0.25, 0.5, 0.16)), 'TradeGround' + VIEW)
     sun = next(o for o in sc.objects if o.type == 'LIGHT'); sun.rotation_euler = (math.radians(48), 0, math.radians(200)); sun.data.energy = 3.2
     b = FB()
     if VIEW in ('grocer', 'jeweller'):
         (grocer if VIEW == 'grocer' else jeweller)(b); b.build(VIEW, 0, 0, sc); print(VIEW, len(b.f), 'faces')
         f = FB(); figure(f, 1.75, -1.0); f.build('figure', 0, 0, sc); view(sc, (0, 1.12, 0), (-2.2, 2.2, -6.0), 46)
+    elif VIEW == 'field':
+        field(b); b.build('field', 0, 0, sc); view(sc, (0, 0, 4.2), (0, 3.6, -6.5), 34)
     else:
         row = [(lambda b: cabbage(b), -1.9), (lambda b: pumpkin(b), -1.0), (lambda b: apple(b, (0, 0, 0), 1.6), -0.36), (lambda b: oyster(b, (0, 0, 0), 0.14), 0.16), (lambda b: oyster(b, (0, 0, 0), 0.95, True), 0.82),
                (lambda b: nacre(b, (0, 0, 0), 1.2), 1.36), (lambda b: pearl(b, (0, 0.09, 0), 0.09), 1.7), (lambda b: (b.stack.append(Matrix.Translation((0, 0.2, 0)) @ Matrix.Rotation(math.radians(-70), 4, 'X') @ Matrix.Scale(1.5, 4)), coin(b), b.stack.pop()), 2.08)]

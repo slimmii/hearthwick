@@ -155,7 +155,7 @@ namespace Hearthwick.Trade
         }
 
         static string Hungry(Trader t) => t.Id == Market.Grocer
-            ? Loc.N("Nothing grows up here but icicles. Bring me cabbages, pumpkins, apples, anything with a bit of green on it, and I'll pay you double.")
+            ? Loc.N("Nothing grows up here but icicles. Bring me red cabbages, pumpkins, apples, anything fresh, and I'll pay you double.")
             : Loc.N("Everybody here wants something from the sea, and nobody here can swim. Bring me pearls and mother-of-pearl, and I'll pay you double.");
 
         static string[] Thanks(Trader t) => t.Id == Market.Grocer

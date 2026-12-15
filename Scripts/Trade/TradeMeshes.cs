@@ -1,6 +1,6 @@
 // What trading looks like, sketched in tools/blender_sketch/trade.py: the traders' wagons (a bed on two pairs of spoked
 // wheels, a board wall behind, an arched canvas in stripes with a scalloped edge, goods on a stepped shelf, shafts to
-// pull it by and a round sign on an iron bracket) and the things one finds to sell: a ripe cabbage, a ripe pumpkin, an
+// pull it by and a round sign on an iron bracket) and the things one finds to sell: a ripe (red) cabbage, a ripe pumpkin, an
 // apple, an oyster on its stone, a piece of mother-of-pearl, a pearl. And a coin.
 // Game metres, y up; a wagon's counter looks along -Z (Model/TraderSpots.cs: its frame). The oyster is in two parts: the
 // upper shell is hinged at OysterHinge and turned up by its gape.
@@ -23,7 +23,7 @@ namespace Hearthwick.Trade
         static Transform3D At(Vector3 c, float s = 1f, Basis? turn = null) => new((turn ?? Basis.Identity).Scaled(Vector3.One * s), c);
 
         static readonly Color Wood = Palette.Wood, WoodD = Palette.WoodDark, WoodL = Palette.WoodLight, Iron = Palette.Iron;
-        static readonly Color CabD = C("#4f9a4a"), Cab = C("#9ccf6a"), CabL = C("#d6eda0"), Pump = C("#f08a2c"), PumpD = C("#d66a1c"), Stem = C("#6b8a3a");
+        static readonly Color CabD = C("#4f9a4a"), RedLeaf = C("#5f8a78"), RedD = C("#5d3a78"), Red = C("#8e4a94"), RedL = C("#b76bb0"), RedV = C("#e3b4d8"), Pump = C("#f08a2c"), PumpD = C("#d66a1c"), Stem = C("#6b8a3a");
         static readonly Color AppleR = C("#e0453a"), AppleL = C("#f2b04a"), Leaf = C("#5fae4b");
         static readonly Color ShellO = C("#8f8a92"), ShellD = C("#5f5a68"), NacreA = C("#f6e6ea"), NacreB = C("#bfe3e0"), NacreC = C("#d9c4ea");
         static readonly Color PearlC = C("#fffaf2"), PearlRose = C("#f3d3d2"), PearlCool = C("#cfdde6"), PearlLow = C("#b7a6bd"), Gold = C("#f2c14e"), GoldD = C("#c98f2c"), Rock = C("#7f9197"), Weed = C("#6f9a78"), Snow = C("#f4f8fc");
@@ -56,17 +56,18 @@ namespace Hearthwick.Trade
         public static Mesh GrowingCabbage => Made("cabbage", b => Cabbage(b, Vector3.Zero, 1f, 1, true));
         public static Mesh GrowingPumpkin => Made("pumpkin", b => Pumpkin(b, Vector3.Zero, 1f, 3, true));
 
+        /// <summary>A ripe one is red: it stands out between the green ones of its row from across the field.</summary>
         static void Cabbage(MeshBuilder b, Vector3 c, float s, int seed, bool leaves)
         {
             using var _ = b.PushXf(At(c, s));
             if (leaves)
             {
-                b.Petals(V(0, 0.02f, 0), 0.40f, 6, CabD, null, 0.30f, 0.2f, 1.15f);
-                b.Petals(V(0, 0.05f, 0), 0.32f, 6, CabD.Lerp(Cab, 0.45f), null, 0.62f, 0.75f, 1.15f);
+                b.Petals(V(0, 0.02f, 0), 0.42f, 6, RedLeaf, null, 0.30f, 0.2f, 1.15f);
+                b.Petals(V(0, 0.05f, 0), 0.34f, 6, RedD, null, 0.62f, 0.75f, 1.15f);
             }
-            b.Petals(V(0, 0.07f, 0), 0.25f, 5, Cab, null, 1.05f, 0.3f, 1.2f);
-            b.Lump(V(0, 0.19f, 0), V(0.19f, 0.17f, 0.19f), Cab.Lerp(CabL, 0.45f), seed, 1, 0.09f);
-            b.Lump(V(0.01f, 0.30f, 0), V(0.11f, 0.07f, 0.10f), CabL, seed + 1, 0, 0.1f);
+            b.Petals(V(0, 0.07f, 0), 0.26f, 5, Red, null, 1.05f, 0.3f, 1.2f);
+            b.Lump(V(0, 0.19f, 0), V(0.19f, 0.17f, 0.19f), Red.Lerp(RedL, 0.5f), seed, 1, 0.09f);
+            b.Lump(V(0.01f, 0.30f, 0), V(0.11f, 0.07f, 0.10f), RedV, seed + 1, 0, 0.1f);
         }
 
         static void Pumpkin(MeshBuilder b, Vector3 c, float s, int seed, bool leaves)

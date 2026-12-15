@@ -198,7 +198,7 @@ garden. The roofs are of scallops, with a snail shell on every tower. The house 
 door. Nobody from the village moves in, but the fish come and look.
 
 **Finding and selling:** every day there are things to be found, and somebody far away who wants them. Look for what glints:
-cabbages and pumpkins in the fields, windfalls in the old orchard, and on the seabed off the beaches oysters with
+red cabbages and orange pumpkins in the fields (the green ones are not ripe yet), windfalls in the old orchard, and on the seabed off the beaches oysters with
 mother-of-pearl in them, or a pearl (bubbles rise from them; you see them from the surface). They go into your bag, which
 holds so many of each. The traders stand at their wagons, and on your map. Pomona the grocer is up in the snow, where
 nothing grows, and pays double for fruit and vegetables; Opaline the jeweller is inland among the farms, where nobody can
@@ -210,7 +210,7 @@ it); your coins are your own. There is nothing to spend them on yet.
 | | worth | fits in the bag | found | wanted by |
 |---|---|---|---|---|
 | apple | 4 | 12 | the old orchard | the grocer |
-| cabbage | 6 | 12 | cabbage fields | the grocer |
+| red cabbage | 6 | 12 | cabbage fields | the grocer |
 | pumpkin | 12 | 6 | pumpkin fields | the grocer |
 | mother-of-pearl | 8 | 12 | oysters | the jeweller |
 | pearl | 40 | 6 | some oysters | the jeweller |

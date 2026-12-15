@@ -21,7 +21,7 @@ namespace Hearthwick.World
         public static readonly Color Moss = C("#7fb05a"), GrassG = C("#6fb94f"), GrassLight = C("#8fcc5c"), GrassDry = C("#b8c46a");
         public static readonly Color Leaf = C("#5fae4b"), LeafDark = C("#3f8a3a"), FernG = C("#5cae52");
         public static readonly Color Wheat = C("#e8c46a"), WheatDark = C("#c99a45"), Cabbage = C("#9ccc65"), CabbageDark = C("#6fa64a");
-        public static readonly Color Pumpkin = C("#f08a2a"), Lavender = C("#9a7fd6"), LavenderLeaf = C("#8fae86");
+        public static readonly Color GreenPumpkin = C("#6fa03c"), Lavender = C("#9a7fd6"), LavenderLeaf = C("#8fae86");
         public static readonly Color Cattail = C("#7a4a2e"), Reed = C("#7fae58"), LilyPad = C("#5aa844");
         public static readonly Color Birch = C("#f1ede2"), BirchMark = C("#3a3236"), BirchLeaf = C("#a9cf5a");
         public static readonly Color Gold = C("#f2c14e"), White = C("#fbf7ee"), Stone = C("#a7a59f");
@@ -691,12 +691,13 @@ namespace Hearthwick.World
             return Done(b);
         }
 
+        /// <summary>Still green, and smaller than the ripe ones one picks (Trade/TradeMeshes.cs), so those stand out.</summary>
         public static Mesh PumpkinPlant(int seed)
         {
             var b = new MeshBuilder(Mat.Toon);
             var rnd = new Random(seed);
-            float s = Rf(rnd, 0.85f, 1.2f);
-            var pc = Pumpkin.Lightened(Rf(rnd, 0f, 0.06f));
+            float s = Rf(rnd, 0.85f, 1.2f) * 0.8f;
+            var pc = GreenPumpkin.Lightened(Rf(rnd, 0f, 0.06f));
             b.Turned(Vector3.Zero, Prof(0, 0, 0.16f * s, 0.01f * s, 0.26f * s, 0.1f * s, 0.27f * s, 0.2f * s, 0.2f * s, 0.3f * s, 0.05f * s, 0.33f * s, 0, 0.31f * s), pc, 10, seed: seed,
                 ripple: j => j % 2 == 0 ? 1f : 0.86f, rowColor: i => i < 2 ? pc.Darkened(0.1f) : pc, inside: V(0, 0.16f * s, 0));
             b.Limb(new[] { V(0, 0.3f * s, 0), V(0.02f, 0.38f * s, 0.01f), V(0.07f, 0.43f * s, 0.03f) }, new[] { 0.04f, 0.03f, 0.022f }, C("#6b8a3a"), 5, seed: seed);
