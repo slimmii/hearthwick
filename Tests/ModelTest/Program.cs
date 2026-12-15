@@ -34,6 +34,7 @@ using Hearthwick.Bags;
 using Hearthwick.Diving.Model;
 using Hearthwick.Shack.Model;
 using Hearthwick.SeaLife.Model;
+using Hearthwick.Trade.Model;
 
 static class Program
 {
@@ -158,6 +159,23 @@ static class Program
                     (wrong.Count > 0 ? " WRONG: " + string.Join("; ", wrong) : ""));
             }
             Console.WriteLine(bad == 0 ? "every seed has its dolphins" : $"{bad} seeds do not");
+            return bad == 0 ? 0 : 1;
+        }
+        if (args.Contains("--trade"))
+        {
+            // the traders and what there is to find and sell: where, how much, and what is wrong with it
+            bool one = args.Any(a => a.StartsWith("--seed="));
+            int bad = 0;
+            for (int sd = one ? seed : 1; sd <= (one ? seed : 30); sd++)
+            {
+                WorldLayout.Build(sd);
+                var hft = WorldGen.Generate();
+                var sw = Stopwatch.StartNew();
+                var wrong = TradeProblems(hft, out string report);
+                if (wrong.Count > 0) bad++;
+                Console.WriteLine($"seed {sd}: {report}, in {sw.ElapsedMilliseconds} ms" + (wrong.Count > 0 ? "  WRONG: " + string.Join("; ", wrong) : ""));
+            }
+            Console.WriteLine(bad == 0 ? "every seed has its trade" : $"{bad} seeds do not");
             return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--glide"))
@@ -300,6 +318,7 @@ static class Program
         RandomBuildings();
         Journal();
         BagTest();
+        MarketChecks();
         World();
         Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed");
         return failed == 0 ? 0 : 1;
@@ -2223,6 +2242,93 @@ static class Program
         Check(Bag.FromJson(null).Entries.Count == 0 && Bag.FromJson(new System.Text.Json.Nodes.JsonObject()).Entries.Count == 0, "no file is an empty bag");
         Check(c.Take(id, 5) == 1 && !c.Has(id) && c.Take(id) == 0, "what is taken out is gone");
         Check(BagItems.All.All.All(i => i.Max > 0 && !string.IsNullOrEmpty(i.Name) && !string.IsNullOrEmpty(i.About)), "every thing has a name and something to say about it");
+    }
+
+    /// <summary>Trading (Trade/Model/Market.cs): what is paid, the day's double prices, the purse and its save, and what was
+    /// taken of a day's finds.</summary>
+    static void MarketChecks()
+    {
+        var grocer = Market.Traders.Get(Market.Grocer); var jeweller = Market.Traders.Get(Market.Jeweller);
+        BagItem apple = BagItems.All.Get(BagItems.Apple), pearl = BagItems.All.Get(BagItems.Pearl), crystal = BagItems.All.Get(BagItems.SeaCrystal);
+        Check(Market.Price(grocer, apple, 0) == 8 && Market.Price(grocer, apple, 11) == 8 && Market.Price(grocer, apple, 12) == 2, "a bagful of apples fetches double up north, more of them half");
+        Check(Market.Price(jeweller, apple, 0) == 2 && Market.Price(grocer, pearl, 50) == 40 && Market.Price(jeweller, pearl, 0) == 80, "half where it comes from, the plain price elsewhere");
+        Check(Market.Price(grocer, crystal, 0) == 0 && Market.Price(jeweller, crystal, 0) == 0, "nobody buys the Crystal of the Sea");
+        foreach (var t in Market.Traders.All)
+        {
+            Check(t.Wants.Length > 0 && t.Wants.All(w => BagItems.All.Get(w) is { Price: > 0 } i && i.From != t.Lives), $"{t.Name} wants things from elsewhere");
+            foreach (var i in BagItems.All.All)
+                for (int n = 1; n < 30; n += 7) Check(Market.Total(t, i, 0, n) >= Market.Total(t, i, 0, n - 1), $"more {i.Id} is never worth less");
+        }
+        var b = new Bag();
+        Check(b.Put(BagItems.Apple, 20) == 12 && b.Room(BagItems.Apple) == 0 && b.Put(BagItems.SeaCrystal) == 1, "twelve apples fit in a bag");
+        string day = Market.DayKey(1207, 3), next = Market.DayKey(1207, 4);
+        Check(Market.Sell(b, day, grocer, BagItems.SeaCrystal, 1) == (0, 0) && b.Has(BagItems.SeaCrystal), "the crystal stays in the bag");
+        Check(Market.Sell(b, day, grocer, BagItems.Apple, 5) == (5, 40) && b.Coins == 40 && b.Count(BagItems.Apple) == 7 && b.Sold(day, grocer.Id, BagItems.Apple) == 5, "five apples sold");
+        b.Put(BagItems.Apple, 5);
+        Check(Market.Sell(b, day, grocer, BagItems.Apple, 99) == (12, 7 * 8 + 5 * 2) && !b.Has(BagItems.Apple), "the price drops once the day's want is met");
+        var c = Bag.FromJson(System.Text.Json.Nodes.JsonNode.Parse(b.ToJson().ToJsonString()));
+        Check(c.Coins == b.Coins && c.Sold(day, grocer.Id, BagItems.Apple) == 17 && c.Sold(next, grocer.Id, BagItems.Apple) == 0, "the purse and the day's sales survive a save");
+        c.Put(BagItems.Apple, 1);
+        Check(Market.Sell(c, next, grocer, BagItems.Apple, 1) == (1, 8) && c.Sold(next, grocer.Id, BagItems.Apple) == 1 && c.Sold(day, grocer.Id, BagItems.Apple) == 0, "a new day, a new want");
+        Check(c.Earn(-9999) < 0 && c.Coins == 0, "a purse holds no debts");
+        c.Earn(5); c.Clear();
+        Check(c.Coins == 0 && Bag.FromJson(System.Text.Json.Nodes.JsonNode.Parse("{\"v\":1,\"items\":[]}")).Coins == 0, "a new game's purse, and that of a bag from before there were coins, is empty");
+        Check(Market.Day(4, 5.9f) == 3 && Market.Day(4, 6f) == 4 && Market.Day(4, 23f) == 4, "a trade day begins at six");
+        Check(Harvest.For(12, 1) == 12 && Harvest.For(12, 2) == 18 && Harvest.For(12, 3) == 24 && Harvest.For(12, 99) == Harvest.For(12, Harvest.MaxPlayers), "half as much again for every player more");
+        var h = new HarvestDay();
+        h.Begin(7, 2); h.Taken.Add(31); h.Taken.Add(4);
+        var h2 = HarvestDay.Unpack(h.Pack());
+        Check(h2.Day == 7 && h2.Players == 2 && h2.Taken.SetEquals(h.Taken) && HarvestDay.Unpack("") == null && HarvestDay.Unpack("7 1 ").Taken.Count == 0, "what was taken goes over the net");
+        Check(!h2.There(new Find { Id = 4, Players = 1 }) && h2.There(new Find { Id = 5, Players = 2 }) && !h2.There(new Find { Id = 6, Players = 3 }), "what is there: not taken, and for this many players");
+    }
+
+    /// <summary>What is wrong with a world's trade: a trader without a place, too little to find, finds where nobody gets
+    /// to, or another list the second time.</summary>
+    static List<string> TradeProblems(Heightfield hf, out string report)
+    {
+        var o = new List<string>();
+        var spots = TraderSpots.Find(hf);
+        foreach (var t in Market.Traders.All) if (!spots.Any(s => s.Trader == t)) o.Add($"no place for {t.Id}");
+        foreach (var s in spots)
+        {
+            float snow = WorldLayout.Snow(s.At.X, s.At.Z);
+            if (s.Trader.Lives == Area.Snow ? snow < 0.5f : snow > 0f) o.Add($"{s.Trader.Id} stands in {(snow > 0 ? "the snow" : "the green")}");
+            if (s.Town?.Port == true) o.Add($"{s.Trader.Id} stands by the harbour");
+            if (WorldLayout.RoadEdgeDist(s.At) < 0.5f || WorldLayout.NearLot(s.At, 1f) || WorldLayout.Storm(s.At.X, s.At.Z) > 0f) o.Add($"{s.Trader.Id} stands in the way");
+            foreach (var q in new[] { s.ToWorld(TraderSpot.Customer), s.ToWorld(TraderSpot.Keeper) })
+                if (MathF.Abs(hf.Height(q.X, q.Z) - s.Ground) > 0.7f || !float.IsNaN(hf.WaterAt(q.X, q.Z))) o.Add($"no level ground before {s.Trader.Id}");
+        }
+        var days = Enumerable.Range(1, 6).Select(d => Harvest.Make(hf, d)).ToList();
+        var again = Harvest.Make(hf, 1);
+        if (again.Count != days[0].Count || again.Where((f, i) => f.At != days[0][i].At || f.Item != days[0][i].Item).Any()) o.Add("another list the second time");
+        if (days[0].Zip(days[1]).Count(p => (p.First.At - p.Second.At).Length < 0.5f) > days[0].Count / 10) o.Add("the second day's finds lie where the first day's did");
+        foreach (var (day, i) in days.Select((d, i) => (d, i)))
+        {
+            for (int n = 1; n <= Harvest.MaxPlayers; n++)
+                foreach (var it in BagItems.All.All.Where(x => x.Price > 0))
+                {
+                    int there = day.Count(f => f.Item == it.Id && f.Players <= n);
+                    // (for every player something, for one a bagful)
+                    if (n == 1 && there < it.Max) o.Add($"day {i + 1}: only {there} of {it.Id}");
+                    if (n == 4 && there < Harvest.For(it.Max, n)) o.Add($"day {i + 1}: only {there} of {it.Id} for {n}");
+                }
+            foreach (var f in day)
+            {
+                float depth = Moorings.Depth(hf, f.At.X, f.At.Z);
+                if (f.Kind == FindKind.Oyster ? depth < 2.8f || depth > 10.5f : depth > 0f) o.Add($"day {i + 1}: a {f.Item} {depth:0.0} m under water");
+                if (WorldLayout.Storm(f.At.X, f.At.Z) > 0f) o.Add($"day {i + 1}: a {f.Item} in the mist");
+                if (f.Kind != FindKind.Oyster && hf.Steepness(f.At.X, f.At.Z) > 30f) o.Add($"day {i + 1}: a {f.Item} on a slope");
+            }
+        }
+        // (a swim out to every bed from some beach)
+        var beds = Harvest.AllBeds(hf);
+        float swim = beds.Count == 0 ? 0f : beds.Max(b => Beach.Near(hf, b, 260f).Cast<P2?>().FirstOrDefault() is P2 s ? (s - b).Length : 999f);
+        if (swim > 160f) o.Add($"a bed of oysters is a {swim:0} m swim");
+        int Of(string id) => days[0].Count(f => f.Item == id && f.Players == 1);
+        report = string.Join(", ", spots.Select(s => $"{s.Trader.Id} {(s.Town != null ? "in " + s.Town.Name : "by the cable car")} ({s.At.X:0}, {s.At.Z:0}) room {s.Room:0.0}")) +
+            $"; {Of(BagItems.Apple)} apples, {Of(BagItems.Cabbage)} cabbages and {Of(BagItems.Pumpkin)} pumpkins in {WorldLayout.Fields.Count(Harvest.Bears)} fields, " +
+            $"{Of(BagItems.Nacre)} mother-of-pearl and {Of(BagItems.Pearl)} pearls ({beds.Count} beds, the farthest {swim:0} m out)";
+        return o.Distinct().Take(8).ToList();
     }
 
     /// <summary>The journal's book (Journal/Model): things are written down once and kept up to date, it survives a save,

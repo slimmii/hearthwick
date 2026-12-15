@@ -10,7 +10,7 @@ using Hearthwick.World;
 namespace Hearthwick.UI
 {
     /// <summary>What a mark looks like: a pet's paw, a little house, a twinkle.</summary>
-    public enum MapSign { Paw, House, Twinkle, Sunken }
+    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon }
 
     /// <summary>Something a feature marks on the map (a pet: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.</summary>
     public readonly record struct MapMark(Vector3 At, string Label, string Id, MapSign Sign = MapSign.Paw);
@@ -344,6 +344,12 @@ namespace Hearthwick.UI
                         DrawColoredPolygon(new[] { m + new Vector2(-6f, 0f), m + new Vector2(-3f, -4.5f), m + new Vector2(3f, -4.5f), m + new Vector2(6f, 0f) }, new Color("#3f8f95"));
                         DrawRect(new Rect2(m + new Vector2(-4f, 0.5f), new Vector2(8f, 5f)), UiTheme.Brown);
                         break;
+                    case MapSign.Wagon:
+                        // (a striped canvas over a box on two wheels)
+                        for (int i = 0; i < 4; i++) DrawRect(new Rect2(m + new Vector2(-6f + 3f * i, -6f), new Vector2(3f, 4f)), i % 2 == 0 ? UiTheme.Accent : UiTheme.Cream);
+                        DrawRect(new Rect2(m + new Vector2(-5f, -2f), new Vector2(10f, 4.5f)), UiTheme.Brown);
+                        foreach (float wx in new[] { -3f, 3f }) DrawCircle(m + new Vector2(wx, 3.6f), 2f, UiTheme.Ink);
+                        break;
                     case MapSign.Twinkle:
                     {
                         var star = new Vector2[8];
@@ -412,7 +418,7 @@ namespace Hearthwick.UI
             // (under the sheet, as wide as the window has room for; only the signs there are)
             var lines = new List<string>();
             const string gap = "      ";
-            foreach (var item in new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), Any(MapSign.Paw) ? Loc.T("Your pets: paws") : null, Any(MapSign.Sunken) ? Loc.T("Sunken places: anchors") : null, Any(MapSign.Twinkle) ? Loc.T("Something to find: stars") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") })
+            foreach (var item in new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), Any(MapSign.Paw) ? Loc.T("Your pets: paws") : null, Any(MapSign.Wagon) ? Loc.T("Traders: wagons") : null, Any(MapSign.Sunken) ? Loc.T("Sunken places: anchors") : null, Any(MapSign.Twinkle) ? Loc.T("Something to find: stars") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") })
             {
                 if (item == null) continue;
                 string longer = lines.Count == 0 ? item : lines[^1] + gap + item;

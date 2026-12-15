@@ -408,15 +408,15 @@ namespace Hearthwick.World
                 if (f < 0.45f || rnd.NextDouble() > (f - 0.45f) * 0.9f) return;
                 TreeAt(x, z, rnd, o, f);
             });
-            // a little orchard behind the Old Orchard lot
+            // a little orchard behind the Old Orchard lot (its windfalls: Trade/Model/Harvest.cs)
+            var orchard = new List<P2>();
+            Trade.Model.Orchard.Each(WorldGen.Seed, (p, rnd) =>
             {
-                var rnd = new Random(WorldGen.Seed + 77);
-                for (int i = 0; i < 14; i++)
-                {
-                    float x = 50 + (i % 5) * 7f + (float)rnd.NextDouble() * 2f, z = -42 - (i / 5) * 7f + (float)rnd.NextDouble() * 2f;
-                    if (!Blocked(x, z, 1.5f)) Place(S("tree_apple", x, z, rnd));
-                }
-            }
+                if (Blocked(p.X, p.Z, 1.5f)) return;
+                Place(S("tree_apple", p.X, p.Z, rnd));
+                orchard.Add(p);
+            });
+            Trade.Model.Orchard.Planted = orchard;
             // bushes, saplings, rocks, dead wood: more at the forests' edges
             Pass(3, 9f, -half, half, -half, half, (x, z, rnd, o) =>
             {

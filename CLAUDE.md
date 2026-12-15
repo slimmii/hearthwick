@@ -82,7 +82,26 @@ README.md has the overview, controls and the extension points.
   things (`BagItems.All`: a new one is an entry there and a line in `BagArt`) and the bag (`Put` / `Take` up to
   `BagItem.Max`; kinds this version does not know stay in the file, unshown). `BagFeature.Put(id)` puts one in from
   anywhere; a `Pickup` is one lying in the world (E, it flies to the taker), drawn and offered while `Here`. MCP
-  `bag_list`, `bag_open`, `bag_put` (`take`).
+  `bag_list`, `bag_open`, `bag_put` (`take`, `coins`).
+- **Trading** (`Trade/`): things to find each day (`BagItem.Price` > 0) and traders to sell them to. The purse (`Bag.Coins`)
+  and what was sold today (`Bag.Sold`, per trader and thing, keyed by the seed and the trade day) are in the bag's file.
+  `Model/` is engine-free. `Market.cs`: the traders (`Market.Traders`; `Lives` the area they stand in, `Wants`) and the
+  prices: double for what they want, a bagful (`BagItem.Max`) per thing, player and day, then half; half for what comes
+  from their own area (`BagItem.From`), else plain. The trade day begins at six (`Market.Day`); never compare `Time.Day`.
+  `Harvest.cs`: what lies where on a day, from the seed, the day and the generated ground: crops between the rows of
+  the fields that bear them, windfalls under the orchard's trees (`Orchard.Planted`, what `Vegetation` really planted),
+  oysters in beds off the beaches. One player's share plus half as much again per further player (`Find.Players`).
+  `TraderSpots.cs`: the wagons, in a snowy town and a farm town (by the cable car where no town is in the snow); the
+  world plan, the plots and the map go by it. A trader's name must be nobody else's (villagers, dogs, horses, houses:
+  `walk_to` and players go by it).
+  The finds are shared: the authority's `HarvestDay` (who asks first gets it: request `harvest_take`; events
+  `harvest_took`, `harvest_gone`, `harvest` with the whole day) is saved with the world. Traders, prices and purses are
+  each game's own, nothing of them is sent. Traders and Nerissa are `Villagers/Stander.cs` (one who stands, turns and
+  talks). Sketched in `tools/blender_sketch/trade.py` (renders headless too, see its head). `Tests/ModelTest -- --trade`
+  lays out finds and wagons on 30 seeds and says what is wrong; run it after touching fields, towns, beaches or the
+  seabed. MCP: `harvest_list` (`item`), `harvest_pick` (`id` or `item`, `go`, `take`), `trader_list`, `trader_sell`
+  (`item` or all, `count`), `trade_open` (`trader`, `go`, `open`, `select`), `game_state.harvest`. A new day in a test:
+  `time_set` 23.9, wait past midnight, `time_set` 6.05.
 - **The Crystal of the Sea** (`Diving/SeaCrystalFeature.cs`) lies in a giant clam on the shelf: `Model/CrystalSpot.cs`
   (engine-free, from the seed) finds level seabed 8 to 12 m down, out of the mist, `Off` what is laid out, `MaxSwim` of
   a beach at most (checked by `ModelTest --sea` on 30 seeds). It is there for whoever has none in their bag, so each

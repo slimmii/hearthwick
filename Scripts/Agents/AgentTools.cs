@@ -121,6 +121,8 @@ namespace Hearthwick.Agents
             }
             if (w.Feature<Shack.ShackFeature>() is { Spot: not null } sh)
                 l.Add(new Place("landmark", "Nerissa's shack", "shack", G(sh.Spot.Foot), "on the beach; Nerissa knows about the sea: walk up the stairs and interact"));
+            foreach (var t in Trade.Model.TraderSpots.Get(w.HF))
+                l.Add(new Place("trader", t.Trader.Name, "trader_" + t.Trader.Id, G(t.ToWorld(Trade.Model.TraderSpot.Customer)), $"{t.Trader.Trade}: buys what you find (trader_list, trader_sell)"));
             l.Add(new Place("landmark", "the lake", "lake", G(WorldLayout.LakeCenter), "water: fish here"));
             l.Add(new Place("landmark", "Clover Ranch", "ranch", G(WorldLayout.RanchCenter), "horses"));
             return places = l;

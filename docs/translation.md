@@ -33,6 +33,9 @@ Informal and warm: *je* / *jij*, never *u*. Short sentences, the cozy tone of th
 | journal | dagboek |
 | bag | tas |
 | Crystal of the Sea | Kristal van de Zee |
+| coin(s) | munt(en) |
+| trader / the grocer / the jeweller | handelaar / de groenteboer / de juwelier |
+| pearl / mother-of-pearl / oyster | parel / parelmoer / oester |
 | mermaid | zeemeermin |
 | Nerissa's shack | het hutje van Nerissa |
 | the wreck of the Marigold / the Grey Heron | het wrak van de Goudsbloem / de Blauwe Reiger |

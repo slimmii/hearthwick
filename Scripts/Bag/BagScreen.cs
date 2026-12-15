@@ -1,12 +1,12 @@
 // The bag's page (I, or the pause menu): an open leather bag with a pocket for each kind of thing on the left, and on
-// the right the one picked: turning round slowly, its name, what there is to say about it, where it was found. The arrow
+// the right the one picked: turning round slowly, its name, what there is to say about it, what it is worth, where it was
+// found. The purse is at the top. The arrow
 // keys (WASD) or a click pick, I or Esc closes. The player stands still while it is open; the game goes on.
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearthwick.Core;
-using Hearthwick.Pets;
 using Hearthwick.UI;
 using Hearthwick.World;
 
@@ -22,7 +22,8 @@ namespace Hearthwick.Bags
         public string Selected { get; private set; }
         GridContainer grid;
         VBoxContainer detail;
-        readonly Dictionary<string, (SubViewport View, Node3D Turn)> views = new();
+        readonly BagPictures pictures = new() { Name = "Pictures" };
+        Label purse;
         int shownRev = -1;
 
         public override void _Ready()
@@ -40,9 +41,17 @@ namespace Hearthwick.Bags
             center.AddChild(panel);
             panel.AddChild(new Stitching { MouseFilter = MouseFilterEnum.Ignore });   // (over the leather, along its edge)
 
+            AddChild(pictures);
+            var head = UiTheme.HBox(8);
             var title = UiTheme.Label(Loc.T("Bag"), 32, UiTheme.Cream);
             title.AddThemeFontOverride("font", UiTheme.Bold);
-            col.AddChild(title);
+            title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            head.AddChild(title);
+            head.AddChild(new CoinIcon { CustomMinimumSize = new Vector2(30, 30), SizeFlagsVertical = SizeFlags.ShrinkCenter, TooltipText = Loc.T("Your coins") });
+            purse = UiTheme.Label("0", 26, UiTheme.Cream);
+            purse.AddThemeFontOverride("font", UiTheme.Bold);
+            head.AddChild(purse);
+            col.AddChild(head);
 
             var body = UiTheme.HBox(20);
             grid = new GridContainer { Columns = Columns, SizeFlagsVertical = SizeFlags.ShrinkBegin };
@@ -93,7 +102,6 @@ namespace Hearthwick.Bags
         {
             if (!Visible) return;
             if (Feature.Bag.Revision != shownRev) Refresh();
-            foreach (var (_, turn) in views.Values) turn.RotateY((float)delta * 0.9f);
             if (GameInput.Typing) return;
             int step = (GameInput.JustPressed(GameInput.Right) ? 1 : 0) - (GameInput.JustPressed(GameInput.Left) ? 1 : 0)
                 + (GameInput.JustPressed(GameInput.Back) ? Columns : 0) - (GameInput.JustPressed(GameInput.Forward) ? Columns : 0);
@@ -116,6 +124,7 @@ namespace Hearthwick.Bags
             if (!Feature.Bag.Has(Selected)) Selected = items.FirstOrDefault()?.Id;
             if (Selected != null) Feature.Bag.MarkSeen(Selected);
             shownRev = Feature.Bag.Revision;
+            purse.Text = Feature.Bag.Coins.ToString();
 
             UiTheme.Clear(grid);
             for (int i = 0; i < Math.Max(Columns * Rows, items.Count); i++) grid.AddChild(PocketOf(i < items.Count ? items[i] : null));
@@ -142,7 +151,7 @@ namespace Hearthwick.Bags
             if (e == null) { pocket.MouseFilter = MouseFilterEnum.Ignore; return pocket; }
             var pic = new TextureRect
             {
-                Texture = View(e.Id).GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                Texture = pictures.Of(e.Id), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 MouseFilter = MouseFilterEnum.Ignore,
             };
             pic.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -174,10 +183,10 @@ namespace Hearthwick.Bags
             var item = BagItems.All.Get(e.Id);
             detail.AddChild(new TextureRect
             {
-                Texture = View(e.Id).GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                Texture = pictures.Of(e.Id), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 CustomMinimumSize = new Vector2(0, 210), MouseFilter = MouseFilterEnum.Ignore,
             });
-            var name = UiTheme.Label(Loc.T(item.Name) + (e.Count > 1 ? $"  x{e.Count}" : ""), 26);
+            var name = UiTheme.Label(Loc.T(item.Name) + (item.Max > 1 ? $"  {e.Count}/{item.Max}" : ""), 26);
             name.AddThemeFontOverride("font", UiTheme.Bold);
             detail.AddChild(name);
             var about = UiTheme.Label(Loc.T(item.About), 17, UiTheme.Ink);
@@ -191,33 +200,19 @@ namespace Hearthwick.Bags
                 use.CustomMinimumSize = new Vector2(320, 0);
                 detail.AddChild(use);
             }
+            if (item.Price > 0)
+            {
+                var worth = UiTheme.HBox(6);
+                worth.AddChild(new CoinIcon { CustomMinimumSize = new Vector2(20, 20), SizeFlagsVertical = SizeFlags.ShrinkCenter });
+                var l = UiTheme.Label(Feature.Worth(item), 16, UiTheme.Brown);
+                l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                l.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                worth.AddChild(l);
+                detail.AddChild(worth);
+            }
             detail.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
             string place = WorldLayout.ShowRegion(e.Place);
             detail.AddChild(UiTheme.Label(string.IsNullOrEmpty(place) ? Loc.F("Found on day {0}", e.Day) : Loc.F("Found on day {0}, {1}", e.Day, place), 14, UiTheme.Mute));
-        }
-
-        /// <summary>A thing in a little world of its own, turning round; drawn only while it can be seen.</summary>
-        SubViewport View(string id)
-        {
-            if (views.TryGetValue(id, out var had)) return had.View;
-            var v = new SubViewport
-            {
-                OwnWorld3D = true, TransparentBg = true, Size = new Vector2I(420, 420), Msaa3D = Viewport.Msaa.Msaa4X,
-                RenderTargetUpdateMode = SubViewport.UpdateMode.WhenParentVisible,
-            };
-            AddChild(v);
-            PetPortraits.Light(v, UiTheme.Cream, clear: true);
-            var turn = new Node3D();
-            v.AddChild(turn);
-            if (BagArt.Make(id) is Node3D model) turn.AddChild(model);
-            float h = BagArt.Height(id);
-            var at = new Vector3(0, h * 0.5f, 0);
-            var cam = new Camera3D { Fov = 30f, Current = true, Near = 0.01f };
-            v.AddChild(cam);
-            cam.Position = at + new Vector3(0f, 0.35f, -1f).Normalized() * h * 2.5f;
-            cam.LookAt(at, Vector3.Up);
-            views[id] = (v, turn);
-            return v;
         }
 
         /// <summary>A line of stitches along the leather's edge.</summary>

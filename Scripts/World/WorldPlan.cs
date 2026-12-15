@@ -209,57 +209,15 @@ namespace Hearthwick.World
 
         // ---- the villagers' walking lines (VillagersFeature walks the same waypoints: each one to its four nearest)
 
-        /// <summary>Where a town's villagers stroll: around its plaza, in front of its houses, along its streets.</summary>
-        public static List<P2> Waypoints(Town t)
-        {
-            var wps = new List<P2>();
-            float ring = t.Authored ? 7f : MathF.Max(5f, t.PlazaRadius - 5f);
-            for (int i = 0; i < 8; i++)
-            {
-                float a = i * MathF.Tau / 8f;
-                wps.Add(t.Center + new P2(MathF.Cos(a) * ring, MathF.Sin(a) * ring));
-            }
-            foreach (var lot in t.Lots) wps.Add(FrontOf(lot, 2.5f));
-            foreach (var road in t.Streets)
-            {
-                float len = WorldLayout.PolyLength(road.Points);
-                for (float s = 0; s < len; s += 18f)
-                {
-                    var p = WorldLayout.PolyAt(road.Points, s);
-                    if ((p - t.Center).Length < (t.Authored ? 110f : t.Radius)) wps.Add(p);
-                }
-            }
-            return wps;
-        }
+        /// <summary>Where a town's villagers stroll (WalkLines.cs).</summary>
+        public static List<P2> Waypoints(Town t) => WalkLines.Waypoints(t);
 
         void Corridors()
         {
-            foreach (var t in WorldLayout.Towns)
-            {
-                var wps = Waypoints(t);
-                var lines = corridors[t] = new List<(P2, P2)>();
-                var seen = new HashSet<(int, int)>();
-                for (int i = 0; i < wps.Count; i++)
-                {
-                    var order = new List<int>();
-                    for (int j = 0; j < wps.Count; j++) if (j != i && (wps[j] - wps[i]).Length > 3f) order.Add(j);
-                    order.Sort((a, b) => (wps[a] - wps[i]).Length.CompareTo((wps[b] - wps[i]).Length));
-                    for (int n = 0; n < Math.Min(4, order.Count); n++)
-                    {
-                        int j = order[n];
-                        if (seen.Add((Math.Min(i, j), Math.Max(i, j)))) lines.Add((wps[i], wps[j]));
-                    }
-                }
-            }
+            foreach (var t in WorldLayout.Towns) corridors[t] = WalkLines.Of(t);
         }
 
-        public static P2 FrontOf(LotSite lot, float off)
-        {
-            var f = WorldLayout.FrontDir(lot.Turns);
-            var (ex, ez) = WorldLayout.LotExtent(lot);
-            float d = ((lot.Turns & 1) == 0 ? ez : ex) * 0.5f + off;
-            return new P2(lot.Center.X + f.X * d, lot.Center.Z + f.Z * d);
-        }
+        public static P2 FrontOf(LotSite lot, float off) => WalkLines.FrontOf(lot, off);
 
         // ---- what the village dressing (WorldDressing) already put down
 
@@ -280,6 +238,9 @@ namespace Hearthwick.World
                 Reserve(shack.At.X, shack.At.Z, Hearthwick.Shack.Model.ShackSpot.Clear);
                 Reserve(shack.Foot.X, shack.Foot.Z, 3.6f);
             }
+            // the traders' wagons, and room to stand in front of them (Trade/Model/TraderSpots.cs)
+            foreach (var spot in Hearthwick.Trade.Model.TraderSpots.Get(hf))
+                foreach (var (c, r) in spot.Footprints()) Reserve(c.X, c.Z, r);
             // the caves' mouths (Caves/Model/CaveLayout.cs)
             if (!Core.FeatureCatalog.Disabled.Contains("caves"))
                 foreach (var (c, r) in Hearthwick.Caves.CaveLayout.Get(hf).Clearings()) Reserve(c.X, c.Z, r);

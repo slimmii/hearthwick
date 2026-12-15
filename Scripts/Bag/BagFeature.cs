@@ -84,11 +84,22 @@ namespace Hearthwick.Bags
         {
             var p = world.Player.GlobalPosition;
             int n = Bag.Put(id, count, world.Time.Day, WorldLayout.RegionAt(new P2(p.X, p.Z)));
-            if (n > 0) world.Toast(Loc.F("{0}: in your bag ({1})", Loc.T(BagItems.All.Get(id).Name), GameInput.KeyName(Action)));
+            if (n <= 0) return 0;
+            var item = BagItems.All.Get(id);
+            // (how far along it is, once one knows there is a bag)
+            world.Toast(item.Max == 1 || Bag.Count(id) == n ? Loc.F("{0}: in your bag ({1})", Loc.T(item.Name), GameInput.KeyName(Action))
+                : Loc.F("{0}: {1} of {2}", Loc.T(item.Name), Bag.Count(id), item.Max));
             return n;
         }
 
         public int Take(string id, int count = 1) => Bag.Take(id, count);
+
+        /// <summary>What a thing is worth, and to whom most.</summary>
+        public string Worth(BagItem item)
+        {
+            var keen = world.Feature<Trade.TradersFeature>()?.Keenest(item);
+            return keen == null ? Loc.F("Worth {0} coins", item.Price) : Loc.F("Worth {0} coins, double to {1}", item.Price, keen);
+        }
 
         public bool IsOpen => screen != null && screen.Visible;
 
@@ -137,24 +148,24 @@ namespace Hearthwick.Bags
         public string StateKey => "bag";
         public JsonNode McpState() => new JsonObject
         {
-            ["open"] = IsOpen, ["selected"] = IsOpen ? screen.Selected : null,
+            ["open"] = IsOpen, ["coins"] = Bag.Coins, ["selected"] = IsOpen ? screen.Selected : null,
             ["items"] = new JsonArray(Bag.Known.Select(e => (JsonNode)e.Id).ToArray()),
         };
 
         JsonObject Listed() => new()
         {
-            ["open"] = IsOpen,
+            ["open"] = IsOpen, ["coins"] = Bag.Coins,
             ["items"] = new JsonArray(Bag.Known.Select(e => (JsonNode)new JsonObject
             {
                 ["id"] = e.Id, ["name"] = BagItems.All.Get(e.Id).Name, ["about"] = BagItems.All.Get(e.Id).About, ["count"] = e.Count,
-                ["found_on_day"] = e.Day, ["found_at"] = e.Place, ["seen"] = e.Seen,
+                ["room_for"] = Bag.Room(e.Id), ["price"] = BagItems.All.Get(e.Id).Price, ["found_on_day"] = e.Day, ["found_at"] = e.Place, ["seen"] = e.Seen,
             }).ToArray()),
         };
 
         public void RegisterMcp(McpRegistry r)
         {
             r.AddSync("bag_list", "What the player carries in their bag (the I key): each thing's id, name, what there is to say about it, how many, " +
-                "and when and where it was found. Things lying in the world are picked up with the interact key.", S.Object(), (c, a) => McpToolResult.Json(Listed()));
+                "how many more fit, its plain price in coins (0: not for sale; trader_list says who pays what) and when and where it was found; and the coins in the purse. Things lying in the world are picked up with the interact key.", S.Object(), (c, a) => McpToolResult.Json(Listed()));
 
             r.AddSync("bag_open", "Opens the bag's page (the I key) as a player would (open=false shuts it); select picks a thing by id.", S.Object(
                 ("open", S.Bool("Open (default) or shut.")), ("select", S.Str("A thing's id (bag_list)."))), (c, a) =>
@@ -167,12 +178,13 @@ namespace Hearthwick.Bags
 
             r.AddSync("bag_put", "Puts a thing in the player's bag as if they had found it, or takes it out (for tests). " +
                 "Ids: " + string.Join(", ", BagItems.All.Ids) + ".", S.Object(
-                ("id", S.Str("The thing's id.")), ("count", S.Num("How many (default 1).", 1, 99)), ("take", S.Bool("Take it out instead."))), (c, a) =>
+                ("id", S.Str("The thing's id.")), ("count", S.Num("How many (default 1).", 1, 99)), ("take", S.Bool("Take it out instead.")), ("coins", S.Num("Coins into the purse as well (negative: out of it)."))), (c, a) =>
             {
                 string id = a.ReqStr("id");
                 if (!BagItems.All.Has(id)) throw new McpToolException($"no thing '{id}': {string.Join(", ", BagItems.All.Ids)}");
                 int n = (int)a.Num("count", 1);
                 int moved = a.Bool("take", false) ? Take(id, n) : Put(id, n);
+                if (a.Has("coins")) Bag.Earn((int)a.Num("coins", 0));
                 screen?.Refresh();
                 var o = Listed();
                 o["moved"] = moved;

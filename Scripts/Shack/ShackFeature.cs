@@ -32,81 +32,22 @@ using S = Hearthwick.Mcp.McpSchema;
 
 namespace Hearthwick.Shack
 {
-    /// <summary>Nerissa: a character with a name over her head and a speech bubble, who turns to whoever is near.</summary>
-    public sealed partial class Nerissa : Node3D, IInteractable
+    /// <summary>Nerissa (Villagers/Stander.cs: she stands, turns to whoever is near and talks).</summary>
+    public sealed partial class Nerissa : Stander
     {
         public const string HerName = "Nerissa";
         public ShackFeature Shack;
-        public CharacterRig Rig { get; private set; }
-        /// <summary>The way she looks with nobody about (out to sea).</summary>
-        public float Rest;
-        Label3D bubble;
-        float yaw, waveT, bubbleT;
-        public bool Speaking => bubbleT > 0f;
-        public string Saying => Speaking ? bubble.Text : null;
+        public override string Called => HerName;
 
         /// <summary>Hair and clothes in the sea's colours, and bare feet that are never quite dry.</summary>
-        public static Appearance Look() => new()
+        protected override Appearance Looks => new()
         {
             Name = HerName, Skin = 2, Hair = "wavy", HairColor = 9, Eyes = "ovals", EyeColor = 1, Brows = "soft", Mouth = "smile", Nose = "none", Blush = true,
             Outfit = "dress", OutfitColor = 5, OutfitColor2 = 10, PantsColor = 10, ShoeColor = 10, Hat = "none", Extra = "necklace", ExtraColor = 11, Height = 1.02f, Build = 0.95f,
             Tail = "veil", TailPattern = "fade", TailColor = 0, TailColor2 = 5, FinColor = 1, MerTop = "shells", MerTopColor = 14, MerHead = "pearls", MerHeadColor = 14,
         };
 
-        public override void _Ready()
-        {
-            Rig = new CharacterRig { Name = "Rig" };
-            AddChild(Rig);
-            Rig.Build(Look());
-            yaw = Rest;
-            Rig.Rotation = new Vector3(0, yaw, 0);
-            bubble = new Label3D
-            {
-                Position = new Vector3(0, 2.3f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40, OutlineSize = 14,
-                Modulate = Palette.Hex("#4a2f20"), OutlineModulate = Palette.Hex("#fff8ea"), Visible = false, Width = 720,
-                AutowrapMode = TextServer.AutowrapMode.WordSmart, VerticalAlignment = VerticalAlignment.Bottom, NoDepthTest = true, RenderPriority = 5,
-            };
-            AddChild(bubble);
-            AddChild(new Label3D
-            {
-                Text = HerName, Position = new Vector3(0, 1.78f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.004f, FontSize = 32,
-                OutlineSize = 8, Modulate = Colors.White, OutlineModulate = new Color(0.2f, 0.12f, 0.06f, 0.9f), VisibilityRangeEnd = 9f,
-            });
-        }
-
-        /// <summary>Says a line (its English template and what goes into it) for as long as it takes to read.</summary>
-        public void Say(string template, params string[] args)
-        {
-            var line = SpokenLine.Unpack(SpokenLine.Pack(null, template, args));
-            bubble.Text = line.Shown;
-            bubble.Visible = true;
-            bubbleT = Mathf.Clamp(1.8f + line.Shown.Length * 0.062f, 3.5f, 16f);
-            Events.Emit(Events.Spoke, new Speech(this, HerName, line.English));
-        }
-
-        public void Hush() { bubbleT = 0f; if (bubble != null) bubble.Visible = false; }
-
-        public void Wave() { Rig.Pose = RigPose.Wave; waveT = 1.4f; }
-
-        public void Step(float dt, GameWorld w)
-        {
-            if (bubbleT > 0f && (bubbleT -= dt) <= 0f) bubble.Visible = false;
-            if (waveT > 0f && (waveT -= dt) <= 0f) Rig.Pose = RigPose.Normal;
-            // (whoever is talking to her first, else whoever is nearest)
-            Vector3 at = Speaking ? w.Player.GlobalPosition : SharedWorld.Nearest(w.Player, GlobalPosition, out _).Ground;
-            var to = at - GlobalPosition;
-            to.Y = 0f;
-            float want = to.Length() < (Speaking ? 14f : 7f) && to.Length() > 0.2f ? Mathf.Atan2(-to.X, -to.Z) : Rest;
-            yaw = Mathf.LerpAngle(yaw, want, 1f - Mathf.Exp(-dt * 4f));
-            Rig.Rotation = new Vector3(0, yaw, 0);
-        }
-
-        public Vector3 InteractPoint => GlobalPosition + Vector3.Up;
-        public float InteractRadius => 2.5f;
-        public string InteractPrompt => Loc.F("Talk to {0}", HerName);
-        public Vector3 MarkerPoint => GlobalPosition + Vector3.Up * 1.85f;
-        public bool CanInteract(PlayerCharacter p) => p.Riding == null;
-        public void Interact(PlayerCharacter p) => Shack.Talk();
+        public override void Interact(PlayerCharacter p) => Shack.Talk();
     }
 
     /// <summary>Her mirror: with the crystal, one sees oneself with a tail in it.</summary>

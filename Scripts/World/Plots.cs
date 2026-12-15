@@ -137,6 +137,7 @@ namespace Hearthwick.World
             // every metre over the plot, its edges included: what is there and how high the ground is
             var cable = Hearthwick.CableCar.CableLine.Get(hf);
             var shack = Hearthwick.Shack.Model.ShackSpot.Get(hf);
+            var traders = Hearthwick.Trade.Model.TraderSpots.Get(hf);
             bool sea = AtSea(s);
             if (sea && SeaLifeProblem(x0, z0, x1, z1, hf) is Reason life) return life;
             float lo = float.MaxValue, hi = float.MinValue, sum = 0;
@@ -149,6 +150,7 @@ namespace Hearthwick.World
                     if (why != null) return why;
                     if (cable != null && cable.Blocks(p, 8f)) return new Reason(Loc.N("Too close to the cable car"));
                     if (shack != null && (p - shack.At).Length < Hearthwick.Shack.Model.ShackSpot.Clear + 10f) return new Reason(Loc.N("Too close to the shack on the beach"));
+                    foreach (var t in traders) if ((p - t.At).Length < Hearthwick.Trade.Model.TraderSpot.Clear) return new Reason(Loc.N("Too close to a trader's wagon"));
                     float h = hf.Height(p.X, p.Z);
                     lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); sum += h;
                 }

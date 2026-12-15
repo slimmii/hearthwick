@@ -255,7 +255,8 @@ namespace Hearthwick.Boats.Model
             return h00 + (h11 - h01) * tx + (h01 - h00) * tz;
         }
 
-        static float Steep(Heightfield hf, float x, float z)
+        /// <summary>How steep the generated ground is, in degrees.</summary>
+        public static float Steep(Heightfield hf, float x, float z)
         {
             const float e = 1f;
             float gx = (Ground(hf, x + e, z) - Ground(hf, x - e, z)) / (2 * e), gz = (Ground(hf, x, z + e) - Ground(hf, x, z - e)) / (2 * e);
