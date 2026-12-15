@@ -41,7 +41,7 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	EMISSION = emission.rgb + ALBEDO * pow(f, 3.0) * rim + ALBEDO * night_emission * hw_night;
+	EMISSION = emission.rgb + ALBEDO * pow(f, 3.0) * rim + ALBEDO * night_emission * max(hw_night, sea_dark(world_pos, 0.0));
 	if (sea_glow > 0.0) EMISSION += c.rgb * sea_glow * sea_dark(world_pos, hw_night) * (0.55 + 0.9 * f);
 }
 

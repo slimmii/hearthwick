@@ -14,6 +14,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using Godot;
 using Hearthwick.Ambient;
+using Hearthwick.Building;
 using Hearthwick.Core;
 using Hearthwick.Characters;
 using Hearthwick.Journal;
@@ -135,15 +136,32 @@ namespace Hearthwick.Diving
             float water = world.Terrain.WaterAt(c.X, c.Z);
             bool under = !float.IsNaN(water) && c.Y < water - 0.02f;
             float depth = under ? water - c.Y : 0f;
+            // marking out a plot on the seabed, or building there: the camera hangs high over it, often out of the water, so
+            // the surface is taken away and the water is clear
+            bool building = SeabedView(out float level);
+            if (building) { under = true; water = level; depth = Math.Clamp(water - c.Y, 2f, 10f); }
+            world.Terrain.ShowSea(!building);
+            world.Time.SeaClear = building ? 1f : 0f;
             // (in and out at once: the surface is a hard line)
             world.Time.Submerged = under ? 1f : 0f;
             world.Time.SubmergedDepth = depth;
-            RenderingServer.GlobalShaderParameterSet("hw_sea", new Vector4(under ? water : -1000f, under ? 1f : 0f, world.Time.SeaEyes, 0f));
+            RenderingServer.GlobalShaderParameterSet("hw_sea", new Vector4(under ? water : -1000f, building ? 0.4f : under ? 1f : 0f, building ? 1f : world.Time.SeaEyes, 0f));
             if (under) world.Terrain.Underside(world.Time.WaterColor);
 
             bool diving = world.Player.Diving;
             world.Cam.LowPitch = diving ? DiveLowPitch : LowPitch;
             if (!diving && world.Cam.Pitch < LowPitch) world.Cam.Pitch = Mathf.MoveToward(world.Cam.Pitch, LowPitch, dt * 2.5f);
+        }
+
+        /// <summary>Is the builder's camera over deep sea: a mermaid marking out a plot, or anyone building on a lot down there?</summary>
+        bool SeabedView(out float level)
+        {
+            level = 0f;
+            bool plot = world.Mode == GameMode.Plot && world.Player.Mermaid, build = world.Mode == GameMode.Build && world.Feature<LotsFeature>()?.Build.Lot?.Sea == true;
+            if (!plot && !build) return false;
+            var at = world.Cam.OrbitCenter + new Vector3(world.Cam.OrbitPan.X, 0f, world.Cam.OrbitPan.Y);
+            level = world.Terrain.WaterAt(at.X, at.Z);
+            return !float.IsNaN(level) && (build || level - world.Terrain.HeightAt(at.X, at.Z) > 3f) && WorldLayout.CoastDist(at.X, at.Z) < 0f;
         }
 
         /// <summary>Out of air: the dark closes in and they go limp (they float up slowly, Player/PlayerCharacter.Faint.cs).</summary>

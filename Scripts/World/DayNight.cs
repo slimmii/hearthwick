@@ -51,6 +51,8 @@ namespace Hearthwick.World
         /// <summary>How much of a mermaid's eyes the player has (Diving/MermaidFeature.cs sets it, 0..1): she sees about
         /// twice as far under water as a diver, the deep is a rich blue, and the nights stay light enough to swim by.</summary>
         public float SeaEyes;
+        /// <summary>Building on the seabed: the water as clear as glass (1), so a whole plot is seen from above.</summary>
+        public float SeaClear;
         /// <summary>The water's colour round the camera when it is under it.</summary>
         public Color WaterColor { get; private set; } = ShallowWater;
         bool wasSubmerged;
@@ -300,7 +302,7 @@ namespace Hearthwick.World
                 env.AmbientLightEnergy = Mathf.Max(env.AmbientLightEnergy, (0.34f + 0.2f * lit) * eyes * sub);
                 env.FogLightColor = env.FogLightColor.Lerp(water, sub);
                 env.FogLightEnergy = Mathf.Lerp(env.FogLightEnergy, 1f, sub);
-                env.FogDensity = Mathf.Lerp(fog, Mathf.Lerp(WaterFog + SubmergedDepth * WaterFogDepth, EyesFog + SubmergedDepth * EyesFogDepth, eyes), sub);
+                env.FogDensity = Mathf.Lerp(fog, Mathf.Lerp(WaterFog + SubmergedDepth * WaterFogDepth, EyesFog + SubmergedDepth * EyesFogDepth, eyes) * (1f - 0.8f * SeaClear), sub);
                 env.FogAerialPerspective = Mathf.Lerp(aerial, 0f, sub);
                 env.FogSkyAffect = Mathf.Lerp(sky, 1f, sub);
             }

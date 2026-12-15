@@ -11,6 +11,7 @@ using System.Text.Json.Nodes;
 using Godot;
 using Hearthwick.Ambient;
 using Hearthwick.Art;
+using Hearthwick.Building;
 using Hearthwick.Core;
 using Hearthwick.Diving;
 using Hearthwick.Fishing;
@@ -162,13 +163,38 @@ namespace Hearthwick.SeaLife
             foreach (var o in octopuses) Sit(o, now, eye, me, dt);
             Sing(now, eye);
             pollIn -= dt;
-            if (pollIn <= 0f) { pollIn = 0.5f; Meet(now, me); }
+            if (pollIn <= 0f) { pollIn = 0.5f; Meet(now, me); Roofs(); }
+        }
+
+        /// <summary>The way over the houses on the seabed: a point of somebody's route lifted over the roof near one, as far as
+        /// the water lets it (it begins to rise `from` metres off).</summary>
+        Vector3 Over(Vector3 p, float clear, float from = 11f)
+        {
+            foreach (var (site, top) in roofs)
+            {
+                float d = WorldLayout.LotDist(new P2(p.X, p.Z), site);
+                if (d > from || p.Y > top + clear) continue;
+                float y = Mathf.Min(top + clear, world.Terrain.WaterAt(p.X, p.Z) - 0.8f);
+                if (y > p.Y) p.Y = Mathf.Lerp(p.Y, y, Mathf.SmoothStep(from, 2f, d));
+            }
+            return p;
+        }
+
+        readonly List<(LotSite Site, float Top)> roofs = new();
+
+        /// <summary>The houses on the seabed now, and how high their roofs come.</summary>
+        void Roofs()
+        {
+            roofs.Clear();
+            foreach (var lot in world.Feature<LotsFeature>()?.Lots ?? new List<LotNode>())
+                if (lot.Sea && lot.Model.TopLevel >= 0) roofs.Add((lot.Site, lot.GroundY + BuildingDims.FloorY(lot.Model.TopLevel + 1) + 3.2f));
         }
 
         void Swim(Swimmer s, double now, Vector3 eye, float dt)
         {
             var r = s.Route;
-            var p = V(r.Now(now));
+            float clear = r.Kind == SeaCreature.Whale ? 3f : s.Size, from = r.Kind == SeaCreature.Whale ? 34f : 11f;
+            var p = Over(V(r.Now(now)), clear, from);
             bool show = p.DistanceSquaredTo(eye) < (r.Kind == SeaCreature.Whale ? WhaleSight * WhaleSight : Sight * Sight);
             if (s.Node.Visible != show) s.Node.Visible = show;
             s.At = p;
@@ -176,7 +202,7 @@ namespace Hearthwick.SeaLife
             // looking a little ahead along its way, and leaning into the bend
             float look = r.Kind == SeaCreature.Whale ? 5f : 1.4f;
             double at = now * r.Speed + (r.Seed & 1023); float way = MathF.Sign(r.Speed);
-            Vector3 ahead = V(r.At(at + way * look)), behind = V(r.At(at - way * look)), dir = (ahead - behind).Normalized();
+            Vector3 ahead = Over(V(r.At(at + way * look)), clear, from), behind = Over(V(r.At(at - way * look)), clear, from), dir = (ahead - behind).Normalized();
             if (dir.LengthSquared() < 0.5f) return;
             s.Dir = dir;
             var far = V(r.At(at + way * look * 3f)) - ahead;
@@ -214,7 +240,7 @@ namespace Hearthwick.SeaLife
                     // where it keeps in the shoal: so far along the way, so far aside and over it
                     float ox = (H(r.Seed, i * 4) - 0.5f) * 4.6f, oy = (H(r.Seed, i * 4 + 1) - 0.5f) * 2.2f, oz = (H(r.Seed, i * 4 + 2) - 0.5f) * 6f, ph = H(r.Seed, i * 4 + 3);
                     float wob = t * (0.5f + 0.3f * ph) + ph * 20f;
-                    Vector3 p = V(r.At(at + way * (oz + 0.5f * Mathf.Sin(wob)))), q = V(r.At(at + way * (oz + 1.2f)));
+                    Vector3 p = Over(V(r.At(at + way * (oz + 0.5f * Mathf.Sin(wob)))), 1.4f), q = Over(V(r.At(at + way * (oz + 1.2f))), 1.4f);
                     var dir = q - p; dir.Y *= 0.6f; dir = dir.Normalized();
                     if (dir.LengthSquared() < 0.5f) continue;
                     var right = dir.Cross(Vector3.Up).Normalized();
@@ -273,6 +299,7 @@ namespace Hearthwick.SeaLife
                     {
                         float ph = H(o.Seed, i * 4), a = ph * Mathf.Tau + t * 0.012f * (i % 2 == 0 ? 1f : -1f), d = 1.2f + 6.5f * Mathf.Sqrt(H(o.Seed, i * 4 + 1));
                         var p = mid + new Vector3(Mathf.Cos(a) * d, (H(o.Seed, i * 4 + 2) - 0.5f) * 7f + 1.1f * Mathf.Sin(t * 0.11f + ph * 30f), Mathf.Sin(a) * d);
+                        p = Over(p, 1.2f);
                         float size = Mathf.Lerp(0.6f, 2f, Mathf.Pow(H(o.Seed, i * 4 + 3), 2f));
                         var b = new Basis(new Vector3(Mathf.Sin(ph * 9f), 0f, Mathf.Cos(ph * 9f)), 0.18f * Mathf.Sin(t * 0.2f + ph * 12f)) * new Basis(Vector3.Up, ph * 6f);
                         jelly.Set(j++, new Transform3D(b.Scaled(Vector3.One * size), p), tint, new Color(ph, 0.6f * H(o.Seed, i + 90), Lit((o.Seed, i), near ? glow.Stir(p, 5.5f) : 0f), 0f));

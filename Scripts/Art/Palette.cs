@@ -56,16 +56,23 @@ namespace Hearthwick.Art
 
         public static readonly Color[] Metal = { Hex("#b9bcc4"), Hex("#8a8d96"), Hex("#f2c14e"), Hex("#c98b4a") };
 
+        /// <summary>How many of WallPaint and RoofPaint are the land's (what is painted by chance keeps to those).</summary>
+        public const int LandWallPaints = 12, LandRoofPaints = 10;
+
         public static readonly Color[] WallPaint =
         {
             Hex("#f4e6c8"), Hex("#fbf7ee"), Hex("#f6d9a8"), Hex("#f3c6b0"), Hex("#d9e8c4"), Hex("#c9dcef"), Hex("#e8d0ef"),
             Hex("#f2c14e"), Hex("#e3a07a"), Hex("#a7a59f"), Hex("#c8915e"), Hex("#9a6640"),
+            // the sea's: shell pink, coral, sea glass, lilac pearl, sand
+            Hex("#ffe2d2"), Hex("#ffb8a6"), Hex("#b5e0d6"), Hex("#d9ccf2"), Hex("#ecd9b0"),
         };
 
         public static readonly Color[] RoofPaint =
         {
             Hex("#d9553f"), Hex("#b8432f"), Hex("#4f6bd8"), Hex("#3b4f8f"), Hex("#3f8a3a"), Hex("#6b4129"), Hex("#8a5ac9"),
             Hex("#e8c46a"), Hex("#5a5f6e"), Hex("#e98a3a"),
+            // the sea's: coral, sea green, lilac, shell
+            Hex("#f0755c"), Hex("#45b5b0"), Hex("#a98bd6"), Hex("#f6c6b0"),
         };
 
         public static Color Darken(Color c, float f) => c.Darkened(f);

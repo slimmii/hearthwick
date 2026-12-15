@@ -376,7 +376,7 @@ namespace Hearthwick.Building
                 });
             }, mutates: true);
 
-            r.AddSync("build_roof", "The lot's roof: shape (gable / hip / flat), material (rooftiles / thatch / slate / shingles), color (Palette.RoofPaint index).", S.Object(
+            r.AddSync("build_roof", "The lot's roof: shape (gable / hip / flat), material (rooftiles / thatch / slate / shingles / shells: scallops, and a snail shell on a round tower), color (Palette.RoofPaint index).", S.Object(
                 ("lot", S.Str("Lot id.")), ("shape", S.Str("Shape.")), ("material", S.Str("Material.")), ("color", S.Int("Colour index."))), (c, a) =>
                 {
                     var lot = Lot(a);

@@ -117,6 +117,27 @@ README.md has the overview, controls and the extension points.
   under water: `CreatorStage.Sea`). That she is a mermaid herself is hinted at, never said: keep it so. Sketched in
   `tools/blender_sketch/shack.py`. MCP `shack` (`go`: beach, porch, mirror; `talk`, `mirror`), `game_state.shack`.
   `--map` shades the water by its depth.
+- **Building on the seabed**: the ordinary build system with one room type of its own, the sea room (`RoomTypes` `sea`,
+  `RoomType.Sea`). A plot whose middle lies beyond the coast is at sea (`Plots.AtSea`; `SeaProblem`, `SeaLifeProblem`: at
+  least `SeaDepth` of water, level enough, off the sunken places, the crystal, the sea horses and octopuses), only a
+  mermaid marks one out (`PlotController.Recheck`) or builds there (`LotNode.NeedsTail`). `LotNode.Sea` sets
+  `LotModel.Sea` on every model it is given (in no save): every room there is a sea room (`Model/SeaStyle.cs`: `NewRoom`,
+  and `Dress` for templates and rolls, which refurnishes them; a roll stays under the surface, `Under`). Its materials
+  are offered only at sea, the land's only on land (`Styles.ForSea`, `Offered`; `BuildPanel.Suit` / `Fits`): walls of
+  sea stones (`seastone`: `BuildingMesher.SeaWalls.cs`, pebbles in courses, a frieze of scallops, barnacles and
+  starfish, twisted shell columns at the corners, rocks at the foot, portholes for windows, a door that is an arch
+  under a scallop fan with a kelp curtain and no leaf), mother-of-pearl inside (`nacre`), a floor of shell sand
+  (`shellsand`), a roof of shells (scallops, a snail shell for a tower's cone, a sponge for the chimney:
+  `BuildingMesher.Sea.cs`; `Trim` is what the unpainted parts are made of). Its furniture is `PropInfo.Sea` and
+  `PropMeshes.Sea.cs` (a clam bed, a pearl lamp, a coral shelf, a clam chest, a rock table, a barrel sponge, a
+  sand-dollar rug, a shell mirror, a jellyfish lantern, and the sea garden's plants), with stairs and ladders the only
+  land props let in. Ready-made buildings at sea are the templates with a `SeaName`. Random buildings and the stations
+  never pick sea materials (`Styles.LandWalls`, `LandRoofs`, `Palette.LandWallPaints`), so seeds stay what they were.
+  Fires burn sea-green, no seats, no residents, lamps by day below `DarkBelow`. Roofs are solid there
+  (`BuildingMesher.SolidRoofs`: one swims in by the door, not up through the roof). While building the surface is taken
+  away and the water is clear (`DivingFeature.SeabedView`, `DayNight.SeaClear`). Plants keep off plots, what swims rises
+  over roofs (`SeaCreaturesFeature.Over`). Sketched in `tools/blender_sketch/searoom.py` (the room outside, inside and
+  its furniture) and `seahouse.py` (the roof of shells); both render by themselves, headless.
 - **What lives and lies in the sea** (`SeaLife/`; all of it from the seed, the generated ground and the shared clock, so
   nothing is sent or saved; everything is drawn only while the camera is under water, `DayNight.Submerged`). The sunken
   places (`Model/SeaPlaces.cs`, engine-free: two wrecks, the town of Underholm, the lighthouse, the grotto in the trench,

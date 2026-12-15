@@ -271,6 +271,7 @@ static class Program
         Furnishing();
         Residents();
         Seats();
+        SeaStyles();
         CampfireChecks();
         SnowmanChecks();
         GuitarChecks();
@@ -809,6 +810,44 @@ static class Program
     /// <summary>The seats (Seating.cs): every place sits on its prop, one stands to sit down clear of the prop (the player's
     /// capsule, 0.3 m round, fits there without touching its collision box), and in every house the residents can get from
     /// the tile they walk to up to the seat over open floor.</summary>
+    static void SeaStyles()
+    {
+        // what is built on the seabed comes in the sea's materials; on land nothing changes
+        var m = new LotModel(16, 14) { Sea = true, WaterOver = 9.5f };
+        SeaStyle.Blank(m);
+        Check(m.RoofMaterial == Styles.Shells, "an empty lot on the seabed starts with a roof of shells");
+        int a = m.AddRoom(0, new Rect(3, 3, 5, 4), "living");
+        Check(Styles.IsSeaWall(m.Rooms[a].WallStyle), "a room drawn on the seabed has sea walls");
+        Check(m.Rooms[a].Type == SeaStyle.Room && m.Rooms[a].InteriorStyle == Styles.Nacre && m.Rooms[a].FloorStyle == Styles.ShellSand,
+            "a room drawn on the seabed is a sea room, mother-of-pearl inside on shell sand");
+        m.Rooms[a].WallColor = 14;
+        int t = m.AddRoundRoom(0, new Rect(8, 3, 4, 4), "living");
+        Check(m.Rooms[t].WallStyle == Styles.SeaStone && m.Rooms[t].WallColor == 14, "the next room takes the house's own sea walls");
+        var dry = new LotModel(16, 14);
+        int d = dry.AddRoom(0, new Rect(3, 3, 5, 4), "living");
+        Check(!Styles.IsSeaWall(dry.Rooms[d].WallStyle) && dry.RoofMaterial == "rooftiles", "a room on land stays as it was");
+        // the sea room's materials and furniture are the sea's alone, and the land's are never offered at sea
+        var sea = RoomTypes.GetOrDefault(SeaStyle.Room);
+        Check(sea.Sea && sea.Id == SeaStyle.Room && RoomTypes.All.All.Count(r => r.Sea) == 1, "there is one sea room");
+        foreach (var id in new[] { sea.WallStyle, sea.InteriorStyle, sea.FloorStyle, Styles.Shells })
+            Check(Styles.Offered(id, true) && !Styles.Offered(id, false), $"{id} is offered at sea only");
+        foreach (var w in Styles.LandWalls) Check(!Styles.Offered(w, true), $"the land's wall {w} is not offered at sea");
+        foreach (var f in sea.Recipe)
+            Check(PropInfos.Get(f.Prop) is { Sea: true }, $"the sea room's {f.Prop} is sea furniture");
+        foreach (var tpl in Templates.All.All)
+            for (int seed = 1; seed <= (tpl.Id == RandomBuilding.Id ? 60 : 3); seed++)
+            {
+                var s = new LotModel(16, 14) { Sea = true, WaterOver = 9.5f };
+                try { Templates.Apply(s, tpl.Id, seed); } catch (Exception e) { Check(false, $"{tpl.Id} {seed} on the seabed: {e.Message}"); continue; }
+                Check(s.Rooms.Values.All(r => r.Type == SeaStyle.Room && Styles.IsSeaWall(r.WallStyle) && r.InteriorStyle == Styles.Nacre && r.FloorStyle == Styles.ShellSand)
+                    && s.RoofMaterial == Styles.Shells, $"{tpl.Id} {seed} on the seabed is of sea rooms");
+                var land = s.Props.Select(p => p.Id).Distinct().Where(id => PropInfos.Get(id) is not { } pi || !(pi.Sea || pi.Stairs)).ToList();
+                Check(land.Count == 0, $"{tpl.Id} {seed} on the seabed has only the sea's furniture ({string.Join(", ", land)})");
+                if (tpl.Id == RandomBuilding.Id) Check(SeaStyle.Under(s), $"random building {seed} stays under the surface ({s.TopLevel + 1} floors)");
+            }
+        Check(Templates.All.All.Count(t => t.SeaName != null) >= 3, "the sea has ready-made buildings of its own");
+    }
+
     static void Seats()
     {
         const float Capsule = 0.3f;
@@ -1025,8 +1064,8 @@ static class Program
         Check(stairs > 0 && ladders > 0, $"they use stairs and ladders ({stairs}, {ladders})");
         Check(fenced > n / 4 && fenced < n, $"some have a fence or a hedge ({fenced} of {n})");
         Check(types.Count == RoomTypes.All.Count, $"every room type turns up ({types.Count} of {RoomTypes.All.Count})");
-        Check(walls.Count == Styles.Walls.Length, $"every wall style turns up ({walls.Count} of {Styles.Walls.Length})");
-        Check(roofs.Count == Styles.RoofShapes.Length * Styles.RoofMaterials.Length, $"every roof turns up ({roofs.Count})");
+        Check(walls.Count == Styles.LandWalls.Length && Styles.LandWalls.All(w => Styles.Walls.Any(x => x.Id == w)), $"every wall style of the land turns up ({walls.Count} of {Styles.LandWalls.Length})");
+        Check(roofs.Count == Styles.RoofShapes.Length * Styles.LandRoofs.Length, $"every roof turns up ({roofs.Count})");
         // a lot too small for a house still gets something, and nothing breaks
         foreach (var (w, d) in new[] { (1, 1), (2, 5), (3, 3), (4, 4), (5, 4) })
         {
@@ -1668,10 +1707,29 @@ static class Program
         string sunken = string.Join(", ", places.Select(p => $"{p.Id} {p.Depth:0} m down ({p.At.X:0}, {p.At.Z:0}){(p.Kind == SeaPlaceKind.Town ? $" {p.Parts.Count(q => q.Kind == SeaPartKind.House)} houses" : "")}"));
         string swimmers = string.Join(" ", SeaRoutes.Get(hf).Routes.GroupBy(r => r.Kind).Select(g => $"{g.Count()} {g.Key}").Concat(SeaRoutes.Get(hf).Homes.GroupBy(r => r.Kind).Select(g => $"{g.Count()} {g.Key}")));
 
+        // plots on the seabed (World/Plots.cs): how many of the places one might try have room for a small house
+        int tried = 0, fits = 0;
+        var refused = new Dictionary<string, int>();
+        for (float x = -740f; x <= 740f; x += 20f)
+            for (float off = 50f; off <= 230f; off += 18f)
+            {
+                var (tx, tz) = Plots.TileAt(x, WorldLayout.CoastZ(x) + off);
+                var s = Plots.Make(tx, tz, tx + 9, tz + 8, 0);
+                var why = Plots.Problem(s, hf, out float pad);
+                if (why != null && why.Contains("storm")) continue;
+                tried++;
+                if (why != null) { refused[why] = refused.GetValueOrDefault(why) + 1; continue; }
+                fits++;
+                if (!Plots.AtSea(s)) o.Add($"a plot {off:0} m off the coast is not at sea");
+                if (hf.WaterAt(s.Center.X, s.Center.Z) - pad < Plots.SeaDepth) o.Add($"a plot's pad at ({s.Center.X:0}, {s.Center.Z:0}) is too high under the water");
+            }
+        if (fits < tried / 5) o.Add($"only {fits} of {tried} plots fit on the seabed");
+        string sea = $"plots fit at {fits} of {tried} places (else {string.Join(", ", refused.OrderByDescending(r => r.Value).Take(4).Select(r => $"{r.Key}: {r.Value}"))})";
+
         report = $"{string.Join(" ", WorldLayout.SeaReaches.Select(r => $"{r.Kind.ToString().ToLowerInvariant()}@{r.X0:0}"))}; " +
             $"trench at x {WorldLayout.TrenchX:0}, {trench:0} m deep ({trenchClear:0} m of it clear); sea before the mist {room[0]:0} / {lo:0} / {mid:0} m (least, tenth, half); " +
             $"{deepCols} of {cols} free stretches deep, {walls} of {wallCols} walled; deepest {deepest:0} m; the land moved {landMoved:0.00} m at most; " +
-            $"the farthest beach {farBeach:0} m; the crystal {crystal}; the shack {shack}; sunken: {sunken}; {swimmers}";
+            $"the farthest beach {farBeach:0} m; the crystal {crystal}; the shack {shack}; sunken: {sunken}; {swimmers}; {sea}";
         return o;
     }
 

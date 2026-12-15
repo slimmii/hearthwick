@@ -259,6 +259,7 @@ namespace Hearthwick.Villagers
                 "They arrive at the front and walk in.", S.Object(("lot", S.Str("Lot id.")), ("name", S.Str("Their name.")), ("seed", S.Int("Look seed."))), (c, a) =>
             {
                 var lot = LotArg(a);
+                if (lot.Sea) throw new McpToolException("nobody can live under water (the lot lies on the seabed)");
                 if (lot.Model.Residents.Count >= LotModel.MaxResidents) throw new McpToolException($"the house is full ({LotModel.MaxResidents} residents)");
                 var look = Appearance.Random(new Random(a.OptInt("seed") ?? (int)GD.Randi()));
                 if (a.Str("name") is string n && n.Length > 0) look.Name = n;

@@ -48,9 +48,18 @@ namespace Hearthwick.Building
                     if (!(OutsideWall(m, new Edge(level, vx + ox, vz, false)) && OutsideWall(m, new Edge(level, vx, vz + oz, true)))) continue;
                     var room = m.Rooms.GetValueOrDefault(rid);
                     if (room == null) continue;
+                    MadeFor(room);
                     var outward = new Vector3(ox < 0 ? 1 : -1, 0, oz < 0 ? 1 : -1);
                     var v = new Vector3(vx * T, 0, vz * T);
                     bool stone = room.WallStyle == "stone_timber";
+                    if (SeaLook)
+                    {
+                        // a twisted shell column, and at its foot a heap of sea rocks
+                        SeaColumn(b, v + outward * 0.08f, y0, y1, vx * 31 + vz * 17 + level);
+                        if (level == 0) b.Lump(v + outward * (WallT * 0.5f + 0.04f) + Vector3.Up * 0.12f, new Vector3(0.36f, 0.28f, 0.36f), SeaRock, vx * 7 + vz * 3, 1, 0.14f);
+                        UseToon(b);
+                        continue;
+                    }
                     if (Styles.WallTimber(room.WallStyle) && !(stone && level == 0)) { UseToon(b); b.Cylinder(v + outward * 0.08f + Vector3.Up * y0, v + outward * 0.08f + Vector3.Up * y1, CornerR, CornerR, Beam, 14); }
                     else
                     {
@@ -74,13 +83,13 @@ namespace Hearthwick.Building
         static void Plinths(MeshBuilder b, LotModel m)
         {
             float h = WallT * 0.5f;
-            var runs = new Dictionary<(bool V, int Line, int Side), List<(float A, float B, bool ExtA, bool ExtB)>>();
+            var runs = new Dictionary<(bool V, int Line, int Side, bool Sea), List<(float A, float B, bool ExtA, bool ExtB)>>();
             foreach (var e in m.Walls(0))
             {
                 if (!OutsideWall(m, e)) continue;
-                var (ra, _) = m.Sides(e);
+                var (ra, rb) = m.Sides(e);
                 int side = ra == 0 ? -1 : 1;
-                var key = (e.Vertical, e.Vertical ? e.X : e.Z, side);
+                var key = (e.Vertical, e.Vertical ? e.X : e.Z, side, Styles.IsSeaWall(m.Rooms.GetValueOrDefault(ra == 0 ? rb : ra)?.WallStyle));
                 if (!runs.TryGetValue(key, out var list)) runs[key] = list = new();
                 float s = (e.Vertical ? e.Z : e.X) * T;
                 if (m.Openings.TryGetValue(e, out var op) && op.Kind == "door")
@@ -92,8 +101,9 @@ namespace Hearthwick.Building
                 else list.Add((s, s + T, true, true));
             }
             UsePattern(b, "stone");
-            foreach (var ((vert, line, side), list) in runs)
+            foreach (var ((vert, line, side, sea), list) in runs)
             {
+                trimNow = sea ? SeaTrim : LandTrim;
                 list.Sort((p, q) => p.A.CompareTo(q.A));
                 var pe = vert ? new Edge(0, line, 0, true) : new Edge(0, 0, line, false);
                 float n0 = side > 0 ? -h + 0.02f : -h - PlinthOut, n1 = side > 0 ? h + PlinthOut : h - 0.02f;
@@ -103,6 +113,17 @@ namespace Hearthwick.Building
                     while (i < list.Count && list[i].A <= cur.B + 0.01f) { cur.B = Math.Max(cur.B, list[i].B); cur.ExtB = list[i].ExtB; i++; }
                     float s0 = cur.A - (cur.ExtA ? h : 0f), s1 = cur.B + (cur.ExtB ? h : 0f);
                     if (s1 - s0 < 0.05f) continue;
+                    if (sea)
+                    {
+                        // a foot of sea rocks: a dark core, rounded rocks along it, sea grass and anemones in front
+                        UseToon(b);
+                        EdgeBox(b, pe, s0, s1, PlinthFoot, 0.3f, side > 0 ? -h + 0.02f : -h, side > 0 ? h : h - 0.02f, SeaRockDark);
+                        var (pp, pu, pn) = Frame(pe);
+                        var outN = pn * side;
+                        SeaRocks(b, s => (pp + pu * s + pn * (side * h), pu, outN), s0, s1, line * 31 + (int)(s0 * 7) + (vert ? 5 : 0));
+                        UsePattern(b, "stone");
+                        continue;
+                    }
                     EdgeBox(b, pe, s0, s1, PlinthFoot, PlinthTop, n0, n1, FoundationC, round: PlinthR);
                 }
             }
@@ -138,9 +159,11 @@ namespace Hearthwick.Building
                 float t = 1f - i / (float)nt;
                 for (int j = 0; j <= nu; j++) g[i, j] = at(j / (float)nu, t) + n * (RoofTh + Bump(t));
             }
+            bool shells = mat == Styles.Shells;
             UsePattern(b, mat);
-            b.Grid(g, col, inside: (i, j) => g[i, j] - n);
+            b.Grid(g, shells ? col.Darkened(0.25f) : col, inside: (i, j) => g[i, j] - n);
             UseToon(b);
+            if (shells) Scallops(b, at, _ => n, t => RoofTh + Bump(t), col, Mathf.RoundToInt(n.X * 7f + n.Z * 13f) + nu * 3);
             var under = Palette.Wood.Darkened(0.1f);
             Vector3 p0 = at(0, 0), p1 = at(1, 0), p2 = at(1, 1), p3 = at(0, 1);
             if (p2.DistanceSquaredTo(p3) < 1e-6f) b.Triangle(p0, p1, p3, under, -n);
@@ -271,7 +294,18 @@ namespace Hearthwick.Building
                         var a = new Vector3(x, 0, -half);
                         var d = new Vector3(x, 0, half);
                         var t = new Vector3(x, rh - 0.02f, 0);
-                        b.Triangle(a, d, t, room?.WallStyle == "stone_timber" ? WallPaint(0) : wc, new Vector3(side, 0, 0));
+                        if (SeaLook && room?.WallStyle == Styles.SeaStone)
+                        {
+                            // under the sea the gable is laid in stones like the walls below, out on the walls' face
+                            UseToon(b);
+                            var f = new Vector3(side * WallT * 0.5f, 0, 0);
+                            b.Triangle(a + f, d + f, t + f, SeaMortar, new Vector3(side, 0, 0));
+                            float gy = rh - 0.02f;
+                            SeaStones(b, s => (new Vector3(x, 0, s) + f, Vector3.Back, new Vector3(side, 0, 0)), 0f, -half, half, 0f, gy, wc,
+                                y => (-half * (1f - y / gy), half * (1f - y / gy)));
+                        }
+                        else
+                            b.Triangle(a, d, t, room?.WallStyle == "stone_timber" ? WallPaint(0) : wc, new Vector3(side, 0, 0));
                         UseInside(b, room);
                         b.Triangle(a, d, t, WallPaint(room?.InteriorColor ?? 1), new Vector3(-side, 0, 0));
                         UseToon(b);

@@ -29,7 +29,7 @@ namespace Hearthwick.Building.Model
                 for (int attempt = 0; attempt < Attempts; attempt++)
                 {
                     m.Clear();
-                    if (new Gen(m, unchecked(seed * 31 + attempt * 7919)).Run()) return;
+                    if (new Gen(m, unchecked(seed * 31 + attempt * 7919)).Run() && (!m.Sea || SeaStyle.Under(m))) return;
                 }
             m.Clear();
             Plain(m, seed);
@@ -618,7 +618,7 @@ namespace Hearthwick.Building.Model
 
             void Paint()
             {
-                var walls = Styles.Walls.Select(w => w.Id).ToArray();
+                var walls = Styles.LandWalls;
                 string wall = Pick(walls);
                 int color = WallTint(wall);
                 foreach (var b in blocks)
@@ -645,7 +645,7 @@ namespace Hearthwick.Building.Model
                     if (Chance(0.35)) { room.FloorStyle = Pick(Styles.Floors).Id; room.FloorColor = rnd.Next(WallPaints); }
                 }
                 m.RoofShape = Styles.RoofShapes[Weighted(Styles.RoofShapes.Select(s => s.Id == "gable" ? 0.45 : s.Id == "hip" ? 0.35 : 0.2).ToArray())].Id;
-                m.RoofMaterial = Pick(Styles.RoofMaterials).Id;
+                m.RoofMaterial = Pick(Styles.LandRoofs);
                 m.RoofColor = rnd.Next(RoofPaints);
             }
 

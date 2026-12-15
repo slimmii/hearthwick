@@ -49,7 +49,24 @@ namespace Hearthwick.SeaLife
         static float H(int a, int b) => Faceted.H(a, b);
         static readonly Vector3 Up = Vector3.Up;
         /// <summary>The tinted colour, a shade lighter (above 0) or darker of it.</summary>
-        static Color T(float s = 0f) => Foliage.Tint(s >= 0f ? Colors.White : Colors.White.Darkened(-s));
+        static Color T(float s = 0f)
+        {
+            if (paint is Color p) { p = s >= 0f ? p : p.Darkened(-s); p.A = 1f; return p; }
+            return Foliage.Tint(s >= 0f ? Colors.White : Colors.White.Darkened(-s));
+        }
+
+        // a plant drawn into somebody else's mesh, in a colour of its own (Into)
+        [ThreadStatic] static MeshBuilder into;
+        [ThreadStatic] static Color? paint;
+
+        /// <summary>Draws a plant into a mesh being built (a lot's garden: PropMeshes.Sea.cs), in this colour instead of one
+        /// per instance, in the builder's material and where its transform puts it.</summary>
+        public static void Into(MeshBuilder b, Color tint, Func<Mesh> plant)
+        {
+            into = b; paint = tint;
+            try { plant(); }
+            finally { into = null; paint = null; }
+        }
 
         public static readonly Color[] CoralTints = { C("#f2806b"), C("#f5a25a"), C("#e85f86"), C("#c86fd0"), C("#6f8fe8"), C("#f2c65a") };
         public static readonly Color[] FanTints = { C("#9a58c0"), C("#e0567a"), C("#f09a4a"), C("#5a7fd8") };
@@ -57,6 +74,7 @@ namespace Hearthwick.SeaLife
 
         static Mesh Make(Action<MeshBuilder> build)
         {
+            if (into != null) { build(into); return null; }
             var b = new MeshBuilder(SeaMat.Still);
             build(b);
             return b.ToMesh();
@@ -218,7 +236,7 @@ namespace Hearthwick.SeaLife
         /// <summary>A sea lantern: stalks that bow over, a glowing bud at each tip.</summary>
         public static Mesh Lantern(int seed) => Make(b =>
         {
-            Color stalk = C("#2f7f8a"), bud = SeaMat.Lit(Colors.White);
+            Color stalk = C("#2f7f8a"), bud = SeaMat.Lit(paint ?? Colors.White);
             for (int k = 0; k < 4; k++)
             {
                 float a = Mathf.Tau * k / 4f + 0.3f, h = 0.5f + 0.55f * H(seed, k);

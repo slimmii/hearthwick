@@ -424,6 +424,15 @@ namespace Hearthwick.World
         /// <summary>The colour the water's surface has seen from under it.</summary>
         public void Underside(Color water) => waterMat?.SetShaderParameter("under", water);
 
+        MeshInstance3D seaSheet, farSea;
+
+        /// <summary>The sea's surface drawn or not: building on the seabed one looks down through it (Diving/DivingFeature.cs).</summary>
+        public void ShowSea(bool on)
+        {
+            if (seaSheet == null || seaSheet.Visible == on) return;
+            seaSheet.Visible = farSea.Visible = on;
+        }
+
         void BuildWater()
         {
             waterMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/water.gdshader") };
@@ -436,7 +445,7 @@ namespace Hearthwick.World
             var plane = new PlaneMesh { Size = new Vector2(half * 2f, half + south), SubdivideWidth = 128, SubdivideDepth = 128 };
             var sheet = new MeshInstance3D { Mesh = plane, MaterialOverride = waterMat, Name = "WaterSheet", Position = new Vector3(0, HF.LakeLevel, (south - half) * 0.5f) };
             sheet.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            AddChild(sheet);
+            AddChild(seaSheet = sheet);
             // the far sea: beyond the sheet to the south, and west and east of it from a little north of the coast on
             // (not under the sheet, so the two never fight over the same pixels)
             var ob = new MeshBuilder(waterMat);
@@ -445,7 +454,7 @@ namespace Hearthwick.World
             void Q(float x0, float z0, float x1, float z1) =>
                 ob.Quad(new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), new Vector3(x1, y0, z1), new Vector3(x0, y0, z1), Colors.White, Vector3.Up, noUv);
             Q(-o, south, o, o); Q(-o, coast, -half, south); Q(half, coast, o, south);
-            AddChild(ob.ToInstance("Ocean", shadows: false));
+            AddChild(farSea = ob.ToInstance("Ocean", shadows: false));
 
             // the rivers: ribbons at their water level (where it is above the lake / sea, which the sheet already covers)
             var b = new MeshBuilder(waterMat);

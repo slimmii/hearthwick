@@ -133,7 +133,7 @@ namespace Hearthwick.Building
             ResetSelection();
             Claimed = lot;
             panel.Refresh();
-            W.Toast(Loc.F("{0} is yours! Walk up to its sign and press E to build.", lot.Site.Name));
+            W.Toast(lot.Sea ? Loc.F("{0} is yours! Swim up to its sign and press E to build.", lot.Site.Name) : Loc.F("{0} is yours! Walk up to its sign and press E to build.", lot.Site.Name));
             SaveSystem.Save(W);
         }
 
@@ -145,6 +145,7 @@ namespace Hearthwick.Building
             var f = WorldLayout.FrontDir(lot.Site.Turns);
             var at = lot.InteractPoint + new Vector3(f.X, 0, f.Z) * 1.6f;
             w.Player.Teleport(w.Terrain.OnGround(at.X, at.Z) + Vector3.Up * 0.1f, Mathf.Atan2(f.X, f.Z) + Mathf.Pi);
+            if (lot.Sea) w.Player.DiveNow();   // (a mermaid stays under)
             w.Feature<LotsFeature>()?.EnterBuild(lot);
         }
 
@@ -178,6 +179,7 @@ namespace Hearthwick.Building
             Candidate = Plots.Make(rect.X0, rect.Z0, rect.X1, rect.Z1, turns);
             Candidate.Name = "";
             reason = Plots.Why(Candidate, W.HF, out pad);
+            if (reason == null && Plots.AtSea(Candidate) && !W.Player.Mermaid) reason = new Plots.Reason(Loc.N("Only a mermaid can build on the seabed"));
             RebuildPreview();
             panel.Refresh();
         }

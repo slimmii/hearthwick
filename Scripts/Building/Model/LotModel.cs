@@ -71,6 +71,11 @@ namespace Hearthwick.Building.Model
         public readonly Dictionary<int, Room> Rooms = new();
         public readonly Dictionary<Edge, Opening> Openings = new();
         public readonly List<Prop> Props = new();
+        /// <summary>Under water: new rooms and ready-made buildings come in the sea's materials (SeaStyle). Set by whoever keeps
+        /// the lot (LotNode: it follows from where the lot lies), so it is in no save.</summary>
+        public bool Sea;
+        /// <summary>There: how deep the water over the ground is (a rolled building stays under it; one may build higher).</summary>
+        public float WaterOver = 100f;
         public string RoofShape = "gable";      // gable | hip | flat
         public string RoofMaterial = "rooftiles";
         public int RoofColor;                   // Palette.RoofPaint index
@@ -199,6 +204,7 @@ namespace Hearthwick.Building.Model
                 var below = Rooms.Values.FirstOrDefault(rm => rm.Id == RoomAt(level - 1, r.X + r.W / 2, r.Z + r.D / 2));
                 if (below != null) { Rooms[id].WallStyle = below.WallStyle == "stone" ? "timber" : below.WallStyle; Rooms[id].WallColor = below.WallColor; }
             }
+            if (Sea) SeaStyle.NewRoom(this, Rooms[id]);
             Cleanup();
             RoundLikeBelow(id, level);
             if (autoOpenings) AutoOpenings(id);

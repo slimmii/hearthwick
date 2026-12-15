@@ -180,6 +180,7 @@ namespace Hearthwick.Building.Model
                 Rooms[id].WallStyle = below.WallStyle == "stone" ? "timber" : below.WallStyle;
                 Rooms[id].WallColor = below.WallColor;
             }
+            if (Sea) SeaStyle.NewRoom(this, Rooms[id]);
             Rounds.RemoveAll(o => o.Level == level && o.Cx == rd.Cx && o.Cz == rd.Cz);
             Rounds.Add(rd);
             Cleanup();

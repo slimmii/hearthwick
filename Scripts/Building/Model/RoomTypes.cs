@@ -1,5 +1,6 @@
 // Room types: their default look and what the furnisher puts in them. Engine-free. Colours are palette indices
 // (Palette.WallPaint for walls / floors). Add a type with RoomTypes.Add(new RoomType { ... }).
+using System;
 using System.Collections.Generic;
 using Hearthwick.Core;
 
@@ -25,6 +26,8 @@ namespace Hearthwick.Building.Model
         public string InteriorStyle { get; init; } = Styles.PlainInside;
         public string FloorStyle { get; init; } = "boards";
         public int FloorColor { get; init; } = 10;
+        /// <summary>Built on the seabed: the only kind offered there, and never on land (LotModel.Sea).</summary>
+        public bool Sea { get; init; }
         public List<FurnishItem> Recipe { get; init; } = new();
     }
 
@@ -39,7 +42,24 @@ namespace Hearthwick.Building.Model
             ("brick", Loc.N("Brick"), "brick", false),
             ("planks", Loc.N("Wood Planks"), "planks", false),
             ("stone_timber", Loc.N("Stone & Timber"), "stone", true),
+            ("seastone", Loc.N("Sea Stones"), "plaster", false),
         };
+
+        /// <summary>The roof of shells: scallops for tiles, a snail shell on a tower.</summary>
+        public const string Shells = "shells";
+        /// <summary>The sea's own walls: sea stones, a frieze of scallops, shell columns, portholes, an arch with a kelp
+        /// curtain (BuildingMesher.Sea.cs).</summary>
+        public static bool IsSeaWall(string id) => id == SeaStone;
+        public const string SeaStone = "seastone", Nacre = "nacre", ShellSand = "shellsand";
+        /// <summary>What a room on the seabed may be painted with, and what one on land may (the one never offers the other's).</summary>
+        public static bool ForSea(string id) => id is SeaStone or Nacre or ShellSand or Shells;
+        public static readonly string[] SeaInteriors = { Nacre, "stone" }, SeaFloors = { ShellSand, "stone", "cobble" };
+        /// <summary>Offered to a lot on the seabed (sea) or on land: walls, inside finishes, floors, roofs.</summary>
+        public static bool Offered(string id, bool sea, string[] seaToo = null) => sea ? ForSea(id) || (seaToo != null && Array.IndexOf(seaToo, id) >= 0) : !ForSea(id);
+        /// <summary>The walls and roofs a building on land comes in by itself (RandomBuilding rolls from these, so a seed
+        /// stays the same building when the sea gets a new material).</summary>
+        public static readonly string[] LandWalls = { "timber", "plaster", "stone", "brick", "planks", "stone_timber" };
+        public static readonly string[] LandRoofs = { "rooftiles", "thatch", "slate", "shingles" };
 
         /// <summary>The inside walls' finishes: (id, name, pattern texture). The plain one has no pattern: the flat paint
         /// every room had before there were finishes, so a lot saved without one looks as it did.</summary>
@@ -52,6 +72,7 @@ namespace Hearthwick.Building.Model
             ("boards", Loc.N("Boarded"), "boards"),
             ("stone", Loc.N("Bare Stone"), "stone"),
             ("brick", Loc.N("Bare Brick"), "brick"),
+            (Nacre, Loc.N("Mother-of-Pearl"), Nacre),
         };
 
         public static readonly (string Id, string Name, string Pattern)[] Floors =
@@ -62,10 +83,11 @@ namespace Hearthwick.Building.Model
             ("brick", Loc.N("Brick Tiles"), "brick"),
             ("carpet", Loc.N("Carpet"), "plaster"),
             ("straw", Loc.N("Straw"), "thatch"),
+            (ShellSand, Loc.N("Shell Sand"), ShellSand),
         };
 
         public static readonly (string Id, string Name)[] RoofShapes = { ("gable", Loc.N("Gable")), ("hip", Loc.N("Hipped")), ("flat", Loc.N("Flat")) };
-        public static readonly (string Id, string Name)[] RoofMaterials = { ("rooftiles", Loc.N("Clay Tiles")), ("thatch", Loc.N("Thatch")), ("slate", Loc.N("Slate")), ("shingles", Loc.N("Shingles")) };
+        public static readonly (string Id, string Name)[] RoofMaterials = { ("rooftiles", Loc.N("Clay Tiles")), ("thatch", Loc.N("Thatch")), ("slate", Loc.N("Slate")), ("shingles", Loc.N("Shingles")), (Shells, Loc.N("Shells")) };
 
         public static string WallPattern(string id) { foreach (var w in Walls) if (w.Id == id) return w.Pattern; return "plaster"; }
         public static bool WallTimber(string id) { foreach (var w in Walls) if (w.Id == id) return w.Timber; return false; }
@@ -161,6 +183,16 @@ namespace Hearthwick.Building.Model
                            new("folding_screen", 0, 1, FurnishMode.NextTo, "sickbed"), new("desk", 0, 1, FurnishMode.Wall), new("chair", 1, 1, FurnishMode.NextTo, "desk"),
                            new("washtub", 0, 1, FurnishMode.Corner), new("lantern_stand", 1, 1, FurnishMode.Corner), new("bench", 0, 1, FurnishMode.Wall),
                            new("potted_plant", 0, 1, FurnishMode.Corner) },
+            });
+            // the one room of the seabed: sea stones outside, mother-of-pearl inside, a floor of shell sand, its own furniture
+            Add(new RoomType
+            {
+                Id = "sea", Name = Loc.N("Sea Room"), Sea = true, WallStyle = Styles.SeaStone, WallColor = 12, InteriorStyle = Styles.Nacre, InteriorColor = 12,
+                FloorStyle = Styles.ShellSand, FloorColor = 16,
+                Recipe = { new("clam_bed", 1, 1, FurnishMode.Wall), new("sand_dollar_rug", 1, 1, FurnishMode.Center), new("rock_table", 1, 1, FurnishMode.Center),
+                           new("sponge_pouf", 1, 2, FurnishMode.NextTo, "rock_table"), new("coral_shelf", 1, 2, FurnishMode.Wall), new("pearl_lamp", 1, 1, FurnishMode.Corner),
+                           new("shell_mirror", 0, 1, FurnishMode.Wall), new("clam_chest", 0, 1, FurnishMode.Wall), new("jelly_lantern", 0, 1, FurnishMode.Corner),
+                           new("sea_anemone", 0, 1, FurnishMode.Corner) },
             });
         }
     }

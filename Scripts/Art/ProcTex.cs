@@ -13,14 +13,14 @@ namespace Hearthwick.Art
         static readonly Dictionary<string, Texture2D> cache = new();
 
         public static readonly string[] Names = { "stone", "brick", "planks", "boards", "rooftiles", "thatch", "slate", "shingles", "cobble", "noise", "plaster",
-            "chainmail", "weave", "quilt", "grass", "scales" };
+            "chainmail", "weave", "quilt", "grass", "scales", "shellsand" };
 
         /// <summary>How many metres one repeat of the pattern covers (the UvScale to build with).</summary>
         public static float Metres(string name) => name switch
         {
             "stone" => 2.4f, "brick" => 1.6f, "planks" => 2.0f, "boards" => 2.0f, "rooftiles" => 1.6f, "thatch" => 2.0f,
             "slate" => 1.6f, "shingles" => 1.6f, "cobble" => 2.5f, "noise" => 8f, "plaster" => 3f,
-            "chainmail" => 0.12f, "weave" => 0.16f, "quilt" => 0.16f, "grass" => 4f, "scales" => 0.3f, _ => 2f,
+            "chainmail" => 0.12f, "weave" => 0.16f, "quilt" => 0.16f, "grass" => 4f, "scales" => 0.3f, "shellsand" => 2.4f, _ => 2f,
         };
 
         public static Texture2D Get(string name)
@@ -46,6 +46,7 @@ namespace Hearthwick.Art
                 case "quilt": Quilt(px); break;
                 case "grass": Grass(px, rnd); break;
                 case "scales": Scales(px); break;
+                case "shellsand": ShellSand(px, rnd); break;
                 default: Noise(px, rnd, 0.85f, 0.15f, 4); break;
             }
             for (int y = 0; y < Size; y++)
@@ -98,6 +99,33 @@ namespace Hearthwick.Art
         }
 
         // ---- patterns
+
+        /// <summary>The seabed rooms' floor: soft sand strewn with chips of shell, pale with a darker rim, a few darker
+        /// pebbles among them. Tiles.</summary>
+        static void ShellSand(float[] px, Random rnd)
+        {
+            int seed = rnd.Next(1000);
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                    px[y * Size + x] = 0.86f + (Fbm((float)x / Size, (float)y / Size, seed, 5, 3) - 0.5f) * 0.1f;
+            for (int k = 0; k < 70; k++)
+            {
+                float cx = (float)rnd.NextDouble() * Size, cy = (float)rnd.NextDouble() * Size;
+                float rx = 3f + (float)rnd.NextDouble() * 5f, ry = rx * (0.55f + (float)rnd.NextDouble() * 0.4f), a = (float)rnd.NextDouble() * Mathf.Pi;
+                bool dark = rnd.NextDouble() < 0.25;
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                int r = (int)rx + 2;
+                for (int dy = -r; dy <= r; dy++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        float u = (dx * ca + dy * sa) / rx, v = (-dx * sa + dy * ca) / ry, d = Mathf.Sqrt(u * u + v * v);
+                        if (d > 1.15f) continue;
+                        int ix = (((int)cx + dx) % Size + Size) % Size, iy = (((int)cy + dy) % Size + Size) % Size;
+                        float val = d > 1f ? 0.74f : dark ? 0.72f + 0.08f * (1f - d) : 0.97f + 0.03f * (1f - d) - (u > 0.3f ? 0.06f : 0f);
+                        px[iy * Size + ix] = val;
+                    }
+            }
+        }
 
         /// <summary>Fish scales: rows of round scales, each overlapping the row below it (further along v), light at its lower
         /// edge, shaded where it slips under the one above. 8 to a row, 8 rows, every other row half a scale over.</summary>

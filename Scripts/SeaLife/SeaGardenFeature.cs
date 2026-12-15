@@ -46,6 +46,8 @@ namespace Hearthwick.SeaLife
         {
             world = w;
             Visible = false;
+            // (a plot on the seabed came or went: the cells round it are planted again)
+            Events.On(Events.GroundChanged, o => { if (o is GroundChange ch) Replant(ch); });
             if (CrystalSpot.Get(w.HF) is CrystalSpot c) crystal = new Vector3(c.At.X, c.Ground, c.At.Z);
         }
 
@@ -112,6 +114,14 @@ namespace Hearthwick.SeaLife
             }
         }
 
+        void Replant(GroundChange ch)
+        {
+            if (!IsInstanceValid(this)) return;
+            foreach (var k in cells.Keys.ToList())
+                if (ch.Overlaps(k.Item1 * Cell, k.Item2 * Cell, (k.Item1 + 1) * Cell, (k.Item2 + 1) * Cell)) { cells[k]?.QueueFree(); cells.Remove(k); }
+            at = (int.MinValue, 0);
+        }
+
         static float Far((int X, int Z) k, Vector3 c)
         {
             float dx = MathF.Max(0f, MathF.Abs((k.X + 0.5f) * Cell - c.X) - Cell / 2f), dz = MathF.Max(0f, MathF.Abs((k.Z + 0.5f) * Cell - c.Z) - Cell / 2f);
@@ -146,6 +156,7 @@ namespace Hearthwick.SeaLife
                 var what = Choose(x, z, depth, up.Y, pick, hue);
                 if (what.Id == null) continue;
                 if (crystal != Vector3.Zero && new Vector2(x - crystal.X, z - crystal.Z).LengthSquared() < 5f) continue;
+                if (Plots.Covers(new P2(x, z), what.Id.StartsWith("rock") || what.Id.StartsWith("kelp") ? 1.2f : 0.5f)) continue;
                 if (SeaPlaces.Taken(hf, x, z, what.Id.StartsWith("rock") || what.Id.StartsWith("kelp") ? 0.8f : 0.1f)) continue;
                 float s = Mathf.Lerp(what.Min, what.Max, size);
                 if (what.Id.StartsWith("kelp"))

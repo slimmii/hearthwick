@@ -2,9 +2,11 @@
 // axes) that becomes a lot like the village's own. What a plot may not cover (water, roads, the railway, plazas, fields,
 // set pieces, other lots, steep ground), which way it faces (its front toward the nearest road) and its flat pad: stamped
 // into the heights from the generated ground and blended into the land around it, leaving roads, the railway, plazas,
-// set pieces and the other lots as they are. Engine-free, so the tests can check it.
+// set pieces and the other lots as they are. A plot may lie on the seabed too, all of it deep enough for a house (AtSea,
+// SeaProblem): only a mermaid marks one out there (Building/PlotController.cs). Engine-free, so the tests can check it.
 using System;
 using System.Collections.Generic;
+using Hearthwick.SeaLife.Model;
 
 namespace Hearthwick.World
 {
@@ -20,6 +22,9 @@ namespace Hearthwick.World
         /// rim, a set piece's clearing and a river's bank.</summary>
         public const float RoadGap = 2.5f, LotGap = 2f, PlazaGap = 3f, SiteGap = 3f, RiverGap = 10f;
         static readonly float RailGap = Railway.BedHalfWidth + 7f;
+        /// <summary>On the seabed: how deep the water is over all of a plot at least (a house of one floor and its roof stay
+        /// under), and how much the bottom may rise across it.</summary>
+        public const float SeaDepth = 6.5f, SeaSpread = 4.5f;
         const float T = WorldLayout.Tile;
 
         /// <summary>A plot over the world tiles (tx0, tz0)..(tx1, tz1) (inclusive, any order), its front turned `turns` quarter
@@ -47,6 +52,9 @@ namespace Hearthwick.World
             var (ex, ez) = WorldLayout.LotExtent(s);
             return (s.Center.X - ex * 0.5f, s.Center.Z - ez * 0.5f, s.Center.X + ex * 0.5f, s.Center.Z + ez * 0.5f);
         }
+
+        /// <summary>Does a plot lie on the seabed (its middle beyond the coast)? What is built there is built under water.</summary>
+        public static bool AtSea(LotSite s) => s != null && s.Custom && WorldLayout.CoastDist(s.Center.X, s.Center.Z) < 0f;
 
         /// <summary>Is p on a player's plot (grown by margin, at most 24 m)?</summary>
         public static bool Covers(P2 p, float margin)
@@ -129,21 +137,24 @@ namespace Hearthwick.World
             // every metre over the plot, its edges included: what is there and how high the ground is
             var cable = Hearthwick.CableCar.CableLine.Get(hf);
             var shack = Hearthwick.Shack.Model.ShackSpot.Get(hf);
+            bool sea = AtSea(s);
+            if (sea && SeaLifeProblem(x0, z0, x1, z1, hf) is Reason life) return life;
             float lo = float.MaxValue, hi = float.MinValue, sum = 0;
             int nx = Math.Max(2, (int)MathF.Ceiling(x1 - x0) + 1), nz = Math.Max(2, (int)MathF.Ceiling(z1 - z0) + 1);
             for (int j = 0; j < nz; j++)
                 for (int i = 0; i < nx; i++)
                 {
                     var p = new P2(x0 + (x1 - x0) * i / (nx - 1), z0 + (z1 - z0) * j / (nz - 1));
-                    var why = PointProblem(p, hf);
+                    var why = sea ? SeaProblem(p, hf) : PointProblem(p, hf);
                     if (why != null) return why;
                     if (cable != null && cable.Blocks(p, 8f)) return new Reason(Loc.N("Too close to the cable car"));
                     if (shack != null && (p - shack.At).Length < Hearthwick.Shack.Model.ShackSpot.Clear + 10f) return new Reason(Loc.N("Too close to the shack on the beach"));
                     float h = hf.Height(p.X, p.Z);
                     lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); sum += h;
                 }
-            if (hi - lo > MaxSpread) return new Reason(Loc.N("The ground is too steep here"));
-            pad = MathF.Max(1.6f, sum / (nx * nz));
+            if (hi - lo > (sea ? SeaSpread : MaxSpread)) return new Reason(sea ? Loc.N("The seabed is too steep here") : Loc.N("The ground is too steep here"));
+            pad = sum / (nx * nz);
+            if (!sea) pad = MathF.Max(1.6f, pad);
             return null;
         }
 
@@ -161,6 +172,32 @@ namespace Hearthwick.World
                 if (RectDist(h.At) < h.Radius + 4f) return new Reason(Loc.N("That's where the mountain goats live"));
             foreach (var pk in WorldLayout.Peaks)
                 if (RectDist(pk.At) < Blend + 2f) return new Reason(Loc.N("Too close to the cairn on {0}"), pk.Name);
+            return null;
+        }
+
+        /// <summary>What a plot on the seabed keeps off at a point: water too shallow for a house, the sunken places, the crystal's
+        /// spot, and what stands in the water off the coast (the port's pier, the lighthouse).</summary>
+        static Reason? SeaProblem(P2 p, Heightfield hf)
+        {
+            float w = hf.WaterAt(p.X, p.Z);
+            if (float.IsNaN(w) || WorldLayout.CoastDist(p.X, p.Z) > -12f) return new Reason(Loc.N("Too close to the beach"));
+            if (w - hf.Height(p.X, p.Z) < SeaDepth) return new Reason(Loc.N("The water is too shallow here: a roof would stick out"));
+            if (SeaPlaces.Taken(hf, p.X, p.Z, 5f)) return new Reason(Loc.N("Too close to the sunken ruins"));
+            if (Hearthwick.Diving.Model.CrystalSpot.Get(hf) is { } c && (c.At - p).Length < 12f) return new Reason(Loc.N("Something hums in the sand here: better leave it be"));
+            if (WorldLayout.SiteAt(p, SiteGap) is SceneSite site) return new Reason(Loc.N("Too close to the {0}"), SiteName(site));
+            return null;
+        }
+
+        /// <summary>Who lives where a plot on the seabed would go: the sea horses and the octopuses at home (those that
+        /// swim about find their way over a house: SeaCreaturesFeature.Over).</summary>
+        static Reason? SeaLifeProblem(float x0, float z0, float x1, float z1, Heightfield hf)
+        {
+            float Off(float x, float z) => new P2(MathF.Max(0f, MathF.Max(x0 - x, x - x1)), MathF.Max(0f, MathF.Max(z0 - z, z - z1))).Length;
+            foreach (var h in SeaRoutes.Get(hf).Homes)
+            {
+                if (h.Kind == SeaCreature.Seahorse && Off(h.X, h.Z) < 3f) return new Reason(Loc.N("That's where the sea horses live"));
+                if (h.Kind == SeaCreature.Octopus && Off(h.X, h.Z) < 4f) return new Reason(Loc.N("That's where an octopus lives"));
+            }
             return null;
         }
 

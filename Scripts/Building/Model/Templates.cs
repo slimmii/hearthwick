@@ -11,6 +11,8 @@ namespace Hearthwick.Building.Model
     {
         public string Id { get; }
         public string Name { get; }
+        /// <summary>What it is called on the seabed, where it is built of sea rooms (SeaStyle.Dress); null: not offered there.</summary>
+        public string SeaName { get; init; }
         public readonly Action<LotModel, int> Build;
         public Template(string id, string name, Action<LotModel, int> build) { Id = id; Name = name; Build = build; }
     }
@@ -27,7 +29,8 @@ namespace Hearthwick.Building.Model
             if (t == null) return false;
             m.Clear();
             t.Build(m, seed);
-            return true;
+            if (m.Sea) SeaStyle.Dress(m, seed);
+            return !m.Sea || SeaStyle.Under(m);   // (on the seabed it must stay under the waves)
         }
 
         static Templates()
@@ -44,7 +47,7 @@ namespace Hearthwick.Building.Model
                 Paint(m, "timber", 0);
                 Furnisher.FurnishAll(m, s);
                 Garden(m, s, z0, x0, hw);
-            }));
+            }) { SeaName = Loc.N("Sea Cottage") });
             Add(new Template("cottage_small", Loc.N("Little House"), (m, s) =>
             {
                 int hw = Math.Min(6, m.W - 4), hd = Math.Min(5, m.D - 5);
@@ -54,7 +57,7 @@ namespace Hearthwick.Building.Model
                 Paint(m, "planks", 10);
                 Furnisher.FurnishAll(m, s);
                 Garden(m, s, z0, x0, hw);
-            }));
+            }) { SeaName = Loc.N("Little Sea House") });
             Add(new Template("bakery", Loc.N("Bakery"), (m, s) =>
             {
                 int hw = Math.Min(9, m.W - 4), hd = Math.Min(6, m.D - 5);
@@ -137,7 +140,7 @@ namespace Hearthwick.Building.Model
                 Paint(m, "stone", 9);
                 Furnisher.FurnishAll(m, s);
                 m.AddProp("banner_pole", 0, x0 - 1, z0, 0, 6);
-            }));
+            }) { SeaName = Loc.N("Sea Tower") });
             Add(new Template("farmhouse", Loc.N("Farmhouse"), (m, s) =>
             {
                 int hw = Math.Min(7, m.W - 6), hd = Math.Min(5, m.D - 6);

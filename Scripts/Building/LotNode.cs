@@ -17,7 +17,24 @@ namespace Hearthwick.Building
     public sealed partial class LotNode : Node3D, IInteractable
     {
         public LotSite Site { get; private set; }
-        public LotModel Model { get; set; }
+        LotModel model;
+        public LotModel Model
+        {
+            get => model;
+            // (what lies on the seabed is built in the sea's materials: Model/SeaStyle.cs)
+            set
+            {
+                model = value;
+                if (model == null || !Sea) return;
+                model.Sea = true;
+                model.WaterOver = (GameWorld.Current?.HF?.LakeLevel ?? 100f) - GroundY;
+                SeaStyle.Blank(model);
+            }
+        }
+        /// <summary>On the seabed: its house is full of water, and only a mermaid builds here.</summary>
+        public bool Sea { get; private set; }
+        /// <summary>This deep the lamps burn by day too.</summary>
+        const float DarkBelow = 16f;
         public float GroundY { get; private set; }
 
         readonly List<Node3D> levelNodes = new();
@@ -42,6 +59,7 @@ namespace Hearthwick.Building
         {
             Site = site;
             GroundY = groundY;
+            Sea = Plots.AtSea(site);
             Name = "Lot_" + site.Id;
             Model = new LotModel(site.Width, site.Depth);
             var (ex, ez) = WorldLayout.LotExtent(site);
@@ -120,7 +138,7 @@ namespace Hearthwick.Building
                 });
             // seats to sit on (World/Seats.cs)
             Seats.RemoveOf(this);
-            Seats.AddLot(this, Model, GlobalTransform, () => !Editing);
+            if (!Sea) Seats.AddLot(this, Model, GlobalTransform, () => !Editing);   // (nobody sits down under water)
             // props could be on their own layer; one body is enough (the camera ignores nothing small anyway)
             // doors
             foreach (var d in doors) d.Hinge.QueueFree();
@@ -134,7 +152,7 @@ namespace Hearthwick.Building
             }
             // fences and gates
             foreach (var ch in fenceBody.GetChildren()) { fenceBody.RemoveChild(ch); ch.QueueFree(); }
-            foreach (var s in meshes.FenceBoxes)
+            foreach (var s in meshes.FenceBoxes.Concat(meshes.RoofBoxes))
                 fenceBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = s.Size }, Transform = new Transform3D(s.Basis, s.Center) });
             var swung = gates.ToDictionary(g => g.Edge, g => g.Sign);
             ClearGates();
@@ -237,7 +255,8 @@ namespace Hearthwick.Building
             int tx = (int)Mathf.Floor(lp.X / Tile), tz = (int)Mathf.Floor(lp.Z / Tile);
             if (!Model.InBounds(tx, tz)) return -1;
             for (int l = LotModel.MaxLevels - 1; l >= 0; l--)
-                if (Model.RoomAt(l, tx, tz) != 0 && lp.Y >= FloorY(l) - 0.6f) return l;
+                // (over the top floor's ceiling one is not in it: swimming or gliding over the roof)
+                if (Model.RoomAt(l, tx, tz) != 0 && lp.Y >= FloorY(l) - 0.6f) return lp.Y < FloorY(l) + StoryH + 0.2f ? l : -1;
             return -1;
         }
 
@@ -284,7 +303,8 @@ namespace Hearthwick.Building
                 g.Apply();
             }
             // lights at night
-            bool night = w.Time.Night > 0.35f;
+            // (in the deep of the sea also by day)
+            bool night = w.Time.Night > 0.35f || (Sea && w.Time.Submerged > 0f && GroundY < w.HF.LakeLevel - DarkBelow);
             foreach (var (light, level) in lights)
                 light.Visible = night && levelNodes[level].Visible;
         }
@@ -520,12 +540,14 @@ namespace Hearthwick.Building
 
         public Vector3 InteractPoint => LocalToWorld(SignLocal);
         public float InteractRadius => 2.8f;
-        public string InteractPrompt => Busy is string who ? Loc.F("{0} is building on {1}", who, Site.Name) : Model.IsEmpty ? Loc.F("Build on {0}", Site.Name) : Loc.F("Build: {0}", Site.Name);
+        public string InteractPrompt => NeedsTail ? Loc.F("{0}: only a mermaid can build here", Site.Name) : Busy is string who ? Loc.F("{0} is building on {1}", who, Site.Name) : Model.IsEmpty ? Loc.F("Build on {0}", Site.Name) : Loc.F("Build: {0}", Site.Name);
         public void Interact(PlayerCharacter p)
         {
+            if (NeedsTail) { GameWorld.Current.Toast(Loc.T("You would run out of breath building down here. Become a mermaid first.")); return; }
             if (Busy is string who) { GameWorld.Current.Toast(Loc.F("{0} is building on {1} right now", who, Site.Name)); return; }
             GameWorld.Current.Feature<LotsFeature>()?.EnterBuild(this);
         }
+        bool NeedsTail => Sea && GameWorld.Current?.Player?.Mermaid != true;
         string Busy => GameWorld.Current?.Feature<LotsFeature>()?.BusyWith?.Invoke(this);
     }
 

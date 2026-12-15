@@ -37,6 +37,8 @@ namespace Hearthwick.Building.Model
         public bool Ladder { get; init; }
         /// <summary>Gives light at night.</summary>
         public bool Light { get; init; }
+        /// <summary>For gardens under water: build mode offers it on the seabed only.</summary>
+        public bool Sea { get; init; }
         /// <summary>Tall: kept away from windows by the furnisher.</summary>
         public bool Tall { get; init; }
     }
@@ -121,6 +123,26 @@ namespace Hearthwick.Building.Model
             Add(new PropInfo { Id = "cart", Name = Loc.N("Hand Cart"), W = 2, D = 1, Place = PropPlace.Outdoor, Height = 1.0f, Category = Loc.N("Village") });
             Add(new PropInfo { Id = "market_stall", Name = Loc.N("Market Stall"), W = 2, D = 1, Place = PropPlace.Outdoor, Height = 2.4f, Category = Loc.N("Village") });
             Add(new PropInfo { Id = "picnic_table", Name = Loc.N("Picnic Table"), W = 2, D = 1, Place = PropPlace.Outdoor, Height = 0.8f, Category = Loc.N("Village") });
+            // a garden on the seabed
+            Add(new PropInfo { Id = "sea_coral", Name = Loc.N("Coral"), Place = PropPlace.Outdoor, Height = 0.9f, Sea = true, Category = Loc.N("Sea") });
+            Add(new PropInfo { Id = "sea_table", Name = Loc.N("Table Coral"), Place = PropPlace.Outdoor, Height = 0.6f, Sea = true, Category = Loc.N("Sea") });
+            Add(new PropInfo { Id = "sea_fan", Name = Loc.N("Sea Fan"), Place = PropPlace.Outdoor, Height = 1.3f, Sea = true, Category = Loc.N("Sea") });
+            Add(new PropInfo { Id = "sea_tubes", Name = Loc.N("Tube Sponges"), Place = PropPlace.Outdoor, Height = 1.0f, Sea = true, Category = Loc.N("Sea") });
+            Add(new PropInfo { Id = "sea_anemone", Name = Loc.N("Anemone"), Place = PropPlace.Any, Height = 0.5f, Solid = false, Sea = true, Category = Loc.N("Sea") });
+            Add(new PropInfo { Id = "sea_grass", Name = Loc.N("Sea Grass"), Place = PropPlace.Outdoor, Height = 0.6f, Solid = false, Sea = true, Category = Loc.N("Sea") });
+            Add(new PropInfo { Id = "sea_kelp", Name = Loc.N("Kelp"), Place = PropPlace.Outdoor, Height = 4f, Solid = false, Sea = true, Category = Loc.N("Sea") });
+            Add(new PropInfo { Id = "sea_shell", Name = Loc.N("Giant Scallop"), Place = PropPlace.Any, Height = 0.4f, Sea = true, Category = Loc.N("Sea") });
+            Add(new PropInfo { Id = "sea_lantern", Name = Loc.N("Sea Lantern"), Place = PropPlace.Any, Height = 1.5f, Light = true, Solid = false, Sea = true, Category = Loc.N("Sea") });
+            // a room on the seabed's own furniture (RoomTypes "sea"; PropMeshes.Sea.cs)
+            Add(new PropInfo { Id = "clam_bed", Name = Loc.N("Clam Bed"), W = 2, D = 2, Place = PropPlace.Wall, Height = 0.7f, Sea = true });
+            Add(new PropInfo { Id = "pearl_lamp", Name = Loc.N("Pearl Lamp"), Height = 1.5f, Light = true, Solid = false, Sea = true, Category = Loc.N("Lighting") });
+            Add(new PropInfo { Id = "coral_shelf", Name = Loc.N("Coral Shelf"), Place = PropPlace.Wall, Height = 2.0f, Tall = true, Sea = true });
+            Add(new PropInfo { Id = "clam_chest", Name = Loc.N("Clam Chest"), Place = PropPlace.Wall, Height = 0.6f, Sea = true });
+            Add(new PropInfo { Id = "rock_table", Name = Loc.N("Rock Table"), Height = 0.8f, Sea = true });
+            Add(new PropInfo { Id = "sponge_pouf", Name = Loc.N("Barrel Sponge"), Height = 0.45f, Sea = true });
+            Add(new PropInfo { Id = "sand_dollar_rug", Name = Loc.N("Sand Dollar Rug"), W = 2, D = 2, Flat = true, Solid = false, Height = 0.02f, Sea = true, Category = Loc.N("Decor") });
+            Add(new PropInfo { Id = "shell_mirror", Name = Loc.N("Shell Mirror"), Place = PropPlace.Wall, Height = 1.6f, Tall = true, Sea = true });
+            Add(new PropInfo { Id = "jelly_lantern", Name = Loc.N("Jellyfish Lantern"), Height = 2.1f, Light = true, Solid = false, Tall = true, Sea = true, Category = Loc.N("Lighting") });
             Add(new PropInfo { Id = "signpost", Name = Loc.N("Signpost"), Place = PropPlace.Outdoor, Height = 1.8f, Solid = false, Category = Loc.N("Village") });
             Add(new PropInfo { Id = "woodpile", Name = Loc.N("Woodpile"), Place = PropPlace.Any, Height = 0.9f, Category = Loc.N("Village") });
             Add(new PropInfo { Id = "campfire", Name = Loc.N("Campfire"), Place = PropPlace.Outdoor, Height = 0.4f, Solid = false, Light = true, Category = Loc.N("Village") });

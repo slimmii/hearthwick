@@ -248,8 +248,8 @@ namespace Hearthwick.Trains
             var b = new MeshBuilder();
             var rnd = new Random(seed);
             float w = 8.4f, d = 5.0f, h = 3.4f, y0 = 0.4f, ry = y0 + h;
-            var wall = Palette.WallPaint[rnd.Next(Palette.WallPaint.Length)].Lerp(Palette.Plaster, 0.5f);
-            var roofCol = Palette.RoofPaint[rnd.Next(Palette.RoofPaint.Length)];
+            var wall = Palette.WallPaint[rnd.Next(Palette.LandWallPaints)].Lerp(Palette.Plaster, 0.5f);
+            var roofCol = Palette.RoofPaint[rnd.Next(Palette.LandRoofPaints)];
             var paint = Palette.Fabric[rnd.Next(Palette.Fabric.Length)];
             const float bw = BuildingMesher.BeamW, bo = BuildingMesher.BeamOut, br = BuildingMesher.BeamR;
             // a stone plinth bulging out at the foot, the walls

@@ -163,6 +163,8 @@ namespace Hearthwick.Building
             ["campfire"] = new PropLight(new Vector3(0, 0.55f, 0), new Color(1f, 0.65f, 0.35f), 2.2f, 7f),
         };
 
+        static PropMeshes() => RegisterSea();
+
         public static bool Has(string id) => id != null && builders.ContainsKey(id);
 
         public static void Build(MeshBuilder b, string id, int color, int seed)
@@ -173,7 +175,8 @@ namespace Hearthwick.Building
             b.UvScale = 1f;
         }
 
-        public static PropLight Light(string id) => id != null && lights.TryGetValue(id, out var l) ? l : null;
+        public static PropLight Light(string id) => id == null || !lights.TryGetValue(id, out var l) ? null
+            : UnderSea && id is "fireplace" or "stove" or "bread_oven" or "forge" or "campfire" ? new PropLight(l.Offset, SeaWarm, l.Energy, l.Range) : l;
 
         // ------------------------------------------------------------------ helpers
 
@@ -339,10 +342,10 @@ namespace Hearthwick.Building
         {
             var prev = b.Current;
             b.Use(Mat.Emissive);
-            b.Sphere(p + V(0, 0.1f * s, 0), 0.1f * s, FlameO, 6, 8);
-            b.Cylinder(p + V(0, 0.1f * s, 0), p + V(0, 0.42f * s, 0), 0.1f * s, 0f, FlameO, 8, false, false);
-            b.Sphere(p + V(0, 0.09f * s, -0.045f * s), 0.068f * s, FlameY, 6, 8);
-            b.Cylinder(p + V(0, 0.09f * s, -0.045f * s), p + V(0, 0.3f * s, -0.06f * s), 0.068f * s, 0f, FlameY, 8, false, false);
+            b.Sphere(p + V(0, 0.1f * s, 0), 0.1f * s, FlameOuter, 6, 8);
+            b.Cylinder(p + V(0, 0.1f * s, 0), p + V(0, 0.42f * s, 0), 0.1f * s, 0f, FlameOuter, 8, false, false);
+            b.Sphere(p + V(0, 0.09f * s, -0.045f * s), 0.068f * s, FlameInner, 6, 8);
+            b.Cylinder(p + V(0, 0.09f * s, -0.045f * s), p + V(0, 0.3f * s, -0.06f * s), 0.068f * s, 0f, FlameInner, 8, false, false);
             b.Use(prev);
         }
 
@@ -775,7 +778,7 @@ namespace Hearthwick.Building
         {
             const float railX = 0.25f, rungGap = 0.3f;
             float top = BuildingDims.StoryH + LadderAbove;
-            var wood = Pick(color, Palette.Wood);
+            var wood = Pick(color, UnderSea ? SeaStair : Palette.Wood);
             var rung = wood.Lightened(0.2f); var dk = wood.Darkened(0.12f);
             float ZAt(float y) => LadderFootZ + (LadderTopZ - LadderFootZ) * y / top;
             foreach (float s in new[] { -1f, 1f })
@@ -795,7 +798,7 @@ namespace Hearthwick.Building
             const int steps = 14;
             float run = 3f * T / steps, rise = BuildingDims.StoryH / steps;
             float z0 = -1.5f * T, z1 = 1.5f * T;
-            var wood = Pick(color, Palette.Wood);
+            var wood = Pick(color, UnderSea ? SeaStair : Palette.Wood);   // (under water: pale coral stone)
             var tread = wood.Lightened(0.18f);
             for (int i = 0; i < steps; i++)
             {

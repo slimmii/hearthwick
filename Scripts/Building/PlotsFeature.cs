@@ -23,7 +23,7 @@ namespace Hearthwick.Building
     {
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            if (w.Player.Riding == null && w.Player.Seated == null && !w.Player.Swimming && !w.Player.OnCliff)
+            if (w.Player.Riding == null && w.Player.Seated == null && (!w.Player.Swimming || w.Player.Mermaid) && !w.Player.OnCliff)
                 yield return PlayerAction.Key(GameInput.Plot, Loc.T("Plot"), ActionSlot.Global, 14);
         }
 
@@ -55,6 +55,7 @@ namespace Hearthwick.Building
         {
             if (world.Mode != GameMode.Play || !GameInput.JustPressed(GameInput.Plot)) return;
             if (world.Player.Riding != null) { world.Toast(Loc.T("Hop off first, then press P to mark out a plot")); return; }
+            if (world.Player.Diving && !world.Player.Mermaid) { world.Toast(Loc.T("Not while holding your breath: only a mermaid can build down here")); return; }
             Mode.Enter();
         }
 

@@ -66,6 +66,8 @@ namespace Hearthwick.Building
         public readonly List<LightSpec> Lights = new();
         /// <summary>What the fences block (on the prop layer: the camera looks over them).</summary>
         public readonly List<BoxShapeSpec> FenceBoxes = new();
+        /// <summary>The roofs of a house under water (BuildingMesher.SolidRoofs).</summary>
+        public readonly List<BoxShapeSpec> RoofBoxes = new();
         public readonly List<GateLeaf> Gates = new();
     }
 
@@ -74,8 +76,6 @@ namespace Hearthwick.Building
         const float T = Tile;
         const float E = 0.004f;   // skin offset
 
-        static readonly Color Beam = Palette.WoodDark;
-        static readonly Color FoundationC = Palette.Hex("#9c968c");
         static readonly Color Ceiling = Palette.Hex("#efe3c8");
 
         /// <summary>Everything a lot's model draws. snow: the building stands in the snowy north, and its roofs lie under
@@ -83,6 +83,7 @@ namespace Hearthwick.Building
         public static BuildingMeshes Build(LotModel m, bool snow = false)
         {
             var r = new BuildingMeshes();
+            PropMeshes.UnderSea = m.Sea;   // (its fires burn sea-green)
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = new LevelMeshes();
@@ -93,9 +94,11 @@ namespace Hearthwick.Building
                     lm.Floor = Floors(m, l, r);
                     lm.Props = Props(m, l, r);
                     lm.Roof = Roofs(m, l, snow);
+                    if (m.Sea) SolidRoofs(m, l, r);
                 }
                 r.Levels.Add(lm);
             }
+            PropMeshes.UnderSea = false;
             return r;
         }
 
@@ -120,6 +123,7 @@ namespace Hearthwick.Building
 
         static void UsePattern(MeshBuilder b, string pattern)
         {
+            if (pattern == Styles.Shells) { UseToon(b); return; }   // (its tiles are modelled: Scallops)
             b.Use(Mat.Pattern(pattern));
             b.UvScale = ProcTex.Metres(pattern);
         }
@@ -211,6 +215,7 @@ namespace Hearthwick.Building
                 var roomB = rb != 0 ? m.Rooms.GetValueOrDefault(rb) : null;
                 bool exterior = ra == 0 || rb == 0;
                 var inner = roomA ?? roomB;            // the room whose outside look this wall has (exterior walls)
+                MadeFor(inner);
                 int outsideSide = ra == 0 ? -1 : rb == 0 ? 1 : 0;
 
                 // end adjustments: horizontal walls grow, vertical walls shrink where perpendicular walls meet
@@ -223,10 +228,11 @@ namespace Hearthwick.Building
                 float s0 = e.Vertical ? (perp0 ? h : 0) : (perp0 && !on0 ? -h : 0);
                 float s1 = e.Vertical ? (perp1 ? T - h : T) : (perp1 && !on1 ? T + h : T);
 
-                // the core colour
+                // the core colour (a wall of sea stones: the mortar, the stones lie on it)
                 string pattern = "plaster";
                 Color core;
-                if (exterior) { pattern = Styles.WallPattern(inner.WallStyle); core = WallPaint(inner.WallColor); }
+                bool sea = SeaLook, stones = exterior && inner.WallStyle == Styles.SeaStone;
+                if (exterior) { pattern = Styles.WallPattern(inner.WallStyle); core = stones ? SeaMortar : WallPaint(inner.WallColor); }
                 else core = WallPaint(roomA.InteriorColor);
 
                 m.Openings.TryGetValue(e, out var op);
@@ -235,15 +241,17 @@ namespace Hearthwick.Building
                 if (op == null) pieces.Add((s0, s1, y0, y1));
                 else
                 {
-                    float w = op.Kind == "door" ? DoorW : WindowW;
+                    // (in a sea room a window is a porthole in a square hole)
+                    float w = op.Kind == "door" ? DoorW : sea ? PortHalf * 2f : WindowW;
                     float a = (T - w) * 0.5f, d = T - a;
+                    float sill = sea ? PortC - PortHalf : WindowSill, wtop = sea ? PortC + PortHalf : WindowTop;
                     pieces.Add((s0, a, y0, y1));
                     pieces.Add((d, s1, y0, y1));
                     if (op.Kind == "door") { if (y1 > y0 + DoorH) pieces.Add((a, d, y0 + DoorH, y1)); }
                     else
                     {
-                        pieces.Add((a, d, y0, Math.Min(y1, y0 + WindowSill)));
-                        if (y1 > y0 + WindowTop) pieces.Add((a, d, y0 + WindowTop, y1));
+                        pieces.Add((a, d, y0, Math.Min(y1, y0 + sill)));
+                        if (y1 > y0 + wtop) pieces.Add((a, d, y0 + wtop, y1));
                     }
                 }
                 if (exterior) UsePattern(b, pattern); else UseToon(b);
@@ -257,7 +265,26 @@ namespace Hearthwick.Building
                 }
                 // glass in windows blocks walking through
                 if (r != null && op != null && op.Kind == "window")
-                    r.Boxes.Add(EdgeShape(e, (T - WindowW) * 0.5f, (T + WindowW) * 0.5f, y0 + WindowSill, y0 + WindowTop, -0.05f, 0.05f));
+                    r.Boxes.Add(sea ? EdgeShape(e, T * 0.5f - PortHalf, T * 0.5f + PortHalf, y0 + PortC - PortHalf, y0 + PortC + PortHalf, -0.05f, 0.05f)
+                        : EdgeShape(e, (T - WindowW) * 0.5f, (T + WindowW) * 0.5f, y0 + WindowSill, y0 + WindowTop, -0.05f, 0.05f));
+                // a sea room's outside: its stones, the band at the top with a scallop, what has settled on it
+                if (exterior && sea)
+                {
+                    var (sp0, su, sn) = Frame(e);
+                    var outN = sn * outsideSide;
+                    float face = outsideSide * h;
+                    (Vector3, Vector3, Vector3) At(float s) => (sp0 + su * s + sn * face, su, outN);
+                    if (stones)
+                    {
+                        var paint = WallPaint(inner.WallColor);
+                        foreach (var pc in pieces) SeaStones(b, At, e.Vertical ? e.Z * T : e.X * T, pc.S0, pc.S1, pc.Ya, pc.Yb, paint);
+                    }
+                    if (!cut)
+                    {
+                        SeaBandEdge(b, e, s0, s1, y1, outsideSide);
+                        SeaDress(b, At, 0f, T, y0, y1, op == null, e.X * 7 + e.Z * 13 + level * 5 + (e.Vertical ? 3 : 0));
+                    }
+                }
 
                 // interior skins on each room side
                 foreach (int side in new[] { -1, 1 })
@@ -271,17 +298,19 @@ namespace Hearthwick.Building
                     // inside a room the skin stops at the perpendicular walls' faces
                     float k0 = perp0 ? h : 0, k1 = perp1 ? T - h : T;
                     UseInside(b, room);
+                    bool nacre = room.InteriorStyle == Styles.Nacre;
                     foreach (var pc in pieces)
                     {
                         float a = Math.Max(pc.S0, k0), d = Math.Min(pc.S1, k1);
-                        Skin(b, e, side, a, d, pc.Ya, pc.Yb, c);
+                        if (nacre) NacreSkin(b, e, side, a, d, pc.Ya, pc.Yb, c);
+                        else Skin(b, e, side, a, d, pc.Ya, pc.Yb, c);
                     }
                     UseToon(b);
                     if (coreSide) continue;   // (that side has never had a skirting board)
                     // a skirting board
                     float bt = Math.Min(0.14f, y1 - y0);
                     foreach (var pc in pieces.Where(p => p.Ya <= y0 + 0.01f))
-                        EdgeBox(b, e, Math.Max(pc.S0, k0), Math.Min(pc.S1, k1), y0, y0 + bt, side > 0 ? h : -h - 0.04f, side > 0 ? h + 0.04f : -h, Palette.Wood);
+                        EdgeBox(b, e, Math.Max(pc.S0, k0), Math.Min(pc.S1, k1), y0, y0 + bt, side > 0 ? h : -h - 0.04f, side > 0 ? h + 0.04f : -h, SkirtOf(room));
                 }
 
                 // timber framing outside: chunky, rounded, a little proud of the wall
@@ -322,6 +351,7 @@ namespace Hearthwick.Building
                 // door and window frames
                 if (op != null) Opening(b, m, e, op, y0, y1, outsideSide, roomA, roomB, r, cut);
             }
+            MadeFor(null);
             return b.IsEmpty ? null : b.ToMesh();
         }
 
@@ -333,7 +363,21 @@ namespace Hearthwick.Building
         {
             UseToon(b);
             float h = WallT * 0.5f;
-            var frame = Palette.Wood;
+            var frame = Made.Frame;
+            if (SeaLook)
+            {
+                // a sea room's: an arch with a kelp curtain (no leaf), a porthole
+                var (p0, u, n) = Frame(e);
+                if (op.Kind == "door")
+                {
+                    float a = (T - DoorW) * 0.5f, d = T - a;
+                    SeaArch(b, p0 + u * (T * 0.5f) + Vector3.Up * y0, u, n, outsideSide, Math.Min(y1, y0 + DoorH), cut);
+                    EdgeBox(b, e, a, d, y0 - 0.02f, y0 + 0.03f, -h, h, Made.WoodDark);
+                    DoorStep(b, e, outsideSide, a, d, r);
+                }
+                else if (y1 > y0 + PortC - PortHalf + 0.05f && !(cut && y1 < y0 + PortC + PortHalf)) Porthole(b, p0 + u * (T * 0.5f) + Vector3.Up * (y0 + PortC), u, n, outsideSide, cut);
+                return;
+            }
             if (op.Kind == "door")
             {
                 float a = (T - DoorW) * 0.5f, d = T - a;
@@ -343,7 +387,7 @@ namespace Hearthwick.Building
                 // a fat lintel (it stands proud of the timber posts, whose faces are BeamOut out)
                 if (!cut) EdgeBox(b, e, a - 0.2f, d + 0.2f, y0 + DoorH - Lap, y0 + DoorH + 0.22f, -h - 0.13f, h + 0.13f, frame, round: 0.07f);
                 // threshold
-                EdgeBox(b, e, a, d, y0 - 0.02f, y0 + 0.03f, -h, h, Palette.WoodDark);
+                EdgeBox(b, e, a, d, y0 - 0.02f, y0 + 0.03f, -h, h, Made.WoodDark);
                 if (r != null)
                 {
                     // the leaf: hinged at s = a, swings toward the room (side B if there is one, else A)
@@ -357,65 +401,77 @@ namespace Hearthwick.Building
                         OpenSign = roomSide * (e.Vertical ? 1 : -1), Center = p0 + u * (T * 0.5f) + Vector3.Up * (y0 + 1f), Level = e.Level,
                     });
                 }
-                // a step up to the ground floor from outside
-                if (e.Level == 0 && outsideSide != 0 && r != null)
-                {
-                    var (p0, u, n) = Frame(e);
-                    float side = outsideSide;
-                    UsePattern(b, "stone");
-                    EdgeBox(b, e, a - 0.15f, d + 0.15f, -0.1f, Foundation * 0.5f, side > 0 ? h : -h - 0.8f, side > 0 ? h + 0.8f : -h, FoundationC, round: 0.08f);
-                    EdgeBox(b, e, a - 0.1f, d + 0.1f, -0.1f, Foundation, side > 0 ? h : -h - 0.42f, side > 0 ? h + 0.42f : -h, FoundationC, round: 0.08f);
-                    UseToon(b);
-                    // a ramp for walking in
-                    var start = p0 + u * (T * 0.5f) + n * (side * (h + 1.0f));
-                    var end = p0 + u * (T * 0.5f) + n * (side * h) + Vector3.Up * Foundation;
-                    var dir = end - start;
-                    float len = dir.Length();
-                    var z = dir / len;
-                    var x = u;
-                    var yv = z.Cross(x).Normalized();
-                    if (yv.Y < 0) { yv = -yv; x = -x; }
-                    var basis = new Basis(x, yv, z);
-                    r.Boxes.Add(new BoxShapeSpec { Center = (start + end) * 0.5f - yv * 0.1f, Size = new Vector3(DoorW + 0.3f, 0.2f, len), Basis = basis, Level = 0 });
-                }
+                DoorStep(b, e, outsideSide, a, d, r);
             }
             else
             {
-                float a = (T - WindowW) * 0.5f, d = T - a;
-                float sill = y0 + WindowSill, top = y0 + WindowTop;
-                if (y1 <= sill + 0.05f) return;
-                float vt = Math.Min(top, y1);
-                EdgeBox(b, e, a - 0.12f, a + Lap, sill, vt, -h - 0.06f, h + 0.06f, frame, round: 0.04f);
-                EdgeBox(b, e, d - Lap, d + 0.12f, sill, vt, -h - 0.06f, h + 0.06f, frame, round: 0.04f);
-                // a fat sill (wider than the timber posts beside the window, which end 0.15 m out)
-                EdgeBox(b, e, a - 0.18f, d + 0.18f, sill - 0.13f, sill + Lap, -h - 0.16f, h + 0.16f, frame, round: 0.06f);
-                if (vt >= top) EdgeBox(b, e, a - 0.14f, d + 0.14f, top - Lap, top + 0.14f, -h - 0.08f, h + 0.08f, frame, round: 0.06f);
-                // glass and the cross
-                b.Use(Mat.NightGlow);
-                EdgeBox(b, e, a, d, sill, vt, -0.02f, 0.02f, Palette.Hex("#bfe3f0"));
+                Window(b, e, op, y0, y1, outsideSide, cut, frame);
+            }
+        }
+
+        /// <summary>A step up to the ground floor from outside, and a ramp for walking in.</summary>
+        static void DoorStep(MeshBuilder b, Edge e, int outsideSide, float a, float d, BuildingMeshes r)
+        {
+            float h = WallT * 0.5f;
+            if (e.Level == 0 && outsideSide != 0 && r != null)
+            {
+                var (p0, u, n) = Frame(e);
+                float side = outsideSide;
+                UsePattern(b, "stone");
+                EdgeBox(b, e, a - 0.15f, d + 0.15f, -0.1f, Foundation * 0.5f, side > 0 ? h : -h - 0.8f, side > 0 ? h + 0.8f : -h, FoundationC, round: 0.08f);
+                EdgeBox(b, e, a - 0.1f, d + 0.1f, -0.1f, Foundation, side > 0 ? h : -h - 0.42f, side > 0 ? h + 0.42f : -h, FoundationC, round: 0.08f);
                 UseToon(b);
-                EdgeBox(b, e, T * 0.5f - 0.04f, T * 0.5f + 0.04f, sill, vt, -0.05f, 0.05f, frame, round: 0.02f);
-                if (vt >= top) EdgeBox(b, e, a, d, (sill + top) * 0.5f - 0.04f, (sill + top) * 0.5f + 0.04f, -0.05f, 0.05f, frame, round: 0.02f);
-                if (op.Style != "plain" && outsideSide != 0 && !cut)
+                // a ramp for walking in
+                var start = p0 + u * (T * 0.5f) + n * (side * (h + 1.0f));
+                var end = p0 + u * (T * 0.5f) + n * (side * h) + Vector3.Up * Foundation;
+                var dir = end - start;
+                float len = dir.Length();
+                var z = dir / len;
+                var x = u;
+                var yv = z.Cross(x).Normalized();
+                if (yv.Y < 0) { yv = -yv; x = -x; }
+                var basis = new Basis(x, yv, z);
+                r.Boxes.Add(new BoxShapeSpec { Center = (start + end) * 0.5f - yv * 0.1f, Size = new Vector3(DoorW + 0.3f, 0.2f, len), Basis = basis, Level = 0 });
+            }
+        }
+
+        static void Window(MeshBuilder b, Edge e, Opening op, float y0, float y1, int outsideSide, bool cut, Color frame)
+        {
+            float h = WallT * 0.5f;
+            float a = (T - WindowW) * 0.5f, d = T - a;
+            float sill = y0 + WindowSill, top = y0 + WindowTop;
+            if (y1 <= sill + 0.05f) return;
+            float vt = Math.Min(top, y1);
+            EdgeBox(b, e, a - 0.12f, a + Lap, sill, vt, -h - 0.06f, h + 0.06f, frame, round: 0.04f);
+            EdgeBox(b, e, d - Lap, d + 0.12f, sill, vt, -h - 0.06f, h + 0.06f, frame, round: 0.04f);
+            // a fat sill (wider than the timber posts beside the window, which end 0.15 m out)
+            EdgeBox(b, e, a - 0.18f, d + 0.18f, sill - 0.13f, sill + Lap, -h - 0.16f, h + 0.16f, frame, round: 0.06f);
+            if (vt >= top) EdgeBox(b, e, a - 0.14f, d + 0.14f, top - Lap, top + 0.14f, -h - 0.08f, h + 0.08f, frame, round: 0.06f);
+            // glass and the cross
+            b.Use(Mat.NightGlow);
+            EdgeBox(b, e, a, d, sill, vt, -0.02f, 0.02f, Made.Glass);
+            UseToon(b);
+            EdgeBox(b, e, T * 0.5f - 0.04f, T * 0.5f + 0.04f, sill, vt, -0.05f, 0.05f, frame, round: 0.02f);
+            if (vt >= top) EdgeBox(b, e, a, d, (sill + top) * 0.5f - 0.04f, (sill + top) * 0.5f + 0.04f, -0.05f, 0.05f, frame, round: 0.02f);
+            if (op.Style != "plain" && outsideSide != 0 && !cut)
+            {
+                // shutters folded open against the outside wall, and a flower box
+                var sc = op.Color >= 0 ? Fabric(op.Color) : Made.Shutter;
+                float o0 = outsideSide > 0 ? h + BeamOut + 0.005f : -h - BeamOut - 0.075f, o1 = outsideSide > 0 ? h + BeamOut + 0.075f : -h - BeamOut - 0.005f;
+                float sw = WindowW * 0.5f;
+                EdgeBox(b, e, a - 0.13f - sw, a - 0.13f, sill + Lap + 0.04f, vt - 0.03f, o0, o1, sc, round: 0.03f);
+                EdgeBox(b, e, d + 0.13f, d + 0.13f + sw, sill + Lap + 0.04f, vt - 0.03f, o0, o1, sc, round: 0.03f);
+                float f0 = outsideSide > 0 ? h + 0.04f : -h - 0.36f, f1 = outsideSide > 0 ? h + 0.36f : -h - 0.04f;
+                EdgeBox(b, e, a - 0.08f, d + 0.08f, sill - 0.4f, sill - 0.13f, f0, f1, Made.Wood, round: 0.07f);
+                var (p0, u, n) = Frame(e);
+                var rnd = new Random(e.X * 31 + e.Z * 17 + e.Level);
+                var flowerCols = Made.Flowers;
+                float fo = (f0 + f1) * 0.5f;
+                for (int i = 0; i < 4; i++)
                 {
-                    // shutters folded open against the outside wall, and a flower box
-                    var sc = op.Color >= 0 ? Fabric(op.Color) : Palette.Hex("#3fa7b8");
-                    float o0 = outsideSide > 0 ? h + BeamOut + 0.005f : -h - BeamOut - 0.075f, o1 = outsideSide > 0 ? h + BeamOut + 0.075f : -h - BeamOut - 0.005f;
-                    float sw = WindowW * 0.5f;
-                    EdgeBox(b, e, a - 0.13f - sw, a - 0.13f, sill + Lap + 0.04f, vt - 0.03f, o0, o1, sc, round: 0.03f);
-                    EdgeBox(b, e, d + 0.13f, d + 0.13f + sw, sill + Lap + 0.04f, vt - 0.03f, o0, o1, sc, round: 0.03f);
-                    float f0 = outsideSide > 0 ? h + 0.04f : -h - 0.36f, f1 = outsideSide > 0 ? h + 0.36f : -h - 0.04f;
-                    EdgeBox(b, e, a - 0.08f, d + 0.08f, sill - 0.4f, sill - 0.13f, f0, f1, Palette.Wood, round: 0.07f);
-                    var (p0, u, n) = Frame(e);
-                    var rnd = new Random(e.X * 31 + e.Z * 17 + e.Level);
-                    var flowerCols = new[] { Palette.Hex("#f3a6b8"), Palette.Hex("#d9553f"), Palette.Hex("#f2c14e"), Palette.Hex("#fbf7ee"), Palette.Hex("#8a5ac9") };
-                    float fo = (f0 + f1) * 0.5f;
-                    for (int i = 0; i < 4; i++)
-                    {
-                        var pos = p0 + u * (a + 0.06f + i * (WindowW - 0.12f) / 3f) + n * fo + Vector3.Up * (sill - 0.12f);
-                        b.Sphere(pos, 0.13f, Palette.Leaf, 5, 8);
-                        b.Sphere(pos + Vector3.Up * 0.1f + n * (outsideSide * 0.04f), 0.08f, flowerCols[rnd.Next(flowerCols.Length)], 5, 8);
-                    }
+                    var pos = p0 + u * (a + 0.06f + i * (WindowW - 0.12f) / 3f) + n * fo + Vector3.Up * (sill - 0.12f);
+                    b.Sphere(pos, 0.13f, Made.Leaf, 5, 8);
+                    b.Sphere(pos + Vector3.Up * 0.1f + n * (outsideSide * 0.04f), 0.08f, flowerCols[rnd.Next(flowerCols.Length)], 5, 8);
                 }
             }
         }
@@ -424,15 +480,15 @@ namespace Hearthwick.Building
         static ArrayMesh DoorLeafMesh(Opening op)
         {
             var lb = new MeshBuilder();
-            var leafC = op.Color >= 0 ? Fabric(op.Color) : Palette.Wood;
+            var leafC = op.Color >= 0 ? Fabric(op.Color) : Made.Wood;
             float lw = DoorW, lh = DoorH - 0.02f;
             UsePattern(lb, "planks");
             lb.RoundBox(new Vector3(lw * 0.5f, lh * 0.5f, 0), new Vector3(lw - 0.02f, lh, 0.07f), 0.03f, leafC, 2);
             UseToon(lb);
             foreach (float y in new[] { 0.35f, lh - 0.35f })
                 lb.Box(new Vector3(lw * 0.45f, y, 0), new Vector3(lw * 0.85f, 0.08f, 0.09f), Palette.Iron);
-            lb.Sphere(new Vector3(lw - 0.15f, lh * 0.48f, -0.07f), 0.045f, Palette.Gold, 5, 8);
-            lb.Sphere(new Vector3(lw - 0.15f, lh * 0.48f, 0.07f), 0.045f, Palette.Gold, 5, 8);
+            lb.Sphere(new Vector3(lw - 0.15f, lh * 0.48f, -0.07f), 0.045f, Made.Knob, 5, 8);
+            lb.Sphere(new Vector3(lw - 0.15f, lh * 0.48f, 0.07f), 0.045f, Made.Knob, 5, 8);
             // a little round window in the door
             lb.Use(Mat.NightGlow);
             lb.Cylinder(new Vector3(lw * 0.5f, lh * 0.75f, -0.045f), new Vector3(lw * 0.5f, lh * 0.75f, 0.045f), 0.12f, 0.12f, Palette.Glass, 12);
@@ -471,7 +527,8 @@ namespace Hearthwick.Building
                         bool open = m.RoomAt(level, nx, nz) == 0 || holes.Contains((nx, nz));
                         if (!open) continue;
                         float ya = level == 0 ? -0.4f : y - SlabT;
-                        var col = level == 0 ? FoundationC : Palette.WoodDark;
+                        MadeFor(room);
+                        var col = level == 0 ? FoundationC : Made.WoodDark;
                         Vector3 p, q; var n = new Vector3(dx, 0, dz);
                         if (dx == 1) { p = new Vector3(x1, 0, z0); q = new Vector3(x1, 0, z1); }
                         else if (dx == -1) { p = new Vector3(x0, 0, z0); q = new Vector3(x0, 0, z1); }
@@ -483,6 +540,7 @@ namespace Hearthwick.Building
                     }
                 }
             foreach (var rd in m.Rounds) if (rd.Level == level) RoundFloor(b, m, rd, r, holes, y);
+            MadeFor(null);
             // collision: rectangles of floor tiles
             if (r != null)
             {
@@ -601,9 +659,10 @@ namespace Hearthwick.Building
                 foreach (var rc in m.RoofRects(level)) roofH = Math.Max(roofH, Math.Min(rc.W, rc.D) * T * 0.5f * RoofPitch);
                 // (in a tower: as high as its cone is there)
                 foreach (var rd in rounds)
-                    if (m.RoundRoofCovers(rd, p.X, p.Z)) roofH = ConeRise(rd) * Math.Max(0f, 1f - new Vector2(basePos.X - rd.Cx * T, basePos.Z - rd.Cz * T).Length() / (rd.R * T));
+                    if (m.RoundRoofCovers(rd, p.X, p.Z)) roofH = (IsShell(m, rd) ? ShellRise(rd) : ConeRise(rd)) * Math.Max(0f, 1f - new Vector2(basePos.X - rd.Cx * T, basePos.Z - rd.Cz * T).Length() / (rd.R * T));
                 if (m.RoofShape == "flat") roofH = 0.6f;
-                Chimney(b, basePos - Vector3.Up * 0.4f, roofH + RoofTh + 1.25f, snow);
+                if (m.Sea || (m.RoofMaterial == Styles.Shells && m.RoofShape != "flat")) Sponge(b, basePos - Vector3.Up * 0.4f, roofH + RoofTh + 1.15f);
+                else Chimney(b, basePos - Vector3.Up * 0.4f, roofH + RoofTh + 1.25f, snow);
             }
             UseToon(b);
             float yb = FloorY(level + 1);
@@ -613,6 +672,7 @@ namespace Hearthwick.Building
                 // the outside look of the room under this rectangle (for gable ends)
                 int rid = m.RoomAt(level, rc.X + rc.W / 2, rc.Z + rc.D / 2);
                 var room = m.Rooms.GetValueOrDefault(rid) ?? m.Rooms.Values.FirstOrDefault();
+                MadeFor(room);
                 switch (m.RoofShape)
                 {
                     case "flat": FlatRoof(b, m, rc, yb, room); break;
@@ -623,8 +683,10 @@ namespace Hearthwick.Building
             foreach (var rd in rounds)
             {
                 if (m.RoofShape == "flat") FlatRound(b, m, rd, yb, m.Rooms.GetValueOrDefault(m.RoomOf(rd)));
+                else if (IsShell(m, rd)) ShellRoof(b, rd, yb, col, snow);
                 else ConeRoof(b, m, rd, yb, col, snow);
             }
+            MadeFor(null);
             return b.ToMesh();
         }
 

@@ -80,7 +80,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | B | become the villager (or resident) in front of you: you swap bodies |
 | K | light a campfire in front of you (by a fire: put it out, or light it again) |
 | N | in the snowy north: roll a snowball, let go of it (by a lone ball: roll it on; by a stack: decorate the snowman) |
-| P | mark out a new plot |
+| P | mark out a new plot (as a mermaid also on the seabed) |
 | H | whistle for your horse |
 | L | your pets: every dog and horse of yours, where each is and what it is doing; call them, tell them to stay, rename them, show them on the map, let a dog go |
 | U | in the sea, with its crystal in your bag: become a mermaid, and U again to turn back |
@@ -188,6 +188,14 @@ is what the sea took: two wrecks, the town of Underholm with its chapel (swim up
 with its stairs still going up, and at the bottom of the trench a grotto full of crystals. Once you have been a mermaid,
 Nerissa tells you where to look, one place at a time, and puts it on your map. The chapel's bell also tolls every few
 hours: follow it.
+
+**Building under the sea:** a mermaid can press P down there and mark out a plot on the seabed, then build on it as anywhere
+else. Every room down there is a sea room: walls of smooth sea stones with a frieze of scallops, shell columns at the
+corners, portholes, and a door that is an arch with a curtain of kelp; inside, walls of mother-of-pearl and a floor of
+shell sand. It is furnished from the sea: a clam bed, a pearl lamp, a coral shelf, a clam chest, a rock table, a barrel
+sponge to sit on, a sand-dollar rug, a shell mirror and a jellyfish lantern, with coral, kelp and glowing lanterns for the
+garden. The roofs are of scallops, with a snail shell on every tower. The house is full of water: swim in through the
+door. Nobody from the village moves in, but the fish come and look.
 
 **The train** runs round the loop and waits about 25 seconds at every station. Walk up to it on the platform and press E
 to board: you sit in an open carriage and the camera follows the train. At a stop, E gets you off. T skips ahead to the
@@ -468,6 +476,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the bag: what one carries, its page, things to pick up | `Scripts/Bag/Model/Bag.cs` (engine-free: `BagItems.All`, a new thing is one entry), `BagArt.cs` (its looks), `BagFeature.cs` (`bag`: the file, the key, `Put`), `BagScreen.cs` (the page), `Pickup.cs` (a thing lying in the world: E takes it) |
 | the Crystal of the Sea | `Scripts/Diving/Model/CrystalSpot.cs` (engine-free: where it lies), `Scripts/Diving/SeaCrystalFeature.cs` (`sea_crystal`: the clam, the glint), `SeaCrystalMeshes.cs`; sketched in `tools/blender_sketch/seacrystal.py` |
 | mermaids: turning into one, how they swim, their tails | `Scripts/Diving/MermaidFeature.cs` (`mermaid`: the key, when it works, turning back), `MermaidGlow.cs` (`mermaid_glow`: her light, the plankton, what lights up as she passes), `Scripts/Player/PlayerCharacter.Mermaid.cs` (swimming, leaping), `Scripts/Characters/CharacterRig.Mermaid.cs` (the tail's bones and poses), `CharacterParts.Mermaid.cs` (a new tail, pattern, top or headpiece is one entry); sketched in `tools/blender_sketch/mermaid.py` |
+| building on the seabed | `Scripts/World/Plots.cs` (`AtSea`, `SeaProblem`: where a plot may go), `Scripts/Building/Model/SeaStyle.cs` (engine-free: what new rooms and ready-made buildings look like there), `Scripts/Building/BuildingMesher.Sea.cs` (shell roofs, snail shells, the sea's trim), `PropMeshes.Sea.cs` (the garden); sketched in `tools/blender_sketch/seahouse.py` |
 | Nerissa and her shack | `Scripts/Shack/Model/ShackSpot.cs` (engine-free: where it stands), `Scripts/Shack/ShackFeature.cs` (`shack`: Nerissa, what she says, the mirror, the marks on the map), `ShackMeshes.cs`; the mirror is `CreatorPanel.OpenTail`; sketched in `tools/blender_sketch/shack.py` |
 | what lives in the sea, and the sunken places | `Scripts/SeaLife/Model/` (engine-free: `SeaPlaces.cs` where the wrecks, the town, the lighthouse and the grotto lie, `SeaRoutes.cs` who swims where); `SeaRuinsFeature.cs` and `SeaRuinMeshes.cs`, `SeaCreaturesFeature.cs` and `SeaCreatureMeshes.cs`, `SeaGardenFeature.cs` (`Choose`: what grows where) and `SeaGardenMeshes.cs`; the drawings in the journal are `Scripts/Journal/Doodles.Sea.cs`; sketched in `tools/blender_sketch/seagarden.py`, `searuins.py`, `seacreatures.py` |
 | what lives and stands in the mountains | the goats' ledges are `Cliffs.Herds` (yards of kind `goats`, `Scripts/Ambient/Goat.cs`), the plants `Vegetation.Heights`, the summit cairns `Scripts/World/WorldDecor.Summits.cs` |

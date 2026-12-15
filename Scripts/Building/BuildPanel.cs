@@ -146,8 +146,21 @@ namespace Hearthwick.Building
             hint.Text = text ?? Loc.T(ToolDefs.First(t => t.Tool == c.Tool).Hint);
         }
 
+        /// <summary>What the tools hold suits the lot: on the seabed its own room, materials and furniture, on land never those.</summary>
+        void Suit()
+        {
+            bool sea = c.Lot?.Sea == true;
+            if (RoomTypes.All.Get(c.RoomType)?.Sea != sea) c.RoomType = sea ? SeaStyle.Room : "living";
+            if (!Styles.Offered(c.WallStyle, sea)) { c.WallStyle = sea ? Styles.SeaStone : "timber"; c.WallColor = sea ? 12 : 0; }
+            if (!Styles.Offered(c.InteriorStyle, sea, Styles.SeaInteriors)) c.InteriorStyle = sea ? Styles.Nacre : Styles.PlainInside;
+            if (!Styles.Offered(c.FloorStyle, sea, Styles.SeaFloors)) { c.FloorStyle = sea ? Styles.ShellSand : "boards"; c.FloorColor = sea ? 16 : 10; }
+            var pi = PropInfos.Get(c.PropId);
+            if (pi == null || (sea ? !(pi.Sea || pi.Stairs) : pi.Sea)) c.PropId = sea ? "clam_bed" : "table";
+        }
+
         public void ShowOptions()
         {
+            Suit();
             UiTheme.Clear(options);
             optionsPanel.Visible = true;
             switch (c.Tool)
@@ -157,7 +170,7 @@ namespace Hearthwick.Building
                     Choice(Loc.T("Square"), !c.RoundRoom, () => { c.RoundRoom = false; ShowOptions(); });
                     Choice(Loc.T("Round (a tower)"), c.RoundRoom, () => { c.RoundRoom = true; ShowOptions(); });
                     Heading(Loc.T("Room type"));
-                    foreach (var rt in RoomTypes.All.All)
+                    foreach (var rt in RoomTypes.All.All.Where(t => t.Sea == c.Lot.Sea))
                     {
                         var id = rt.Id;
                         Choice(Loc.T(rt.Name), id == c.RoomType, () => { c.RoomType = id; ShowOptions(); });
@@ -168,7 +181,10 @@ namespace Hearthwick.Building
                 case BuildTool.Prop:
                 {
                     Heading(Loc.T("Furniture"));
-                    var cats = PropInfos.All.All.Select(p => p.Category).Distinct().ToList();
+                    // (on the seabed only what is made for it, and the stairs; on land never that)
+                    bool Fits(PropInfo p) => c.Lot.Sea ? p.Sea || p.Stairs : !p.Sea;
+                    var cats = PropInfos.All.All.Where(Fits).Select(p => p.Category).Distinct().ToList();
+                    if (!cats.Contains(propCategory)) propCategory = "Furniture";
                     var grid = new GridContainer { Columns = 3 };
                     grid.AddThemeConstantOverride("h_separation", 4);
                     grid.AddThemeConstantOverride("v_separation", 4);
@@ -181,7 +197,7 @@ namespace Hearthwick.Building
                         grid.AddChild(b);
                     }
                     options.AddChild(grid);
-                    foreach (var p in PropInfos.All.All.Where(p => p.Category == propCategory))
+                    foreach (var p in PropInfos.All.All.Where(p => p.Category == propCategory && Fits(p)))
                     {
                         var id = p.Id;
                         string where = Loc.T(p.Place == PropPlace.Outdoor ? "outside" : p.Place == PropPlace.Wall ? "against a wall" : p.Place == PropPlace.Any ? "anywhere" : "inside");
@@ -209,7 +225,7 @@ namespace Hearthwick.Building
                 }
                 case BuildTool.PaintWall:
                     Heading(Loc.T("Outside walls"));
-                    foreach (var w in Styles.Walls)
+                    foreach (var w in Styles.Walls.Where(w => Styles.Offered(w.Id, c.Lot.Sea)))
                     {
                         var id = w.Id;
                         Choice(Loc.T(w.Name), id == c.WallStyle, () => { c.WallStyle = id; ShowOptions(); });
@@ -221,7 +237,7 @@ namespace Hearthwick.Building
                     break;
                 case BuildTool.PaintInterior:
                     Heading(Loc.T("Inside walls"));
-                    foreach (var w in Styles.Interiors)
+                    foreach (var w in Styles.Interiors.Where(w => Styles.Offered(w.Id, c.Lot.Sea, Styles.SeaInteriors)))
                     {
                         var id = w.Id;
                         Choice(Loc.T(w.Name), id == c.InteriorStyle, () => { c.InteriorStyle = id; ShowOptions(); });
@@ -233,7 +249,7 @@ namespace Hearthwick.Building
                     break;
                 case BuildTool.PaintFloor:
                     Heading(Loc.T("Floor"));
-                    foreach (var f in Styles.Floors)
+                    foreach (var f in Styles.Floors.Where(f => Styles.Offered(f.Id, c.Lot.Sea, Styles.SeaFloors)))
                     {
                         var id = f.Id;
                         Choice(Loc.T(f.Name), id == c.FloorStyle, () => { c.FloorStyle = id; ShowOptions(); });
@@ -266,7 +282,7 @@ namespace Hearthwick.Building
                     Heading(Loc.T("Shape"));
                     foreach (var s in Styles.RoofShapes) { var id = s.Id; Choice(Loc.T(s.Name), m.RoofShape == id, () => { c.Apply(mm => { mm.RoofShape = id; return true; }); RoofOn(); ShowOptions(); }); }
                     Heading(Loc.T("Material"));
-                    foreach (var s in Styles.RoofMaterials) { var id = s.Id; Choice(Loc.T(s.Name), m.RoofMaterial == id, () => { c.Apply(mm => { mm.RoofMaterial = id; return true; }); RoofOn(); ShowOptions(); }); }
+                    foreach (var s in Styles.RoofMaterials.Where(s => Styles.Offered(s.Id, c.Lot.Sea))) { var id = s.Id; Choice(Loc.T(s.Name), m.RoofMaterial == id, () => { c.Apply(mm => { mm.RoofMaterial = id; return true; }); RoofOn(); ShowOptions(); }); }
                     Heading(Loc.T("Colour"));
                     Swatches(Palette.RoofPaint, m.RoofColor, i => { c.Apply(mm => { mm.RoofColor = i; return true; }); RoofOn(); ShowOptions(); });
                     break;
@@ -283,13 +299,14 @@ namespace Hearthwick.Building
                     Heading(Loc.T("Ready-made buildings"));
                     foreach (var t in Templates.All.All)
                     {
-                        if (t.Id == RandomBuilding.Id) continue;
+                        if (t.Id == RandomBuilding.Id || (c.Lot.Sea && t.SeaName == null)) continue;
                         var id = t.Id;
-                        Choice(Loc.T(t.Name), false, () =>
+                        string name = Loc.T(c.Lot.Sea ? t.SeaName : t.Name);
+                        Choice(name, false, () =>
                         {
-                            c.Apply(mm => Templates.Apply(mm, id, System.Environment.TickCount & 0xffff));
+                            if (!c.Apply(mm => Templates.Apply(mm, id, System.Environment.TickCount & 0xffff), c.Lot.Sea ? Loc.T("Too tall for the water here: it would stand out of the waves") : null)) return;
                             RoofOn();
-                            GameWorld.Current.Toast(Loc.F("Built a {0}! Change anything you like.", Loc.T(t.Name)));
+                            GameWorld.Current.Toast(Loc.F("Built a {0}! Change anything you like.", name));
                         });
                     }
                     Choice(Loc.T("Empty the lot"), false, () => c.Apply(mm => { mm.Clear(); return true; }));
@@ -313,6 +330,7 @@ namespace Hearthwick.Building
         {
             var m = c.Lot.Model;
             Heading(Loc.T("Who lives here"));
+            if (c.Lot.Sea) { Note(Loc.T("Only the fish: nobody from the village can breathe down here.")); return; }
             if (m.Residents.Count == 0) Note(Loc.T("Nobody lives here yet."));
             foreach (var r in m.Residents.ToList())
             {
