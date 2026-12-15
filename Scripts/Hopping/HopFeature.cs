@@ -310,7 +310,7 @@ namespace Hearthwick.Hopping
             if (who == null || c == null || c.Calls.Length == 0 || !IsInstanceValid(who.HopNode)) return;
             string word = c.Calls[Math.Clamp(index, 0, c.Calls.Length - 1)];
             var at = who.HopNode.GlobalPosition + Vector3.Up * (c.Height + 0.25f);
-            if (Flat(at, world.Player.Here) < 60f) fx.Word(at, Loc.T(word), Palette.Hex("#4a2f20"));
+            if (Flat(at, world.Player.Here) < 60f) fx.Word(at, Loc.T(word), Palette.Hex("#4a2f20"), Mathf.Clamp(c.Camera / 5.5f, 0.5f, 1.3f));
             Events.Emit(Events.Spoke, new Speech(who.HopNode, Loc.T(who.HopName), word));
         }
 

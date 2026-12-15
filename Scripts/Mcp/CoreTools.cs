@@ -298,11 +298,15 @@ namespace Hearthwick.Mcp
             {
                 var heard = Agents.AgentMode.Active ? Agents.AgentFeature.Instance : null;
                 long since = heard?.Seq ?? 0;
-                ulong end = Godot.Time.GetTicksMsec() + (ulong)(a.Num("seconds", 1) * 1000);
-                while (Godot.Time.GetTicksMsec() < end)
+                // (the frames' own time, so it holds under time_scale and in a recording, --write-movie, too)
+                double left = a.Num("seconds", 1);
+                while (left > 0)
                 {
                     if (heard?.SpokenTo(since) == true) return McpToolResult.Text("someone spoke to you: stopped waiting");
+                    ulong was = Godot.Time.GetTicksMsec();
                     await c.Frames(1);
+                    double dt = c.W.GetProcessDeltaTime();
+                    left -= dt > 0 ? dt : (Godot.Time.GetTicksMsec() - was) / 1000.0; // (paused: the clock on the wall)
                 }
                 return McpToolResult.Text("ok");
             });

@@ -119,12 +119,12 @@ namespace Hearthwick.Hopping
             }
         }
 
-        /// <summary>A word an animal calls out, rising from over its head.</summary>
-        public void Word(Vector3 at, string text, Color tint)
+        /// <summary>A word an animal calls out, rising from over its head (size: smaller for a small animal, seen from close by).</summary>
+        public void Word(Vector3 at, string text, Color tint, float size = 1f)
         {
             var l = new Label3D
             {
-                Text = text, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.005f, FontSize = 58, OutlineSize = 16,
+                Text = text, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.005f * size, FontSize = 58, OutlineSize = 16,
                 Modulate = tint, OutlineModulate = Palette.Hex("#fff8ea"), NoDepthTest = true, RenderPriority = 6, Name = "HopWord",
             };
             parent.AddChild(l);
