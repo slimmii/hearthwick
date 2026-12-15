@@ -61,6 +61,7 @@ namespace Hearthwick.Agents
             ["dive"] = new[] { ("go", "swim out there yourself"), ("air", "hold your breath like everyone else") },
             ["dolphin_pet"] = new[] { ("go", "swim out to the dolphins yourself (dolphin_list says where the pods are)") },
             ["harvest_pick"] = new[] { ("go", "walk (or dive) to it yourself: harvest_list gives x and z") },
+            ["notice_read"] = new[] { ("go", "walk to the board on a town's plaza yourself"), ("open", "the page is for the eye"), ("map", "the map is for the eye") },
             ["boat_board"] = new[] { ("teleport", "walk to the boat's bank yourself (boat_list gives it)") },
             ["sleep"] = new[] { ("bed", "walk to a bed and lie down in it first (seat_sit with bed=true and its x, z from seat_list)") },
         };

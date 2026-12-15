@@ -7,20 +7,22 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Hearthwick.Bags;
 using Hearthwick.Core;
 using Hearthwick.Fishing;
+using Hearthwick.Trade.Model;
 
 namespace Hearthwick.Journal
 {
     public sealed class JournalEntry
     {
-        /// <summary>JournalBook.Fish, Animal, Dog, Deed or Sea.</summary>
+        /// <summary>JournalBook.Fish, Animal, Dog, Deed, Sea, Goods or Trader.</summary>
         public string Kind;
         /// <summary>Which: a fish species, an animal kind ("cow"), a dog's name, a deed's id.</summary>
         public string Id;
         /// <summary>As it is written in the book.</summary>
         public string Name;
-        /// <summary>How often (fish caught of this kind).</summary>
+        /// <summary>How often (fish caught of this kind); a trader: the coins they paid, in all.</summary>
         public int Count;
         /// <summary>The biggest so far (centimetres; 0 where size does not matter).</summary>
         public float Best;
@@ -41,6 +43,8 @@ namespace Hearthwick.Journal
     public sealed class JournalBook
     {
         public const string Fish = "fish", Animal = "animal", Dog = "dog", Deed = "deed", Sea = "sea";
+        /// <summary>The trade's chapter: what one found to sell (BagItems' ids) and who one met that buys (Market.Traders').</summary>
+        public const string Goods = "find", Trader = "trader";
         /// <summary>The animals of the book, in its order: the farm animals one can lead on a rope (Led), the horse one
         /// rides, the mountain goat and the polar bear of the caves, which are wild and are written down by getting close to one, and
         /// the dolphin of the sea, written down by petting one (Ambient/DolphinsFeature.cs). Chickens and ducks
@@ -73,6 +77,9 @@ namespace Hearthwick.Journal
         /// <summary>The id of a summit among the places (JournalFeature.Place) the player has been.</summary>
         public static string PeakId(string name) => "peak:" + name;
 
+        /// <summary>What there is to find and sell, in the trade chapter's order (a fish has a chapter of its own).</summary>
+        public static readonly BagItem[] Finds = BagItems.All.All.Where(i => i.Price > 0 && i.Fish == null).ToArray();
+
         public readonly List<JournalEntry> Entries = new();
         /// <summary>Goes up with every change (the screen draws again, the file is written).</summary>
         public int Revision { get; private set; }
@@ -102,6 +109,16 @@ namespace Hearthwick.Journal
             if (look != null) e.Look = look;
             Revision++;
             return new Noted(e, isNew, record, size);
+        }
+
+        /// <summary>A trader met (coins: 0), or who paid for something.</summary>
+        public Noted Paid(string trader, string name, int day, float hour, string place, int coins)
+        {
+            var n = Note(Trader, trader, name, day, hour, place, count: false);
+            if (n.New) n.Entry.Count = 0;
+            n.Entry.Count += coins;
+            if (coins != 0) Revision++;
+            return n;
         }
 
         /// <summary>An entry goes by another id and name (a dog renamed); false when there is none, or the new one is taken.</summary>
@@ -175,7 +192,7 @@ namespace Hearthwick.Journal
 
         static Deeds()
         {
-            All.Add(new Deed { Id = "first_catch", Name = Loc.N("First catch"), How = Loc.N("Caught a fish, and let it go again."), Doodle = "hook" });
+            All.Add(new Deed { Id = "first_catch", Name = Loc.N("First catch"), How = Loc.N("Caught a fish, the very first one."), Doodle = "hook" });
             All.Add(new Deed { Id = "angler", Name = Loc.N("Angler"), How = Loc.N("Five kinds of fish in this book."), Doodle = "fish" });
             All.Add(new Deed { Id = "whopper", Name = Loc.N("A whopper"), How = Loc.N("Caught one that was big for its kind."), Doodle = "bigfish" });
             All.Add(new Deed { Id = "night_fisher", Name = Loc.N("Night fishing"), How = Loc.N("Caught a fish by moonlight."), Doodle = "moon" });
@@ -226,6 +243,12 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "rowboat", Name = Loc.N("Oars in the water"), How = Loc.N("Rowed a boat out on the water."), Doodle = "rowboat" });
             All.Add(new Deed { Id = "boat_fish", Name = Loc.N("A catch from the boat"), How = Loc.N("Caught a fish from a rowboat."), Doodle = "boat_fish" });
             All.Add(new Deed { Id = "boat_song", Name = Loc.N("A song on the water"), How = Loc.N("Played the guitar adrift in a rowboat."), Doodle = "boat_song" });
+            All.Add(new Deed { Id = "first_sale", Name = Loc.N("Open for business"), How = Loc.N("Sold something to a trader."), Doodle = "coin" });
+            All.Add(new Deed { Id = "wanted", Name = Loc.N("Just in time"), How = Loc.N("Brought a trader what the notice boards asked for."), Doodle = "notice" });
+            All.Add(new Deed { Id = "full_purse", Name = Loc.N("A heavy purse"), How = Loc.N("Had a thousand coins at once."), Doodle = "purse" });
+            All.Add(new Deed { Id = "every_trader", Name = Loc.N("Known at every wagon"), How = Loc.N("Sold something to everybody who buys."), Doodle = "wagon" });
+            All.Add(new Deed { Id = "black_pearl", Name = Loc.N("The clam said yes"), How = Loc.N("Took a black pearl out of a great clam."), Doodle = "clam" });
+            All.Add(new Deed { Id = "every_find", Name = Loc.N("Nothing overlooked"), How = Loc.N("Found every kind of thing the traders ask for."), Doodle = "basket" });
         }
 
         /// <summary>The deeds the book itself shows were done and that are not written down yet.</summary>
@@ -246,6 +269,10 @@ namespace Hearthwick.Journal
             If("sea_friends", JournalBook.SeaLife.All(a => b.Has(JournalBook.Sea, a)));
             If("dolphin_friend", b.Has(JournalBook.Animal, "dolphin"));
             If("rider", b.Has(JournalBook.Animal, "horse"));
+            If("first_sale", b.Of(JournalBook.Trader).Any(e => e.Count > 0));
+            If("every_trader", Market.Traders.All.All(t => b.Find(JournalBook.Trader, t.Id) is { Count: > 0 }));
+            If("black_pearl", b.Has(JournalBook.Goods, BagItems.BlackPearl));
+            If("every_find", JournalBook.Finds.All(i => b.Has(JournalBook.Goods, i.Id)));
             return due;
         }
     }

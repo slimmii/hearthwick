@@ -69,6 +69,26 @@ namespace Hearthwick.Trade
         public Bag Bag => world.Feature<BagFeature>()?.Bag;
         public string DayKey => Market.DayKey(WorldLayout.Seed, Market.Day(world.Time.Day, world.Time.Hour));
         public int Sold(Trader t, string item) => Bag?.Sold(DayKey, t.Id, item) ?? 0;
+        public IReadOnlyList<Buyer> Buyers => buyers;
+
+        // ---- what is wanted most today (Market.Wanted), on the notice boards (NoticeFeature.cs)
+        Notice today; string todayOf;
+        /// <summary>What somebody pays triple for today (null: nobody is here to want anything).</summary>
+        public Notice Today
+        {
+            get
+            {
+                if (todayOf != DayKey) { todayOf = DayKey; today = Market.Wanted(WorldLayout.Seed, Market.Day(world.Time.Day, world.Time.Hour), stalls.Select(s => s.Who.Trader)); }
+                return today;
+            }
+        }
+        /// <summary>The player has read today's notice.</summary>
+        public bool Heard => Bag?.NewsOf == DayKey;
+        public void Hear() => Bag?.ReadNews(DayKey);
+        public Buyer Find(Trader t) => buyers.FirstOrDefault(b => b.Trader == t);
+
+        public PriceKind KindOf(Trader t, BagItem i) => Market.Kind(t, i, Sold(t, i.Id), Today);
+        public int Total(Trader t, BagItem i, int count) => Market.Total(t, i, Sold(t, i.Id), count, Today);
         public bool IsOpen => screen != null && screen.Visible;
 
         public void Init(GameWorld w)
@@ -141,6 +161,9 @@ namespace Hearthwick.Trade
 
         // ---------------------------------------------------------------- selling
 
+        /// <summary>Who pays triple for a thing today, as far as the player has read, or null (they have enough of it, too).</summary>
+        public string Urgent(BagItem item) => Heard && Today is Notice n && n.Item == item && KindOf(n.Trader, item) == PriceKind.Triple ? Find(n.Trader).Shown() : null;
+
         /// <summary>Who pays double for a thing ("Pomona in Crowcross"), as far as the player knows, in their language, or null.</summary>
         public string Keenest(BagItem item)
         {
@@ -166,6 +189,8 @@ namespace Hearthwick.Trade
             // (the page is for the eye)
             if (AgentMode.Active) { b.Who.Say("What have you got? trader_list says what I pay, trader_sell sells it."); return; }
             if (screen == null || IsOpen) return;
+            if (Today?.Trader == b.Trader) Hear();
+            world.Feature<Journal.JournalFeature>()?.Met(b.Trader, b.Place);
             b.Who.Wave();
             if (!goods) b.Who.Say(TraderFolk.Of(b.Trader.Id).Hungry);
             controlsWere = world.Player.ControlsEnabled;
@@ -189,14 +214,28 @@ namespace Hearthwick.Trade
         public (int Count, int Coins) Sell(Trader t, string item, int count)
         {
             if (Bag == null) return (0, 0);
-            return Market.Sell(Bag, DayKey, t, item, count);
+            bool urgent = BagItems.All.Get(item) is BagItem i && KindOf(t, i) == PriceKind.Triple;
+            var sold = Market.Sell(Bag, DayKey, t, item, count, Today);
+            if (sold.Count > 0 && world.Feature<Journal.JournalFeature>() is { } journal)
+            {
+                journal.SoldTo(t, Find(t)?.Place, sold.Coins);
+                if (urgent) { Hear(); journal.Deed("wanted"); }
+            }
+            return sold;
         }
 
         // ---------------------------------------------------------------- the map
 
+        public static string MarkOf(Trader t) => "trader_" + t.Id;
+
         public IEnumerable<MapMark> MapMarks(GameWorld w)
         {
-            foreach (var (k, _) in stalls) yield return new MapMark(new Vector3(k.Spot.At.X, k.Spot.Ground, k.Spot.At.Z), $"{k.Trader.Name}, {Loc.T(k.Trader.Trade)}", "trader_" + k.Trader.Id, MapSign.Wagon);
+            foreach (var (k, _) in stalls)
+            {
+                string who = $"{k.Trader.Name}, {Loc.T(k.Trader.Trade)}";
+                if (Heard && Today is Notice n && n.Trader == k.Trader && KindOf(n.Trader, n.Item) == PriceKind.Triple) who = Loc.F("{0} pays triple: {1}", k.Trader.Name, Loc.T(n.Item.Name));
+                yield return new MapMark(new Vector3(k.Spot.At.X, k.Spot.Ground, k.Spot.At.Z), who, MarkOf(k.Trader), MapSign.Wagon);
+            }
         }
 
         // ---------------------------------------------------------------- MCP
@@ -205,8 +244,17 @@ namespace Hearthwick.Trade
         public JsonNode McpState() => new JsonObject
         {
             ["coins"] = Bag?.Coins ?? 0, ["open"] = IsOpen ? screen.With.Trader.Id : null, ["selected"] = IsOpen ? screen.Selected : null,
-            ["near"] = Nearest(3.6f)?.Trader.Id,
+            ["near"] = Nearest(3.6f)?.Trader.Id, ["wanted_today"] = WantedJson(),
         };
+
+        /// <summary>Today's notice, once the player has read it (notice_read).</summary>
+        public JsonNode WantedJson() => !Heard || Today is not Notice n ? null : new JsonObject
+        {
+            ["item"] = n.Item.Id, ["trader"] = n.Trader.Id, ["name"] = n.Trader.Name, ["where"] = Find(n.Trader).Place, ["each"] = Market.Price(n.Item, PriceKind.Triple),
+            ["for_another"] = Market.WantsMore(n.Trader, n.Item, Sold(n.Trader, n.Item.Id)), ["until"] = "six in the morning",
+        };
+        /// <summary>The notice as far as this trader's prices show it: to whoever has read it, or stands there and asks.</summary>
+        Notice Told(Buyer b) => Heard || Nearest(6f) == b ? Today : null;
 
         Buyer Nearest(float within) => buyers.Where(b => b.Known() && b.Who.GlobalPosition.DistanceTo(world.Player.GlobalPosition) < within)
             .OrderBy(b => b.Who.GlobalPosition.DistanceTo(world.Player.GlobalPosition)).FirstOrDefault();
@@ -218,19 +266,19 @@ namespace Hearthwick.Trade
             ["distance"] = Math.Round(b.Who.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1), ["saying"] = b.Who.Saying,
             ["wants"] = new JsonObject(b.Trader.Wants.Select(BagItems.All.Get).Select(i => KeyValuePair.Create(i.Id, (JsonNode)new JsonObject
             {
-                ["each"] = Market.Price(b.Trader, i, Sold(b.Trader, i.Id)), ["double_for_another"] = Market.WantsMore(b.Trader, i, Sold(b.Trader, i.Id)),
+                ["each"] = Market.Price(b.Trader, i, Sold(b.Trader, i.Id), Told(b)), ["double_for_another"] = Market.WantsMore(b.Trader, i, Sold(b.Trader, i.Id)),
             }))),
             ["for_your_bag"] = new JsonObject((Bag == null ? Enumerable.Empty<BagEntry>() : Market.Goods(Bag, b.Trader)).Select(e => KeyValuePair.Create(e.Id, (JsonNode)new JsonObject
             {
-                ["count"] = e.Count, ["each"] = Market.Price(b.Trader, BagItems.All.Get(e.Id), Sold(b.Trader, e.Id)), ["kind"] = Market.Kind(b.Trader, BagItems.All.Get(e.Id), Sold(b.Trader, e.Id)).ToString().ToLowerInvariant(),
+                ["count"] = e.Count, ["each"] = Market.Price(b.Trader, BagItems.All.Get(e.Id), Sold(b.Trader, e.Id), Told(b)), ["kind"] = Market.Kind(b.Trader, BagItems.All.Get(e.Id), Sold(b.Trader, e.Id), Told(b)).ToString().ToLowerInvariant(),
             }))),
         };
 
         public void RegisterMcp(McpRegistry r)
         {
             r.AddSync("trader_list", "The traders who buy what one finds (harvest_list) and catches (fish_keep): where they stand, what they want and what they pay for it now, in coins, and what they pay for what is in the bag. " +
-                "Double for what they want (as many as fit in a bag, per day), the plain price (bag_list) for anything else, half for what comes from where they live. And the coins in the purse. Sell with trader_sell.", S.Object(), (c, a) =>
-                McpToolResult.Json(new JsonObject { ["coins"] = Bag?.Coins ?? 0, ["traders"] = new JsonArray(buyers.Where(b => b.Known()).Select(b => (JsonNode)Row(b)).ToArray()) }));
+                "Double for what they want (as many as fit in a bag, per day), the plain price (bag_list) for anything else, half for what comes from where they live; triple for the one thing on the notice boards (wanted_today, once it was read: notice_read). And the coins in the purse. Sell with trader_sell.", S.Object(), (c, a) =>
+                McpToolResult.Json(new JsonObject { ["coins"] = Bag?.Coins ?? 0, ["wanted_today"] = WantedJson(), ["traders"] = new JsonArray(buyers.Where(b => b.Known()).Select(b => (JsonNode)Row(b)).ToArray()) }));
 
             r.Add("trader_sell", "Sells things from the bag to the trader the player stands by. item: what (bag_list), or 'all' for everything that can be sold.", S.Object(
                 ("item", S.Str("The thing's id, or 'all'.")), ("count", S.Num("How many (default: all of it).", 1, 99))), async (c, a) =>

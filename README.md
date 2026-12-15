@@ -205,6 +205,10 @@ ledges, and in the deep sea the great clams with a black pearl, which open for a
 which holds so many of each. A fish you catch you may keep too (R, while you hold it up); a bagful of them is worth about
 what a bagful of anything else is.
 
+**Wanted today:** every morning one of the traders is so short of one thing that they pay *triple* for a bagful of it. It
+hangs on the notice board of every town, a yellow sheet with a picture of the thing on it: E reads who wants it and why,
+and M shows you where they are. Tomorrow it is something else.
+
 The traders stand at their wagons, and on your map. Each pays double for what they want, a bagful of each thing a day,
 and half price after that till the morning. What grows round the corner fetches half as well, so it pays to travel. Your
 bag says who wants a thing. At six in the morning everything is back, in other places. What lies about is shared by
@@ -341,7 +345,8 @@ everyone sees the same pods, the visits and the hearts.
 once you caught one, with the biggest you landed, a tally of how many and a star for a whopper, and until then a faint
 outline with a hint where to look. *Animals* has the farm animals you led on a rope, the horse you rode, the mountain
 goat and the polar bear you met, the dolphin you petted and the dogs that became your friends, each as it looked. *Sea* has who you met under the water, and the sunken places
-you found. *Deeds* is the list of things done (a first
+you found. *Trade* draws everything there is to find and sell, with what it is worth and who pays double (until you found it: a
+hint where to look), and the traders you met with what each of them paid you so far. *Deeds* is the list of things done (a first
 catch, fishing by moonlight, a ride on the train, a ride in the cable car, the northern lights, a first cliff climbed, a summit, every summit of
 the range, deep into a cave, face to face with a polar bear, a dolphin petted, over a chasm in a cave (or down it), waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
 itself in while you watch (Space hurries the pencil), and a slip of paper in the corner of the screen shows each new
@@ -480,7 +485,7 @@ by default): `tools/stream.sh restart --stream-kbps=4000`.
 With `--mcp` (on by default in `stream.sh` and `dev.sh`), the game runs an MCP server on `127.0.0.1:8767`.
 `.mcp.json` registers it as `hearthwick`, so Claude Code can look (`get_screenshot`), move (`input_hold`,
 `player_teleport`), ride (`horse_mount`), build (`build_room`, `build_template`, `build_fence`, `build_pointer` with the real
-tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), tame a dog (`dog_list`, `dog_tame`, `dog_pet`, `dog_name`), fish (`fish_list`, `fish_cast`, `fish_pull`, `fish_keep`), find and sell (`harvest_list`, `harvest_pick`, `trader_list`, `trader_sell`), read the journal (`journal_get`, `journal_open`, `journal_note`), move people into houses (`resident_add`, `resident_edit`, `resident_list`, `resident_nav`
+tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), tame a dog (`dog_list`, `dog_tame`, `dog_pet`, `dog_name`), fish (`fish_list`, `fish_cast`, `fish_pull`, `fish_keep`), find and sell (`harvest_list`, `harvest_pick`, `trader_list`, `trader_sell`, `notice_read`), read the journal (`journal_get`, `journal_open`, `journal_note`), move people into houses (`resident_add`, `resident_edit`, `resident_list`, `resident_nav`
 shows where they can walk), change the time and click any UI button (`ui_list` / `ui_click`). `tools/mcp_call.py` calls the same
 tools from a shell.
 
@@ -522,7 +527,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the sea floor: the shelf, the drop-off, the deep, the reaches and the trench | `Scripts/World/WorldLayout.Seabed.cs` (engine-free: `SeabedHeight`, `SeaReaches`, `SeaFloorAt`, `DropOff`, `TrenchX`), asked by `WorldGen.Coast`; `Tests/ModelTest -- --sea` checks it on 30 seeds |
 | diving: going under, the breath, the look under water, running out of air | `Scripts/Player/PlayerCharacter.Dive.cs` (the dive and the breath), `Scripts/Diving/DivingFeature.cs` (`diving`: the underwater look, the air ring, the bubbles, waking up on a beach), `Scripts/World/Beach.cs` (engine-free: where somebody is laid down by the water), `Shaders/caustics.gdshaderinc` (the light on the seabed), `water.gdshader` (its underside) |
 | the bag: what one carries, its page, things to pick up | `Scripts/Bag/Model/Bag.cs` (engine-free: `BagItems.All`, a new thing is one entry), `BagArt.cs` (its looks), `BagFeature.cs` (`bag`: the file, the key, `Put`), `BagScreen.cs` (the page), `Pickup.cs` (a thing lying in the world: E takes it) |
-| what one finds and sells | `Scripts/Trade/Model/` (engine-free: `Market.cs` the traders and the prices, a new trader is one entry in `Market.Traders`; `Harvest.cs` what lies where on a day, `Harvest.Wild.cs` outside the fields; `TraderSpots.cs` where the wagons stand; `Orchard.cs`), `Scripts/Trade/HarvestFeature.cs` (`harvest`: the finds in the world, who took what), `TradersFeature.cs` (`traders`: the traders, their marks on the map), `TraderFolk.cs` (their looks and what they say), `TradeScreen.cs` (their page), `TradeMeshes.cs`, `.Finds.cs`, `.Wagons.cs`; sketched in `tools/blender_sketch/trade.py` |
+| what one finds and sells | `Scripts/Trade/Model/` (engine-free: `Market.cs` the traders and the prices, a new trader is one entry in `Market.Traders`; `Harvest.cs` what lies where on a day, `Harvest.Wild.cs` outside the fields; `TraderSpots.cs` where the wagons stand; `Orchard.cs`), `Scripts/Trade/HarvestFeature.cs` (`harvest`: the finds in the world, who took what), `TradersFeature.cs` (`traders`: the traders, their marks on the map), `TraderFolk.cs` (their looks and what they say), `TradeScreen.cs` (their page), `NoticeFeature.cs` (`notices`) and `NoticeScreen.cs` (what is wanted today, on the notice boards), `TradeMeshes.cs`, `.Finds.cs`, `.Wagons.cs`, `.Notice.cs`; sketched in `tools/blender_sketch/trade.py` |
 | the Crystal of the Sea | `Scripts/Diving/Model/CrystalSpot.cs` (engine-free: where it lies), `Scripts/Diving/SeaCrystalFeature.cs` (`sea_crystal`: the clam, the glint), `SeaCrystalMeshes.cs`; sketched in `tools/blender_sketch/seacrystal.py` |
 | mermaids: turning into one, how they swim, their tails | `Scripts/Diving/MermaidFeature.cs` (`mermaid`: the key, when it works, turning back), `MermaidGlow.cs` (`mermaid_glow`: her light, the plankton, what lights up as she passes), `Scripts/Player/PlayerCharacter.Mermaid.cs` (swimming, leaping), `Scripts/Characters/CharacterRig.Mermaid.cs` (the tail's bones and poses), `CharacterParts.Mermaid.cs` (a new tail, pattern, top or headpiece is one entry); sketched in `tools/blender_sketch/mermaid.py` |
 | building on the seabed | `Scripts/World/Plots.cs` (`AtSea`, `SeaProblem`: where a plot may go), `Scripts/Building/Model/SeaStyle.cs` (engine-free: what new rooms and ready-made buildings look like there), `Scripts/Building/BuildingMesher.Sea.cs` (shell roofs, snail shells, the sea's trim), `PropMeshes.Sea.cs` (the garden); sketched in `tools/blender_sketch/seahouse.py` |

@@ -36,6 +36,7 @@ Informal and warm: *je* / *jij*, never *u*. Short sentences, the cozy tone of th
 | coin(s) | munt(en) |
 | trader / the grocer / the jeweller | handelaar / de groenteboer / de juwelier |
 | the innkeeper / the ship's merchant / the apothecary | de herbergier / de scheepskoopman / de apotheker |
+| notice board / wanted today / triple | prikbord / vandaag gezocht / driedubbel |
 | pearl / mother-of-pearl / oyster | parel / parelmoer / oester |
 | black pearl / great clam | zwarte parel / doopvontschelp |
 | chanterelles / cockles / winterberries | cantharellen / kokkels / winterbessen |

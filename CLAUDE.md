@@ -87,7 +87,11 @@ README.md has the overview, controls and the extension points.
   and what was sold today (`Bag.Sold`, per trader and thing, keyed by the seed and the trade day) are in the bag's file.
   `Model/` is engine-free. `Market.cs`: the traders (`Market.Traders`; `Lives` the area they stand in, `Wants`) and the
   prices: double for what they want, a bagful (`BagItem.Max`) per thing, player and day, then half; half for what comes
-  from their own area (`BagItem.From`), else plain. The trade day begins at six (`Market.Day`); never compare `Time.Day`.
+  from their own area (`BagItem.From`), else plain. Each day one trader is so short of one thing that they pay triple for a
+  bagful (`Market.Wanted`, a `Notice` from the seed and the trade day: all come round before one returns): it hangs on every
+  town's notice board (`NoticeFeature.cs`, `notices`: the sheet with the thing on it; E reads it, `NoticeScreen.cs`).
+  Pass `TradersFeature.Today` to every `Market.Kind` / `Price` / `Total` / `Sell`; the bag, the map and `trader_list` speak of
+  it only once the player has read it (`Heard`, `Bag.NewsOf`) or stands at that trader's. The trade day begins at six (`Market.Day`); never compare `Time.Day`.
   Every fish is a thing too (`BagItems.FishId(species)`, `FishSpecies.Price`; a bagful is worth about what a bagful of
   anything else is), and is wanted by kind. Nerissa buys once met (`Trader.Home`: no wagon; `NoFish`), with R, as the
   interact key talks to her; what she says may hint at what she is, never say it.
@@ -96,7 +100,7 @@ README.md has the overview, controls and the extension points.
   oysters in beds off the beaches. `Harvest.Wild.cs`: the rest (honey by the hives, bushes and mushrooms in the woods,
   winterberries, cockles, great clams, cave crystals, edelweiss): the places are fixed by the seed (`Places`), the day
   picks among them; `Vegetation.OnFind` keeps tall plants off them. A new find is appended to `Make` with dice of its own
-  (ids are places in the day's list), and gets a line in `BagItems`, `BagArt` and `HarvestFeature.ways`. It must be
+  (ids are places in the day's list), and gets a line in `BagItems` (with `Where`, the journal's hint), `BagArt`, `HarvestFeature.ways` and `Doodles.Find`. It must be
   seen from afar between whatever grows there (colour and size, not only the glints). One player's share plus half as much again per further player (`Find.Players`).
   `TraderSpots.cs`: the wagons, in a snowy town (by the cable car where there is none), a farm town, Hearthwick, the
   harbour town and another green town; clear of the lamps (`World/RoadLamps.cs`, engine-free, as are the woods,
@@ -108,7 +112,7 @@ README.md has the overview, controls and the extension points.
   talks). Sketched in `tools/blender_sketch/trade.py` (renders headless too, see its head). `Tests/ModelTest -- --trade`
   lays out finds and wagons on 30 seeds and says what is wrong; run it after touching fields, towns, beaches or the
   seabed. MCP: `harvest_list` (`item`), `harvest_pick` (`id` or `item`, `go`, `take`), `trader_list`, `trader_sell`
-  (`item` or all, `count`), `trade_open` (`trader`, `go`, `open`, `select`), `game_state.harvest`. A new day in a test:
+  (`item` or all, `count`), `trade_open` (`trader`, `go`, `open`, `select`), `notice_read` (`go`, `open`, `map`), `game_state.harvest`. A new day in a test:
   `time_set` 23.9, wait past midnight, `time_set` 6.05.
 - **The Crystal of the Sea** (`Diving/SeaCrystalFeature.cs`) lies in a giant clam on the shelf: `Model/CrystalSpot.cs`
   (engine-free, from the seed) finds level seabed 8 to 12 m down, out of the mist, `Off` what is laid out, `MaxSwim` of
@@ -401,7 +405,9 @@ README.md has the overview, controls and the extension points.
 - **The journal** (`Journal/`, J) is the player's own, not the world's: a file next to the save (`*.journal.json`), read
   at start, written when the book changes, cleared by a real new game and kept as a guest. Write into it with
   `JournalFeature.Note` / `Deed(id)` (deeds: `Deeds.All`; `Deeds.Due` for those that follow from what the book holds,
-  `JournalFeature.Poll` for those seen by looking at the world once a second). Everything on its pages is drawn with a
+  `JournalFeature.Poll` for those seen by looking at the world once a second). The trade's chapter (`JournalBook.Goods`: what
+  one found to sell, by `Poll` from the bag; `JournalBook.Trader`: whom one met, `Count` the coins they paid, `Met` / `SoldTo`)
+  has its drawings in `Doodles.Trade.cs`. Everything on its pages is drawn with a
   `Pencil` (`Scribble.cs`: wobbly strokes, hatching, its own single-stroke letters): what is drawn is counted in
   lead, and a limit on the lead is what scribbles a new entry in, so draw new page content through the pen, in the
   order it should appear.
@@ -519,7 +525,7 @@ README.md has the overview, controls and the extension points.
   on the bank facing it; `quick: true` brings a fish at once, `auto: true` pulls and lets go by itself), `fish_pull` (the
   key: pull at the bite, let go while it is held up), `fish_keep` (R: into the bag; `fish_cast` with `auto` and `keep` does both). `game_state`'s `fishing.phase` goes cast, wait, nibble, bite,
   hooked, show, release. The duck pond (`x: -22, z: 53`) always has two goldfish; fish change with the hour (`time_set`).
-  Journal: `journal_get` (`missing: true` lists what is not found yet), `journal_open` (`section` fish / animals / sea / deeds,
+  Journal: `journal_get` (`missing: true` lists what is not found yet), `journal_open` (`section` fish / animals / sea / trade / deeds,
   `page`; take the screenshot within a second to see the pencil writing), `journal_note` (writes a fish, an animal, a
   dog or a deed as if it had happened; `kind: everything` fills the book, `clear: true` empties it). The mountains write
   themselves in by looking (`JournalFeature.Poll`): a goat within a few metres, a cliff climbed, standing on a summit

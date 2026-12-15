@@ -123,6 +123,8 @@ namespace Hearthwick.Agents
                 l.Add(new Place("landmark", "Nerissa's shack", "shack", G(sh.Spot.Foot), "on the beach; Nerissa knows about the sea: walk up the stairs and interact; once you have met her she buys things too (trader_list)"));
             foreach (var t in Trade.Model.TraderSpots.Get(w.HF))
                 l.Add(new Place("trader", t.Trader.Name, "trader_" + t.Trader.Id, G(t.ToWorld(Trade.Model.TraderSpot.Customer)), $"{t.Trader.Trade}: buys what you find (trader_list, trader_sell)"));
+            foreach (var b in w.Feature<Trade.NoticeFeature>()?.Sheets ?? Array.Empty<Trade.NoticeSheet>())
+                if (b.Town != null) l.Add(new Place("notice board", $"{b.Town.Name} notice board", "notices_" + b.Town.Id, b.Front, "says what a trader pays triple for today: notice_read"));
             l.Add(new Place("landmark", "the lake", "lake", G(WorldLayout.LakeCenter), "water: fish here"));
             l.Add(new Place("landmark", "Clover Ranch", "ranch", G(WorldLayout.RanchCenter), "horses"));
             return places = l;

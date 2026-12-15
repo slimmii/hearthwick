@@ -29,6 +29,8 @@ namespace Hearthwick.Bags
         public int Price { get; init; }
         /// <summary>The part of the world it comes from (None: one finds it all over).</summary>
         public Area From { get; init; }
+        /// <summary>Where to look for it, after "look" (Loc.N): the journal's hint while one has not found it yet.</summary>
+        public string Where { get; init; }
         /// <summary>The kind of fish it is (Fishing/Model/FishSpecies.cs), or null: it is none. A fish is caught, anything else
         /// with a price is found (Trade/Model/Harvest.cs).</summary>
         public FishSpecies Fish { get; init; }
@@ -59,76 +61,91 @@ namespace Hearthwick.Bags
             All.Add(new BagItem
             {
                 Id = Apple, Name = Loc.N("Apple"), Max = 12, Price = 4, From = Area.Farm,
+                Where = Loc.N("under the trees of the old orchard"),
                 About = Loc.N("A windfall from the old orchard, with one small bruise. Nothing grows on the trees up north, so they go quickly there."),
             });
             All.Add(new BagItem
             {
                 Id = Cabbage, Name = Loc.N("Red cabbage"), Max = 12, Price = 6, From = Area.Farm,
+                Where = Loc.N("in the fields, among the green cabbages"),
                 About = Loc.N("Firm, heavier than it looks, and plainly purple, whatever people call it. In the snow they make soup of it, and then more soup."),
             });
             All.Add(new BagItem
             {
                 Id = Pumpkin, Name = Loc.N("Pumpkin"), Max = 6, Price = 12, From = Area.Farm,
+                Where = Loc.N("in the pumpkin fields"),
                 About = Loc.N("You need both arms for it. It keeps all winter, which is just what you want where it is always winter."),
             });
             All.Add(new BagItem
             {
                 Id = Nacre, Name = Loc.N("Mother-of-pearl"), Max = 12, Price = 8, From = Area.Sea,
+                Where = Loc.N("in the oysters off the beaches"),
                 About = Loc.N("The inside of an oyster's shell. Tilt it and the colours swim about. Inland they make buttons and inlay of it."),
             });
             All.Add(new BagItem
             {
                 Id = Pearl, Name = Loc.N("Pearl"), Max = 6, Price = 40, From = Area.Sea,
+                Where = Loc.N("in an oyster, with some luck"),
                 About = Loc.N("Round, white and quite pleased with itself. An oyster worked on it for years. A jeweller would give a good deal for it."),
             });
             All.Add(new BagItem
             {
                 Id = Beans, Name = Loc.N("Speckled beans"), Max = 12, Price = 4, From = Area.Farm,
+                Where = Loc.N("in the bean fields"),
                 About = Loc.N("Pink pods with cream freckles, and beans to match inside. They dry well, travel well and make a good thick stew."),
             });
             All.Add(new BagItem
             {
                 Id = Honey, Name = Loc.N("Honey"), Max = 6, Price = 16, From = Area.Farm,
+                Where = Loc.N("next to the beehives"),
                 About = Loc.N("A crock from the beekeeper, run over at the rim, with a piece of the comb in it. Where there are no flowers there is no honey either."),
             });
             All.Add(new BagItem
             {
                 Id = Lavender, Name = Loc.N("Lavender"), Max = 12, Price = 6, From = Area.Farm,
+                Where = Loc.N("in the lavender fields"),
                 About = Loc.N("Cut in full bloom and tied with a ribbon. It keeps the moths out and helps people sleep. Not at the same time."),
             });
             All.Add(new BagItem
             {
                 Id = Blackberry, Name = Loc.N("Blackberries"), Max = 12, Price = 4, From = Area.Woods,
+                Where = Loc.N("on the bushes in the woods"),
                 About = Loc.N("Ripe, and warm from the sun. The bush did not give them up without a scratch. An apothecary makes syrup of them."),
             });
             All.Add(new BagItem
             {
                 Id = Mushroom, Name = Loc.N("Chanterelles"), Max = 12, Price = 6, From = Area.Woods,
+                Where = Loc.N("on the forest floor"),
                 About = Loc.N("Golden trumpets that smell a little of apricots. These are the good ones. The red ones with the dots are not."),
             });
             All.Add(new BagItem
             {
                 Id = Cockle, Name = Loc.N("Cockles"), Max = 12, Price = 4, From = Area.Sea,
+                Where = Loc.N("on the beach, by the water"),
                 About = Loc.N("Ribbed and banded, and shut tight. They hide in the wet sand where the waves stop. In an inn they go into the pot with butter."),
             });
             All.Add(new BagItem
             {
                 Id = BlackPearl, Name = Loc.N("Black pearl"), Max = 2, Price = 110, From = Area.Sea,
+                Where = Loc.N("in the deep, where a diver gets nowhere"),
                 About = Loc.N("Dark as deep water, with green and purple somewhere inside. The great clams keep them, and they only open for a mermaid."),
             });
             All.Add(new BagItem
             {
                 Id = Winterberry, Name = Loc.N("Winterberries"), Max = 12, Price = 8, From = Area.Snow,
+                Where = Loc.N("on bare bushes in the snow"),
                 About = Loc.N("Red as a nose in January. They grow on bare twigs in the snow and make the best hot punch there is."),
             });
             All.Add(new BagItem
             {
                 Id = GlowCrystal, Name = Loc.N("Glow crystal"), Max = 6, Price = 40, From = Area.Mountains,
+                Where = Loc.N("in the caves"),
                 About = Loc.N("It is warm to hold, and it shines without a flame. Somebody who keeps a light for ships would like to have a few."),
             });
             All.Add(new BagItem
             {
                 Id = Edelweiss, Name = Loc.N("Edelweiss"), Max = 4, Price = 50, From = Area.Mountains,
+                Where = Loc.N("on summits and high ledges"),
                 About = Loc.N("A small woolly star from high up, where the goats live. You have to climb for it, which is the point of giving it to someone."),
             });
             // what one catches and keeps (a fish's name and what there is to say about it are the journal's)
@@ -168,6 +185,9 @@ namespace Hearthwick.Bags
         /// <summary>What was sold today to whom ("trader:item"), and which day that was (Trade/Model/Market.cs).</summary>
         readonly Dictionary<string, int> sold = new();
         string soldOn;
+        /// <summary>The trade day whose notice (Trade/NoticeFeature.cs) the player has read, as a key.</summary>
+        public string NewsOf { get; private set; }
+        public void ReadNews(string day) { if (NewsOf == day) return; NewsOf = day; Revision++; }
 
         public BagEntry Get(string id) => entries.FirstOrDefault(e => e.Id == id);
         public bool Has(string id) => Get(id) != null;
@@ -229,13 +249,14 @@ namespace Hearthwick.Bags
             Revision++;
         }
 
-        public void Clear() { entries.Clear(); Coins = 0; sold.Clear(); soldOn = null; Revision++; }
+        public void Clear() { entries.Clear(); Coins = 0; sold.Clear(); soldOn = null; NewsOf = null; Revision++; }
 
         public JsonObject ToJson()
         {
             var arr = new JsonArray();
             foreach (var e in entries) arr.Add(new JsonObject { ["id"] = e.Id, ["count"] = e.Count, ["day"] = e.Day, ["place"] = e.Place, ["seen"] = e.Seen });
             var o = new JsonObject { ["v"] = 1, ["items"] = arr, ["coins"] = Coins };
+            if (NewsOf != null) o["news"] = NewsOf;
             if (soldOn != null)
             {
                 var today = new JsonObject();
@@ -247,7 +268,7 @@ namespace Hearthwick.Bags
 
         public static Bag FromJson(JsonNode n)
         {
-            var b = new Bag { Coins = Math.Max(0, (int?)n?["coins"] ?? 0) };
+            var b = new Bag { Coins = Math.Max(0, (int?)n?["coins"] ?? 0), NewsOf = (string)n?["news"] };
             if (n?["sold"] is JsonObject so && (string)so["on"] is string on && so["items"] is JsonObject today)
             {
                 b.soldOn = on;

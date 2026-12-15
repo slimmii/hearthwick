@@ -1,6 +1,6 @@
-// The journal as one sees it: an open book, written and drawn in pencil (Scribble.cs, Doodles.cs). Four chapters with a
+// The journal as one sees it: an open book, written and drawn in pencil (Scribble.cs, Doodles.cs). Five chapters with a
 // tab each: the fish (every kind there is: the ones not caught yet are faint outlines with a hint where to look), the
-// animals and the dogs, the sea (what lives there and what lies there), and the deeds. Whatever is new since the book was last open scribbles itself in, one entry after
+// animals and the dogs, the sea (what lives there and what lies there), the trade (what there is to find and sell, and who buys it), and the deeds. Whatever is new since the book was last open scribbles itself in, one entry after
 // the other, while one watches: the outline, the details, the colour, then the words.
 // JournalCard is the slip of paper in the corner of the screen that does the same for one entry, the moment it is
 // written down (a fish just caught, a new friend, a deed).
@@ -10,19 +10,21 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearthwick.Art;
+using Hearthwick.Bags;
 using Hearthwick.Core;
 using Hearthwick.Fishing;
+using Hearthwick.Trade.Model;
 
 namespace Hearthwick.Journal
 {
     public sealed partial class JournalScreen : Control, UI.IPage
     {
         public JournalFeature Feature;
-        public static readonly string[] Sections = { "fish", "animals", "sea", "deeds" };
-        static readonly string[] TabNames = { Loc.N("Fish"), Loc.N("Animals"), Loc.N("Sea"), Loc.N("Deeds") };
+        public static readonly string[] Sections = { "fish", "animals", "sea", "trade", "deeds" };
+        static readonly string[] TabNames = { Loc.N("Fish"), Loc.N("Animals"), Loc.N("Sea"), Loc.N("Trade"), Loc.N("Deeds") };
         /// <summary>Where a chapter's tab sticks out of the book.</summary>
-        static float TabX(int i) => 606f + i * 146f;
-        const float TabW = 136f;
+        static float TabX(int i) => 606f + i * 118f;
+        const float TabW = 110f;
         public string Section { get; private set; } = "fish";
         public int Spread { get; private set; }
 
@@ -58,6 +60,7 @@ namespace Hearthwick.Journal
             "fish" => Math.Max(1, (FishKinds.All.Count + 11) / 12),
             "animals" => 1 + Math.Max(0, (Book.Count(JournalBook.Dog) - 6 + 11) / 12),
             "sea" => 1,
+            "trade" => 1 + (JournalBook.Finds.Length + 15) / 16,
             _ => Math.Max(1, (Deeds.All.Count + 9) / 10),
         };
 
@@ -103,6 +106,7 @@ namespace Hearthwick.Journal
             "fish" => Book.Of(JournalBook.Fish).Count(e => !e.Seen),
             "animals" => Book.Entries.Count(e => !e.Seen && (e.Kind == JournalBook.Animal || e.Kind == JournalBook.Dog)),
             "sea" => Book.Entries.Count(e => !e.Seen && JournalBook.OfTheSea(e)),
+            "trade" => Book.Entries.Count(e => !e.Seen && e.Kind is JournalBook.Goods or JournalBook.Trader),
             _ => Book.Of(JournalBook.Deed).Count(e => !e.Seen),
         };
 
@@ -121,6 +125,10 @@ namespace Hearthwick.Journal
                 case "sea":
                     foreach (var a in JournalBook.SeaLife) yield return Book.Find(JournalBook.Sea, a);
                     foreach (var p in Feature.SunkenPlaces) yield return Book.Find(JournalFeature.Place, p.JournalId);
+                    break;
+                case "trade":
+                    if (spread < Spreads("trade") - 1) foreach (var i in JournalBook.Finds.Skip(spread * 16).Take(16)) yield return Book.Find(JournalBook.Goods, i.Id);
+                    else foreach (var t in Market.Traders.All) yield return Book.Find(JournalBook.Trader, t.Id);
                     break;
                 default:
                     foreach (var d in Deeds.All.All.Skip(spread * 10).Take(10)) yield return Book.Find(JournalBook.Deed, d.Id);
@@ -238,6 +246,7 @@ namespace Hearthwick.Journal
                 case "fish": FishPages(); break;
                 case "animals": AnimalPages(); break;
                 case "sea": SeaPages(); break;
+                case "trade": TradePages(); break;
                 default: DeedPages(); break;
             }
             pen.Begin();
@@ -323,7 +332,7 @@ namespace Hearthwick.Journal
             int have = Book.Count(JournalBook.Fish);
             Heading(0, Loc.T(Spread == 0 ? "Fish" : "More fish"), Loc.F("{0} of {1} kinds", have, all.Count), 100);
             pen.Begin();
-            string aside = Loc.T("and every one of them is back in the water");
+            string aside = Loc.T("and most of them are back in the water");
             pen.Text(aside, D(PageW + PageW - Margin - Pencil.Measure(aside, 13f), 100f), 13f * u, Soft, 1.4f, 108);
             int first = Spread * 12;
             for (int i = 0; i < 12 && first + i < all.Count; i++)
@@ -352,6 +361,7 @@ namespace Hearthwick.Journal
                     float sw = pen.Text(stats, D(cx + 12f, y + 3f), 12.5f * u, Soft, 1.35f, seed + 3);
                     Tally(D(cx + 12f, y + 3f) + new Vector2(sw + 12f * u, 0f), e.Count, seed + 4);
                     if (sp.Whopper(e.Best)) Star(D(cx + 12f, cy + 128f) + new Vector2(w + 12f * u, -8f * u), 8f, seed + 5);
+                    Doodles.Price(pen, D(cx + 214f, cy + 98f), 13f * u, BagItems.All.Get(BagItems.FishId(sp.Id))?.Price ?? 0, seed + 8);
                     if (fresh.Contains(e)) NewMark(D(cx + 190f, cy + 4f), seed + 6);
                 });
             }
@@ -494,6 +504,94 @@ namespace Hearthwick.Journal
             });
         }
 
+        // ---- the trade: what there is to find, eight to a page; on the last spread who buys it, three to a page
+
+        void TradePages()
+        {
+            if (Spread == Spreads("trade") - 1) { TraderPages(); return; }
+            var all = JournalBook.Finds;
+            Heading(0, Loc.T("To find"), Loc.F("{0} of {1} kinds", Book.Count(JournalBook.Goods), all.Length), 600);
+            pen.Begin();
+            string aside = Loc.T("(new ones every morning at six)");
+            pen.Text(aside, D(PageW + PageW - Margin - Pencil.Measure(aside, 13f), 100f), 13f * u, Soft, 1.4f, 608);
+            int first = Spread * 16;
+            for (int i = 0; i < 16 && first + i < all.Length; i++)
+            {
+                var item = all[first + i];
+                int page = i / 8, col = (i % 8) % 2, row = (i % 8) / 2;
+                float cx = page * PageW + Margin - 14f + col * 258f, cy = 138f + row * 152f, tx = cx + 108f;
+                const float wide = 144f;
+                var e = Book.Find(JournalBook.Goods, item.Id);
+                int seed = 6000 + (first + i) * 31;
+                if (e == null)
+                {
+                    pen.Begin();
+                    Doodles.Find(pen, item.Id, R(cx + 4f, cy + 4f, 92f, 92f), seed, false);
+                    pen.Text("?", D(tx, cy + 34f), 22f * u, Faint, 1.9f, seed + 1);
+                    float y = cy + 58f;
+                    foreach (var line in Pencil.Wrap(Loc.F("look {0}", Loc.T(item.Where)), 12f, wide)) { pen.Text(line, D(tx, y), 12f * u, Faint, 1.3f, seed + 2); y += 16f; }
+                    continue;
+                }
+                Entry(e, () =>
+                {
+                    Doodles.Find(pen, item.Id, R(cx, cy, 100f, 100f), seed);
+                    float y = cy + 26f;
+                    foreach (var line in Pencil.Wrap(Loc.T(item.Name), 17f, wide)) { pen.Text(line, D(tx, y), 17f * u, Lead, 1.8f, seed + 1); y += 21f; }
+                    Doodles.Price(pen, D(tx + 13f, y + 5f), 14f * u, item.Price, seed + 3);
+                    y += 36f;
+                    foreach (var b in Feature.Buyers.Where(b => b.Trader.Want(item.Id) && b.Known()))
+                    {
+                        pen.Text(Loc.F("{0} pays {1}", b.Trader.Name, item.Price * 2), D(tx, y), 12.5f * u, Blue, 1.35f, seed + 4);
+                        y += 17f;
+                    }
+                    if (fresh.Contains(e)) NewMark(D(cx + 56f, cy + 118f), seed + 6);
+                });
+            }
+        }
+
+        void TraderPages()
+        {
+            var all = Market.Traders.All;
+            int met = Book.Count(JournalBook.Trader), coins = Book.Of(JournalBook.Trader).Sum(e => e.Count);
+            Heading(0, Loc.T("Who buys it"), Loc.F("{0} of {1} met", met, all.Count), 640);
+            if (coins > 0)
+            {
+                pen.Begin();
+                string sum = Loc.F("{0} coins earned, all together", coins);
+                pen.Text(sum, D(PageW + PageW - Margin - Pencil.Measure(sum, 13f), 100f), 13f * u, Soft, 1.4f, 648);
+            }
+            for (int i = 0; i < all.Count; i++)
+            {
+                var t = all[i];
+                float x = i / 3 * PageW + Margin, y = 142f + (i % 3) * 200f, tx = x + 166f;
+                var e = Book.Find(JournalBook.Trader, t.Id);
+                var b = Feature.Buyers.FirstOrDefault(q => q.Trader == t);
+                int seed = 6600 + i * 31;
+                if (e == null)
+                {
+                    pen.Begin();
+                    Doodles.Trader(pen, t.Id, R(x, y, 144f, 144f), seed, false);
+                    pen.Text("?", D(tx, y + 50f), 26f * u, Faint, 2f, seed + 1);
+                    // (a wagon is on the map; who else there is, one has to find out)
+                    string hint = t.Home || b == null ? Loc.T("there must be somebody else who buys things") : Loc.F("{0}, I hear. We have not met.", b.Shown());
+                    float ly = y + 80f;
+                    foreach (var line in Pencil.Wrap(hint, 13f, 310f)) { pen.Text(line, D(tx, ly), 13f * u, Faint, 1.35f, seed + 2); ly += 18f; }
+                    continue;
+                }
+                Entry(e, () =>
+                {
+                    Doodles.Trader(pen, t.Id, R(x, y, 144f, 144f), seed);
+                    pen.Text(b?.Shown() ?? t.Name, D(tx, y + 32f), 19f * u, Lead, 1.9f, seed + 1);
+                    if (!t.Home) pen.Text(Loc.T(t.Trade), D(tx, y + 52f), 13f * u, Soft, 1.4f, seed + 2);
+                    float ly = y + 76f;
+                    string wants = Loc.F("wants: {0}", string.Join(", ", t.Wants.Select(w => Loc.T(BagItems.All.Get(w).Name).ToLowerInvariant())));
+                    foreach (var line in Pencil.Wrap(wants, 13f, 320f).Take(4)) { pen.Text(line, D(tx, ly), 13f * u, Blue, 1.4f, seed + 3); ly += 18f; }
+                    pen.Text(e.Count > 0 ? Loc.F("paid me {0} coins so far", e.Count) : Loc.T("I have not sold them anything yet"), D(tx, ly + 4f), 13f * u, e.Count > 0 ? Lead : Soft, 1.4f, seed + 4);
+                    if (fresh.Contains(e)) NewMark(D(x + 112f, y + 20f), seed + 6);
+                });
+            }
+        }
+
         // ---- deeds: five to a page, a box to tick
 
         void DeedPages()
@@ -626,6 +724,8 @@ namespace Hearthwick.Journal
                 JournalBook.Dog => Loc.T("a new friend!"),
                 JournalBook.Deed => Loc.T("a deed done!"),
                 JournalFeature.Place => Loc.T("found down below!"),
+                JournalBook.Goods => Loc.T("that will sell!"),
+                JournalBook.Trader => Loc.T("somebody who buys things:"),
                 _ => Loc.T("for my journal:"),
             };
             pen.Text(head, D(18f, 34f), 15f * u, cur.New || e.Kind != JournalBook.Fish ? Red : Soft, 1.7f, seed);
@@ -641,6 +741,8 @@ namespace Hearthwick.Journal
                     : !cur.New && e.Count > 1 ? Loc.F("{0} cm  (number {1})", (int)MathF.Round(cur.Size), e.Count)
                     : Loc.F("{0} cm", (int)MathF.Round(cur.Size)),
                 JournalBook.Deed => Loc.T(Deeds.All.Get(e.Id)?.How ?? ""),
+                JournalBook.Goods => Loc.F("Worth {0} coins", BagItems.All.Get(e.Id)?.Price ?? 0),
+                JournalBook.Trader => Loc.T(Market.Traders.Get(e.Id)?.Trade ?? ""),
                 JournalBook.Dog => Loc.T("we are friends now"),
                 JournalFeature.Place => e.Id switch
                 {

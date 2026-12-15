@@ -112,7 +112,7 @@ same keys a player would.
 - **Fair play** (`Scripts/Agents/AgentMode.cs`, without `--agent-cheats`):
   - The tester's tools are hidden: `player_teleport`, `time_set`, `get_screenshot`, the camera, UI clicks, the build
     pointer, `journal_note`, `cave_go`, the network tools…
-  - Some arguments are refused: `fish_cast quick`, `train_alight force`, `harvest_pick go`, `storm_state go/faint/force`.
+  - Some arguments are refused: `fish_cast quick`, `train_alight force`, `harvest_pick go`, `notice_read go`, `storm_state go/faint/force`.
   - Some tools need the agent near the thing: `build_enter` within 12 m of the lot, and building only on the lot it is in
     build mode on; `gate_set` within 4 m; `plot_create` within 40 m; `fire_make` within 5 m.
   - The tools that used to teleport walk instead (`AgentTools.Fair`). `train_board` walks onto the platform, presses E at

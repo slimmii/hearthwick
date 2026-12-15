@@ -3,6 +3,9 @@
 // there is no point in standing there with a cartload. What comes from the part of the world they live in they can pick
 // up themselves: half. Anything else: the plain price. So a full bag is worth carrying to the other side of the valley.
 //
+// And each day one trader is so short of one thing that they pay triple for it, a bagful per player: it is on the notice boards
+// (Wanted; Trade/NoticeFeature.cs). It follows from the seed and the day, so every game has the same one.
+//
 // A trade day begins at six in the morning (Morning), for the prices and for what lies about to be found (Harvest.cs).
 using System;
 using System.Collections.Generic;
@@ -12,7 +15,10 @@ using Hearthwick.Core;
 
 namespace Hearthwick.Trade.Model
 {
-    public enum PriceKind { None, Half, Plain, Double }
+    public enum PriceKind { None, Half, Plain, Double, Triple }
+
+    /// <summary>What is wanted most today, and by whom.</summary>
+    public sealed record Notice(Trader Trader, BagItem Item);
 
     /// <summary>Somebody who buys: who they are, where they live (and so what they have enough of) and what they want.</summary>
     public sealed class Trader : IHasId
@@ -64,42 +70,68 @@ namespace Hearthwick.Trade.Model
         /// <summary>Do they buy this at all?</summary>
         public static bool Buys(Trader t, BagItem i) => t != null && i is { Price: > 0 } && !(t.NoFish && i.Fish != null);
 
-        /// <summary>What they pay for one more of a thing, with so many sold to them today already.</summary>
-        public static PriceKind Kind(Trader t, BagItem i, int sold)
+        /// <summary>What can be on a notice: what whoever has a wagon wants and anybody can find on any day (so no fish, and
+        /// no black pearl, which takes a tail).</summary>
+        static List<Notice> Notices(IEnumerable<Trader> among) =>
+            among.Where(t => !t.Home).SelectMany(t => t.Wants.Select(BagItems.All.Get).Where(i => i.Fish == null && i.Id != BagItems.BlackPearl).Select(i => new Notice(t, i))).ToList();
+
+        /// <summary>What is wanted on a trade day, by one of the traders there are in this world: they all come round before one
+        /// comes back, in another order every time, and never the same one twice running.</summary>
+        public static Notice Wanted(int seed, int day, IEnumerable<Trader> among)
+        {
+            var all = Notices(among);
+            if (all.Count == 0) return null;
+            int n = all.Count, round = (int)Math.Floor(day / (double)n), at = day - round * n;
+            int[] Order(int r)
+            {
+                var rnd = new Random(unchecked(seed * 486187739 + r * 7919 + 23));
+                var o = Enumerable.Range(0, n).ToArray();
+                for (int k = n - 1; k > 0; k--) { int j = rnd.Next(k + 1); (o[k], o[j]) = (o[j], o[k]); }
+                return o;
+            }
+            var order = Order(round);
+            // (the last of the round before: the swap below never touches a round's last, with three or more)
+            if (n > 2 && Order(round - 1)[^1] == order[0]) (order[0], order[1]) = (order[1], order[0]);
+            return all[order[at]];
+        }
+
+        /// <summary>What they pay for one more of a thing, with so many sold to them today already; today: what is on the notice.</summary>
+        public static PriceKind Kind(Trader t, BagItem i, int sold, Notice today = null)
         {
             if (!Buys(t, i)) return PriceKind.None;
+            if (sold < i.Max && today != null && today.Trader == t && today.Item == i) return PriceKind.Triple;
             if (t.Want(i.Id)) return sold < i.Max ? PriceKind.Double : PriceKind.Half;
             return i.From != Area.None && i.From == t.Lives ? PriceKind.Half : PriceKind.Plain;
         }
 
         public static int Price(BagItem i, PriceKind k) => k switch
         {
-            PriceKind.Double => i.Price * 2, PriceKind.Plain => i.Price, PriceKind.Half => Math.Max(1, i.Price / 2), _ => 0,
+            PriceKind.Triple => i.Price * 3, PriceKind.Double => i.Price * 2, PriceKind.Plain => i.Price, PriceKind.Half => Math.Max(1, i.Price / 2), _ => 0,
         };
 
-        public static int Price(Trader t, BagItem i, int sold) => Price(i, Kind(t, i, sold));
+        public static int Price(Trader t, BagItem i, int sold, Notice today = null) => Price(i, Kind(t, i, sold, today));
 
         /// <summary>What they pay for `count` of a thing together (the price may drop on the way).</summary>
-        public static int Total(Trader t, BagItem i, int sold, int count)
+        public static int Total(Trader t, BagItem i, int sold, int count, Notice today = null)
         {
             int sum = 0;
-            for (int k = 0; k < count; k++) sum += Price(t, i, sold + k);
+            for (int k = 0; k < count; k++) sum += Price(t, i, sold + k, today);
             return sum;
         }
 
-        /// <summary>How many more they take at the double price today.</summary>
+        /// <summary>How many more they take at the double (or triple) price today.</summary>
         public static int WantsMore(Trader t, BagItem i, int sold) => t.Want(i.Id) ? Math.Max(0, i.Max - sold) : 0;
 
         /// <summary>What in a bag can be sold to them.</summary>
         public static IEnumerable<BagEntry> Goods(Bag bag, Trader t) => bag.Known.Where(e => e.Count > 0 && Buys(t, BagItems.All.Get(e.Id)));
 
         /// <summary>Sells things out of a bag: they go, the coins come in, the sale is noted. How many were sold, for what.</summary>
-        public static (int Count, int Coins) Sell(Bag bag, string day, Trader t, string item, int count)
+        public static (int Count, int Coins) Sell(Bag bag, string day, Trader t, string item, int count, Notice today = null)
         {
             if (BagItems.All.Get(item) is not BagItem i || !Buys(t, i)) return (0, 0);
             count = Math.Min(count, bag.Count(item));
             if (count <= 0) return (0, 0);
-            int coins = Total(t, i, bag.Sold(day, t.Id, i.Id), count);
+            int coins = Total(t, i, bag.Sold(day, t.Id, i.Id), count, today);
             bag.Take(item, count);
             bag.NoteSale(day, t.Id, i.Id, count);
             bag.Earn(coins);

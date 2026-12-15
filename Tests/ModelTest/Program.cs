@@ -2287,6 +2287,42 @@ static class Program
         Check(c.Earn(-9999) < 0 && c.Coins == 0, "a purse holds no debts");
         c.Earn(5); c.Clear();
         Check(c.Coins == 0 && Bag.FromJson(System.Text.Json.Nodes.JsonNode.Parse("{\"v\":1,\"items\":[]}")).Coins == 0, "a new game's purse, and that of a bag from before there were coins, is empty");
+        // what is wanted today
+        foreach (int seed in new[] { 1207, 3, -5 })
+        {
+            var all = Market.Traders.All;
+            var run = Enumerable.Range(-20, 400).Select(d => Market.Wanted(seed, d, all)).ToList();
+            var kinds = run.Distinct().ToList();
+            Check(run.All(n => !n.Trader.Home && n.Trader.Want(n.Item.Id) && n.Item.Fish == null && n.Item.Id != BagItems.BlackPearl), "a notice asks for what its trader wants and anybody can find");
+            Check(kinds.Count == all.Where(t => !t.Home).Sum(t => t.Wants.Count(w => BagItems.All.Get(w).Fish == null && w != BagItems.BlackPearl)), "everything comes round on the notices");
+            Check(!run.Zip(run.Skip(1)).Any(p => p.First == p.Second), "never the same notice two days running");
+            Check(run.GroupBy(n => n).All(g => g.Count() >= run.Count / kinds.Count - 1 && g.Count() <= run.Count / kinds.Count + 2), "and all as often");
+            Check(run.SequenceEqual(Enumerable.Range(-20, 400).Select(d => Market.Wanted(seed, d, all))), "the same notice in every game");
+        }
+        Check(!Enumerable.Range(0, 60).Select(d => Market.Wanted(1207, d, Market.Traders.All)).SequenceEqual(Enumerable.Range(0, 60).Select(d => Market.Wanted(3, d, Market.Traders.All))), "another world, other notices");
+        Check(Market.Wanted(1, 1, Array.Empty<Trader>()) == null && Market.Wanted(1, 5, new[] { jeweller }).Trader == jeweller, "only who is there puts up a notice");
+        var notice = new Notice(grocer, apple);
+        var w1 = new Bag(); w1.Put(BagItems.Apple, 12);
+        Check(Market.Total(grocer, apple, 0, 13, notice) == 12 * 12 + 2 && Market.Price(jeweller, apple, 0, notice) == 2 && Market.Price(grocer, pearl, 0, notice) == 40, "a bagful at triple, then half; nothing else changes");
+        Check(Market.Sell(w1, day, grocer, BagItems.Apple, 12, notice) == (12, 144) && w1.Coins == 144, "and that is what one gets");
+        w1.ReadNews(day);
+        var w2 = Bag.FromJson(System.Text.Json.Nodes.JsonNode.Parse(w1.ToJson().ToJsonString()));
+        Check(w2.NewsOf == day && new Bag().NewsOf == null, "the notice one has read survives a save");
+        w2.Clear();
+        Check(w2.NewsOf == null, "and a new game has read none");
+        foreach (var i in JournalBook.Finds) Check(!string.IsNullOrEmpty(i.Where), $"the journal says where to look for {i.Id}");
+        // the trade in the journal
+        var j = new JournalBook();
+        Check(j.Paid(Market.Grocer, "Pomona", 1, 9f, "Crowcross", 0).New && j.Find(JournalBook.Trader, Market.Grocer).Count == 0 && !Deeds.Due(j).Contains("first_sale"), "a trader met has not paid yet");
+        j.Paid(Market.Grocer, "Pomona", 2, 9f, "Crowcross", 144);
+        Check(!j.Paid(Market.Grocer, "Pomona", 3, 9f, "Crowcross", 6).New && j.Find(JournalBook.Trader, Market.Grocer).Count == 150 && Deeds.Due(j).Contains("first_sale") && !Deeds.Due(j).Contains("every_trader"), "what a trader paid adds up");
+        Check(JournalBook.FromJson(System.Text.Json.Nodes.JsonNode.Parse(j.ToJson().ToJsonString())).Find(JournalBook.Trader, Market.Grocer).Count == 150, "and is kept");
+        foreach (var t in Market.Traders.All) j.Paid(t.Id, t.Name, 3, 9f, "", 1);
+        foreach (var i in JournalBook.Finds.Skip(1)) j.Note(JournalBook.Goods, i.Id, i.Name, 3, 9f, "");
+        Check(Deeds.Due(j).Contains("every_trader") && Deeds.Due(j).Contains("black_pearl") && !Deeds.Due(j).Contains("every_find"), "sold to everybody");
+        j.Note(JournalBook.Goods, JournalBook.Finds[0].Id, "", 3, 9f, "");
+        Check(Deeds.Due(j).Contains("every_find"), "found everything");
+
         Check(Market.Day(4, 5.9f) == 3 && Market.Day(4, 6f) == 4 && Market.Day(4, 23f) == 4, "a trade day begins at six");
         Check(Harvest.For(12, 1) == 12 && Harvest.For(12, 2) == 18 && Harvest.For(12, 3) == 24 && Harvest.For(12, 99) == Harvest.For(12, Harvest.MaxPlayers), "half as much again for every player more");
         var h = new HarvestDay();

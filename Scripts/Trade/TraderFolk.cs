@@ -7,8 +7,9 @@ using Hearthwick.Trade.Model;
 
 namespace Hearthwick.Trade
 {
-    /// <summary>Hungry: said to whoever comes with nothing to sell. Thanks: after a sale, in turn. (English, Loc.N.)</summary>
-    public sealed record TraderFolk(Appearance Looks, string Hungry, string[] Thanks)
+    /// <summary>Hungry: said to whoever comes with nothing to sell. Thanks: after a sale, in turn. Plea: on the
+    /// notice boards, when they pay triple for something (whatever it is). (English, Loc.N.)</summary>
+    public sealed record TraderFolk(Appearance Looks, string Hungry, string[] Thanks, string Plea = null)
     {
         public static TraderFolk Of(string trader) => all.TryGetValue(trader, out var f) ? f : all[Market.Grocer];
 
@@ -21,7 +22,7 @@ namespace Hearthwick.Trade
             }, Loc.N("Nothing grows up here but icicles. Bring me red cabbages, pumpkins, apples, anything fresh, and I'll pay you double."), new[]
             {
                 Loc.N("Soup tonight! Proper soup, with things in it."), Loc.N("Mind the ice on your way out. And come back with more."), Loc.N("You've no idea how long I've been looking at turnips."),
-            }),
+            }, Loc.N("A whole street of hungry people is looking at me, and all I have to look back with is a turnip. Please hurry.")),
             [Market.Jeweller] = new(new()
             {
                 Name = "Opaline", Skin = 4, Hair = "curly", HairColor = 0, Eyes = "lashes", EyeColor = 4, Brows = "arched", Mouth = "smile", Nose = "button", Blush = false,
@@ -29,7 +30,7 @@ namespace Hearthwick.Trade
             }, Loc.N("Everybody here wants something from the sea, and nobody here can swim. Bring me pearls and mother-of-pearl, and I'll pay you double."), new[]
             {
                 Loc.N("Oh, look at that shine. I may keep one for myself."), Loc.N("A pleasure. I polish everything twice, so come back tomorrow."), Loc.N("And you simply held your breath? Remarkable."),
-            }),
+            }, Loc.N("There is a wedding on Saturday, and I said yes before I looked in the drawer. The drawer is empty. The bride does not know yet.")),
             [Market.Innkeeper] = new(new()
             {
                 Name = "Hopkin", Skin = 1, Hair = "tonsure", HairColor = 2, Eyes = "dots", Brows = "thick", Mouth = "moustache", Nose = "round", Blush = true,
@@ -37,7 +38,7 @@ namespace Hearthwick.Trade
             }, Loc.N("It's turnip stew again tonight, and the guests have noticed. Bring me cockles, winterberries or a good sea fish, and I'll pay you double."), new[]
             {
                 Loc.N("That goes on the board tonight. In capital letters."), Loc.N("My guests will be delighted. Both of them."), Loc.N("If anybody asks, I caught it myself."),
-            }),
+            }, Loc.N("Twelve guests tonight, and I promised them something special. I have nothing special. Help!")),
             [Market.Merchant] = new(new()
             {
                 Name = "Halyard", Skin = 5, Hair = "braid", HairColor = 0, Eyes = "ovals", EyeColor = 3, Brows = "arched", Mouth = "smirk", Nose = "long", Blush = false,
@@ -45,7 +46,7 @@ namespace Hearthwick.Trade
             }, Loc.N("I sail when the hold is full, and it isn't. Chanterelles, glow crystals, fish from cold water: for what the sea doesn't have, I pay double."), new[]
             {
                 Loc.N("Stowed and tied down. One of these days that ship will really sail."), Loc.N("I know a harbour where they've never seen one of these."), Loc.N("Fair winds! I'd wave, but I'm holding a rope."),
-            }),
+            }, Loc.N("A captain I owe a favour sails with the tide, and won't sail without this. I'll pay anything. Well, triple.")),
             [Market.Apothecary] = new(new()
             {
                 Name = "Comfrey", Skin = 0, Hair = "bob", HairColor = 7, Eyes = "round", EyeColor = 2, Brows = "worried", Mouth = "smile", Nose = "button", Blush = true,
@@ -53,7 +54,7 @@ namespace Hearthwick.Trade
             }, Loc.N("Half the town has a cough, and the other half has the last of my lavender. Bring me more, or blackberries, or edelweiss if you dare to climb, and I'll pay you double."), new[]
             {
                 Loc.N("This goes into the good jar."), Loc.N("Twice a day, before meals. Sorry. Habit."), Loc.N("You look a little pale. All that walking! Sit down for a moment. No? Off you go, then."),
-            }),
+            }, Loc.N("I have used up the last of it, and now there is a queue. Don't run with it, please. But do hurry.")),
             [Market.Nerissa] = new(null, Loc.N("You come from up there, where the trees are. Apples! Honey! Nothing like that ever drifts by. Past my window, I mean. I'd pay you double."), new[]
             {
                 Loc.N("It crunches! Nothing at home ever crunches."), Loc.N("Keep the coins, I've plenty. You'd be surprised what people drop overboard."), Loc.N("And this just lies about, up there? And nobody minds?"),

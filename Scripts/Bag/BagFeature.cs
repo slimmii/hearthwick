@@ -97,7 +97,9 @@ namespace Hearthwick.Bags
         /// <summary>What a thing is worth, and to whom most.</summary>
         public string Worth(BagItem item)
         {
-            var keen = world.Feature<Trade.TradersFeature>()?.Keenest(item);
+            var traders = world.Feature<Trade.TradersFeature>();
+            if (traders?.Urgent(item) is string now) return Loc.F("Worth {0} coins, triple today to {1}", item.Price, now);
+            var keen = traders?.Keenest(item);
             return keen == null ? Loc.F("Worth {0} coins", item.Price) : Loc.F("Worth {0} coins, double to {1}", item.Price, keen);
         }
 

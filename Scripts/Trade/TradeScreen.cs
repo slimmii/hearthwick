@@ -1,5 +1,5 @@
 // A trader's page (E at their wagon): on the left what is in the bag that can be sold, each with what they pay for one now
-// and whether that is double (they want it) or half (they have enough of it); on the right the one picked: its picture,
+// and whether that is triple (it is on the notice boards today), double (they want it) or half (they have enough of it); on the right the one picked: its picture,
 // how many more they pay double for today, and the buttons: sell one (E), sell them all (Space). Over it the purse, under it
 // what this trader is looking for. W / S or a click pick, Esc closes. The player stands still; the game goes on.
 using System;
@@ -125,7 +125,7 @@ namespace Hearthwick.Trade
         }
 
         /// <summary>What they want first, then what is worth most.</summary>
-        List<BagEntry> Goods => Market.Goods(Feature.Bag, With.Trader).OrderByDescending(e => With.Trader.Want(e.Id)).ThenByDescending(e => BagItems.All.Get(e.Id).Price).ToList();
+        List<BagEntry> Goods => Market.Goods(Feature.Bag, With.Trader).OrderByDescending(e => Feature.KindOf(With.Trader, BagItems.All.Get(e.Id)) == PriceKind.Triple).ThenByDescending(e => With.Trader.Want(e.Id)).ThenByDescending(e => BagItems.All.Get(e.Id).Price).ToList();
 
         public void Open(Buyer k)
         {
@@ -219,6 +219,7 @@ namespace Hearthwick.Trade
             {
                 var item = BagItems.All.Get(id);
                 int more = Market.WantsMore(With.Trader, item, Feature.Sold(With.Trader, id));
+                bool urgent = Feature.KindOf(With.Trader, item) == PriceKind.Triple;
                 var pic = Picture(id, 44);
                 if (more == 0) pic.Modulate = new Color(1, 1, 1, 0.35f);
                 var one = UiTheme.HBox(6);
@@ -226,19 +227,18 @@ namespace Hearthwick.Trade
                 var says = UiTheme.VBox(-4);
                 says.SizeFlagsVertical = SizeFlags.ShrinkCenter;
                 says.AddChild(Bold(Loc.T(item.Name), 15, more > 0 ? UiTheme.Ink : Poor));
-                says.AddChild(UiTheme.Label(more > 0 ? Loc.F("{0} more", more) : Loc.T("enough"), 14, more > 0 ? UiTheme.Brown : Poor));
+                says.AddChild(UiTheme.Label(urgent ? Loc.F("{0} more, triple!", more) : more > 0 ? Loc.F("{0} more", more) : Loc.T("enough"), 14, urgent ? UiTheme.Accent : more > 0 ? UiTheme.Brown : Poor));
                 one.AddChild(says);
                 wants.AddChild(one);
             }
         }
 
-        static Color PriceColor(PriceKind k) => k switch { PriceKind.Double => Good, PriceKind.Half => Poor, _ => UiTheme.Ink };
+        static Color PriceColor(PriceKind k) => k switch { PriceKind.Triple => UiTheme.Accent, PriceKind.Double => Good, PriceKind.Half => Poor, _ => UiTheme.Ink };
 
         Control RowOf(BagEntry e)
         {
             var item = BagItems.All.Get(e.Id);
-            int sold = Feature.Sold(With.Trader, e.Id);
-            var kind = Market.Kind(With.Trader, item, sold);
+            var kind = Feature.KindOf(With.Trader, item);
             bool on = e.Id == Selected;
             var row = UiTheme.HBox(10);
             row.AddChild(Framed(Picture(e.Id, 50), 2));
@@ -246,7 +246,7 @@ namespace Hearthwick.Trade
             name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             name.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             row.AddChild(name);
-            if (kind != PriceKind.Plain) { var tag = UiTheme.Label(kind == PriceKind.Double ? Loc.T("double") : Loc.T("half"), 15, PriceColor(kind)); tag.SizeFlagsVertical = SizeFlags.ShrinkCenter; row.AddChild(tag); }
+            if (kind != PriceKind.Plain) { var tag = UiTheme.Label(Loc.T(kind switch { PriceKind.Triple => "triple", PriceKind.Double => "double", _ => "half" }), 15, PriceColor(kind)); tag.SizeFlagsVertical = SizeFlags.ShrinkCenter; row.AddChild(tag); }
             row.AddChild(Coin(22));
             var price = Bold(Market.Price(item, kind).ToString(), 20, PriceColor(kind));
             price.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -267,12 +267,13 @@ namespace Hearthwick.Trade
             var t = With.Trader;
             var item = BagItems.All.Get(e.Id);
             int sold = Feature.Sold(t, e.Id);
-            var kind = Market.Kind(t, item, sold);
+            var kind = Feature.KindOf(t, item);
             var pic = Picture(e.Id, 190);
             detail.AddChild(Framed(pic, 4));
             detail.AddChild(Bold(Loc.T(item.Name), 24));
             string why = kind switch
             {
+                PriceKind.Triple => Loc.F("{0} is out of this, and pays triple for {1} more today.", t.Name, Market.WantsMore(t, item, sold)),
                 PriceKind.Double => Loc.F("{0} wants this, and pays double for {1} more today.", t.Name, Market.WantsMore(t, item, sold)),
                 PriceKind.Half when t.Want(e.Id) => Loc.F("{0} has enough for today. Tomorrow it fetches double again.", t.Name),
                 PriceKind.Half => Loc.T("There is plenty of this round here, so it fetches half."),
@@ -284,7 +285,7 @@ namespace Hearthwick.Trade
             detail.AddChild(about);
             detail.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
             detail.AddChild(UiTheme.Button(Loc.F("Sell one: {0} coins", Market.Price(item, kind)), () => Sell(1), 18));
-            detail.AddChild(UiTheme.Button(Loc.F("Sell all {0}: {1} coins", e.Count, Market.Total(t, item, sold, e.Count)), () => Sell(99), 18));
+            detail.AddChild(UiTheme.Button(Loc.F("Sell all {0}: {1} coins", e.Count, Feature.Total(t, item, e.Count)), () => Sell(99), 18));
         }
     }
 }

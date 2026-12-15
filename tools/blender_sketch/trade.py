@@ -9,7 +9,7 @@
 # pearl in its clam, winterberries, a glow crystal, edelweiss; and the innkeeper's, the ship's merchant's and the
 # apothecary's wagon.
 # Game metres, y up, a wagon's front is -Z. It renders a picture, without Blender's window:
-#   blender -b --factory-startup --python tools/blender_sketch/trade.py -- out.png grocer|jeweller|innkeeper|merchant|apothecary|finds|more|wild|field samples width height
+#   blender -b --factory-startup --python tools/blender_sketch/trade.py -- out.png grocer|jeweller|innkeeper|merchant|apothecary|finds|more|wild|field|notice samples width height
 import sys, os, math
 ARG = sys.argv[sys.argv.index('--') + 1:]
 OUT, VIEW, SPP, W_, H_ = ARG[0], ARG[1], int(ARG[2]), int(ARG[3]), int(ARG[4])
@@ -551,6 +551,46 @@ def apothecary(b):
     sign(b, hexc('#fbf3e0'), em); lantern(b, (1.0, 1.56, FRONTZ - 0.1))
 
 
+def coin_flat(b, x, y, z, r):
+    """A coin on the paper, its face to the front (-Z)."""
+    b.cyl((x, y, z), (x, y, z - 0.012), r, r, GoldD, 12); b.cyl((x, y, z - 0.012), (x, y, z - 0.016), r * 0.8, r * 0.8, Gold, 12)
+    for k in range(5): a = math.tau * k / 5 + math.pi / 2; b.cyl((x + math.cos(a) * r * 0.3, y + math.sin(a) * r * 0.3, z - 0.016), (x + math.cos(a) * r * 0.3, y + math.sin(a) * r * 0.3, z - 0.019), r * 0.17, r * 0.17, GoldD, 6)
+
+def notice_paper(b):
+    """Today's notice: a sheet bigger and yellower than the others, its lower corners curling up, a red band over it, three
+    coins (it pays triple) and a wax seal with two ribbons. The thing itself goes in the middle (notice_thing)."""
+    Sheet, Edge, Seal, SealD = hexc('#ffd870'), hexc('#dfa83c'), hexc('#c8452f'), hexc('#9c2f24')
+    W, H2, N, M = 0.62, 0.84, 6, 8
+    def P_(i, j, back=0):
+        u, v = i / N * 2 - 1, j / M; curl = max(0, (abs(u) - 0.45)) * max(0, v - 0.7) * 1.6
+        return V(u * W / 2, H2 / 2 - v * H2, -0.012 - curl + back)
+    for j in range(M):
+        for i in range(N):
+            c = shade(Sheet, (H(810, j * 9 + i) - 0.5) * 0.05); rim = i in (0, N - 1) or j in (0, M - 1); c = mix(c, Edge, 0.28) if rim else c
+            b.quad(P_(i, j), P_(i + 1, j), P_(i + 1, j + 1), P_(i, j + 1), c)
+            b.quad(P_(i, j, 0.004), P_(i, j + 1, 0.004), P_(i + 1, j + 1, 0.004), P_(i + 1, j, 0.004), Edge)
+    b.round_box((0, 0.335, -0.018), (0.62, 0.1, 0.014), 0.005, Seal, 1)                                        # the band
+    for x in (-0.22, 0, 0.22): b.round_box((x, 0.335, -0.027), (0.15, 0.022, 0.006), 0.002, hexc('#fff2d0'), 1)
+    for x in (-0.27, 0.27): b.sphere((x, 0.385, -0.03), 0.022, Iron, 5, 8)
+    for x in (-0.13, 0, 0.13): coin_flat(b, x, -0.17, -0.014, 0.055)
+    for sx in (-1, 1): b.quad(V(sx * 0.005, -0.3, -0.022), V(sx * 0.055, -0.29, -0.022), V(sx * 0.10, -0.47, -0.04), V(sx * 0.035, -0.49, -0.04), SealD); b.quad(V(sx * 0.005, -0.3, -0.02), V(sx * 0.035, -0.49, -0.038), V(sx * 0.10, -0.47, -0.038), V(sx * 0.055, -0.29, -0.02), SealD)
+    b.turned((0, 0, 0), [(0, 0)], Seal, 3, 1) if False else b.cyl((0, -0.31, -0.016), (0, -0.31, -0.042), 0.06, 0.05, Seal, 9); b.cyl((0, -0.31, -0.042), (0, -0.31, -0.046), 0.032, 0.03, light(Seal, 0.15), 9)
+
+def notice_thing(b, fn, height):
+    """What is wanted, pressed flat on the paper like a painting of it."""
+    k = 0.30 / height; b.stack.append(b.xf @ Matrix.Translation((0, 0.10 - 0.15, -0.05)) @ Matrix.Diagonal((k, k, k * 0.22, 1))); fn(b); b.stack.pop()
+
+def notice_board(b, fn, height):
+    """The board as it stands on every plaza (PropMeshes.NoticeBoard), with today's notice over the old ones."""
+    for sx in (-1, 1): b.round_box((sx * 0.9, 1.0, 0), (0.17, 2.0, 0.17), 0.05, WoodD, 2); b.round_box((sx * 0.9, 0.06, 0), (0.26, 0.12, 0.26), 0.04, P.Stone, 2)
+    b.box((0, 1.25, 0), (1.7, 1.0, 0.06), WoodL); b.box((0, 1.77, 0), (1.8, 0.06, 0.1), WoodD); b.box((0, 0.73, 0), (1.8, 0.06, 0.1), WoodD)
+    for sz in (-1, 1): b.push((0, 2.0, sz * 0.17), axis=(1, 0, 0), deg=sz * 30); b.round_box((0, 0, 0), (2.1, 0.05, 0.4), 0.02, hexc('#c8553d'), 1); b.pop()
+    for i, (x, y) in enumerate([(-0.62, 1.5), (-0.5, 1.05), (0.58, 1.45), (0.62, 1.0), (-0.2, 1.4), (0.3, 1.1)]):
+        b.box((x, y, -0.04 - i * 0.002), (0.28, 0.33, 0.008), hexc('#fffaf2') if i % 3 else hexc('#f6e7c1'))
+        for l in range(3): b.box((x, y + 0.08 - l * 0.06, -0.046 - i * 0.002), (0.19, 0.012, 0.004), hexc('#6a5548'))
+    b.push((0.0, 1.24, -0.055), axis=(0, 0, 1), deg=-2.5); notice_paper(b); notice_thing(b, fn, height); b.pop()
+
+
 def figure(b, x, z):
     b.capsule((x, 0.35, z), (x, 0.85, z), 0.2, hexc('#7fb6e0'), 12); b.sphere((x, 1.3, z), 0.28, hexc('#f2c9a0'), 10, 14)
 
@@ -566,6 +606,9 @@ def build():
     if VIEW in wagons:
         wagons[VIEW](b); b.build(VIEW, 0, 0, sc); print(VIEW, len(b.f), 'faces')
         f = FB(); figure(f, 1.75, -1.0); f.build('figure', 0, 0, sc); view(sc, (0, 1.12, 0), (-2.2, 2.2, -6.0), 46)
+    elif VIEW == 'notice':
+        for k, (fn, h) in enumerate([(honey, 0.38), (pumpkin, 0.52), (winterberries, 0.34)]): b = FB(); notice_board(b, (lambda b, f=fn: f(b)), h); b.build('notice%d' % k, (1 - k) * 2.5, 0, sc); print('notice', len(b.f))
+        f = FB(); figure(f, 0.0, -1.5) if False else None; view(sc, (0, 1.15, 0), (-1.2, 1.7, -6.2), 36)
     elif VIEW == 'field':
         field(b); b.build('field', 0, 0, sc); view(sc, (0, 0, 4.2), (0, 3.6, -6.5), 34)
     elif VIEW in ('wild', 'more'):

@@ -1,0 +1,315 @@
+// The drawings of the journal's chapter about the trade: what there is to find and sell (BagItems), the traders (the sign on
+// their wagon: Trade/TradeMeshes.Wagons.cs), a coin with a price in it, and the icons of the deeds. Drawn the way Doodles.cs says.
+// A new thing to sell: one more case in Find.
+using Godot;
+using Hearthwick.Art;
+using Hearthwick.Bags;
+using Hearthwick.Trade.Model;
+
+namespace Hearthwick.Journal
+{
+    public static partial class Doodles
+    {
+        static readonly Color Coins = Palette.Hex("#f2c14e"), LeafGreen = Palette.Hex("#5f9a4b"), Straw = Palette.Hex("#d9a648"), Clay = Palette.Hex("#c8743c"), PearlPink = Palette.Hex("#e6b9c4"), NacreBlue = Palette.Hex("#8fc9c9");
+
+        /// <summary>Something to find and sell, by its item.</summary>
+        public static void Find(Pencil pen, string id, Rect2 box, int seed, bool known = true)
+        {
+            var k = In(pen, box, seed, known);
+            switch (id)
+            {
+                case BagItems.Apple:
+                    k.Loop(0.5f, 0.32f, 0.66f, 0.25f, 0.82f, 0.34f, 0.85f, 0.55f, 0.75f, 0.78f, 0.6f, 0.88f, 0.5f, 0.84f, 0.4f, 0.88f, 0.25f, 0.78f, 0.15f, 0.55f, 0.18f, 0.34f, 0.34f, 0.25f);
+                    k.C(0.5f, 0.36f, 0.5f, 0.22f, 0.56f, 0.1f);
+                    k.C(0.53f, 0.2f, 0.66f, 0.06f, 0.82f, 0.1f, 0.72f, 0.21f, 0.53f, 0.2f);
+                    if (!known) break;
+                    k.C(0.42f, 0.34f, 0.5f, 0.38f, 0.58f, 0.34f); k.C(0.25f, 0.5f, 0.27f, 0.4f, 0.34f, 0.35f);
+                    k.Fill(Palette.Hex("#e0453a"), -40f, true, 0.5f, 0.35f, 0.66f, 0.27f, 0.82f, 0.36f, 0.83f, 0.55f, 0.74f, 0.77f, 0.6f, 0.86f, 0.5f, 0.82f, 0.4f, 0.86f, 0.26f, 0.77f, 0.17f, 0.55f, 0.2f, 0.36f, 0.34f, 0.27f);
+                    k.Fill(LeafGreen, 30f, true, 0.54f, 0.2f, 0.66f, 0.08f, 0.8f, 0.11f, 0.71f, 0.2f);
+                    break;
+                case BagItems.Cabbage:
+                    // the head, and the leaves it sits in
+                    k.Loop(0.5f, 0.16f, 0.7f, 0.22f, 0.79f, 0.42f, 0.73f, 0.64f, 0.5f, 0.74f, 0.27f, 0.64f, 0.21f, 0.42f, 0.3f, 0.22f);
+                    k.C(0.22f, 0.48f, 0.08f, 0.5f, 0.05f, 0.66f, 0.14f, 0.78f, 0.3f, 0.86f, 0.5f, 0.88f, 0.7f, 0.86f, 0.86f, 0.78f, 0.95f, 0.66f, 0.92f, 0.5f, 0.78f, 0.48f);
+                    if (!known) break;
+                    k.C(0.5f, 0.74f, 0.47f, 0.5f, 0.52f, 0.2f); k.C(0.48f, 0.56f, 0.36f, 0.46f, 0.32f, 0.32f); k.C(0.48f, 0.5f, 0.62f, 0.42f, 0.66f, 0.28f); k.C(0.49f, 0.66f, 0.6f, 0.6f, 0.7f, 0.5f);
+                    k.C(0.5f, 0.87f, 0.3f, 0.78f, 0.14f, 0.62f); k.C(0.5f, 0.87f, 0.72f, 0.78f, 0.86f, 0.62f);
+                    k.Fill(Palette.Hex("#8e4a94"), -40f, true, 0.5f, 0.17f, 0.7f, 0.23f, 0.78f, 0.42f, 0.72f, 0.63f, 0.5f, 0.73f, 0.28f, 0.63f, 0.22f, 0.42f, 0.31f, 0.23f);
+                    k.Fill(Palette.Hex("#5f8a78"), 50f, true, 0.22f, 0.5f, 0.08f, 0.52f, 0.07f, 0.66f, 0.16f, 0.77f, 0.5f, 0.87f, 0.84f, 0.77f, 0.93f, 0.66f, 0.92f, 0.52f, 0.78f, 0.5f, 0.7f, 0.68f, 0.5f, 0.76f, 0.3f, 0.68f);
+                    break;
+                case BagItems.Pumpkin:
+                    Pumpkin(k, known);
+                    break;
+                case BagItems.Nacre:
+                    // the half of a shell, its inside up
+                    k.Loop(0.14f, 0.62f, 0.1f, 0.42f, 0.24f, 0.24f, 0.46f, 0.16f, 0.7f, 0.2f, 0.88f, 0.36f, 0.92f, 0.56f, 0.78f, 0.74f, 0.54f, 0.84f, 0.3f, 0.8f);
+                    k.Loop(0.22f, 0.6f, 0.19f, 0.44f, 0.3f, 0.31f, 0.48f, 0.25f, 0.68f, 0.28f, 0.81f, 0.4f, 0.83f, 0.54f, 0.72f, 0.67f, 0.53f, 0.75f, 0.34f, 0.72f);
+                    if (!known) break;
+                    k.C(0.3f, 0.6f, 0.34f, 0.44f, 0.5f, 0.36f, 0.68f, 0.4f); k.C(0.4f, 0.66f, 0.44f, 0.53f, 0.56f, 0.47f, 0.7f, 0.5f);
+                    k.L(0.86f, 0.14f, 0.92f, 0.08f); k.L(0.78f, 0.1f, 0.8f, 0.03f); k.L(0.91f, 0.22f, 0.98f, 0.2f);
+                    k.Fill(NacreBlue, -40f, true, 0.22f, 0.6f, 0.2f, 0.44f, 0.31f, 0.32f, 0.48f, 0.26f, 0.62f, 0.28f, 0.5f, 0.45f, 0.34f, 0.7f);
+                    k.Fill(PearlPink, 40f, true, 0.62f, 0.28f, 0.8f, 0.4f, 0.82f, 0.54f, 0.71f, 0.66f, 0.53f, 0.74f, 0.36f, 0.7f, 0.5f, 0.46f);
+                    break;
+                case BagItems.Pearl: case BagItems.BlackPearl:
+                {
+                    bool black = id == BagItems.BlackPearl;
+                    k.E(0.5f, 0.46f, 0.25f, 0.25f);
+                    // on its shell
+                    k.C(0.08f, 0.66f, 0.2f, 0.82f, 0.5f, 0.92f, 0.8f, 0.82f, 0.92f, 0.66f, 0.78f, 0.7f, 0.72f, 0.62f); k.C(0.28f, 0.62f, 0.22f, 0.7f, 0.08f, 0.66f);
+                    if (!known) break;
+                    k.C(0.34f, 0.42f, 0.38f, 0.32f, 0.48f, 0.27f); k.E(0.41f, 0.37f, 0.025f, 0.025f);
+                    k.C(0.36f, 0.72f, 0.38f, 0.82f); k.C(0.5f, 0.73f, 0.5f, 0.88f); k.C(0.64f, 0.72f, 0.62f, 0.82f);
+                    k.L(0.83f, 0.24f, 0.91f, 0.17f); k.L(0.74f, 0.14f, 0.78f, 0.05f); k.L(0.17f, 0.24f, 0.09f, 0.17f); k.L(0.26f, 0.14f, 0.22f, 0.05f);
+                    if (black) { k.FillE(Palette.Hex("#2f2a44"), -40f, 0.5f, 0.46f, 0.24f, 0.24f); k.FillE(Palette.Hex("#3f6f66"), 40f, 0.53f, 0.5f, 0.17f, 0.16f); k.Fill(Palette.Hex("#8a5fb0"), 20f, true, 0.1f, 0.67f, 0.22f, 0.8f, 0.5f, 0.9f, 0.78f, 0.8f, 0.9f, 0.67f, 0.74f, 0.71f, 0.5f, 0.75f, 0.26f, 0.71f); }
+                    else { k.FillE(PearlPink, 30f, 0.55f, 0.52f, 0.16f, 0.15f); k.Fill(StoneGrey, -40f, true, 0.1f, 0.67f, 0.22f, 0.8f, 0.5f, 0.9f, 0.78f, 0.8f, 0.9f, 0.67f, 0.74f, 0.71f, 0.5f, 0.75f, 0.26f, 0.71f); }
+                    break;
+                }
+                case BagItems.Beans:
+                    // a pod, and one open with its beans
+                    k.C(0.1f, 0.3f, 0.26f, 0.16f, 0.5f, 0.2f, 0.72f, 0.36f, 0.9f, 0.62f, 0.94f, 0.72f); k.C(0.1f, 0.3f, 0.3f, 0.34f, 0.5f, 0.4f, 0.7f, 0.56f, 0.94f, 0.72f);
+                    k.C(0.06f, 0.52f, 0.22f, 0.44f, 0.4f, 0.54f, 0.56f, 0.72f, 0.7f, 0.92f); k.C(0.06f, 0.52f, 0.16f, 0.7f, 0.34f, 0.84f, 0.54f, 0.92f, 0.7f, 0.92f);
+                    k.C(0.1f, 0.3f, 0.05f, 0.24f, 0.07f, 0.16f);
+                    if (!known) break;
+                    foreach (var (x, y) in new[] { (0.22f, 0.6f), (0.35f, 0.7f), (0.49f, 0.82f) }) { k.E(x, y, 0.065f, 0.05f); k.Dot(x - 0.02f, y, 0.009f); k.Dot(x + 0.02f, y + 0.015f, 0.009f); }
+                    foreach (var (x, y) in new[] { (0.3f, 0.26f), (0.46f, 0.3f), (0.6f, 0.4f), (0.74f, 0.52f) }) k.E(x, y, 0.022f, 0.018f);
+                    k.Fill(Palette.Hex("#d9648a"), -40f, true, 0.12f, 0.3f, 0.27f, 0.18f, 0.5f, 0.22f, 0.71f, 0.38f, 0.91f, 0.68f, 0.69f, 0.53f, 0.5f, 0.38f, 0.3f, 0.32f);
+                    k.Fill(Straw, 30f, true, 0.08f, 0.53f, 0.22f, 0.47f, 0.39f, 0.57f, 0.55f, 0.75f, 0.67f, 0.9f, 0.54f, 0.9f, 0.35f, 0.82f, 0.17f, 0.69f);
+                    break;
+                case BagItems.Honey:
+                    // the crock, run over at its rim
+                    k.E(0.48f, 0.3f, 0.24f, 0.06f);
+                    k.C(0.24f, 0.3f, 0.26f, 0.38f, 0.17f, 0.5f, 0.17f, 0.7f, 0.27f, 0.86f, 0.48f, 0.9f, 0.69f, 0.86f, 0.79f, 0.7f, 0.79f, 0.5f, 0.7f, 0.38f, 0.72f, 0.3f);
+                    k.C(0.3f, 0.35f, 0.3f, 0.5f, 0.35f, 0.56f, 0.39f, 0.48f, 0.43f, 0.42f, 0.48f, 0.6f, 0.53f, 0.66f, 0.57f, 0.5f, 0.62f, 0.4f);
+                    if (!known) break;
+                    k.L(0.58f, 0.28f, 0.8f, 0.06f); k.L(0.61f, 0.31f, 0.84f, 0.09f); k.E(0.82f, 0.07f, 0.028f, 0.028f);
+                    // a bee, on its way home
+                    k.E(0.12f, 0.16f, 0.05f, 0.035f); k.E(0.11f, 0.1f, 0.03f, 0.025f); k.L(0.11f, 0.13f, 0.11f, 0.19f); k.L(0.14f, 0.13f, 0.14f, 0.19f);
+                    k.Fill(Coins, -40f, true, 0.25f, 0.31f, 0.48f, 0.36f, 0.71f, 0.31f, 0.62f, 0.41f, 0.57f, 0.51f, 0.53f, 0.64f, 0.48f, 0.59f, 0.43f, 0.43f, 0.36f, 0.54f, 0.31f, 0.49f);
+                    k.Fill(Clay, 40f, true, 0.19f, 0.52f, 0.19f, 0.7f, 0.28f, 0.84f, 0.48f, 0.88f, 0.68f, 0.84f, 0.77f, 0.7f, 0.77f, 0.52f, 0.6f, 0.58f, 0.5f, 0.69f, 0.36f, 0.6f);
+                    break;
+                case BagItems.Lavender:
+                {
+                    // a bunch, tied with a ribbon
+                    foreach (var (x, y) in new[] { (0.2f, 0.2f), (0.36f, 0.1f), (0.52f, 0.07f), (0.68f, 0.11f), (0.83f, 0.22f) })
+                    {
+                        float foot = Mathf.Lerp(0.5f, x, 0.16f);
+                        k.C(foot, 0.7f, Mathf.Lerp(foot, x, 0.6f), 0.5f, x, y + 0.26f);
+                        k.Loop(x, y - 0.05f, x + 0.045f, y + 0.05f, x + 0.04f, y + 0.22f, x, y + 0.28f, x - 0.04f, y + 0.22f, x - 0.045f, y + 0.05f);
+                    }
+                    k.L(0.46f, 0.7f, 0.38f, 0.94f); k.L(0.5f, 0.7f, 0.49f, 0.95f); k.L(0.54f, 0.7f, 0.62f, 0.94f);
+                    if (!known) break;
+                    k.L(0.43f, 0.68f, 0.57f, 0.68f, 0.57f, 0.74f, 0.43f, 0.74f, 0.43f, 0.68f); k.C(0.57f, 0.71f, 0.7f, 0.64f, 0.72f, 0.74f, 0.57f, 0.72f); k.C(0.57f, 0.73f, 0.66f, 0.8f, 0.7f, 0.88f);
+                    foreach (var (x, y) in new[] { (0.2f, 0.2f), (0.36f, 0.1f), (0.52f, 0.07f), (0.68f, 0.11f), (0.83f, 0.22f) })
+                        k.Fill(Palette.Hex("#8a6fc4"), -40f, true, x, y - 0.04f, x + 0.04f, y + 0.05f, x + 0.04f, y + 0.22f, x, y + 0.27f, x - 0.04f, y + 0.22f, x - 0.04f, y + 0.05f);
+                    break;
+                }
+                case BagItems.Blackberry: case BagItems.Winterberry:
+                {
+                    bool winter = id == BagItems.Winterberry;
+                    k.C(0.08f, 0.16f, 0.34f, 0.2f, 0.56f, 0.14f, 0.92f, 0.22f);
+                    if (winter)
+                    {
+                        // a bare twig, the berries close along it
+                        k.L(0.3f, 0.19f, 0.24f, 0.05f); k.L(0.66f, 0.16f, 0.76f, 0.04f);
+                        foreach (var (x, y) in new[] { (0.2f, 0.33f), (0.36f, 0.42f), (0.52f, 0.32f), (0.68f, 0.43f), (0.83f, 0.36f), (0.3f, 0.64f), (0.5f, 0.6f), (0.66f, 0.68f) })
+                        {
+                            k.E(x, y, 0.078f, 0.078f);
+                            if (!known) continue;
+                            k.C(x, y - 0.08f, x + 0.01f, (y + 0.12f) * 0.5f, x + 0.02f, 0.17f);
+                            k.C(x - 0.04f, y - 0.005f, x - 0.03f, y - 0.035f, x, y - 0.045f);
+                            k.FillE(Palette.Hex("#d9382f"), -40f, x, y, 0.072f, 0.072f);
+                        }
+                        if (known) foreach (var (x, y) in new[] { (0.12f, 0.8f), (0.86f, 0.8f) }) for (int i = 0; i < 3; i++) { var d = Vector2.FromAngle(Mathf.Pi * i / 3f) * 0.06f; k.L(x - d.X, y - d.Y, x + d.X, y + d.Y); }
+                        break;
+                    }
+                    foreach (var (x, y, s) in new[] { (0.3f, 0.5f, 1f), (0.68f, 0.58f, 1.1f) })
+                    {
+                        k.C(x, y - 0.17f * s, x + 0.02f, 0.28f, x + 0.04f, 0.17f);
+                        k.Loop(x, y - 0.19f * s, x + 0.14f * s, y - 0.12f * s, x + 0.15f * s, y + 0.06f * s, x, y + 0.24f * s, x - 0.15f * s, y + 0.06f * s, x - 0.14f * s, y - 0.12f * s);
+                        if (!known) continue;
+                        foreach (var (dx, dy) in new[] { (-0.07f, -0.09f), (0.05f, -0.1f), (-0.08f, 0.03f), (0.02f, 0.01f), (0.1f, 0.02f), (-0.02f, 0.13f) }) k.E(x + dx * s, y + dy * s, 0.045f * s, 0.045f * s);
+                        k.Fill(Palette.Hex("#4a3560"), -40f, true, x, y - 0.18f * s, x + 0.13f * s, y - 0.11f * s, x + 0.14f * s, y + 0.06f * s, x, y + 0.22f * s, x - 0.14f * s, y + 0.06f * s, x - 0.13f * s, y - 0.11f * s);
+                    }
+                    k.C(0.5f, 0.16f, 0.4f, 0.28f, 0.46f, 0.42f, 0.58f, 0.34f, 0.5f, 0.16f);
+                    if (known) k.Fill(LeafGreen, 30f, true, 0.5f, 0.18f, 0.42f, 0.28f, 0.47f, 0.4f, 0.57f, 0.33f);
+                    break;
+                }
+                case BagItems.Mushroom:
+                    // two golden trumpets
+                    k.C(0.08f, 0.26f, 0.2f, 0.16f, 0.4f, 0.22f, 0.56f, 0.15f, 0.7f, 0.26f); k.C(0.08f, 0.26f, 0.26f, 0.36f, 0.32f, 0.6f, 0.3f, 0.88f, 0.46f, 0.9f, 0.46f, 0.6f, 0.52f, 0.38f, 0.7f, 0.26f);
+                    k.C(0.54f, 0.54f, 0.68f, 0.47f, 0.8f, 0.52f, 0.93f, 0.5f); k.C(0.54f, 0.54f, 0.66f, 0.62f, 0.69f, 0.76f, 0.66f, 0.9f, 0.78f, 0.9f, 0.79f, 0.74f, 0.84f, 0.61f, 0.93f, 0.5f);
+                    if (!known) break;
+                    k.C(0.2f, 0.28f, 0.33f, 0.4f, 0.36f, 0.64f); k.C(0.37f, 0.28f, 0.39f, 0.46f, 0.4f, 0.64f); k.C(0.56f, 0.27f, 0.46f, 0.42f, 0.43f, 0.62f); k.C(0.68f, 0.57f, 0.73f, 0.66f, 0.73f, 0.77f);
+                    k.C(0.14f, 0.92f, 0.5f, 0.95f, 0.9f, 0.92f);
+                    k.Fill(Palette.Hex("#eba52f"), -40f, true, 0.1f, 0.26f, 0.2f, 0.18f, 0.4f, 0.24f, 0.56f, 0.17f, 0.68f, 0.27f, 0.52f, 0.37f, 0.45f, 0.6f, 0.45f, 0.88f, 0.32f, 0.86f, 0.33f, 0.6f, 0.27f, 0.36f);
+                    k.Fill(Palette.Hex("#eba52f"), -40f, true, 0.56f, 0.54f, 0.68f, 0.49f, 0.8f, 0.54f, 0.91f, 0.51f, 0.83f, 0.61f, 0.78f, 0.74f, 0.77f, 0.88f, 0.67f, 0.88f, 0.7f, 0.76f, 0.67f, 0.61f);
+                    break;
+                case BagItems.Cockle:
+                    Shell(k, known, Palette.Hex("#e0a27a"));
+                    break;
+                case BagItems.GlowCrystal:
+                    k.L(0.4f, 0.86f, 0.32f, 0.36f, 0.44f, 0.08f, 0.6f, 0.34f, 0.6f, 0.86f); k.L(0.32f, 0.36f, 0.46f, 0.42f, 0.6f, 0.34f); k.L(0.46f, 0.42f, 0.48f, 0.86f); k.L(0.44f, 0.08f, 0.46f, 0.42f);
+                    k.L(0.36f, 0.62f, 0.24f, 0.46f, 0.14f, 0.56f, 0.28f, 0.86f); k.L(0.6f, 0.62f, 0.74f, 0.5f, 0.84f, 0.62f, 0.72f, 0.86f);
+                    k.C(0.2f, 0.86f, 0.5f, 0.92f, 0.82f, 0.86f);
+                    if (!known) break;
+                    foreach (var (x0, y0, x1, y1) in new[] { (0.18f, 0.3f, 0.1f, 0.24f), (0.26f, 0.16f, 0.2f, 0.08f), (0.66f, 0.16f, 0.72f, 0.08f), (0.76f, 0.32f, 0.86f, 0.26f) }) k.L(x0, y0, x1, y1);
+                    k.Fill(Palette.Hex("#5fd0d9"), -40f, false, 0.4f, 0.86f, 0.32f, 0.36f, 0.44f, 0.08f, 0.6f, 0.34f, 0.6f, 0.86f);
+                    k.Fill(Palette.Hex("#8f8ae0"), 30f, false, 0.36f, 0.62f, 0.24f, 0.46f, 0.14f, 0.56f, 0.28f, 0.86f, 0.39f, 0.86f); k.Fill(Palette.Hex("#8f8ae0"), 30f, false, 0.6f, 0.62f, 0.74f, 0.5f, 0.84f, 0.62f, 0.72f, 0.86f, 0.6f, 0.86f);
+                    break;
+                case BagItems.Edelweiss:
+                {
+                    const float cx = 0.5f, cy = 0.4f;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = Mathf.Tau * i / 8f + 0.2f, r = i % 2 == 0 ? 0.36f : 0.28f;
+                        Vector2 d = Vector2.FromAngle(a), n = new(-d.Y, d.X), c = new(cx, cy), l = c + d * r * 0.55f + n * 0.065f, t = c + d * r, rr = c + d * r * 0.55f - n * 0.065f, f = c + d * 0.1f;
+                        k.C(f.X, f.Y, l.X, l.Y, t.X, t.Y, rr.X, rr.Y, f.X, f.Y);
+                    }
+                    k.C(0.5f, 0.7f, 0.52f, 0.82f, 0.49f, 0.95f);
+                    foreach (var (dx, dy) in new[] { (0f, 0f), (0.06f, 0.01f), (-0.055f, 0.02f), (0.01f, -0.06f), (0.005f, 0.06f) }) { k.E(cx + dx, cy + dy, 0.028f, 0.028f); if (known) k.FillE(Coins, 40f, cx + dx, cy + dy, 0.026f, 0.026f); }
+                    if (!known) break;
+                    k.C(0.5f, 0.84f, 0.36f, 0.78f, 0.28f, 0.84f, 0.5f, 0.88f);
+                    k.Fill(LeafGreen, 30f, true, 0.5f, 0.85f, 0.37f, 0.8f, 0.3f, 0.84f, 0.49f, 0.87f);
+                    k.Fill(Palette.Hex("#b9c9d4"), -40f, true, 0.5f, 0.06f, 0.6f, 0.26f, 0.84f, 0.3f, 0.68f, 0.5f, 0.66f, 0.72f, 0.48f, 0.6f, 0.26f, 0.68f, 0.32f, 0.46f, 0.18f, 0.28f, 0.4f, 0.26f);
+                    break;
+                }
+                default: k.E(0.5f, 0.5f, 0.3f, 0.3f); break;
+            }
+        }
+
+        static void Pumpkin(Sketch k, bool known)
+        {
+            k.Loop(0.5f, 0.3f, 0.68f, 0.24f, 0.88f, 0.36f, 0.95f, 0.58f, 0.86f, 0.8f, 0.66f, 0.88f, 0.5f, 0.85f, 0.34f, 0.88f, 0.14f, 0.8f, 0.05f, 0.58f, 0.12f, 0.36f, 0.32f, 0.24f);
+            k.C(0.46f, 0.3f, 0.45f, 0.2f, 0.36f, 0.12f); k.C(0.55f, 0.3f, 0.54f, 0.17f, 0.44f, 0.08f, 0.36f, 0.12f);
+            if (!known) return;
+            k.C(0.5f, 0.3f, 0.4f, 0.4f, 0.37f, 0.6f, 0.48f, 0.85f); k.C(0.5f, 0.3f, 0.6f, 0.4f, 0.63f, 0.6f, 0.52f, 0.85f);
+            k.C(0.36f, 0.27f, 0.2f, 0.4f, 0.2f, 0.68f, 0.33f, 0.87f); k.C(0.64f, 0.27f, 0.8f, 0.4f, 0.8f, 0.68f, 0.67f, 0.87f);
+            k.C(0.56f, 0.24f, 0.68f, 0.14f, 0.76f, 0.2f, 0.7f, 0.1f, 0.82f, 0.06f);
+            k.Fill(Palette.Hex("#f08a2c"), -40f, true, 0.5f, 0.32f, 0.68f, 0.26f, 0.86f, 0.38f, 0.93f, 0.58f, 0.84f, 0.79f, 0.66f, 0.86f, 0.5f, 0.83f, 0.34f, 0.86f, 0.16f, 0.79f, 0.07f, 0.58f, 0.14f, 0.38f, 0.32f, 0.26f);
+            k.Fill(LeafGreen, 30f, true, 0.47f, 0.29f, 0.46f, 0.2f, 0.38f, 0.12f, 0.45f, 0.1f, 0.53f, 0.18f, 0.54f, 0.29f);
+        }
+
+        static void Shell(Sketch k, bool known, Color c)
+        {
+            k.C(0.38f, 0.84f, 0.12f, 0.62f, 0.08f, 0.38f, 0.26f, 0.18f, 0.5f, 0.11f, 0.74f, 0.18f, 0.92f, 0.38f, 0.88f, 0.62f, 0.62f, 0.84f);
+            k.C(0.38f, 0.84f, 0.5f, 0.93f, 0.62f, 0.84f, 0.5f, 0.8f, 0.38f, 0.84f);
+            if (!known) return;
+            foreach (var (x, y) in new[] { (0.14f, 0.36f), (0.3f, 0.18f), (0.5f, 0.13f), (0.7f, 0.18f), (0.86f, 0.36f) }) k.C(0.5f + (x - 0.5f) * 0.2f, 0.81f, 0.5f + (x - 0.5f) * 0.7f, 0.5f, x, y);
+            k.C(0.2f, 0.62f, 0.5f, 0.52f, 0.8f, 0.62f); k.C(0.13f, 0.46f, 0.5f, 0.32f, 0.87f, 0.46f);
+            k.Fill(c, -40f, true, 0.38f, 0.82f, 0.14f, 0.61f, 0.1f, 0.38f, 0.27f, 0.2f, 0.5f, 0.13f, 0.73f, 0.2f, 0.9f, 0.38f, 0.86f, 0.61f, 0.62f, 0.82f);
+        }
+
+        /// <summary>A trader: the sign on their wagon, hanging from its bracket.</summary>
+        public static void Trader(Pencil pen, string id, Rect2 box, int seed, bool known = true)
+        {
+            var k = In(pen, box, seed, known);
+            k.L(0.04f, 0.06f, 0.94f, 0.06f); k.L(0.36f, 0.06f, 0.36f, 0.2f); k.L(0.64f, 0.06f, 0.64f, 0.2f);
+            k.E(0.5f, 0.56f, 0.4f, 0.4f); k.E(0.5f, 0.56f, 0.355f, 0.355f);
+            if (known) { k.C(0.04f, 0.2f, 0.08f, 0.1f, 0.18f, 0.06f); foreach (var (x, y) in new[] { (0.13f, 0.56f), (0.87f, 0.56f), (0.5f, 0.935f) }) k.Dot(x, y, 0.009f); }
+            // the picture on it, in a smaller box
+            var pic = new Rect2(k.P(0.27f, 0.33f), Vector2.One * 0.46f * k.S);
+            var s = In(pen, pic, seed + 40, known);
+            switch (id)
+            {
+                case Market.Grocer: Pumpkin(s, known); break;
+                case Market.Jeweller:
+                    s.E(0.5f, 0.5f, 0.36f, 0.36f);
+                    if (!known) break;
+                    s.C(0.26f, 0.46f, 0.32f, 0.3f, 0.46f, 0.23f); s.FillE(PearlPink, 35f, 0.54f, 0.56f, 0.27f, 0.25f);
+                    break;
+                case Market.Innkeeper:
+                    // a mug with a good head on it
+                    s.L(0.2f, 0.32f, 0.24f, 0.92f, 0.66f, 0.92f, 0.7f, 0.32f); s.C(0.69f, 0.42f, 0.92f, 0.42f, 0.92f, 0.72f, 0.67f, 0.74f);
+                    s.Loop(0.16f, 0.3f, 0.2f, 0.16f, 0.34f, 0.1f, 0.46f, 0.15f, 0.6f, 0.09f, 0.74f, 0.18f, 0.74f, 0.32f, 0.58f, 0.36f, 0.45f, 0.32f, 0.3f, 0.38f);
+                    if (known) s.Fill(Straw, -40f, false, 0.21f, 0.38f, 0.45f, 0.35f, 0.69f, 0.38f, 0.65f, 0.9f, 0.25f, 0.9f);
+                    break;
+                case Market.Merchant:
+                    s.E(0.5f, 0.13f, 0.09f, 0.09f); s.L(0.5f, 0.22f, 0.5f, 0.9f); s.L(0.28f, 0.34f, 0.72f, 0.34f);
+                    s.C(0.1f, 0.6f, 0.2f, 0.82f, 0.5f, 0.92f, 0.8f, 0.82f, 0.9f, 0.6f); s.L(0.04f, 0.7f, 0.1f, 0.58f, 0.22f, 0.66f); s.L(0.78f, 0.66f, 0.9f, 0.58f, 0.96f, 0.7f);
+                    if (known) s.Fill(SeaBlue, -40f, true, 0.12f, 0.64f, 0.22f, 0.83f, 0.5f, 0.93f, 0.78f, 0.83f, 0.88f, 0.64f, 0.7f, 0.78f, 0.5f, 0.82f, 0.3f, 0.78f);
+                    break;
+                case Market.Apothecary:
+                    s.C(0.14f, 0.88f, 0.1f, 0.5f, 0.34f, 0.2f, 0.86f, 0.1f, 0.84f, 0.5f, 0.6f, 0.82f, 0.14f, 0.88f); s.C(0.04f, 0.98f, 0.3f, 0.7f, 0.7f, 0.26f);
+                    if (!known) break;
+                    s.L(0.38f, 0.6f, 0.36f, 0.4f); s.L(0.38f, 0.6f, 0.58f, 0.64f); s.L(0.54f, 0.44f, 0.53f, 0.26f); s.L(0.54f, 0.44f, 0.72f, 0.46f);
+                    s.Fill(LeafGreen, -40f, true, 0.16f, 0.86f, 0.12f, 0.5f, 0.35f, 0.22f, 0.84f, 0.12f, 0.82f, 0.5f, 0.6f, 0.8f);
+                    break;
+                default: Shell(s, known, PearlPink); break;
+            }
+            if (known) k.Fill(Timber, 12f, false, 0.12f, 0.45f, 0.17f, 0.36f, 0.22f, 0.4f, 0.17f, 0.56f, 0.2f, 0.7f, 0.3f, 0.83f, 0.24f, 0.85f, 0.14f, 0.7f);
+        }
+
+        /// <summary>A coin with what a thing is worth written in it. c: its middle, r: in pixels.</summary>
+        public static void Price(Pencil pen, Vector2 c, float r, int price, int seed, bool known = true)
+        {
+            var ring = Pencil.Ellipse(c, r, r, -0.5f, Mathf.Tau - 0.3f);
+            if (known) pen.Hatch(Pencil.Ellipse(c, r * 0.92f, r * 0.92f), new Color(Coins, 0.55f), 3.6f, Mathf.DegToRad(-40f), 1.9f, seed + 1);
+            pen.Stroke(ring, known ? Lead : Faint, 1.6f, 0.8f, seed);
+            string s = price.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            float size = r * (s.Length > 2 ? 0.78f : s.Length > 1 ? 1f : 1.15f);
+            pen.TextCentred(s, c + new Vector2(0f, size * 0.42f), size, known ? Lead : Faint, 1.8f, seed + 2);
+        }
+
+        static bool TradeIcon(Pencil pen, string doodle, Rect2 box, int seed, bool done)
+        {
+            if (doodle == "clam") { Find(pen, BagItems.BlackPearl, box, seed, done); return true; }
+            var k = In(pen, box, seed, done);
+            void Coin(float x, float y, float r)
+            {
+                k.E(x, y, r, r);
+                if (!done) return;
+                k.E(x, y, r * 0.72f, r * 0.72f); k.FillE(Coins, -40f, x, y, r, r);
+            }
+            switch (doodle)
+            {
+                case "coin":
+                    Coin(0.5f, 0.5f, 0.34f);
+                    if (!done) return true;
+                    for (int i = 0; i < 5; i++) { var d = Vector2.FromAngle(Mathf.Tau * i / 5f - Mathf.Pi / 2f) * 0.1f; k.E(0.5f + d.X, 0.5f + d.Y, 0.05f, 0.05f); }
+                    k.L(0.86f, 0.18f, 0.94f, 0.1f); k.L(0.76f, 0.1f, 0.79f, 0.01f); k.L(0.92f, 0.3f, 1f, 0.27f);
+                    return true;
+                case "notice":
+                    k.L(0.18f, 0.06f, 0.84f, 0.1f, 0.8f, 0.8f, 0.7f, 0.9f, 0.16f, 0.88f, 0.18f, 0.06f); k.L(0.8f, 0.8f, 0.69f, 0.8f, 0.7f, 0.9f);
+                    k.L(0.175f, 0.22f, 0.83f, 0.26f);
+                    Coin(0.32f, 0.68f, 0.07f); Coin(0.48f, 0.69f, 0.07f); Coin(0.64f, 0.7f, 0.07f);
+                    if (!done) return true;
+                    k.L(0.28f, 0.13f, 0.4f, 0.14f); k.L(0.46f, 0.145f, 0.58f, 0.15f); k.L(0.64f, 0.16f, 0.75f, 0.165f);
+                    k.L(0.4f, 0.43f, 0.48f, 0.53f, 0.66f, 0.33f);
+                    k.Fill(Palette.Hex("#c8452f"), -40f, false, 0.18f, 0.07f, 0.835f, 0.11f, 0.83f, 0.25f, 0.175f, 0.21f);
+                    k.Fill(Coins, 40f, false, 0.175f, 0.24f, 0.83f, 0.28f, 0.8f, 0.8f, 0.69f, 0.88f, 0.17f, 0.86f);
+                    return true;
+                case "purse":
+                    k.C(0.38f, 0.32f, 0.16f, 0.5f, 0.1f, 0.74f, 0.24f, 0.9f, 0.5f, 0.93f, 0.76f, 0.9f, 0.9f, 0.74f, 0.84f, 0.5f, 0.62f, 0.32f);
+                    k.C(0.38f, 0.32f, 0.5f, 0.36f, 0.62f, 0.32f); k.C(0.38f, 0.32f, 0.28f, 0.16f, 0.38f, 0.2f, 0.45f, 0.11f, 0.52f, 0.19f, 0.6f, 0.11f, 0.64f, 0.19f, 0.73f, 0.16f, 0.62f, 0.32f);
+                    if (!done) return true;
+                    k.C(0.62f, 0.33f, 0.74f, 0.36f, 0.78f, 0.46f); k.E(0.79f, 0.48f, 0.02f, 0.02f); k.C(0.3f, 0.56f, 0.24f, 0.68f, 0.27f, 0.78f);
+                    Coin(0.5f, 0.65f, 0.13f);
+                    k.Fill(Timber, -40f, true, 0.38f, 0.34f, 0.18f, 0.5f, 0.12f, 0.74f, 0.25f, 0.88f, 0.5f, 0.91f, 0.35f, 0.75f, 0.35f, 0.56f, 0.5f, 0.49f, 0.5f, 0.38f);
+                    k.Fill(Timber, -40f, true, 0.62f, 0.34f, 0.82f, 0.5f, 0.88f, 0.74f, 0.75f, 0.88f, 0.5f, 0.91f, 0.65f, 0.75f, 0.65f, 0.56f, 0.5f, 0.49f, 0.5f, 0.38f);
+                    return true;
+                case "wagon":
+                    // a trader's wagon under its arched canvas
+                    k.C(0.1f, 0.46f, 0.12f, 0.22f, 0.3f, 0.1f, 0.5f, 0.07f, 0.7f, 0.1f, 0.88f, 0.22f, 0.9f, 0.46f);
+                    k.C(0.1f, 0.46f, 0.18f, 0.52f, 0.26f, 0.46f, 0.34f, 0.52f, 0.42f, 0.46f, 0.5f, 0.52f, 0.58f, 0.46f, 0.66f, 0.52f, 0.74f, 0.46f, 0.82f, 0.52f, 0.9f, 0.46f);
+                    k.L(0.12f, 0.5f, 0.12f, 0.76f, 0.88f, 0.76f, 0.88f, 0.5f); k.L(0.12f, 0.63f, 0.88f, 0.63f);
+                    foreach (float x in new[] { 0.28f, 0.72f }) { k.E(x, 0.82f, 0.12f, 0.12f); if (done) { k.E(x, 0.82f, 0.025f, 0.025f); for (int i = 0; i < 4; i++) { var d = Vector2.FromAngle(Mathf.Pi * i / 4f) * 0.11f; k.L(x - d.X, 0.82f - d.Y, x + d.X, 0.82f + d.Y); } } }
+                    if (!done) return true;
+                    foreach (float x in new[] { 0.26f, 0.42f, 0.58f, 0.74f }) k.C(0.5f + (x - 0.5f) * 0.75f, 0.1f, x, 0.26f, x, 0.46f);
+                    foreach (var (a, e) in new[] { (0.1f, 0.26f), (0.42f, 0.58f), (0.74f, 0.9f) }) k.Fill(Palette.Hex("#d9553f"), -40f, false, 0.5f + (a - 0.5f) * 0.75f, 0.14f, 0.5f + (e - 0.5f) * 0.75f, 0.14f, e, 0.28f, e, 0.47f, a, 0.47f, a, 0.28f);
+                    k.Fill(Timber, 10f, false, 0.12f, 0.64f, 0.88f, 0.64f, 0.88f, 0.75f, 0.12f, 0.75f);
+                    foreach (var (x, c) in new[] { (0.3f, "#f08a2c"), (0.5f, "#8e4a94"), (0.68f, "#e0453a") }) { k.E(x, 0.58f, 0.05f, 0.05f); k.FillE(Palette.Hex(c), -40f, x, 0.58f, 0.05f, 0.05f); }
+                    return true;
+                case "basket":
+                    k.C(0.1f, 0.5f, 0.5f, 0.57f, 0.9f, 0.5f); k.C(0.1f, 0.5f, 0.2f, 0.88f, 0.5f, 0.94f, 0.8f, 0.88f, 0.9f, 0.5f); k.C(0.14f, 0.5f, 0.2f, 0.14f, 0.5f, 0.05f, 0.8f, 0.14f, 0.86f, 0.5f);
+                    k.C(0.2f, 0.51f, 0.22f, 0.36f, 0.36f, 0.34f, 0.42f, 0.46f, 0.42f, 0.54f); k.C(0.42f, 0.46f, 0.48f, 0.32f, 0.6f, 0.34f, 0.63f, 0.44f, 0.62f, 0.54f); k.C(0.62f, 0.44f, 0.72f, 0.36f, 0.8f, 0.43f, 0.8f, 0.51f);
+                    if (!done) return true;
+                    k.C(0.16f, 0.66f, 0.5f, 0.73f, 0.84f, 0.66f); k.C(0.19f, 0.8f, 0.5f, 0.86f, 0.81f, 0.8f);
+                    foreach (float x in new[] { 0.28f, 0.43f, 0.57f, 0.72f }) k.L(x, 0.56f, 0.5f + (x - 0.5f) * 0.7f, 0.9f);
+                    k.Fill(Straw, -40f, true, 0.12f, 0.52f, 0.5f, 0.59f, 0.88f, 0.52f, 0.79f, 0.87f, 0.5f, 0.92f, 0.21f, 0.87f);
+                    k.Fill(Palette.Hex("#e0453a"), 40f, true, 0.21f, 0.5f, 0.23f, 0.37f, 0.36f, 0.36f, 0.41f, 0.46f, 0.41f, 0.53f); k.Fill(Palette.Hex("#8e4a94"), 40f, true, 0.43f, 0.53f, 0.43f, 0.46f, 0.49f, 0.34f, 0.6f, 0.36f, 0.62f, 0.53f); k.Fill(Palette.Hex("#f08a2c"), 40f, true, 0.63f, 0.52f, 0.64f, 0.44f, 0.72f, 0.38f, 0.79f, 0.5f);
+                    return true;
+            }
+            return false;
+        }
+    }
+}
