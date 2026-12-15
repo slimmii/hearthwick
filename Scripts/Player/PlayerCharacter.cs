@@ -30,6 +30,14 @@ namespace Hearthwick.Player
         public bool ControlsEnabled = true;
         /// <summary>The horse being ridden (set by the horses feature), or null.</summary>
         public Node3D Riding;
+        /// <summary>Hopped into an animal (Hopping/HopFeature.cs): the body the player moves now, while this one stands in
+        /// a trance where it is. Null: here in person.</summary>
+        public Node3D Spirit;
+        /// <summary>How much the farm animals shy from the player now (1 in person; in an animal, set with Spirit).</summary>
+        public float Fright = 1f;
+        /// <summary>Where the player's eyes are: the animal they hopped into, the horse they ride, or themselves. What is
+        /// shown and simulated round the player goes by this.</summary>
+        public Vector3 Here => Spirit != null && IsInstanceValid(Spirit) ? Spirit.GlobalPosition : Riding?.GlobalPosition ?? GlobalPosition;
         public float Facing;          // yaw of the character (0 = facing -z)
         public bool Swimming { get; private set; }
         /// <summary>How deep the feet are under the water surface in metres (0 out of the water).</summary>
@@ -372,7 +380,8 @@ namespace Hearthwick.Player
         // (as the living world sees the local player: Core/SharedWorld.cs)
         int IAvatar.NetId => SharedWorld.MyId;
         string IAvatar.DisplayName => Appearance.Name;
-        Vector3 IAvatar.Ground => Riding?.GlobalPosition ?? GlobalPosition;
+        Vector3 IAvatar.Ground => Here;
+        float IAvatar.Fright => Spirit != null ? Fright : 1f;
         bool IAvatar.Mounted => Riding != null;
         bool IAvatar.Present => true;
     }

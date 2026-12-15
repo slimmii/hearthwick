@@ -16,8 +16,10 @@ using S = Hearthwick.Mcp.McpSchema;
 namespace Hearthwick.Horses
 {
     [GameFeature("horses", 200)]
-    public sealed partial class HorsesFeature : Node3D, IGameFeature, IMcpState, IActionSource
+    public sealed partial class HorsesFeature : Node3D, IGameFeature, IMcpState, IActionSource, Hopping.IHopSource
     {
+        public IEnumerable<Hopping.IHoppable> Hoppables => Horses;
+
         public readonly List<Horse> Horses = new();
         GameWorld world;
         public Horse LastRidden;

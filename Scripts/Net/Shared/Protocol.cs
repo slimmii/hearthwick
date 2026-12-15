@@ -18,7 +18,7 @@ namespace Hearthwick.Net
     public static class NetInfo
     {
         /// <summary>Bumped whenever a message changes shape; the server refuses another version.</summary>
-        public const int ProtocolVersion = 7;
+        public const int ProtocolVersion = 8;
         /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;
@@ -128,6 +128,9 @@ namespace Hearthwick.Net
         Leaning = 128,
         /// <summary>A mermaid now, a tail in place of the legs (Diving/MermaidFeature.cs; what it looks like is in their look).</summary>
         Mermaid = 256,
+        /// <summary>In an animal (Hopping/): its id and where it is (the Hop fields); their body stands in a trance where
+        /// X, Y, Z say.</summary>
+        Hopping = 512,
     }
 
     /// <summary>What everyone else needs to draw a player: where they are and what their rig is doing.</summary>
@@ -149,6 +152,29 @@ namespace Hearthwick.Net
         public float FloatX, FloatZ;
         public byte FishPhase, FishKind, FishCm;
         public int FishCode;
+        /// <summary>In an animal (StateFlags.Hopping): which (IHoppable.HopId), where it is and how it moves, what it does
+        /// (HopAct), bits (1 on the ground, 2 swimming, 4 fluttering, 8 the spirit is in it), how many times it has called
+        /// out (a new number: it calls now) and which of its calls.</summary>
+        public string Hop;
+        public float HopX, HopY, HopZ, HopYaw, HopSpeed, HopClimb;
+        public byte HopAct, HopBits, HopCalls, HopLine;
+
+        /// <summary>Where they are for whoever is near: their body, or the animal they are in (whichever is nearer).</summary>
+        public float Dist2(float x, float z)
+        {
+            float dx = X - x, dz = Z - z, d = dx * dx + dz * dz;
+            if ((Flags & StateFlags.Hopping) == 0) return d;
+            dx = HopX - x; dz = HopZ - z;
+            return Math.Min(d, dx * dx + dz * dz);
+        }
+
+        /// <summary>How near two players are (their bodies, or the animals they are in).</summary>
+        public static float Dist2(in PlayerState a, in PlayerState b)
+        {
+            float d = a.Dist2(b.X, b.Z);
+            if ((b.Flags & StateFlags.Hopping) != 0) d = Math.Min(d, a.Dist2(b.HopX, b.HopZ));
+            return d;
+        }
 
         public void Write(NetWriter w)
         {
@@ -159,6 +185,11 @@ namespace Hearthwick.Net
             if ((Flags & StateFlags.OnTrain) != 0) { w.Byte(TrainCar); w.Byte(TrainSeat); }
             if ((Flags & StateFlags.Fishing) != 0) { w.Float(FloatX); w.Float(FloatZ); w.Byte(FishPhase); w.Int(FishCode); w.Byte(FishKind); w.Byte(FishCm); }
             if ((Flags & StateFlags.Leaning) != 0) w.Byte(Q(Lean / 1.6f));
+            if ((Flags & StateFlags.Hopping) != 0)
+            {
+                w.Str(Hop ?? ""); w.Float(HopX); w.Float(HopY); w.Float(HopZ); w.Half(HopYaw); w.Half(HopSpeed); w.Half(HopClimb);
+                w.Byte(HopAct); w.Byte(HopBits); w.Byte(HopCalls); w.Byte(HopLine);
+            }
         }
 
         public static PlayerState Read(NetReader r)
@@ -167,12 +198,17 @@ namespace Hearthwick.Net
             {
                 X = r.Float(), Y = r.Float(), Z = r.Float(), Facing = r.Float(),
                 Speed = r.Half(), VerticalSpeed = r.Half(), WaterLine = r.Float(), RideBounce = r.Byte() / 255f, Climb = r.Byte() / 255f,
-                Pose = r.Byte(), Flags = (StateFlags)(r.Byte() | r.Byte() << 8), Horse = "",
+                Pose = r.Byte(), Flags = (StateFlags)(r.Byte() | r.Byte() << 8), Horse = "", Hop = "",
             };
             if ((s.Flags & StateFlags.OnHorse) != 0) { s.Horse = r.Str(); s.HorseSpeed = r.Half(); }
             if ((s.Flags & StateFlags.OnTrain) != 0) { s.TrainCar = r.Byte(); s.TrainSeat = r.Byte(); }
             if ((s.Flags & StateFlags.Fishing) != 0) { s.FloatX = r.Float(); s.FloatZ = r.Float(); s.FishPhase = r.Byte(); s.FishCode = r.Int(); s.FishKind = r.Byte(); s.FishCm = r.Byte(); }
             if ((s.Flags & StateFlags.Leaning) != 0) s.Lean = r.Byte() / 255f * 1.6f;
+            if ((s.Flags & StateFlags.Hopping) != 0)
+            {
+                s.Hop = r.Str(); s.HopX = r.Float(); s.HopY = r.Float(); s.HopZ = r.Float(); s.HopYaw = r.Half(); s.HopSpeed = r.Half(); s.HopClimb = r.Half();
+                s.HopAct = r.Byte(); s.HopBits = r.Byte(); s.HopCalls = r.Byte(); s.HopLine = r.Byte();
+            }
             return s;
         }
 

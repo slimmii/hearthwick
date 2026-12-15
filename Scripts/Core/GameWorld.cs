@@ -165,7 +165,8 @@ namespace Hearthwick.Core
             Focus = null;
             inReach.Clear();
             scored.Clear();
-            if (Mode != GameMode.Play || Player.Fainted) { picked = null; return; }
+            // (in an animal, Hopping/: nothing to use; the keys are the animal's)
+            if (Mode != GameMode.Play || Player.Fainted || Player.Spirit != null) { picked = null; return; }
             var p = Player.GlobalPosition;
             bool riding = Player.Riding != null;
             if (riding) p = Player.Riding.GlobalPosition;

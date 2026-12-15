@@ -61,7 +61,7 @@ namespace Hearthwick.Net
                 {
                     var h = hf.Horses[i];
                     var p = h.GlobalPosition;
-                    if (!Near(p)) continue;
+                    if (h.Hopper != null || !Near(p)) continue;
                     pw.Clear().Float(p.Y).Half(Mathf.Wrap(h.Yaw, -Mathf.Pi, Mathf.Pi)).Half(h.Speed).Byte((byte)h.State);
                     Add(EntityKind.Horse, i, p, all);
                 }
@@ -80,7 +80,8 @@ namespace Hearthwick.Net
                 {
                     var a = af.Animals[i];
                     var p = a.Position;
-                    if (!Near(p)) continue;
+                    // (one a player is in goes with their state: Hopping/)
+                    if (a.Hopper != null || !Near(p)) continue;
                     pw.Clear().Float(p.Y).Half(Mathf.Wrap(a.Yaw, -Mathf.Pi, Mathf.Pi)).Half(a.Speed).Byte((byte)a.State)
                         .Int(a.LedBy?.NetId ?? 0).Byte((byte)(a.Away ? 1 : 0));
                     Add(EntityKind.Animal, i, p, all);
@@ -90,7 +91,7 @@ namespace Hearthwick.Net
                 {
                     var d = df.Dogs[i];
                     var p = d.GlobalPosition;
-                    if (!Near(p)) continue;
+                    if (d.Hopper != null || !Near(p)) continue;
                     pw.Clear().Float(p.Y).Half(Mathf.Wrap(d.Yaw, -Mathf.Pi, Mathf.Pi)).Half(d.Speed).Byte((byte)d.Pose).Byte(d.NetFlags)
                         .Int(d.Person?.NetId ?? 0);
                     Add(EntityKind.Dog, i, p, all);
@@ -178,7 +179,7 @@ namespace Hearthwick.Net
                 case EntityKind.Horse:
                 {
                     var hs = world.Feature<HorsesFeature>()?.Horses;
-                    if (hs == null || e.Id < 0 || e.Id >= hs.Count) return;
+                    if (hs == null || e.Id < 0 || e.Id >= hs.Count || hs[e.Id].Hopper != null) return;
                     float y = r.Float(), yaw = r.Half(), spd = r.Half();
                     hs[e.Id].NetTo(new Vector3(e.X, y, e.Z), yaw, spd, (HorseState)r.Byte());
                     break;
@@ -196,6 +197,7 @@ namespace Hearthwick.Net
                     var an = world.Feature<AmbientFeature>()?.Animals;
                     if (an == null || e.Id < 0 || e.Id >= an.Count) return;
                     var a = an[e.Id];
+                    if (a.Hopper != null) return;   // (a player is in it: it goes with them)
                     float y = r.Float(), yaw = r.Half(), spd = r.Half();
                     var st = (AnimalState)r.Byte();
                     int leader = r.Int();
@@ -208,7 +210,7 @@ namespace Hearthwick.Net
                 case EntityKind.Dog:
                 {
                     var df = world.Feature<DogsFeature>();
-                    if (df == null || e.Id < 0 || e.Id >= df.Dogs.Count) return;
+                    if (df == null || e.Id < 0 || e.Id >= df.Dogs.Count || df.Dogs[e.Id].Hopper != null) return;
                     float y = r.Float(), yaw = r.Half(), spd = r.Half();
                     var pose = (DogPose)r.Byte();
                     byte flags = r.Byte();

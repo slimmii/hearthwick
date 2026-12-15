@@ -1,0 +1,85 @@
+// Dutch: hopping into an animal (Hopping/: the prompts, the animal's keys, what the animals call out) and its deeds.
+namespace Hearthwick
+{
+    public static partial class Loc
+    {
+        static readonly (string, string)[] NlHopping =
+        {
+            // Hopping/HopFeature.cs
+            ("Get off first.", "Stap eerst af."),
+            ("Stand on your own two feet first.", "Sta eerst op je eigen twee benen."),
+            ("Put down what you carry first.", "Zet eerst neer wat je draagt."),
+            ("Take the ropes off your animals first.", "Haal eerst de touwen van je dieren af."),
+            ("The storm tears you out of the animal: you are back in your own body.", "De storm rukt je uit het dier: je bent terug in je eigen lichaam."),
+            ("You are {0} now. Your body waits in a trance where you left it: {1} brings you back.",
+                "Je bent nu {0}. Je lichaam wacht in trance waar je het achterliet: met {1} ga je terug."),
+            ("You are {0}", "Je bent {0}"),
+            ("Back to your body", "Terug naar je lichaam"),
+            ("Call out ({0})", "Roepen ({0})"),
+            ("(hold)", "(ingedrukt)"),
+            ("Lie down", "Gaan liggen"),
+            ("Sit", "Zitten"),
+            ("Run", "Rennen"),
+            ("Jump, hold: flutter", "Springen, vasthouden: fladderen"),
+            // Ambient/Animals.Hop.cs
+            ("the chicken", "de kip"),
+            ("the duck", "de eend"),
+            ("the duckling", "het eendje"),
+            ("the goat", "de geit"),
+            ("the kid", "het geitje"),
+            ("the polar bear", "de ijsbeer"),
+            ("the polar bear cub", "het ijsbeertje"),
+            // Hopping/Model/Critter.cs: the kinds
+            ("chicken", "kip"),
+            ("duck", "eend"),
+            ("sheep", "schaap"),
+            ("cow", "koe"),
+            ("pig", "varken"),
+            ("goat", "geit"),
+            ("polar bear", "ijsbeer"),
+            // what their heads do (G)
+            ("Peck", "Pikken"),
+            ("Dabble", "Grondelen"),
+            ("Graze", "Grazen"),
+            ("Root about", "Wroeten"),
+            ("Nibble", "Knabbelen"),
+            ("Sniff", "Snuffelen"),
+            // what they call out (E)
+            ("Cluck!", "Tok!"),
+            ("Bok bok!", "Tok tok!"),
+            ("Ba-gawk!", "Tok-tok-tokkeh!"),
+            ("Quack!", "Kwak!"),
+            ("Quack quack!", "Kwak kwak!"),
+            ("Wak wak!", "Wak wak!"),
+            ("Baa!", "Bè!"),
+            ("Baa-aa-aa!", "Bè-è-è!"),
+            ("Meh!", "Mèh!"),
+            ("Moo!", "Boe!"),
+            ("Mooo!", "Boeoe!"),
+            ("Mrrooo!", "Mboeoeoe!"),
+            ("Oink!", "Knor!"),
+            ("Oink oink!", "Knor knor!"),
+            ("Snort!", "Snuif!"),
+            ("Meh-eh-eh!", "Mè-è-è!"),
+            ("Maa!", "Mèèh!"),
+            ("Mehh!", "Mehh!"),
+            ("Roar!", "Brul!"),
+            ("Grrrr!", "Grrrr!"),
+            ("Huff huff!", "Pff pff!"),
+            ("Woof!", "Woef!"),
+            ("Woof woof!", "Woef woef!"),
+            ("Arf!", "Waf!"),
+            ("Awoo!", "Auwoe!"),
+            ("Neigh!", "Hihihi!"),
+            ("Whinny!", "Hiehie!"),
+            ("Pfrrr!", "Pfrrr!"),
+            // Journal/Model/JournalBook.cs: the deeds
+            ("Through other eyes", "Door andere ogen"),
+            ("Left your body in a trance and was an animal for a while.", "Liet je lichaam in trance achter en was een tijdje een dier."),
+            ("Sheepdog", "Herdershond"),
+            ("Sent the sheep running with a bark, as a dog.", "Joeg als hond de schapen op met een blaf."),
+            ("Nearly flying", "Bijna vliegen"),
+            ("Fluttered a long way down as a chicken or a duck.", "Fladderde als kip of eend een heel eind naar beneden."),
+        };
+    }
+}

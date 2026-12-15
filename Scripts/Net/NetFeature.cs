@@ -323,7 +323,8 @@ namespace Hearthwick.Net
             entityAcc = 0;
             bool all = entityAllAcc >= 1.0;
             if (all) entityAllAcc = 0;
-            var recs = sync.Collect(SharedWorld.Others.Select(o => o.Ground), all);
+            // (near their bodies, and the animals they are in: Hopping/)
+            var recs = sync.Collect(SharedWorld.Others.SelectMany(o => o is RemotePlayer r ? r.Places : new[] { o.Ground }), all);
             foreach (var m in EntitySync.Pack(w, recs)) link.Send(m, false);
         }
 
@@ -338,7 +339,7 @@ namespace Hearthwick.Net
             {
                 X = pos.X, Y = pos.Y, Z = pos.Z, Facing = p.Facing,
                 Speed = p.Rig.Speed, VerticalSpeed = p.Velocity.Y, WaterLine = p.Rig.WaterLine, RideBounce = p.Rig.RideBounce, Climb = p.Rig.Climb,
-                Pose = (byte)p.Rig.Pose, Horse = "",
+                Pose = (byte)p.Rig.Pose, Horse = "", Hop = "",
             };
             if (p.Rig.Grounded) s.Flags |= StateFlags.Grounded;
             if (p.Rig.Swimming) s.Flags |= StateFlags.Swimming;
@@ -373,7 +374,12 @@ namespace Hearthwick.Net
                 s.FloatX = line.FloatX; s.FloatZ = line.FloatZ; s.FishPhase = (byte)line.Phase; s.FishCode = line.FishCode;
                 s.FishKind = (byte)Math.Max(0, Fishing.FishKinds.IndexOf(line.Species)); s.FishCm = (byte)Math.Clamp((int)line.Cm, 0, 255);
             }
+            // in an animal: the animal goes with it (Hopping/HopFeature.cs)
+            world.Feature<Hopping.HopFeature>()?.Write(ref s);
             bool changed = !sentAny || s.Pose != lastSent.Pose || s.Flags != lastSent.Flags || s.Horse != lastSent.Horse
+                || s.Hop != lastSent.Hop || s.HopAct != lastSent.HopAct || s.HopBits != lastSent.HopBits || s.HopCalls != lastSent.HopCalls
+                || new Vector3(s.HopX - lastSent.HopX, s.HopY - lastSent.HopY, s.HopZ - lastSent.HopZ).LengthSquared() > 1e-4f
+                || Mathf.Abs(Mathf.AngleDifference(s.HopYaw, lastSent.HopYaw)) > 0.01f || Mathf.Abs(s.HopSpeed - lastSent.HopSpeed) > 0.05f
                 || s.FishPhase != lastSent.FishPhase || s.FishCode != lastSent.FishCode
                 || s.TrainCar != lastSent.TrainCar || s.TrainSeat != lastSent.TrainSeat
                 || new Vector3(s.X - lastSent.X, s.Y - lastSent.Y, s.Z - lastSent.Z).LengthSquared() > 1e-4f

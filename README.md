@@ -77,7 +77,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | Tab | more than one thing in reach: E goes to the next one (the marker over it moves) |
 | X | give the tame dog in front of you a treat |
 | V | tell your dog in front of you to stay (V again: come along) |
-| B | become the villager (or resident) in front of you: you swap bodies |
+| B | become the villager (or resident) in front of you: you swap bodies; in front of an animal: hop into it (B again: back) |
 | K | light a campfire in front of you (by a fire: put it out, or light it again) |
 | N | in the snowy north: roll a snowball, let go of it (by a lone ball: roll it on; by a stack: decorate the snowman) |
 | P | mark out a new plot (as a mermaid also on the seabed) |
@@ -151,6 +151,12 @@ players and saved with the world.
 tornado of sparkles, streams of them swirl across from each of you to the other, and in a puff of cloud you swap bodies:
 you take their look and name, and they take yours and carry on with their day in your old shoes. Find yourself again
 and press B to swap back. A swap is kept like everything else (saved, and in a multiplayer game everyone sees it).
+
+**Hopping into animals:** press B in front of any animal (a chicken, a duck, a sheep, a cow, a pig, a goat, a polar bear,
+a dog, a horse) and your spirit flies over into it in a wisp of sparkles. Your own body stays where it stood, in a
+trance, arms out, eyes shut. As the animal you only walk, run, jump (a bird flutters), swim if it can, call out (E: a
+cluck, a moo, a bark that sends the sheep running), put your head down (G, held) and lie down or sit (T): no bag, no
+building, no talking to people. B flies you back. Other players see the animal go where you take it.
 
 **Swimming:** walk into water deeper than you are tall and you swim (the lake, the rivers, the sea). Standing still you
 tread water; WASD swims breaststroke, Shift sprints into a front crawl and Ctrl paddles slowly. You turn round in arcs and

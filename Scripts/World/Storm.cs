@@ -108,7 +108,8 @@ namespace Hearthwick.World
                 UiRoot.Instance.AddScreen(veil);
             }
             var p = world.Player;
-            var at = (p.Riding ?? (Node3D)p).GlobalPosition;
+            // (in an animal, Hopping/: the storm round the animal; it throws nobody down, the hop ends there instead)
+            var at = p.Here;
             float here = WorldLayout.Storm(at.X, at.Z);
             bool play = world.Mode == GameMode.Play;
             bool sea = at.Z - WorldLayout.CoastZ(at.X) > 40f;
@@ -123,7 +124,7 @@ namespace Hearthwick.World
                         world.Toast(sea ? Loc.T("The mist closes in out here. Nobody swims further and comes back: turn round!")
                             : Loc.T("A storm is rising ahead: the world ends there. Nobody walks into it and comes back on their own feet!"));
                     }
-                    if (play && here >= 0.999f && !p.Fainted) Fall(at, sea);
+                    if (play && here >= 0.999f && !p.Fainted && p.Spirit == null) Fall(at, sea);
                     break;
                 case StormPhase.Falling:
                     phaseT += dt;

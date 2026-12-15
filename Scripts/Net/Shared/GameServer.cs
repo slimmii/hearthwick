@@ -530,8 +530,8 @@ namespace Hearthwick.Net
                     // (the dedicated host's game simulates for everyone: it hears of all of them)
                     if (!all && to.HasState && !to.Hidden)
                     {
-                        float dx = p.State.X - to.State.X, dz = p.State.Z - to.State.Z;
-                        if (dx * dx + dz * dz > FarAway * FarAway) continue;
+                        // (their bodies, or the animals they are in: Hopping/)
+                        if (PlayerState.Dist2(p.State, to.State) > FarAway * FarAway) continue;
                     }
                     batch.Add(p);
                 }
@@ -565,8 +565,7 @@ namespace Hearthwick.Net
                 {
                     if (!NetInfo.Everywhere(e.R.Kind))
                     {
-                        float dx = e.R.X - to.State.X, dz = e.R.Z - to.State.Z;
-                        if (dx * dx + dz * dz > R2) continue;
+                        if (to.State.Dist2(e.R.X, e.R.Z) > R2) continue;
                     }
                     if (!all && to.Seen.TryGetValue(e.R.Key, out int seen) && seen == e.Stamp) continue;
                     batch.Add(e);

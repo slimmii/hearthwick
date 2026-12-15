@@ -29,7 +29,19 @@ namespace Hearthwick.Net
         // (as the living world sees them: Core/SharedWorld.cs)
         public int NetId => Id;
         public string DisplayName => PlayerName;
-        public Vector3 Ground => horse != null && IsInstanceValid(horse) ? horse.GlobalPosition : boat != null && IsInstanceValid(boat) ? boat.GlobalPosition : GlobalPosition;
+        public Vector3 Ground => hop != null && IsInstanceValid(hop.HopNode) ? hop.HopNode.GlobalPosition
+            : horse != null && IsInstanceValid(horse) ? horse.GlobalPosition : boat != null && IsInstanceValid(boat) ? boat.GlobalPosition : GlobalPosition;
+        /// <summary>In an animal (Hopping/): what it is to the farm animals (a dog sends the sheep running).</summary>
+        public float Fright => hop != null && hopKind != null ? hopKind.Fright * (hopCallT >= 0f && hopCallT < Hopping.HopFeature.CallTime ? 2f : 1f) : 1f;
+        /// <summary>Where they are for the living world near them: their body, and the animal they are in.</summary>
+        public IEnumerable<Vector3> Places
+        {
+            get
+            {
+                yield return GlobalPosition;
+                if (hop != null && IsInstanceValid(hop.HopNode)) yield return hop.HopNode.GlobalPosition;
+            }
+        }
         public Vector3 FacingDir { get { float y = Rig.Rotation.Y; return new Vector3(-Mathf.Sin(y), 0, -Mathf.Cos(y)); } }
         public bool Mounted => (Latest.Flags & (StateFlags.OnHorse | StateFlags.OnTrain)) != 0;
         public bool Present => IsInstanceValid(this) && !IsQueuedForDeletion();
@@ -51,6 +63,11 @@ namespace Hearthwick.Net
         bool flipping; float flipT = -1f;   // their front flip, played here
         Horse horse;
         Boats.Boat boat;
+        /// <summary>The animal they are in (Hopping/), its kind, its last call heard, how long since it called.</summary>
+        Hopping.IHoppable hop;
+        Hopping.Model.Critter hopKind;
+        byte hopCalls;
+        float hopCallT = -1f;
 
         public void Setup(int id, string name, Appearance look)
         {
@@ -240,6 +257,53 @@ namespace Hearthwick.Net
             Rig.Pose = (RigPose)s.Pose;
             Rig.RideBounce = s.RideBounce;
             Ride(s, pos, facing, Mathf.Lerp(a.HorseSpeed, b.HorseSpeed, t));
+            Hop(a, b, t);
+        }
+
+        /// <summary>In an animal: our copy of it goes where theirs is, doing what it does (and its own will again when
+        /// they come back to their body).</summary>
+        void Hop(in PlayerState a, in PlayerState b, float t)
+        {
+            var s = t < 0.5f ? a : b;
+            Hopping.IHoppable want = null;
+            var hf = GameWorld.Current?.Feature<Hopping.HopFeature>();
+            if ((s.Flags & StateFlags.Hopping) != 0 && !string.IsNullOrEmpty(s.Hop) && hf != null)
+            {
+                want = hop != null && hop.HopId == s.Hop ? hop : hf.Find(s.Hop);
+                // (someone else is in it here: ours, or another player's)
+                if (want != null && want != hop && want.Hopper != null) want = null;
+            }
+            if (want != hop) ReleaseHop();
+            hop = want;
+            if (hop == null) return;
+            if (hop.Hopper != this) { hop.Hopper = this; hopKind = Hopping.Model.Critter.Of(hop.HopKind)?.Scaled(hop.HopScale); hopCalls = s.HopCalls; }
+            float dt = (float)GetProcessDeltaTime();
+            if (hopCallT >= 0f) { hopCallT += dt; if (hopCallT > Hopping.HopFeature.CallTime * 1.5f) hopCallT = -1f; }
+            if (s.HopCalls != hopCalls)
+            {
+                hopCalls = s.HopCalls;
+                hopCallT = 0f;
+                hf.Said(hop, hopKind, s.HopLine);
+            }
+            bool bothIn = (a.Flags & b.Flags & StateFlags.Hopping) != 0 && a.Hop == b.Hop;
+            var pa = new Vector3(a.HopX, a.HopY, a.HopZ);
+            var pb = new Vector3(b.HopX, b.HopY, b.HopZ);
+            var at = !bothIn || pa.DistanceTo(pb) > SnapDistance ? new Vector3(s.HopX, s.HopY, s.HopZ) : pa.Lerp(pb, t);
+            float yaw = bothIn ? Mathf.LerpAngle(a.HopYaw, b.HopYaw, t) : s.HopYaw;
+            hop.HopTo(new Hopping.HopMove
+            {
+                At = at, Yaw = yaw, Speed = bothIn ? Mathf.Lerp(a.HopSpeed, b.HopSpeed, t) : s.HopSpeed, Climb = s.HopClimb,
+                Act = (Hopping.HopAct)s.HopAct, Grounded = (s.HopBits & 1) != 0, Swimming = (s.HopBits & 2) != 0, Flutter = (s.HopBits & 4) != 0,
+                Calling = hopCallT,
+            }, dt);
+        }
+
+        public void ReleaseHop()
+        {
+            if (hop != null && IsInstanceValid(hop.HopNode) && hop.Hopper == this) hop.HopEnd();
+            hop = null;
+            hopKind = null;
+            hopCallT = -1f;
         }
 
         /// <summary>On a horse: our copy of that horse goes where theirs is, under them (and back to grazing when they get off).</summary>
@@ -295,6 +359,6 @@ namespace Hearthwick.Net
             boat = null;
         }
 
-        public override void _ExitTree() { ReleaseHorse(); ReleaseBoat(); Seats.Release(this); }
+        public override void _ExitTree() { ReleaseHorse(); ReleaseBoat(); ReleaseHop(); Seats.Release(this); }
     }
 }

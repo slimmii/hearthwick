@@ -76,6 +76,12 @@ namespace Hearthwick.Core
             var list = new List<PlayerAction>();
             if (w == null || !w.Ready || w.Mode != GameMode.Play || w.Player == null) return list;
             asked.Clear();
+            // in an animal (Hopping/): its keys are all the player has
+            if (w.Player.Spirit != null && w.Feature<Hopping.HopFeature>() is Hopping.HopFeature hop)
+            {
+                Ask(hop, w, list);
+                return list.Select((a, i) => (a, i)).OrderBy(t => (int)t.a.Slot).ThenBy(t => t.a.Order).ThenBy(t => t.i).Select(t => t.a).ToList();
+            }
             if (w.Focus is IInteractable f)
             {
                 string prompt = null;

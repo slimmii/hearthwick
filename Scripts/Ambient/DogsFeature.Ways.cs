@@ -53,6 +53,10 @@ namespace Hearthwick.Ambient
             return LotAt(p) is LotNode lot && lot.LevelAt(p) >= 0;
         }
 
+        /// <summary>Is this in a room (of a lot, the windmill, the cable car's stations)? No animal goes there (Hopping/: a
+        /// player in an animal neither); the caves are not rooms.</summary>
+        public bool InRoom(Vector3 p) => (decor != null && decor.InWindmill(p, 0.4f)) || Cable?.Indoors(p, 0.4f) == true || (LotAt(p) is LotNode lot && lot.LevelAt(p) >= 0);
+
         /// <summary>Is someone standing here indoors?</summary>
         public bool Indoors(Vector3 p) => (decor != null && decor.InWindmill(p)) || Cable?.Indoors(p) == true || InShack(p) || (LotAt(p) is LotNode lot && lot.LevelAt(p) >= 0)
             || Caves.Caverns.At(p.X, p.Y + 0.9f, p.Z, 0.6f) != null;

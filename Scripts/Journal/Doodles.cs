@@ -391,6 +391,36 @@ namespace Hearthwick.Journal
                     k.Dot(0.18f, 0.32f, 0.02f); k.Dot(0.5f, 0.24f, 0.02f); k.Dot(0.82f, 0.32f, 0.02f);
                     k.Fill(gold, -40f, false, 0.2f, 0.72f, 0.18f, 0.34f, 0.35f, 0.52f, 0.5f, 0.26f, 0.65f, 0.52f, 0.82f, 0.34f, 0.8f, 0.72f);
                     break;
+                case "spirit":
+                {
+                    // somebody standing in a trance, arms a little out, and their spirit swirling over in an arc of dots
+                    // into a sheep
+                    k.E(0.2f, 0.4f, 0.06f, 0.065f);
+                    k.L(0.2f, 0.47f, 0.2f, 0.7f); k.L(0.2f, 0.7f, 0.15f, 0.88f); k.L(0.2f, 0.7f, 0.25f, 0.88f);
+                    k.L(0.2f, 0.52f, 0.1f, 0.6f); k.L(0.2f, 0.52f, 0.3f, 0.6f);
+                    k.C(0.68f, 0.66f, 0.74f, 0.58f, 0.84f, 0.6f, 0.88f, 0.68f, 0.84f, 0.76f, 0.72f, 0.78f, 0.64f, 0.73f, 0.68f, 0.66f);
+                    k.E(0.6f, 0.66f, 0.045f, 0.04f);
+                    k.L(0.7f, 0.77f, 0.69f, 0.88f); k.L(0.82f, 0.77f, 0.83f, 0.88f);
+                    if (!done) break;
+                    foreach (var (x, y) in new[] { (0.27f, 0.34f), (0.34f, 0.24f), (0.43f, 0.19f), (0.52f, 0.21f), (0.59f, 0.3f), (0.63f, 0.42f), (0.64f, 0.53f) })
+                        k.Dot(x, y, 0.012f);
+                    k.L(0.18f, 0.4f, 0.195f, 0.4f); k.L(0.205f, 0.4f, 0.22f, 0.4f);
+                    k.Fill(Palette.Hex("#e9d98a"), 30f, true, 0.27f, 0.34f, 0.43f, 0.17f, 0.59f, 0.28f, 0.65f, 0.5f, 0.6f, 0.3f, 0.43f, 0.22f);
+                    k.Fill(Palette.Hex("#f4f0e6").Darkened(0.12f), -30f, true, 0.68f, 0.66f, 0.74f, 0.58f, 0.84f, 0.6f, 0.88f, 0.68f, 0.84f, 0.76f, 0.72f, 0.78f, 0.64f, 0.73f);
+                    break;
+                }
+                case "feather":
+                {
+                    // a feather drifting down, its quill and barbs, and the swoop it came down
+                    k.C(0.3f, 0.78f, 0.45f, 0.55f, 0.62f, 0.32f, 0.72f, 0.2f);
+                    k.C(0.36f, 0.68f, 0.38f, 0.5f, 0.5f, 0.32f, 0.68f, 0.18f);
+                    k.C(0.42f, 0.7f, 0.58f, 0.6f, 0.7f, 0.42f, 0.74f, 0.22f);
+                    if (!done) break;
+                    for (int i = 0; i < 5; i++) { float u = 0.2f + i * 0.13f; k.L(0.72f - u * 0.4f, 0.2f + u * 0.55f, 0.66f - u * 0.4f, 0.24f + u * 0.5f); }
+                    k.C(0.1f, 0.12f, 0.22f, 0.22f, 0.16f, 0.36f, 0.26f, 0.46f);
+                    k.Fill(Palette.Hex("#c98b4a"), 35f, true, 0.36f, 0.68f, 0.38f, 0.5f, 0.5f, 0.32f, 0.68f, 0.18f, 0.74f, 0.22f, 0.7f, 0.42f, 0.58f, 0.6f, 0.42f, 0.7f);
+                    break;
+                }
                 case "paw":
                     k.Loop(0.5f, 0.5f, 0.64f, 0.58f, 0.68f, 0.72f, 0.5f, 0.8f, 0.32f, 0.72f, 0.36f, 0.58f);
                     foreach (var (x, y) in new[] { (0.27f, 0.42f), (0.42f, 0.28f), (0.58f, 0.28f), (0.73f, 0.42f) }) k.E(x, y, 0.065f, 0.08f);

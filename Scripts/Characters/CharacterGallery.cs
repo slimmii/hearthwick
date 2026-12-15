@@ -4,7 +4,7 @@
 //   filter: all (default: a bit of everything), hair, hats (each over a different hairstyle), outfits, eyes, brows,
 //           mouths, noses, extras, skin, random[:count], poses (rigs walking / running in place, jumping, emotes, sitting,
 //           riding, swimming in a pool of water, climbing out); add ":id+id" for a few (e.g. hair:bob+long,
-//           poses:walk+ride_armor, poses:tread+swim+crawl)
+//           poses:walk+ride_armor, poses:tread+swim+crawl, poses:trance)
 //           mermaids (tails, tops and headpieces hanging over the stage; mermaids:poses)
 //   --character-gallery-views=front,34,side,back   (default front,34)
 //   --character-gallery-cols=N                       (looks per row, default 5; 9 with one view)
@@ -139,6 +139,7 @@ namespace Hearthwick.Characters
                         ("crawl", "vest", "ponytail", "none", r => Swim(r, 3.8f)), ("climb out", "farmer", "short", "none", r => r.Climb = 0.3f),
                         ("flip", "tunic", "ponytail", "cape", r => { r.Grounded = false; r.VerticalSpeed = 1f; r.Flip = 0.4f; }),
                         ("cliff", "tunic", "short", "none", r => r.Pose = RigPose.Cliff), ("cliff dress", "dress", "long", "cape", r => r.Pose = RigPose.Cliff),
+                        ("trance", "robe", "long", "cape", r => r.Pose = RigPose.Trance), ("trance tunic", "tunic", "bob", "none", r => r.Pose = RigPose.Trance),
                     };
                     static void Swim(CharacterRig r, float speed) { r.Swimming = true; r.WaterLine = Player.PlayerCharacter.FloatDepth; r.Speed = speed; }
                     foreach (var p in poses)

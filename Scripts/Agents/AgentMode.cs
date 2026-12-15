@@ -64,6 +64,8 @@ namespace Hearthwick.Agents
             ["notice_read"] = new[] { ("go", "walk to the board on a town's plaza yourself"), ("open", "the page is for the eye"), ("map", "the map is for the eye") },
             ["boat_board"] = new[] { ("teleport", "walk to the boat's bank yourself (boat_list gives it)") },
             ["sleep"] = new[] { ("bed", "walk to a bed and lie down in it first (seat_sit with bed=true and its x, z from seat_list)") },
+            ["hop"] = new[] { ("teleport", "walk up to the animal yourself (hop_list gives where it is)") },
+            ["hop_back"] = new[] { ("now", "the spirit flies home in its own time") },
         };
 
         /// <summary>The build tools that work on a lot: an agent uses them in build mode on that lot (build_enter at the lot first).</summary>
@@ -85,6 +87,7 @@ namespace Hearthwick.Agents
             "fire_list", "fire_make", "fire_toggle", "sleep_state", "pets_list", "pet_do", "fish_list", "fish_pull", "fish_keep", "journal_get", "net_state", "net_chat",
             "boat_list", "boat_row", "boat_leave",
             "snowman_list", "snowball_roll", "snowball_carry", "snowball_put", "snowman_decorate",
+            "hop_list", "hop_act",
         };
 
         public static bool Visible(string tool) => !Fair || !Hidden.Contains(tool);

@@ -205,7 +205,7 @@ namespace Hearthwick.Ambient
         }
 
         /// <summary>One step: behaviour (when near enough to matter) and animation. player: the nearest player.</summary>
-        public void Step(float dt, Vector3 player)
+        public void Step(float dt, Vector3 player, float fright = 1f)
         {
             time += dt;
             stateT -= dt;
@@ -214,13 +214,14 @@ namespace Hearthwick.Ambient
             float pd = toPlayer.Length();
             Sense(player, pd, dt);
             // a resting animal lets you come closer before it gets up
-            if (Walkable == null && State != AnimalState.Led && State != AnimalState.Follow && pd < (State == AnimalState.Rest ? FleeRadius * 0.55f : FleeRadius) && State != AnimalState.Flee)
+            float flee = FleeRadius * fright;
+            if (Walkable == null && State != AnimalState.Led && State != AnimalState.Follow && pd < (State == AnimalState.Rest ? flee * 0.55f : flee) && State != AnimalState.Flee)
             {
                 State = AnimalState.Flee;
                 stateT = 1.2f + (float)rnd.NextDouble();
                 var away = new P2(pos.X, pos.Z) - new P2(player.X, player.Z);
                 float al = Mathf.Max(away.Length, 0.01f);
-                var dest = new P2(pos.X, pos.Z) + away * (4f / al);
+                var dest = new P2(pos.X, pos.Z) + away * (4f * Mathf.Max(1f, fright * 0.8f) / al);
                 var hc = dest - Home;
                 if (hc.Length > RoamLimit) dest = Home + hc * (RoamLimit / hc.Length);
                 if (Ok(dest)) target = new Vector3(dest.X, 0, dest.Z);

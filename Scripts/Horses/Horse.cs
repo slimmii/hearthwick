@@ -473,10 +473,12 @@ namespace Hearthwick.Horses
             float bob = s > 0.2f ? Mathf.Abs(Mathf.Sin(Mathf.Tau * phase * (s < 7.5f ? 2f : 1f))) * (0.03f + gallop * 0.06f) : Mathf.Sin(time * 1.6f) * 0.008f;
             BodyBob = bob;
             body.Position = body.Position.Lerp(new Vector3(0, 1.05f + bob, 0), k);
-            float pitch = gallop * Mathf.Sin(Mathf.Tau * phase) * 0.08f;
+            float pitch = gallop * Mathf.Sin(Mathf.Tau * phase) * 0.08f + hopToss * 0.32f;
             body.Rotation = body.Rotation.Lerp(new Vector3(pitch, 0, 0), k);
             // rotation about +x lifts things toward +z (back): negative values bend the neck forward / down
             float neckDown = grazing ? 1.2f : s > 0.2f ? 0.08f + Mathf.Sin(Mathf.Tau * phase * 2f) * 0.06f + gallop * 0.3f : Mathf.Sin(time * 0.7f) * 0.05f;
+            // (a neigh, with a player in it: Horse.Hop.cs)
+            neckDown -= hopToss * (0.45f + Mathf.Sin(time * 14f) * 0.08f);
             neck.Rotation = neck.Rotation.Lerp(new Vector3(-neckDown, 0, 0), 1f - Mathf.Exp(-dt * 4f));
             float headDown = grazing ? 0.15f : 0.5f + Mathf.Sin(time * 0.9f) * 0.04f;
             head.Rotation = head.Rotation.Lerp(new Vector3(-headDown, 0, 0), 1f - Mathf.Exp(-dt * 4f));

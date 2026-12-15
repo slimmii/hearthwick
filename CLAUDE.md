@@ -328,6 +328,20 @@ README.md has the overview, controls and the extension points.
   30 seeds and says what is wrong with them. Sketched in `tools/blender_sketch/animals.py` (scene "Dolphin",
   `DOLPHIN_ONLY = True`); `--animal-gallery=dolphins` shows them at sea in their poses. MCP: `dolphin_list` (the pods,
   who visits, who is in reach), `dolphin_pet` (`go: true` teleports the player in beside one).
+- **Hopping into animals** (`Hopping/`, B in front of one; `BecomeFeature` hands B over when an animal is the nearer
+  focus, `FocusScore`): the player's spirit (`PlayerCharacter.Spirit`, a `HopBody`: a capsule moved by the animal's
+  numbers, `Model/Critter.cs`, engine-free, one per kind) plays the animal while the body stands in `RigPose.Trance`
+  where it was. Anything an animal kind is gets `IHoppable` (`Animals.Hop.cs`, `Dog.Hop.cs`, `Horse.Hop.cs`: `HopTo`
+  places and animates it, `HopEnd` hands it back to its own life) and its feature an `IHopSource`. While hopping only the
+  hop's keys work (`GameInput.Only`; `JustPressedAnyway` for the hop itself), only its actions show, nothing is in
+  focus, and `PlayerCharacter.Here` / `IAvatar.Ground` are the animal (show ranges, the storm, the net's relevance):
+  ask `Here`, not `GlobalPosition`, for where the player is looking from. Farm animals flee by `IAvatar.Fright` (the
+  critter's; a dog's bark doubles it: deed `sheepdog`). Rooms are kept out (`DogsFeature.InRoom`); in the storm's `Lost`
+  the spirit is thrown back. Nothing is saved (a load or new game snaps back); over the net the hopped animal goes in
+  the hopper's `PlayerState` (`StateFlags.Hopping`, `Hop*` fields; `RemotePlayer.Hop` puppets it, `EntitySync` skips
+  it). Deeds `hop`, `sheepdog`, `flutter`. Birds, butterflies and fish are not hoppable. MCP: `hop_list`, `hop` (`id` or
+  `kind`, `teleport`), `hop_act` (`call`, `graze`, `rest`, `on`), `hop_back` (`now`), `game_state.hop`; then
+  `input_hold` move_* walks it.
 - **Rowboats** (`Boats/`): one moored on each kind of water from the seed and the generated ground
   (`Model/Moorings.cs`, engine-free: the lake dock, the port's pier, a river or lake by each town, one across the lake,
   the coast every 260 m; each on deep enough water by a walkable bank, off roads, lots and sites, out of the storm), a

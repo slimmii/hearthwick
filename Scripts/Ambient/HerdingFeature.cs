@@ -126,7 +126,7 @@ namespace Hearthwick.Ambient
         /// <summary>Puts a rope on: it follows this player (the game that runs the animals does this).</summary>
         public bool Attach(Animal a, IAvatar by, bool quiet = false)
         {
-            if (a == null || by == null || !a.Leadable || leads.Count(l => l.By == by) >= MaxRopes) return false;
+            if (a == null || by == null || !a.Leadable || a.Hopper != null || leads.Count(l => l.By == by) >= MaxRopes) return false;
             if (a.LedBy != null)
             {
                 if (a.LedBy != by) SharedWorld.Tell(by, "toast", $"{a.LedBy.DisplayName} is leading that {a.Kind}.");
@@ -313,7 +313,7 @@ namespace Hearthwick.Ambient
                 float best = Reach;
                 foreach (var a in ambient.Animals)
                 {
-                    if (!a.Leadable || !a.Visible || a.Away || (a.LedBy != null && a.LedBy != Me)) continue;
+                    if (!a.Leadable || !a.Visible || a.Away || a.Hopper != null || (a.LedBy != null && a.LedBy != Me)) continue;
                     float d = a.Position.DistanceTo(pp);
                     if (d < best) { best = d; candidate = a; }
                 }

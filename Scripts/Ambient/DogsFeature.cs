@@ -26,8 +26,10 @@ using S = Hearthwick.Mcp.McpSchema;
 namespace Hearthwick.Ambient
 {
     [GameFeature("dogs", 235)]
-    public sealed partial class DogsFeature : Node3D, IGameFeature, IMcpState
+    public sealed partial class DogsFeature : Node3D, IGameFeature, IMcpState, Hopping.IHopSource
     {
+        public IEnumerable<Hopping.IHoppable> Hoppables => Dogs;
+
         /// <summary>Dogs are drawn within this many metres of the player, cast shadows nearer still, and are stepped when
         /// any player is this near (a tame dog whose person is in the game: always).</summary>
         const float ShowRange = 120f, ShadowRange = 40f, WakeRange = 110f;
@@ -202,6 +204,8 @@ namespace Hearthwick.Ambient
             slots.Clear();
             foreach (var d in Dogs)
             {
+                // (a player is in it: their game moves it, Hopping/)
+                if (d.Hopper != null) continue;
                 var near = SharedWorld.Nearest(world.Player, d.GlobalPosition, out float nd);
                 if (d.Tamed) FindPerson(d);
                 if (d.Person == null && nd > WakeRange)
@@ -629,6 +633,7 @@ namespace Hearthwick.Ambient
                 bool show = dist < ShowRange;
                 if (d.Visible != show) d.Visible = show;
                 if (!show) continue;
+                if (d.Hopper != null) { d.SetShadows(dist < ShadowRange); continue; }
                 if (follower)
                 {
                     // another game thinks for it: ours follows

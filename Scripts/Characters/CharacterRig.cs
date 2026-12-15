@@ -14,7 +14,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show; a
     /// snowball carried in both arms, or pushed along the ground in front (Snowmen/: its size in HoldSize).</summary>
     public enum RigHold { None, Rod, RodBack, RodPull, Show, Carry, Push }
@@ -277,7 +277,7 @@ namespace Hearthwick.Characters
             // ---- the gait: each foot steps along a path (flat on the floor while it carries the body, lifted on the way
             // forward) and the legs reach it by IK; the stride grows with the speed as far as the short legs allow, the
             // cadence (cycles per second) does the rest
-            bool canWalk = Grounded && !Mermaid && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && Pose != RigPose.Row && !Swimming && Climb <= 0f;
+            bool canWalk = Grounded && !Mermaid && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && Pose != RigPose.Row && Pose != RigPose.Trance && !Swimming && Climb <= 0f;
             // on rock, the way travelled turns the climb's cycle
             var here = GlobalPosition;
             float went = here.DistanceTo(cliffWas);
@@ -482,6 +482,22 @@ namespace Hearthwick.Characters
                     skX = 0f; skZ = 0f; capeX = 0f;
                     asleep = true;
                     break;
+                case RigPose.Trance:
+                {
+                    // in a trance (Hopping/: the player is away in an animal): standing still, the arms floating a little
+                    // out and forward with the palms up, the head tipped back, eyes shut, swaying slowly as if dreaming
+                    float sway = Mathf.Sin(time * 0.8f), breath = Mathf.Sin(time * 1.3f);
+                    lL = 0.02f; lR = 0.02f; lLz = -0.06f; lRz = 0.06f; kL = -0.06f; kR = -0.06f; fL = 0.04f; fR = 0.04f;
+                    aL = 0.42f + 0.05f * breath; aR = 0.42f + 0.05f * breath; aLy = 0f; aRy = 0f;
+                    aLz = -0.5f - 0.04f * sway; aRz = 0.5f - 0.04f * sway;
+                    eL = 0.45f; eR = 0.45f; eLz = 0f; eRz = 0f;
+                    bodyPitch = 0.05f + 0.015f * breath; bodyYaw = 0f; bodyRoll = 0.045f * sway;
+                    headPitch = 0.26f + 0.04f * breath; headYaw = 0.12f * Mathf.Sin(time * 0.45f);
+                    bodyY = HipY + 0.008f * breath; bodyZ = 0f;
+                    skX = 0f; skZ = 0f; capeX = -0.04f * sway;
+                    asleep = true;
+                    break;
+                }
                 case RigPose.Ladder:
                 {
                     // on a ladder (World/Ladders.cs): hand over hand, a hand and the other foot reaching up together; the
@@ -622,7 +638,7 @@ namespace Hearthwick.Characters
             // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
             // a wave mid-stride); in the air, riding or sitting the pose places the hips
             // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
-            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer) && swimW <= 0.02f && climbW <= 0.02f;
+            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer or RigPose.Trance) && swimW <= 0.02f && climbW <= 0.02f;
             plant = Mathf.MoveToward(plant, planted ? 1f : 0f, dt * 8f);
             freeY = Mathf.Lerp(freeY, bodyY, k);
             freeZ = Mathf.Lerp(freeZ, bodyZ, k);

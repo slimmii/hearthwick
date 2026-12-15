@@ -89,7 +89,7 @@ namespace Hearthwick.Mcp
                     }
                     if (a.Bool("wait", true)) await c.Seconds(s + 0.1);
                     var p = c.W.Player;
-                    return McpToolResult.Json(new JsonObject { ["position"] = McpCtx.V3(p.Riding?.GlobalPosition ?? p.GlobalPosition), ["focus"] = c.W.Focus?.InteractPrompt, ["mode"] = c.W.Mode.ToString() });
+                    return McpToolResult.Json(new JsonObject { ["position"] = McpCtx.V3(p.Here), ["focus"] = c.W.Focus?.InteractPrompt, ["mode"] = c.W.Mode.ToString() });
                 }, mutates: true);
 
             r.Add("input_tap", "Taps actions once (pressed for two frames, as input events like a key: e.g. interact, jump, cancel opens the menu).", S.Object(

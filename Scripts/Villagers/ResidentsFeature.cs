@@ -183,7 +183,7 @@ namespace Hearthwick.Villagers
         public void Tick(double dt)
         {
             if (needSync) { needSync = false; SyncAll(); }
-            var pp = world.Player.GlobalPosition;
+            var pp = world.Player.Here;   // (where the player's eyes are: in an animal they hopped into, Hopping/)
             foreach (var r in All)
             {
                 if (r.Rig == null || !IsInstanceValid(r.Lot)) continue;

@@ -120,7 +120,14 @@ namespace Hearthwick.Core
         /// <summary>The action was pressed this frame, and not by a key typed into a text field. Ask this instead of
         /// Input.IsActionJustPressed: since Godot 4.3 that stays true for the frame even once the action is let go, so
         /// letting go of the keys while typing does not stop it.</summary>
-        public static bool JustPressed(string action) => !Typing && Input.IsActionJustPressed(action);
+        public static bool JustPressed(string action) => !Typing && (Only == null || Only.Contains(action)) && Input.IsActionJustPressed(action);
+
+        /// <summary>Only these actions are pressed now (null: all of them): in an animal (Hopping/) a player cannot build,
+        /// fish, light a fire or open the bag, so the keys that would are not heard.</summary>
+        public static HashSet<string> Only;
+
+        /// <summary>JustPressed for whoever set Only: their own keys, which Only keeps from everyone else.</summary>
+        public static bool JustPressedAnyway(string action) => !Typing && Input.IsActionJustPressed(action);
 
         /// <summary>Whether `focus` is a text field the keys type into.</summary>
         internal static void Focused(Control focus) =>

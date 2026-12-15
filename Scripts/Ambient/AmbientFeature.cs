@@ -16,8 +16,10 @@ using S = Hearthwick.Mcp.McpSchema;
 namespace Hearthwick.Ambient
 {
     [GameFeature("ambient", 230)]
-    public sealed partial class AmbientFeature : Node3D, IGameFeature
+    public sealed partial class AmbientFeature : Node3D, IGameFeature, Hopping.IHopSource
     {
+        public IEnumerable<Hopping.IHoppable> Hoppables => Animals;
+
         GameWorld world;
         WorldPlan plan;
         Flyers flyers;
@@ -108,6 +110,7 @@ namespace Hearthwick.Ambient
                         bool cub = i >= c.Bears;
                         var bear = new PolarBear { Cave = c, Cub = cub, Leader = cub ? mother : null };
                         bear.Name = $"PolarBear_{Animals.Count}";
+                        bear.Index = Animals.Count;
                         AddChild(bear);
                         var den = c.Rooms[c.Den];
                         bear.Setup(w, plan, den.At, den.Radius * 0.6f, rnd.Next());
@@ -143,6 +146,7 @@ namespace Hearthwick.Ambient
         Animal Spawn(Animal a, PlanYard y, int seed)
         {
             a.Name = $"{a.GetType().Name}_{Animals.Count}";
+            a.Index = Animals.Count;
             AddChild(a);
             a.Setup(world, plan, y.Center, y.Radius, seed);
             Animals.Add(a);
@@ -152,31 +156,39 @@ namespace Hearthwick.Ambient
         public void Tick(double delta)
         {
             float dt = Mathf.Min((float)delta, 0.1f);
-            var player = world.Player.Riding?.GlobalPosition ?? world.Player.GlobalPosition;
+            // (where the player's eyes are: in an animal they hopped into, Hopping/)
+            var player = world.Player.Here;
             bool night = world.Time.Night > 0.6f, follower = SharedWorld.Follower, others = SharedWorld.Others.Count > 0;
+            float myFright = ((IAvatar)world.Player).Fright;
             foreach (var a in Animals)
             {
                 float d = new Vector2(a.Position.X - player.X, a.Position.Z - player.Z).Length();
-                bool asleep = (night && a is Chicken) || a.Away;
+                // (a chicken someone is in stays up at night)
+                bool asleep = ((night && a is Chicken) || a.Away) && a.Hopper == null;
                 bool show = d < a.ShowRange && !asleep;
                 if (a.Visible != show) a.Visible = show;
+                // someone is in it: their game moves it (Hopping/HopFeature.cs, Net/RemotePlayer.cs)
+                if (a.Hopper != null) { if (show) a.SetShadows(d < ShadowRange); continue; }
                 if (follower)
                 {
                     // someone else's game runs it: ours follows
                     if (show) { a.SetShadows(d < ShadowRange); a.FollowNet(dt); }
                     continue;
                 }
-                // ours runs it: near any player (the others' too), shying from the nearest one
-                if (!show && (!others || asleep)) continue;
+                // ours runs it: near any player (the others' too), shying from the nearest one (as much as what they are
+                // frightens it: a person, a dog, a bear, a fellow sheep)
+                if (!show && (!others || asleep)) { if (!show) a.Stray(); continue; }
                 var near = player;
+                float fright = myFright;
                 if (others)
                 {
                     var who = SharedWorld.Nearest(world.Player, a.Position, out float nd);
-                    if (nd >= a.ShowRange || asleep) continue;
+                    if (nd >= a.ShowRange || asleep) { a.Stray(); continue; }
                     near = who.Ground;
+                    fright = who.Fright;
                 }
                 if (show) a.SetShadows(d < ShadowRange);
-                a.Step(dt, near);
+                a.Step(dt, near, fright);
             }
             flyers.Tick(dt, player);
         }

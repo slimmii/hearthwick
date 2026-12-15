@@ -238,7 +238,7 @@ namespace Hearthwick.Ambient
 
         public bool CanInteract(PlayerCharacter p)
         {
-            if (!Visible) return false;
+            if (!Visible || Hopper != null) return false;
             if (!Tamed) return true;
             // a dog at one's heels is always in reach: it is only petted when one turns to it
             var to = GlobalPosition - p.GlobalPosition; to.Y = 0;

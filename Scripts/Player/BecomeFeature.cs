@@ -52,6 +52,9 @@ namespace Hearthwick.Player
 
         /// <summary>Who B would become now (null: nobody in reach).</summary>
         public IBecomable Focus { get; private set; }
+        /// <summary>How well Focus is placed (lower is better: an animal in reach, Hopping/HopFeature.cs, is weighed
+        /// against it, and B goes to the better placed of the two).</summary>
+        public float FocusScore { get; private set; } = float.MaxValue;
 
         /// <summary>The HUD's line (Core/PlayerActions.cs): who B would make you.</summary>
         public IEnumerable<PlayerAction> Actions(GameWorld w)
@@ -87,17 +90,22 @@ namespace Hearthwick.Player
             float dt = (float)delta;
             fx.Tick(dt);
             if (Swapping) Step(dt);
-            Focus = Swapping ? null : Nearest(world.Player, Reach);
+            float score = float.MaxValue;
+            Focus = Swapping ? null : Nearest(world.Player, Reach, out score);
+            FocusScore = Focus != null ? score : float.MaxValue;
+            if (Focus != null && world.Feature<Hopping.HopFeature>() is Hopping.HopFeature hop && hop.Focus != null && hop.FocusScore < FocusScore) Focus = null;
             if (Focus != null && GameInput.JustPressed(Action)) Start(Focus);
         }
 
         /// <summary>The one in reach the player faces most (null: nobody, or the player is busy).</summary>
-        IBecomable Nearest(PlayerCharacter p, float reach)
+        IBecomable Nearest(PlayerCharacter p, float reach) => Nearest(p, reach, out _);
+
+        IBecomable Nearest(PlayerCharacter p, float reach, out float bestScore)
         {
+            bestScore = float.MaxValue;
             if (!PlayerFree(p)) return null;
             var pp = p.GlobalPosition;
             IBecomable best = null;
-            float bestScore = float.MaxValue;
             foreach (var it in world.Interactables)
             {
                 if (it is not IBecomable b || b.Body == null || !IsInstanceValid(b.Body)) continue;

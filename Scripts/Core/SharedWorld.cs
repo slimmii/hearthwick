@@ -20,8 +20,12 @@ namespace Hearthwick.Core
         /// <summary>Their id in the multiplayer game (0 when not in one).</summary>
         int NetId { get; }
         string DisplayName { get; }
-        /// <summary>Where they are: their horse when riding.</summary>
+        /// <summary>Where they are: their horse when riding, the animal they are in when they hopped into one (their body
+        /// stands in a trance meanwhile, Hopping/).</summary>
         Vector3 Ground { get; }
+        /// <summary>How much the farm animals shy from them: 1 a person; in an animal (Hopping/) what that animal is to
+        /// them (0 a fellow sheep, more a dog or a bear).</summary>
+        float Fright => 1f;
         Vector3 FacingDir { get; }
         bool Mounted { get; }
         CharacterRig Rig { get; }

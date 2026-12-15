@@ -346,7 +346,7 @@ namespace Hearthwick.Villagers
         public void Tick(double dt)
         {
             bool evening = Evening;
-            var pp = world.Player.GlobalPosition;
+            var pp = world.Player.Here;   // (where the player's eyes are: in an animal they hopped into, Hopping/)
             if (SharedWorld.Follower)
             {
                 // another game walks them: ours follow
