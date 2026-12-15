@@ -20,6 +20,8 @@
     <Compile Include="../../Scripts/World/Cliffs.cs" />
     <Compile Include="../../Scripts/World/Beach.cs" />
     <Compile Include="../../Scripts/World/WalkLines.cs" />
+    <Compile Include="../../Scripts/World/Woods.cs" />
+    <Compile Include="../../Scripts/World/RoadLamps.cs" />
     <Compile Include="../../Scripts/Bag/Model/*.cs" />
     <Compile Include="../../Scripts/Trade/Model/*.cs" />
     <Compile Include="../../Scripts/Diving/Model/*.cs" />

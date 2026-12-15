@@ -34,6 +34,9 @@ namespace Hearthwick.Fishing
         public float MinCm, MaxCm;
         /// <summary>How common it is where it lives (against the others there).</summary>
         public float Weight = 1f;
+        /// <summary>What a trader pays for one, in coins (Bag/Model/Bag.cs, Trade/Model/Market.cs). Sitting by the water is
+        /// no way to get rich: a bagful of one kind is worth about what a bagful of anything else is.</summary>
+        public int Price = 5;
 
         // ---- its looks, as fractions of its length
         /// <summary>How deep the body is, and how wide.</summary>
@@ -91,85 +94,85 @@ namespace Hearthwick.Fishing
             // ---- ponds and the lake
             All.Add(new FishSpecies
             {
-                Id = "minnow", Name = Loc.N("Minnow"), Note = Loc.N("Tiny and quick. Never alone."), Waters = P | L | R, MinCm = 5, MaxCm = 9, Weight = 9,
+                Id = "minnow", Name = Loc.N("Minnow"), Note = Loc.N("Tiny and quick. Never alone."), Waters = P | L | R, MinCm = 5, MaxCm = 9, Weight = 9, Price = 2,
                 Deep = 0.2f, Wide = 0.11f, Fork = 0.5f, Sail = 0.3f, Back = "#5d6b4a", Side = "#b9c2a8", Belly = "#eef0e4", Fins = "#9aa58a", Mark = "#3d4a34", Marks = FishMarks.Line,
             });
             All.Add(new FishSpecies
             {
-                Id = "goldfish", Name = Loc.N("Goldfish"), Note = Loc.N("Somebody's pet once, I think."), Waters = P, Climate = Climate.Green, Times = Times.Light, MinCm = 8, MaxCm = 16, Weight = 6,
+                Id = "goldfish", Name = Loc.N("Goldfish"), Note = Loc.N("Somebody's pet once, I think."), Waters = P, Climate = Climate.Green, Times = Times.Light, MinCm = 8, MaxCm = 16, Weight = 6, Price = 4,
                 Deep = 0.4f, Wide = 0.16f, Fork = 0.65f, Sail = 0.45f, Back = "#e8702a", Side = "#f59a3c", Belly = "#fbd6a0", Fins = "#f7b267",
             });
             All.Add(new FishSpecies
             {
-                Id = "carp", Name = Loc.N("Carp"), Note = Loc.N("Old, fat and in no hurry."), Waters = P | L, Climate = Climate.Green, MinCm = 30, MaxCm = 70, Weight = 4,
+                Id = "carp", Name = Loc.N("Carp"), Note = Loc.N("Old, fat and in no hurry."), Waters = P | L, Climate = Climate.Green, MinCm = 30, MaxCm = 70, Weight = 4, Price = 8,
                 Deep = 0.34f, Wide = 0.15f, Fork = 0.35f, Sail = 0.35f, Whiskers = true, Back = "#7a6a3a", Side = "#c9a94e", Belly = "#f0e2b0", Fins = "#b0703a",
             });
             All.Add(new FishSpecies
             {
-                Id = "perch", Name = Loc.N("Perch"), Note = Loc.N("Striped like a little tiger."), Waters = L | R, Climate = Climate.Green, Times = Times.Light, MinCm = 15, MaxCm = 35, Weight = 7,
+                Id = "perch", Name = Loc.N("Perch"), Note = Loc.N("Striped like a little tiger."), Waters = L | R, Climate = Climate.Green, Times = Times.Light, MinCm = 15, MaxCm = 35, Weight = 7, Price = 5,
                 Deep = 0.3f, Wide = 0.12f, Fork = 0.3f, Sail = 0.55f, Back = "#5a7040", Side = "#a8b85a", Belly = "#f1eecf", Fins = "#e0553a", Mark = "#2f3a2a", Marks = FishMarks.Bars,
             });
             All.Add(new FishSpecies
             {
-                Id = "pike", Name = Loc.N("Pike"), Note = Loc.N("All teeth and patience."), Waters = L, Climate = Climate.Green, Times = Times.Dawn | Times.Dusk, MinCm = 50, MaxCm = 110, Weight = 2.5f,
+                Id = "pike", Name = Loc.N("Pike"), Note = Loc.N("All teeth and patience."), Waters = L, Climate = Climate.Green, Times = Times.Dawn | Times.Dusk, MinCm = 50, MaxCm = 110, Weight = 2.5f, Price = 12,
                 Deep = 0.15f, Wide = 0.1f, Fork = 0.45f, Sail = 0.3f, Back = "#4e6240", Side = "#8fa068", Belly = "#e9e8cc", Fins = "#b9884a", Mark = "#dfe6b8", Marks = FishMarks.Spots,
             });
             All.Add(new FishSpecies
             {
-                Id = "catfish", Name = Loc.N("Catfish"), Note = Loc.N("Only stirs after dark."), Waters = L, Climate = Climate.Green, Times = Times.Dusk | Times.Night, MinCm = 60, MaxCm = 130, Weight = 2.5f,
+                Id = "catfish", Name = Loc.N("Catfish"), Note = Loc.N("Only stirs after dark."), Waters = L, Climate = Climate.Green, Times = Times.Dusk | Times.Night, MinCm = 60, MaxCm = 130, Weight = 2.5f, Price = 14,
                 Deep = 0.2f, Wide = 0.16f, Fork = 0.1f, Sail = 0.2f, Whiskers = true, Back = "#3f4248", Side = "#6a6d72", Belly = "#d9d6cc", Fins = "#55585e",
             });
             // ---- rivers
             All.Add(new FishSpecies
             {
-                Id = "trout", Name = Loc.N("Brown Trout"), Note = Loc.N("Holds still in the current."), Waters = R, MinCm = 20, MaxCm = 50, Weight = 7,
+                Id = "trout", Name = Loc.N("Brown Trout"), Note = Loc.N("Holds still in the current."), Waters = R, MinCm = 20, MaxCm = 50, Weight = 7, Price = 7,
                 Deep = 0.24f, Wide = 0.12f, Fork = 0.25f, Sail = 0.35f, Back = "#7a5a34", Side = "#c79a52", Belly = "#f3e6c2", Fins = "#d98a4a", Mark = "#a3342a", Marks = FishMarks.Spots,
             });
             All.Add(new FishSpecies
             {
-                Id = "grayling", Name = Loc.N("Grayling"), Note = Loc.N("That fin is a sail."), Waters = R, Climate = Climate.Green, Times = Times.Day, MinCm = 25, MaxCm = 45, Weight = 3,
+                Id = "grayling", Name = Loc.N("Grayling"), Note = Loc.N("That fin is a sail."), Waters = R, Climate = Climate.Green, Times = Times.Day, MinCm = 25, MaxCm = 45, Weight = 3, Price = 8,
                 Deep = 0.24f, Wide = 0.11f, Fork = 0.5f, Sail = 0.95f, Back = "#5b6478", Side = "#a9b0c4", Belly = "#eef0f4", Fins = "#8a5a9a", Mark = "#3d4458", Marks = FishMarks.Line,
             });
             All.Add(new FishSpecies
             {
-                Id = "salmon", Name = Loc.N("Salmon"), Note = Loc.N("On its way upstream."), Waters = R | S, Times = Times.Light, MinCm = 50, MaxCm = 100, Weight = 2.5f,
+                Id = "salmon", Name = Loc.N("Salmon"), Note = Loc.N("On its way upstream."), Waters = R | S, Times = Times.Light, MinCm = 50, MaxCm = 100, Weight = 2.5f, Price = 14,
                 Deep = 0.22f, Wide = 0.12f, Fork = 0.4f, Sail = 0.3f, Back = "#4a6878", Side = "#dcbcc0", Belly = "#f6f2ee", Fins = "#7c8d98", Mark = "#2f3d48", Marks = FishMarks.Spots,
             });
             // ---- the sea
             All.Add(new FishSpecies
             {
-                Id = "herring", Name = Loc.N("Herring"), Note = Loc.N("Silver, by the hundred."), Waters = S, MinCm = 15, MaxCm = 30, Weight = 9,
+                Id = "herring", Name = Loc.N("Herring"), Note = Loc.N("Silver, by the hundred."), Waters = S, MinCm = 15, MaxCm = 30, Weight = 9, Price = 4,
                 Deep = 0.22f, Wide = 0.1f, Fork = 0.7f, Sail = 0.3f, Back = "#35607a", Side = "#c5d6de", Belly = "#f4f8fa", Fins = "#7f99a8",
             });
             All.Add(new FishSpecies
             {
-                Id = "mackerel", Name = Loc.N("Mackerel"), Note = Loc.N("Fast. Wavy stripes."), Waters = S, Climate = Climate.Green, Times = Times.Light, MinCm = 25, MaxCm = 45, Weight = 6,
+                Id = "mackerel", Name = Loc.N("Mackerel"), Note = Loc.N("Fast. Wavy stripes."), Waters = S, Climate = Climate.Green, Times = Times.Light, MinCm = 25, MaxCm = 45, Weight = 6, Price = 6,
                 Deep = 0.2f, Wide = 0.11f, Fork = 0.85f, Sail = 0.3f, Back = "#1f6a72", Side = "#b8d8d0", Belly = "#f6faf6", Fins = "#5a8088", Mark = "#17383c", Marks = FishMarks.Bars,
             });
             All.Add(new FishSpecies
             {
-                Id = "cod", Name = Loc.N("Cod"), Note = Loc.N("A whisker on its chin."), Waters = S, MinCm = 40, MaxCm = 100, Weight = 3,
+                Id = "cod", Name = Loc.N("Cod"), Note = Loc.N("A whisker on its chin."), Waters = S, MinCm = 40, MaxCm = 100, Weight = 3, Price = 10,
                 Deep = 0.24f, Wide = 0.14f, Fork = 0.15f, Sail = 0.35f, Whiskers = true, Back = "#7a7048", Side = "#b7a970", Belly = "#eee8d2", Fins = "#94885a", Mark = "#5a5234", Marks = FishMarks.Spots,
             });
             All.Add(new FishSpecies
             {
-                Id = "wrasse", Name = Loc.N("Wrasse"), Note = Loc.N("Dressed for a festival."), Waters = S, Climate = Climate.Green, Times = Times.Day, MinCm = 20, MaxCm = 40, Weight = 3,
+                Id = "wrasse", Name = Loc.N("Wrasse"), Note = Loc.N("Dressed for a festival."), Waters = S, Climate = Climate.Green, Times = Times.Day, MinCm = 20, MaxCm = 40, Weight = 3, Price = 9,
                 Deep = 0.32f, Wide = 0.13f, Fork = 0.1f, Sail = 0.4f, Back = "#2f8a6a", Side = "#f08a3c", Belly = "#f6d27a", Fins = "#3a7fc0", Mark = "#2f5fa0", Marks = FishMarks.Line,
             });
             All.Add(new FishSpecies
             {
-                Id = "lanternfish", Name = Loc.N("Lanternfish"), Note = Loc.N("Glows, like a tiny lantern."), Waters = S, Times = Times.Night, MinCm = 10, MaxCm = 18, Weight = 4,
+                Id = "lanternfish", Name = Loc.N("Lanternfish"), Note = Loc.N("Glows, like a tiny lantern."), Waters = S, Times = Times.Night, MinCm = 10, MaxCm = 18, Weight = 4, Price = 12,
                 Deep = 0.26f, Wide = 0.12f, Fork = 0.5f, Sail = 0.3f, Back = "#23304a", Side = "#3a4a6a", Belly = "#7a8aaa", Fins = "#4a5a7a", Mark = "#c8f4ff", Marks = FishMarks.Spots, Glows = true,
             });
             // ---- the snowy north
             All.Add(new FishSpecies
             {
-                Id = "char", Name = Loc.N("Arctic Char"), Note = Loc.N("Red belly, cold water."), Waters = P | L | R, Climate = Climate.Snow, MinCm = 30, MaxCm = 60, Weight = 6,
+                Id = "char", Name = Loc.N("Arctic Char"), Note = Loc.N("Red belly, cold water."), Waters = P | L | R, Climate = Climate.Snow, MinCm = 30, MaxCm = 60, Weight = 6, Price = 10,
                 Deep = 0.23f, Wide = 0.12f, Fork = 0.35f, Sail = 0.32f, Back = "#3f5a52", Side = "#7c9a8a", Belly = "#e8683a", Fins = "#e0502c", Mark = "#f2e6d0", Marks = FishMarks.Spots,
             });
             All.Add(new FishSpecies
             {
-                Id = "whitefish", Name = Loc.N("Whitefish"), Note = Loc.N("Pale as the ice above it."), Waters = P | L | R, Climate = Climate.Snow, Times = Times.Light, MinCm = 20, MaxCm = 40, Weight = 6,
+                Id = "whitefish", Name = Loc.N("Whitefish"), Note = Loc.N("Pale as the ice above it."), Waters = P | L | R, Climate = Climate.Snow, Times = Times.Light, MinCm = 20, MaxCm = 40, Weight = 6, Price = 8,
                 Deep = 0.24f, Wide = 0.11f, Fork = 0.6f, Sail = 0.32f, Back = "#8a9aa6", Side = "#dfe7ec", Belly = "#fbfdfd", Fins = "#a9b6c0",
             });
         }

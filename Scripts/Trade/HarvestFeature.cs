@@ -1,7 +1,9 @@
 // What lies about to be picked up and sold (where: Model/Harvest.cs, from the seed and the day): ripe (red) cabbages and
-// pumpkins between the rows of the fields, windfalls in the old orchard, oysters on the seabed near the harbour. They
-// glint, bubbles rise from the oysters. E takes one into the bag. At six in the morning there are new ones,
-// somewhere else.
+// pumpkins, beans and lavender between the rows of the fields, windfalls in the old orchard, honey by the hives, berries
+// on the bushes (which stand there for good, Harvest.Places, drawn here as well), chanterelles in the woods, cockles on the
+// beach, oysters on the seabed near the harbour, black pearls in the great clams of the deep, crystals in the caves,
+// edelweiss on the heights. They glint, bubbles rise from the shells. E takes one into the bag. At six in the morning
+// there are new ones, somewhere else. A great clam shuts itself when somebody without a tail comes near.
 //
 // They are everyone's: the game that keeps the shared world (SharedWorld's authority) knows what was taken (HarvestDay),
 // and saves it with the world. A follower asks for a thing (`harvest_take`: the day and its number); the first to ask gets
@@ -31,15 +33,44 @@ namespace Hearthwick.Trade
     {
         /// <summary>They are made this near the camera, and dropped a little farther off; nothing glints beyond Glint.</summary>
         const float Near = 95f, Drop = 110f, Glint = 80f;
-        const int Glints = 240, Stars = 3, Bubbles = 160, PerOyster = 6;
+        const int Glints = 300, Stars = 3, Bubbles = 260, PerOyster = 6, PerClam = 14;
+        /// <summary>A great clam shuts when somebody who is no mermaid is this near.</summary>
+        const float ClamShy = 6f;
 
         sealed class Node
         {
             public Find Find;
             public Node3D Root, Upper;
             public Pickup Pickup;
-            public float Gape = TradeMeshes.OysterShut, Surface;
+            public Transform3D Hinge;
+            public float Gape, Surface;
         }
+
+        /// <summary>How a kind of find looks and is taken: how much bigger than its mesh (the ripe ones stand out between the
+        /// others of their row), how high it stands, from how far off and above it is taken, what the interact key says.</summary>
+        sealed record Way(float Big, float High, float Reach, float Height, string Prompt, Func<Node3D> Model);
+
+        static Node3D Of(Mesh m) { var n = new Node3D(); n.AddChild(new MeshInstance3D { Mesh = m }); return n; }
+
+        static readonly Dictionary<string, Way> ways = new()
+        {
+            [BagItems.Cabbage] = new(1.45f, 0.5f, 1.9f, 1.5f, Loc.N("Pick the red cabbage"), () => Of(TradeMeshes.GrowingCabbage)),
+            [BagItems.Pumpkin] = new(1.5f, 0.72f, 1.9f, 1.5f, Loc.N("Pick the pumpkin"), () => Of(TradeMeshes.GrowingPumpkin)),
+            [BagItems.Apple] = new(1.25f, 0.22f, 1.9f, 1.5f, Loc.N("Pick up the apple"), TradeMeshes.NewApple),
+            [BagItems.Nacre] = new(1.1f, 0.36f, 2.4f, 2f, Loc.N("Open the oyster"), TradeMeshes.NewNacre),
+            [BagItems.Pearl] = new(1.1f, 0.36f, 2.4f, 2f, Loc.N("Open the oyster"), TradeMeshes.NewPearl),
+            [BagItems.Beans] = new(1.08f, 2.1f, 1.9f, 1.5f, Loc.N("Pick the beans"), () => Of(TradeMeshes.WildBeans)),
+            [BagItems.Lavender] = new(1.2f, 0.85f, 1.9f, 1.5f, Loc.N("Pick the lavender"), () => Of(TradeMeshes.WildLavender)),
+            [BagItems.Honey] = new(1.4f, 0.5f, 1.9f, 1.5f, Loc.N("Take the honey"), TradeMeshes.NewHoney),
+            [BagItems.Blackberry] = new(1f, 0.2f, 1.9f, 2f, Loc.N("Pick the blackberries"), () => Of(TradeMeshes.BlackberrySpray)),
+            [BagItems.Winterberry] = new(1f, 0.3f, 1.9f, 2f, Loc.N("Pick the winterberries"), () => Of(TradeMeshes.WinterberrySpray)),
+            [BagItems.Mushroom] = new(1.5f, 0.36f, 1.9f, 1.5f, Loc.N("Pick the chanterelles"), TradeMeshes.NewMushrooms),
+            [BagItems.Cockle] = new(1.5f, 0.22f, 1.9f, 1.5f, Loc.N("Pick up the cockle"), TradeMeshes.NewCockle),
+            [BagItems.BlackPearl] = new(2.1f, 1.15f, 3.2f, 2.8f, Loc.N("Open the great clam"), TradeMeshes.NewBlackPearl),
+            [BagItems.GlowCrystal] = new(1.5f, 0.5f, 2f, 1.8f, Loc.N("Take the glow crystal"), TradeMeshes.NewGlowCrystal),
+            [BagItems.Edelweiss] = new(1.5f, 0.6f, 2f, 1.8f, Loc.N("Pick the edelweiss"), () => Of(TradeMeshes.WildEdelweiss)),
+        };
+        static Way WayOf(Find f) => ways[f.Item];
 
         GameWorld world;
         WorldPlan plan;
@@ -49,6 +80,7 @@ namespace Hearthwick.Trade
         readonly HashSet<int> known = new();
         /// <summary>Asked for and not heard of yet: the find, what it is, since when.</summary>
         readonly Dictionary<int, (string Item, float At)> asked = new();
+        readonly Instancer bushes = new();
         Swarm glints, bubbles;
         float clock, lookT;
 
@@ -74,7 +106,11 @@ namespace Hearthwick.Trade
             {
                 if (o is not GroundChange ch) return;
                 foreach (var n in nodes.Values) if (ch.Contains(n.Find.At.X, n.Find.At.Z)) Lay(n);
+                bushes.Adjust(ch, BushRoom);
             });
+            InstKind bramble = new() { Id = "bramble", Mesh = TradeMeshes.BrambleBush, VisibleTo = 260f }, holly = new() { Id = "winterberry", Mesh = TradeMeshes.WinterberryBush, VisibleTo = 220f };
+            foreach (var b in Harvest.Places(w.HF).Bushes) bushes.Add(b.Item == BagItems.Winterberry ? holly : bramble, Instancer.Stand(b.At.X, w.HF.Height(b.At.X, b.At.Z) - 0.04f, b.At.Z, b.Yaw, b.Scale));
+            bushes.Build(this, "Bush_");
             BuildFx();
         }
 
@@ -99,7 +135,7 @@ namespace Hearthwick.Trade
             foreach (var n in nodes.Values) Remove(n);
             nodes.Clear();
             asked.Clear();
-            finds = day.Day == int.MinValue ? new List<Find>() : Harvest.Make(world.HF, day.Day, Orchard.Planted, (x, z) => plan.OnProp(x, z, 0.35f));
+            finds = day.Day == int.MinValue ? new List<Find>() : Harvest.Make(world.HF, day.Day, Orchard.Planted, (x, z) => plan.OnProp(x, z, 0.35f), plan.Props.Where(p => p.Id == "beehive").Select(p => new P2(p.X, p.Z)).ToList());
             lookT = 0f;
         }
 
@@ -122,7 +158,18 @@ namespace Hearthwick.Trade
         }
 
         /// <summary>Somebody built over it.</summary>
-        static bool Covered(Find f) => WorldLayout.NearLot(f.At, f.Kind == FindKind.Oyster ? 0.5f : 0.2f);
+        static bool Covered(Find f) => float.IsNaN(f.Floor) && (f.Kind == FindKind.Berry ? WorldLayout.NearLot(Bush.Of(f), BushRoom) : WorldLayout.NearLot(f.At, IsShell(f) ? 0.5f : 0.2f));
+        const float BushRoom = 1f;
+        /// <summary>It lies on the seabed and opens.</summary>
+        static bool IsShell(Find f) => f.Kind is FindKind.Oyster or FindKind.Clam;
+
+        /// <summary>What it lies on: the ground, a cave's floor, as high up its bush as it hangs.</summary>
+        float FootOf(Find f)
+        {
+            if (!float.IsNaN(f.Floor)) return f.Floor;
+            var at = f.Kind == FindKind.Berry ? Bush.Of(f) : f.At;
+            return world.HF.Height(at.X, at.Z) + f.Up;
+        }
 
         // ---------------------------------------------------------------- taking
 
@@ -131,6 +178,7 @@ namespace Hearthwick.Trade
         {
             if (!There(f)) return Loc.N("Someone was quicker.");
             if (world.Feature<BagFeature>() is not BagFeature bag) return Loc.N("You have no bag.");
+            if (f.Kind == FindKind.Clam && !world.Player.Mermaid) return Loc.N("It won't budge. Perhaps for somebody with a tail...");
             if (asked.ContainsKey(f.Id)) return null;
             if (bag.Bag.Room(f.Item) - asked.Values.Count(a => a.Item == f.Item) <= 0) return Loc.N("No more room in your bag for this: {0}");
             if (SharedWorld.Follower) asked[f.Id] = (f.Item, clock);
@@ -168,38 +216,34 @@ namespace Hearthwick.Trade
 
         // ---------------------------------------------------------------- in the world
 
-        /// <summary>The ripe ones stand out between the others of their row.</summary>
-        static float Big(Find f) => f.Item switch { BagItems.Cabbage => 1.45f, BagItems.Pumpkin => 1.5f, BagItems.Apple => 1.25f, _ => 1.1f };
-        /// <summary>How high it stands.</summary>
-        static float High(Find f) => f.Item switch { BagItems.Cabbage => 0.5f, BagItems.Pumpkin => 0.72f, BagItems.Apple => 0.22f, _ => 0.36f } * f.Scale;
-
-        static Mesh MeshOf(Find f) => f.Item == BagItems.Cabbage ? TradeMeshes.GrowingCabbage : TradeMeshes.GrowingPumpkin;
-
         Node Build(Find f)
         {
+            var way = WayOf(f);
             var n = new Node { Find = f, Root = new Node3D { Name = f.Item + f.Id } };
             AddChild(n.Root);
-            n.Pickup = new Pickup
+            n.Pickup = new Pickup { Name = "Pickup", Item = f.Item, Take = () => Press(f), Reach = way.Reach, Height = way.Height, Prompt = way.Prompt, Model = way.Model() };
+            if (IsShell(f))
             {
-                Name = "Pickup", Item = f.Item, Take = () => Press(f), Reach = f.Kind == FindKind.Oyster ? 2.4f : 1.9f, Height = f.Kind == FindKind.Oyster ? 2f : 1.5f,
-                Prompt = f.Kind switch { FindKind.Oyster => Loc.N("Open the oyster"), FindKind.Windfall => Loc.N("Pick up the apple"), _ => f.Item == BagItems.Cabbage ? Loc.N("Pick the red cabbage") : Loc.N("Pick the pumpkin") },
-            };
-            if (f.Kind == FindKind.Oyster)
-            {
-                n.Root.AddChild(new MeshInstance3D { Mesh = TradeMeshes.OysterLower, VisibilityRangeEnd = 80f });
-                n.Upper = new Node3D { Transform = TradeMeshes.OysterHinge };
-                n.Upper.AddChild(new MeshInstance3D { Mesh = TradeMeshes.OysterUpper, VisibilityRangeEnd = 80f });
+                bool clam = f.Kind == FindKind.Clam;
+                n.Root.AddChild(new MeshInstance3D { Mesh = clam ? TradeMeshes.ClamLower : TradeMeshes.OysterLower, VisibilityRangeEnd = 80f });
+                n.Hinge = clam ? TradeMeshes.ClamHinge : TradeMeshes.OysterHinge;
+                n.Upper = new Node3D { Transform = n.Hinge };
+                n.Upper.AddChild(new MeshInstance3D { Mesh = clam ? TradeMeshes.ClamUpper : TradeMeshes.OysterUpper, VisibilityRangeEnd = 80f });
                 n.Root.AddChild(n.Upper);
-                n.Pickup.Position = TradeMeshes.OysterHeart;
-                n.Pickup.Model = f.Item == BagItems.Pearl ? TradeMeshes.NewPearl() : TradeMeshes.NewNacre();
+                n.Pickup.Position = clam ? TradeMeshes.ClamHeart : TradeMeshes.OysterHeart;
                 // (whoever looks closely sees which of them has a pearl: it lies in the gap)
-                n.Pickup.Model.Position = Vector3.Down * 0.045f;
-                n.Gape = day.Taken.Contains(f.Id) ? TradeMeshes.OysterOpen : TradeMeshes.OysterShut;
+                n.Pickup.Model.Position = Vector3.Down * (clam ? 0.085f : 0.045f);
+                n.Gape = GapeOf(n);
             }
-            else
+            // (a crystal lights its corner of the cave, a black pearl its shell and the sand before it, so it is seen from afar)
+            if (f.Kind is FindKind.Crystal or FindKind.Clam)
             {
-                n.Pickup.Model = f.Kind == FindKind.Windfall ? TradeMeshes.NewApple() : new Node3D();
-                if (f.Kind == FindKind.Crop) n.Pickup.Model.AddChild(new MeshInstance3D { Mesh = MeshOf(f) });
+                bool pearl = f.Kind == FindKind.Clam;
+                n.Pickup.Model.AddChild(new OmniLight3D
+                {
+                    Position = pearl ? new Vector3(0f, 0.12f, -0.3f) : Vector3.Up * 0.35f, LightColor = Palette.Hex(pearl ? "#c79bff" : "#ffb84a"), LightEnergy = pearl ? 2.4f : 1.3f,
+                    OmniRange = pearl ? 5f : 4.5f, OmniAttenuation = 1.3f, ShadowEnabled = false, DistanceFadeEnabled = true, DistanceFadeBegin = 35f, DistanceFadeLength = 12f,
+                });
             }
             n.Pickup.AddChild(n.Pickup.Model);
             n.Root.AddChild(n.Pickup);
@@ -208,12 +252,23 @@ namespace Hearthwick.Trade
             return n;
         }
 
+        /// <summary>How far a shell stands open: a taken one wide till morning, an oyster a crack, a clam so its pearl shows, unless
+        /// somebody with legs is about.</summary>
+        float GapeOf(Node n)
+        {
+            bool open = day.Taken.Contains(n.Find.Id);
+            if (n.Find.Kind != FindKind.Clam) return open ? TradeMeshes.OysterOpen : TradeMeshes.OysterShut + 0.04f * Mathf.Sin(clock * 0.8f + n.Find.Id);
+            if (open) return TradeMeshes.ClamOpen;
+            var who = SharedWorld.Nearest(world.Player, n.Root.Position, out float far);
+            return far < ClamShy && who?.Rig is { Mermaid: false } ? TradeMeshes.ClamShut : TradeMeshes.ClamGape + 0.05f * Mathf.Sin(clock * 0.6f + n.Find.Id);
+        }
+
         /// <summary>Puts it on the ground as it lies now.</summary>
         void Lay(Node n)
         {
             var f = n.Find;
-            float y = world.HF.Height(f.At.X, f.At.Z), water = world.HF.WaterAt(f.At.X, f.At.Z);
-            n.Root.Transform = new Transform3D(new Basis(Vector3.Up, f.Yaw).Scaled(Vector3.One * f.Scale * Big(f)), new Vector3(f.At.X, y - 0.01f, f.At.Z));
+            float y = FootOf(f), water = world.HF.WaterAt(f.At.X, f.At.Z);
+            n.Root.Transform = new Transform3D(new Basis(Vector3.Up, f.Yaw).Scaled(Vector3.One * f.Scale * WayOf(f).Big), new Vector3(f.At.X, y - 0.01f, f.At.Z));
             n.Surface = float.IsNaN(water) ? y : water;
         }
 
@@ -241,8 +296,8 @@ namespace Hearthwick.Trade
                 foreach (var f in finds)
                 {
                     float d = Mathf.Min(new Vector2(f.At.X - eye.X, f.At.Z - eye.Z).Length(), new Vector2(f.At.X - me.X, f.At.Z - me.Z).Length());
-                    // (an empty oyster stays to be seen, whatever else was taken does not)
-                    bool show = d < (nodes.ContainsKey(f.Id) ? Drop : Near) && f.Players <= day.Players && (!day.Taken.Contains(f.Id) || f.Kind == FindKind.Oyster) && !Covered(f);
+                    // (an empty shell stays to be seen, whatever else was taken does not)
+                    bool show = d < (nodes.ContainsKey(f.Id) ? Drop : Near) && f.Players <= day.Players && (!day.Taken.Contains(f.Id) || IsShell(f)) && !Covered(f);
                     if (show && !nodes.ContainsKey(f.Id)) nodes[f.Id] = Build(f);
                     else if (!show && nodes.TryGetValue(f.Id, out var n) && !n.Pickup.Flying) { Remove(n); nodes.Remove(f.Id); }
                 }
@@ -251,9 +306,8 @@ namespace Hearthwick.Trade
             {
                 n.Pickup.Here = day.There(n.Find);
                 if (n.Upper == null) continue;
-                bool open = day.Taken.Contains(n.Find.Id);
-                n.Gape = Mathf.MoveToward(n.Gape, open ? TradeMeshes.OysterOpen : TradeMeshes.OysterShut + 0.04f * Mathf.Sin(clock * 0.8f + n.Find.Id), dt * 4f);
-                n.Upper.Basis = TradeMeshes.OysterHinge.Basis * new Basis(Vector3.Right, n.Gape);
+                n.Gape = Mathf.MoveToward(n.Gape, GapeOf(n), dt * (n.Find.Kind == FindKind.Clam ? 2f : 4f));
+                n.Upper.Basis = n.Hinge.Basis * new Basis(Vector3.Right, n.Gape);
                 // (a piece of shell is bigger than the oyster it is cut from: not to be seen before it comes out)
                 if (n.Find.Item == BagItems.Nacre && !n.Pickup.Flying) n.Pickup.Model.Scale = Vector3.One * 0.01f;
             }
@@ -279,7 +333,7 @@ namespace Hearthwick.Trade
 
         static float H(int i, int k) => Faceted.H(i, 7300 + k);
 
-        /// <summary>A few stars twinkle over each find; bubbles wobble up from the oysters and pop on the
+        /// <summary>A few stars twinkle over each find; bubbles wobble up from the oysters and the clams and pop on the
         /// surface, where a swimmer (or someone in a boat) sees them. All a function of the clock.</summary>
         void Fx(Vector3 eye)
         {
@@ -299,18 +353,19 @@ namespace Hearthwick.Trade
                     float period = 1.5f + 0.7f * H(id * 3 + k, 0), t = clock / period + H(id * 3 + k, 1);
                     int life = (int)t, seed = (id * 3 + k) * 31 + life;
                     float f = t - life, flash = Mathf.Sin(Mathf.Pi * f), a = Mathf.Tau * H(seed, 2), r = 0.1f + 0.22f * H(seed, 7);
-                    var p = at + new Vector3(Mathf.Cos(a) * r, High(n.Find) + 0.1f + 0.28f * H(seed, 8) + 0.1f * f, Mathf.Sin(a) * r);
+                    var p = at + new Vector3(Mathf.Cos(a) * r, WayOf(n.Find).High * n.Find.Scale + 0.1f + 0.28f * H(seed, 8) + 0.1f * f, Mathf.Sin(a) * r);
                     float s = (0.055f + 0.03f * H(seed, 9)) * flash * size;
                     glints.Set(g++, new Transform3D(new Basis(Vector3.Up, clock * 1.6f + id + k).Scaled(new Vector3(s, s * 1.7f, s)), p), new Color(n.Upper != null ? cool : warm, flash), default);
                 }
                 if (n.Upper == null) continue;
                 float top = n.Surface + 0.02f, from = at.Y + 0.25f;
-                for (int k = 0; k < PerOyster && b < Bubbles; k++)
+                int many = n.Find.Kind == FindKind.Clam ? PerClam : PerOyster;
+                for (int k = 0; k < many && b < Bubbles; k++)
                 {
-                    float rise = (top - from) / 0.9f, life = rise + 0.5f, t = clock / life + (k + H(id, 3)) / PerOyster;
+                    float rise = (top - from) / 0.9f, life = rise + 0.5f, t = clock / life + (k + H(id, 3)) / many;
                     int seed = id * 17 + k + (int)t * 5;
                     float f = (t - (int)t) * life, y = Mathf.Min(top, from + f * 0.9f), pop = Mathf.Clamp((f - rise) / 0.5f, 0f, 1f);
-                    float a = Mathf.Tau * H(seed, 4), r = 0.05f + 0.1f * (y - from) * H(seed, 5);
+                    float a = Mathf.Tau * H(seed, 4), r = 0.05f + 0.1f * Mathf.Min(y - from, 9f) * H(seed, 5);
                     var p = new Vector3(at.X + Mathf.Cos(a + f) * r, y, at.Z + Mathf.Sin(a + f) * r);
                     // (popped: a ring of foam that spreads and fades)
                     float big = (0.018f + 0.02f * H(seed, 6)) * Mathf.Clamp(size, 1f, 3.6f);
@@ -334,20 +389,22 @@ namespace Hearthwick.Trade
 
         JsonObject Row(Find f, Vector3 me)
         {
-            float y = world.HF.Height(f.At.X, f.At.Z), water = world.HF.WaterAt(f.At.X, f.At.Z);
+            float y = FootOf(f), water = world.HF.WaterAt(f.At.X, f.At.Z);
             var o = new JsonObject
             {
                 ["id"] = f.Id, ["item"] = f.Kind == FindKind.Oyster && Agents.AgentMode.Fair ? "oyster" : f.Item, ["kind"] = f.Kind.ToString().ToLowerInvariant(), ["where"] = f.Group, ["x"] = Math.Round(f.At.X, 1), ["z"] = Math.Round(f.At.Z, 1),
                 ["distance"] = Math.Round(new Vector2(f.At.X - me.X, f.At.Z - me.Z).Length(), 1),
             };
-            if (f.Kind == FindKind.Oyster) o["depth"] = Math.Round(water - y, 1);
+            if (IsShell(f)) o["depth"] = Math.Round(water - y, 1);
+            if (f.Kind is FindKind.Crystal or FindKind.Flower) o["y"] = Math.Round(y, 1);
             return o;
         }
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("harvest_list", "What lies about today to be picked up and sold to traders, nearest first: red cabbages and orange pumpkins in the fields (the green ones are not ripe), apples in the old orchard, " +
-                "oysters on the seabed near the harbour (dive for them: mother-of-pearl, some with a pearl). It is shared by all players; at six in the morning there is new. " +
+            r.AddSync("harvest_list", "What lies about today to be picked up and sold to traders, nearest first: red cabbages, orange pumpkins, beans and lavender in the fields (the green ones are not ripe), apples in the old orchard, honey by the hives, " +
+                "blackberries and mushrooms in the woods, cockles on the beach, oysters on the seabed near the harbour (dive for them: mother-of-pearl, some with a pearl), black pearls in the great clams of the deep (only a mermaid opens " +
+                "one), winterberries in the snow, glow crystals in the caves, edelweiss on the summits and high ledges. It is shared by all players; at six in the morning there is new. " +
                 "Pick things up with harvest_pick or the interact key.", S.Object(
                     ("item", S.Str("Only this: an item's id, or 'oyster'.")), ("limit", S.Num("How many to list (default 12).", 1, 200))), (c, a) =>
             {
@@ -363,7 +420,7 @@ namespace Hearthwick.Trade
             });
 
             r.Add("harvest_pick", "Picks up one of the day's finds within reach (the nearest, or id from harvest_list), as the interact key does: it goes into the bag. " +
-                "go: puts the player next to it first (an oyster: under water beside it).", S.Object(
+                "A great clam opens only for a mermaid. go: puts the player next to it first (a shell: under water beside it).", S.Object(
                     ("id", S.Num("Which one (harvest_list).")), ("item", S.Str("The nearest of this item.")), ("go", S.Bool("Go there first (for tests).")), ("take", S.Bool("Take it (default), or only stand there."))), async (c, a) =>
             {
                 var p = c.W.Player;
@@ -375,20 +432,28 @@ namespace Hearthwick.Trade
                 if (!There(f)) throw new McpToolException("that one is taken");
                 if (a.Bool("go", false))
                 {
-                    var y = world.HF.Height(f.At.X, f.At.Z);
-                    var off = new Vector3(0.75f, f.Kind == FindKind.Oyster ? 0.5f : 0.1f, 0.75f);
-                    var at = f.Kind == FindKind.Oyster ? new Vector3(f.At.X, y, f.At.Z) + off : c.W.Terrain.OnGround(f.At.X + off.X, f.At.Z + off.Z) + Vector3.Up * 0.1f;
+                    float y = FootOf(f);
+                    bool shell = IsShell(f), cave = !float.IsNaN(f.Floor);
+                    var off = new Vector3(0.75f, shell ? 0.5f : 0.1f, 0.75f) * (f.Kind == FindKind.Clam ? 2f : 1f);
+                    // (berries: in front of them, away from the bush; a crystal: where the cave has a floor)
+                    if (f.Kind == FindKind.Berry) off = new Vector3(-Mathf.Sin(f.Yaw), 0.1f, -Mathf.Cos(f.Yaw)) * 0.95f;
+                    for (int k = 0; cave && k < 8; k++)
+                    {
+                        var d8 = Vector3.Forward.Rotated(Vector3.Up, k * Mathf.Pi / 4f) * 1.1f;
+                        if (Caves.CaveLayout.Get(world.HF).At(f.At.X, y + 1f, f.At.Z) is not { } c8 || c8.FloorAt(f.At.X + d8.X, f.At.Z + d8.Z, y) is not (float fy and > -1e6f) || Mathf.Abs(fy - y) > 0.5f) continue;
+                        off = d8 with { Y = fy - y + 0.1f };
+                        break;
+                    }
+                    var at = shell || cave ? new Vector3(f.At.X, y, f.At.Z) + off : c.W.Terrain.OnGround(f.At.X + off.X, f.At.Z + off.Z) + Vector3.Up * 0.1f;
                     float yaw = Mathf.Atan2(off.X, off.Z);
                     p.Teleport(at, yaw);
-                    if (f.Kind == FindKind.Oyster) p.Rest();
+                    if (shell) p.DiveNow();
                     c.W.Cam.Yaw = yaw; c.W.Cam.Pitch = 0.35f; c.W.Cam.Snap();
                     lookT = 0f;
                     await c.Frames(4);
-                    // (down where one was put: a moment of the dive key, or one floats up)
-                    if (f.Kind == FindKind.Oyster) { GameInput.Hold(GameInput.Walk, 0.1); await c.Frames(3); }
                 }
-                var d = p.GlobalPosition - new Vector3(f.At.X, world.HF.Height(f.At.X, f.At.Z), f.At.Z);
-                if (new Vector2(d.X, d.Z).Length() > 2.8f || Mathf.Abs(d.Y) > 2.4f) throw new McpToolException($"it is {d.Length():0.0} m away: get within 2 m of it first");
+                var d = p.GlobalPosition - new Vector3(f.At.X, FootOf(f) - f.Up, f.At.Z);
+                if (new Vector2(d.X, d.Z).Length() > WayOf(f).Reach + 0.4f || Mathf.Abs(d.Y) > 2.4f) throw new McpToolException($"it is {d.Length():0.0} m away: get within 2 m of it first");
                 string why = null;
                 int had = world.Feature<BagFeature>()?.Bag.Count(f.Item) ?? 0, has = had;
                 if (a.Bool("take", true))

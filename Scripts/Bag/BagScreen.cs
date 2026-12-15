@@ -14,13 +14,14 @@ namespace Hearthwick.Bags
 {
     public sealed partial class BagScreen : Control, IPage
     {
-        const int Columns = 4, Rows = 4, Pocket = 88;
+        const int Columns = 5, Rows = 5, Pocket = 80, Gap = 10;
         static readonly Color Leather = Color.FromHtml("#8f5f3c"), LeatherDark = Color.FromHtml("#5f3c25"), Lining = Color.FromHtml("#6f472c");
         static readonly Color Thread = Color.FromHtml("#e8c992"), Pick = Color.FromHtml("#ffe9b8"), Backdrop = Color.FromHtml("#efe2c4");
 
         public BagFeature Feature;
         public string Selected { get; private set; }
         GridContainer grid;
+        ScrollContainer pockets;
         VBoxContainer detail;
         readonly BagPictures pictures = new() { Name = "Pictures" };
         Label purse;
@@ -55,9 +56,12 @@ namespace Hearthwick.Bags
 
             var body = UiTheme.HBox(20);
             grid = new GridContainer { Columns = Columns, SizeFlagsVertical = SizeFlags.ShrinkBegin };
-            grid.AddThemeConstantOverride("h_separation", 10);
-            grid.AddThemeConstantOverride("v_separation", 10);
-            body.AddChild(grid);
+            grid.AddThemeConstantOverride("h_separation", Gap);
+            grid.AddThemeConstantOverride("v_separation", Gap);
+            // (more kinds than pockets in sight: it scrolls, and follows the one picked)
+            pockets = new ScrollContainer { CustomMinimumSize = new Vector2(Columns * (Pocket + Gap) + 6, Rows * (Pocket + Gap) - Gap), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ShrinkBegin };
+            pockets.AddChild(grid);
+            body.AddChild(pockets);
             detail = UiTheme.VBox(8);
             var card = UiTheme.Panel(detail, UiTheme.Box(UiTheme.Cream, LeatherDark, 2, 16, 18, 3));
             card.CustomMinimumSize = new Vector2(360, 400);
@@ -127,7 +131,12 @@ namespace Hearthwick.Bags
             purse.Text = Feature.Bag.Coins.ToString();
 
             UiTheme.Clear(grid);
-            for (int i = 0; i < Math.Max(Columns * Rows, items.Count); i++) grid.AddChild(PocketOf(i < items.Count ? items[i] : null));
+            int shown = Math.Max(Columns * Rows, (items.Count + Columns - 1) / Columns * Columns);
+            for (int i = 0; i < shown; i++) grid.AddChild(PocketOf(i < items.Count ? items[i] : null));
+            int row = Math.Max(0, items.FindIndex(e => e.Id == Selected)) / Columns;
+            float top = row * (Pocket + Gap), seen = Rows * (Pocket + Gap);
+            int want = Mathf.RoundToInt(Mathf.Clamp(pockets.ScrollVertical, top + Pocket + Gap - seen, top));
+            if (want != pockets.ScrollVertical) Callable.From(() => pockets.ScrollVertical = want).CallDeferred();
             UiTheme.Clear(detail);
             if (Feature.Bag.Get(Selected) is BagEntry e) Detail(e);
             else

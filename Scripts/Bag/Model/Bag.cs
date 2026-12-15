@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Hearthwick.Core;
+using Hearthwick.Fishing;
 
 namespace Hearthwick.Bags
 {
@@ -26,16 +27,24 @@ namespace Hearthwick.Bags
         /// <summary>What a trader pays for one, in coins (Trade/Model/Market.cs: double where it is wanted, half where it
         /// comes from). 0: it is not for sale.</summary>
         public int Price { get; init; }
-        /// <summary>The part of the world it comes from.</summary>
+        /// <summary>The part of the world it comes from (None: one finds it all over).</summary>
         public Area From { get; init; }
+        /// <summary>The kind of fish it is (Fishing/Model/FishSpecies.cs), or null: it is none. A fish is caught, anything else
+        /// with a price is found (Trade/Model/Harvest.cs).</summary>
+        public FishSpecies Fish { get; init; }
     }
 
     /// <summary>The parts of the world things come from and traders stand in.</summary>
-    public enum Area { None, Farm, Sea, Snow, Mountains }
+    public enum Area { None, Farm, Woods, Sea, Snow, Mountains }
 
     public static class BagItems
     {
         public const string SeaCrystal = "sea_crystal", Apple = "apple", Cabbage = "cabbage", Pumpkin = "pumpkin", Nacre = "mother_of_pearl", Pearl = "pearl";
+        public const string Beans = "beans", Honey = "honey", Lavender = "lavender", Blackberry = "blackberry", Mushroom = "mushroom", Cockle = "cockle";
+        public const string BlackPearl = "black_pearl", Winterberry = "winterberry", GlowCrystal = "glow_crystal", Edelweiss = "edelweiss";
+        /// <summary>The thing a caught fish is in the bag, and how many of a kind fit in.</summary>
+        public static string FishId(string species) => "fish_" + species;
+        public const int FishMax = 6;
         public static readonly Registry<BagItem> All = new();
 
         static BagItems()
@@ -72,6 +81,63 @@ namespace Hearthwick.Bags
                 Id = Pearl, Name = Loc.N("Pearl"), Max = 6, Price = 40, From = Area.Sea,
                 About = Loc.N("Round, white and quite pleased with itself. An oyster worked on it for years. A jeweller would give a good deal for it."),
             });
+            All.Add(new BagItem
+            {
+                Id = Beans, Name = Loc.N("Speckled beans"), Max = 12, Price = 4, From = Area.Farm,
+                About = Loc.N("Pink pods with cream freckles, and beans to match inside. They dry well, travel well and make a good thick stew."),
+            });
+            All.Add(new BagItem
+            {
+                Id = Honey, Name = Loc.N("Honey"), Max = 6, Price = 16, From = Area.Farm,
+                About = Loc.N("A crock from the beekeeper, run over at the rim, with a piece of the comb in it. Where there are no flowers there is no honey either."),
+            });
+            All.Add(new BagItem
+            {
+                Id = Lavender, Name = Loc.N("Lavender"), Max = 12, Price = 6, From = Area.Farm,
+                About = Loc.N("Cut in full bloom and tied with a ribbon. It keeps the moths out and helps people sleep. Not at the same time."),
+            });
+            All.Add(new BagItem
+            {
+                Id = Blackberry, Name = Loc.N("Blackberries"), Max = 12, Price = 4, From = Area.Woods,
+                About = Loc.N("Ripe, and warm from the sun. The bush did not give them up without a scratch. An apothecary makes syrup of them."),
+            });
+            All.Add(new BagItem
+            {
+                Id = Mushroom, Name = Loc.N("Chanterelles"), Max = 12, Price = 6, From = Area.Woods,
+                About = Loc.N("Golden trumpets that smell a little of apricots. These are the good ones. The red ones with the dots are not."),
+            });
+            All.Add(new BagItem
+            {
+                Id = Cockle, Name = Loc.N("Cockles"), Max = 12, Price = 4, From = Area.Sea,
+                About = Loc.N("Ribbed and banded, and shut tight. They hide in the wet sand where the waves stop. In an inn they go into the pot with butter."),
+            });
+            All.Add(new BagItem
+            {
+                Id = BlackPearl, Name = Loc.N("Black pearl"), Max = 2, Price = 110, From = Area.Sea,
+                About = Loc.N("Dark as deep water, with green and purple somewhere inside. The great clams keep them, and they only open for a mermaid."),
+            });
+            All.Add(new BagItem
+            {
+                Id = Winterberry, Name = Loc.N("Winterberries"), Max = 12, Price = 8, From = Area.Snow,
+                About = Loc.N("Red as a nose in January. They grow on bare twigs in the snow and make the best hot punch there is."),
+            });
+            All.Add(new BagItem
+            {
+                Id = GlowCrystal, Name = Loc.N("Glow crystal"), Max = 6, Price = 40, From = Area.Mountains,
+                About = Loc.N("It is warm to hold, and it shines without a flame. Somebody who keeps a light for ships would like to have a few."),
+            });
+            All.Add(new BagItem
+            {
+                Id = Edelweiss, Name = Loc.N("Edelweiss"), Max = 4, Price = 50, From = Area.Mountains,
+                About = Loc.N("A small woolly star from high up, where the goats live. You have to climb for it, which is the point of giving it to someone."),
+            });
+            // what one catches and keeps (a fish's name and what there is to say about it are the journal's)
+            foreach (var f in FishKinds.All.All)
+                All.Add(new BagItem
+                {
+                    Id = FishId(f.Id), Name = f.Name, About = f.Note, Max = FishMax, Price = f.Price, Fish = f,
+                    From = f.Waters == Waters.Sea ? Area.Sea : f.Climate == Climate.Snow ? Area.Snow : f.Climate == Climate.Green ? Area.Farm : Area.None,
+                });
         }
     }
 

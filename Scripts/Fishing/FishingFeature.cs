@@ -2,13 +2,15 @@
 // is a function of the seed and the clock, so every game sees the same ones without networking). Facing water, the
 // interact key casts a line; the nearest fish comes for a look, nibbles at the float (wait...), then takes it under
 // (pull!). The window is long and missing it costs nothing: the fish swims off and another comes. A catch is held up,
-// written in the journal (Journal/JournalFeature.cs) and let go again. One key does all of it.
+// written in the journal (Journal/JournalFeature.cs) and let go again, or kept (R): into the bag, to sell to a trader
+// (Trade/). One key does all the rest. A kept fish is gone from the water till the next part of the day.
 // Others see it too: the phase, the float and the fish travel in the player's state (AnglerState), and FishingGear draws
-// the same for everyone.
+// the same for everyone. A fish that was held up and never went back was kept: that is how the other games know.
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using Godot;
+using Hearthwick.Bags;
 using Hearthwick.Characters;
 using Hearthwick.Core;
 using Hearthwick.Journal;
@@ -46,6 +48,8 @@ namespace Hearthwick.Fishing
         readonly Dictionary<FishKey, SwimFish> stock = new();   // this part of the day's fish by slot (null: none there)
         readonly List<FishKey> dead = new();
         int stockPeriod = int.MinValue;
+        /// <summary>The fish that were kept in this part of the day (FishKey.Code), by anyone.</summary>
+        readonly HashSet<int> kept = new();
         float refreshIn;
         double frozenT, now;
 
@@ -58,7 +62,7 @@ namespace Hearthwick.Fishing
         int nibbles;
         FishSpecies caught; float caughtCm;
         Vector3? spot;
-        bool auto, quick, toldTooSoon;
+        bool auto, quick, keep, toldTooSoon;
         int casts, catches;
         string lastEvent = "";
         readonly Dictionary<FishKey, double> shy = new();        // fish that keep away for a while (until `now`)
@@ -85,7 +89,7 @@ namespace Hearthwick.Fishing
         {
             phase = FishPhase.None; target = null; caught = null; shy.Clear(); spot = null;
             foreach (var v in views.Values) v.Node.QueueFree();
-            views.Clear(); stock.Clear(); stockPeriod = int.MinValue; refreshIn = 0f;
+            views.Clear(); stock.Clear(); kept.Clear(); stockPeriod = int.MinValue; refreshIn = 0f;
         }
 
         float Rnd(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
@@ -97,6 +101,7 @@ namespace Hearthwick.Fishing
 
         SwimFish StockAt(FishKey key)
         {
+            if (kept.Contains(key.Code)) return null;
             if (!stock.TryGetValue(key, out var f)) stock[key] = f = FishSchool.Make(world.HF, WorldLayout.Seed, key, world.Time.Day, world.Time.Hour);
             return f;
         }
@@ -130,7 +135,7 @@ namespace Hearthwick.Fishing
             var t = world.Time;
             if (t.Frozen) frozenT += dt;
             int period = FishSchool.Period(t.Day, t.Hour);
-            if (period != stockPeriod) { stockPeriod = period; stock.Clear(); refreshIn = 0f; }
+            if (period != stockPeriod) { stockPeriod = period; stock.Clear(); kept.Clear(); refreshIn = 0f; }
             var eye = world.Player.GlobalPosition;
             refreshIn -= dt;
             if (refreshIn <= 0f)
@@ -218,6 +223,7 @@ namespace Hearthwick.Fishing
                 others[id] = a = new Angler { Gear = new FishingGear() };
                 AddChild(a.Gear);
             }
+            if (a.State.Phase == FishPhase.Show && s.Phase == FishPhase.None) { kept.Add(a.State.FishCode); refreshIn = 0f; }
             a.Rig = rig; a.State = s; a.Seen = 0f;
         }
 
@@ -286,7 +292,7 @@ namespace Hearthwick.Fishing
             if (phase == FishPhase.None) return;
             Say(why);
             Go(FishPhase.None);
-            target = null; caught = null; auto = false; quick = false;
+            target = null; caught = null; auto = false; quick = false; keep = false;
             world.Feature<JournalFeature>()?.HideCard();
         }
 
@@ -411,7 +417,7 @@ namespace Hearthwick.Fishing
                 case FishPhase.Show:
                     // round to whoever is looking, to show it off (from a seat one stays as one sits)
                     if (!p.Sitting && p.Riding == null && GetViewport()?.GetCamera3D() is Camera3D cam) Turn(p, cam.GlobalPosition, dt * 6f);
-                    if (auto && phaseT > 2.5f) Release();
+                    if (auto && phaseT > 2.5f && !(keep && Keep() == null)) Release();
                     break;
                 case FishPhase.Release:
                     if (!p.Sitting && p.Riding == null) Turn(p, fl, dt * 16f);              // and back to the water, to put it in again
@@ -445,6 +451,17 @@ namespace Hearthwick.Fishing
             world.Feature<JournalFeature>()?.HideCard();
             Go(FishPhase.Release);
             Say("letting go");
+        }
+
+        /// <summary>The fish held up goes into the bag instead of back into the water. Null, or why not (English).</summary>
+        public string Keep()
+        {
+            if (phase != FishPhase.Show || caught == null) return Loc.N("You have no fish in your hands.");
+            if (world.Feature<BagFeature>() is not BagFeature bag) return Loc.N("You have no bag.");
+            if (bag.Put(BagItems.FishId(caught.Id)) <= 0) return Loc.N("No more room in your bag for this: {0}");
+            if (target is FishKey k) { kept.Add(k.Code); refreshIn = 0f; }
+            Stop("kept");
+            return null;
         }
 
         /// <summary>The interact key: cast, pull, let go, or wind in.</summary>
@@ -483,6 +500,11 @@ namespace Hearthwick.Fishing
             if (world?.Player == null) return;
             float dt = (float)Math.Min(delta, 0.1);
             now += dt;
+            if (phase == FishPhase.Show && caught != null && GameInput.JustPressed(KeepKey) && world.Mode == GameMode.Play)
+            {
+                string name = caught.Name;
+                if (Keep() is string why) world.Toast(Loc.F(why, Loc.T(name)));
+            }
             TickLine(dt);
             var me = new Angler { Gear = gear, State = NetState };
             DriveOthers(dt);
@@ -505,9 +527,14 @@ namespace Hearthwick.Fishing
         public float InteractRadius => phase == FishPhase.None ? CastMax + 1f : 1f;
         /// <summary>From a rowboat too (Boats/BoatsFeature.cs).</summary>
         public bool WhileRiding => world.Player.Riding is Boats.Boat;
-        /// <summary>The HUD (Core/PlayerActions.cs): with a line out, how it is wound in (the key itself is the prompt).</summary>
+        const string KeepKey = GameInput.Rotate;
+
+        /// <summary>The HUD (Core/PlayerActions.cs): with a line out, how it is wound in (the key itself is the prompt); with a
+        /// fish in hand, that one may keep it.</summary>
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
+            if (phase == FishPhase.Show && caught != null)
+                yield return PlayerAction.Key(KeepKey, Loc.T("Keep it"), ActionSlot.Focus, -90, w.Feature<BagFeature>()?.Bag.Room(BagItems.FishId(caught.Id)) > 0 ? null : Loc.T("your bag is full of them"));
             if (phase is FishPhase.Wait or FishPhase.Nibble or FishPhase.Bite or FishPhase.Hooked)
                 yield return PlayerAction.Note(w.Player.Riding is Boats.Boat ? Loc.T("Row off to wind in") : Loc.T("Walk off to wind in"));
         }
@@ -583,10 +610,11 @@ namespace Hearthwick.Fishing
             });
             reg.AddSync("fish_cast", "Casts the player's line into the water they face (as the interact key does when the prompt says 'Cast a " +
                 "line'). With x, z the player is first stood on the bank by that point of the water, facing it (take a fish's x, z from " +
-                "fish_list). 'auto' pulls when the float goes under and lets the fish go again after a moment; 'quick' makes the fish come " +
-                "at once. Then watch game_state's 'fishing' (phase: cast, wait, nibble, bite, hooked, show, release) or use fish_pull.",
+                "fish_list). 'auto' pulls when the float goes under and lets the fish go again after a moment ('keep': puts it in the bag instead, to sell); 'quick' makes the fish come " +
+                "at once. Then watch game_state's 'fishing' (phase: cast, wait, nibble, bite, hooked, show, release) or use fish_pull and fish_keep.",
                 S.Object(("x", S.Num("fish near this x (optional)")), ("z", S.Num("fish near this z (optional)")),
-                    ("auto", S.Bool("pull at the bite and let go by itself (default false)")), ("quick", S.Bool("the fish comes at once, one nibble (default false)"))), (c, a) =>
+                    ("auto", S.Bool("pull at the bite and let go by itself (default false)")), ("keep", S.Bool("with auto: keep the fish for the bag (default false)")),
+                    ("quick", S.Bool("the fish comes at once, one nibble (default false)"))), (c, a) =>
             {
                 var p = c.W.Player;
                 if (phase != FishPhase.None) Stop("stopped");
@@ -617,7 +645,7 @@ namespace Hearthwick.Fishing
                 auto = a.Bool("auto", false); quick = a.Bool("quick", false);
                 bool au = auto, qu = quick;
                 Cast(land);
-                auto = au; quick = qu;
+                auto = au; quick = qu; keep = a.Bool("keep", false);
                 return McpToolResult.Json(McpState());
             });
             reg.AddSync("fish_pull", "Presses the fishing key: pulls when the float is under (phase bite), lets the fish go while it is held up " +
@@ -628,6 +656,15 @@ namespace Hearthwick.Fishing
                 Press();
                 var o = (JsonObject)McpState();
                 o["was"] = was.ToString().ToLowerInvariant();
+                return McpToolResult.Json(o);
+            });
+            reg.AddSync("fish_keep", "Keeps the fish the player is holding up (phase show): it goes into the bag, to sell to a trader (trader_list). " +
+                "A bag holds a few of each kind.", S.Object(), (c, a) =>
+            {
+                string id = caught?.Id, name = caught?.Name;
+                if (Keep() is string why) throw new McpToolException(string.Format(System.Globalization.CultureInfo.InvariantCulture, why, name));
+                var o = (JsonObject)McpState();
+                o["kept"] = BagItems.FishId(id); o["in_bag"] = world.Feature<BagFeature>().Bag.Count(BagItems.FishId(id));
                 return McpToolResult.Json(o);
             });
         }

@@ -1,6 +1,7 @@
 // The traders (who they are and what they pay: Model/Market.cs; where they stand: Model/TraderSpots.cs): each at a wagon
-// with a striped canvas and a sign (TradeMeshes.cs), the grocer in the snowy north, the jeweller in a green town inland.
-// E opens the page to sell from the bag (TradeScreen.cs). What they pay double for today each player has to themselves:
+// with a striped canvas and a sign (TradeMeshes.cs), their looks and lines in TraderFolk.cs. E opens the page to sell from
+// the bag (TradeScreen.cs). Nerissa buys too, at her shack (Shack/ShackFeature.cs): E talks to her, R sells, once one has
+// met her. What they pay double for today each player has to themselves:
 // the purse and the day's sales are in the bag (Bag/Model/Bag.cs), so nothing is sent and nothing is in the world's save.
 // The map shows their wagons.
 using System;
@@ -35,30 +36,36 @@ namespace Hearthwick.Trade
         public override string InteractPrompt => Loc.F("Sell to {0}", Trader.Name);
         public override void Interact(PlayerCharacter p) => Feature.Open(this);
 
-        protected override Appearance Looks => Trader.Id == Market.Grocer
-            ? new()
-            {
-                Name = Trader.Name, Skin = 1, Hair = "bun", HairColor = 6, Eyes = "happy", Brows = "soft", Mouth = "grin", Nose = "round", Blush = true,
-                Outfit = "apron", OutfitColor = 4, OutfitColor2 = 11, PantsColor = 13, ShoeColor = 13, Hat = "none", Extra = "scarf", ExtraColor = 0, Height = 0.98f, Build = 1.16f,
-            }
-            : new()
-            {
-                Name = Trader.Name, Skin = 4, Hair = "curly", HairColor = 0, Eyes = "lashes", EyeColor = 4, Brows = "arched", Mouth = "smile", Nose = "button", Blush = false,
-                Outfit = "noble", OutfitColor = 7, OutfitColor2 = 2, PantsColor = 15, ShoeColor = 13, Hat = "beret", HatColor = 7, Extra = "glasses", ExtraColor = 2, Height = 1.05f, Build = 0.92f,
-            };
+        protected override Appearance Looks => TraderFolk.Of(Trader.Id).Looks;
+    }
+
+    /// <summary>Somebody who buys and where they stand: a keeper at their wagon, or Nerissa on her porch.</summary>
+    public sealed class Buyer
+    {
+        public Trader Trader;
+        public Stander Who;
+        /// <summary>Who and where, in the player's language ("Pomona in Crowcross"), and the place for the MCP.</summary>
+        public Func<string> Shown;
+        public string Place;
+        /// <summary>Where a customer stands, and the way they face there.</summary>
+        public Vector3 Front;
+        public float Yaw;
+        /// <summary>Does the player know of them?</summary>
+        public Func<bool> Known = () => true;
     }
 
     [GameFeature("traders", 343)]
-    public sealed partial class TradersFeature : Node3D, IGameFeature, IMapMarks, IMcpState
+    public sealed partial class TradersFeature : Node3D, IGameFeature, IActionSource, IMapMarks, IMcpState
     {
         const float Sight = 230f;
         GameWorld world;
         readonly List<(Keeper Who, OmniLight3D Lantern)> stalls = new();
+        /// <summary>Everybody who buys: whoever keeps a wagon, then Nerissa.</summary>
+        readonly List<Buyer> buyers = new();
         TradeScreen screen;
         bool controlsWere = true, pointerWas;
         int chat;
 
-        public IEnumerable<Keeper> Keepers => stalls.Select(s => s.Who);
         public Bag Bag => world.Feature<BagFeature>()?.Bag;
         public string DayKey => Market.DayKey(WorldLayout.Seed, Market.Day(world.Time.Day, world.Time.Hour));
         public int Sold(Trader t, string item) => Bag?.Sold(DayKey, t.Id, item) ?? 0;
@@ -88,8 +95,21 @@ namespace Hearthwick.Trade
                 };
                 AddChild(lantern);
                 stalls.Add((keeper, lantern));
+                var front = spot.ToWorld(TraderSpot.Customer);
+                buyers.Add(new Buyer
+                {
+                    Trader = spot.Trader, Who = keeper, Place = spot.Town?.Name ?? "by the cable car's valley station", Front = new Vector3(front.X, w.HF.Height(front.X, front.Z), front.Z), Yaw = spot.Yaw + Mathf.Pi,
+                    Shown = () => spot.Town != null ? Loc.F("{0} in {1}", spot.Trader.Name, spot.Town.Name) : Loc.F("{0} by the cable car", spot.Trader.Name),
+                });
             }
-            if (stalls.Count < Market.Traders.Count) GD.PrintErr($"[traders] room for only {stalls.Count} of {Market.Traders.Count} traders");
+            int wagons = Market.Traders.All.Count(t => !t.Home);
+            if (stalls.Count < wagons) GD.PrintErr($"[traders] room for only {stalls.Count} of {wagons} traders");
+            if (w.Feature<Shack.ShackFeature>() is { Her: not null } shack)
+                buyers.Add(new Buyer
+                {
+                    Trader = Market.Traders.Get(Market.Nerissa), Who = shack.Her, Place = "her shack on the beach", Front = shack.Porch, Yaw = shack.PorchYaw, Known = () => shack.Met,
+                    Shown = () => Loc.F("{0} on the beach", Shack.Nerissa.HerName),
+                });
         }
 
         public void NewGame() { chat = 0; foreach (var (k, _) in stalls) k.Hush(); }
@@ -112,6 +132,8 @@ namespace Hearthwick.Trade
                 lantern.Visible = show && world.Time.Night > 0.3f;
                 if (show) k.Step(dt, world);
             }
+            // (talking is what the interact key is for at Nerissa's)
+            if (!IsOpen && world.Mode == GameMode.Play && GameInput.JustPressed(SideKey) && Aside(world.Focus) is Buyer b) Open(b);
             if (!IsOpen) return;
             if (world.Mode != GameMode.Play || world.Player.Fainted) Close();
             else world.InteractUsed = true;
@@ -119,48 +141,50 @@ namespace Hearthwick.Trade
 
         // ---------------------------------------------------------------- selling
 
-        /// <summary>Who pays double for a thing ("Pomona in Crowcross"), in the player's language, or null.</summary>
+        /// <summary>Who pays double for a thing ("Pomona in Crowcross"), as far as the player knows, in their language, or null.</summary>
         public string Keenest(BagItem item)
         {
-            var s = TraderSpots.Get(world.HF).FirstOrDefault(x => x.Trader.Want(item.Id));
-            return s == null ? null : Where(s);
+            string all = null;
+            foreach (var b in buyers.Where(b => b.Trader.Want(item.Id) && b.Known())) all = all == null ? b.Shown() : Loc.F("{0} or {1}", all, b.Shown());
+            return all;
         }
 
-        static string Where(TraderSpot s) => s.Town != null ? Loc.F("{0} in {1}", s.Trader.Name, s.Town.Name) : Loc.F("{0} by the cable car", s.Trader.Name);
+        /// <summary>What sells to somebody whose interact key does something else.</summary>
+        const string SideKey = GameInput.Rotate;
+        Buyer Aside(IInteractable focus) => focus is Stander and not Keeper ? buyers.FirstOrDefault(b => b.Who == focus && b.Known()) : null;
 
-        public void Open(Keeper k)
+        public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            bool goods = Bag != null && Market.Goods(Bag).Any();
+            if (Aside(w.Focus) is Buyer b) yield return PlayerAction.Key(SideKey, Loc.F("Sell to {0}", b.Trader.Name), ActionSlot.Focus, -90);
+        }
+
+        public void Open(Keeper k) => Open(buyers.First(b => b.Who == k));
+
+        void Open(Buyer b)
+        {
+            bool goods = Bag != null && Market.Goods(Bag, b.Trader).Any();
             // (the page is for the eye)
-            if (AgentMode.Active) { k.Say("What have you got? trader_list says what I pay, trader_sell sells it."); return; }
+            if (AgentMode.Active) { b.Who.Say("What have you got? trader_list says what I pay, trader_sell sells it."); return; }
             if (screen == null || IsOpen) return;
-            k.Wave();
-            if (!goods) k.Say(Hungry(k.Trader));
+            b.Who.Wave();
+            if (!goods) b.Who.Say(TraderFolk.Of(b.Trader.Id).Hungry);
             controlsWere = world.Player.ControlsEnabled;
             world.Player.ControlsEnabled = false;
             pointerWas = GameInput.WantsPointerLock;
             GameInput.SetPointerLock(false);
-            screen.Open(k);
+            screen.Open(b);
         }
 
         public void Close()
         {
             if (!IsOpen) return;
             int earned = screen.Earned;
-            var k = screen.With;
+            var b = screen.With;
             screen.Close();
             world.Player.ControlsEnabled = controlsWere;
             if (pointerWas && world.Mode == GameMode.Play) GameInput.SetPointerLock(true);
-            if (earned > 0) k.Say(Thanks(k.Trader)[chat++ % 3]);
+            if (earned > 0) b.Who.Say(TraderFolk.Of(b.Trader.Id).Thanks[chat++ % 3]);
         }
-
-        static string Hungry(Trader t) => t.Id == Market.Grocer
-            ? Loc.N("Nothing grows up here but icicles. Bring me red cabbages, pumpkins, apples, anything fresh, and I'll pay you double.")
-            : Loc.N("Everybody here wants something from the sea, and nobody here can swim. Bring me pearls and mother-of-pearl, and I'll pay you double.");
-
-        static string[] Thanks(Trader t) => t.Id == Market.Grocer
-            ? new[] { Loc.N("Soup tonight! Proper soup, with things in it."), Loc.N("Mind the ice on your way out. And come back with more."), Loc.N("You've no idea how long I've been looking at turnips.") }
-            : new[] { Loc.N("Oh, look at that shine. I may keep one for myself."), Loc.N("A pleasure. I polish everything twice, so come back tomorrow."), Loc.N("And you simply held your breath? Remarkable.") };
 
         public (int Count, int Coins) Sell(Trader t, string item, int count)
         {
@@ -184,37 +208,42 @@ namespace Hearthwick.Trade
             ["near"] = Nearest(3.6f)?.Trader.Id,
         };
 
-        Keeper Nearest(float within) => stalls.Select(s => s.Who).Where(k => k.GlobalPosition.DistanceTo(world.Player.GlobalPosition) < within)
-            .OrderBy(k => k.GlobalPosition.DistanceTo(world.Player.GlobalPosition)).FirstOrDefault();
+        Buyer Nearest(float within) => buyers.Where(b => b.Known() && b.Who.GlobalPosition.DistanceTo(world.Player.GlobalPosition) < within)
+            .OrderBy(b => b.Who.GlobalPosition.DistanceTo(world.Player.GlobalPosition)).FirstOrDefault();
 
-        JsonObject Row(Keeper k) => new()
+        /// <summary>What they want, and what they pay for what is in the bag (anything else: its plain price, or half of it where it comes from).</summary>
+        JsonObject Row(Buyer b) => new()
         {
-            ["id"] = k.Trader.Id, ["name"] = k.Trader.Name, ["where"] = k.Spot.Town?.Name ?? "by the cable car's valley station", ["x"] = Math.Round(k.Position.X, 1), ["z"] = Math.Round(k.Position.Z, 1),
-            ["distance"] = Math.Round(k.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1), ["saying"] = k.Saying,
-            ["pays"] = new JsonObject(BagItems.All.All.Where(i => i.Price > 0).Select(i => KeyValuePair.Create(i.Id, (JsonNode)new JsonObject
+            ["id"] = b.Trader.Id, ["name"] = b.Trader.Name, ["where"] = b.Place, ["x"] = Math.Round(b.Front.X, 1), ["z"] = Math.Round(b.Front.Z, 1),
+            ["distance"] = Math.Round(b.Who.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1), ["saying"] = b.Who.Saying,
+            ["wants"] = new JsonObject(b.Trader.Wants.Select(BagItems.All.Get).Select(i => KeyValuePair.Create(i.Id, (JsonNode)new JsonObject
             {
-                ["each"] = Market.Price(k.Trader, i, Sold(k.Trader, i.Id)), ["kind"] = Market.Kind(k.Trader, i, Sold(k.Trader, i.Id)).ToString().ToLowerInvariant(),
-                ["double_for_another"] = Market.WantsMore(k.Trader, i, Sold(k.Trader, i.Id)), ["in_bag"] = Bag?.Count(i.Id) ?? 0,
+                ["each"] = Market.Price(b.Trader, i, Sold(b.Trader, i.Id)), ["double_for_another"] = Market.WantsMore(b.Trader, i, Sold(b.Trader, i.Id)),
+            }))),
+            ["for_your_bag"] = new JsonObject((Bag == null ? Enumerable.Empty<BagEntry>() : Market.Goods(Bag, b.Trader)).Select(e => KeyValuePair.Create(e.Id, (JsonNode)new JsonObject
+            {
+                ["count"] = e.Count, ["each"] = Market.Price(b.Trader, BagItems.All.Get(e.Id), Sold(b.Trader, e.Id)), ["kind"] = Market.Kind(b.Trader, BagItems.All.Get(e.Id), Sold(b.Trader, e.Id)).ToString().ToLowerInvariant(),
             }))),
         };
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("trader_list", "The traders who buy what one finds (harvest_list): where they stand and what they pay for each thing now, in coins. Double for what they want (as many as fit in a bag, " +
-                "per day), half for what grows where they live. And the coins in the purse. Sell with trader_sell.", S.Object(), (c, a) =>
-                McpToolResult.Json(new JsonObject { ["coins"] = Bag?.Coins ?? 0, ["traders"] = new JsonArray(stalls.Select(s => (JsonNode)Row(s.Who)).ToArray()) }));
+            r.AddSync("trader_list", "The traders who buy what one finds (harvest_list) and catches (fish_keep): where they stand, what they want and what they pay for it now, in coins, and what they pay for what is in the bag. " +
+                "Double for what they want (as many as fit in a bag, per day), the plain price (bag_list) for anything else, half for what comes from where they live. And the coins in the purse. Sell with trader_sell.", S.Object(), (c, a) =>
+                McpToolResult.Json(new JsonObject { ["coins"] = Bag?.Coins ?? 0, ["traders"] = new JsonArray(buyers.Where(b => b.Known()).Select(b => (JsonNode)Row(b)).ToArray()) }));
 
             r.Add("trader_sell", "Sells things from the bag to the trader the player stands by. item: what (bag_list), or 'all' for everything that can be sold.", S.Object(
                 ("item", S.Str("The thing's id, or 'all'.")), ("count", S.Num("How many (default: all of it).", 1, 99))), async (c, a) =>
             {
-                if (Nearest(4.5f) is not Keeper k) throw new McpToolException("no trader here: go to one first (trader_list)");
+                if (Nearest(4.5f) is not Buyer k) throw new McpToolException("no trader here: go to one first (trader_list)");
                 string item = a.ReqStr("item");
-                var what = item == "all" ? Market.Goods(Bag).Select(e => e.Id).ToList() : new List<string> { item };
+                var what = item == "all" ? Market.Goods(Bag, k.Trader).Select(e => e.Id).ToList() : new List<string> { item };
                 var sold = new JsonObject();
                 int coins = 0;
                 foreach (var id in what)
                 {
                     if (BagItems.All.Get(id) is not { Price: > 0 }) throw new McpToolException($"nobody buys '{id}'");
+                    if (!Market.Buys(k.Trader, BagItems.All.Get(id))) throw new McpToolException($"{k.Trader.Name} will not hear of buying a fish");
                     var (n, got) = Sell(k.Trader, id, (int)a.Num("count", 99));
                     if (n > 0) { sold[id] = n; coins += got; }
                 }
@@ -226,19 +255,18 @@ namespace Hearthwick.Trade
                 ("trader", S.Str("who", Market.Traders.Ids)), ("go", S.Bool("Go there first.")), ("open", S.Bool("Open (default) or shut.")), ("select", S.Str("Pick a thing by id."))), async (c, a) =>
             {
                 if (!a.Bool("open", true) && !a.Bool("go", false)) { Close(); return McpToolResult.Json(McpState()); }
-                var k = a.Str("trader") is string id ? stalls.Select(s => s.Who).FirstOrDefault(x => x.Trader.Id == id) : Nearest(6f) ?? stalls.Select(s => s.Who).FirstOrDefault();
+                var k = a.Str("trader") is string id ? buyers.FirstOrDefault(x => x.Trader.Id == id) : Nearest(6f) ?? buyers.FirstOrDefault();
                 if (k == null) throw new McpToolException("no such trader in this world");
                 if (a.Bool("go", false))
                 {
                     Close();
-                    var at = k.Spot.ToWorld(TraderSpot.Customer);
-                    c.W.Player.Teleport(c.W.Terrain.OnGround(at.X, at.Z) + Vector3.Up * 0.1f, k.Spot.Yaw + Mathf.Pi);
-                    c.W.Cam.Yaw = k.Spot.Yaw + Mathf.Pi; c.W.Cam.Pitch = 0.2f; c.W.Cam.Snap();
+                    c.W.Player.Teleport(k.Front + Vector3.Up * 0.1f, k.Yaw);
+                    c.W.Cam.Yaw = k.Yaw; c.W.Cam.Pitch = 0.2f; c.W.Cam.Snap();
                     await c.Frames(6);
                 }
                 if (a.Bool("open", true))
                 {
-                    if (Nearest(6f) != k) throw new McpToolException("stand by the trader first (go: true)");
+                    if (Nearest(6f) != k) throw new McpToolException("stand by the trader first (go: true; Nerissa: only once one has met her, see shack)");
                     Open(k);
                     if (a.Str("select") is string pick) screen.Select(pick);
                 }

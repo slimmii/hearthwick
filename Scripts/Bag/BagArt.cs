@@ -1,26 +1,48 @@
-// What the things in the bag look like: a stand-in for each (a fresh node, standing on y = 0) and how tall it is, for
-// its slot and its page (BagScreen.cs). A new thing (Bag/Model/Bag.cs: BagItems) is one more line here.
+// What the things in the bag look like: a stand-in for each (a fresh node, standing on y = 0), how tall it is and how far
+// off its picture is taken, for its slot and its page (BagScreen.cs). A new thing (Bag/Model/Bag.cs: BagItems) is one more
+// line here; a fish is its own mesh (Fishing/FishMeshes.cs), side on.
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearthwick.Fishing;
+using T = Hearthwick.Trade.TradeMeshes;
 
 namespace Hearthwick.Bags
 {
     public static class BagArt
     {
-        static readonly Dictionary<string, (Func<Node3D> Make, float Height)> all = new()
+        /// <summary>Away: in heights, farther for what is wider than it is high.</summary>
+        static readonly Dictionary<string, (Func<Node3D> Make, float Height, float Away)> all = new()
         {
-            [BagItems.SeaCrystal] = (Diving.SeaCrystalMeshes.NewCrystalInHand, 0.46f),
-            [BagItems.Apple] = (Trade.TradeMeshes.NewApple, 0.2f),
-            [BagItems.Cabbage] = (Trade.TradeMeshes.NewCabbage, 0.38f),
-            [BagItems.Pumpkin] = (Trade.TradeMeshes.NewPumpkin, 0.52f),
-            [BagItems.Nacre] = (Trade.TradeMeshes.NewNacre, 0.2f),
-            [BagItems.Pearl] = (Trade.TradeMeshes.NewPearl, 0.09f),
+            [BagItems.SeaCrystal] = (Diving.SeaCrystalMeshes.NewCrystalInHand, 0.46f, 2.5f),
+            [BagItems.Apple] = (T.NewApple, 0.2f, 3.2f),
+            [BagItems.Cabbage] = (T.NewCabbage, 0.38f, 3.2f),
+            [BagItems.Pumpkin] = (T.NewPumpkin, 0.52f, 3.2f),
+            [BagItems.Beans] = (T.NewBeans, 0.25f, 3f),
+            [BagItems.Honey] = (T.NewHoney, 0.38f, 2.5f),
+            [BagItems.Lavender] = (T.NewLavender, 0.36f, 2.5f),
+            [BagItems.Blackberry] = (T.NewBlackberries, 0.17f, 4f),
+            [BagItems.Mushroom] = (T.NewMushrooms, 0.25f, 3.4f),
+            [BagItems.Nacre] = (T.NewNacre, 0.2f, 4.2f),
+            [BagItems.Pearl] = (T.NewPearl, 0.09f, 2.5f),
+            [BagItems.BlackPearl] = (T.NewBlackPearl, 0.17f, 2.5f),
+            [BagItems.Cockle] = (T.NewCockle, 0.17f, 3.2f),
+            [BagItems.Winterberry] = (T.NewWinterberries, 0.34f, 2.5f),
+            [BagItems.GlowCrystal] = (T.NewGlowCrystal, 0.35f, 2.6f),
+            [BagItems.Edelweiss] = (T.NewEdelweiss, 0.31f, 2.6f),
         };
 
-        /// <summary>How far off its picture is taken, in heights: farther for what is wider than it is high.</summary>
-        public static float Away(string id) => id switch { BagItems.Nacre => 4.2f, BagItems.Apple or BagItems.Pumpkin or BagItems.Cabbage => 3.2f, _ => 2.5f };
-        public static float Height(string id) => all.TryGetValue(id, out var a) ? a.Height : 0.3f;
-        public static Node3D Make(string id) => all.TryGetValue(id, out var a) ? a.Make() : null;
+        const float FishLen = 0.5f, FishTall = 0.22f;
+
+        public static float Away(string id) => all.TryGetValue(id, out var a) ? a.Away : BagItems.All.Get(id)?.Fish != null ? 1.08f / FishTall : 2.5f;
+        public static float Height(string id) => all.TryGetValue(id, out var a) ? a.Height : BagItems.All.Get(id)?.Fish != null ? FishTall : 0.3f;
+        public static Node3D Make(string id) => all.TryGetValue(id, out var a) ? a.Make() : BagItems.All.Get(id)?.Fish is FishSpecies f ? Fish(f) : null;
+
+        static Node3D Fish(FishSpecies s)
+        {
+            var n = new Node3D { Name = "Fish" };
+            n.AddChild(new MeshInstance3D { Mesh = FishMeshes.Fish(s), Transform = new Transform3D(new Basis(Vector3.Up, Mathf.Pi * 0.5f).Scaled(Vector3.One * FishLen), Vector3.Up * FishTall * 0.5f) });
+            return n;
+        }
     }
 }

@@ -3,7 +3,8 @@
 // the beach, and how far), and the place is marked on their map until they have it. With the crystal in the bag she says
 // how to use it, and her mirror shows them as a mermaid: the creator's tail tabs (UI/CreatorPanel.cs, OpenTail). Why she
 // knows all this, she never quite says. Whoever has been a mermaid hears from her where the sunken places are
-// (SeaLife/SeaRuinsFeature.cs), one at a time, the next when that one is found.
+// (SeaLife/SeaRuinsFeature.cs), one at a time, the next when that one is found. She buys what grows on land
+// (Trade/TradersFeature.cs: R, once one has met her).
 //
 // She is the same in every game and only talks to the player of this one, so nothing is sent; nothing is saved either:
 // having met her is the deed `nerissa` in the player's journal, and the tail is part of their look.
@@ -80,6 +81,11 @@ namespace Hearthwick.Shack
         bool Wrote(string deed) => world.Feature<JournalFeature>()?.Book.Has(JournalBook.Deed, deed) ?? false;
         /// <summary>Has she told this player where to look?</summary>
         public bool Met => Wrote("nerissa");
+
+        /// <summary>For whoever sells her something (Trade/TradersFeature.cs; null: no shack on this coast), and where one stands for it.</summary>
+        public Stander Her => her;
+        public Vector3 Porch => At(HerSpot.X + 1.35f, ShackSpot.Deck, HerSpot.Z - 0.2f);
+        public float PorchYaw => Spot.Yaw + Mathf.Pi / 2f;
 
         Vector3 At(float x, float y, float z) { var p = Spot.ToWorld(x, z); return new Vector3(p.X, Spot.Ground + y, p.Z); }
 
@@ -315,9 +321,9 @@ namespace Hearthwick.Shack
                     string go = a.Str("go", ""), problem = null;
                     if (go != "")
                     {
-                        var at = go == "porch" ? At(HerSpot.X + 1.35f, ShackSpot.Deck + 0.1f, HerSpot.Z - 0.2f) : go == "mirror" ? At(0f, ShackSpot.Deck + 0.1f, 0.75f)
+                        var at = go == "porch" ? Porch + Vector3.Up * 0.1f : go == "mirror" ? At(0f, ShackSpot.Deck + 0.1f, 0.75f)
                             : c.W.Terrain.OnGround(Spot.Foot.X, Spot.Foot.Z) + Vector3.Up * 0.1f;
-                        float yaw = go == "porch" ? Spot.Yaw + Mathf.Pi / 2f : Spot.Yaw + Mathf.Pi;
+                        float yaw = go == "porch" ? PorchYaw : Spot.Yaw + Mathf.Pi;
                         p.Teleport(at, yaw);
                         c.W.Cam.Yaw = yaw; c.W.Cam.Pitch = 0.25f; c.W.Cam.Snap();
                         await c.Frames(6);

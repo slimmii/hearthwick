@@ -44,6 +44,9 @@ namespace Hearthwick.Fishing
         /// <summary>Seconds in the current phase.</summary>
         public float T { get; private set; }
         float clock, dip, dipTo, dipT, bend, thrashIn, bangT;
+        /// <summary>A kept fish on its way into the bag (0..1), and how long it is drawn.</summary>
+        const float StowTime = 0.6f;
+        float stow = 1f, stowLen = 0.4f;
         bool splashed;
         readonly Random rnd = new();
         static StandardMaterial3D lineMat;
@@ -99,7 +102,19 @@ namespace Hearthwick.Fishing
             var phase = s.Phase;
             if (phase == FishPhase.None || rig == null || !IsInstanceValid(rig))
             {
-                rod.Visible = bobber.Visible = fish.Visible = lineNode.Visible = bang.Visible = false;
+                rod.Visible = bobber.Visible = lineNode.Visible = bang.Visible = false;
+                if (phase == FishPhase.None && was == FishPhase.Show) stow = 0f;
+                fish.Visible = (stow += dt / StowTime) < 1f && fishKind != null && rig != null && IsInstanceValid(rig);
+                if (fish.Visible)
+                {
+                    // kept: up out of the hands and down behind a shoulder, into the bag
+                    float u = Smooth(stow), ry = rig.GlobalRotation.Y, size = rig.Scale.Y;
+                    var ahead = new Vector3(-Mathf.Sin(ry), 0, -Mathf.Cos(ry));
+                    var from = rig.GlobalPosition + (Vector3.Up * 0.8f + ahead * 0.35f) * size;
+                    var into = rig.GlobalPosition + (Vector3.Up * 0.6f - ahead * 0.2f) * size;
+                    fish.GlobalTransform = new Transform3D(new Basis(Vector3.Up, ry + Mathf.Pi * 0.5f + u * 2f).Scaled(Vector3.One * stowLen * Mathf.Lerp(1f, 0.25f, u)),
+                        from.Lerp(into, u) + Vector3.Up * Mathf.Sin(u * Mathf.Pi) * 0.75f * size);
+                }
                 // (only the rod's holds: a snowball in the arms is Snowmen's)
                 if (rig != null && IsInstanceValid(rig) && rig.Hold is RigHold.Rod or RigHold.RodBack or RigHold.RodPull or RigHold.Show) rig.Hold = RigHold.None;
                 return;
@@ -192,7 +207,7 @@ namespace Hearthwick.Fishing
             if (fish.Visible)
             {
                 if (fishKind != s.Species) { fishKind = s.Species; fish.Mesh = FishMeshes.Fish(s.Species); }
-                float len = FishMeshes.ShowLen(s.Cm);
+                float len = stowLen = FishMeshes.ShowLen(s.Cm);
                 // side on to whoever holds it (its nose to their left, so the camera behind them sees its flank), wriggling
                 var held = new Basis(Vector3.Up, yaw + Mathf.Pi * 0.5f + wriggle * 0.14f + spin) * new Basis(Vector3.Forward, wriggle * 0.1f + spin * 0.7f);
                 fish.GlobalTransform = new Transform3D(held.Scaled(Vector3.One * len), fishAt);

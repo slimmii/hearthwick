@@ -2255,10 +2255,24 @@ static class Program
         Check(Market.Price(grocer, crystal, 0) == 0 && Market.Price(jeweller, crystal, 0) == 0, "nobody buys the Crystal of the Sea");
         foreach (var t in Market.Traders.All)
         {
-            Check(t.Wants.Length > 0 && t.Wants.All(w => BagItems.All.Get(w) is { Price: > 0 } i && i.From != t.Lives), $"{t.Name} wants things from elsewhere");
+            Check(t.Wants.Length > 0 && t.Wants.Distinct().Count() == t.Wants.Length && t.Wants.All(w => Market.Buys(t, BagItems.All.Get(w))), $"{t.Name} buys what they want");
+            // (an apothecary never has enough lavender, though it grows round the corner)
+            Check(t.Wants.All(w => BagItems.All.Get(w).From != t.Lives || t.Id == Market.Apothecary && w == BagItems.Lavender), $"{t.Name} wants things from elsewhere");
             foreach (var i in BagItems.All.All)
                 for (int n = 1; n < 30; n += 7) Check(Market.Total(t, i, 0, n) >= Market.Total(t, i, 0, n - 1), $"more {i.Id} is never worth less");
         }
+        foreach (var i in BagItems.All.All.Where(i => i.Price > 0))
+        {
+            // (a fish nobody asks for is still worth its plain price)
+            Check(i.Fish != null || Market.Traders.All.Any(t => t.Want(i.Id)), $"somebody wants {i.Id}");
+            int full = i.Price * i.Max * 2;
+            Check(i.Fish != null ? full <= 170 : full is >= 90 and <= 500, $"a bagful of {i.Id} is worth the walk and no more ({full})");
+        }
+        Check(BagItems.All.All.Count(i => i.Fish != null) == FishKinds.All.Count && FishKinds.All.All.All(f => BagItems.All.Get(BagItems.FishId(f.Id)) is { Price: > 0 } i && i.Fish == f), "every fish can be kept and sold");
+        var nerissa = Market.Traders.Get(Market.Nerissa); var cod = BagItems.All.Get(BagItems.FishId("cod"));
+        Check(Market.Price(nerissa, cod, 0) == 0 && Market.Price(nerissa, apple, 0) == 8 && Market.Price(Market.Traders.Get(Market.Innkeeper), cod, 0) == cod.Price * 2, "Nerissa buys no fish, the innkeeper does");
+        var f1 = new Bag(); f1.Put(cod.Id, 2); f1.Put(BagItems.Honey);
+        Check(Market.Goods(f1, nerissa).Select(e => e.Id).SequenceEqual(new[] { BagItems.Honey }) && Market.Sell(f1, "x", nerissa, cod.Id, 1) == (0, 0) && f1.Count(cod.Id) == 2, "and no fish leaves the bag for her");
         var b = new Bag();
         Check(b.Put(BagItems.Apple, 20) == 12 && b.Room(BagItems.Apple) == 0 && b.Put(BagItems.SeaCrystal) == 1, "twelve apples fit in a bag");
         string day = Market.DayKey(1207, 3), next = Market.DayKey(1207, 4);
@@ -2288,12 +2302,13 @@ static class Program
     {
         var o = new List<string>();
         var spots = TraderSpots.Find(hf);
-        foreach (var t in Market.Traders.All) if (!spots.Any(s => s.Trader == t)) o.Add($"no place for {t.Id}");
+        foreach (var t in Market.Traders.All) if (!t.Home && !spots.Any(s => s.Trader == t)) o.Add($"no place for {t.Id}");
         foreach (var s in spots)
         {
             float snow = WorldLayout.Snow(s.At.X, s.At.Z);
             if (s.Trader.Lives == Area.Snow ? snow < 0.5f : snow > 0f) o.Add($"{s.Trader.Id} stands in {(snow > 0 ? "the snow" : "the green")}");
-            if (s.Town?.Port == true) o.Add($"{s.Trader.Id} stands by the harbour");
+            if (s.Town?.Port == true != (s.Trader.Id == Market.Merchant)) o.Add($"{s.Trader.Id} stands {(s.Town?.Port == true ? "by" : "away from")} the harbour");
+            if (spots.Any(q => q != s && (q.At - s.At).Length < 5f)) o.Add($"{s.Trader.Id} stands against another wagon");
             if (WorldLayout.RoadEdgeDist(s.At) < 0.5f || WorldLayout.NearLot(s.At, 1f) || WorldLayout.Storm(s.At.X, s.At.Z) > 0f) o.Add($"{s.Trader.Id} stands in the way");
             foreach (var q in new[] { s.ToWorld(TraderSpot.Customer), s.ToWorld(TraderSpot.Keeper) })
                 if (MathF.Abs(hf.Height(q.X, q.Z) - s.Ground) > 0.7f || !float.IsNaN(hf.WaterAt(q.X, q.Z))) o.Add($"no level ground before {s.Trader.Id}");
@@ -2305,7 +2320,7 @@ static class Program
         foreach (var (day, i) in days.Select((d, i) => (d, i)))
         {
             for (int n = 1; n <= Harvest.MaxPlayers; n++)
-                foreach (var it in BagItems.All.All.Where(x => x.Price > 0))
+                foreach (var it in BagItems.All.All.Where(x => x.Price > 0 && x.Fish == null))
                 {
                     int there = day.Count(f => f.Item == it.Id && f.Players <= n);
                     // (for every player something, for one a bagful)
@@ -2315,9 +2330,14 @@ static class Program
             foreach (var f in day)
             {
                 float depth = Moorings.Depth(hf, f.At.X, f.At.Z);
-                if (f.Kind == FindKind.Oyster ? depth < 2.8f || depth > 10.5f : depth > 0f) o.Add($"day {i + 1}: a {f.Item} {depth:0.0} m under water");
+                if (f.Kind == FindKind.Crystal)
+                {
+                    if (CaveLayout.Get(hf).At(f.At.X, f.Floor + 1f, f.At.Z) is not { } cave || MathF.Abs(cave.FloorAt(f.At.X, f.At.Z, f.Floor) - f.Floor) > 0.05f || cave.PitAt(f.At.X, f.At.Z) != null) o.Add($"day {i + 1}: a crystal in the rock");
+                    continue;
+                }
+                if (f.Kind == FindKind.Oyster ? depth < 2.8f || depth > 10.5f : f.Kind == FindKind.Clam ? depth < 22f : depth > 0f) o.Add($"day {i + 1}: a {f.Item} {depth:0.0} m under water");
                 if (WorldLayout.Storm(f.At.X, f.At.Z) > 0f) o.Add($"day {i + 1}: a {f.Item} in the mist");
-                if (f.Kind != FindKind.Oyster && hf.Steepness(f.At.X, f.At.Z) > 30f) o.Add($"day {i + 1}: a {f.Item} on a slope");
+                if (f.Kind is not (FindKind.Oyster or FindKind.Clam) && hf.Steepness(f.At.X, f.At.Z) > 32f) o.Add($"day {i + 1}: a {f.Item} on a slope");
             }
         }
         // (a swim out to every bed from some beach)
@@ -2328,6 +2348,19 @@ static class Program
         report = string.Join(", ", spots.Select(s => $"{s.Trader.Id} {(s.Town != null ? "in " + s.Town.Name : "by the cable car")} ({s.At.X:0}, {s.At.Z:0}) room {s.Room:0.0}")) +
             $"; {Of(BagItems.Apple)} apples, {Of(BagItems.Cabbage)} cabbages and {Of(BagItems.Pumpkin)} pumpkins in {WorldLayout.Fields.Count(Harvest.Bears)} fields, " +
             $"{Of(BagItems.Nacre)} mother-of-pearl and {Of(BagItems.Pearl)} pearls ({beds.Count} beds, the farthest {swim:0} m out)";
+        // the ones out in the country: how many there are, of how many places, and how far they are from whoever wants them
+        var places = Harvest.Places(hf);
+        int Bushes(string id) => places.Bushes.Count(b => b.Item == id);
+        foreach (var (id, n) in new[] { (BagItems.Beans, 0), (BagItems.Lavender, 0), (BagItems.Honey, 0), (BagItems.Blackberry, Bushes(BagItems.Blackberry)), (BagItems.Mushroom, places.Woods.Count), (BagItems.Cockle, places.Sand.Count),
+            (BagItems.BlackPearl, places.Deep.Count), (BagItems.Winterberry, Bushes(BagItems.Winterberry)), (BagItems.GlowCrystal, CaveLayout.Get(hf).Caves.Sum(c => c.Rooms.Count)), (BagItems.Edelweiss, places.Summits.Count + places.Ledges.Count) })
+            report += $"; {Of(id)} {id}" + (n > 0 ? $" ({n} places)" : "");
+        foreach (var s in spots)
+            foreach (var w in s.Trader.Wants.Where(w => BagItems.All.Get(w).Fish == null))
+            {
+                var lie = days[0].Where(f => f.Item == w && f.Players == 1).Select(f => (f.At - s.At).Length).ToList();
+                if (lie.Count > 0 && lie.Max() < 150f) o.Add($"{w} grows at {s.Trader.Id}'s feet ({lie.Max():0} m)");
+                report += $"; {s.Trader.Id}-{w} {(lie.Count > 0 ? lie.Average() : 0):0} m";
+            }
         return o.Distinct().Take(8).ToList();
     }
 

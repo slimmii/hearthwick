@@ -88,11 +88,19 @@ README.md has the overview, controls and the extension points.
   `Model/` is engine-free. `Market.cs`: the traders (`Market.Traders`; `Lives` the area they stand in, `Wants`) and the
   prices: double for what they want, a bagful (`BagItem.Max`) per thing, player and day, then half; half for what comes
   from their own area (`BagItem.From`), else plain. The trade day begins at six (`Market.Day`); never compare `Time.Day`.
+  Every fish is a thing too (`BagItems.FishId(species)`, `FishSpecies.Price`; a bagful is worth about what a bagful of
+  anything else is), and is wanted by kind. Nerissa buys once met (`Trader.Home`: no wagon; `NoFish`), with R, as the
+  interact key talks to her; what she says may hint at what she is, never say it.
   `Harvest.cs`: what lies where on a day, from the seed, the day and the generated ground: crops between the rows of
   the fields that bear them, windfalls under the orchard's trees (`Orchard.Planted`, what `Vegetation` really planted),
-  oysters in beds off the beaches. One player's share plus half as much again per further player (`Find.Players`).
-  `TraderSpots.cs`: the wagons, in a snowy town and a farm town (by the cable car where no town is in the snow); the
-  world plan, the plots and the map go by it. A trader's name must be nobody else's (villagers, dogs, horses, houses:
+  oysters in beds off the beaches. `Harvest.Wild.cs`: the rest (honey by the hives, bushes and mushrooms in the woods,
+  winterberries, cockles, great clams, cave crystals, edelweiss): the places are fixed by the seed (`Places`), the day
+  picks among them; `Vegetation.OnFind` keeps tall plants off them. A new find is appended to `Make` with dice of its own
+  (ids are places in the day's list), and gets a line in `BagItems`, `BagArt` and `HarvestFeature.ways`. It must be
+  seen from afar between whatever grows there (colour and size, not only the glints). One player's share plus half as much again per further player (`Find.Players`).
+  `TraderSpots.cs`: the wagons, in a snowy town (by the cable car where there is none), a farm town, Hearthwick, the
+  harbour town and another green town; clear of the lamps (`World/RoadLamps.cs`, engine-free, as are the woods,
+  `World/Woods.cs`); who stands there is in `TraderFolk.cs`. The world plan, the plots and the map go by it. A trader's name must be nobody else's (villagers, dogs, horses, houses:
   `walk_to` and players go by it).
   The finds are shared: the authority's `HarvestDay` (who asks first gets it: request `harvest_take`; events
   `harvest_took`, `harvest_gone`, `harvest` with the whole day) is saved with the world. Traders, prices and purses are
@@ -389,7 +397,7 @@ README.md has the overview, controls and the extension points.
   the ripples. Water that is not the heightfield's (the duck pond) is a `FishSchool.Pool`; ask `FishSchool.Surface` /
   `Depth` / `KindAt`, not `WaterAt`, when it is about fishing. Fishing is one key (E): `FishingFeature` is an
   interactable whose point is the cast spot, and with a line out a point under the player's nose so the key stays its
-  own. A new fish is one entry in `FishKinds.All`: its mesh and its drawing in the journal come from its numbers.
+  own. R keeps the fish held up (`Keep`: into the bag, `kept` till the next period; the other games see it never went back). A new fish is one entry in `FishKinds.All`: its mesh and its drawing in the journal come from its numbers.
 - **The journal** (`Journal/`, J) is the player's own, not the world's: a file next to the save (`*.journal.json`), read
   at start, written when the book changes, cleared by a real new game and kept as a guest. Write into it with
   `JournalFeature.Note` / `Deed(id)` (deeds: `Deeds.All`; `Deeds.Due` for those that follow from what the book holds,
@@ -509,7 +517,7 @@ README.md has the overview, controls and the extension points.
   Seats: `seat_list` (places near the player, who sits where), `seat_sit` (`x`, `z`, `teleport: true`), `seat_stand`.
   Fishing: `fish_list` (the fish near the player: species, cm, where), `fish_cast` (`x`, `z` of a fish stands the player
   on the bank facing it; `quick: true` brings a fish at once, `auto: true` pulls and lets go by itself), `fish_pull` (the
-  key: pull at the bite, let go while it is held up). `game_state`'s `fishing.phase` goes cast, wait, nibble, bite,
+  key: pull at the bite, let go while it is held up), `fish_keep` (R: into the bag; `fish_cast` with `auto` and `keep` does both). `game_state`'s `fishing.phase` goes cast, wait, nibble, bite,
   hooked, show, release. The duck pond (`x: -22, z: 53`) always has two goldfish; fish change with the hour (`time_set`).
   Journal: `journal_get` (`missing: true` lists what is not found yet), `journal_open` (`section` fish / animals / sea / deeds,
   `page`; take the screenshot within a second to see the pencil writing), `journal_note` (writes a fish, an animal, a

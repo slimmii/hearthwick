@@ -19,14 +19,14 @@ namespace Hearthwick.Trade
         static readonly Color Good = Color.FromHtml("#3f8a3a"), Poor = UiTheme.Mute;
 
         public TradersFeature Feature;
-        public Keeper With { get; private set; }
+        public Buyer With { get; private set; }
         public string Selected { get; private set; }
         /// <summary>The coins made since it opened.</summary>
         public int Earned { get; private set; }
         readonly BagPictures pictures = new() { Name = "Pictures" };
         VBoxContainer list, detail;
         PanelContainer card;
-        HBoxContainer wants;
+        HFlowContainer wants;
         Label title, sub, purse, gain;
         float shownCoins, gainT;
         int shownRev = -1;
@@ -66,7 +66,11 @@ namespace Hearthwick.Trade
             var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(440, 400), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill };
             list = UiTheme.VBox(6);
             list.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            scroll.AddChild(list);
+            // (the bar, when there is one, beside the rows instead of over their prices)
+            var rows = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            rows.AddThemeConstantOverride("margin_right", 8);
+            rows.AddChild(list);
+            scroll.AddChild(rows);
             body.AddChild(scroll);
             detail = UiTheme.VBox(10);
             card = UiTheme.Panel(detail, UiTheme.Box(Paper, Line, 2, 14, 14, 0));
@@ -74,8 +78,13 @@ namespace Hearthwick.Trade
             body.AddChild(card);
             col.AddChild(body);
 
-            wants = UiTheme.HBox(8);
-            col.AddChild(UiTheme.Panel(wants, UiTheme.Box(UiTheme.CreamDark, Line, 2, 12, 8, 0)));
+            var wanted = UiTheme.VBox(4);
+            wanted.AddChild(Bold(Loc.T("Pays double today for:"), 16, UiTheme.Brown));
+            wants = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            wants.AddThemeConstantOverride("h_separation", 14);
+            wants.AddThemeConstantOverride("v_separation", 4);
+            wanted.AddChild(wants);
+            col.AddChild(UiTheme.Panel(wanted, UiTheme.Box(UiTheme.CreamDark, Line, 2, 12, 8, 0)));
             var foot = UiTheme.HBox(16);
             void Hint(string text, params string[] inputs)
             {
@@ -116,9 +125,9 @@ namespace Hearthwick.Trade
         }
 
         /// <summary>What they want first, then what is worth most.</summary>
-        List<BagEntry> Goods => Market.Goods(Feature.Bag).OrderByDescending(e => With.Trader.Want(e.Id)).ThenByDescending(e => BagItems.All.Get(e.Id).Price).ToList();
+        List<BagEntry> Goods => Market.Goods(Feature.Bag, With.Trader).OrderByDescending(e => With.Trader.Want(e.Id)).ThenByDescending(e => BagItems.All.Get(e.Id).Price).ToList();
 
-        public void Open(Keeper k)
+        public void Open(Buyer k)
         {
             With = k;
             Earned = 0;
@@ -196,7 +205,7 @@ namespace Hearthwick.Trade
             foreach (var e in goods) list.AddChild(RowOf(e));
             if (goods.Count == 0)
             {
-                var none = UiTheme.Label(Loc.T("There is nothing in your bag to sell.\n\nLook for what glints: in the fields round the towns, under the trees of the old orchard, on the seabed off the harbour."), 17, UiTheme.Brown);
+                var none = UiTheme.Label(Loc.T("There is nothing in your bag to sell.\n\nLook for what glints: in the fields, the woods and the snow, on the beach and the seabed, in the caves and up on the ledges. And a fish you catch, you may keep."), 17, UiTheme.Brown);
                 none.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 none.CustomMinimumSize = new Vector2(420, 0);
                 list.AddChild(none);
@@ -206,15 +215,20 @@ namespace Hearthwick.Trade
             if (Selected != null) Detail(Feature.Bag.Get(Selected));
 
             UiTheme.Clear(wants);
-            wants.AddChild(Bold(Loc.T("Pays double today for:"), 16, UiTheme.Brown));
             foreach (var id in With.Trader.Wants)
             {
                 var item = BagItems.All.Get(id);
                 int more = Market.WantsMore(With.Trader, item, Feature.Sold(With.Trader, id));
                 var pic = Picture(id, 44);
                 if (more == 0) pic.Modulate = new Color(1, 1, 1, 0.35f);
-                wants.AddChild(pic);
-                wants.AddChild(Bold(more > 0 ? Loc.F("{0} more", more) : Loc.T("enough"), 15, more > 0 ? UiTheme.Ink : Poor));
+                var one = UiTheme.HBox(6);
+                one.AddChild(pic);
+                var says = UiTheme.VBox(-4);
+                says.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                says.AddChild(Bold(Loc.T(item.Name), 15, more > 0 ? UiTheme.Ink : Poor));
+                says.AddChild(UiTheme.Label(more > 0 ? Loc.F("{0} more", more) : Loc.T("enough"), 14, more > 0 ? UiTheme.Brown : Poor));
+                one.AddChild(says);
+                wants.AddChild(one);
             }
         }
 
@@ -236,7 +250,7 @@ namespace Hearthwick.Trade
             row.AddChild(Coin(22));
             var price = Bold(Market.Price(item, kind).ToString(), 20, PriceColor(kind));
             price.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            price.CustomMinimumSize = new Vector2(34, 0);
+            price.CustomMinimumSize = new Vector2(38, 0);
             row.AddChild(price);
             var p = UiTheme.Panel(row, UiTheme.Box(on ? Pick : Paper, on ? UiTheme.Accent : Line, on ? 3 : 2, 12, 8, 0));
             p.MouseFilter = MouseFilterEnum.Stop;

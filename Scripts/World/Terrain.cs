@@ -269,8 +269,8 @@ namespace Hearthwick.World
             float bare = Noise.Smooth(0.7f, 0.76f, Noise.Fbm(x / 11f, z / 11f, 87, 2) * 0.5f + 0.5f) * Noise.Smooth(0.5f, 0.62f, n5) * 0.6f;
             c = c.Lerp(Worn, bare);
             grass *= 1f - bare;
-            // (the woods are thicker in the north: Vegetation.Forest)
-            float woodAt = 0.5f - WorldLayout.North(x, z) * Vegetation.NorthWoods;
+            // (the woods are thicker in the north: Woods.cs)
+            float woodAt = 0.5f - WorldLayout.North(x, z) * Woods.North;
             float wood = Noise.Smooth(woodAt, woodAt + 0.18f, Noise.Fbm(x / 170f, z / 170f, 404, 4) * 0.5f + 0.5f) * Noise.Smooth(70f, 140f, p.Length);
             c = c.Lerp(ForestFloor, wood * 0.6f);
             if (cover > 0f)

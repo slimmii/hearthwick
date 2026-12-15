@@ -2,6 +2,7 @@
 // wheels, a board wall behind, an arched canvas in stripes with a scalloped edge, goods on a stepped shelf, shafts to
 // pull it by and a round sign on an iron bracket) and the things one finds to sell: a ripe (red) cabbage, a ripe pumpkin, an
 // apple, an oyster on its stone, a piece of mother-of-pearl, a pearl. And a coin.
+// What else there is to find is in TradeMeshes.Finds.cs, the other wagons in TradeMeshes.Wagons.cs.
 // Game metres, y up; a wagon's counter looks along -Z (Model/TraderSpots.cs: its frame). The oyster is in two parts: the
 // upper shell is hinged at OysterHinge and turned up by its gape.
 using System;
@@ -12,7 +13,7 @@ using Hearthwick.Trade.Model;
 
 namespace Hearthwick.Trade
 {
-    public static class TradeMeshes
+    public static partial class TradeMeshes
     {
         static Color C(string hex) => Palette.Hex(hex);
         static Color Shade(Color c, float s) => s >= 0f ? c.Lightened(s) : c.Darkened(-s);
@@ -181,7 +182,10 @@ namespace Hearthwick.Trade
         public static readonly Vector3 LanternAt = new(1.0f, 1.66f, FrontZ - 0.1f);
 
         /// <summary>A trader's wagon with their goods on it.</summary>
-        public static Mesh Wagon(string trader) => trader == Market.Grocer ? Made("wagon_grocer", Grocer) : Made("wagon_jeweller", Jeweller);
+        public static Mesh Wagon(string trader) => Made("wagon_" + trader, trader switch
+        {
+            Market.Grocer => Grocer, Market.Jeweller => Jeweller, Market.Innkeeper => Innkeeper, Market.Merchant => Merchant, _ => Apothecary,
+        });
 
         static void Wheel(MeshBuilder b, float x, float z)
         {

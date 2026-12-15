@@ -4,9 +4,12 @@
 # The grocer's is green, with crates of apples, cabbages and pumpkins (and snow on the canvas: they stand in the north);
 # the jeweller's is plum, the shelf draped in velvet, with pearls in scallop shells, a necklace on a stand and scales.
 # The finds: a ripe (red) cabbage, a ripe pumpkin, an apple, an oyster on its stone (shut, and gaping with its pearl), and what
-# goes into the bag from it: a piece of mother-of-pearl, a pearl. And a coin.
+# goes into the bag from it: a piece of mother-of-pearl, a pearl. And a coin. Then what is found elsewhere (view wild: as it
+# stands in the world; more: as it goes into the bag): beans, honey, lavender, blackberries, mushrooms, cockles, a black
+# pearl in its clam, winterberries, a glow crystal, edelweiss; and the innkeeper's, the ship's merchant's and the
+# apothecary's wagon.
 # Game metres, y up, a wagon's front is -Z. It renders a picture, without Blender's window:
-#   blender -b --factory-startup --python tools/blender_sketch/trade.py -- out.png grocer|jeweller|finds|field samples width height
+#   blender -b --factory-startup --python tools/blender_sketch/trade.py -- out.png grocer|jeweller|innkeeper|merchant|apothecary|finds|more|wild|field samples width height
 import sys, os, math
 ARG = sys.argv[sys.argv.index('--') + 1:]
 OUT, VIEW, SPP, W_, H_ = ARG[0], ARG[1], int(ARG[2]), int(ARG[3]), int(ARG[4])
@@ -133,6 +136,223 @@ def coin(b, c=(0, 0, 0), s=1.0, axis='y'):
     for k in range(5): b.blade(Vector((0, 0.026, 0)) + D(tau * k / 5) * 0.012, D(tau * k / 5) * 0.075 + UP * 0.026, 0.016, GoldD, 0.02, 2, GoldD, 0.1)
     b.pop()
 
+
+# ---------------------------------------------------------------- the finds of step two
+BeanPod, BeanCream, BeanLeaf = hexc('#d8456f'), hexc('#f6d9c8'), hexc('#4f9a4a')
+Honey_, HoneyD, Crock, CrockD, Comb = hexc('#f5a91e'), hexc('#d9820f'), hexc('#c98a5a'), hexc('#8f5a3a'), hexc('#ffd257')
+LavA, LavB, LavLeaf, Ribbon = hexc('#6a3fd0'), hexc('#b58cf2'), hexc('#8fae92'), hexc('#e0453a')
+Cane, BrLeaf, BrLeafL, BerryK, BerryP, BerryR = hexc('#8a4a4a'), hexc('#3d7a3f'), hexc('#5a9a4b'), hexc('#2e1f45'), hexc('#54366e'), hexc('#c93a52')
+Chant, ChantD, ChantL = hexc('#f7a823'), hexc('#dd7f16'), hexc('#ffd071')
+CockA, CockB, CockC = hexc('#fff3e2'), hexc('#d9744a'), hexc('#f2b48c')
+ClamO, ClamI, ClamLip, BPearl, BPearlG, BPearlM = hexc('#8c8794'), hexc('#efe3ee'), hexc('#5a53c4'), hexc('#3b3f55'), hexc('#4f8f86'), hexc('#8a5a8e')
+Twig, WBerry, WBerryL = hexc('#5f4538'), hexc('#f0402c'), hexc('#ff7a4a')
+Amber, AmberL, AmberD = hexc('#ffb52e'), hexc('#ffe9a0'), hexc('#f07f1e')
+Wool, WoolD, EdLeaf, EdHeart, Moss = hexc('#ffffff'), hexc('#d8e2d6'), hexc('#8fb08a'), hexc('#f2c33c'), hexc('#5f8f55')
+
+def pod(b, a, c, seed, w=0.02):
+    """A speckled bean pod hanging from a: pink with cream flecks, its beans showing as bumps."""
+    a, c = Vector(a), Vector(c); m = (a + c) * 0.5 + Vector((0.012, 0, 0.01))
+    b.limb([a, a.lerp(m, 0.5), m, m.lerp(c, 0.55), c], [0.006, w, w * 1.1, w, 0.004], BeanPod, 5, seed)
+    for k in range(3): b.lump(a.lerp(c, 0.25 + 0.24 * k) + Vector((0.004, 0, -w * 0.75)), (w * 0.62, w * 0.8, w * 0.5), BeanCream, seed * 7 + k, 0, 0.1)
+
+def beans_grown(b, c=(0, 0, 0)):
+    """A ripe one between the field's poles: poles like the others', but hung from top to bottom with fat pink pods, and
+    still in flower at the top, over the heads of the others: one sees it from the field's edge."""
+    b.push(c); top = Vector((0, 1.82, 0))
+    for i in range(3):
+        a = i * tau / 3 + 0.3; foot = D(a) * 0.36 - UP * 0.05; b.limb([foot, top + D(a) * -0.06 + UP * 0.12], [0.027, 0.02], WoodL, 4, i)
+        for k in range(4):
+            p = foot.lerp(top, (k + 0.45) / 4.4); b.lump(p, 0.115, shade(BeanLeaf, 0.12 * H(6, i * 4 + k)), 300 + i * 4 + k, 0, 0.22)
+        for k in range(5):
+            for s in (-1, 1):
+                q = foot.lerp(top, 0.24 + 0.155 * k + (0.07 if s > 0 else 0)); o = D(a + s * (0.55 + 0.1 * k)) * 0.15
+                pod(b, q + o, q + o * 1.35 - UP * 0.30, 320 + i * 10 + k * 2 + (s > 0), 0.036)
+    b.turned(top, [(0.05, 0.0), (0.05, 0.05)], P.Rope, 5, 1)
+    for i in range(9):
+        a = i * 2.4; r = 0.15 * math.sqrt((i + 0.5) / 9); b.lump(top + D(a) * r + UP * (0.25 - 0.9 * r), 0.062, BeanPod if i % 3 else light(BeanPod, 0.35), 345 + i, 0, 0.16)
+    b.pop()
+def beans(b, c=(0, 0, 0)):
+    """Picked: a handful of pods, tied."""
+    b.push(c)
+    for i in range(7):
+        a = (i - 3) * 0.17; f = Vector((0.03 * (i - 3) * 0.6, 0.155, 0.012 * (i % 2))); pod(b, f, f + Vector((math.sin(a) * 0.24, -0.15 + 0.012 * abs(i - 3), 0.02 * (i % 2))), 340 + i, 0.019)
+        b.limb([f, f + Vector((-math.sin(a) * 0.05, 0.06, 0))], [0.006, 0.005], Stem, 4, i)
+    b.round_box((0, 0.165, 0.006), (0.14, 0.018, 0.045), 0.008, P.Rope, 1); b.blade((0.02, 0.19, 0), (0.12, 0.24, 0.02), 0.035, BeanLeaf, 0.2, 2); b.blade((-0.02, 0.19, 0), (-0.11, 0.25, 0.0), 0.032, light(BeanLeaf, 0.1), 0.2, 2)
+    b.pop()
+
+def honey(b, c=(0, 0, 0)):
+    """A crock of honey, run over its rim, a piece of comb in it and the dipper."""
+    b.push(c)
+    b.lathe((0, 0, 0), [(0, 0), (0.095, 0), (0.135, 0.04), (0.15, 0.1), (0.135, 0.165), (0.11, 0.19), (0.12, 0.205), (0.12, 0.222), (0.1, 0.222), (0.095, 0.2), (0, 0.2)], Crock, 14)
+    b.cyl((0, 0.145, 0), (0, 0.155, 0), 0.146, 0.142, CrockD, 14)
+    b.cyl((0, 0.19, 0), (0, 0.214, 0), 0.1, 0.1, Honey_, 14)
+    for i, (a, l) in enumerate([(-1.9, 0.10), (-1.35, 0.14), (-0.8, 0.07), (1.2, 0.11), (2.3, 0.08)]):
+        d = D(a); b.limb([d * 0.095 + UP * 0.222, d * 0.124 + UP * 0.218, d * 0.145 + UP * (0.18 - l * 0.4), d * 0.152 + UP * (0.18 - l)], [0.02, 0.022, 0.018, 0.02], Honey_, 6, 350 + i, None, Honey_)
+    b.push((-0.035, 0.2, 0.02), 12); b.stack[-1] = b.xf @ Matrix.Rotation(math.radians(16), 4, 'Z')                                   # the comb, upright in it
+    for r in range(4):
+        for q in range(3):
+            x = (q - 1) * 0.046 + (0.023 if r % 2 else 0); y = 0.02 + r * 0.04
+            if r == 3 and q == 2: continue
+            b.cyl((x, y, -0.018), (x, y, 0.018), 0.026, 0.026, Comb if (r + q) % 2 else Honey_, 6); b.cyl((x, y, -0.021), (x, y, -0.017), 0.016, 0.016, HoneyD, 6)
+    b.pop()
+    b.limb([(0.04, 0.2, -0.02), (0.1, 0.37, -0.05)], [0.01, 0.012], WoodL, 5, 360, None, WoodL)
+    b.pop()
+
+def lav_spike(b, foot, top, seed, s=1.0):
+    foot, top = Vector(foot), Vector(top); b.limb([foot, top], [0.008 * s, 0.006 * s], LavLeaf, 4, seed)
+    d = (top - foot).normalized()
+    for k in range(4): b.lump(top + d * 0.034 * s * k, (0.026 * s * (1 - 0.13 * k), 0.022 * s, 0.026 * s * (1 - 0.13 * k)), mix(LavA, LavB, k / 3), seed * 5 + k, 0, 0.18)
+def lavender_grown(b, c=(0, 0, 0)):
+    """In full bloom: half as tall again as its row, deep violet with pale tips."""
+    b.push(c); b.lump((0, 0.14, 0), (0.30, 0.2, 0.30), LavLeaf, 370, 1, 0.16)
+    for i in range(26):
+        a = i * 2.39996; r = 0.26 * math.sqrt((i + 0.5) / 26); f = D(a) * r * 0.6 + UP * 0.24; lav_spike(b, f, D(a) * (r * 1.45) + UP * (0.64 - 0.55 * r + 0.07 * H(9, i)), 380 + i, 1.35)
+    b.pop()
+def lavender(b, c=(0, 0, 0)):
+    b.push(c)
+    for i in range(11):
+        a = i * 2.4; r = 0.055 * math.sqrt((i + 0.5) / 11); d = D(a) * r; lav_spike(b, d * 0.9 + UP * 0.0, d * 1.7 + UP * (0.2 + 0.035 * H(10, i)), 410 + i, 0.95)
+    b.cyl((0, 0.10, 0), (0, 0.125, 0), 0.062, 0.062, Ribbon, 10); b.blade((0.03, 0.115, -0.055), (0.11, 0.06, -0.08), 0.018, Ribbon, 0.2, 2); b.blade((0.01, 0.115, -0.058), (0.05, 0.02, -0.09), 0.018, Ribbon, 0.1, 2)
+    b.pop()
+
+def blackberry(b, c, r, seed, ripe=True, near=False):
+    """One berry: a lump in dark and lighter beads, nearly black (a red one is not ripe yet); a heap of beads when looked
+    at closely."""
+    c = Vector(c); col = BerryK if ripe else BerryR; hi = BerryP if ripe else light(BerryR, 0.2)
+    if not near: b.lump(c, (r, r * 1.2, r), col, seed, 1, 0.14, 0.2, None, 0.0, lambda q: hi if H(seed, int((q.x + 1) * 3.4) * 31 + int((q.y + 1) * 3.4) * 7 + int((q.z + 1) * 3.4)) > 0.55 else col); return
+    for k in range(9):
+        y = 1 - 2 * (k + 0.5) / 9; rr = math.sqrt(max(0, 1 - y * y)); a = k * 2.4; b.lump(c + Vector((math.cos(a) * rr, y * 1.15, math.sin(a) * rr)) * r * 0.6, r * 0.52, mix(col, hi, 0.5 + 0.5 * y), seed * 11 + k, 0, 0.08)
+def bramble(b, c=(0, 0, 0)):
+    """The bush that always stands there: arching canes over a dark mound."""
+    b.push(c)
+    for i in range(6):
+        a = i * tau / 6 + 0.3 * H(11, i); r = 0.40 + 0.08 * H(12, i); b.lump(D(a) * r + UP * 0.26, (0.40, 0.30, 0.40), shade(BrLeaf, 0.1 * H(13, i) - 0.03), 430 + i, 1, 0.24)
+    b.lump((0.05, 0.5, 0), (0.46, 0.30, 0.44), light(BrLeaf, 0.07), 437, 1, 0.24)
+    for i in range(8):
+        a = i * tau / 8 + 0.25; d = D(a); o = D(a + 0.35)
+        b.limb([d * 0.12 + UP * 0.45, d * 0.36 + UP * (0.84 + 0.08 * H(14, i)), o * 0.70 + UP * (0.70 + 0.08 * H(15, i)), o * 0.92 + UP * 0.34], [0.018, 0.015, 0.012, 0.006], Cane, 4, 440 + i)
+        for k, (t, y) in enumerate([(0.36, 0.86), (0.58, 0.78), (0.78, 0.56)]):
+            q = d.lerp(o, t) * t + UP * y; s = 0.19
+            for u in (-1, 0, 1): b.blade(q, q + (D(a + u * 1.1) * s) + UP * (0.02 if u else 0.07), 0.07, BrLeafL if k % 2 else BrLeaf, 0.15, 2)
+    b.pop()
+def berry_spray(b, c=(0, 0, 0), yaw=0):
+    """Berries on the bush's side, looking out along -Z: what one picks."""
+    b.push(c, yaw); n = 13
+    for i in range(n):
+        a = i * 2.4; r = 0.23 * math.sqrt((i + 0.5) / n); x, y = math.cos(a) * r * 1.15, math.sin(a) * r; blackberry(b, (x, y, 0.35 * r * r * 4 - 0.02 * H(16, i)), 0.052, 450 + i, i % 5 != 3)
+    for i in range(5): a = i * 1.26 + 0.5; b.blade(V(math.cos(a) * 0.12, math.sin(a) * 0.12, 0.04), V(math.cos(a) * 0.33, math.sin(a) * 0.3, 0.02), 0.075, BrLeafL, 0.12, 2)
+    b.pop()
+def blackberries(b, c=(0, 0, 0)):
+    """Picked: a heap of them on a leaf or two."""
+    b.push(c)
+    for i in range(5): b.blade((0, 0.012, 0), D(i * tau / 5 + 0.3) * 0.17 + UP * 0.03, 0.062, BrLeafL if i % 2 else BrLeaf, 0.12, 2)
+    for i, (x, y, z) in enumerate([(-0.05, 0.05, -0.03), (0.05, 0.05, -0.035), (0, 0.05, 0.05), (0.085, 0.05, 0.045), (-0.085, 0.05, 0.04), (0.0, 0.115, 0.0), (0.0, 0.05, -0.1)]): blackberry(b, (x, y, z), 0.047, 480 + i, True, True)
+    b.pop()
+
+def chanterelle(b, c, s, seed, lean=0.0):
+    """A golden trumpet, its rim turned up and wavy."""
+    b.push(c, seed * 47 % 360); b.stack[-1] = b.xf @ Matrix.Rotation(lean, 4, 'X') @ Matrix.Scale(s, 4)
+    n = 12; rip = lambda j: 1 + 0.10 * math.sin(j * tau / n * 3 + seed)
+    b.turned((0, 0, 0), [(0.0, 0.0), (0.032, 0.0), (0.030, 0.07), (0.044, 0.12), (0.085, 0.165), (0.125, 0.19)], Chant, n, seed, lambda i: ChantL if i < 2 else ChantD if i < 4 else Chant, rip)
+    b.turned((0, 0, 0), [(0.125, 0.19), (0.095, 0.188), (0.045, 0.165), (0, 0.135)], Chant, n, seed + 1, lambda i: [Chant, light(Chant, 0.12), ChantD, dark(ChantD, 0.15)][i], rip)
+    b.pop()
+def mushrooms(b, c=(0, 0, 0)):
+    b.push(c); chanterelle(b, (0, 0, 0), 1.25, 1); chanterelle(b, (0.14, 0, 0.05), 0.85, 2, 0.15); chanterelle(b, (-0.12, 0, 0.07), 0.7, 3, -0.1); b.pop()
+
+def cockle(b, c=(0, 0, 0), s=1.0):
+    """Two ribbed halves shut, banded cream and rust, leaning on its hinge."""
+    b.push(c); b.stack[-1] = b.xf @ Matrix.Scale(s, 4) @ Matrix.Translation((0, 0.075, 0)) @ Matrix.Rotation(math.radians(-58), 4, 'X'); n, m = 18, 6
+    for side in (1, -1):
+        def q(i, j):
+            a = (i / n - 0.5) * 3.9; t = j / m; r = 0.115 * t * (1.0 - 0.07 * abs(math.sin(a / 2))); rib = 0.006 * (1 if i % 2 else -1) * t
+            return Vector((math.sin(a) * (r + rib), side * 0.066 * math.sqrt(max(0, 1 - t * t)) * (1 + 0.1 * (i % 2)), -math.cos(a) * (r + rib) + 0.045))
+        for i in range(n):
+            for j in range(m):
+                col = [CockC, CockA, CockB, CockA, CockB, CockA][j]; col = shade(col, 0.04 if i % 2 else -0.05)
+                b.tri(q(i, j), q(i + 1, j), q(i + 1, j + 1), col); b.tri(q(i, j), q(i + 1, j + 1), q(i, j + 1), col)
+    b.lump((0, 0, 0.055), (0.045, 0.05, 0.02), CockB, 500, 0, 0.1); b.pop()
+
+def clam_valve(b, seed):
+    """Half of a great clam, the hinge at the origin, opening along -Z: five folds, a blue lip."""
+    n, m, R = 20, 5, 0.46
+    def q(i, j, inner):
+        u = i / n * 2 - 1; a = u * 1.5; t = j / m; w = math.cos(u * math.pi * 2.5); r = R * t * (1 + 0.09 * w * t) * (1 - 0.1 * u * u)
+        y = -0.17 * math.sin(math.pi * min(1, t ** 0.75 * 0.93)) + 0.055 * w * t * t * (1 if inner else 0.8) + (0.02 if inner else 0)
+        return Vector((math.sin(a) * r, y, -math.cos(a) * r))
+    for inner in (False, True):
+        for i in range(n):
+            for j in range(m):
+                col = (ClamLip if j == m - 1 else mix(ClamI, ClamLip, 0.25 if j == m - 2 else 0)) if inner else shade(ClamO, 0.1 * (j % 2))
+                b.quad(q(i, j, inner), q(i + 1, j, inner), q(i + 1, j + 1, inner), q(i, j + 1, inner), shade(col, (H(seed, i * 9 + j) - 0.5) * 0.06))
+    for i in range(n): b.quad(q(i, m, False), q(i + 1, m, False), q(i + 1, m, True), q(i, m, True), light(ClamLip, 0.15))
+def black_pearl(b, c, r):
+    c = Vector(c); v, t = ico(3)
+    for k in range(0, len(t), 3):
+        ps = [v[t[k + i]] for i in range(3)]; nn = (ps[0] + ps[1] + ps[2]).normalized(); col = mix(mix(BPearl, BPearlG if nn.x > 0 else BPearlM, 0.15 + 0.5 * abs(nn.x)), (0.9, 0.95, 1.0), max(0, nn.y - 0.55) * 0.9)
+        b.tri(*[c + p * r for p in ps], col)
+def clam(b, c=(0, 0, 0), gape=0.62, with_pearl=True):
+    b.push(c); b.lump((0, 0.04, 0.0), (0.5, 0.1, 0.42), Rock, 510, 1, 0.2, 0.12, lambda n: Weed if n.y > 0.8 else Rock)
+    b.push((0, 0.25, 0.22)); clam_valve(b, 511); b.lump((0, -0.06, -0.2), (0.2, 0.05, 0.15), hexc('#9c7fd0'), 512, 1, 0.1)
+    if with_pearl: black_pearl(b, (0, 0.055, -0.30), 0.085)
+    b.stack.append(b.xf @ Matrix.Rotation(gape, 4, 'X') @ Matrix.Scale(-1, 4, (0, 1, 0))); clam_valve(b, 513); b.stack.pop(); b.pop(); b.pop()
+
+def winterberry_bush(b, c=(0, 0, 0)):
+    """Always there: bare upright twigs out of the snow."""
+    b.push(c)
+    for i in range(9):
+        a = i * 2.4; r = 0.05 + 0.035 * i; h = 0.95 + 0.25 * H(17, i) - 0.03 * i; f = D(a) * r * 0.4; t = D(a) * r * 1.3 + UP * h; m = f.lerp(t, 0.5) + D(a) * 0.04
+        b.limb([f, m, t], [0.02, 0.014, 0.006], Twig, 4, 520 + i)
+        for k in (0, 1): q = m.lerp(t, 0.2 + 0.4 * k); b.limb([q, q + D(a + (1 if k else -1) * 1.1) * 0.15 + UP * 0.15], [0.01, 0.005], Twig, 4, 540 + i * 2 + k)
+    b.lump((0, 0.02, 0), (0.42, 0.09, 0.40), Snow, 560, 1, 0.14); b.pop()
+def winter_spray(b, c=(0, 0, 0), yaw=0):
+    """Berries thick on the twigs of one side (out along -Z): what one picks."""
+    b.push(c, yaw)
+    for j, (x, lean) in enumerate([(-0.17, -0.12), (0.0, 0.02), (0.17, 0.14)]):
+        f = Vector((x * 0.5, -0.30, 0.05)); t = Vector((x + lean, 0.30, -0.02)); b.limb([f, f.lerp(t, 0.5), t], [0.012, 0.01, 0.005], Twig, 4, 570 + j)
+        for k in range(9):
+            q = f.lerp(t, 0.22 + 0.095 * k) + D(k * 2.4 + j) * 0.035; b.lump(q, 0.034, mix(WBerry, WBerryL, H(18, j * 9 + k)), 580 + j * 9 + k, 0, 0.05)
+        b.lump(t + UP * 0.02, (0.045, 0.025, 0.045), Snow, 610 + j, 0, 0.1)
+    b.pop()
+def winterberries(b, c=(0, 0, 0)):
+    b.push(c)
+    for j, (x, z) in enumerate([(-0.085, 0.0), (0.0, -0.02), (0.085, 0.01)]):
+        f, t = Vector((x * 0.15, 0, 0)), Vector((x, 0.27 + 0.03 * (j == 1), z)); b.limb([f, f.lerp(t, 0.5) + Vector((x * 0.1, 0, 0)), t], [0.009, 0.008, 0.004], Twig, 4, 620 + j)
+        for k in range(7): b.lump(f.lerp(t, 0.42 + 0.09 * k) + D(k * 2.4 + j) * 0.024, 0.024, mix(WBerry, WBerryL, H(19, j * 7 + k)), 630 + j * 7 + k, 0, 0.05)
+    b.round_box((0, 0.055, 0), (0.05, 0.022, 0.03), 0.008, P.Rope, 1); b.pop()
+
+def prism(b, foot, axis, r, ln, seed):
+    """A six-sided crystal with a pointed tip."""
+    f = Vector(foot); ax = Vector(axis).normalized(); x = ax.cross(Vector((0.3, 0.1, 1))).normalized(); y = ax.cross(x); ring = lambda t, rr: [f + ax * t + (x * math.cos(tau * i / 6) + y * math.sin(tau * i / 6)) * rr for i in range(6)]
+    lo, hi = ring(0, r * 0.85), ring(ln * 0.74, r); tip = f + ax * ln
+    for i in range(6):
+        j = (i + 1) % 6; c = [Amber, AmberL, Amber, AmberD, Amber, AmberL][i]
+        b.quad(lo[i], lo[j], hi[j], hi[i], c); b.tri(hi[i], hi[j], tip, light(c, 0.25))
+def glow_crystal(b, c=(0, 0, 0)):
+    b.push(c); b.lump((0, 0.03, 0), (0.15, 0.055, 0.12), hexc('#5b6478'), 650, 1, 0.2)
+    prism(b, (0, 0.04, 0), (0.05, 1, -0.02), 0.052, 0.30, 1); prism(b, (0.055, 0.04, 0.01), (0.55, 1, 0.1), 0.036, 0.20, 2); prism(b, (-0.055, 0.04, 0.0), (-0.5, 1, -0.1), 0.038, 0.22, 3); prism(b, (0.0, 0.04, -0.06), (0.1, 0.8, -0.7), 0.028, 0.14, 4); b.pop()
+
+def edel_star(b, c, r, seed, tilt=(0, 0)):
+    """The woolly star: long petals under short ones, yellow buttons in the middle."""
+    b.push(c); b.stack[-1] = b.xf @ Matrix.Rotation(tilt[0], 4, 'X') @ Matrix.Rotation(tilt[1], 4, 'Z')
+    for i in range(7): b.blade(D(i * tau / 7 + seed) * r * 0.12, D(i * tau / 7 + seed) * r * (1 if i % 2 else 0.85) + UP * r * 0.08, r * 0.2, WoolD, 0.1, 2, Wool)
+    for i in range(5): b.blade(D(i * tau / 5 + seed + 0.4) * r * 0.1 + UP * r * 0.08, D(i * tau / 5 + seed + 0.4) * r * 0.55 + UP * r * 0.2, r * 0.17, Wool, 0.1, 2)
+    b.lump((0, r * 0.17, 0), r * 0.15, EdHeart, seed * 3, 0, 0.1)
+    for i in range(5): b.lump(D(i * tau / 5) * r * 0.22 + UP * r * 0.14, r * 0.1, EdHeart, seed * 5 + i, 0, 0.1)
+    b.pop()
+def edelweiss_grown(b, c=(0, 0, 0)):
+    """On its cushion of moss on a stone, so the white stars show against snow and rock."""
+    b.push(c); b.lump((0, 0.03, 0), (0.30, 0.10, 0.26), Rock, 660, 1, 0.2); b.lump((0, 0.09, 0), (0.25, 0.085, 0.21), Moss, 661, 1, 0.16)
+    for i, (x, z, h) in enumerate([(0, 0, 0.17), (0.13, 0.05, 0.12), (-0.13, 0.04, 0.13), (0.06, -0.12, 0.10), (-0.07, -0.11, 0.11)]):
+        f = Vector((x * 0.8, 0.13, z * 0.8)); t = Vector((x * 1.2, 0.13 + h, z * 1.2)); b.limb([f, t], [0.012, 0.01], EdLeaf, 4, 670 + i)
+        for k in range(3): b.blade(f, f + D(k * 2.1 + i) * 0.1 + UP * 0.05, 0.022, EdLeaf, 0.2, 2)
+        edel_star(b, t, 0.105 if i else 0.125, i + 1, (-0.5 - z * 2, x * 1.8))
+    b.pop()
+def edelweiss(b, c=(0, 0, 0)):
+    b.push(c)
+    for i, (x, h, r) in enumerate([(0, 0.25, 0.085), (0.085, 0.17, 0.068), (-0.085, 0.18, 0.068)]):
+        t = Vector((x, h, -0.01)); b.limb([(x * 0.15, 0, 0), (x * 0.6, h * 0.6, 0.0), t], [0.008, 0.008, 0.007], EdLeaf, 4, 680 + i); edel_star(b, t, r, i + 1, (-1.1, 0)); b.blade((x * 0.3, h * 0.35, 0), (x * 0.3 + (0.07 if i != 2 else -0.07), h * 0.35 + 0.05, 0), 0.018, EdLeaf, 0.2, 2)
+    b.round_box((0, 0.05, 0), (0.045, 0.018, 0.03), 0.006, Ribbon, 1); b.pop()
+
 # ---------------------------------------------------------------- the wagon
 L, BEDY, BACKZ, FRONTZ = 2.5, 0.66, 0.56, -0.5        # its length, the bed's height, the back wall, the front edge
 def wheel(b, x, z, r=0.44):
@@ -257,6 +477,80 @@ def jeweller(b):
             p, q = pts[k], pts[(k + 1) % 5]; b.tri(c, (p[0], p[1], z), (q[0], q[1], z), shade(g, [0.35, 0.55, 0.15, -0.15, -0.05][k]))
     sign(b, hexc('#fbf3e0'), em); lantern(b, (1.0, 1.56, FRONTZ - 0.1))
 
+def mug(b, x, y, z, yaw=0):
+    b.push((x, y, z), yaw); b.lathe((0, 0, 0), [(0, 0), (0.05, 0), (0.054, 0.1), (0.044, 0.1), (0.042, 0.07), (0, 0.07)], hexc('#d8a45a'), 10); b.cyl((0, 0.085, 0), (0, 0.115, 0), 0.046, 0.04, hexc('#fff7e2'), 10)
+    for k in range(4): a0, a1 = -1.2 + k * 0.6, -0.6 + k * 0.6; b.beam((0.05 + math.cos(a0) * 0.03, 0.05 + math.sin(a0) * 0.032, 0), (0.05 + math.cos(a1) * 0.03, 0.05 + math.sin(a1) * 0.032, 0), 0.012, 0.012, hexc('#b98545'))
+    b.pop()
+def keg(b, x, y, z, r=0.17, ln=0.34):
+    """A little barrel on its side, its tap to the front."""
+    b.push((x, y + r, z)); b.stack[-1] = b.xf @ Matrix.Rotation(math.radians(-90), 4, 'X')
+    b.lathe((0, 0, 0), [(0, -ln / 2), (r * 0.82, -ln / 2), (r, 0), (r * 0.82, ln / 2), (0, ln / 2)], Wood, 14, 0.4)
+    for t in (-0.3, 0.3): b.cyl((0, t * ln - 0.012, 0), (0, t * ln + 0.012, 0), r * 0.95, r * 0.95, Iron, 14)
+    b.pop(); b.cyl((x, y + r * 0.6, z - ln / 2 - 0.07), (x, y + r * 0.6, z - ln / 2), 0.016, 0.016, Gold, 8); b.cyl((x, y + r * 0.6, z - ln / 2 - 0.05), (x, y + r * 0.6 + 0.06, z - ln / 2 - 0.05), 0.01, 0.018, Gold, 6)
+def loaf(b, x, y, z, seed, yaw=0):
+    b.push((x, y, z), yaw); b.lump((0, 0.05, 0), (0.15, 0.065, 0.08), hexc('#d9964a'), seed, 1, 0.05); [b.round_box((-0.06 + 0.06 * k, 0.108, 0), (0.014, 0.014, 0.08), 0.005, hexc('#f6dfae'), 1) for k in range(3)]; b.pop()
+def innkeeper(b):
+    """Russet and cream: a keg with its tap, mugs, loaves, a stew pot, a string of onions."""
+    wagon(b, hexc('#c4553a'), hexc('#fbf0dc'), hexc('#a8452f')); lo, hi = BEDY + 0.35, BEDY + 0.67
+    keg(b, -0.78, hi + 0.02, 0.26, 0.2, 0.4); keg(b, -0.28, hi + 0.02, 0.3, 0.16, 0.34)
+    for i, (x, z) in enumerate([(-0.95, -0.28), (-0.8, -0.2), (-0.64, -0.3), (-0.48, -0.2)]): mug(b, x, lo, z, i * 40 - 30)
+    b.lathe((0.0, lo, -0.22), [(0, 0.02), (0.11, 0.02), (0.17, 0.08), (0.17, 0.17), (0.145, 0.2), (0.16, 0.22), (0.15, 0.225), (0.13, 0.19), (0, 0.19)], Iron, 14); b.cyl((0, lo + 0.17, -0.22), (0, lo + 0.195, -0.22), 0.135, 0.135, hexc('#c9702e'), 14)
+    for i in range(5): b.lump((math.cos(i * 2.4) * 0.07, lo + 0.2, -0.22 + math.sin(i * 2.4) * 0.07), 0.022, [hexc('#f08a3c'), Leaf, hexc('#f6e2a8')][i % 3], 700 + i, 0, 0.1)
+    b.limb([(0.04, lo + 0.2, -0.22), (0.15, lo + 0.42, -0.2)], [0.012, 0.014], WoodL, 5, 706)
+    for i, (x, y, z) in enumerate([(0.45, lo, -0.3), (0.45, lo, -0.12), (0.72, lo, -0.22), (0.58, lo + 0.1, -0.21)]): loaf(b, x, y, z, 710 + i, 12 * i)
+    b.lathe((0.22, hi, 0.28), [(0, 0), (0.15, 0), (0.15, 0.1), (0, 0.1)], hexc('#f2cd5c'), 16); b.tri((0.22, hi + 0.102, 0.28), (0.37, hi + 0.102, 0.28), (0.33, hi + 0.102, 0.18), hexc('#fff0b0'))              # a cheese
+    for i in range(3): b.lathe((0.56 + i * 0.22, hi, 0.28), [(0, 0), (0.06, 0), (0.065, 0.02), (0.065, 0.15), (0.025, 0.21), (0.025, 0.27), (0, 0.27)], [hexc('#4f8a56'), hexc('#8a3f4f'), hexc('#4f8a56')][i], 10)
+    for i in range(6): b.lump((1.12, 1.74 - i * 0.075, FRONTZ + 0.02 + 0.03 * (i % 2)), (0.05, 0.048, 0.05), hexc('#d98a4a'), 720 + i, 0, 0.06)                              # onions
+    def em(b): b.push((-0.02, -0.11, -0.05)); b.stack[-1] = b.xf @ Matrix.Scale(2.1, 4) @ Matrix.Scale(0.35, 4, (0, 0, 1)); mug(b, 0, 0, 0); b.pop()
+    sign(b, hexc('#fbf3e0'), em); lantern(b, (1.0, 1.56, FRONTZ - 0.1))
+
+def rope_coil(b, x, y, z, r=0.13):
+    for k in range(3):
+        pts = [(x + math.cos(tau * i / 12) * (r - 0.012 * k), y + 0.025 + 0.042 * k, z + math.sin(tau * i / 12) * (r - 0.012 * k)) for i in range(13)]; b.limb(pts, [0.024] * 13, P.Rope, 5, 730 + k)
+def merchant(b):
+    """Navy and white: rope, spices in open sacks, a spyglass, a bottled light, a little ship, an anchor on the sign."""
+    wagon(b, hexc('#35608f'), hexc('#f8f6f0'), hexc('#2c4f7a')); lo, hi = BEDY + 0.35, BEDY + 0.67
+    for i, (x, col) in enumerate([(-0.95, hexc('#e0a12e')), (-0.66, hexc('#b8412e')), (-0.37, hexc('#7a8f3a'))]):
+        b.lathe((x, lo, -0.22), [(0, 0), (0.11, 0), (0.14, 0.06), (0.125, 0.15), (0.14, 0.185), (0.12, 0.18), (0, 0.17)], hexc('#d9c9a0'), 12, 0.5); b.lathe((x, lo + 0.16, -0.22), [(0.12, 0), (0.06, 0.06), (0, 0.085)], col, 10, 0.4)
+    rope_coil(b, 0.02, lo, -0.24); b.limb([(0.28, lo + 0.05, -0.34), (0.42, lo + 0.06, -0.28), (0.44, lo + 0.06, -0.272), (0.6, lo + 0.065, -0.2)], [0.032, 0.032, 0.042, 0.042], Gold, 10, 740, GoldD, GoldD)
+    crate(b, 0.9, lo, -0.22, 0.44, 0.4)
+    for i in range(5): b.lump((0.78 + 0.12 * (i % 3), lo + 0.1 + 0.05 * (i // 3), -0.3 + 0.13 * (i // 3 + i % 2)), (0.07, 0.06, 0.07), hexc('#f2a03c'), 745 + i, 1, 0.04)                                  # oranges
+    b.push((-0.55, hi + 0.12, 0.27)); b.lathe((0, -0.12, 0), [(0, 0), (0.16, 0), (0.16, 0.03), (0, 0.03)], WoodD, 12); hull = hexc('#a8643a')                                                          # a model ship
+    b.lump((0, -0.02, 0), (0.24, 0.06, 0.07), hull, 750, 1, 0.04); b.round_box((0, 0.025, 0), (0.42, 0.02, 0.1), 0.008, light(hull, 0.2), 1)
+    for x, h in ((-0.09, 0.2), (0.08, 0.26)):
+        b.beam((x, 0.03, 0), (x, 0.06 + h, 0), 0.014, 0.014, WoodD); b.quad(V(x - 0.075, 0.06, -0.02), V(x + 0.075, 0.06, -0.02), V(x + 0.055, 0.03 + h, 0.0), V(x - 0.055, 0.03 + h, 0.0), hexc('#fdf8ec'))
+    b.pop()
+    for i, x in enumerate((0.02, 0.28)): b.lathe((x, hi, 0.28), [(0, 0), (0.08, 0), (0.095, 0.05), (0.08, 0.13), (0.035, 0.17), (0.035, 0.23), (0, 0.23)], [hexc('#4aa3a0'), hexc('#7fb6e0')][i], 12)
+    b.round_box((0.78, hi + 0.12, 0.28), (0.5, 0.2, 0.3), 0.02, hexc('#7a4f36'), 1); b.lathe((0.78, hi + 0.22, 0.28), [(0, 0), (0, 0)], WoodD, 8)                                                   # a sea chest
+    b.push((0.78, hi + 0.22, 0.28), axis=(0, 0, 1), deg=90); b.cyl((0, -0.25, 0), (0, 0.25, 0), 0.15, 0.15, hexc('#8a5a3c'), 12); b.pop(); b.round_box((0.78, hi + 0.2, 0.125), (0.07, 0.08, 0.02), 0.008, Gold, 1)
+    for x in (0.6, 0.96): b.round_box((x, hi + 0.12, 0.126), (0.035, 0.2, 0.012), 0.004, Iron, 1)
+    def em(b):
+        c = hexc('#2c4f7a'); z = -0.052; b.beam((0, 0.12, z), (0, -0.13, z), 0.035, 0.02, c); b.beam((-0.07, 0.06, z), (0.07, 0.06, z), 0.028, 0.02, c)
+        for k in range(8): a0, a1 = math.pi * (1.1 + 0.1 * k), math.pi * (1.1 + 0.1 * (k + 1)); b.beam((math.cos(a0) * 0.125, -0.01 + math.sin(a0) * 0.125, z), (math.cos(a1) * 0.125, -0.01 + math.sin(a1) * 0.125, z), 0.032, 0.02, c)
+        b.cyl((0, 0.14, z - 0.01), (0, 0.14, z + 0.01), 0.03, 0.03, c, 10)
+    sign(b, hexc('#fbf3e0'), em); lantern(b, (1.0, 1.56, FRONTZ - 0.1))
+
+def apothecary(b):
+    """Sage and cream: jars of every colour, a mortar, bunches of herbs hung to dry, a leaf on the sign."""
+    wagon(b, hexc('#6fa58c'), hexc('#f7f3e4'), hexc('#4f8673')); lo, hi = BEDY + 0.35, BEDY + 0.67
+    cols = ['#b35bb5', '#5fae4b', '#f2b640', '#4aa3c8', '#e0654a', '#8fd0b8', '#7a5bc4']
+    for i in range(7):
+        x = -1.02 + i * 0.34; h = 0.2 + 0.07 * H(760, i)
+        b.lathe((x, hi, 0.3), [(0, 0), (0.085, 0), (0.1, 0.02), (0.1, h * 0.75), (0.06, h), (0, h)], hexc(cols[i]), 12); b.cyl((x, hi + h, 0.3), (x, hi + h + 0.05, 0.3), 0.05, 0.055, hexc('#c9a26a'), 8); b.round_box((x, hi + h * 0.4, 0.2), (0.09, 0.07, 0.01), 0.004, hexc('#fff8e6'), 1)
+    b.lathe((-0.8, lo, -0.24), [(0, 0), (0.09, 0), (0.08, 0.03), (0.14, 0.1), (0.15, 0.18), (0.125, 0.18), (0.1, 0.08), (0, 0.07)], hexc('#e8e4da'), 14); b.limb([(-0.82, lo + 0.1, -0.25), (-0.66, lo + 0.32, -0.2)], [0.03, 0.016], hexc('#d8d2c4'), 8, 770, None, hexc('#d8d2c4'))
+    for i in range(3): lavender(b, (-0.42 + i * 0.15, lo + 0.0, -0.24 + 0.05 * (i % 2)))
+    b.round_box((0.2, lo + 0.03, -0.22), (0.34, 0.05, 0.26), 0.012, hexc('#7a3f4f'), 1); b.quad(V(0.05, lo + 0.075, -0.33), V(0.2, lo + 0.06, -0.33), V(0.2, lo + 0.06, -0.11), V(0.05, lo + 0.075, -0.11), hexc('#fffaf0')); b.quad(V(0.2, lo + 0.06, -0.33), V(0.35, lo + 0.075, -0.33), V(0.35, lo + 0.075, -0.11), V(0.2, lo + 0.06, -0.11), hexc('#fffaf0'))    # an open book
+    for i in range(3): x = 0.6 + 0.2 * i; b.lathe((x, lo, -0.22), [(0, 0), (0.07, 0), (0.085, 0.04), (0.05, 0.12), (0.022, 0.15), (0.022, 0.2), (0, 0.2)], hexc(['#9be08a', '#f7a0b8', '#8fc8f2'][i]), 10); b.cyl((x, lo + 0.2, -0.22), (x, lo + 0.235, -0.22), 0.02, 0.022, hexc('#c9a26a'), 6)
+    for i in range(6):                                                                                  # bunches hang from a line under the canvas
+        x = -0.85 + i * 0.34; b.limb([(x, 1.93, FRONTZ - 0.02), (x, 1.8, FRONTZ - 0.02)], [0.006, 0.006], P.Rope, 4, 780 + i)
+        for k in range(5): b.blade((x, 1.81, FRONTZ - 0.02), (x + (k - 2) * 0.035, 1.60 + 0.015 * abs(k - 2), FRONTZ - 0.02 + 0.03 * (k % 2)), 0.024, hexc(['#5fae4b', '#8a6fd0', '#8fae5a'][i % 3]), 0.1, 2)
+    b.beam((-1.2, 1.93, FRONTZ - 0.02), (0.93, 1.93, FRONTZ - 0.02), 0.012, 0.012, P.Rope)
+    def em(b):
+        for s in (-1, 1): b.blade((0, -0.1, -0.05), (s * 0.15, 0.06, -0.05), 0.06, hexc('#4f9a4a'), 0.12, 3)
+        b.blade((0, -0.12, -0.055), (0, 0.15, -0.055), 0.065, hexc('#6cba50'), 0.0, 3)
+    sign(b, hexc('#fbf3e0'), em); lantern(b, (1.0, 1.56, FRONTZ - 0.1))
+
+
 def figure(b, x, z):
     b.capsule((x, 0.35, z), (x, 0.85, z), 0.2, hexc('#7fb6e0'), 12); b.sphere((x, 1.3, z), 0.28, hexc('#f2c9a0'), 10, 14)
 
@@ -265,14 +559,25 @@ def view(sc, at, eye, lens=50):
     a, e = Vector((at[0], -at[2], at[1])), Vector((eye[0], -eye[2], eye[1])); co.location = e; co.rotation_euler = (a - e).to_track_quat('-Z', 'Y').to_euler()
 
 def build():
-    sc = sketch_scene('Trade', (14, 14, 14), {'grocer': (0.86, 0.9, 0.95), 'jeweller': (0.45, 0.38, 0.29), 'field': (0.42, 0.25, 0.11)}.get(VIEW, (0.25, 0.5, 0.16)), 'TradeGround' + VIEW)
+    sc = sketch_scene('Trade', (14, 14, 14), {'grocer': (0.86, 0.9, 0.95), 'field': (0.42, 0.25, 0.11), 'wild': (0.16, 0.34, 0.10), **{k: (0.45, 0.38, 0.29) for k in ('jeweller', 'innkeeper', 'merchant', 'apothecary')}}.get(VIEW, (0.25, 0.5, 0.16)), 'TradeGround' + VIEW)
     sun = next(o for o in sc.objects if o.type == 'LIGHT'); sun.rotation_euler = (math.radians(48), 0, math.radians(200)); sun.data.energy = 3.2
     b = FB()
-    if VIEW in ('grocer', 'jeweller'):
-        (grocer if VIEW == 'grocer' else jeweller)(b); b.build(VIEW, 0, 0, sc); print(VIEW, len(b.f), 'faces')
+    wagons = {'grocer': grocer, 'jeweller': jeweller, 'innkeeper': innkeeper, 'merchant': merchant, 'apothecary': apothecary}
+    if VIEW in wagons:
+        wagons[VIEW](b); b.build(VIEW, 0, 0, sc); print(VIEW, len(b.f), 'faces')
         f = FB(); figure(f, 1.75, -1.0); f.build('figure', 0, 0, sc); view(sc, (0, 1.12, 0), (-2.2, 2.2, -6.0), 46)
     elif VIEW == 'field':
         field(b); b.build('field', 0, 0, sc); view(sc, (0, 0, 4.2), (0, 3.6, -6.5), 34)
+    elif VIEW in ('wild', 'more'):
+        # (as they stand in the world; as they go into the bag, all the same size)
+        def bushed(b): bramble(b); [berry_spray(b, D(math.radians(q)) * 0.70 + UP * 0.48, 90 - q + 180) for q in (-90, -20, 200)]
+        def holly(b): winterberry_bush(b); [winter_spray(b, D(math.radians(q)) * 0.22 + UP * 0.75, 90 - q + 180) for q in (-90, 10, 170)]
+        def flower(b): b.stack.append(Matrix.Scale(1.5, 4)); edelweiss_grown(b); b.stack.pop()
+        def many(f, s=1): return lambda b: (b.stack.append(Matrix.Scale(s, 4)), f(b), b.stack.pop())
+        row = [(beans_grown, -3.3, 0), (lavender_grown, -2.4, 0), (bushed, -0.95, 0.2), (holly, 0.85, 0.2), (many(mushrooms, 1.5), 2.0, -0.3), (many(cockle, 1.5), 2.65, -0.4), (many(honey, 1.4), 3.25, 0), (clam, -2.3, -1.5), (flower, 0.0, -1.5), (many(glow_crystal, 1.5), 1.2, -1.5)] if VIEW == 'wild' else \
+              [(many(f, k), -1.75 + i * 0.39, 0) for i, (f, k) in enumerate([(beans, 1.1), (honey, 0.75), (lavender, 0.95), (blackberries, 1.05), (mushrooms, 0.85), (cockle, 1.4), (lambda b: black_pearl(b, (0, 0.1, 0), 0.1), 1), (winterberries, 0.9), (glow_crystal, 0.9), (edelweiss, 1.0)])]
+        for k, (fn, x, z) in enumerate(row): b = FB(); fn(b); b.build('wild%d' % k, -x, z, sc); print(k, len(b.f))
+        view(sc, (0, 0.6, -0.5), (0, 2.6, -7.4), 32) if VIEW == 'wild' else view(sc, (0, 0.14, 0), (0, 0.9, -4.6), 38)
     else:
         row = [(lambda b: cabbage(b), -1.9), (lambda b: pumpkin(b), -1.0), (lambda b: apple(b, (0, 0, 0), 1.6), -0.36), (lambda b: oyster(b, (0, 0, 0), 0.14), 0.16), (lambda b: oyster(b, (0, 0, 0), 0.95, True), 0.82),
                (lambda b: nacre(b, (0, 0, 0), 1.2), 1.36), (lambda b: pearl(b, (0, 0.09, 0), 0.09), 1.7), (lambda b: (b.stack.append(Matrix.Translation((0, 0.2, 0)) @ Matrix.Rotation(math.radians(-70), 4, 'X') @ Matrix.Scale(1.5, 4)), coin(b), b.stack.pop()), 2.08)]

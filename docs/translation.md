@@ -35,7 +35,11 @@ Informal and warm: *je* / *jij*, never *u*. Short sentences, the cozy tone of th
 | Crystal of the Sea | Kristal van de Zee |
 | coin(s) | munt(en) |
 | trader / the grocer / the jeweller | handelaar / de groenteboer / de juwelier |
+| the innkeeper / the ship's merchant / the apothecary | de herbergier / de scheepskoopman / de apotheker |
 | pearl / mother-of-pearl / oyster | parel / parelmoer / oester |
+| black pearl / great clam | zwarte parel / doopvontschelp |
+| chanterelles / cockles / winterberries | cantharellen / kokkels / winterbessen |
+| glow crystal | gloeikristal |
 | mermaid | zeemeermin |
 | Nerissa's shack | het hutje van Nerissa |
 | the wreck of the Marigold / the Grey Heron | het wrak van de Goudsbloem / de Blauwe Reiger |

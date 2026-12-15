@@ -1,7 +1,9 @@
 // Where the traders' wagons stand (engine-free): from the seed and the generated ground, so in the same place in every
 // game of a world. The grocer stands on the plaza of the snowy town nearest Hearthwick (a seed without one: by the cable
 // car's valley station, which always lies in the snow), the jeweller on the plaza of the green town farthest from the
-// harbour: so there is always a way to go between where things are found and where they are wanted.
+// harbour, the ship's merchant on the harbour town's, the innkeeper in Hearthwick before the tavern (or wherever there is
+// most room near the plaza), the apothecary in another green town than the jeweller (a seed without one: beside the
+// jeweller). So there is always a way to go between where things are found and where they are wanted.
 //
 // On a plaza the wagon stands near the rim with its counter to the middle, off the streets, the villagers' walking lines
 // and what WorldDressing puts there. The world plan (and through it the plants) keeps off its Footprints, the player's
@@ -76,6 +78,13 @@ namespace Hearthwick.Trade.Model
             var port = WorldLayout.Towns.FirstOrDefault(t => t.Port)?.Center ?? new P2(0f, WorldLayout.CoastBase);
             foreach (var t in WorldLayout.Towns.Where(t => !t.Authored && !t.Port && !WorldLayout.Snowy(t)).OrderByDescending(t => (t.Center - port).Length))
                 if (Plaza(hf, t) is TraderSpot j) { Add(Market.Jeweller, j); break; }
+            var harbour = WorldLayout.Towns.FirstOrDefault(t => t.Port);
+            if (harbour != null) Add(Market.Merchant, Plaza(hf, harbour));
+            Add(Market.Innkeeper, Home(hf));
+            // (the jeweller's town last, then the harbour's)
+            var green = WorldLayout.Towns.Where(t => !t.Authored && !WorldLayout.Snowy(t));
+            foreach (var t in green.OrderBy(t => t.Port ? 2 : list.Any(s => s.Town == t) ? 1 : 0).ThenByDescending(t => t.Center.Length))
+                if (Plaza(hf, t, list) is TraderSpot a) { Add(Market.Apothecary, a); break; }
             return list;
         }
 
@@ -103,8 +112,60 @@ namespace Hearthwick.Trade.Model
         static TraderSpot Make(Heightfield hf, P2 at, float yaw, Town t, float room) =>
             new() { At = at, Yaw = yaw, Town = t, Ground = Boats.Model.Moorings.Ground(hf, at.X, at.Z), Room = room };
 
-        /// <summary>The place on a plaza with the most room round it, or null: there is none.</summary>
-        static TraderSpot Plaza(Heightfield hf, Town t)
+        /// <summary>In Hearthwick: along the King's Road on the tavern's side, its counter to the road, as near the tavern's
+        /// door as there is room.</summary>
+        static TraderSpot Home(Heightfield hf)
+        {
+            var t = WorldLayout.Hearthwick;
+            var inn = WorldLayout.FindLot("tavern");
+            if (inn == null) return null;
+            var door = WalkLines.FrontOf(inn, 2.5f);
+            var lines = WalkLines.Of(t);
+            // what stands there already (World/WorldDressing.Plaza, the plaza's corners of WorldPlan.Places)
+            var fixd = new List<(P2 C, float R)>
+            {
+                (default, 1.6f), (new(-7.5f, 6.5f), 1.7f), (new(-9.5f, 3.6f), 0.6f), (new(-9f, 2.2f), 0.6f), (new(6.5f, 6.5f), 1.4f), (new(-6.5f, -6.5f), 1.4f), (new(6.8f, -6.5f), 1.4f),
+                (new(-8.4f, 10.4f), 2.4f), (new(8.4f, 10.4f), 1.2f), (new(-8.4f, -10.2f), 2.2f), (new(8.2f, -10.4f), 1.2f), (new(10.8f, 5.6f), 1f), (new(-12.4f, -3.6f), 0.6f), (new(9.6f, -2.2f), 0.5f),
+            };
+            foreach (var l in RoadLamps.Spots()) fixd.Add((l, 0.5f));
+            TraderSpot best = null;
+            float bestScore = float.MinValue;
+            for (int side = 0; side < 2; side++)
+                for (float x = -46f; x <= 46f; x += 0.5f)
+                    for (float z = 3.6f; z <= 10f; z += 0.4f)
+                    {
+                        // (the counter to the road: south of it toward -z, north of it toward +z)
+                        var at = new P2(x, side == 0 ? z : -z);
+                        float yaw = side == 0 ? 0f : MathF.PI, room = RoomAt(at, yaw, default, fixd, lines);
+                        if (room < 0.2f || !(Uneven(hf, at, yaw) < 0.45f)) continue;
+                        float score = MathF.Min(room, 1.2f) * 4f - (at - door).Length * 0.5f;
+                        if (score <= bestScore) continue;
+                        best = Make(hf, at, yaw, t, room);
+                        bestScore = score;
+                    }
+            return best;
+        }
+
+        /// <summary>How much room a wagon has here: to the things at `fixd` (round `c`), the roads, the villagers' lines and
+        /// the lots (not above `most`).</summary>
+        static float RoomAt(P2 at, float yaw, P2 c, List<(P2 C, float R)> fixd, List<(P2 A, P2 B)> lines, float most = 2f, float enough = 0f)
+        {
+            float room = most;
+            foreach (var q in Outline)
+            {
+                var p = TraderSpot.Place(at, yaw, q);
+                foreach (var (o, r) in fixd) room = MathF.Min(room, (p - c - o).Length - r);
+                room = MathF.Min(room, WorldLayout.RoadEdgeDist(p) - 0.1f);
+                foreach (var (l0, l1) in lines) room = MathF.Min(room, WorldLayout.SegDist(p, l0, l1, out _) - 0.5f);
+                foreach (var l in WorldLayout.LotsAt(p)) if (!l.Custom) room = MathF.Min(room, WorldLayout.LotDist(p, l) - 0.8f);
+                if (room <= enough) break;
+            }
+            return room;
+        }
+
+        /// <summary>The place on a plaza with the most room round it, clear of the wagons that stand there already, or null:
+        /// there is none.</summary>
+        static TraderSpot Plaza(Heightfield hf, Town t, List<TraderSpot> there = null)
         {
             var lines = WalkLines.Of(t);
             float R = t.PlazaRadius;
@@ -118,6 +179,8 @@ namespace Hearthwick.Trade.Model
                 fixd.Add((D(a) * (R - 4.6f), 1.5f));
                 fixd.Add((D(a + 0.35f) * (R + 0.6f), 0.9f));
             }
+            // (room in front of each as well)
+            if (there != null) foreach (var o in there) if (o.Town == t) foreach (var (c, cr) in o.Footprints()) fixd.Add((c - t.Center, cr + 0.6f));
             TraderSpot best = null;
             float bestScore = 0f;
             for (float r = R - 2.4f; r <= R + 1.6f; r += 0.4f)
@@ -128,16 +191,7 @@ namespace Hearthwick.Trade.Model
                     var at = t.Center + d * r;
                     float yaw = MathF.Atan2(d.X, d.Z);   // (the counter to the middle)
                     // (at the rim rather than out on the square)
-                    float room = 2f - 0.15f * MathF.Abs(r - (R - 1f));
-                    foreach (var q in Outline)
-                    {
-                        var p = TraderSpot.Place(at, yaw, q);
-                        foreach (var (c, cr) in fixd) room = MathF.Min(room, (p - t.Center - c).Length - cr);
-                        room = MathF.Min(room, WorldLayout.RoadEdgeDist(p) - 0.1f);
-                        foreach (var (l0, l1) in lines) room = MathF.Min(room, WorldLayout.SegDist(p, l0, l1, out _) - 0.5f);
-                        foreach (var l in WorldLayout.LotsAt(p)) if (!l.Custom) room = MathF.Min(room, WorldLayout.LotDist(p, l) - 0.8f);
-                        if (room <= bestScore) break;
-                    }
+                    float room = RoomAt(at, yaw, t.Center, fixd, lines, 2f - 0.15f * MathF.Abs(r - (R - 1f)), bestScore);
                     if (room <= bestScore || !(Uneven(hf, at, yaw) < 0.45f)) continue;
                     best = Make(hf, at, yaw, t, room);
                     bestScore = room;

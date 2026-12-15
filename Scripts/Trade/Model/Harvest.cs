@@ -1,5 +1,7 @@
-// What lies about to be found and sold (engine-free): ripe cabbages and pumpkins between the rows of the green fields,
-// windfalls under the old orchard's trees, oysters on the seabed near the harbour. A function of the seed, the generated
+// What lies about to be found and sold (engine-free): ripe crops between the rows of the green fields, windfalls under
+// the old orchard's trees, oysters on the seabed near the harbour; and out in the country (Harvest.Wild.cs) honey by the
+// hives, berries on the bushes, chanterelles in the woods, cockles on the beach, black pearls in the deep, crystals in
+// the caves, edelweiss up in the mountains. A function of the seed, the generated
 // ground and the trade day (Market.Day), so every game of a world has the same things in the same places, and somewhere
 // else tomorrow. Only what was taken is kept and sent (HarvestDay), by the game that keeps the shared world.
 //
@@ -17,7 +19,7 @@ using Hearthwick.World;
 
 namespace Hearthwick.Trade.Model
 {
-    public enum FindKind { Crop, Windfall, Oyster }
+    public enum FindKind { Crop, Windfall, Oyster, Honey, Berry, Mushroom, Shell, Clam, Crystal, Flower }
 
     public sealed class Find
     {
@@ -30,11 +32,14 @@ namespace Hearthwick.Trade.Model
         public string Group;
         public P2 At;
         public float Yaw, Scale = 1f;
+        /// <summary>How far over the ground it hangs (berries on their bush), and the ground it lies on when that is not the
+        /// terrain (the floor of a cave; NaN: the terrain).</summary>
+        public float Up, Floor = float.NaN;
         /// <summary>It is there from this many players on.</summary>
         public int Players;
     }
 
-    public static class Harvest
+    public static partial class Harvest
     {
         /// <summary>The most players there is something extra for.</summary>
         public const int MaxPlayers = 8;
@@ -58,13 +63,16 @@ namespace Hearthwick.Trade.Model
         }
 
         /// <summary>The day's finds, all there are for a full game. `trees`: the orchard's trees (Orchard.Planted); `blocked`:
-        /// something stands at (x, z) (the world plan's props; null: nothing does).</summary>
-        public static List<Find> Make(Heightfield hf, int day, IReadOnlyList<P2> trees = null, Func<float, float, bool> blocked = null)
+        /// something stands at (x, z) (the world plan's props; null: nothing does). `hives`: the beehives (the world plan's;
+        /// null: Hearthwick's own).</summary>
+        public static List<Find> Make(Heightfield hf, int day, IReadOnlyList<P2> trees = null, Func<float, float, bool> blocked = null, IReadOnlyList<P2> hives = null)
         {
             var list = new List<Find>();
             Crops(hf, day, blocked, list);
             Windfalls(hf, day, trees ?? Places(), blocked, list);
             Oysters(hf, day, list);
+            // (new kinds go at the end: the numbers of the others, which a save keeps for the day, stay what they were)
+            Wild(hf, day, blocked, hives ?? VillageHives, list);
             for (int i = 0; i < list.Count; i++) list[i].Id = i;
             return list;
         }

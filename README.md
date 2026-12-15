@@ -197,23 +197,43 @@ sponge to sit on, a sand-dollar rug, a shell mirror and a jellyfish lantern, wit
 garden. The roofs are of scallops, with a snail shell on every tower. The house is full of water: swim in through the
 door. Nobody from the village moves in, but the fish come and look.
 
-**Finding and selling:** every day there are things to be found, and somebody far away who wants them. Look for what glints:
-red cabbages and orange pumpkins in the fields (the green ones are not ripe yet), windfalls in the old orchard, and on the seabed off the beaches oysters with
-mother-of-pearl in them, or a pearl (bubbles rise from them; you see them from the surface). They go into your bag, which
-holds so many of each. The traders stand at their wagons, and on your map. Pomona the grocer is up in the snow, where
-nothing grows, and pays double for fruit and vegetables; Opaline the jeweller is inland among the farms, where nobody can
-swim, and pays double for what comes out of the sea. A bagful of each thing a day, that is: after that it is half price
-till the morning. What grows round the corner fetches half as well, so it pays to travel. At six in the morning
-everything is back, in other places. What lies about is shared by everyone in a game (with more players there is more of
-it); your coins are your own. There is nothing to spend them on yet.
+**Finding and selling:** every day there are things to be found all over the valley, and somebody far away who wants
+them. Look for what glints: what is ripe in the fields (the green ones are not), windfalls in the old orchard, the crocks
+by the beehives, bramble bushes and golden mushrooms in the woods, berries in the snow, cockles on the beach. Further off
+it is worth more: oysters on the seabed (bubbles rise from them), crystals in the caves, edelweiss on the summits and high
+ledges, and in the deep sea the great clams with a black pearl, which open for a mermaid only. It all goes into your bag,
+which holds so many of each. A fish you catch you may keep too (R, while you hold it up); a bagful of them is worth about
+what a bagful of anything else is.
+
+The traders stand at their wagons, and on your map. Each pays double for what they want, a bagful of each thing a day,
+and half price after that till the morning. What grows round the corner fetches half as well, so it pays to travel. Your
+bag says who wants a thing. At six in the morning everything is back, in other places. What lies about is shared by
+everyone in a game (with more players there is more of it); your coins are your own. There is nothing to spend them on
+yet.
 
 | | worth | fits in the bag | found | wanted by |
 |---|---|---|---|---|
-| apple | 4 | 12 | the old orchard | the grocer |
+| apple | 4 | 12 | the old orchard | the grocer, Nerissa |
 | red cabbage | 6 | 12 | cabbage fields | the grocer |
 | pumpkin | 12 | 6 | pumpkin fields | the grocer |
+| speckled beans | 4 | 12 | bean fields | the grocer |
+| honey | 16 | 6 | by the beehives | the grocer, Nerissa |
+| lavender | 6 | 12 | lavender fields | the apothecary |
+| blackberries | 4 | 12 | bushes in the woods | the apothecary |
+| chanterelles | 6 | 12 | the forest floor | the ship's merchant |
+| cockles | 4 | 12 | the beach | the innkeeper |
+| winterberries | 8 | 12 | bushes in the snow | the innkeeper |
 | mother-of-pearl | 8 | 12 | oysters | the jeweller |
 | pearl | 40 | 6 | some oysters | the jeweller |
+| glow crystal | 40 | 6 | the caves | the ship's merchant |
+| edelweiss | 50 | 4 | summits and high ledges | the apothecary |
+| black pearl | 110 | 2 | the great clams of the deep | the jeweller |
+| fish | 2 to 14 | 6 of a kind | any water | the grocer (carp, pike, catfish), the innkeeper (mackerel, cod, wrasse), the merchant (char, whitefish), the apothecary (lanternfish) |
+
+Pomona the grocer is up in the snow, where nothing grows. Opaline the jeweller is inland among the farms, where nobody
+can swim. Hopkin the innkeeper has his wagon in Hearthwick, Halyard the ship's merchant on the square of the harbour town,
+Comfrey the apothecary in another town in the green. And whoever has met Nerissa on the beach can sell to her (R): she
+won't hear of buying a fish.
 
 **The train** runs round the loop and waits about 25 seconds at every station. Walk up to it on the platform and press E
 to board: you sit in an open carriage and the camera follows the train. At a stop, E gets you off. T skips ahead to the
@@ -294,8 +314,8 @@ bigger fish, and a ring on the water now and then gives one away from afar). Sta
 on a bench by it, and the HUD shows *[E] Cast a line*. The float lands, a fish that is near swims up and nibbles (the
 float bobs: wait), and then it takes the float under with a splash and a **!**: press E. You have about a second and a
 half. Too late and it is off with the bait, too soon and it darts away, and either way the next one comes along:
-nothing is ever lost. You hold your catch up, it goes into the journal with its length, and E lets it go again, so no
-fish comes to harm. Walking off winds the line in. Which fish there are depends on the water and the time of day (some
+nothing is ever lost. You hold your catch up, it goes into the journal with its length, and E lets it go again, or R puts it in
+your bag to sell (a kept fish is gone from the water till the next part of the day). Walking off winds the line in. Which fish there are depends on the water and the time of day (some
 only show at dawn and dusk, some at night), and the snowy north has its own. In a multiplayer game everyone sees the
 same fish and each other's rods and catches.
 
@@ -460,7 +480,7 @@ by default): `tools/stream.sh restart --stream-kbps=4000`.
 With `--mcp` (on by default in `stream.sh` and `dev.sh`), the game runs an MCP server on `127.0.0.1:8767`.
 `.mcp.json` registers it as `hearthwick`, so Claude Code can look (`get_screenshot`), move (`input_hold`,
 `player_teleport`), ride (`horse_mount`), build (`build_room`, `build_template`, `build_fence`, `build_pointer` with the real
-tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), tame a dog (`dog_list`, `dog_tame`, `dog_pet`, `dog_name`), fish (`fish_list`, `fish_cast`, `fish_pull`), find and sell (`harvest_list`, `harvest_pick`, `trader_list`, `trader_sell`), read the journal (`journal_get`, `journal_open`, `journal_note`), move people into houses (`resident_add`, `resident_edit`, `resident_list`, `resident_nav`
+tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), tame a dog (`dog_list`, `dog_tame`, `dog_pet`, `dog_name`), fish (`fish_list`, `fish_cast`, `fish_pull`, `fish_keep`), find and sell (`harvest_list`, `harvest_pick`, `trader_list`, `trader_sell`), read the journal (`journal_get`, `journal_open`, `journal_note`), move people into houses (`resident_add`, `resident_edit`, `resident_list`, `resident_nav`
 shows where they can walk), change the time and click any UI button (`ui_list` / `ui_click`). `tools/mcp_call.py` calls the same
 tools from a shell.
 
@@ -502,7 +522,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the sea floor: the shelf, the drop-off, the deep, the reaches and the trench | `Scripts/World/WorldLayout.Seabed.cs` (engine-free: `SeabedHeight`, `SeaReaches`, `SeaFloorAt`, `DropOff`, `TrenchX`), asked by `WorldGen.Coast`; `Tests/ModelTest -- --sea` checks it on 30 seeds |
 | diving: going under, the breath, the look under water, running out of air | `Scripts/Player/PlayerCharacter.Dive.cs` (the dive and the breath), `Scripts/Diving/DivingFeature.cs` (`diving`: the underwater look, the air ring, the bubbles, waking up on a beach), `Scripts/World/Beach.cs` (engine-free: where somebody is laid down by the water), `Shaders/caustics.gdshaderinc` (the light on the seabed), `water.gdshader` (its underside) |
 | the bag: what one carries, its page, things to pick up | `Scripts/Bag/Model/Bag.cs` (engine-free: `BagItems.All`, a new thing is one entry), `BagArt.cs` (its looks), `BagFeature.cs` (`bag`: the file, the key, `Put`), `BagScreen.cs` (the page), `Pickup.cs` (a thing lying in the world: E takes it) |
-| what one finds and sells | `Scripts/Trade/Model/` (engine-free: `Market.cs` the traders and the prices, a new trader is one entry in `Market.Traders`; `Harvest.cs` what lies where on a day; `TraderSpots.cs` where the wagons stand; `Orchard.cs`), `Scripts/Trade/HarvestFeature.cs` (`harvest`: the finds in the world, who took what), `TradersFeature.cs` (`traders`: the traders, their marks on the map), `TradeScreen.cs` (their page), `TradeMeshes.cs`; sketched in `tools/blender_sketch/trade.py` |
+| what one finds and sells | `Scripts/Trade/Model/` (engine-free: `Market.cs` the traders and the prices, a new trader is one entry in `Market.Traders`; `Harvest.cs` what lies where on a day, `Harvest.Wild.cs` outside the fields; `TraderSpots.cs` where the wagons stand; `Orchard.cs`), `Scripts/Trade/HarvestFeature.cs` (`harvest`: the finds in the world, who took what), `TradersFeature.cs` (`traders`: the traders, their marks on the map), `TraderFolk.cs` (their looks and what they say), `TradeScreen.cs` (their page), `TradeMeshes.cs`, `.Finds.cs`, `.Wagons.cs`; sketched in `tools/blender_sketch/trade.py` |
 | the Crystal of the Sea | `Scripts/Diving/Model/CrystalSpot.cs` (engine-free: where it lies), `Scripts/Diving/SeaCrystalFeature.cs` (`sea_crystal`: the clam, the glint), `SeaCrystalMeshes.cs`; sketched in `tools/blender_sketch/seacrystal.py` |
 | mermaids: turning into one, how they swim, their tails | `Scripts/Diving/MermaidFeature.cs` (`mermaid`: the key, when it works, turning back), `MermaidGlow.cs` (`mermaid_glow`: her light, the plankton, what lights up as she passes), `Scripts/Player/PlayerCharacter.Mermaid.cs` (swimming, leaping), `Scripts/Characters/CharacterRig.Mermaid.cs` (the tail's bones and poses), `CharacterParts.Mermaid.cs` (a new tail, pattern, top or headpiece is one entry); sketched in `tools/blender_sketch/mermaid.py` |
 | building on the seabed | `Scripts/World/Plots.cs` (`AtSea`, `SeaProblem`: where a plot may go), `Scripts/Building/Model/SeaStyle.cs` (engine-free: what new rooms and ready-made buildings look like there), `Scripts/Building/BuildingMesher.Sea.cs` (shell roofs, snail shells, the sea's trim), `PropMeshes.Sea.cs` (the garden); sketched in `tools/blender_sketch/seahouse.py` |

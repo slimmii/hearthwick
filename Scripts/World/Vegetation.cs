@@ -104,10 +104,6 @@ namespace Hearthwick.World
         static readonly Color[] SnowBushTints = Hexes("#3f7f4d", "#4a8a55", "#35743f");
         static readonly Color[] DryTints = Hexes("#d8d2a8", "#cfc79a", "#e2dcba");
 
-        /// <summary>How much lower the forest noise has to be for a wood in the far north than in the valley: the woods
-        /// are thicker there (the terrain paints its forest floor by the same number).</summary>
-        public const float NorthWoods = 0.1f;
-
         void MakeKinds()
         {
             // trees: a detailed near version (wind, shadows) and a simple far version of the same shape that is always
@@ -269,19 +265,7 @@ namespace Hearthwick.World
             return false;
         }
 
-        static float Forest(float x, float z)
-        {
-            float n = Noise.Fbm(x / 170f, z / 170f, 404, 4) * 0.5f + 0.5f;
-            var p = new P2(x, z);
-            float clear = 1f;
-            foreach (var t in WorldLayout.Towns)
-                clear = MathF.Min(clear, Noise.Smooth(t.Authored ? 70f : t.Radius * 0.6f, t.Authored ? 140f : t.Radius + 50f, (p - t.Center).Length));
-            // the sea air: fewer trees right behind the beaches
-            clear *= Noise.Smooth(30f, 110f, WorldLayout.CoastDist(x, z));
-            // (the woods of the north are thicker)
-            float at = 0.5f - WorldLayout.North(x, z) * NorthWoods;
-            return Noise.Smooth(at, at + 0.18f, n) * clear;
-        }
+        static float Forest(float x, float z) => Woods.At(x, z);
 
         /// <summary>Does what grows at (x, z) grow in the snow? (As the ground is painted: Terrain.GroundColor.)</summary>
         static bool Snowy(float x, float z) => WorldLayout.Snow(x, z) > 0.5f;
@@ -325,8 +309,38 @@ namespace Hearthwick.World
             tPlace.Stop();
         }
 
+        /// <summary>Where things to sell grow (Trade/Model/Harvest.Wild.cs), by 8 m cells: a bush of berries, the chanterelles of a
+        /// wood, a ledge's edelweiss. What would stand on them stays away; every other plant stands where it did.</summary>
+        Dictionary<(int, int), List<(P2 At, float R, bool Bush)>> finds;
+
+        bool OnFind(Spot s)
+        {
+            if (finds == null)
+            {
+                finds = new();
+                void Keep(P2 p, float r, bool bush)
+                {
+                    for (int i = (int)MathF.Floor((p.X - r) / 8f); i <= (int)MathF.Floor((p.X + r) / 8f); i++)
+                        for (int j = (int)MathF.Floor((p.Z - r) / 8f); j <= (int)MathF.Floor((p.Z + r) / 8f); j++)
+                        {
+                            if (!finds.TryGetValue((i, j), out var l)) finds[(i, j)] = l = new();
+                            l.Add((p, r, bush));
+                        }
+                }
+                var g = Hearthwick.Trade.Model.Harvest.Places(world.HF);
+                foreach (var b in g.Bushes) Keep(b.At, 2f, true);
+                foreach (var p in g.Woods) Keep(p, 2.2f, false);
+                foreach (var p in g.Ledges) Keep(p, 4.2f, false);
+            }
+            if (!finds.TryGetValue(((int)MathF.Floor(s.X / 8f), (int)MathF.Floor(s.Z / 8f)), out var near)) return false;
+            bool tall = s.K.CollideRadius > 0f || s.K.Id.StartsWith("bush") || s.K.Id is "sapling" or "fern" or "grass_tall" or "mushroom" or "snow_drift";
+            foreach (var (at, r, bush) in near) if ((at - new P2(s.X, s.Z)).Length < (tall ? r : bush ? 0.8f : 0f)) return true;
+            return false;
+        }
+
         void Place(Spot s)
         {
+            if (OnFind(s)) return;
             var k = s.K;
             float y;
             if (k.OnWater)
