@@ -1,4 +1,4 @@
-// The meshes of the farm animals, the mountain goat, the polar bear and the dogs, smooth and rounded like the characters and the horse: swept bodies, lathed legs whose
+// The meshes of the farm animals, the mountain goat, the polar bear, the dolphin and the dogs, smooth and rounded like the characters and the horse: swept bodies, lathed legs whose
 // round tops sit inside the body, ellipsoid ears, round ink eyes with a glint. Each animal is a few parts (body, head,
 // leg, tail) in the local space of the node the game hangs them on and animates (Animals.cs). Sketched in Blender first:
 // tools/blender_sketch/animals.py mirrors this file part by part.
@@ -309,6 +309,55 @@ namespace Hearthwick.Ambient
             var tb = new MeshBuilder();
             tb.Ellipsoid(V(0, 0, 0.02f), V(0.06f, 0.06f, 0.07f), coat, 6, 10);
             return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
+        }
+
+        // ---------------------------------------------------------------- dolphin
+
+        /// <summary>A calf is the grown dolphin drawn this much smaller.</summary>
+        public const float DolphinCalf = 0.6f;
+        /// <summary>Where the head and the tail hang on the body (both pivots inside it).</summary>
+        public static readonly Vector3 DolphinHead = new(0, 0, -0.4f), DolphinTail = new(0, 0, 0.35f);
+
+        /// <summary>The dolphin of the sea off the coast (tools/blender_sketch/animals.py, scene "Dolphin"): a friendly
+        /// bottlenose. A round melon of a forehead over a short beak with a smile, a fin on the back that leans back,
+        /// flippers, a narrow tall tail stock and round flukes; blue-grey on the back, pale under. The body's origin is its
+        /// middle (the game sets it at the waterline or under it), the head hangs on DolphinHead, the tail on DolphinTail.</summary>
+        public static (Mesh Body, Mesh Head, Mesh Tail) Dolphin()
+        {
+            Color back = C("#6f8ea8"), belly = C("#e4ebee"), fin = back.Darkened(0.08f), mouth = C("#3f4f5e");
+            const int N = 22, Seg = 26;
+            Color Col(int j) => j / (float)Seg is > 0.56f and < 0.94f ? belly : back;
+            var bb = new MeshBuilder();
+            SweepRows(bb, Smooth(new[] { new[] { 0f, -0.3f, 0.26f, 0.26f }, new[] { 0f, -0.1f, 0.27f, 0.27f }, new[] { 0f, 0.1f, 0.26f, 0.265f }, new[] { -0.01f, 0.42f, 0.17f, 0.19f } }, N),
+                back, Seg, 2.1f, (i, j) => Col(j));
+            // the fin on the back, leaning back
+            using (bb.PushXf(new Transform3D(new Basis(Vector3.Right, Mathf.DegToRad(-40f)), V(0, 0.22f, 0.02f))))
+                bb.Ellipsoid(V(0, 0.1f, 0), V(0.035f, 0.2f, 0.11f), fin, 8, 12);
+            // flippers, held out and back
+            foreach (float sx in Sides)
+                using (bb.PushXf(new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(sx * -40f)), V(sx * 0.21f, -0.13f, -0.22f))))
+                using (bb.PushXf(new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad(sx * 42f)), Vector3.Zero)))
+                    bb.Ellipsoid(V(sx * 0.09f, 0, 0.02f), V(0.13f, 0.028f, 0.065f), fin, 6, 10);
+            bb.Ellipsoid(V(0, 0.255f, -0.3f), V(0.025f, 0.012f, 0.018f), mouth, 4, 8);                                   // the blowhole
+
+            // the melon (a round forehead), then the short beak
+            var hb = new MeshBuilder();
+            SweepRows(hb, Smooth(new[] { new[] { 0f, 0.12f, 0.235f, 0.235f }, new[] { 0.012f, 0f, 0.245f, 0.245f }, new[] { 0f, -0.12f, 0.2f, 0.19f },
+                new[] { -0.05f, -0.22f, 0.1f, 0.08f }, new[] { -0.065f, -0.36f, 0.065f, 0.05f } }, 12), back, Seg, 2.2f,
+                (i, j) => j / (float)Seg is > 0.56f and < 0.94f || (i >= 10 && j / (float)Seg > 0.5f) ? belly : back);
+            // the smile, from the tip of the beak curving up toward the eye
+            foreach (float sx in Sides)
+                hb.Tube(new[] { V(sx * 0.062f, -0.075f, -0.33f), V(sx * 0.085f, -0.072f, -0.24f), V(sx * 0.14f, -0.05f, -0.17f), V(sx * 0.175f, -0.015f, -0.135f) }, 0.007f, mouth, 5);
+            Eyes(hb, 0.2f, 0.035f, -0.09f, 0.03f);
+
+            // the tail stock, narrow and tall, then two round flukes swept back
+            var tb = new MeshBuilder();
+            SweepRows(tb, Smooth(new[] { new[] { 0f, -0.05f, 0.17f, 0.19f }, new[] { 0f, 0.22f, 0.11f, 0.14f }, new[] { 0f, 0.46f, 0.055f, 0.085f }, new[] { 0f, 0.6f, 0.035f, 0.05f } }, 12),
+                back, Seg, 2.1f, (i, j) => Col(j));
+            foreach (float sx in Sides)
+                using (tb.PushXf(new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(sx * 30f)), V(sx * 0.02f, 0, 0.6f))))
+                    tb.Ellipsoid(V(sx * 0.15f, 0, 0.03f), V(0.17f, 0.026f, 0.085f), fin, 6, 12);
+            return (bb.ToMesh(), hb.ToMesh(), tb.ToMesh());
         }
 
         // ---------------------------------------------------------------- pig

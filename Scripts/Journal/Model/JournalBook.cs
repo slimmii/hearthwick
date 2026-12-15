@@ -42,17 +42,18 @@ namespace Hearthwick.Journal
     {
         public const string Fish = "fish", Animal = "animal", Dog = "dog", Deed = "deed", Sea = "sea";
         /// <summary>The animals of the book, in its order: the farm animals one can lead on a rope (Led), the horse one
-        /// rides, the mountain goat and the polar bear of the caves, which are wild and are written down by getting close to one. Chickens and ducks
+        /// rides, the mountain goat and the polar bear of the caves, which are wild and are written down by getting close to one, and
+        /// the dolphin of the sea, written down by petting one (Ambient/DolphinsFeature.cs). Chickens and ducks
         /// cannot be caught in any way yet: their drawings are ready (Doodles.Animal), so the day they can, they are a
         /// word here and a Note where it happens.</summary>
-        public static readonly string[] Animals = { "sheep", "pig", "cow", "horse", "goat", "polar_bear" };
+        public static readonly string[] Animals = { "sheep", "pig", "cow", "horse", "goat", "polar_bear", "dolphin" };
         /// <summary>The ones that go on a rope.</summary>
         public static readonly string[] Led = { "sheep", "pig", "cow" };
         /// <summary>An animal as the book calls it.</summary>
         public static string AnimalName(string kind) => kind switch
         {
             "sheep" => Loc.N("Sheep"), "pig" => Loc.N("Pig"), "cow" => Loc.N("Cow"), "horse" => Loc.N("Horse"),
-            "goat" => Loc.N("Mountain goat"), "polar_bear" => Loc.N("Polar bear"),
+            "goat" => Loc.N("Mountain goat"), "polar_bear" => Loc.N("Polar bear"), "dolphin" => Loc.N("Dolphin"),
             _ => char.ToUpperInvariant(kind[0]) + kind[1..],
         };
         /// <summary>The creatures of the sea's chapter, in its order: met under water (SeaLife/SeaCreaturesFeature.cs).</summary>
@@ -217,6 +218,7 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "trench", Name = Loc.N("As deep as it gets"), How = Loc.N("Went down to the bottom of the trench."), Doodle = "trench" });
             All.Add(new Deed { Id = "sea_friends", Name = Loc.N("The whole school"), How = Loc.N("Met every creature of the sea in this book."), Doodle = "seahorse" });
             All.Add(new Deed { Id = "every_sea_place", Name = Loc.N("What the sea took"), How = Loc.N("Found every sunken place off the coast."), Doodle = "sea_chart" });
+            All.Add(new Deed { Id = "dolphin_friend", Name = Loc.N("A friend in the waves"), How = Loc.N("Petted a dolphin out at sea."), Doodle = "dolphin" });
             All.Add(new Deed { Id = "big_snowball", Name = Loc.N("A big one"), How = Loc.N("Rolled a snowball as big as they get."), Doodle = "snowball" });
             All.Add(new Deed { Id = "snowman", Name = Loc.N("Snowman"), How = Loc.N("Stacked three snowballs and dressed them up."), Doodle = "snowman" });
             All.Add(new Deed { Id = "campfire", Name = Loc.N("By the fire"), How = Loc.N("Sat down by a campfire to rest."), Doodle = "campfire" });
@@ -242,6 +244,7 @@ namespace Hearthwick.Journal
             If("goat_company", b.Has(JournalBook.Animal, "goat"));
             If("bear_company", b.Has(JournalBook.Animal, "polar_bear"));
             If("sea_friends", JournalBook.SeaLife.All(a => b.Has(JournalBook.Sea, a)));
+            If("dolphin_friend", b.Has(JournalBook.Animal, "dolphin"));
             If("rider", b.Has(JournalBook.Animal, "horse"));
             return due;
         }

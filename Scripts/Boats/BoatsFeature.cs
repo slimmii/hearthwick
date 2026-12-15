@@ -227,6 +227,22 @@ namespace Hearthwick.Boats
             return best;
         }
 
+        /// <summary>Is (x, z) within margin of a boat's hull, seen from above? (The dolphins keep out of that.)</summary>
+        public bool ByHull(float x, float z, float margin)
+        {
+            float far = R.HalfLen + R.Beam + margin;
+            foreach (var b in Boats)
+            {
+                var at = b.GlobalPosition;
+                float dx = x - at.X, dz = z - at.Z;
+                if (dx * dx + dz * dz > far * far) continue;
+                float s = Mathf.Sin(b.Yaw), c = Mathf.Cos(b.Yaw);
+                float along = -dx * s - dz * c, across = dx * c - dz * s;
+                if (Mathf.Abs(along) < R.HalfLen + margin && Mathf.Abs(across) < R.Beam * 0.5f + margin) return true;
+            }
+            return false;
+        }
+
         // ---- every frame
 
         static readonly StringName[] Holes = { "hw_boat0", "hw_boat1", "hw_boat2", "hw_boat3" };

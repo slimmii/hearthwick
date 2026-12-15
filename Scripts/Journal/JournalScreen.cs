@@ -390,28 +390,39 @@ namespace Hearthwick.Journal
             if (Spread == 0)
             {
                 Heading(0, Loc.T("Animals"), Loc.F("{0} of {1}", Book.Count(JournalBook.Animal), JournalBook.Animals.Length), 200);
+                // (two to a row; more than three rows are drawn smaller, so they fit on the page)
+                int rows = (JournalBook.Animals.Length + 1) / 2;
+                float k = rows > 3 ? 0.74f : 1f;
                 for (int i = 0; i < JournalBook.Animals.Length; i++)
                 {
                     string kind = JournalBook.Animals[i];
                     // (an odd one out stands in the middle of its row)
                     bool alone = i == JournalBook.Animals.Length - 1 && i % 2 == 0;
-                    float cx = Margin + (alone ? 124f : (i % 2) * 248f), cy = 138f + (i / 2) * 204f;
+                    float cx = Margin + (alone ? 124f : (i % 2) * 248f), cy = 138f + (i / 2) * 204f * k;
                     var e = Book.Find(JournalBook.Animal, kind);
                     int seed = 2000 + i * 31;
                     if (e == null)
                     {
                         pen.Begin();
-                        Doodles.Animal(pen, kind, R(cx + 52f, cy, 130f, 130f), seed, false);
-                        pen.TextCentred("?", D(cx + 117f, cy + 160f), 22f * u, Faint, 1.9f, seed + 1);
+                        Doodles.Animal(pen, kind, R(cx + 117f - 65f * k, cy, 130f * k, 130f * k), seed, false);
+                        pen.TextCentred("?", D(cx + 117f, cy + 160f * k), 22f * k * u, Faint, 1.9f, seed + 1);
                         continue;
                     }
                     Entry(e, () =>
                     {
-                        Doodles.Animal(pen, kind, R(cx + 46f, cy - 6f, 142f, 142f), seed);
-                        pen.TextCentred(NameOf(e), D(cx + 117f, cy + 152f), 19f * u, Lead, 1.9f, seed + 1);
-                        pen.TextCentred(kind == "horse" ? Loc.F("rode one on day {0}", e.Day) : kind is "goat" or "polar_bear" ? Loc.F("met one on day {0}", e.Day) : Loc.F("led one on day {0}", e.Day), D(cx + 117f, cy + 172f), 12.5f * u, Soft, 1.35f, seed + 2);
-                        if (!string.IsNullOrEmpty(e.Place)) pen.TextCentred(Hearthwick.World.WorldLayout.ShowRegion(e.Place), D(cx + 117f, cy + 189f), 11.5f * u, Blue, 1.3f, seed + 3);
-                        if (fresh.Contains(e)) NewMark(D(cx + 180f, cy + 18f), seed + 6);
+                        Doodles.Animal(pen, kind, R(cx + 117f - 71f * k, cy - 6f * k, 142f * k, 142f * k), seed);
+                        float below = cy + (k < 1f ? 118f : 152f);
+                        pen.TextCentred(NameOf(e), D(cx + 117f, below), (k < 1f ? 17f : 19f) * u, Lead, 1.9f, seed + 1);
+                        string met = kind switch
+                        {
+                            "horse" => Loc.F("rode one on day {0}", e.Day),
+                            "goat" or "polar_bear" => Loc.F("met one on day {0}", e.Day),
+                            "dolphin" => Loc.F("petted one on day {0}", e.Day),
+                            _ => Loc.F("led one on day {0}", e.Day),
+                        };
+                        pen.TextCentred(met, D(cx + 117f, below + (k < 1f ? 15f : 20f)), (k < 1f ? 11.5f : 12.5f) * u, Soft, 1.35f, seed + 2);
+                        if (!string.IsNullOrEmpty(e.Place)) pen.TextCentred(Hearthwick.World.WorldLayout.ShowRegion(e.Place), D(cx + 117f, below + (k < 1f ? 28f : 37f)), (k < 1f ? 10.5f : 11.5f) * u, Blue, 1.3f, seed + 3);
+                        if (fresh.Contains(e)) NewMark(D(cx + 180f, cy + 18f * k), seed + 6);
                     });
                 }
             }
@@ -641,7 +652,7 @@ namespace Hearthwick.Journal
                     "turtle" => Loc.T("we swam side by side"), "seahorse" => Loc.T("so small! it held on to the weed"), "octopus" => Loc.T("it waved, I waved back"),
                     "jellyfish" => Loc.T("look, but do not touch"), "ray" => Loc.T("it flew right past me"), _ => Loc.T("I heard it sing"),
                 },
-                _ => e.Id switch { "horse" => Loc.T("I rode one!"), "goat" => Loc.T("I got close to one"), "polar_bear" => Loc.T("face to face, in its cave!"), _ => Loc.T("I led one on a rope") },
+                _ => e.Id switch { "horse" => Loc.T("I rode one!"), "goat" => Loc.T("I got close to one"), "polar_bear" => Loc.T("face to face, in its cave!"), "dolphin" => Loc.T("it smiled at me!"), _ => Loc.T("I led one on a rope") },
             };
             float size = 13.5f;
             while (size > 9.5f && Pencil.Measure(line, size) > w - 24f) size -= 0.5f;

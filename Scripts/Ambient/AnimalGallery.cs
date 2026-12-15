@@ -2,7 +2,8 @@
 // different looks) stand still in a row near (40, 38), facing the camera; the dogs in front, one of every coat, some
 // sitting, lying down, sniffing or mid stride, the tame ones with their collar, and a puppy. Best with
 // --disable=vegetation,decor,ambient,dogs. --animal-gallery=dogs looks at the dogs only, from close by, =bears at the
-// polar bears (standing, walking, up on their hind legs, asleep; the cubs).
+// polar bears (standing, walking, up on their hind legs, asleep; the cubs), =dolphins at a row of dolphins out at sea by
+// the nearest pod (bobbing, swimming, petted and happy, mid leap; a calf).
 using System;
 using Godot;
 using Hearthwick.Core;
@@ -22,6 +23,7 @@ namespace Hearthwick.Ambient
             if (!Args.Has("animal-gallery")) return;
             this.world = world;
             var plan = WorldPlan.Get(world.HF);
+            if (Args.Get("animal-gallery", "") == "dolphins") { Dolphins(plan); return; }
             var origin = new Vector2(40f, 38f);
             var rows = new (Func<int, Animal> Make, int Count, float Step)[]
             {
@@ -91,6 +93,37 @@ namespace Hearthwick.Ambient
                 camTo = new Vector3(origin.X, world.Terrain.HeightAt(origin.X, bz) + 0.7f, bz);
                 camFrom = camTo + new Vector3(0, 2.2f, -7.5f) / zoom;
             }
+            active = true;
+        }
+
+        /// <summary>A row of dolphins out at sea by the pod nearest the spawn, in their poses, seen from a little above the water.</summary>
+        void Dolphins(WorldPlan plan)
+        {
+            var pods = Sea.Pods(world.HF);
+            if (pods.Count == 0) return;
+            var spawn = WorldLayout.Spawn;
+            var pod = pods[0];
+            foreach (var q in pods) if ((q.At - spawn).Length < (pod.At - spawn).Length) pod = q;
+            var poses = new[] { AnimalState.Idle, AnimalState.Walk, AnimalState.Rear, AnimalState.Leap, AnimalState.Idle };
+            const float step = 2.6f;
+            float x = pod.At.X + step * (poses.Length - 1) * 0.5f, z = pod.At.Z;
+            for (int i = 0; i < poses.Length; i++)
+            {
+                var d = new Dolphin { Calf = i == poses.Length - 1 };
+                AddChild(d);
+                d.Setup(world, plan, new P2(x, z), 0.01f, 31 + i * 7);
+                d.ProcessMode = ProcessModeEnum.Disabled;
+                if (poses[i] == AnimalState.Leap) d.PoseLeap(0.45f); else d.Pose(poses[i]);
+                float water = world.HF.WaterAt(x, z);
+                d.Position = new Vector3(x, float.IsNaN(water) ? 0f : water, z);
+                d.Rotation = new Vector3(0, -Mathf.Pi * 0.5f, 0);   // (side on to the camera, heading east)
+                d.Visible = true;
+                x -= step;
+            }
+            float zoom = Mathf.Max(0.3f, Args.GetFloat("animal-gallery-zoom", 1f));
+            float y = world.HF.WaterAt(pod.At.X, pod.At.Z);
+            camTo = new Vector3(pod.At.X, (float.IsNaN(y) ? 0f : y) + 0.4f, z);
+            camFrom = camTo + new Vector3(0, 2.2f, -9f) / zoom;
             active = true;
         }
 

@@ -56,6 +56,8 @@ namespace Hearthwick
             // Ambient/HerdingFeature.cs
             ("Take the rope off {0}", "Haal het touw van {0} af"),
             ("Put a rope on {0}", "Doe {0} een touw om"),
+            ("Pet the dolphin", "Aai de dolfijn"),
+            ("Pet the dolphin calf", "Aai het dolfijnenjong"),
             ("the sheep", "het schaap"),
             ("the cow", "de koe"),
             ("the pig", "het varken"),

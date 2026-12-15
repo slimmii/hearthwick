@@ -125,7 +125,7 @@ namespace Hearthwick.Journal
 
         static void Leg(Sketch k, float x, float y0, float y1, float w = 0.022f) => k.L(x - w, y0, x - w, y1, x + w, y1, x + w, y0);
 
-        /// <summary>chicken, duck, sheep, pig, cow, horse, goat: seen from the side, looking right.</summary>
+        /// <summary>chicken, duck, sheep, pig, cow, horse, goat, polar_bear, dolphin: seen from the side, looking right.</summary>
         public static void Animal(Pencil pen, string kind, Rect2 box, int seed, bool known = true)
         {
             var k = In(pen, box, seed, known);
@@ -235,6 +235,29 @@ namespace Hearthwick.Journal
                     k.Fill(maneC, 70f, false, 0.61f, 0.4f, 0.7f, 0.21f, 0.655f, 0.2f, 0.555f, 0.39f);
                     k.Fill(maneC, 80f, true, 0.2f, 0.47f, 0.1f, 0.5f, 0.08f, 0.7f, 0.12f, 0.78f, 0.15f, 0.6f);
                     k.Fill(Palette.Hex("#b9733f"), -40f, true, 0.2f, 0.45f, 0.32f, 0.39f, 0.55f, 0.39f, 0.66f, 0.43f, 0.7f, 0.54f, 0.62f, 0.62f, 0.3f, 0.62f, 0.2f, 0.56f);
+                    break;
+                }
+                case "dolphin":
+                {
+                    // a dolphin swimming along: a round melon over a short beak, a fin on the back leaning back, a flipper,
+                    // forked flukes; a wave under it
+                    float[] body = { 0.2f, 0.52f, 0.35f, 0.43f, 0.55f, 0.385f, 0.7f, 0.405f, 0.79f, 0.45f, 0.86f, 0.495f, 0.93f, 0.515f,
+                        0.9f, 0.545f, 0.8f, 0.575f, 0.58f, 0.615f, 0.36f, 0.6f, 0.2f, 0.555f };
+                    k.Loop(body);
+                    k.C(0.47f, 0.405f, 0.45f, 0.32f, 0.4f, 0.265f); k.C(0.4f, 0.265f, 0.5f, 0.3f, 0.585f, 0.39f);
+                    k.L(0.2f, 0.52f, 0.08f, 0.43f, 0.13f, 0.535f, 0.08f, 0.64f, 0.2f, 0.555f);
+                    k.C(0.66f, 0.595f, 0.62f, 0.66f, 0.56f, 0.69f, 0.58f, 0.61f);
+                    if (!known) break;
+                    k.Dot(0.79f, 0.5f, 0.012f);
+                    k.C(0.925f, 0.53f, 0.87f, 0.545f, 0.81f, 0.525f);
+                    k.C(0.22f, 0.545f, 0.42f, 0.565f, 0.62f, 0.56f, 0.84f, 0.545f);
+                    var sea = k.Ink; k.Ink = new Color(Palette.Hex("#3b97b3"), 0.8f);
+                    k.C(0.06f, 0.78f, 0.14f, 0.74f, 0.22f, 0.78f, 0.3f, 0.74f, 0.38f, 0.78f);
+                    k.C(0.56f, 0.8f, 0.64f, 0.76f, 0.72f, 0.8f, 0.8f, 0.76f, 0.88f, 0.8f);
+                    k.Ink = sea;
+                    var back = Palette.Hex("#6f8ea8");
+                    k.Fill(back, -40f, true, body);
+                    k.Fill(back, 60f, false, 0.47f, 0.405f, 0.45f, 0.32f, 0.4f, 0.265f, 0.5f, 0.3f, 0.585f, 0.39f);
                     break;
                 }
                 case "polar_bear":
@@ -757,6 +780,21 @@ namespace Hearthwick.Journal
                     k.L(0.28f, 0.75f, 0.86f, 0.18f);
                     k.L(0.17f, 0.3f, 0.17f, 0.1f, 0.25f, 0.13f); k.Dot(0.15f, 0.3f, 0.025f);
                     k.FillE(wood, 50f, 0.35f, 0.67f, 0.17f, 0.15f); k.FillE(wood, 50f, 0.52f, 0.5f, 0.12f, 0.11f);
+                    break;
+                }
+                case "dolphin":
+                {
+                    // a dolphin leaping out of the waves in an arc, drops flying off it
+                    k.C(0.2f, 0.66f, 0.3f, 0.4f, 0.48f, 0.26f, 0.66f, 0.27f, 0.78f, 0.35f, 0.84f, 0.41f);
+                    k.C(0.84f, 0.41f, 0.78f, 0.43f, 0.7f, 0.41f, 0.58f, 0.38f, 0.44f, 0.42f, 0.32f, 0.54f, 0.27f, 0.68f);
+                    k.C(0.5f, 0.27f, 0.47f, 0.17f, 0.42f, 0.12f); k.C(0.42f, 0.12f, 0.52f, 0.16f, 0.6f, 0.26f);
+                    k.L(0.2f, 0.66f, 0.12f, 0.7f, 0.24f, 0.72f, 0.27f, 0.68f);
+                    k.C(0.04f, 0.82f, 0.14f, 0.76f, 0.24f, 0.82f, 0.34f, 0.76f, 0.44f, 0.82f, 0.54f, 0.76f, 0.64f, 0.82f, 0.74f, 0.76f, 0.84f, 0.82f, 0.94f, 0.76f);
+                    if (!done) break;
+                    k.Dot(0.72f, 0.33f, 0.013f);
+                    k.Dot(0.16f, 0.56f, 0.012f); k.Dot(0.1f, 0.62f, 0.01f); k.Dot(0.86f, 0.62f, 0.012f); k.Dot(0.9f, 0.55f, 0.01f);
+                    k.Fill(Palette.Hex("#6f8ea8"), -40f, true, 0.2f, 0.66f, 0.3f, 0.4f, 0.48f, 0.26f, 0.66f, 0.27f, 0.78f, 0.35f, 0.84f, 0.41f, 0.7f, 0.41f, 0.58f, 0.38f, 0.44f, 0.42f, 0.32f, 0.54f, 0.27f, 0.68f);
+                    k.Fill(blue, 30f, false, 0.04f, 0.82f, 0.24f, 0.78f, 0.44f, 0.82f, 0.64f, 0.78f, 0.94f, 0.8f, 0.94f, 0.9f, 0.04f, 0.9f);
                     break;
                 }
                 case "rowboat":

@@ -1,5 +1,5 @@
 # Farm animal sketches (game metres, y up, front -Z): cows, sheep, pigs, chickens and ducks, the wild dogs and the mountain
-# goats (on white ground in a scene of their own, "Goat") and the polar bears of the caves ("PolarBear"), smooth and rounded like the characters. Each animal
+# goats (on white ground in a scene of their own, "Goat"), the polar bears of the caves ("PolarBear") and the dolphins of the sea ("Dolphin"), smooth and rounded like the characters. Each animal
 # is a few parts (body, head, leg, tail) that the game hangs on nodes and animates; here they are put together standing
 # still. Ports to Scripts/Ambient/AnimalMeshes.cs part by part.
 # Run in Blender: exec(open('<repo>/tools/blender_sketch/animals.py').read()). It builds its own scene ("Animals").
@@ -387,6 +387,54 @@ def build_goats():
     b = FB(); b.lump((0, 0.3, 0), (0.9, 0.5, 0.7), hexc('#8d8a86'), 5, 1, 0.2, 0.1); b.build('goat_rock', 0.2, -1.6, sc)
     print(', '.join(out))
 
+# ---------------------------------------------------------------- dolphin (the body's origin is the waterline: it swims with the
+# back and the fin out of the water; the head hangs on a pivot at +(0, 0, -0.4), the tail at +(0, 0, 0.35), both inside the
+# body): a friendly bottlenose of the sea off the coast. A round melon of a forehead over a short beak with a smile, a fin on
+# the back that leans back, flippers, a tail stock that is narrow and tall, round flukes. Blue-grey on the back, pale
+# under. A calf is the same dolphin drawn at 0.6 (DOLPHIN_CALF).
+DOLPHIN_CALF = 0.6
+def dolphin():
+    back = hexc('#6f8ea8'); belly = hexc('#e4ebee'); fin = dark(back, 0.08); mouth = hexc('#3f4f5e')
+    N = 22; SEG = 26
+    def col(j): return belly if 0.56 < j / SEG < 0.94 else back
+    def body(b):
+        k = smooth([(0.0, -0.3, 0.26, 0.26), (0.0, -0.1, 0.27, 0.27), (0.0, 0.1, 0.26, 0.265), (-0.01, 0.42, 0.17, 0.19)], N)
+        b.sweep([(0, r[0], r[1]) for r in k], [r[2] for r in k], [r[3] for r in k], back, SEG, 2.1, lambda i, j: col(j))
+        # the fin on the back, leaning back
+        with b.push((0, 0.22, 0.02), axis=(1, 0, 0), deg=-40):
+            b.ellipsoid((0, 0.1, 0), (0.035, 0.2, 0.11), fin, 8, 12)
+        # flippers, held out and back
+        for sx in (-1, 1):
+            with b.push((sx * 0.21, -0.13, -0.22), axis=(0, 1, 0), deg=sx * -40):
+                with b.push((0, 0, 0), axis=(0, 0, 1), deg=sx * 42):
+                    b.ellipsoid((sx * 0.09, 0, 0.02), (0.13, 0.028, 0.065), fin, 6, 10)
+        b.ellipsoid((0, 0.255, -0.3), (0.025, 0.012, 0.018), mouth, 4, 8)                          # the blowhole
+    def head(b):
+        # the melon (a round forehead), then the short beak
+        k = smooth([(0.0, 0.12, 0.235, 0.235), (0.012, 0.0, 0.245, 0.245), (0.0, -0.12, 0.2, 0.19), (-0.05, -0.22, 0.1, 0.08), (-0.065, -0.36, 0.065, 0.05)], 12)
+        b.sweep([(0, r[0], r[1]) for r in k], [r[2] for r in k], [r[3] for r in k], back, SEG, 2.2, lambda i, j: belly if (0.56 < j / SEG < 0.94) or (i >= 10 and 0.5 < j / SEG) else back)
+        # the smile, from the tip of the beak curving up toward the eye
+        for sx in (-1, 1):
+            b.tube([(sx * 0.062, -0.075, -0.33), (sx * 0.085, -0.072, -0.24), (sx * 0.14, -0.05, -0.17), (sx * 0.175, -0.015, -0.135)], 0.007, mouth, 5)
+        eyes(b, 0.2, 0.035, -0.09, 0.03)
+    def tail(b):
+        # the tail stock, narrow and tall, then two round flukes swept back
+        k = smooth([(0.0, -0.05, 0.17, 0.19), (0.0, 0.22, 0.11, 0.14), (0.0, 0.46, 0.055, 0.085), (0.0, 0.6, 0.035, 0.05)], 12)
+        b.sweep([(0, r[0], r[1]) for r in k], [r[2] for r in k], [r[3] for r in k], back, SEG, 2.1, lambda i, j: col(j))
+        for sx in (-1, 1):
+            with b.push((sx * 0.02, 0, 0.6), axis=(0, 1, 0), deg=sx * 30):
+                b.ellipsoid((sx * 0.15, 0, 0.03), (0.17, 0.026, 0.085), fin, 6, 12)
+    return [((0, 0, 0), body), ((0, 0, -0.4), head), ((0, 0, 0.35), tail)]
+
+def build_dolphins():
+    """The dolphins, on sea-blue ground in a scene of their own ("Dolphin"): a grown one lifted out of the water, a calf
+    (the same parts at 0.6), and one at the waterline as it swims."""
+    sc = sketch_scene('Dolphin', (5, 4, 4), (0.24, 0.55, 0.66), 'SeaGround'); out = []
+    d = assemble_ob('dolphin', dolphin(), -1.0, 0, sc); d[0].location.z = 0.3; out.append(d[1])
+    calf = assemble_ob('dolphin_calf', dolphin(), 0.9, 0.4, sc); calf[0].scale = (DOLPHIN_CALF,) * 3; calf[0].location.z = 0.2; out.append(calf[1])
+    swim = assemble_ob('dolphin_swim', dolphin(), 0.0, -1.8, sc); out.append(swim[1])
+    print(', '.join(out))
+
 def assemble_ob(name, parts, x, z, sc):
     b = FB()
     for off, fn in parts:
@@ -413,7 +461,10 @@ def build_animals():
     for n, p in dogs: out.append(assemble(n, p, x, 7, sc)); x += 1.6
     print(', '.join(out))
 
-# exec with GOAT_ONLY = True set beforehand to build only the goats' scene, BEAR_ONLY = True only the polar bears'
-if not globals().get('GOAT_ONLY') and not globals().get('BEAR_ONLY'): build_animals()
-if not globals().get('BEAR_ONLY'): build_goats()
-if not globals().get('GOAT_ONLY'): build_bears()
+# exec with GOAT_ONLY = True set beforehand to build only the goats' scene, BEAR_ONLY = True only the polar bears',
+# DOLPHIN_ONLY = True only the dolphins'
+_only = [k for k in ('GOAT_ONLY', 'BEAR_ONLY', 'DOLPHIN_ONLY') if globals().get(k)]
+if not _only: build_animals()
+if not _only or 'GOAT_ONLY' in _only: build_goats()
+if not _only or 'BEAR_ONLY' in _only: build_bears()
+if not _only or 'DOLPHIN_ONLY' in _only: build_dolphins()

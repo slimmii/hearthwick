@@ -13,8 +13,9 @@ using Hearthwick.World;
 
 namespace Hearthwick.Ambient
 {
-    /// <summary>(Rear: a polar bear up on its hind legs, at a player who came too close; it stays put like Idle.)</summary>
-    public enum AnimalState { Idle, Walk, Graze, Flee, Follow, Rest, Led, Rear }
+    /// <summary>(Rear: a polar bear up on its hind legs, at a player who came too close, or a dolphin that was petted; it
+    /// stays put like Idle. Leap: a dolphin out of the water and in again; it goes on ahead at a run.)</summary>
+    public enum AnimalState { Idle, Walk, Graze, Flee, Follow, Rest, Led, Rear, Leap }
 
     public abstract partial class Animal : Node3D
     {
@@ -245,6 +246,10 @@ namespace Hearthwick.Ambient
                         want = State == AnimalState.Flee ? RunSpeed : WalkSpeed * pace;
                         break;
                     }
+                case AnimalState.Leap:
+                    if (stateT <= 0) NextState();
+                    else want = RunSpeed;
+                    break;
                 case AnimalState.Led:
                     {
                         // keeps up with the rope: an amble when it is slack, a trot when the player runs

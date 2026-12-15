@@ -13,6 +13,7 @@
 //   --glide          the paraglider from every summit on the first 30 seeds (or --seed=N): where each one gets to
 //   --boats          the rowboats' moorings and the rivers' current on the first 30 seeds (or --seed=N), and what is wrong with them
 //   --sea            the seabed on the first 30 seeds (or --seed=N): the reaches, the drop-off, the trench, the room before the storm
+//   --dolphins       the pods of dolphins off the coast on the first 30 seeds (or --seed=N), and what is wrong with them
 //   (the world checks also find an agent's way from the spawn to every town and station: Agents/Model, docs/agents.md)
 using System;
 using System.Collections.Generic;
@@ -138,6 +139,25 @@ static class Program
                 Console.WriteLine($"seed {sd}: {report}" + (wrong.Count > 0 ? "  WRONG: " + string.Join("; ", wrong) : ""));
             }
             Console.WriteLine(bad == 0 ? "every seed has its seabed" : $"{bad} seeds do not");
+            return bad == 0 ? 0 : 1;
+        }
+        if (args.Contains("--dolphins"))
+        {
+            // the dolphins' pods: where they live, and what is wrong with them
+            bool one = args.Any(a => a.StartsWith("--seed="));
+            int bad = 0;
+            for (int sd = one ? seed : 1; sd <= (one ? seed : 30); sd++)
+            {
+                WorldLayout.Build(sd);
+                var hfd = WorldGen.Generate();
+                var pods = Sea.MakePods(hfd);
+                var wrong = Dolphins(hfd, pods);
+                if (wrong.Count > 0) bad++;
+                Console.WriteLine($"seed {sd}: {pods.Count} pods ({pods.Sum(q => q.Count + q.Calves)} dolphins) at " +
+                    string.Join(", ", pods.Select(q => $"({q.At.X:0}, {q.At.Z:0}) {-WorldLayout.CoastDist(q.At.X, q.At.Z):0} m out")) +
+                    (wrong.Count > 0 ? " WRONG: " + string.Join("; ", wrong) : ""));
+            }
+            Console.WriteLine(bad == 0 ? "every seed has its dolphins" : $"{bad} seeds do not");
             return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--glide"))
@@ -1776,6 +1796,27 @@ static class Program
         return o;
     }
 
+    /// <summary>What is wrong with the dolphins' pods (World/Sea.cs): too few, on land or in shallows, too far out for a
+    /// swimmer, in the mist, or not the same when laid out again.</summary>
+    static List<string> Dolphins(Heightfield hf, List<Sea.Pod> pods)
+    {
+        var o = new List<string>();
+        if (pods.Count < Sea.MinPods) o.Add($"only {pods.Count} pods");
+        foreach (var p in pods)
+        {
+            string n = $"the pod at ({p.At.X:0}, {p.At.Z:0})";
+            float off = -WorldLayout.CoastDist(p.At.X, p.At.Z);
+            if (Sea.Depth(hf, p.At.X, p.At.Z) < Sea.HomeDepth) o.Add($"{n} is in shallow water");
+            if (off < Sea.Near - 1f || off > Sea.Far + 1f) o.Add($"{n} is {off:0} m off the coast");
+            for (float a = 0; a < MathF.Tau; a += 0.3f)
+                if (WorldLayout.Storm(p.At.X + MathF.Cos(a) * p.Radius, p.At.Z + MathF.Sin(a) * p.Radius) > 0f) { o.Add($"{n} roams into the mist"); break; }
+            if (p.Count < 2 || p.Calves < 0) o.Add($"{n} has {p.Count} dolphins");
+        }
+        var again = Sea.MakePods(hf);
+        if (again.Count != pods.Count || again.Where((q, i) => q != pods[i]).Any()) o.Add("laid out again, the pods are not the same");
+        return o;
+    }
+
     static void WorldsEnd(Heightfield hf)
     {
         float S(P2 p) => WorldLayout.Storm(p.X, p.Z);
@@ -1839,6 +1880,8 @@ static class Program
         Check(WorldLayout.RegionAt(new P2(0f, WorldLayout.HalfSize - 20f)) == WorldLayout.StormSeaName, "far out at sea is the Misty Deep");
         Check(WorldLayout.RegionAt(new P2(WorldLayout.HalfSize - 20f, 0f)) == WorldLayout.StormName && WorldLayout.RegionAt(new P2(-600f, WorldLayout.MinZ + 18f)) == WorldLayout.StormName, "the edge of the land is the World's End");
         Check(Cliffs.Herds(hf).All(h => S(h.At) == 0f), "no goats in the storm");
+        var dolphins = Dolphins(hf, Sea.Pods(hf));
+        Check(dolphins.Count == 0, $"dolphins live off the coast, within a swim and out of the mist ({Sea.Pods(hf).Count} pods{(dolphins.Count > 0 ? ": " + string.Join("; ", dolphins) : "")})");
         float land = 0, lostLand = 0;
         for (float z = WorldLayout.MinZ + 8f; z < WorldLayout.HalfSize; z += 16f)
             for (float x = -WorldLayout.HalfSize + 8f; x < WorldLayout.HalfSize; x += 16f)
@@ -2222,6 +2265,9 @@ static class Program
         Check(Deeds.Due(b).Contains("bear_company") && JournalBook.AnimalName("polar_bear") == "Polar bear" && JournalBook.Animals.Contains("polar_bear")
             && JournalBook.CaveId("Deepfrost Cave") == "cave:Deepfrost Cave" && Deeds.All.Get("caver") != null && Deeds.All.Get("every_cave") != null, "a polar bear met in its cave is a deed");
         Check(Deeds.All.Get("leap") != null && Deeds.All.Get("tumble") != null, "a chasm jumped across and one fallen into are deeds");
+        Check(!Deeds.Due(b).Contains("dolphin_friend"), "no dolphin petted yet");
+        b.Note(JournalBook.Animal, "dolphin", JournalBook.AnimalName("dolphin"), 7, 14f, "The Coast", count: false);
+        Check(Deeds.Due(b).Contains("dolphin_friend") && JournalBook.AnimalName("dolphin") == "Dolphin" && JournalBook.Animals.Contains("dolphin"), "a dolphin petted is a deed");
         // seen marks, and the trip through a save
         int rev = b.Revision;
         b.MarkSeen(dog.Entry); b.MarkSeen(dog.Entry);

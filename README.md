@@ -291,13 +291,21 @@ the stream), and G brings out the guitar to play while you float along. From a b
 the bank. Row out into the storm at the world's end and you go overboard and wake up in town, while the boat drifts
 back to its mooring. The others see you row, and where you leave a boat it stays.
 
+**Dolphins** live in the sea off the coast, in pods of two to five (often with a calf) a short swim out from the shore.
+A pod cruises about its stretch of water with the leader in front and the others at its flanks, rolling up to breathe
+and dipping under, and now and then the leader leaps clear of the waves and the rest leap after it. They are curious:
+swim or row out near them (or stand on a low quay over deep water) and one or two come over, bob at the surface and look at you,
+and follow you about for a while. E pets one, from the water or over the side of a boat: it rises up out of the water nodding and chattering while hearts rise
+from it, then leaps for joy. Your first dolphin goes into the journal, with a deed of its own. In a multiplayer game
+everyone sees the same pods, the visits and the hearts.
+
 **The journal** (J) is a book you keep in pencil. *Fish* has a place for each of the sixteen kinds: drawn and coloured in
 once you caught one, with the biggest you landed, a tally of how many and a star for a whopper, and until then a faint
 outline with a hint where to look. *Animals* has the farm animals you led on a rope, the horse you rode, the mountain
-goat and the polar bear you met and the dogs that became your friends, each as it looked. *Sea* has who you met under the water, and the sunken places
+goat and the polar bear you met, the dolphin you petted and the dogs that became your friends, each as it looked. *Sea* has who you met under the water, and the sunken places
 you found. *Deeds* is the list of things done (a first
 catch, fishing by moonlight, a ride on the train, a ride in the cable car, the northern lights, a first cliff climbed, a summit, every summit of
-the range, deep into a cave, face to face with a polar bear, over a chasm in a cave (or down it), waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
+the range, deep into a cave, face to face with a polar bear, a dolphin petted, over a chasm in a cave (or down it), waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
 itself in while you watch (Space hurries the pencil), and a slip of paper in the corner of the screen shows each new
 entry as it happens. A / D turn the page, W / S change chapter, J or Esc shuts the book. The journal is yours, not the
 world's: it is kept in its own file next to the save (`save.journal.json`), and what you catch in someone else's game is
@@ -501,7 +509,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Railway` | the railway feature, the train and its meshes |
 | `Scripts/CableCar` | the cable car up the highest peak: its line (engine-free, `Model/`), the feature (riding, the bell), its meshes |
 | `Scripts/Caves` | the caves of the mountains: their layout, distance fields and surface (engine-free, `Model/`), the feature (meshes, decor, the dark, the lantern, the chasms' falls) |
-| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, mountain goats, polar bears, butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
+| `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, mountain goats, polar bears, dolphins (petted with E), butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
 | `Scripts/Player` | player controller (walking, wading, swimming, climbing out, ladders, climbing rock and the ring that shows one's breath), camera, ripples and splashes |
 | `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, the player's plots and plot mode, props |

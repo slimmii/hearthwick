@@ -285,6 +285,18 @@ README.md has the overview, controls and the extension points.
   `sleep`, events `sleepers`, `sleep_dark`, `sleep_cancel`, `slept`, `sleep_no`); the fires slept by are stoked
   (`CampfireFeature.Stoke`). MCP: `sleep` (`bed: true` lies down in the nearest free bed first, `on: false` wakes),
   `sleep_state`, `seat_sit` with `bed`.
+- **Dolphins** (`Ambient/Dolphin.cs`, `DolphinsFeature.cs`): pods in the sea off the coast, from the seed and the generated
+  ground (`World/Sea.cs`, engine-free: `Sea.Pods`, a home `Near` to `Far` m off the coast, deep, and clear of the storm
+  all round the water it roams; `Sea.Swims` is where one may swim). They are ambient animals (`AmbientFeature.Animals`,
+  synced like the others): the first of a pod leads, the others keep its flanks (`Slot`) and leap when it leaps
+  (`AnimalState.Leap`: an arc drawn from the state alone, so remote copies leap the same); someone in the water, on a
+  low quay over it or in a rowboat gets a visit (`Dolphin.Visit`; they keep `HullGap` off a hull, `BoatsFeature.ByHull`). E pets one (from a boat too) (`DolphinsFeature`, requests `dolphin_pet`, event
+  `dolphin_love`): it rears up happy (`AnimalState.Rear`), hearts rise (`Ambient/Hearts.cs`, shared with the dogs), then
+  it leaps; the petter's journal gets the animal `dolphin` and the deed `dolphin_friend`. Nothing is saved. The water
+  shader draws their submerged half as foam, as it does a swimmer. `Tests/ModelTest -- --dolphins` lays out the pods on
+  30 seeds and says what is wrong with them. Sketched in `tools/blender_sketch/animals.py` (scene "Dolphin",
+  `DOLPHIN_ONLY = True`); `--animal-gallery=dolphins` shows them at sea in their poses. MCP: `dolphin_list` (the pods,
+  who visits, who is in reach), `dolphin_pet` (`go: true` teleports the player in beside one).
 - **Rowboats** (`Boats/`): one moored on each kind of water from the seed and the generated ground
   (`Model/Moorings.cs`, engine-free: the lake dock, the port's pier, a river or lake by each town, one across the lake,
   the coast every 260 m; each on deep enough water by a walkable bank, off roads, lots and sites, out of the storm), a
@@ -439,7 +451,7 @@ README.md has the overview, controls and the extension points.
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the dolphin in a scene of its own, "Dolphin", on sea-blue ground; the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
   `Snowmen/SnowmanMeshes.cs` (on white ground) and `paraglider.py` the glider of
   `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched

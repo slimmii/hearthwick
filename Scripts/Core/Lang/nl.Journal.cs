@@ -26,6 +26,7 @@ namespace Hearthwick
             // the animal and dog pages
             ("rode one on day {0}", "op dag {0} op eentje gereden"),
             ("met one on day {0}", "op dag {0} eentje ontmoet"),
+            ("petted one on day {0}", "op dag {0} eentje geaaid"),
             ("led one on day {0}", "op dag {0} eentje geleid"),
             ("Dogs", "Honden"),
             ("More dogs", "Meer honden"),
@@ -48,6 +49,7 @@ namespace Hearthwick
             ("I rode one!", "ik heb er een bereden!"),
             ("I got close to one", "ik kwam er dichtbij"),
             ("face to face, in its cave!", "oog in oog, in zijn grot!"),
+            ("it smiled at me!", "hij lachte naar me!"),
             ("I led one on a rope", "ik leidde er een aan een touw"),
             // JournalBook: the animals
             ("Sheep", "Schaap"),
@@ -56,6 +58,7 @@ namespace Hearthwick
             ("Horse", "Paard"),
             ("Mountain goat", "Berggeit"),
             ("Polar bear", "IJsbeer"),
+            ("Dolphin", "Dolfijn"),
             // JournalBook: the deeds
             ("First catch", "Eerste vangst"),
             ("Caught a fish, and let it go again.", "Een vis gevangen, en weer laten gaan."),
@@ -115,6 +118,8 @@ namespace Hearthwick
             ("Went into every cave in the mountains.", "In elke grot in de bergen geweest."),
             ("Face to face", "Oog in oog"),
             ("Met a polar bear in its cave.", "Een ijsbeer in zijn grot ontmoet."),
+            ("A friend in the waves", "Een vriend in de golven"),
+            ("Petted a dolphin out at sea.", "Een dolfijn geaaid, op zee."),
             ("Over the chasm", "Over de kloof"),
             ("Jumped across a chasm in a cave, pillar to pillar.", "Over een kloof in een grot gesprongen, van pilaar naar pilaar."),
             ("Down the hole", "Het gat in"),
