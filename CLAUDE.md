@@ -436,6 +436,11 @@ README.md has the overview, controls and the extension points.
   order it should appear.
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
+- **The minimap** (`UI/Minimap.cs`, O: near, far, off, kept in `user://settings.cfg`): a round cut of the map's sheet
+  under the clock, turned with the camera, with every `IMapMarks` mark (beyond its edge: on the rim with the distance),
+  so a new kind of mark shows on both. It takes the sheet through `MapFeature.Glance`, which paints a new one off the
+  main thread after `GroundChanged` and shows the old one till then. What else goes in the top right corner keeps
+  under `MinimapView.Bottom`. MCP `game_state.minimap`.
 - **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud.cs`): every key's meaning here and now is a
   `PlayerAction` yielded by whoever owns it (`IActionSource`: a feature, the thing in focus, the thing ridden;
   `Player/PlayerMoves.cs` for walking, swimming, ladders, cliffs). The slot says where it shows: `Focus` / `Context` in the

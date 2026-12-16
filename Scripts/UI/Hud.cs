@@ -138,7 +138,7 @@ namespace Hearthwick.UI
         }
 
         /// <summary>A page covers the game (the map, the journal, the Pets page).</summary>
-        bool PageOpen()
+        public bool PageOpen()
         {
             foreach (var c in GetParent().GetChildren())
                 if (c is IPage && c is Control { Visible: true }) return true;

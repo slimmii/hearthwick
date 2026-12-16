@@ -703,7 +703,8 @@ namespace Hearthwick.Journal
             float w = 300f, h = fish ? 236f : 222f;
             float slide = leaving >= 0f ? Mathf.Clamp(leaving / SlideOut, 0f, 1f) : 1f - Mathf.Clamp(t / SlideIn, 0f, 1f);
             slide = slide * slide;
-            var pos = new Vector2(Size.X - (w + 34f) * s + slide * (w + 80f) * s, 150f * s);
+            // (under the minimap when it shows: UI/Minimap.cs)
+            var pos = new Vector2(Size.X - (w + 34f) * s + slide * (w + 80f) * s, Math.Max(150f * s, UI.MinimapView.Bottom + 26f));
             float u = s;
             DrawSetTransform(pos, Mathf.DegToRad(-3f + slide * 10f), Vector2.One);
             DrawRect(new Rect2(5f * u, 7f * u, w * u, h * u), new Color(0f, 0f, 0f, 0.22f));

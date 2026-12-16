@@ -89,6 +89,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | T | in a bed or by a campfire: sleep (with others: once everyone sleeps); on the train or in the cable car: skip ahead; in a rowboat: let it drift, or take the oars again |
 | C | change your look |
 | M | world map: one sheet with height lines over valley and mountains alike (every 5 m, every fifth heavier), towns, roads, the railway, the peaks with their heights, and where you are |
+| O | minimap under the clock: near, far, off (remembered). Turned with the camera; traders' wagons, Nerissa's shack, sunken places and pets on it, those beyond its edge on its rim with how far |
 | J | your journal |
 | Right-drag, Q / Z, wheel | camera |
 | Enter | chat (in a multiplayer game) |

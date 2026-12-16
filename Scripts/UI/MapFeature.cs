@@ -58,6 +58,9 @@ namespace Hearthwick.UI
         /// <summary>The map's painted sheet (2 m a pixel, x from -HalfSize, z from MinZ), or null before the map exists.</summary>
         public Texture2D Sheet => screen?.Sheet();
 
+        /// <summary>The sheet as it is, without waiting for a new one to be painted (the minimap: UI/Minimap.cs).</summary>
+        public Texture2D Glance => screen?.Glance();
+
         /// <summary>Opens the map with one mark ringed (its MapMark.Id).</summary>
         public void Show(string highlight)
         {
@@ -86,13 +89,19 @@ namespace Hearthwick.UI
         public const float Aspect = (WorldLayout.HalfSize - WorldLayout.MinZ) / (2 * WorldLayout.HalfSize);
         MapCanvas canvas;
 
-        public void Invalidate() => tex = null;
+        /// <summary>The ground changed: the sheet is painted again (at once when the map opens, in the background for the
+        /// minimap, which shows the old one till then).</summary>
+        public void Invalidate() { dirty = true; gen++; }
+        bool dirty = true;
+        int gen;
+        System.Threading.Tasks.Task<byte[]> painting;
+        int paintingGen;
         /// <summary>The mark ringed (MapMark.Id), or null.</summary>
         public string Highlight;
 
         public void Toggle()
         {
-            if (!Visible && tex == null) Paint();
+            if (!Visible && dirty) Paint();
             Visible = !Visible;
         }
 
@@ -112,12 +121,34 @@ namespace Hearthwick.UI
             if (Visible && e.IsActionPressed(GameInput.Cancel) && !e.IsEcho()) { Visible = false; GetViewport().SetInputAsHandled(); }
         }
 
-        public override void _Process(double delta) { if (Visible) canvas.QueueRedraw(); }
+        public override void _Process(double delta)
+        {
+            if (Visible) canvas.QueueRedraw();
+            // (a sheet painted in the background is done)
+            if (painting != null && painting.IsCompleted)
+            {
+                var t = painting; painting = null;
+                if (t.IsCompletedSuccessfully && paintingGen == gen) Finish(t.Result, 0);
+            }
+        }
 
         public Texture2D Texture => tex;
 
         /// <summary>The painted sheet, painting it first if it is not yet (the Pets page's little map).</summary>
-        public Texture2D Sheet() { if (tex == null) Paint(); return tex; }
+        public Texture2D Sheet() { if (dirty) Paint(); return tex; }
+
+        /// <summary>The sheet as it is (null before the first one is done), painting a new one in the background when it is
+        /// out of date: the minimap, which must not hold the game up.</summary>
+        public Texture2D Glance()
+        {
+            if (dirty && painting == null)
+            {
+                paintingGen = gen;
+                // (the ground may change under it, a plot being stamped: then it fails or comes out stale, and is painted again)
+                painting = System.Threading.Tasks.Task.Run(Pixels);
+            }
+            return tex;
+        }
 
         /// <summary>Water by how deep it is, in bands like a sea chart's: the shallows, the shelf, the deep behind the drop-off,
         /// the trench.</summary>
@@ -131,8 +162,27 @@ namespace Hearthwick.UI
         void Paint()
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var hf = World.HF;
+            if (painting != null) { try { painting.Wait(); } catch (Exception) { } painting = null; }
+            Finish(Pixels(), sw.ElapsedMilliseconds);
+        }
+
+        /// <summary>The painted sheet made a texture (on the main thread).</summary>
+        void Finish(byte[] px, long ms)
+        {
+            dirty = false;
             var img = Image.CreateEmpty(Px, PxZ, false, Image.Format.Rgb8);
+            img.SetData(Px, PxZ, false, Image.Format.Rgb8, px);
+            // (--map-png=<file>: the painted sheet as it is, to look at outside the game)
+            if (Args.Get("map-png") is string file && file.Length > 0) img.SavePng(file);
+            img.GenerateMipmaps();
+            tex = ImageTexture.CreateFromImage(img);
+            GD.Print(ms > 0 ? $"[map] {Px} x {PxZ} painted in {ms} ms" : $"[map] {Px} x {PxZ} painted in the background");
+        }
+
+        /// <summary>The sheet's pixels (RGB, row 0 in the north), from the heights and the layout; safe off the main thread.</summary>
+        byte[] Pixels()
+        {
+            var hf = World.HF;
             var px = new byte[Px * PxZ * 3];
             float scale = 2 * WorldLayout.HalfSize / Px;
             System.Threading.Tasks.Parallel.For(0, PxZ, y =>
@@ -202,18 +252,52 @@ namespace Hearthwick.UI
                     px[o] = (byte)(Mathf.Clamp(c.R, 0, 1) * 255); px[o + 1] = (byte)(Mathf.Clamp(c.G, 0, 1) * 255); px[o + 2] = (byte)(Mathf.Clamp(c.B, 0, 1) * 255);
                 }
             });
-            img.SetData(Px, PxZ, false, Image.Format.Rgb8, px);
-            // (--map-png=<file>: the painted sheet as it is, to look at outside the game)
-            if (Args.Get("map-png") is string file && file.Length > 0) img.SavePng(file);
-            img.GenerateMipmaps();
-            tex = ImageTexture.CreateFromImage(img);
-            GD.Print($"[map] {Px} x {PxZ} painted in {sw.ElapsedMilliseconds} ms");
+            return px;
         }
     }
 
     public sealed partial class MapCanvas : Control
     {
         public MapScreen Screen;
+
+        /// <summary>A mark's sign: a cream disc with the sign on it, 10 px across at k = 1 (the map; the minimap draws them smaller).</summary>
+        public static void DrawSign(CanvasItem ci, Vector2 m, MapSign sign, float k = 1f)
+        {
+            ci.DrawCircle(m, 10f * k, UiTheme.Cream);
+            ci.DrawArc(m, 10f * k, 0, Mathf.Tau, 32, UiTheme.Brown, 2f * k, true);
+            switch (sign)
+            {
+                case MapSign.House:
+                    ci.DrawColoredPolygon(new[] { m + k * new Vector2(-6f, 0f), m + k * new Vector2(-3f, -4.5f), m + k * new Vector2(3f, -4.5f), m + k * new Vector2(6f, 0f) }, new Color("#3f8f95"));
+                    ci.DrawRect(new Rect2(m + k * new Vector2(-4f, 0.5f), k * new Vector2(8f, 5f)), UiTheme.Brown);
+                    break;
+                case MapSign.Wagon:
+                    // (a striped canvas over a box on two wheels)
+                    for (int i = 0; i < 4; i++) ci.DrawRect(new Rect2(m + k * new Vector2(-6f + 3f * i, -6f), k * new Vector2(3f, 4f)), i % 2 == 0 ? UiTheme.Accent : UiTheme.Cream);
+                    ci.DrawRect(new Rect2(m + k * new Vector2(-5f, -2f), k * new Vector2(10f, 4.5f)), UiTheme.Brown);
+                    foreach (float wx in new[] { -3f, 3f }) ci.DrawCircle(m + k * new Vector2(wx, 3.6f), 2f * k, UiTheme.Ink);
+                    break;
+                case MapSign.Twinkle:
+                {
+                    var star = new Vector2[8];
+                    for (int i = 0; i < 8; i++) star[i] = m + k * Vector2.FromAngle(Mathf.Pi / 4f * i) * (i % 2 == 0 ? 7.5f : 2.4f);
+                    ci.DrawColoredPolygon(star, new Color("#2a9fb8"));
+                    break;
+                }
+                case MapSign.Sunken:
+                    // (an anchor)
+                    ci.DrawArc(m + k * new Vector2(0f, -4.6f), 1.8f * k, 0f, Mathf.Tau, 12, UiTheme.Brown, 1.4f * k, true);
+                    ci.DrawLine(m + k * new Vector2(0f, -2.8f), m + k * new Vector2(0f, 6f), UiTheme.Brown, 1.8f * k, true);
+                    ci.DrawLine(m + k * new Vector2(-3f, -0.8f), m + k * new Vector2(3f, -0.8f), UiTheme.Brown, 1.6f * k, true);
+                    ci.DrawArc(m + k * new Vector2(0f, 0.8f), 5.2f * k, 0.25f, Mathf.Pi - 0.25f, 16, UiTheme.Brown, 1.8f * k, true);
+                    break;
+                default:
+                    ci.DrawCircle(m + k * new Vector2(0, 2.4f), 3.4f * k, UiTheme.Brown);
+                    foreach (var toe in new[] { new Vector2(-4f, -1.6f), new Vector2(-1.4f, -4.2f), new Vector2(1.4f, -4.2f), new Vector2(4f, -1.6f) })
+                        ci.DrawCircle(m + k * toe, 1.7f * k, UiTheme.Brown);
+                    break;
+            }
+        }
 
         public override void _Draw()
         {
@@ -336,40 +420,7 @@ namespace Hearthwick.UI
                     float pulse = 15f + 3f * Mathf.Sin(Time.GetTicksMsec() * 0.006f);
                     DrawArc(m, pulse, 0, Mathf.Tau, 40, UiTheme.Accent, 3f, true);
                 }
-                DrawCircle(m, 10f, UiTheme.Cream);
-                DrawArc(m, 10f, 0, Mathf.Tau, 32, UiTheme.Brown, 2f, true);
-                switch (sign)
-                {
-                    case MapSign.House:
-                        DrawColoredPolygon(new[] { m + new Vector2(-6f, 0f), m + new Vector2(-3f, -4.5f), m + new Vector2(3f, -4.5f), m + new Vector2(6f, 0f) }, new Color("#3f8f95"));
-                        DrawRect(new Rect2(m + new Vector2(-4f, 0.5f), new Vector2(8f, 5f)), UiTheme.Brown);
-                        break;
-                    case MapSign.Wagon:
-                        // (a striped canvas over a box on two wheels)
-                        for (int i = 0; i < 4; i++) DrawRect(new Rect2(m + new Vector2(-6f + 3f * i, -6f), new Vector2(3f, 4f)), i % 2 == 0 ? UiTheme.Accent : UiTheme.Cream);
-                        DrawRect(new Rect2(m + new Vector2(-5f, -2f), new Vector2(10f, 4.5f)), UiTheme.Brown);
-                        foreach (float wx in new[] { -3f, 3f }) DrawCircle(m + new Vector2(wx, 3.6f), 2f, UiTheme.Ink);
-                        break;
-                    case MapSign.Twinkle:
-                    {
-                        var star = new Vector2[8];
-                        for (int i = 0; i < 8; i++) star[i] = m + Vector2.FromAngle(Mathf.Pi / 4f * i) * (i % 2 == 0 ? 7.5f : 2.4f);
-                        DrawColoredPolygon(star, new Color("#2a9fb8"));
-                        break;
-                    }
-                    case MapSign.Sunken:
-                        // (an anchor)
-                        DrawArc(m + new Vector2(0f, -4.6f), 1.8f, 0f, Mathf.Tau, 12, UiTheme.Brown, 1.4f, true);
-                        DrawLine(m + new Vector2(0f, -2.8f), m + new Vector2(0f, 6f), UiTheme.Brown, 1.8f, true);
-                        DrawLine(m + new Vector2(-3f, -0.8f), m + new Vector2(3f, -0.8f), UiTheme.Brown, 1.6f, true);
-                        DrawArc(m + new Vector2(0f, 0.8f), 5.2f, 0.25f, Mathf.Pi - 0.25f, 16, UiTheme.Brown, 1.8f, true);
-                        break;
-                    default:
-                        DrawCircle(m + new Vector2(0, 2.4f), 3.4f, UiTheme.Brown);
-                        foreach (var toe in new[] { new Vector2(-4f, -1.6f), new Vector2(-1.4f, -4.2f), new Vector2(1.4f, -4.2f), new Vector2(4f, -1.6f) })
-                            DrawCircle(m + toe, 1.7f, UiTheme.Brown);
-                        break;
-                }
+                DrawSign(this, m, sign);
             }
             var pl = Screen.World.Player;
             var pp = (pl.Riding ?? (Node3D)pl).GlobalPosition;

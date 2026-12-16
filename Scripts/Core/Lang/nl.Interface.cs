@@ -183,6 +183,10 @@ namespace Hearthwick
             ("Caves: dark arches", "Grotten: donkere boogjes"),
             ("Height lines: every {0:0} m", "Hoogtelijnen: elke {0:0} m"),
             ("Blank: the storm at the world's end", "Leeg: de storm aan het eind van de wereld"),
+            // the minimap (UI/Minimap.cs)
+            ("Minimap", "Minikaart"),
+            ("Minimap: farther", "Minikaart: verder"),
+            ("Minimap: off", "Minikaart: uit"),
             // sleeping (Player/SleepFeature.cs)
             ("The fire is out.", "Het vuur is uit."),
             ("Lie down in a bed, or sit by a campfire, to sleep.", "Ga in een bed liggen of bij een kampvuur zitten om te slapen."),
