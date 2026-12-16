@@ -1,4 +1,5 @@
-// The title screen over a slowly turning view of the village: Continue (when there is a save), New Game, Quit.
+// The title screen over a slowly turning view of the village: Continue (when there is a save), New Game, Join, the
+// language, the graphics level, Quit.
 using Godot;
 using Hearthwick.Core;
 
@@ -43,6 +44,7 @@ namespace Hearthwick.UI
             buttons.AddChild(UiTheme.Button(Loc.T("New Game"), () => Main.Instance.OpenCreator(editing: false), 24, size));
             if (Net.NetFeature.Instance?.JoinScreen is { } join) buttons.AddChild(UiTheme.Button(Loc.T("Join a game"), join.Open, 24, size));
             buttons.AddChild(UiTheme.Button(Language.ButtonText, () => { Language.Cycle(); Relabel(); Open(); }, 24, size));
+            buttons.AddChild(UiTheme.Button(World.GraphicsFeature.ButtonText, () => { World.GraphicsFeature.Cycle(); Open(); }, 24, size));
             buttons.AddChild(UiTheme.Button(Loc.T("Quit"), () => GetTree().Quit(), 24, size));
             Visible = true;
         }

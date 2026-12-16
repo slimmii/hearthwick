@@ -93,7 +93,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | J | your journal |
 | Right-drag, Q / Z, wheel | camera |
 | Enter | chat (in a multiplayer game) |
-| Esc | pause menu (camera mode, open to network, save, quit) |
+| Esc | pause menu (camera mode, language, graphics, open to network, save, quit) |
 | F1 | more keys in the strip at the bottom left (F1 again: fewer) |
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off.

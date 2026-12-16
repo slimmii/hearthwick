@@ -251,7 +251,7 @@ namespace Hearthwick.World
         }
 
         /// <summary>The triangles of every visible mesh within its visibility range of the camera, summed by kind (the node's
-        /// name without its numbers, under its parent's), the heaviest first; a MultiMesh counts all its instances.</summary>
+        /// name without its numbers, under its parent's), the heaviest 40 first; a MultiMesh counts all its instances, and near meshes whose far stand-in shows do not count.</summary>
         JsonArray Census()
         {
             var cam = GetViewport().GetCamera3D();
@@ -280,6 +280,9 @@ namespace Hearthwick.World
                 float d = (g.GlobalTransform * g.GetAabb().GetCenter()).DistanceTo(at);   // (as Godot measures the range)
                 if (g.VisibilityRangeEnd > 0f && d > g.VisibilityRangeEnd) continue;
                 if (d < g.VisibilityRangeBegin) continue;
+                // (the near meshes of something whose far stand-in is in its range: hidden)
+                if (!g.VisibilityParent.IsEmpty && g.GetNodeOrNull(g.VisibilityParent) is GeometryInstance3D vp && vp.IsVisibleInTree()
+                    && (vp.GlobalTransform * vp.GetAabb().GetCenter()).DistanceTo(at) >= vp.VisibilityRangeBegin) continue;
                 long t = g switch
                 {
                     MeshInstance3D mi => Tris(mi.Mesh),
@@ -294,7 +297,7 @@ namespace Hearthwick.World
             var list = new List<KeyValuePair<string, (long Tris, int Nodes)>>(sums);
             list.Sort((x, y) => y.Value.Tris.CompareTo(x.Value.Tris));
             var res = new JsonArray();
-            for (int i = 0; i < Math.Min(25, list.Count); i++)
+            for (int i = 0; i < Math.Min(40, list.Count); i++)
                 res.Add(new JsonObject { ["kind"] = list[i].Key, ["triangles"] = list[i].Value.Tris, ["nodes"] = list[i].Value.Nodes });
             return res;
         }

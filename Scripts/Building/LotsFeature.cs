@@ -154,7 +154,7 @@ namespace Hearthwick.Building
             }
             return new JsonObject
             {
-                ["id"] = lot.Site.Id, ["name"] = lot.Site.Name, ["w"] = m.W, ["d"] = m.D, ["snowy"] = lot.Snowy, ["rooms"] = rooms,
+                ["id"] = lot.Site.Id, ["name"] = lot.Site.Name, ["w"] = m.W, ["d"] = m.D, ["snowy"] = lot.Snowy, ["far_triangles"] = lot.FarTriangles, ["rooms"] = rooms,
                 ["doors"] = m.Openings.Count(o => o.Value.Kind == "door") + m.ArcOpenings.Count(o => o.Value.Kind == "door"),
                 ["windows"] = m.Openings.Count(o => o.Value.Kind == "window") + m.ArcOpenings.Count(o => o.Value.Kind == "window"),
                 ["props"] = m.Props.Count, ["fences"] = m.Fences.Count, ["gates"] = m.Fences.Count(f => f.Value.Gate), ["pens"] = m.Pens().Count, ["roof"] = $"{m.RoofShape} {m.RoofMaterial} {m.RoofColor}", ["top_level"] = m.TopLevel,

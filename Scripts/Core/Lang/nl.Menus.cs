@@ -6,6 +6,13 @@ namespace Hearthwick
         static readonly (string, string)[] NlMenus =
         {
             ("Language", "Taal"),
+            // the graphics level (World/Graphics.cs)
+            ("Graphics: {0}", "Beeldkwaliteit: {0}"),
+            ("Auto ({0})", "Automatisch ({0})"),
+            ("Auto", "Automatisch"),
+            ("Low", "Laag"),
+            ("Medium", "Gemiddeld"),
+            ("High", "Hoog"),
             // title screen
             ("a cozy little village life", "een knus klein dorpsleven"),
             ("Continue", "Verder spelen"),

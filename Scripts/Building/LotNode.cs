@@ -57,6 +57,20 @@ namespace Hearthwick.Building
         /// <summary>Does the lot lie in the snow of the north? (Roofs under snow; snow blocks and igloos are built here only.)</summary>
         public bool Snowy => WorldLayout.Snowy(Site.Center);
 
+        /// <summary>How far a lot's furniture and floors are drawn (metres).</summary>
+        const float InsideReach = 260f;
+        /// <summary>From how far the lot is drawn as its far stand-in (metres; the graphics level brings it in), and the
+        /// grid its walls and roofs are clustered on for it (Art/MeshClusters.cs).</summary>
+        const float FarFrom = 180f, FarCell = 0.35f;
+        /// <summary>--no-far-lots: lots have no far stand-in (to compare).</summary>
+        static readonly bool NoFar = Core.Args.Has("no-far-lots");
+        /// <summary>The far stand-in: every floor's walls and roofs in one simpler mesh, shown beyond FarFrom (it is the
+        /// visibility parent of the near meshes, so the whole house changes at once). Made off the main thread after every
+        /// Rebuild; until then the near meshes show at any distance.</summary>
+        MeshInstance3D far;
+        int farGen;
+        bool farReady, farStale;
+
         public void Setup(LotSite site, float groundY)
         {
             Site = site;
@@ -79,6 +93,9 @@ namespace Hearthwick.Building
                 var f = new MeshInstance3D { Name = "Floor" };
                 var p = new MeshInstance3D { Name = "Props" };
                 var r = new MeshInstance3D { Name = "Roof" };
+                // what is in and round the house (furniture, a floor seen through the door) is not made out from afar:
+                // the graphics level brings this in further (World/Graphics.cs)
+                foreach (var mi in new[] { f, p }) { mi.VisibilityRangeEnd = InsideReach; mi.VisibilityRangeEndMargin = InsideReach * 0.1f; }
                 foreach (var mi in new[] { w, c, f, p, r }) n.AddChild(mi);
                 levelMeshes.Add((w, c, f, p, r));
             }
@@ -88,6 +105,8 @@ namespace Hearthwick.Building
                 AddChild(b);
                 bodies.Add(b);
             }
+            far = new MeshInstance3D { Name = "Far", Visible = false, VisibilityRangeBegin = FarFrom, VisibilityRangeBeginMargin = FarFrom * 0.08f };
+            AddChild(far);
             fenceBody = new StaticBody3D { Name = "Fences", CollisionLayer = Terrain.LayerProp, CollisionMask = 0 };
             AddChild(fenceBody);
             BuildSign();
@@ -121,6 +140,8 @@ namespace Hearthwick.Building
                 var (w, c, f, p, r) = levelMeshes[l];
                 w.Mesh = lm.Walls; c.Mesh = lm.WallsCut; f.Mesh = lm.Floor; p.Mesh = lm.Props; r.Mesh = lm.Roof;
             }
+            // (while building, every change rebuilds and the stand-in is not shown: it is made once building ends)
+            if (Editing) farStale = true; else MakeFar();
             // collision
             foreach (var body in bodies)
                 foreach (var ch in body.GetChildren()) { body.RemoveChild(ch); ch.QueueFree(); }
@@ -222,6 +243,40 @@ namespace Hearthwick.Building
             ownLook = null;
         }
 
+        /// <summary>Starts making the far stand-in from the meshes just built (the old one shows till it is done).</summary>
+        void MakeFar()
+        {
+            if (NoFar) return;
+            int gen = ++farGen;
+            var src = new List<(Mesh, Transform3D)>();
+            for (int l = 0; l < LotModel.MaxLevels; l++)
+            {
+                var (w, _, _, _, r) = levelMeshes[l];
+                var at = levelNodes[l].Transform;
+                src.Add((w.Mesh, at * w.Transform));
+                src.Add((r.Mesh, at * r.Transform));
+            }
+            var surfaces = Art.MeshClusters.Take(src);
+            if (surfaces.Count == 0) { far.Mesh = null; farReady = false; ApplyView(); return; }
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                var done = surfaces.Select(x => Art.MeshClusters.Cluster(x, FarCell)).ToList();
+                Callable.From(() => FarDone(gen, done)).CallDeferred();
+            });
+        }
+
+        void FarDone(int gen, List<Art.MeshClusters.Surface> done)
+        {
+            if (gen != farGen || !IsInstanceValid(this) || !IsInsideTree()) return;
+            far.Mesh = Art.MeshClusters.Make(done);
+            farReady = far.Mesh != null;
+            FarTriangles = Art.MeshClusters.Triangles(done);
+            ApplyView();
+        }
+
+        /// <summary>How many triangles the far stand-in has (0: none yet).</summary>
+        public int FarTriangles { get; private set; }
+
         public void ApplyView()
         {
             bool inside = interior && !Editing;
@@ -244,6 +299,12 @@ namespace Hearthwick.Building
                 r.Visible = roofHere && (!inside || l < insideLevel);
             }
             if (grid != null) grid.Visible = Editing;
+            if (!Editing && farStale) { farStale = false; MakeFar(); }
+            // from afar the stand-in, unless one is building or inside (then the house as it is, at any distance)
+            bool farOn = farReady && !Editing && !interior && IsInsideTree();
+            far.Visible = farOn;
+            foreach (var (w, c, f, p, r) in levelMeshes)
+                foreach (var mi in new[] { w, c, f, p, r }) mi.VisibilityParent = farOn ? mi.GetPathTo(far) : new NodePath();
         }
 
         int insideLevel;

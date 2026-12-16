@@ -1,4 +1,4 @@
-// Esc while playing: pauses the world. Resume, change your look, mark out a plot, camera options, open the game to the
+// Esc while playing: pauses the world. Resume, change your look, mark out a plot, camera options, language, graphics, open the game to the
 // network (multiplayer), save, controls, quit. With others in the game the world goes on (only your keys stop).
 using System.Linq;
 using Godot;
@@ -55,6 +55,7 @@ namespace Hearthwick.UI
                 col.AddChild(UiTheme.Button(Loc.T("Mark out a new plot"), () => { Close(); plots.Mode.Enter(); }, 21, size));
             col.AddChild(UiTheme.Button(Loc.T(w.Cam.MouseLook ? "Camera: mouse look" : "Camera: right-drag"), () => { w.Cam.MouseLook = !w.Cam.MouseLook; Open(); }, 21, size));
             col.AddChild(UiTheme.Button(Language.ButtonText, () => { Language.Cycle(); Open(); }, 21, size));
+            col.AddChild(UiTheme.Button(World.GraphicsFeature.ButtonText, () => { World.GraphicsFeature.Cycle(); Open(); }, 21, size));
             if (net != null) AddNet(net, size);
             if (net is not { Role: Net.NetRole.Guest })
                 col.AddChild(UiTheme.Button(Loc.T("Save game"), () => { SaveSystem.Save(w); w.Toast(Loc.T("Game saved")); }, 21, size));

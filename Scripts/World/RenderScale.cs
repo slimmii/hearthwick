@@ -1,5 +1,5 @@
-// How big the world is drawn. Up to a budget of pixels (MaxPixels: 2560 x 1440) the 3D picture is drawn at the
-// window's own resolution. A bigger window (maximized on a 4K screen it is 8 million pixels, more than the graphics
+// How big the world is drawn. Up to a budget of pixels (the graphics level's MaxPixels, World/Graphics.cs: 2560 x 1440
+// on High, 1920 x 1080 on Medium, 1280 x 720 on Low) the 3D picture is drawn at the window's own resolution. A bigger window (maximized on a 4K screen it is 8 million pixels, more than the graphics
 // card gets done in a sixtieth of a second, so frames come late and the picture stutters) gets the world drawn
 // smaller and scaled up to the window; the UI and its text are always drawn at the window's resolution.
 // --render-scale=x sets the scale by hand (1: the window's own resolution whatever its size).
@@ -11,8 +11,8 @@ namespace Hearthwick.World
     [GameFeature("render_scale", 960)]
     public sealed partial class RenderScale : Node, IGameFeature
     {
-        /// <summary>The most pixels the world is drawn in.</summary>
-        public const int MaxPixels = 2560 * 1440;
+        /// <summary>The most pixels the world is drawn in (the graphics level's).</summary>
+        public static int MaxPixels => GraphicsFeature.Preset.MaxPixels;
 
         Window window;
         float forced;
@@ -34,10 +34,11 @@ namespace Hearthwick.World
         public static float For(Vector2I size)
         {
             long pixels = (long)size.X * size.Y;
-            return pixels <= MaxPixels ? 1f : Mathf.Sqrt(MaxPixels / (float)pixels);
+            int max = MaxPixels;
+            return pixels <= max ? 1f : Mathf.Sqrt(max / (float)pixels);
         }
 
-        void Apply()
+        public void Apply()
         {
             float scale = forced > 0f ? Mathf.Clamp(forced, 0.25f, 1f) : For(window.Size);
             if (Mathf.IsEqualApprox(window.Scaling3DScale, scale)) return;
