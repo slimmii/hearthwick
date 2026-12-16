@@ -306,7 +306,9 @@ namespace Hearthwick.Player
             hv = hv.Lerp(target, 1f - Mathf.Exp(-accel * dt));
             v.X = hv.X; v.Z = hv.Z;
             // float: a damped spring toward the resting depth
-            v.Y += ((water - FloatDepth - GlobalPosition.Y) * 28f - v.Y * 7f) * dt;
+            // (riding the swell: World/Waves.cs, the waves the water shader draws)
+            float swell = Waves.Height(GlobalPosition.X, GlobalPosition.Z, Terrain.WaveClock);
+            v.Y += ((water + swell - FloatDepth - GlobalPosition.Y) * 28f - v.Y * 7f) * dt;
             if (jump)
             {
                 // a hop up out of the water (and back in with a splash)

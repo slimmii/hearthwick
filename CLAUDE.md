@@ -66,6 +66,15 @@ README.md has the overview, controls and the extension points.
   `--layout-hash` stays as it was; `WorldLayout.PlainSea` builds the old sea for the tests.
   `Tests/ModelTest -- --sea` checks 30 seeds (nothing laid out or in the shallows moved, room before the mist, the deep
   reached, walls at the drop-off, every kind, the trench); run it, `--layout-hash` and `--boats` after touching the sea.
+- **Waves and currents** (`World/Waves.cs`, engine-free; `Shaders/water.gdshader`): a swell of four trains rolls in
+  from the south (`Waves.Trains`, the shader's `WAVE` table: keep them in step), a lake only chops (`LakeChop`). `Build`
+  bakes every 2 m how big the waves are, the depth and how much is sea (the shader's `wave_tex`); in the shallows surf
+  lines run up the beach (depth over slope, so they keep their gap and speed on any beach). They run on
+  `Terrain.WaveClock` (game time, the global `hw_waves`), and `Waves.At` gives the same surface on the CPU: boats pitch
+  and roll on it, swimmers float on it, `WaterFx` rings ride it; anything new afloat should too. The sea sheet is a grid
+  that follows the camera (`Terrain.SheetMesh`, fine under it), and each train fades out where its vertices grow too
+  sparse (`WAVE_FADE`). The rivers' ribbons carry their current (`Rowing.Current`) in UV with a red of 0, and the
+  shader moves ripples and streaks of foam down them. Mind that the `noise` texture lies between 0.7 and 1.
 - **Diving** (`Player/PlayerCharacter.Dive.cs`, `Diving/DivingFeature.cs`): afloat on water `DiveMin` deep (`DeepHere`),
   Ctrl goes under (`Diving`): the swimmer moves where the camera looks (levelled at `LevelPitch`), Space / Ctrl up and
   down, the capsule shortened. The breath (`Air`, `AirTime` 45 s, back in `AirBack`) is spent while `HoldingBreath`; out

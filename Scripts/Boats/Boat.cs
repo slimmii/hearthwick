@@ -163,10 +163,15 @@ namespace Hearthwick.Boats
             time += dt;
             // bobbing on the water (less with somebody in it)
             float amp = Rider != null || Puppet ? 0.015f : 0.035f;
-            bob = Mathf.Sin(time * 1.3f) * amp;
+            // and riding the swell (World/Waves.cs: the waves the water shader draws), pitching and rolling with its slope
+            var gp = GlobalPosition;
+            var swell = Waves.At(gp.X, gp.Z, Terrain.WaveClock);
+            var fw = Forward;
+            float pitch = Mathf.Atan(swell.Dx * fw.X + swell.Dz * fw.Z) * 0.7f, roll = Mathf.Atan(swell.Dx * fw.Z - swell.Dz * fw.X) * 0.7f;
+            bob = Mathf.Sin(time * 1.3f) * amp + swell.H;
             hull.Position = new Vector3(0, -R.Draft + bob, 0);
             heave = Mathf.Lerp(heave, Motion.Effort != 0f ? R.Push(Motion.Phase) * Mathf.Abs(Motion.Effort) : 0f, 1f - Mathf.Exp(-dt * 6f));
-            hull.Rotation = new Vector3(Mathf.Sin(time * 0.9f + Index) * amp + heave * 0.02f, 0, Mathf.Sin(time * 1.1f + 1f + Index) * amp * 1.3f - Motion.Turn * 0.03f);
+            hull.Rotation = new Vector3(Mathf.Sin(time * 0.9f + Index) * amp + heave * 0.02f + pitch, 0, Mathf.Sin(time * 1.1f + 1f + Index) * amp * 1.3f - Motion.Turn * 0.03f + roll);
             if (Puppet) return;
             if (SharedWorld.Follower && Rider == null) { FollowNet(dt); return; }
 

@@ -442,9 +442,25 @@ namespace Hearthwick.World
             // the sea runs on to the horizon. Only there: west, east and north of the land there is no sea to be seen
             // through a gap in the ridges, the world ends in the storm's clouds (Clouds.Wall.cs)
             float half = WorldLayout.HalfSize, south = half * 1.05f;
-            var plane = new PlaneMesh { Size = new Vector2(half * 2f, half + south), SubdivideWidth = 128, SubdivideDepth = 128 };
-            var sheet = new MeshInstance3D { Mesh = plane, MaterialOverride = waterMat, Name = "WaterSheet", Position = new Vector3(0, HF.LakeLevel, (south - half) * 0.5f) };
+            // the waves: where and how big (World/Waves.cs), baked into a texture the shader reads
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Waves.Build(HF);
+            var bake = new byte[Waves.N * Waves.N * 3];
+            for (int i = 0; i < Waves.N * Waves.N; i++)
+            {
+                bake[i * 3] = (byte)Mathf.Clamp(Mathf.RoundToInt(Waves.Size[i] * 255f), 0, 255);
+                bake[i * 3 + 1] = (byte)Mathf.Clamp(Mathf.RoundToInt(Waves.Depth[i] / Waves.DepthScale * 255f), 0, 255);
+                bake[i * 3 + 2] = (byte)Mathf.Clamp(Mathf.RoundToInt(Waves.Sea[i] * 255f), 0, 255);
+            }
+            waterMat.SetShaderParameter("wave_tex", ImageTexture.CreateFromImage(Image.CreateFromData(Waves.N, Waves.N, false, Image.Format.Rgb8, bake)));
+            waterMat.SetShaderParameter("sheet_rect", new Vector4(-half, -half, half, south));
+            GD.Print($"[terrain] waves baked ({sw.ElapsedMilliseconds} ms)");
+            // the sea / lake / low ground sheet at the water level over the valley's square (north of it the mountains
+            // stand on the uplands, far above any water): a grid that follows the camera, fine under it for the waves and
+            // ever coarser away from it, its vertices kept inside the square by the shader
+            var sheet = new MeshInstance3D { Mesh = SheetMesh(), MaterialOverride = waterMat, Name = "WaterSheet", Position = new Vector3(0, HF.LakeLevel, 0) };
             sheet.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            sheet.CustomAabb = new Aabb(new Vector3(-SheetReach, -2f, -SheetReach), new Vector3(SheetReach * 2f, 4f, SheetReach * 2f));
             AddChild(seaSheet = sheet);
             // the far sea: beyond the sheet to the south, and west and east of it from a little north of the coast on
             // (not under the sheet, so the two never fight over the same pixels)
@@ -462,6 +478,7 @@ namespace Hearthwick.World
             {
                 float len = r.Length;
                 Vector3 prevL = default, prevR = default;
+                Vector2 prevC = default;
                 bool has = false;
                 for (float s = 0; s <= len; s += 2f)
                 {
@@ -473,8 +490,11 @@ namespace Hearthwick.World
                     if (y <= HF.LakeLevel + 0.02f) { has = false; continue; }
                     var L = new Vector3(p.X - side.X * hw, y, p.Z - side.Z * hw);
                     var R = new Vector3(p.X + side.X * hw, y, p.Z + side.Z * hw);
-                    if (has) b.Quad(prevL, L, R, prevR, Colors.White, Vector3.Up, new[] { Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero });
-                    prevL = L; prevR = R; has = true;
+                    // the current, as a boat feels it (Boats/Model/Rowing.cs Current), in UV, for the shader to carry the ripples by
+                    var cur = Hearthwick.Boats.Model.Rowing.Current(p.X, p.Z);
+                    var c = new Vector2(cur.X, cur.Z);
+                    if (has) b.Quad(prevL, L, R, prevR, RiverMark, Vector3.Up, new[] { prevC, c, c, prevC });
+                    prevL = L; prevR = R; prevC = c; has = true;
                 }
                 // the spring pond
                 if (r.SpringRadius > 0)
@@ -486,6 +506,72 @@ namespace Hearthwick.World
                     });
             }
             AddChild(b.ToInstance("Rivers", shadows: false));
+        }
+
+        /// <summary>The clock the waves run by (the water shader's hw_waves): game seconds since start, as a float the way the
+        /// shader has it, for World/Waves.cs At.</summary>
+        public static double WaveClock => (float)waveClock;
+        static double waveClock;
+
+        /// <summary>The rivers' ribbons are marked with a red of 0 (the shader carries their ripples by the current in UV).</summary>
+        static readonly Color RiverMark = new(0f, 1f, 1f);
+        /// <summary>How far the water sheet reaches from the camera: from anywhere in the world, all of the valley's square.</summary>
+        const float SheetReach = 3000f;
+
+        /// <summary>A square grid of Cells x Cells round its middle, about 0.7 m apart there (water.gdshader's WAVE_FADE goes by these spacings) and ever further apart out to
+        /// SheetReach.</summary>
+        static ArrayMesh SheetMesh()
+        {
+            const int cells = 448, half = cells / 2;
+            const float lin = 0.05f;
+            int n = cells + 1;
+            var verts = new Vector3[n * n];
+            var norms = new Vector3[n * n];
+            var cols = new Color[n * n];
+            static float Warp(int i)
+            {
+                float u = (float)(i - half) / half, a = Mathf.Abs(u);
+                return Mathf.Sign(u) * SheetReach * (lin * a + (1f - lin) * a * a * a * a);
+            }
+            for (int iz = 0; iz < n; iz++)
+                for (int ix = 0; ix < n; ix++)
+                {
+                    int i = iz * n + ix;
+                    verts[i] = new Vector3(Warp(ix), 0f, Warp(iz));
+                    norms[i] = Vector3.Up;
+                    cols[i] = Colors.White;
+                }
+            var idx = new int[cells * cells * 6];
+            int k = 0;
+            for (int iz = 0; iz < cells; iz++)
+                for (int ix = 0; ix < cells; ix++)
+                {
+                    int a = iz * n + ix, b = a + 1, c = a + n, d = c + 1;
+                    // (clockwise from above: Godot's front faces)
+                    idx[k++] = a; idx[k++] = b; idx[k++] = d;
+                    idx[k++] = a; idx[k++] = d; idx[k++] = c;
+                }
+            var arr = new Godot.Collections.Array();
+            arr.Resize((int)Mesh.ArrayType.Max);
+            arr[(int)Mesh.ArrayType.Vertex] = verts;
+            arr[(int)Mesh.ArrayType.Normal] = norms;
+            arr[(int)Mesh.ArrayType.Color] = cols;
+            arr[(int)Mesh.ArrayType.Index] = idx;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+            return mesh;
+        }
+
+        public override void _Process(double delta)
+        {
+            waveClock += delta;
+            RenderingServer.GlobalShaderParameterSet("hw_waves", (float)waveClock);
+            // the water sheet's fine middle stays under the camera
+            if (seaSheet == null) return;
+            var cam = GetViewport()?.GetCamera3D();
+            if (cam == null) return;
+            var p = cam.GlobalPosition;
+            seaSheet.Position = new Vector3(p.X, HF.LakeLevel, p.Z);
         }
 
         // ---- queries

@@ -17,8 +17,7 @@ namespace Hearthwick.Player
     {
         const int MaxRings = 64, MaxDrops = 192;
         const float DropGravity = 13f;
-        // rings float just over the highest wave crest (water.gdshader moves the surface up to 6 cm, and the lake sheet is
-        // too coarse for a ring to follow its waves), so the water never covers them
+        // rings float just over the water, riding its swell (World/Waves.cs), so the water never covers them
         const float RingLift = 0.07f;
 
         struct Ring { public Vector3 At; public float Age, Life, R0, R1, Alpha; }
@@ -228,6 +227,7 @@ namespace Hearthwick.Player
         {
             // nothing alive and already cleared: leave the buffers alone
             if (nRings == 0 && nDrops == 0 && drawn) return;
+            double clock = Hearthwick.World.Terrain.WaveClock;
             for (int i = 0; i < MaxRings; i++)
             {
                 if (i >= nRings || rings[i].Age < 0f) { ringSwarm.Hide(i); continue; }
@@ -235,7 +235,9 @@ namespace Hearthwick.Player
                 float t = r.Age / r.Life, e = 1f - (1f - t) * (1f - t);   // spreads fast, then slows
                 float rad = Mathf.Lerp(r.R0, r.R1, e);
                 float a = r.Alpha * (1f - t) * Mathf.Min(1f, r.Age * 10f);
-                ringSwarm.Set(i, new Transform3D(Basis.Identity.Scaled(new Vector3(rad, 1f, rad)), r.At), new Color(Foam, a), default);
+                // (on the swell: World/Waves.cs)
+                var on = r.At + Vector3.Up * Hearthwick.World.Waves.Height(r.At.X, r.At.Z, clock);
+                ringSwarm.Set(i, new Transform3D(Basis.Identity.Scaled(new Vector3(rad, 1f, rad)), on), new Color(Foam, a), default);
             }
             for (int i = 0; i < MaxDrops; i++)
             {
