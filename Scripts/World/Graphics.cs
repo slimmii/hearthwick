@@ -4,7 +4,8 @@
 // High is the game as it was drawn before there was a choice. A level sets:
 //  - how many pixels the world is drawn in at most (RenderScale reads Level.MaxPixels) and how it is scaled up;
 //  - anti-aliasing (MSAA, or the cheaper FXAA), ambient occlusion and glow;
-//  - the sun's shadows: the atlas, how soft, how many splits and how far;
+//  - the sun's shadows: the atlas, how soft and how far. Every level keeps High's four splits: with two, the shadows of
+//    small things blinked on and off from frame to frame on a Mac (Low and Medium, 2026-12-16);
 //  - how far small things are drawn (Reach): every visibility range in the world that ends within ReachUpTo metres is
 //    brought in by it, a far stand-in starts that much sooner (so it still takes over where the near one stops), and
 //    what is seen from farther (landmarks, the far trees) stays as it was. Nodes made later are caught as they enter
@@ -37,10 +38,10 @@ namespace Hearthwick.World
 
         public static readonly GraphicsPreset Low = new("low", 1280 * 720, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: false, Glow: false, Debanding: false, ShadowAtlas: 2048, RenderingServer.ShadowQuality.Hard,
-            DirectionalLight3D.ShadowMode.Parallel2Splits, ShadowDistance: 60f, Reach: 0.55f);
+            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 60f, Reach: 0.55f);
         public static readonly GraphicsPreset Medium = new("medium", 1920 * 1080, Viewport.Scaling3DModeEnum.Fsr, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: true, Glow: true, Debanding: true, ShadowAtlas: 4096, RenderingServer.ShadowQuality.SoftVeryLow,
-            DirectionalLight3D.ShadowMode.Parallel2Splits, ShadowDistance: 85f, Reach: 0.8f);
+            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 85f, Reach: 0.8f);
         public static readonly GraphicsPreset High = new("high", 2560 * 1440, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Msaa2X,
             Viewport.ScreenSpaceAAEnum.Disabled, Ssao: true, Glow: true, Debanding: true, ShadowAtlas: 4096, RenderingServer.ShadowQuality.SoftLow,
             DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 110f, Reach: 1f);
@@ -222,9 +223,21 @@ namespace Hearthwick.World
                 "it only reports: the chosen level, what auto comes to on this machine, the graphics card and the settings in force. " +
                 "census=true adds the triangles in range of the camera by kind of node (the heaviest first), to find what to draw less of.",
                 S.Object(("level", S.Str("The level to choose (kept in the settings).", "auto", "low", "medium", "high")),
-                    ("census", S.Bool("Also count the triangles in range by kind of node."))), async (c, a) =>
+                    ("census", S.Bool("Also count the triangles in range by kind of node.")),
+                    ("try_atlas", S.Num("Trial, not kept: the sun's shadow atlas size.")),
+                    ("try_distance", S.Num("Trial, not kept: the sun's shadow distance.")),
+                    ("try_splits", S.Num("Trial, not kept: 1, 2 or 4 shadow splits.")),
+                    ("try_soft", S.Num("Trial, not kept: the soft shadow quality, 0 (hard) to 5."))), async (c, a) =>
                 {
                     if (a.Has("level")) Choose(Parse(a.Str("level")));
+                    if (a.OptNum("try_atlas") is double ta) RenderingServer.DirectionalShadowAtlasSetSize((int)ta, true);
+                    if (a.OptNum("try_soft") is double ts) RenderingServer.DirectionalSoftShadowFilterSetQuality((RenderingServer.ShadowQuality)(int)ts);
+                    if (world.Time?.Sun is { } tsun)
+                    {
+                        if (a.OptNum("try_distance") is double td) tsun.DirectionalShadowMaxDistance = (float)td;
+                        if (a.OptNum("try_splits") is double tp) tsun.DirectionalShadowMode = tp >= 4 ? DirectionalLight3D.ShadowMode.Parallel4Splits
+                            : tp >= 2 ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Orthogonal;
+                    }
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     var p = Preset;
                     var win = GetTree().Root;
@@ -245,6 +258,9 @@ namespace Hearthwick.World
                         ["shadow_splits"] = p.ShadowSplits.ToString(), ["shadow_distance"] = p.ShadowDistance,
                         ["reach"] = p.Reach,
                     };
+                    if (world.Time?.Sun is { } ssun)
+                        o["sun"] = new JsonObject { ["splits"] = ssun.DirectionalShadowMode.ToString(), ["distance"] = ssun.DirectionalShadowMaxDistance,
+                            ["shadows"] = ssun.ShadowEnabled, ["opacity"] = ssun.ShadowOpacity };
                     if (a.Bool("census", false)) o["census"] = Census();
                     return McpToolResult.Json(o);
                 });
