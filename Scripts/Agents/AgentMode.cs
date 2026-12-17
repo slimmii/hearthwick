@@ -44,6 +44,7 @@ namespace Hearthwick.Agents
             "ui_list", "ui_click", "pointer", "plot_mode", "plot_pointer", "build_pointer", "build_tool", "sky_debug",
             "snowfall", "footprints", "world_perf", "graphics", "journal_note", "journal_open", "bag_put", "bag_open", "trade_open", "crystal_state", "shack", "sea_places", "sea_life", "cave_go", "resident_nav",
             "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state", "pets_open", "boat_home",
+            "shop_open", "friend_note",
         };
 
         /// <summary>Arguments an agent may not pass, and why.</summary>
@@ -66,6 +67,7 @@ namespace Hearthwick.Agents
             ["sleep"] = new[] { ("bed", "walk to a bed and lie down in it first (seat_sit with bed=true and its x, z from seat_list)") },
             ["hop"] = new[] { ("teleport", "walk up to the animal yourself (hop_list gives where it is)") },
             ["hop_back"] = new[] { ("now", "the spirit flies home in its own time") },
+            ["gift_give"] = new[] { ("go", "walk up to them yourself (villager_list, resident_list)"), ("open", "the page is for the eye") },
         };
 
         /// <summary>The build tools that work on a lot: an agent uses them in build mode on that lot (build_enter at the lot first).</summary>
@@ -88,6 +90,7 @@ namespace Hearthwick.Agents
             "boat_list", "boat_row", "boat_leave",
             "snowman_list", "snowball_roll", "snowball_carry", "snowball_put", "snowman_decorate",
             "hop_list", "hop_act",
+            "friend_list", "shop_list", "shop_buy",
         };
 
         public static bool Visible(string tool) => !Fair || !Hidden.Contains(tool);

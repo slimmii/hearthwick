@@ -7,7 +7,7 @@
 //
 // On a plaza the wagon stands near the rim with its counter to the middle, off the streets, the villagers' walking lines
 // and what WorldDressing puts there. The world plan (and through it the plants) keeps off its Footprints, the player's
-// plots off its Clear circle.
+// plots off its Clear circle. The town shops (Friends/Model/Shops.cs) are laid out the same way, after the wagons.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -114,10 +114,14 @@ namespace Hearthwick.Trade.Model
 
         /// <summary>In Hearthwick: along the King's Road on the tavern's side, its counter to the road, as near the tavern's
         /// door as there is room.</summary>
-        static TraderSpot Home(Heightfield hf)
+        static TraderSpot Home(Heightfield hf) => Along(hf, "tavern");
+
+        /// <summary>In Hearthwick: along the King's Road, its counter to the road, as near the door of a lot as there is
+        /// room, clear of what stands there already (also: circles in the world, as Footprints).</summary>
+        internal static TraderSpot Along(Heightfield hf, string lot, IEnumerable<(P2 C, float R)> also = null)
         {
             var t = WorldLayout.Hearthwick;
-            var inn = WorldLayout.FindLot("tavern");
+            var inn = WorldLayout.FindLot(lot);
             if (inn == null) return null;
             var door = WalkLines.FrontOf(inn, 2.5f);
             var lines = WalkLines.Of(t);
@@ -128,6 +132,7 @@ namespace Hearthwick.Trade.Model
                 (new(-8.4f, 10.4f), 2.4f), (new(8.4f, 10.4f), 1.2f), (new(-8.4f, -10.2f), 2.2f), (new(8.2f, -10.4f), 1.2f), (new(10.8f, 5.6f), 1f), (new(-12.4f, -3.6f), 0.6f), (new(9.6f, -2.2f), 0.5f),
             };
             foreach (var l in RoadLamps.Spots()) fixd.Add((l, 0.5f));
+            if (also != null) foreach (var (c, r) in also) if ((c - door).Length < 60f) fixd.Add((c, r + 0.6f));
             TraderSpot best = null;
             float bestScore = float.MinValue;
             for (int side = 0; side < 2; side++)
@@ -165,7 +170,12 @@ namespace Hearthwick.Trade.Model
 
         /// <summary>The place on a plaza with the most room round it, clear of the wagons that stand there already, or null:
         /// there is none.</summary>
-        static TraderSpot Plaza(Heightfield hf, Town t, List<TraderSpot> there = null)
+        static TraderSpot Plaza(Heightfield hf, Town t, List<TraderSpot> there = null) =>
+            Plaza(hf, t, there?.Where(o => o.Town == t).SelectMany(o => o.Footprints()));
+
+        /// <summary>The place on a plaza with the most room round it, clear of what stands there already (circles in the
+        /// world, as Footprints), or null.</summary>
+        internal static TraderSpot Plaza(Heightfield hf, Town t, IEnumerable<(P2 C, float R)> also)
         {
             var lines = WalkLines.Of(t);
             float R = t.PlazaRadius;
@@ -180,7 +190,7 @@ namespace Hearthwick.Trade.Model
                 fixd.Add((D(a + 0.35f) * (R + 0.6f), 0.9f));
             }
             // (room in front of each as well)
-            if (there != null) foreach (var o in there) if (o.Town == t) foreach (var (c, cr) in o.Footprints()) fixd.Add((c - t.Center, cr + 0.6f));
+            if (also != null) foreach (var (c, cr) in also) if ((c - t.Center).Length < R + 12f) fixd.Add((c - t.Center, cr + 0.6f));
             TraderSpot best = null;
             float bestScore = 0f;
             for (float r = R - 2.4f; r <= R + 1.6f; r += 0.4f)

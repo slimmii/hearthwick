@@ -241,6 +241,9 @@ namespace Hearthwick.World
             // the traders' wagons, and room to stand in front of them (Trade/Model/TraderSpots.cs)
             foreach (var spot in Hearthwick.Trade.Model.TraderSpots.Get(hf))
                 foreach (var (c, r) in spot.Footprints()) Reserve(c.X, c.Z, r);
+            // the town shops' stalls (Friends/Model/Shops.cs)
+            foreach (var shop in Hearthwick.Friends.Model.Shops.Get(hf))
+                foreach (var (c, r) in shop.Footprints()) Reserve(c.X, c.Z, r);
             // the caves' mouths (Caves/Model/CaveLayout.cs)
             if (!Core.FeatureCatalog.Disabled.Contains("caves"))
                 foreach (var (c, r) in Hearthwick.Caves.CaveLayout.Get(hf).Clearings()) Reserve(c.X, c.Z, r);

@@ -36,7 +36,7 @@ using Hearthwick.Shack.Model;
 using Hearthwick.SeaLife.Model;
 using Hearthwick.Trade.Model;
 
-static class Program
+static partial class Program
 {
     static int failed, passed;
 
@@ -176,6 +176,22 @@ static class Program
                 Console.WriteLine($"seed {sd}: {report}, in {sw.ElapsedMilliseconds} ms" + (wrong.Count > 0 ? "  WRONG: " + string.Join("; ", wrong) : ""));
             }
             Console.WriteLine(bad == 0 ? "every seed has its trade" : $"{bad} seeds do not");
+            return bad == 0 ? 0 : 1;
+        }
+        if (args.Contains("--friends"))
+        {
+            // the town shops: one in every town, where, what they sell, and what is wrong with them
+            bool one = args.Any(a => a.StartsWith("--seed="));
+            int bad = 0;
+            for (int sd = one ? seed : 1; sd <= (one ? seed : 30); sd++)
+            {
+                WorldLayout.Build(sd);
+                var hfs = WorldGen.Generate();
+                var wrong = ShopProblems(hfs, out string report);
+                if (wrong.Count > 0) bad++;
+                Console.WriteLine($"seed {sd}: {report}" + (wrong.Count > 0 ? "  WRONG: " + string.Join("; ", wrong) : ""));
+            }
+            Console.WriteLine(bad == 0 ? "every town has its shop" : $"{bad} seeds do not");
             return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--glide"))
@@ -319,6 +335,7 @@ static class Program
         Journal();
         BagTest();
         MarketChecks();
+        FriendChecks();
         World();
         Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed");
         return failed == 0 ? 0 : 1;

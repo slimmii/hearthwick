@@ -17,7 +17,8 @@ namespace Hearthwick.Ambient
         }
 
         readonly List<Heart> hearts = new();
-        static Mesh heartMesh;
+        static readonly System.Collections.Generic.Dictionary<Color, Mesh> heartMeshes = new();
+        public static readonly Color Pink = Palette.Hex("#f25f84");
 
         /// <summary>n hearts rise from on, starting height metres over its origin: three for a pat, a burst (more) for a
         /// treat.</summary>
@@ -64,12 +65,13 @@ namespace Hearthwick.Ambient
         /// <summary>How many are rising now.</summary>
         public int Count => hearts.Count;
 
-        /// <summary>A plump little heart, flat towards the camera (+Z).</summary>
-        static Mesh HeartMesh()
+        /// <summary>A plump little heart, flat towards the camera (+Z), about a quarter of a metre across (pink, or the colour
+        /// given: Friends/FriendsFeature.cs draws the empty ones of a friendship pale).</summary>
+        public static Mesh HeartMesh(Color? colour = null)
         {
-            if (heartMesh != null) return heartMesh;
+            var c = colour ?? Pink;
+            if (heartMeshes.TryGetValue(c, out var made)) return made;
             var b = new MeshBuilder();
-            var c = Palette.Hex("#f25f84");
             const int n = 30;
             const float s = 0.0068f, th = 0.035f;
             var pts = new Vector2[n];
@@ -103,7 +105,7 @@ namespace Hearthwick.Ambient
                 b.Quad(new Vector3(p0.X, p0.Y, th * 0.4f), new Vector3(p1.X, p1.Y, th * 0.4f), new Vector3(p1.X, p1.Y, -th * 0.4f), new Vector3(p0.X, p0.Y, -th * 0.4f),
                     dark, new Vector3(-e.Y, e.X, 0).Normalized());
             }
-            return heartMesh = b.ToMesh();
+            return heartMeshes[c] = b.ToMesh();
         }
     }
 }

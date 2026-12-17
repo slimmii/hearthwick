@@ -123,6 +123,23 @@ README.md has the overview, controls and the extension points.
   seabed. MCP: `harvest_list` (`item`), `harvest_pick` (`id` or `item`, `go`, `take`), `trader_list`, `trader_sell`
   (`item` or all, `count`), `trade_open` (`trader`, `go`, `open`, `select`), `notice_read` (`go`, `open`, `map`), `game_state.harvest`. A new day in a test:
   `time_set` 23.9, wait past midnight, `time_set` 6.05.
+- **Friends and gifts** (`Friends/`): R in front of a villager or a house's resident (`IBefriendable`) opens the gift
+  page (`GiftScreen.cs`): one thing from the bag per person per trade day. `Model/` is engine-free. `Gifts.cs`: six kinds
+  (`GiftKind`), two gifts of each sold in the shops (`BagItem.Cost` > 0, `Price` 0: nobody buys them back), the finds and
+  fish that count as a kind (half the points), and the present a friend gives at each new heart (`Present`). `Tastes.cs`:
+  from a seed of the person's (a villager's look seed, a resident's key) a kind they love, like, don't care for (0 points)
+  and a favourite gift. `Friendship.cs`: 100 points a heart, 5 hearts; a present owed (`Friend.Owed`) waits until there
+  is room in the bag. Friendship is each player's own, as the bag is (`*.friends.json`, kept as a guest, emptied by a
+  real new game, never sent), and goes by the person (`FriendId`: `v<index>`, `r<lot>:<uid>`), never the look or the name,
+  so becoming someone takes no friends along. What they say about a gift everybody hears: request `friend_say` (a line
+  of a fixed set) to the game that walks them. The town shops (`Model/Shops.cs`, after the wagons and the same way: on
+  each plaza, in Hearthwick on Miller's Row; the world plan and plots keep off them) sell one of each kind's two, the next
+  town the other (`Gifts.WaresFor`); a keeper's name is in `Shops.Keepers`, nobody else's. `ShopsFeature` (the stall,
+  `GiftMeshes.cs`, the keeper, `MapSign.Shop`), `ShopScreen.cs`. A new gift is an entry in `Gifts.Items`, a line in
+  `BagArt` and a mesh in `GiftMeshes`. Sketched in `tools/blender_sketch/gifts.py` (renders headless). `Tests/ModelTest
+  -- --friends` lays out the shops on 30 seeds. MCP: `friend_list`, `gift_give` (`to`, `item`, `go`, `open`), `friend_note`
+  (`points`, `forget`, `clear`), `shop_list`, `shop_buy` (`item`, `count`), `shop_open` (`shop`, `go`, `open`, `select`),
+  `game_state.friends`, `game_state.shop`.
 - **The Crystal of the Sea** (`Diving/SeaCrystalFeature.cs`) lies in a giant clam on the shelf: `Model/CrystalSpot.cs`
   (engine-free, from the seed) finds level seabed 8 to 12 m down, out of the mist, `Off` what is laid out, `MaxSwim` of
   a beach at most (checked by `ModelTest --sea` on 30 seeds). It is there for whoever has none in their bag, so each

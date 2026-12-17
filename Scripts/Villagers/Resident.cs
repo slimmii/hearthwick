@@ -25,7 +25,7 @@ namespace Hearthwick.Villagers
 {
     public enum ResidentAct : byte { Idle, Walk, Use, Stroll }
 
-    public sealed partial class Resident : Node3D, IInteractable, IBecomable
+    public sealed partial class Resident : Node3D, IInteractable, IBecomable, Friends.IBefriendable
     {
         public LotNode Lot;
         public long Uid;
@@ -712,6 +712,24 @@ namespace Hearthwick.Villagers
             && GameWorld.Current?.Feature<LotsFeature>()?.BusyWith?.Invoke(Lot) == null;
         public void Hold(IAvatar who, double seconds) { talkTo = who; talkT = Math.Max(talkT, seconds); }
         public void TakeLook(Appearance look) => GetParent<ResidentsFeature>()?.Become(this, look);
+
+        // ---- making friends (Friends/FriendsFeature.cs): by their lot and uid, not how they look
+
+        public string FriendId => IsInstanceValid(Lot) ? $"r{Lot.Site.Id}:{Uid}" : null;
+        public string FriendName => ResidentName;
+        public int TasteSeed => Key;
+        public Bags.Area FriendHome
+        {
+            get
+            {
+                var p = new P2(GlobalPosition.X, GlobalPosition.Z);
+                if (WorldLayout.Snowy(p)) return Bags.Area.Snow;
+                var town = WorldLayout.Towns.OrderBy(t => (t.Center - p).Length).FirstOrDefault();
+                return town is { Port: true } && (town.Center - p).Length < town.Radius + 40f ? Bags.Area.Sea : Bags.Area.Farm;
+            }
+        }
+        public bool CanTakeGift => Visible && !Sleeping && IsInstanceValid(Lot);
+        public bool Speaking => bubbleT > 0;
 
         // ---- talking
 

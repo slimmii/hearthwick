@@ -1,5 +1,5 @@
 // What the player carries in their bag (engine-free): the kinds of things there are (BagItems.All: a new thing is one
-// entry, its looks in Bag/BagArt.cs) and the bag itself, how many of each and when and where the first was found, and the
+// entry, its looks in Bag/BagArt.cs; the gifts the shops sell are Friends/Model/Gifts.cs's) and the bag itself, how many of each and when and where the first was found, and the
 // purse: the coins, and what was sold today to whom. The
 // feature that keeps it, its page and the things lying in the world to pick up are Bag/BagFeature.cs, BagScreen.cs and
 // Pickup.cs.
@@ -27,6 +27,8 @@ namespace Hearthwick.Bags
         /// <summary>What a trader pays for one, in coins (Trade/Model/Market.cs: double where it is wanted, half where it
         /// comes from). 0: it is not for sale.</summary>
         public int Price { get; init; }
+        /// <summary>What a town's shop asks for one, in coins (Friends/Model/Gifts.cs: a gift). 0: no shop sells it.</summary>
+        public int Cost { get; init; }
         /// <summary>The part of the world it comes from (None: one finds it all over).</summary>
         public Area From { get; init; }
         /// <summary>Where to look for it, after "look" (Loc.N): the journal's hint while one has not found it yet.</summary>
@@ -155,6 +157,8 @@ namespace Hearthwick.Bags
                     Id = FishId(f.Id), Name = f.Name, About = f.Note, Max = FishMax, Price = f.Price, Fish = f,
                     From = f.Waters == Waters.Sea ? Area.Sea : f.Climate == Climate.Snow ? Area.Snow : f.Climate == Climate.Green ? Area.Farm : Area.None,
                 });
+            // what the town shops sell, to give to whoever one wants to befriend (Friends/Model/Gifts.cs)
+            foreach (var g in Friends.Model.Gifts.Items()) All.Add(g);
         }
     }
 

@@ -5,6 +5,8 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Hearthwick.Fishing;
+using Hearthwick.Friends;
+using G = Hearthwick.Friends.Model.Gifts;
 using T = Hearthwick.Trade.TradeMeshes;
 
 namespace Hearthwick.Bags
@@ -30,6 +32,18 @@ namespace Hearthwick.Bags
             [BagItems.Winterberry] = (T.NewWinterberries, 0.34f, 2.5f),
             [BagItems.GlowCrystal] = (T.NewGlowCrystal, 0.35f, 2.6f),
             [BagItems.Edelweiss] = (T.NewEdelweiss, 0.31f, 2.6f),
+            [G.PlumJam] = (() => GiftMeshes.New(G.PlumJam), 0.19f, 2.6f),
+            [G.HoneyCake] = (() => GiftMeshes.New(G.HoneyCake), 0.13f, 4.2f),
+            [G.SilkRibbon] = (() => GiftMeshes.New(G.SilkRibbon), 0.14f, 3.4f),
+            [G.SilverRing] = (() => GiftMeshes.New(G.SilverRing), 0.15f, 2.6f),
+            [G.Candle] = (() => GiftMeshes.New(G.Candle), 0.21f, 2.6f),
+            [G.Scarf] = (() => GiftMeshes.New(G.Scarf), 0.1f, 4.2f),
+            [G.BirdWhistle] = (() => GiftMeshes.New(G.BirdWhistle), 0.15f, 2.8f),
+            [G.Compass] = (() => GiftMeshes.New(G.Compass), 0.13f, 3.2f),
+            [G.MeatPie] = (() => GiftMeshes.New(G.MeatPie), 0.12f, 4f),
+            [G.Cheese] = (() => GiftMeshes.New(G.Cheese), 0.09f, 5f),
+            [G.Book] = (() => GiftMeshes.New(G.Book), 0.09f, 4.8f),
+            [G.ShipBottle] = (() => GiftMeshes.New(G.ShipBottle), 0.11f, 4.6f),
         };
 
         const float FishLen = 0.5f, FishTall = 0.22f;

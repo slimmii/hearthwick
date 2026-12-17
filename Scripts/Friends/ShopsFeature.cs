@@ -1,0 +1,274 @@
+// The town shops (where: Model/Shops.cs): a market stall on every town's plaza (GiftMeshes.cs: its awning in the town's
+// colour, snow on it in the north), its wares on the counter and the shelves, and whoever keeps it behind the counter. E
+// opens the page to buy gifts with the coins in the purse (ShopScreen.cs); they go into the bag, to be given to the
+// villagers and residents (FriendsFeature.cs). Each shop sells one of every kind of gift's two, the next town the other.
+// The purse and the bag are each player's own, so nothing is sent and nothing is in the world's save. The map shows them.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Godot;
+using Hearthwick.Agents;
+using Hearthwick.Art;
+using Hearthwick.Bags;
+using Hearthwick.Characters;
+using Hearthwick.Core;
+using Hearthwick.Friends.Model;
+using Hearthwick.Mcp;
+using Hearthwick.Player;
+using Hearthwick.UI;
+using Hearthwick.Villagers;
+using Hearthwick.World;
+using S = Hearthwick.Mcp.McpSchema;
+
+namespace Hearthwick.Friends
+{
+    /// <summary>Whoever keeps a gift shop.</summary>
+    public sealed partial class ShopKeeper : Stander
+    {
+        public ShopsFeature Feature;
+        public ShopSpot Spot;
+        public override string Called => Spot.Name;
+        protected override string Over => Loc.F("{0}, gifts", Spot.Name);
+        public override float InteractRadius => 3f;
+        public override string InteractPrompt => Loc.F("Buy gifts from {0}", Spot.Name);
+        public override void Interact(PlayerCharacter p) => Feature.Open(this);
+
+        protected override Appearance Looks
+        {
+            get
+            {
+                var a = Appearance.Random(new Random(unchecked(Spot.Town.Seed * 53 + Spot.Index * 7 + 11)));
+                a.Name = Spot.Name;
+                a.Outfit = "apron";
+                return a;
+            }
+        }
+    }
+
+    [GameFeature("shops", 344)]
+    public sealed partial class ShopsFeature : Node3D, IGameFeature, IMapMarks, IMcpState
+    {
+        const float Sight = 230f;
+        GameWorld world;
+        readonly List<(ShopKeeper Who, OmniLight3D Lantern)> shops = new();
+        ShopScreen screen;
+        bool controlsWere = true, pointerWas;
+        int chat;
+
+        public Bag Bag => world.Feature<BagFeature>()?.Bag;
+        public bool IsOpen => screen != null && screen.Visible;
+        public IEnumerable<ShopKeeper> Keepers => shops.Select(s => s.Who);
+
+        /// <summary>What they say (English, Loc.N): to whoever comes, and after they bought something, in turn.</summary>
+        static readonly string[] Hello =
+        {
+            Loc.N("Welcome! Looking for a present for somebody special?"), Loc.N("Everybody loves a present. The trick is knowing what they love."),
+            Loc.N("Have a look round. Everything here is wrapped for free!"),
+        };
+        static readonly string[] Thanks =
+        {
+            Loc.N("They'll be ever so pleased, I'm sure."), Loc.N("Wrapped with a bow. Off you go!"), Loc.N("Come back soon. I get new ones in every morning."),
+        };
+
+        public void Init(GameWorld w)
+        {
+            world = w;
+            Name = "Shops";
+            var shapes = new StaticShapes(GetWorld3D());
+            foreach (var spot in Shops.Get(w.HF))
+            {
+                var xf = new Transform3D(new Basis(Vector3.Up, spot.Yaw), new Vector3(spot.At.X, spot.Ground, spot.At.Z));
+                bool snow = WorldLayout.Snowy(spot.At);
+                var stall = new MeshInstance3D { Name = "Stall" + spot.Town.Id, Mesh = GiftMeshes.Stall(spot.Index, snow), Transform = xf, VisibilityRangeEnd = 500f };
+                AddChild(stall);
+                // the wares, on the counter and the shelves
+                for (int i = 0; i < spot.Wares.Length && i < GiftMeshes.WareSpots.Length; i++)
+                {
+                    if (GiftMeshes.New(spot.Wares[i]) is not Node3D ware) continue;
+                    var (at, yaw) = GiftMeshes.WareSpots[i];
+                    ware.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yaw)).Scaled(Vector3.One * GiftMeshes.WareScale), at);
+                    foreach (var m in ware.GetChildren().OfType<MeshInstance3D>()) m.VisibilityRangeEnd = 120f;
+                    stall.AddChild(ware);
+                }
+                shapes.Box(xf * new Transform3D(Basis.Identity, new Vector3(0f, 0.48f, -0.57f)), new Vector3(2.8f, 0.96f, 0.5f));
+                shapes.Box(xf * new Transform3D(Basis.Identity, new Vector3(0f, 1.25f, 0.6f)), new Vector3(2.8f, 2.5f, 0.4f));
+                foreach (int sx in new[] { -1, 1 }) shapes.Box(xf * new Transform3D(Basis.Identity, new Vector3(sx * 1.33f, 0.5f, -0.05f)), new Vector3(0.14f, 1f, 1.45f));
+                shapes.Box(xf * new Transform3D(Basis.Identity, new Vector3(1.95f, 0.31f, 0f)), new Vector3(0.6f, 0.62f, 0.5f));
+                var k = spot.ToWorld(ShopSpot.Keeper);
+                var keeper = new ShopKeeper { Name = "Shop_" + spot.Town.Id, Feature = this, Spot = spot, Rest = spot.Yaw, Position = new Vector3(k.X, w.HF.Height(k.X, k.Z), k.Z) };
+                AddChild(keeper);
+                shapes.Cylinder(k.X, keeper.Position.Y, k.Z, 0.28f, 1.5f);
+                w.Interactables.Add(keeper);
+                var lantern = new OmniLight3D
+                {
+                    Position = xf * GiftMeshes.LanternAt, LightColor = Palette.Hex("#ffd59a"), LightEnergy = 1.3f, OmniRange = 6f, Visible = false,
+                    ShadowEnabled = false, DistanceFadeEnabled = true, DistanceFadeBegin = 90f, DistanceFadeLength = 25f,
+                };
+                AddChild(lantern);
+                shops.Add((keeper, lantern));
+            }
+            if (shops.Count < WorldLayout.Towns.Count) GD.PrintErr($"[shops] room for only {shops.Count} of {WorldLayout.Towns.Count} shops");
+        }
+
+        public void NewGame() { chat = 0; Close(); foreach (var (k, _) in shops) k.Hush(); }
+        public void Load(JsonNode data) => NewGame();
+
+        public void Tick(double delta)
+        {
+            float dt = (float)delta;
+            if (screen == null && UiRoot.Instance != null)
+            {
+                screen = new ShopScreen { Name = "Shop", Feature = this };
+                UiRoot.Instance.AddScreen(screen);
+            }
+            foreach (var (k, lantern) in shops)
+            {
+                float far = world.Cam?.Camera is Camera3D cam ? cam.GlobalPosition.DistanceTo(k.GlobalPosition) : 0f;
+                bool show = far < Sight;
+                if (k.Visible != show) k.Visible = show;
+                k.Rig.Animate = far < 100f;
+                lantern.Visible = show && world.Time.Night > 0.3f;
+                if (show) k.Step(dt, world);
+            }
+            if (!IsOpen) return;
+            if (world.Mode != GameMode.Play || world.Player.Fainted) Close();
+            else world.InteractUsed = true;
+        }
+
+        // ---------------------------------------------------------------- buying
+
+        /// <summary>Why one cannot buy a thing now (English, Loc.N), or null.</summary>
+        public string Problem(string item)
+        {
+            if (Bag == null || BagItems.All.Get(item) is not { Cost: > 0 } i) return Loc.N("That is not for sale here");
+            if (Bag.Room(item) <= 0) return Loc.N("There's no more room for that in your bag");
+            if (Bag.Coins < i.Cost) return Loc.N("Not enough coins");
+            return null;
+        }
+
+        /// <summary>Buys things (as many as there are coins and room for): how many.</summary>
+        public int Buy(ShopKeeper k, string item, int count = 1)
+        {
+            int n = 0;
+            for (; n < count && Problem(item) == null && k.Spot.Wares.Contains(item); n++)
+            {
+                Bag.Earn(-BagItems.All.Get(item).Cost);
+                world.Feature<BagFeature>().Put(item);
+            }
+            return n;
+        }
+
+        public void Open(ShopKeeper k)
+        {
+            if (AgentMode.Active) { k.Say("Have a look! shop_list says what I sell, shop_buy buys it."); return; }
+            if (screen == null || IsOpen) return;
+            k.Wave();
+            k.Say(Hello[chat++ % Hello.Length]);
+            controlsWere = world.Player.ControlsEnabled;
+            world.Player.ControlsEnabled = false;
+            pointerWas = GameInput.WantsPointerLock;
+            GameInput.SetPointerLock(false);
+            screen.Open(k);
+        }
+
+        public void Close()
+        {
+            if (!IsOpen) return;
+            int bought = screen.Bought;
+            var k = screen.With;
+            screen.Close();
+            world.Player.ControlsEnabled = controlsWere;
+            if (pointerWas && world.Mode == GameMode.Play) GameInput.SetPointerLock(true);
+            if (bought > 0) k.Say(Thanks[chat++ % Thanks.Length]);
+        }
+
+        // ---------------------------------------------------------------- the map
+
+        public IEnumerable<MapMark> MapMarks(GameWorld w)
+        {
+            foreach (var (k, _) in shops)
+                yield return new MapMark(new Vector3(k.Spot.At.X, k.Spot.Ground, k.Spot.At.Z), Loc.F("{0}'s gift shop", k.Spot.Name), k.Spot.Id, MapSign.Shop);
+        }
+
+        // ---------------------------------------------------------------- MCP
+
+        public string StateKey => "shop";
+        public JsonNode McpState() => new JsonObject
+        {
+            ["coins"] = Bag?.Coins ?? 0, ["open"] = IsOpen ? screen.With.Spot.Id : null, ["selected"] = IsOpen ? screen.Selected : null, ["near"] = Nearest(3.6f)?.Spot.Id,
+        };
+
+        ShopKeeper Nearest(float within) => Keepers.Where(k => k.GlobalPosition.DistanceTo(world.Player.GlobalPosition) < within)
+            .OrderBy(k => k.GlobalPosition.DistanceTo(world.Player.GlobalPosition)).FirstOrDefault();
+
+        Vector3 Front(ShopKeeper k)
+        {
+            var p = k.Spot.ToWorld(ShopSpot.Customer);
+            return new Vector3(p.X, world.HF.Height(p.X, p.Z), p.Z);
+        }
+
+        JsonObject Row(ShopKeeper k)
+        {
+            var front = Front(k);
+            return new JsonObject
+            {
+                ["id"] = k.Spot.Id, ["keeper"] = k.Spot.Name, ["town"] = k.Spot.Town.Name, ["x"] = Math.Round(front.X, 1), ["z"] = Math.Round(front.Z, 1),
+                ["distance"] = Math.Round(k.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1), ["saying"] = k.Saying,
+                ["wares"] = new JsonArray(k.Spot.Wares.Select(BagItems.All.Get).Select(i => (JsonNode)new JsonObject
+                {
+                    ["id"] = i.Id, ["name"] = i.Name, ["cost"] = i.Cost, ["kind"] = Gifts.KindOf(i).ToString().ToLowerInvariant(), ["in_bag"] = Bag?.Count(i.Id) ?? 0, ["room"] = Bag?.Room(i.Id) ?? 0,
+                }).ToArray()),
+            };
+        }
+
+        public void RegisterMcp(McpRegistry r)
+        {
+            r.AddSync("shop_list", "The town gift shops, nearest first: who keeps each, where one stands to buy (x, z), and what it sells (each of the six kinds of gift has two: every shop sells one of them, " +
+                "the next town the other) for how many coins; and the coins in the purse. Buy with shop_buy, give with gift_give.", S.Object(), (c, a) =>
+                McpToolResult.Json(new JsonObject
+                {
+                    ["coins"] = Bag?.Coins ?? 0,
+                    ["shops"] = new JsonArray(Keepers.OrderBy(k => k.GlobalPosition.DistanceTo(world.Player.GlobalPosition)).Select(k => (JsonNode)Row(k)).ToArray()),
+                }));
+
+            r.Add("shop_buy", "Buys gifts at the shop the player stands by, with the coins in the purse; they go into the bag. item: the gift's id (shop_list), count: how many (default 1).", S.Object(
+                ("item", S.Str("The gift's id.")), ("count", S.Num("How many (default 1).", 1, 9))), async (c, a) =>
+            {
+                if (Nearest(4.5f) is not ShopKeeper k) throw new McpToolException("no shop here: go to one first (shop_list)");
+                string item = a.ReqStr("item");
+                if (!k.Spot.Wares.Contains(item)) throw new McpToolException($"{k.Spot.Name} does not sell '{item}' (sells: {string.Join(", ", k.Spot.Wares)})");
+                if (Problem(item) is string why) throw new McpToolException(Loc.T(why));
+                int n = Buy(k, item, (int)a.Num("count", 1));
+                await c.Frames(2);
+                return McpToolResult.Json(new JsonObject { ["shop"] = k.Spot.Id, ["item"] = item, ["bought"] = n, ["spent"] = n * BagItems.All.Get(item).Cost, ["coins"] = Bag.Coins, ["in_bag"] = Bag.Count(item) });
+            }, mutates: true);
+
+            r.Add("shop_open", "Opens a shop's page as the interact key does (for tests). shop: its id or town (shop_list); go: puts the player in front of it first. open=false shuts it; open left out with go only goes there.", S.Object(
+                ("shop", S.Str("Its id or town.")), ("go", S.Bool("Go there first.")), ("open", S.Bool("Open (default) or shut.")), ("select", S.Str("Pick a gift by id."))), async (c, a) =>
+            {
+                if (!a.Bool("open", true) && !a.Bool("go", false)) { Close(); return McpToolResult.Json(McpState()); }
+                var k = a.Str("shop") is string q ? Keepers.FirstOrDefault(x => x.Spot.Id == q || string.Equals(x.Spot.Town.Name, q, StringComparison.OrdinalIgnoreCase) || x.Spot.Town.Id == q) : Nearest(6f) ?? Keepers.FirstOrDefault();
+                if (k == null) throw new McpToolException("no such shop in this world");
+                if (a.Bool("go", false))
+                {
+                    Close();
+                    float yaw = k.Spot.Yaw + Mathf.Pi;
+                    c.W.Player.Teleport(Front(k) + Vector3.Up * 0.1f, yaw);
+                    c.W.Cam.Yaw = yaw; c.W.Cam.Pitch = 0.2f; c.W.Cam.Snap();
+                    await c.Frames(6);
+                }
+                if (a.Bool("open", true))
+                {
+                    if (Nearest(6f) != k) throw new McpToolException("stand by the shop first (go: true)");
+                    Open(k);
+                    if (a.Str("select") is string pick) screen.Select(pick);
+                }
+                await c.Frames(2);
+                var o = (JsonObject)McpState();
+                o["shop"] = Row(k);
+                return McpToolResult.Json(o);
+            }, mutates: true);
+        }
+    }
+}

@@ -19,7 +19,7 @@ using S = Hearthwick.Mcp.McpSchema;
 
 namespace Hearthwick.Villagers
 {
-    public sealed partial class Villager : Node3D, IInteractable, IBecomable
+    public sealed partial class Villager : Node3D, IInteractable, IBecomable, Friends.IBefriendable
     {
         public Appearance Look;
         public CharacterRig Rig { get; private set; }
@@ -36,6 +36,8 @@ namespace Hearthwick.Villagers
         public List<Vector3> Waypoints;
         /// <summary>Its place in VillagersFeature.All (the same in every game: the others' copies are found by it).</summary>
         public int Index;
+        /// <summary>What its look was made from (the same in every game): its tastes follow from it (Friends/Model/Tastes.cs).</summary>
+        public int Seed;
         IAvatar talkTo;
         public float Speed => speed;
 
@@ -91,6 +93,15 @@ namespace Hearthwick.Villagers
             // (the game that walks them: everyone hears it)
             SharedWorld.Tell(null, "villager_say", $"{Index}\n{seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}\n{text}");
         }
+
+        // ---- making friends (Friends/FriendsFeature.cs): by who they are, not how they look
+
+        public string FriendId => "v" + Index;
+        public string FriendName => Look.Name;
+        public int TasteSeed => Seed;
+        public Bags.Area FriendHome => WorldLayout.Snowy(Town) ? Bags.Area.Snow : Town is { Port: true } ? Bags.Area.Sea : Bags.Area.Farm;
+        public bool CanTakeGift => Visible && !AtHome;
+        public bool Speaking => bubbleT > 0;
 
         // ---- a copy in someone else's world (SharedWorld.Follower): it goes where their game says
 
@@ -245,7 +256,7 @@ namespace Hearthwick.Villagers
                 {
                     int seed = town.Authored ? 1000 + i : town.Seed * 31 + i;
                     var look = Appearance.Random(new Random(seed));
-                    var v = new Villager(look, 500 + n++) { Name = "Villager_" + look.Name, Town = town, Waypoints = wps, Index = All.Count };
+                    var v = new Villager(look, 500 + n++) { Name = "Villager_" + look.Name, Town = town, Waypoints = wps, Index = All.Count, Seed = seed };
                     AddChild(v);
                     var home = town.Authored ? WorldLayout.Lots.Where(l => l.Region == "Hearthwick").ElementAt(i % 11) : homes[i % homes.Count];
                     v.Home = FrontOf(home, 1.2f);
