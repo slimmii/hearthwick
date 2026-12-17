@@ -268,6 +268,10 @@ namespace Hearthwick.Building
         void FarDone(int gen, List<Art.MeshClusters.Surface> done)
         {
             if (gen != farGen || !IsInstanceValid(this) || !IsInsideTree()) return;
+            // the near meshes are let go of first (ApplyView links them again): Godot, given the far one a new mesh, goes
+            // through the meshes that hang on it and complains of every one it is not drawing right now (the cut walls,
+            // an empty floor, and on a rebuild all of them, their own new meshes not yet taken in)
+            LinkFar(false);
             far.Mesh = Art.MeshClusters.Make(done);
             farReady = far.Mesh != null;
             FarTriangles = Art.MeshClusters.Triangles(done);
@@ -303,8 +307,14 @@ namespace Hearthwick.Building
             // from afar the stand-in, unless one is building or inside (then the house as it is, at any distance)
             bool farOn = farReady && !Editing && !interior && IsInsideTree();
             far.Visible = farOn;
+            LinkFar(farOn);
+        }
+
+        /// <summary>Hangs the near meshes on the far stand-in (its visibility children: they go when it comes) or lets them go.</summary>
+        void LinkFar(bool on)
+        {
             foreach (var (w, c, f, p, r) in levelMeshes)
-                foreach (var mi in new[] { w, c, f, p, r }) mi.VisibilityParent = farOn ? mi.GetPathTo(far) : new NodePath();
+                foreach (var mi in new[] { w, c, f, p, r }) mi.VisibilityParent = on ? mi.GetPathTo(far) : new NodePath();
         }
 
         int insideLevel;
