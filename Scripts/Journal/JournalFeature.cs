@@ -41,6 +41,9 @@ namespace Hearthwick.Journal
         public IReadOnlyList<SeaLife.Model.SeaPlace> SunkenPlaces => world?.Feature<SeaLife.SeaRuinsFeature>()?.Places ?? Array.Empty<SeaLife.Model.SeaPlace>();
         /// <summary>Whoever buys things in this world, for the trade's chapter.</summary>
         public IReadOnlyList<Trade.Buyer> Buyers => world?.Feature<Trade.TradersFeature>()?.Buyers ?? Array.Empty<Trade.Buyer>();
+        /// <summary>The runes whose stones the player was told of and has not woken yet, for the runes' chapter.</summary>
+        public IEnumerable<string> ToldRunes => world?.Feature<Runestones.RuneStonesFeature>() is Runestones.RuneStonesFeature rs
+            ? rs.Stones.Where(n => !Book.Has(JournalBook.Rune, n.Rune.Id) && rs.Told(n.Stone)).Select(n => n.Rune.Id) : Enumerable.Empty<string>();
         JournalScreen screen;
         JournalCard card;
         float pollIn;
@@ -249,7 +252,7 @@ namespace Hearthwick.Journal
             ["open"] = IsOpen, ["section"] = screen?.Section, ["page"] = screen?.Spread ?? 0,
             ["fish"] = Book.Count(JournalBook.Fish), ["animals"] = Book.Count(JournalBook.Animal), ["dogs"] = Book.Count(JournalBook.Dog),
             ["sea"] = Book.Count(JournalBook.Sea), ["sunken_places"] = Book.Of(Place).Count(JournalBook.OfTheSea),
-            ["finds"] = Book.Count(JournalBook.Goods), ["traders"] = Book.Count(JournalBook.Trader),
+            ["finds"] = Book.Count(JournalBook.Goods), ["traders"] = Book.Count(JournalBook.Trader), ["runes"] = Book.Count(JournalBook.Rune),
             ["deeds"] = Book.Count(JournalBook.Deed), ["unseen"] = Book.Entries.Count(e => !e.Seen && (e.Kind != Place || JournalBook.OfTheSea(e))),
         };
 
@@ -264,12 +267,12 @@ namespace Hearthwick.Journal
         public void RegisterMcp(McpRegistry reg)
         {
             reg.AddSync("journal_get", "The player's journal: the fish caught (how many of each kind, the biggest, when and where first), the farm " +
-                "animals led on a rope (and the horse ridden), the dogs befriended, the things found to sell and the traders met (and what they paid in all), the towns visited and the deeds done. 'missing' lists what " +
-                "is not in it yet: the fish and the things to sell with where to look for them, the deeds with what they take.",
+                "animals led on a rope (and the horse ridden), the dogs befriended, the things found to sell and the traders met (and what they paid in all), the runes woken at the standing stones, the towns visited and the deeds done. 'missing' lists what " +
+                "is not in it yet: the fish, the things to sell and the runes with where to look for them, the deeds with what they take.",
                 S.Object(("missing", S.Bool("also list what is not found yet (default false)"))), (c, a) =>
             {
                 var o = (JsonObject)McpState();
-                foreach (var kind in new[] { JournalBook.Fish, JournalBook.Animal, JournalBook.Dog, JournalBook.Sea, JournalBook.Goods, JournalBook.Trader, JournalBook.Deed, Place })
+                foreach (var kind in new[] { JournalBook.Fish, JournalBook.Animal, JournalBook.Dog, JournalBook.Sea, JournalBook.Goods, JournalBook.Trader, JournalBook.Rune, JournalBook.Deed, Place })
                 {
                     var arr = new JsonArray();
                     foreach (var e in Book.Of(kind)) arr.Add(EntryJson(e));
@@ -282,13 +285,14 @@ namespace Hearthwick.Journal
                     var deeds = new JsonArray();
                     foreach (var d in Deeds.All.All) if (!Book.Has(JournalBook.Deed, d.Id)) deeds.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name, ["how"] = d.How });
                     o["missing_finds"] = new JsonArray(JournalBook.Finds.Where(i => !Book.Has(JournalBook.Goods, i.Id)).Select(i => (JsonNode)new JsonObject { ["id"] = i.Id, ["name"] = i.Name, ["where"] = i.Where }).ToArray());
+                    o["missing_runes"] = new JsonArray(Runestones.Model.Runes.All.All.Where(r => !Book.Has(JournalBook.Rune, r.Id)).Select(r => (JsonNode)new JsonObject { ["id"] = r.Id, ["name"] = r.Name, ["meaning"] = r.Meaning, ["where"] = r.Where }).ToArray());
                     o["missing_fish"] = fish; o["missing_deeds"] = deeds;
                 }
                 return McpToolResult.Json(o);
             });
-            reg.AddSync("journal_open", "Opens the journal (the J key) at a chapter, or shuts it. Chapters: fish, animals, sea, trade, deeds. 'page' turns to a " +
+            reg.AddSync("journal_open", "Opens the journal (the J key) at a chapter, or shuts it. Chapters: fish, animals, sea, trade, runes, deeds. 'page' turns to a " +
                 "spread of that chapter (0 is the first). Take a screenshot to see it: new entries scribble themselves in over a second or two.",
-                S.Object(("open", S.Bool("false shuts it (default true)")), ("section", S.Str("the chapter", "fish", "animals", "sea", "trade", "deeds")), ("page", S.Num("the spread, from 0", 0, 20))), (c, a) =>
+                S.Object(("open", S.Bool("false shuts it (default true)")), ("section", S.Str("the chapter", "fish", "animals", "sea", "trade", "runes", "deeds")), ("page", S.Num("the spread, from 0", 0, 20))), (c, a) =>
             {
                 if (screen == null) throw new McpToolException("the journal is not ready yet (the game has to be playing)");
                 bool open = a.Bool("open", true);
@@ -298,9 +302,9 @@ namespace Hearthwick.Journal
                 return McpToolResult.Json(McpState());
             });
             reg.AddSync("journal_note", "Writes something in the journal as if it had happened (for looking at the journal's pages without playing " +
-                "for hours): a fish by its species id with a length, an animal (sheep, pig, cow, horse, goat), a dog by name, a creature of the sea (turtle, seahorse, octopus, jellyfish, ray, whale) or a sunken place (sea:marigold...), something to sell (find: apple...), a trader (with coins they paid), a deed " +
+                "for hours): a fish by its species id with a length, an animal (sheep, pig, cow, horse, goat), a dog by name, a creature of the sea (turtle, seahorse, octopus, jellyfish, ray, whale) or a sunken place (sea:marigold...), something to sell (find: apple...), a trader (with coins they paid), a rune (rune: hearth...; rune_list), a deed " +
                 "by id, or 'everything'. 'clear' empties the journal first.",
-                S.Object(("kind", S.Str("what to write down", "fish", "animal", "dog", "sea", "find", "trader", "deed", "everything")), ("id", S.Str("the species, animal kind, dog's name or deed id")),
+                S.Object(("kind", S.Str("what to write down", "fish", "animal", "dog", "sea", "find", "trader", "rune", "deed", "everything")), ("id", S.Str("the species, animal kind, dog's name or deed id")),
                     ("coins", S.Num("what a trader paid", 0, 100000)), ("cm", S.Num("a fish's length (default: a middling one)", 1, 300)), ("clear", S.Bool("empty the journal first (default false)")),
                     ("seen", S.Bool("mark what is written as already seen, so it does not scribble itself in (default false)"))), (c, a) =>
             {
@@ -336,6 +340,10 @@ namespace Hearthwick.Journal
                         if (Trade.Model.Market.Traders.Get(id) is not { } who) throw new McpToolException("a trader is one of: " + string.Join(", ", Trade.Model.Market.Traders.Ids));
                         SoldTo(who, Buyers.FirstOrDefault(b => b.Trader == who)?.Place, (int)a.Num("coins", 0));
                         break;
+                    case "rune":
+                        if (Runestones.Model.Runes.All.Get(id) is not { } rune) throw new McpToolException("a rune is one of: " + string.Join(", ", Runestones.Model.Runes.All.Ids));
+                        Note(JournalBook.Rune, rune.Id, rune.Name);
+                        break;
                     case "deed":
                         if (Deeds.All.Get(id) == null) throw new McpToolException("no deed '" + id + "': " + string.Join(", ", Deeds.All.All.Select(d => d.Id)));
                         Deed(id);
@@ -350,11 +358,12 @@ namespace Hearthwick.Journal
                         foreach (var q in SunkenPlaces.Take(3)) Book.Note(Place, q.JournalId, q.Name, world.Time.Day, world.Time.Hour, q.Name, count: false);
                         foreach (var q in JournalBook.Finds) if (i++ % 5 != 4) Book.Note(JournalBook.Goods, q.Id, q.Name, world.Time.Day, world.Time.Hour, Here(), count: false);
                         foreach (var b in Buyers.Take(4)) Book.Paid(b.Trader.Id, b.Trader.Name, world.Time.Day, world.Time.Hour, b.Place, 37 * (i++ % 7));
+                        foreach (var r in Runestones.Model.Runes.All.All) if (i++ % 3 != 2) Book.Note(JournalBook.Rune, r.Id, r.Name, world.Time.Day, world.Time.Hour, Here(), count: false);
                         foreach (var d in Deeds.All.All.Take(9)) Book.Note(JournalBook.Deed, d.Id, d.Name, world.Time.Day, world.Time.Hour, Here(), count: false);
                         break;
                     }
                     default:
-                        if (!a.Bool("clear", false)) throw new McpToolException("kind is one of: fish, animal, dog, sea, find, trader, deed, everything");
+                        if (!a.Bool("clear", false)) throw new McpToolException("kind is one of: fish, animal, dog, sea, find, trader, rune, deed, everything");
                         break;
                 }
                 if (a.Bool("seen", false)) foreach (var e in Book.Entries.ToList()) Book.MarkSeen(e);

@@ -285,6 +285,9 @@ namespace Hearthwick.Caves
             int lights = 0;
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
             Vector3 V(P2 p, float y) => new(p.X, y, p.Z);
+            // (nothing over or round a rune stone standing in the cave, nor where one stands to touch it)
+            var stones = Runestones.Model.RuneStones.Get(world.HF).Where(s => s.Cave == c.Index).ToList();
+            bool AtStone(P2 q, float m) => stones.Any(s => s.Covers(q.X, q.Z, m) || (s.Stand - q).Length < m + 0.6f);
 
             foreach (var r in c.Rooms)
             {
@@ -296,7 +299,7 @@ namespace Hearthwick.Caves
                     float a = R(0f, MathF.Tau), f = MathF.Sqrt(R(0.05f, 0.95f));
                     var q = r.At + new P2(MathF.Cos(a) * r.RU * f * 0.9f, MathF.Sin(a) * r.RV * f * 0.9f);
                     float floor = c.FloorAt(q.X, q.Z, r.Floor);
-                    if (float.IsNaN(floor)) continue;
+                    if (float.IsNaN(floor) || AtStone(q, 1.2f)) continue;
                     float ceil = CeilingAt(c, q.X, q.Z, floor);
                     if (float.IsNaN(ceil) || ceil - floor < 3f) continue;
                     float len = R(0.35f, 1.5f) * MathF.Min(1f, (ceil - floor - 2.4f) / 1.6f);
@@ -319,7 +322,7 @@ namespace Hearthwick.Caves
                     var d = new P2(MathF.Cos(R(0f, MathF.Tau)), 0f);
                     d = new P2(d.X, MathF.Sin(MathF.Acos(Math.Clamp(d.X, -1f, 1f))) * (rnd.NextDouble() < 0.5 ? -1f : 1f));
                     var at = WallToward(c, r, d, 0.6f) - d * R(0.3f, 0.9f);
-                    if (r.Kind == RoomKind.Den && (at - r.At).Length < 3.5f) continue;
+                    if (r.Kind == RoomKind.Den && (at - r.At).Length < 3.5f || AtStone(at, 1.4f)) continue;
                     float floor = c.FloorAt(at.X, at.Z, r.Floor);
                     if (float.IsNaN(floor)) continue;
                     float s = R(0.35f, 0.9f);

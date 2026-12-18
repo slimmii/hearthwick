@@ -141,6 +141,13 @@ namespace Hearthwick.World
             var shops = Hearthwick.Friends.Model.Shops.Get(hf);
             bool sea = AtSea(s);
             if (sea && SeaLifeProblem(x0, z0, x1, z1, hf) is Reason life) return life;
+            // the rune stones (Runestones/Model/RuneStones.cs), and the ground the pad would blend into round one
+            foreach (var st in Hearthwick.Runestones.Model.RuneStones.Get(hf))
+            {
+                if (st.Cave >= 0) continue;
+                var off = new P2(MathF.Max(0f, MathF.Max(x0 - st.At.X, st.At.X - x1)), MathF.Max(0f, MathF.Max(z0 - st.At.Z, st.At.Z - z1)));
+                if (off.Length < Blend + Hearthwick.Runestones.Model.RuneStone.Clear) return new Reason(Loc.N("Too close to a rune stone"));
+            }
             float lo = float.MaxValue, hi = float.MinValue, sum = 0;
             int nx = Math.Max(2, (int)MathF.Ceiling(x1 - x0) + 1), nz = Math.Max(2, (int)MathF.Ceiling(z1 - z0) + 1);
             for (int j = 0; j < nz; j++)

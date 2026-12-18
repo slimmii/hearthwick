@@ -10,13 +10,14 @@ using System.Text.Json.Nodes;
 using Hearthwick.Bags;
 using Hearthwick.Core;
 using Hearthwick.Fishing;
+using Hearthwick.Runestones.Model;
 using Hearthwick.Trade.Model;
 
 namespace Hearthwick.Journal
 {
     public sealed class JournalEntry
     {
-        /// <summary>JournalBook.Fish, Animal, Dog, Deed, Sea, Goods or Trader.</summary>
+        /// <summary>JournalBook.Fish, Animal, Dog, Deed, Sea, Goods, Trader or Rune.</summary>
         public string Kind;
         /// <summary>Which: a fish species, an animal kind ("cow"), a dog's name, a deed's id.</summary>
         public string Id;
@@ -45,6 +46,8 @@ namespace Hearthwick.Journal
         public const string Fish = "fish", Animal = "animal", Dog = "dog", Deed = "deed", Sea = "sea";
         /// <summary>The trade's chapter: what one found to sell (BagItems' ids) and who one met that buys (Market.Traders').</summary>
         public const string Goods = "find", Trader = "trader";
+        /// <summary>The runes' chapter: the runes of the standing stones one woke (Runes.All's ids; Runestones/).</summary>
+        public const string Rune = "rune";
         /// <summary>The animals of the book, in its order: the farm animals one can lead on a rope (Led), the horse one
         /// rides, the mountain goat and the polar bear of the caves, which are wild and are written down by getting close to one, and
         /// the dolphin of the sea, written down by petting one (Ambient/DolphinsFeature.cs). Chickens and ducks
@@ -252,6 +255,9 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "hop", Name = Loc.N("Through other eyes"), How = Loc.N("Left your body in a trance and was an animal for a while."), Doodle = "spirit" });
             All.Add(new Deed { Id = "sheepdog", Name = Loc.N("Sheepdog"), How = Loc.N("Sent the sheep running with a bark, as a dog."), Doodle = "paw" });
             All.Add(new Deed { Id = "flutter", Name = Loc.N("Nearly flying"), How = Loc.N("Fluttered a long way down as a chicken or a duck."), Doodle = "feather" });
+            All.Add(new Deed { Id = "rune_first", Name = Loc.N("Hand on the stone"), How = Loc.N("Woke the rune of a standing stone."), Doodle = "menhir" });
+            All.Add(new Deed { Id = "rune_eight", Name = Loc.N("Half the runes"), How = Loc.N("Woke eight runes, stone by stone."), Doodle = "menhirs" });
+            All.Add(new Deed { Id = "every_rune", Name = Loc.N("Every stone awake"), How = Loc.N("Woke the rune of every standing stone in the land."), Doodle = "stone_ring" });
         }
 
         /// <summary>The deeds the book itself shows were done and that are not written down yet.</summary>
@@ -276,6 +282,10 @@ namespace Hearthwick.Journal
             If("every_trader", Market.Traders.All.All(t => b.Find(JournalBook.Trader, t.Id) is { Count: > 0 }));
             If("black_pearl", b.Has(JournalBook.Goods, BagItems.BlackPearl));
             If("every_find", JournalBook.Finds.All(i => b.Has(JournalBook.Goods, i.Id)));
+            int runes = Runes.All.All.Count(r => b.Has(JournalBook.Rune, r.Id));
+            If("rune_first", runes > 0);
+            If("rune_eight", runes >= 8);
+            If("every_rune", runes == Runes.All.All.Count);
             return due;
         }
     }

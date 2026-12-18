@@ -244,6 +244,12 @@ namespace Hearthwick.World
             // the town shops' stalls (Friends/Model/Shops.cs)
             foreach (var shop in Hearthwick.Friends.Model.Shops.Get(hf))
                 foreach (var (c, r) in shop.Footprints()) Reserve(c.X, c.Z, r);
+            // the rune stones, and where one stands to touch one (Runestones/Model/RuneStones.cs)
+            foreach (var st in Hearthwick.Runestones.Model.RuneStones.Get(hf))
+            {
+                Reserve(st.At.X, st.At.Z, Hearthwick.Runestones.Model.RuneStone.Clear);
+                Reserve(st.Stand.X, st.Stand.Z, 1.2f);
+            }
             // the caves' mouths (Caves/Model/CaveLayout.cs)
             if (!Core.FeatureCatalog.Disabled.Contains("caves"))
                 foreach (var (c, r) in Hearthwick.Caves.CaveLayout.Get(hf).Clearings()) Reserve(c.X, c.Z, r);

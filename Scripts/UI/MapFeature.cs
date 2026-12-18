@@ -10,10 +10,11 @@ using Hearthwick.World;
 namespace Hearthwick.UI
 {
     /// <summary>What a mark looks like: a pet's paw, a little house, a twinkle.</summary>
-    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop }
+    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint }
 
-    /// <summary>Something a feature marks on the map (a pet: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.</summary>
-    public readonly record struct MapMark(Vector3 At, string Label, string Id, MapSign Sign = MapSign.Paw);
+    /// <summary>Something a feature marks on the map (a pet: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.
+    /// Area: the mark only says it is somewhere within that many metres (the map draws a dashed ring of it).</summary>
+    public readonly record struct MapMark(Vector3 At, string Label, string Id, MapSign Sign = MapSign.Paw, float Area = 0f);
 
     /// <summary>A feature with marks on the map, asked whenever the map is drawn.</summary>
     public interface IMapMarks
@@ -291,6 +292,29 @@ namespace Hearthwick.UI
                     ci.DrawColoredPolygon(star, new Color("#2a9fb8"));
                     break;
                 }
+                case MapSign.Rune:
+                case MapSign.RuneHint:
+                {
+                    // (a standing stone; woken, a golden rune on it, else a question mark)
+                    bool woke = sign == MapSign.Rune;
+                    var stone = new[] { m + k * new Vector2(-4f, 6.5f), m + k * new Vector2(-4.6f, -1f), m + k * new Vector2(-2.6f, -6.8f), m + k * new Vector2(1.2f, -7.6f), m + k * new Vector2(4f, -3.8f), m + k * new Vector2(4.4f, 6.5f) };
+                    ci.DrawColoredPolygon(stone, woke ? new Color("#8d8577") : new Color("#bdb5a6"));
+                    ci.DrawPolyline(new[] { stone[0], stone[1], stone[2], stone[3], stone[4], stone[5], stone[0] }, UiTheme.Brown, 1.2f * k, true);
+                    if (woke)
+                    {
+                        var gold = new Color("#ffd24a");
+                        ci.DrawLine(m + k * new Vector2(0f, -4.8f), m + k * new Vector2(0f, 4.6f), gold, 1.6f * k, true);
+                        ci.DrawLine(m + k * new Vector2(0f, -1.6f), m + k * new Vector2(2.4f, -4f), gold, 1.4f * k, true);
+                        ci.DrawLine(m + k * new Vector2(0f, 1.2f), m + k * new Vector2(-2.4f, -1.2f), gold, 1.4f * k, true);
+                    }
+                    else
+                    {
+                        ci.DrawArc(m + k * new Vector2(0f, -2.6f), 2.1f * k, -Mathf.Pi, Mathf.Pi * 0.5f, 14, UiTheme.Brown, 1.5f * k, true);
+                        ci.DrawLine(m + k * new Vector2(0f, -0.5f), m + k * new Vector2(0f, 1.6f), UiTheme.Brown, 1.5f * k, true);
+                        ci.DrawCircle(m + k * new Vector2(0f, 3.8f), 0.95f * k, UiTheme.Brown);
+                    }
+                    break;
+                }
                 case MapSign.Sunken:
                     // (an anchor)
                     ci.DrawArc(m + k * new Vector2(0f, -4.6f), 1.8f * k, 0f, Mathf.Tau, 12, UiTheme.Brown, 1.4f * k, true);
@@ -409,11 +433,18 @@ namespace Hearthwick.UI
             }
             // the features' marks (the pets' paws, Nerissa's shack), the one asked for ringed; marks of a kind that stand together share a sign and a label
             var marks = new List<(Vector2 At, List<string> Names, bool Ringed, MapSign Sign)>();
+            float perMetre = side / (2f * WorldLayout.HalfSize);
             foreach (var f in Screen.World.Features)
                 if (f is IMapMarks mm)
                     foreach (var mk in mm.MapMarks(Screen.World))
                     {
                         var m = ToMap(mk.At.X, mk.At.Z);
+                        // (somewhere within a ring: dashed round it)
+                        if (mk.Area > 0f)
+                        {
+                            float r = Mathf.Max(mk.Area * perMetre, 15f);   // (never lost behind the sign)
+                            for (int d = 0; d < 24; d += 2) DrawArc(m, r, Mathf.Tau * d / 24f, Mathf.Tau * (d + 1) / 24f, 4, new Color(UiTheme.Brown, 0.75f), 1.6f, true);
+                        }
                         bool ringed = mk.Id != null && mk.Id == Screen.Highlight;
                         int k = marks.FindIndex(x => x.Sign == mk.Sign && x.At.DistanceTo(m) < 16f);
                         if (k < 0) marks.Add((m, new List<string> { mk.Label }, ringed, mk.Sign));
@@ -476,7 +507,7 @@ namespace Hearthwick.UI
             // (under the sheet, as wide as the window has room for; only the signs there are)
             var lines = new List<string>();
             const string gap = "      ";
-            foreach (var item in new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), Any(MapSign.Paw) ? Loc.T("Your pets: paws") : null, Any(MapSign.Wagon) ? Loc.T("Traders: wagons") : null, Any(MapSign.Shop) ? Loc.T("Gift shops: parcels") : null, Any(MapSign.Sunken) ? Loc.T("Sunken places: anchors") : null, Any(MapSign.Twinkle) ? Loc.T("Something to find: stars") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") })
+            foreach (var item in new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), Any(MapSign.Paw) ? Loc.T("Your pets: paws") : null, Any(MapSign.Wagon) ? Loc.T("Traders: wagons") : null, Any(MapSign.Shop) ? Loc.T("Gift shops: parcels") : null, Any(MapSign.Sunken) ? Loc.T("Sunken places: anchors") : null, Any(MapSign.Twinkle) ? Loc.T("Something to find: stars") : null, Any(MapSign.Rune) ? Loc.T("Rune stones: standing stones") : null, Any(MapSign.RuneHint) ? Loc.T("A rune stone somewhere here: ?") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") })
             {
                 if (item == null) continue;
                 string longer = lines.Count == 0 ? item : lines[^1] + gap + item;

@@ -140,6 +140,7 @@ namespace Hearthwick.Characters
                         ("flip", "tunic", "ponytail", "cape", r => { r.Grounded = false; r.VerticalSpeed = 1f; r.Flip = 0.4f; }),
                         ("cliff", "tunic", "short", "none", r => r.Pose = RigPose.Cliff), ("cliff dress", "dress", "long", "cape", r => r.Pose = RigPose.Cliff),
                         ("trance", "robe", "long", "cape", r => r.Pose = RigPose.Trance), ("trance tunic", "tunic", "bob", "none", r => r.Pose = RigPose.Trance),
+                        ("touch", "tunic", "bob", "none", r => { r.Pose = RigPose.Touch; r.TouchAt = new Vector3(0.15f, 0.84f, -0.31f); r.TouchGlad = true; }),
                     };
                     static void Swim(CharacterRig r, float speed) { r.Swimming = true; r.WaterLine = Player.PlayerCharacter.FloatDepth; r.Speed = speed; }
                     foreach (var p in poses)

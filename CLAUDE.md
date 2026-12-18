@@ -140,6 +140,27 @@ README.md has the overview, controls and the extension points.
   -- --friends` lays out the shops on 30 seeds. MCP: `friend_list`, `gift_give` (`to`, `item`, `go`, `open`), `friend_note`
   (`points`, `forget`, `clear`), `shop_list`, `shop_buy` (`item`, `count`), `shop_open` (`shop`, `go`, `open`, `select`),
   `game_state.friends`, `game_state.shop`.
+- **Rune stones** (`Runestones/`): sixteen menhirs, each with a rune of its own (`Model/Runes.cs`, engine-free: `Runes.All`,
+  strokes in the rune's units in the order they were cut and light; the name is the rune's own in every language, the
+  meaning, `Where` and saying are English through `Loc`; the blender sketch's `RUNES` mirrors it). One per `RuneSetting`
+  (a kind of place the meaning hints at: Hearthwick, a hilltop, a wood, a riverbank, the lake, a headland, a beach, a
+  lonely road, the fields, the snow and its woods, the mountains' shelf, a summit by its cairn, a side range, a cave hall,
+  the seabed). `Model/RuneStones.cs` (engine-free) lays them out from the seed and the generated ground (`Get`, cached):
+  level dry ground got to on foot or by climbing, out of the storm, off everything laid out and off what other features
+  put down (`Off`: the cable car, caves' mouths, the shack, wagons, shops, moorings, the finds' places, cairns), `Apart`
+  from each other where it can be; `Stand` is where one stands to touch it (`StandOff` from the face). What lies or grows
+  keeps off them (`RuneStones.Blocks`): the world plan, plots, plants (`Vegetation.OnFind`), the sea garden, a cave's
+  decor, crystals and edelweiss. E (`StoneNode`, an interactable) lays the right palm on the face (`RigPose.Touch`, the
+  hand by `CharacterRig.TouchAt` and the arm's IK; others see the pose and light the stone for them too, so nothing is
+  sent): the light runs along the strokes (`Shaders/rune_glow.gdshader`: `lit`, `glow`, `sweep`, `shine`) to the
+  hum and chimes (`Model/RuneSounds.cs`, rendered off the main thread: `RuneSound`), it flares and the rune is a journal
+  entry (`JournalBook.Rune`, a rubbing: `Doodles.Runes.cs`), the chapter *Runes*; deeds `rune_first`, `rune_eight`,
+  `every_rune`. A first waking tells the nearest stone neither woken nor told yet (`ToTell`: a place `told:rune:<id>`
+  in the journal; Hearthwick's counts as told), a "?" with a dashed ring of `HintRadius` on the map (`MapMark.Area`).
+  Like the journal it is each player's own. Sketched in `tools/blender_sketch/runestones.py` (renders headless, see its
+  head). `Tests/ModelTest -- --runes` lays them out on 30 seeds and says what is wrong; run it after touching the
+  mountains, the coast, the caves or what they keep off. MCP `rune_list` (`all`), `rune_touch` (`id`, `go`, `wait`),
+  `game_state.runes`; `journal_note` `kind: rune`.
 - **The Crystal of the Sea** (`Diving/SeaCrystalFeature.cs`) lies in a giant clam on the shelf: `Model/CrystalSpot.cs`
   (engine-free, from the seed) finds level seabed 8 to 12 m down, out of the mist, `Off` what is laid out, `MaxSwim` of
   a beach at most (checked by `ModelTest --sea` on 30 seeds). It is there for whoever has none in their bag, so each

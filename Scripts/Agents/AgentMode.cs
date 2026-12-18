@@ -68,6 +68,8 @@ namespace Hearthwick.Agents
             ["hop"] = new[] { ("teleport", "walk up to the animal yourself (hop_list gives where it is)") },
             ["hop_back"] = new[] { ("now", "the spirit flies home in its own time") },
             ["gift_give"] = new[] { ("go", "walk up to them yourself (villager_list, resident_list)"), ("open", "the page is for the eye") },
+            ["rune_touch"] = new[] { ("go", "walk up to the stone's face yourself (rune_list gives where the ones you know of stand)") },
+            ["rune_list"] = new[] { ("all", "the stones you were not told of are for finding: rune_list says where to look") },
         };
 
         /// <summary>The build tools that work on a lot: an agent uses them in build mode on that lot (build_enter at the lot first).</summary>

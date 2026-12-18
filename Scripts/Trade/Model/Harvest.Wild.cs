@@ -17,6 +17,7 @@ using Hearthwick.Bags;
 using Hearthwick.Boats.Model;
 using Hearthwick.CableCar;
 using Hearthwick.Caves;
+using Hearthwick.Runestones.Model;
 using Hearthwick.SeaLife.Model;
 using Hearthwick.Shack.Model;
 using Hearthwick.World;
@@ -199,7 +200,7 @@ namespace Hearthwick.Trade.Model
                         if (r.Kind == RoomKind.Hoard && (p - r.At).Length < 1.9f) continue;                    // (the great cluster in its middle)
                         float y = c.FloorAt(p.X, p.Z, r.Floor);
                         if (float.IsNaN(y) || MathF.Abs(y - r.Floor) > 0.8f || c.PitAt(p.X, p.Z, 1.5f) != null || !c.Holds(p.X, y + 1.2f, p.Z, -0.5f)) continue;
-                        if (list.Any(f => f.Kind == FindKind.Crystal && (f.At - p).Length < 1.6f)) continue;
+                        if (list.Any(f => f.Kind == FindKind.Crystal && (f.At - p).Length < 1.6f) || RuneStones.Blocks(hf, p, 0.9f)) continue;   // (nor at a rune stone)
                         list.Add(new Find
                         {
                             Kind = FindKind.Crystal, Item = BagItems.GlowCrystal, Group = c.Name, At = p, Floor = y, Yaw = (float)rnd.NextDouble() * MathF.Tau,
@@ -219,7 +220,7 @@ namespace Hearthwick.Trade.Model
             var all = tops.Take(2).Concat(Shuffled(Places(hf).Ledges.Concat(tops.Skip(2)), rnd)).ToList();
             int most = Math.Min(For(Ledges, MaxPlayers), all.Count);
             for (int i = 0; i < most; i++)
-                Round(all[i], rnd, FindKind.Flower, BagItems.Edelweiss, "heights" + i, From(i, Ledges), PerLedge, 1.7f, 4f, p => Slope(hf, p) < 30f, list);
+                Round(all[i], rnd, FindKind.Flower, BagItems.Edelweiss, "heights" + i, From(i, Ledges), PerLedge, 1.7f, 4f, p => Slope(hf, p) < 30f && !RuneStones.Blocks(hf, p, 0.8f), list);
         }
 
         // ---- the places, which are the world's

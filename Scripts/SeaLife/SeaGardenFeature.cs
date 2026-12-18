@@ -49,7 +49,12 @@ namespace Hearthwick.SeaLife
             // (a plot on the seabed came or went: the cells round it are planted again)
             Events.On(Events.GroundChanged, o => { if (o is GroundChange ch) Replant(ch); });
             if (CrystalSpot.Get(w.HF) is CrystalSpot c) crystal = new Vector3(c.At.X, c.Ground, c.At.Z);
+            stones = Runestones.Model.RuneStones.Get(w.HF).Where(s => s.Look == Runestones.Model.StoneLook.Sea).ToList();
         }
+
+        /// <summary>The rune stone on the seabed (Runestones/): nothing grows on it or where one floats to touch it.</summary>
+        List<Runestones.Model.RuneStone> stones = new();
+        bool AtStone(float x, float z, float m) => stones.Any(s => s.Covers(x, z, m) || (s.Stand - new P2(x, z)).Length < m + 0.8f);
 
         void Grow()
         {
@@ -157,6 +162,7 @@ namespace Hearthwick.SeaLife
                 if (what.Id == null) continue;
                 if (crystal != Vector3.Zero && new Vector2(x - crystal.X, z - crystal.Z).LengthSquared() < 5f) continue;
                 if (Plots.Covers(new P2(x, z), what.Id.StartsWith("rock") || what.Id.StartsWith("kelp") ? 1.2f : 0.5f)) continue;
+                if (AtStone(x, z, what.Id.StartsWith("rock") || what.Id.StartsWith("kelp") ? 1.6f : 0.4f)) continue;
                 if (SeaPlaces.Taken(hf, x, z, what.Id.StartsWith("rock") || what.Id.StartsWith("kelp") ? 0.8f : 0.1f)) continue;
                 float s = Mathf.Lerp(what.Min, what.Max, size);
                 if (what.Id.StartsWith("kelp"))

@@ -73,7 +73,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip, or with the ground well below, the paraglider (in the water: climb out onto a dock or bank, or hop) |
-| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone |
 | Tab | more than one thing in reach: E goes to the next one (the marker over it moves) |
 | X | give the tame dog in front of you a treat |
 | V | tell your dog in front of you to stay (V again: come along) |
@@ -353,13 +353,26 @@ once you caught one, with the biggest you landed, a tally of how many and a star
 outline with a hint where to look. *Animals* has the farm animals you led on a rope, the horse you rode, the mountain
 goat and the polar bear you met, the dolphin you petted and the dogs that became your friends, each as it looked. *Sea* has who you met under the water, and the sunken places
 you found. *Trade* draws everything there is to find and sell, with what it is worth and who pays double (until you found it: a
-hint where to look), and the traders you met with what each of them paid you so far. *Deeds* is the list of things done (a first
+hint where to look), and the traders you met with what each of them paid you so far. *Runes* has a rubbing of every rune
+you woke, with what it means and what it said (until then: the stone's outline and a hint where it stands). *Deeds* is the list of things done (a first
 catch, fishing by moonlight, a ride on the train, a ride in the cable car, the northern lights, a first cliff climbed, a summit, every summit of
 the range, deep into a cave, face to face with a polar bear, a dolphin petted, over a chasm in a cave (or down it), waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
 itself in while you watch (Space hurries the pencil), and a slip of paper in the corner of the screen shows each new
 entry as it happens. A / D turn the page, W / S change chapter, J or Esc shuts the book. The journal is yours, not the
 world's: it is kept in its own file next to the save (`save.journal.json`), and what you catch in someone else's game is
 written in your own.
+
+**Rune stones:** sixteen standing stones stand about the world, each with a rune of its own cut into its face: one near
+Hearthwick, the others on a hilltop, deep in a wood, on a riverbank, on the shore of Mirror Lake, high over the sea, on a
+beach, by a lonely road, at the edge of the fields, out in the snows of the north and in its woods, up on the mountains'
+shelf, on a summit by its cairn, on the ranges along the valley's sides, in a cave and on the bottom of the sea (what
+each rune means hints at where its stone stands). Walk up to one and press E to lay a hand on it: the rune wakes stroke
+by stroke, in the order it was cut, while the stone hums and chimes, then it flares, and a rubbing of it goes into your
+journal. Each stone you wake hums toward the nearest one you do not know yet: it goes on your map as a "?" with a dashed
+ring, somewhere within which it stands. A woken rune glows at night; one still asleep shows itself after dark by a faint
+shimmer running along its strokes. Collect them all: one, eight and all sixteen are deeds. The stones stand in the same
+places for everybody, but which runes you woke is yours (your journal). Others see you touch one, and the rune lights up
+for them too.
 
 **Marking out a plot** (P, or *Mark out a new plot* in the pause menu): the camera looks down over the land around you
 (WASD moves it, right-drag turns, the wheel zooms). Drag over open ground to mark out a rectangle of tiles (6 to 24 a
@@ -546,6 +559,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | a new fish | one entry in `FishKinds.All` (`Scripts/Fishing/Model/FishSpecies.cs`): where it lives, when it shows, its size, the numbers of its shape and its colours. The fish held up (`FishMeshes.Fish`) and its drawing in the journal (`Doodles.Fish`) are both made from those numbers |
 | where fish swim; a water to fish in that is not the terrain's | `Scripts/Fishing/Model/FishSchool.cs` (a few fish per cell of water, from the seed and the time of day; `Pools` for waters like the duck pond) |
 | fishing itself (the cast, the bite, the catch), the rod and the float | `Scripts/Fishing/FishingFeature.cs` (`fishing`), `FishingGear.cs` (what one sees of an angler, other players too), `FishMeshes.cs`, `Shaders/fish_shadow.gdshader` |
+| the rune stones: the runes, where their stones stand, waking one | `Scripts/Runestones/Model/Runes.cs` (engine-free: a new rune is one entry, its strokes in the order they light; its meaning, where and saying are English through `Loc`), `RuneStones.cs` (engine-free: where each kind of place's stone stands, from the seed; `Tests/ModelTest -- --runes` checks 30 seeds), `RuneSounds.cs` (the hum and the chimes, made in code); `Scripts/Runestones/RuneStonesFeature.cs` (`runestones`: the stones, the touch, the glow, the map, the journal), `RuneMeshes.cs`, `Shaders/rune_glow.gdshader`; the rubbings in the journal are `Scripts/Journal/Doodles.Runes.cs`; sketched in `tools/blender_sketch/runestones.py` |
 | a new deed for the journal (an achievement) | one entry in `Deeds.All` (`Scripts/Journal/Model/JournalBook.cs`); say when it is done with `world.Feature<JournalFeature>()?.Deed("id")`, or with a line in `Deeds.Due` (when it follows from what the book holds) or in `JournalFeature.Poll`; its little drawing is a case in `Doodles.Icon` |
 | something else to write in the journal; its pages, drawings and handwriting | `JournalFeature.Note(kind, id, name)` (`Scripts/Journal/JournalFeature.cs`); the pages in `JournalScreen.cs`, the drawings in `Doodles.cs`, the pencil and its letters in `Scribble.cs` |
 | MCP tools | a feature's `RegisterMcp`, or `Scripts/Mcp/CoreTools.cs` |
@@ -567,6 +581,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Horses`, `Scripts/Villagers` | creatures |
 | `Scripts/Fishing` | the fish (engine-free, `Model/`: the species, and which fish swims where), fishing, the rod, float and fish meshes |
 | `Scripts/Journal` | the journal: the book (engine-free, `Model/`: entries and deeds), what gets written in it, and the book on screen drawn in pencil |
+| `Scripts/Runestones` | the rune stones: the runes, where their stones stand and their sound (engine-free, `Model/`), the feature (the stones, waking a rune, the glow, the map), their meshes |
 | `Scripts/UI` | theme, HUD, title, creator, pause, the world map |
 | `Scripts/Mcp`, `Scripts/Stream` | the MCP server and the browser stream |
 | `Scripts/Net` | multiplayer: the feature (`NetFeature.cs`), other players (`RemotePlayer.cs`), join panel and chat; `Shared/` is the engine-free protocol, transports and server |

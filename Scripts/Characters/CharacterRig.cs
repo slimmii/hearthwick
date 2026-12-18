@@ -14,7 +14,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show; a
     /// snowball carried in both arms, or pushed along the ground in front (Snowmen/: its size in HoldSize).</summary>
     public enum RigHold { None, Rod, RodBack, RodPull, Show, Carry, Push }
@@ -46,6 +46,10 @@ namespace Hearthwick.Characters
         /// and how far the body leans (radians, negative forward), both set by the boat (Boats/Boat.cs).</summary>
         public Vector3? RowGripL, RowGripR;
         public float RowLean;
+        /// <summary>A hand laid on a rune stone (RigPose.Touch, Runestones/): where the right palm rests, in the rig's own
+        /// frame (unscaled; null: held out in front), and whether the rune has woken (a glad face).</summary>
+        public Vector3? TouchAt;
+        public bool TouchGlad;
         /// <summary>Gait of a ridden horse 0..1 (bounces the rider).</summary>
         public float RideBounce;
         /// <summary>Sitting: how far the seat runs on in front of the hips (metres, Building/Model/Seating.cs). Short, the
@@ -498,6 +502,23 @@ namespace Hearthwick.Characters
                     asleep = true;
                     break;
                 }
+                case RigPose.Touch:
+                {
+                    // a hand laid on a rune stone (Runestones/RuneStonesFeature.cs): close up to it, leaning in a little, the
+                    // right palm flat on the stone (TouchAt), the left hand loose by the side, looking up at the rune as it wakes
+                    float breath = Mathf.Sin(time * 1.4f);
+                    lL = 0.05f; lR = -0.03f; lLz = -0.05f; lRz = 0.05f; kL = -0.09f; kR = -0.04f; fL = 0.04f; fR = 0.07f;
+                    aL = 0.12f + 0.02f * breath; aLy = 0f; aLz = -0.2f; eL = 0.4f; eLz = 0f;
+                    bodyPitch = -0.07f; bodyYaw = 0.1f; bodyRoll = 0.02f;
+                    headPitch = 0.3f + 0.03f * breath; headYaw = -0.1f;
+                    bodyY = HipY; bodyZ = 0f;
+                    if (TouchAt is Vector3 at) (aR, aRy, aRz, eR) = ReachArm(1, body.Transform.AffineInverse() * at, new Vector4(1.35f, -0.2f, 0.2f, 0.35f));
+                    else { aR = 1.45f; aRy = 0f; aRz = 0.1f; eR = 0.25f; }
+                    eRz = 0f;
+                    skX = 0f; skZ = 0f; capeX = -0.05f;
+                    happy = TouchGlad;
+                    break;
+                }
                 case RigPose.Ladder:
                 {
                     // on a ladder (World/Ladders.cs): hand over hand, a hand and the other foot reaching up together; the
@@ -638,7 +659,7 @@ namespace Hearthwick.Characters
             // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
             // a wave mid-stride); in the air, riding or sitting the pose places the hips
             // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
-            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer or RigPose.Trance) && swimW <= 0.02f && climbW <= 0.02f;
+            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer or RigPose.Trance or RigPose.Touch) && swimW <= 0.02f && climbW <= 0.02f;
             plant = Mathf.MoveToward(plant, planted ? 1f : 0f, dt * 8f);
             freeY = Mathf.Lerp(freeY, bodyY, k);
             freeZ = Mathf.Lerp(freeZ, bodyZ, k);

@@ -13,6 +13,7 @@ using Hearthwick.Art;
 using Hearthwick.Bags;
 using Hearthwick.Core;
 using Hearthwick.Fishing;
+using Hearthwick.Runestones.Model;
 using Hearthwick.Trade.Model;
 
 namespace Hearthwick.Journal
@@ -20,11 +21,11 @@ namespace Hearthwick.Journal
     public sealed partial class JournalScreen : Control, UI.IPage
     {
         public JournalFeature Feature;
-        public static readonly string[] Sections = { "fish", "animals", "sea", "trade", "deeds" };
-        static readonly string[] TabNames = { Loc.N("Fish"), Loc.N("Animals"), Loc.N("Sea"), Loc.N("Trade"), Loc.N("Deeds") };
+        public static readonly string[] Sections = { "fish", "animals", "sea", "trade", "runes", "deeds" };
+        static readonly string[] TabNames = { Loc.N("Fish"), Loc.N("Animals"), Loc.N("Sea"), Loc.N("Trade"), Loc.N("Runes"), Loc.N("Deeds") };
         /// <summary>Where a chapter's tab sticks out of the book.</summary>
-        static float TabX(int i) => 606f + i * 118f;
-        const float TabW = 110f;
+        static float TabX(int i) => 604f + i * 99f;
+        const float TabW = 93f;
         public string Section { get; private set; } = "fish";
         public int Spread { get; private set; }
 
@@ -61,6 +62,7 @@ namespace Hearthwick.Journal
             "animals" => 1 + Math.Max(0, (Book.Count(JournalBook.Dog) - 6 + 11) / 12),
             "sea" => 1,
             "trade" => 1 + (JournalBook.Finds.Length + 15) / 16,
+            "runes" => Math.Max(1, (Runes.All.Count + 15) / 16),
             _ => Math.Max(1, (Deeds.All.Count + 9) / 10),
         };
 
@@ -107,6 +109,7 @@ namespace Hearthwick.Journal
             "animals" => Book.Entries.Count(e => !e.Seen && (e.Kind == JournalBook.Animal || e.Kind == JournalBook.Dog)),
             "sea" => Book.Entries.Count(e => !e.Seen && JournalBook.OfTheSea(e)),
             "trade" => Book.Entries.Count(e => !e.Seen && e.Kind is JournalBook.Goods or JournalBook.Trader),
+            "runes" => Book.Of(JournalBook.Rune).Count(e => !e.Seen),
             _ => Book.Of(JournalBook.Deed).Count(e => !e.Seen),
         };
 
@@ -129,6 +132,9 @@ namespace Hearthwick.Journal
                 case "trade":
                     if (spread < Spreads("trade") - 1) foreach (var i in JournalBook.Finds.Skip(spread * 16).Take(16)) yield return Book.Find(JournalBook.Goods, i.Id);
                     else foreach (var t in Market.Traders.All) yield return Book.Find(JournalBook.Trader, t.Id);
+                    break;
+                case "runes":
+                    foreach (var r in Runes.All.All.Skip(spread * 16).Take(16)) yield return Book.Find(JournalBook.Rune, r.Id);
                     break;
                 default:
                     foreach (var d in Deeds.All.All.Skip(spread * 10).Take(10)) yield return Book.Find(JournalBook.Deed, d.Id);
@@ -247,6 +253,7 @@ namespace Hearthwick.Journal
                 case "animals": AnimalPages(); break;
                 case "sea": SeaPages(); break;
                 case "trade": TradePages(); break;
+                case "runes": RunePages(); break;
                 default: DeedPages(); break;
             }
             pen.Begin();
@@ -322,7 +329,7 @@ namespace Hearthwick.Journal
 
         /// <summary>An entry's name as the page writes it: a dog's is its own, a fish's, an animal's or a deed's is
         /// written down in English (the file keeps it so) and translated here.</summary>
-        internal static string NameOf(JournalEntry e) => e.Kind == JournalBook.Dog ? e.Name : Loc.T(e.Name);
+        internal static string NameOf(JournalEntry e) => e.Kind is JournalBook.Dog or JournalBook.Rune ? e.Name : Loc.T(e.Name);
 
         // ---- fish: two columns of three to a page
 
@@ -592,6 +599,48 @@ namespace Hearthwick.Journal
             }
         }
 
+        // ---- the runes: a rubbing of each rune woken, eight to a page; the ones still asleep say where to look
+
+        void RunePages()
+        {
+            var all = Runes.All.All;
+            Heading(0, Loc.T("Runes"), Loc.F("{0} of {1} woken", all.Count(r => Book.Has(JournalBook.Rune, r.Id)), all.Count), 700);
+            pen.Begin();
+            string aside = Loc.T("(every stone I wake hums toward another)");
+            pen.Text(aside, D(PageW + PageW - Margin - Pencil.Measure(aside, 13f), 100f), 13f * u, Soft, 1.4f, 708);
+            var told = new HashSet<string>(Feature.ToldRunes);
+            int first = Spread * 16;
+            for (int i = 0; i < 16 && first + i < all.Count; i++)
+            {
+                var rune = all[first + i];
+                int page = i / 8, col = (i % 8) % 2, row = (i % 8) / 2;
+                float cx = page * PageW + Margin - 14f + col * 258f, cy = 136f + row * 152f, tx = cx + 92f;
+                const float wide = 158f;
+                var e = Book.Find(JournalBook.Rune, rune.Id);
+                int seed = 7100 + (first + i) * 31;
+                if (e == null)
+                {
+                    pen.Begin();
+                    Doodles.Rubbing(pen, rune, R(cx + 6f, cy + 6f, 76f, 124f), seed, false);
+                    pen.Text("?", D(tx, cy + 34f), 22f * u, Faint, 1.9f, seed + 1);
+                    float y = cy + 58f;
+                    foreach (var line in Pencil.Wrap(Loc.F("look {0}", Loc.T(rune.Where)), 12f, wide).Take(3)) { pen.Text(line, D(tx, y), 12f * u, Faint, 1.3f, seed + 2); y += 16f; }
+                    if (told.Contains(rune.Id)) pen.Text(Loc.T("(it is on my map)"), D(tx, y + 4f), 12f * u, Blue, 1.35f, seed + 3);
+                    continue;
+                }
+                Entry(e, () =>
+                {
+                    Doodles.Rubbing(pen, rune, R(cx, cy, 84f, 136f), seed);
+                    pen.Text(e.Name, D(tx, cy + 24f), 19f * u, Lead, 1.9f, seed + 1);
+                    pen.Text(Loc.F("the rune of {0}", Loc.T(rune.Meaning).ToLowerInvariant()), D(tx, cy + 43f), 12.5f * u, Soft, 1.35f, seed + 2);
+                    float y = cy + 66f;
+                    foreach (var line in Pencil.Wrap("\u201c" + Loc.T(rune.Saying) + "\u201d", 12.5f, wide).Take(3)) { pen.Text(line, D(tx, y), 12.5f * u, Blue, 1.35f, seed + 3); y += 17f; }
+                    pen.Text(Loc.F("woke it on day {0}", e.Day), D(tx, y + 4f), 11.5f * u, Faint, 1.3f, seed + 4);
+                    if (fresh.Contains(e)) NewMark(D(cx + 60f, cy + 146f), seed + 6);
+                });
+            }
+        }
+
         // ---- deeds: five to a page, a box to tick
 
         void DeedPages()
@@ -727,6 +776,7 @@ namespace Hearthwick.Journal
                 JournalFeature.Place => Loc.T("found down below!"),
                 JournalBook.Goods => Loc.T("that will sell!"),
                 JournalBook.Trader => Loc.T("somebody who buys things:"),
+                JournalBook.Rune => Loc.T("a rune woke!"),
                 _ => Loc.T("for my journal:"),
             };
             pen.Text(head, D(18f, 34f), 15f * u, cur.New || e.Kind != JournalBook.Fish ? Red : Soft, 1.7f, seed);
@@ -745,6 +795,7 @@ namespace Hearthwick.Journal
                 JournalBook.Goods => Loc.F("Worth {0} coins", BagItems.All.Get(e.Id)?.Price ?? 0),
                 JournalBook.Trader => Loc.T(Market.Traders.Get(e.Id)?.Trade ?? ""),
                 JournalBook.Dog => Loc.T("we are friends now"),
+                JournalBook.Rune => Loc.F("the rune of {0}", Loc.T(Runes.All.Get(e.Id)?.Meaning ?? "").ToLowerInvariant()),
                 JournalFeature.Place => e.Id switch
                 {
                     "sea:marigold" => Loc.T("the fish are her crew now"), "sea:grey_heron" => Loc.T("broken in two, but still proud"), "sea:underholm" => Loc.T("a whole town, and nobody home"),

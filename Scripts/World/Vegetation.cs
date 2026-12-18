@@ -310,31 +310,37 @@ namespace Hearthwick.World
         }
 
         /// <summary>Where things to sell grow (Trade/Model/Harvest.Wild.cs), by 8 m cells: a bush of berries, the chanterelles of a
-        /// wood, a ledge's edelweiss. What would stand on them stays away; every other plant stands where it did.</summary>
-        Dictionary<(int, int), List<(P2 At, float R, bool Bush)>> finds;
+        /// wood, a ledge's edelweiss; and the rune stones (Runestones/Model/RuneStones.cs), which stand in a little clearing.
+        /// What would stand on them stays away (tall plants within R, low ones within Low); every other plant stands where it did.</summary>
+        Dictionary<(int, int), List<(P2 At, float R, float Low)>> finds;
 
         bool OnFind(Spot s)
         {
             if (finds == null)
             {
                 finds = new();
-                void Keep(P2 p, float r, bool bush)
+                void Keep(P2 p, float r, float low)
                 {
                     for (int i = (int)MathF.Floor((p.X - r) / 8f); i <= (int)MathF.Floor((p.X + r) / 8f); i++)
                         for (int j = (int)MathF.Floor((p.Z - r) / 8f); j <= (int)MathF.Floor((p.Z + r) / 8f); j++)
                         {
                             if (!finds.TryGetValue((i, j), out var l)) finds[(i, j)] = l = new();
-                            l.Add((p, r, bush));
+                            l.Add((p, r, low));
                         }
                 }
                 var g = Hearthwick.Trade.Model.Harvest.Places(world.HF);
-                foreach (var b in g.Bushes) Keep(b.At, 2f, true);
-                foreach (var p in g.Woods) Keep(p, 2.2f, false);
-                foreach (var p in g.Ledges) Keep(p, 4.2f, false);
+                foreach (var b in g.Bushes) Keep(b.At, 2f, 0.8f);
+                foreach (var p in g.Woods) Keep(p, 2.2f, 0f);
+                foreach (var p in g.Ledges) Keep(p, 4.2f, 0f);
+                foreach (var st in Hearthwick.Runestones.Model.RuneStones.Get(world.HF))
+                {
+                    Keep(st.At, Hearthwick.Runestones.Model.RuneStone.Clear, st.Width + 0.5f);
+                    Keep(st.Stand, 1.4f, 0.5f);
+                }
             }
             if (!finds.TryGetValue(((int)MathF.Floor(s.X / 8f), (int)MathF.Floor(s.Z / 8f)), out var near)) return false;
             bool tall = s.K.CollideRadius > 0f || s.K.Id.StartsWith("bush") || s.K.Id is "sapling" or "fern" or "grass_tall" or "mushroom" or "snow_drift";
-            foreach (var (at, r, bush) in near) if ((at - new P2(s.X, s.Z)).Length < (tall ? r : bush ? 0.8f : 0f)) return true;
+            foreach (var (at, r, low) in near) if ((at - new P2(s.X, s.Z)).Length < (tall ? r : low)) return true;
             return false;
         }
 
