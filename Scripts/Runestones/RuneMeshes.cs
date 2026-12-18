@@ -1,7 +1,8 @@
 // The rune stones' meshes (sketched in tools/blender_sketch/runestones.py: keep the two the same). A menhir is a tall
 // slab, faceted, leaning a little, with a flat dressed face toward the one who reads it; the rune is cut into that face (a
 // dark groove with a pale lower lip). Lichen and moss on it, a few stones round its foot; in the snow a cap and a drift,
-// under the sea barnacles and weed, in a cave bare and darker. The rune's light is a mesh of its own (Light): a strip over
+// under the sea barnacles and weed (on a reef coral heads and fans, in a kelp forest tall kelp, on the sandy flats half
+// sunk in a drift of sand with shells about, in the deep bare and dark: SeaDress), in a cave bare and darker. The rune's light is a mesh of its own (Light): a strip over
 // every groove whose UV.x is how far along the rune that point is, so Shaders/rune_glow.gdshader lights it stroke by
 // stroke. Everything is in the stone's own frame: its middle at the foot at the origin, the face looking along -Z.
 using System;
@@ -19,6 +20,18 @@ namespace Hearthwick.Runestones
         static readonly Color Groove = Palette.Hex("#3d3a36"), Lip = Palette.Hex("#d9d4c8");
         static readonly Color SnowC = Palette.Hex("#f2f6fa"), SnowS = Palette.Hex("#d6e2ee");
         static readonly Color Barnacle = Palette.Hex("#e8e0cc"), Weed = Palette.Hex("#4f8a4a"), SeaTint = Palette.Hex("#7f9c96"), Salt = Palette.Hex("#d3cbb6");
+        static readonly Color[] Corals = { Palette.Hex("#e8846b"), Palette.Hex("#f0b45a"), Palette.Hex("#b77fc2"), Palette.Hex("#e86f8a") };
+        static readonly Color Fan = Palette.Hex("#9a5fb0"), Kelp = Palette.Hex("#5f5f26"), KelpTip = Palette.Hex("#8a8436");
+        static readonly Color Sand = Palette.Hex("#d8c89c"), SandS = Palette.Hex("#c4b386"), Shell = Palette.Hex("#efe6d6"), Silt = Palette.Hex("#56635f");
+
+        /// <summary>How a stone under the sea is dressed, by where it stands (the sketch's SEA).</summary>
+        public enum SeaDress { None, Plain, Reef, Kelp, Flats, Bare }
+
+        public static SeaDress DressOf(RuneStone s) => s.Look != StoneLook.Sea ? SeaDress.None : s.Rune.Setting switch
+        {
+            RuneSetting.Deep or RuneSetting.Trench => SeaDress.Bare, RuneSetting.Reef => SeaDress.Reef, RuneSetting.Kelp => SeaDress.Kelp,
+            RuneSetting.Flats => SeaDress.Flats, _ => SeaDress.Plain,
+        };
         /// <summary>The colour of a rune's light.</summary>
         public static readonly Color Glow = Palette.Hex("#ffd98a");
 
@@ -65,6 +78,7 @@ namespace Hearthwick.Runestones
         {
             var c = Rock[(int)(H(s, 8) * 3f) % 3];
             if (s.Look == StoneLook.Sea) c = c.Lerp(SeaTint, 0.45f);
+            if (DressOf(s) == SeaDress.Bare) c = c.Darkened(0.15f);
             if (s.Look == StoneLook.Cave) c = c.Darkened(0.18f);
             return c;
         }
@@ -88,6 +102,7 @@ namespace Hearthwick.Runestones
             // (on the beach no moss: the spray has bleached its foot, and a few barnacles hold on low down)
             bool beach = green && s.Rune.Setting == RuneSetting.Beach;
             if (beach) green = false;
+            var dress = DressOf(s);
             using (b.PushXf(new Transform3D(Lean(s), Vector3.Zero)))
             {
                 float[] ys = { -0.4f, 0f, 0.5f, 1.05f, 1.6f, 2.15f, s.Height - 0.55f };
@@ -96,8 +111,9 @@ namespace Hearthwick.Runestones
                 Color Colour(Vector3 mid, Vector3 n, int k)
                 {
                     var c = Shade(rock, (H(s, 300 + k) - 0.5f) * 0.1f);
-                    if (mid.Y < 0.45f && (green || sea || beach))                                     // the foot: moss (or weed, or salt) creeping up
-                        c = c.Lerp(beach ? Salt : green ? Moss : Weed, Mathf.Min(1f, (0.45f - mid.Y) / 0.35f) * (0.5f + 0.5f * H(s, 400 + k)));
+                    if (mid.Y < 0.45f && (green || sea || beach))                                     // the foot: moss (or weed, salt, sand, silt) creeping up
+                        c = c.Lerp(beach ? Salt : green ? Moss : dress == SeaDress.Flats ? Sand : dress == SeaDress.Bare ? Silt : Weed,
+                            Mathf.Min(1f, (0.45f - mid.Y) / 0.35f) * (0.5f + 0.5f * H(s, 400 + k)));
                     else if (!cave && H(s, 500 + k) < 0.1f && mid.Z > -s.Thick + 0.01f)            // lichen on the sides and the back
                         c = c.Lerp(H(s, 501 + k) < 0.7f ? Lichen : LichenO, 0.65f);
                     if (snow && n.Y > 0.45f) c = SnowC;
@@ -194,16 +210,53 @@ namespace Hearthwick.Runestones
             }
             if (sea || beach)
             {
+                int barnacles = beach ? 6 : dress switch { SeaDress.Reef => 8, SeaDress.Kelp => 10, SeaDress.Flats or SeaDress.Bare => 6, _ => 14 };
+                bool low = beach || dress == SeaDress.Flats;
                 using (b.PushXf(new Transform3D(Lean(s), Vector3.Zero)))
-                    for (int i = 0; i < (beach ? 6 : 14); i++)
+                    for (int i = 0; i < barnacles; i++)
                     {
-                        float yb = 0.1f + (beach ? 0.35f : 1.6f) * H(s, 90 + i), xb = (H(s, 110 + i) - 0.5f) * s.Width * 1.4f + Off(s, yb), zb = s.Thick * (0.2f + 0.8f * H(s, 130 + i));
+                        float yb = (dress == SeaDress.Flats ? 0.25f : 0.1f) + (beach ? 0.35f : low ? 0.7f : 1.6f) * H(s, 90 + i), xb = (H(s, 110 + i) - 0.5f) * s.Width * 1.4f + Off(s, yb), zb = s.Thick * (0.2f + 0.8f * H(s, 130 + i));
                         b.Cylinder(new Vector3(xb, yb, zb), new Vector3(xb, yb, zb + 0.05f), 0.04f, 0.02f, Barnacle, 6);
                     }
-                for (int i = 0; i < (beach ? 0 : 3); i++)
+                for (int i = 0; i < (dress is SeaDress.Plain or SeaDress.Kelp ? 3 : 0); i++)
                 {
                     float a = Mathf.Tau * H(s, 150 + i), bx = Mathf.Cos(a) * (s.Width + 0.1f), bz = Mathf.Sin(a) * (s.Thick + 0.15f) + 0.1f;
                     b.Blade(new Vector3(bx, 0f, bz), new Vector3(bx + 0.1f, 1.1f + 0.6f * H(s, 160 + i), bz + 0.1f), 0.06f, Weed, 0.3f, 4, Weed.Lightened(0.2f));
+                }
+                if (dress == SeaDress.Reef)
+                {
+                    // coral heads round its foot (not in front, where one floats to read it), and two fans at its back
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float a = Mathf.Tau * (i + 0.5f * H(s, 170 + i)) / 5f + 0.9f;
+                        if (Mathf.Sin(a) < -0.55f) a += 1.3f;
+                        float d = s.Width * (0.95f + 0.5f * H(s, 175 + i)), r = 0.16f + 0.16f * H(s, 180 + i);
+                        b.Lump(new Vector3(Mathf.Cos(a) * d, r * 0.4f, Mathf.Sin(a) * d * 0.9f + 0.08f), new Vector3(r, r * 0.75f, r), Corals[(i + (int)(H(s, 185) * 4f)) % 4], s.Seed * 47 + i, 1, 0.22f, 0.38f, 0.12f);
+                    }
+                    for (int i = 0; i < 2; i++)
+                    {
+                        float x = (i == 0 ? -1f : 1f) * s.Width * (0.45f + 0.3f * H(s, 190 + i)), z = s.Thick + 0.12f;
+                        b.Blade(new Vector3(x, 0f, z), new Vector3(x * 1.25f, 0.55f + 0.25f * H(s, 192 + i), z + 0.05f), 0.2f, Fan, 0.12f, 3, Fan.Lightened(0.25f), keel: 0.15f);
+                    }
+                }
+                if (dress == SeaDress.Kelp)
+                    // tall kelp round its back and sides, over its top
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a = Mathf.Pi * (0.1f + 0.8f * (i + H(s, 200 + i) * 0.6f) / 4f), bx = Mathf.Cos(a) * (s.Width + 0.25f), bz = Mathf.Sin(a) * (s.Thick + 0.3f) + 0.15f;
+                        b.Blade(new Vector3(bx, 0f, bz), new Vector3(bx * 1.3f, 2.4f + 1.2f * H(s, 205 + i), bz + 0.9f), 0.11f, Kelp, 0.15f, 6, KelpTip);
+                    }
+                if (dress == SeaDress.Flats)
+                {
+                    // half sunk in a drift of sand, shells lying about
+                    b.Lump(new Vector3(0f, 0.04f, 0.04f), new Vector3(s.Width + 0.45f, 0.2f, s.Thick + 0.38f), SandS, s.Seed * 41, 1, 0.12f, 0.38f, 0.08f, fn => fn.Y > 0.3f ? Sand : SandS);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float a = Mathf.Tau * H(s, 210 + i);
+                        if (Mathf.Sin(a) < -0.6f) a += 1.4f;
+                        float d = s.Width + 0.5f + 0.4f * H(s, 213 + i);
+                        b.Lump(new Vector3(Mathf.Cos(a) * d, 0.03f, Mathf.Sin(a) * d), new Vector3(0.08f, 0.03f, 0.065f), Shell, s.Seed * 53 + i, 0, 0.1f, 0.38f, 0.1f);
+                    }
                 }
             }
             return b.ToMesh();

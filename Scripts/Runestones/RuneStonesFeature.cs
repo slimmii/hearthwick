@@ -1,7 +1,7 @@
-// The rune stones: sixteen menhirs standing about the world (where: Model/RuneStones.cs, from the seed), each with a rune
-// of its own cut into its face (Model/Runes.cs). E with a hand on one wakes its rune: the light runs through the grooves
+// The rune stones: twenty-four menhirs standing about the world, nine of them on the bottom of the sea (where:
+// Model/RuneStones.cs, from the seed), each with a rune of its own cut into its face (Model/Runes.cs). E with a hand on one wakes its rune: the light runs through the grooves
 // stroke by stroke while the stone hums and chimes (Model/RuneSounds.cs), it flares, and a rubbing of the rune goes into
-// the journal's chapter of runes (JournalBook.Rune). Collect them all: the deeds rune_first, rune_eight and every_rune.
+// the journal's chapter of runes (JournalBook.Rune). Collect them all: the deeds rune_first, rune_half, sea_runes and every_rune.
 //
 // Each stone, once woken, hums toward the nearest one nobody has told this player of yet: that one is marked on the map,
 // roughly (a "?" somewhere within HintRadius of it), and its hint said aloud; the one by Hearthwick is known from the
@@ -198,7 +198,7 @@ namespace Hearthwick.Runestones
                 j.Note(JournalFeature.Place, next.ToldId, next.Rune.Name);
                 world.Toast(Loc.F("The stone hums toward another one, {0}. It is on your map.", Loc.T(next.Rune.Where)));
             }
-            else if (nodes.All(q => Woken(q.Rune.Id))) world.Toast(Loc.T("Every rune in the land is awake."));
+            else if (nodes.All(q => Woken(q.Rune.Id))) world.Toast(Loc.T("Every rune in the world is awake."));
         }
 
         // ---------------------------------------------------------------- every frame
@@ -423,7 +423,7 @@ namespace Hearthwick.Runestones
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("rune_list", "The rune stones (menhirs with a rune cut into each, sixteen in the world): which runes the player has woken " +
+            r.AddSync("rune_list", "The rune stones (menhirs with a rune cut into each, twenty-four in the world, nine of them on the bottom of the sea): which runes the player has woken " +
                 "(touched: they are in the journal), the stones they were told of (roughly where: somewhere within within_m of somewhere_near; " +
                 "every woken stone tells of the next) and, for the rest, the hint of where to look. all: every stone with where it stands (for tests).",
                 S.Object(("all", S.Bool("every stone and where it stands, known or not (for tests)"))), (c, a) =>

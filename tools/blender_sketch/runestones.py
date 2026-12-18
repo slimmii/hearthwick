@@ -1,11 +1,12 @@
-# The rune stones (Scripts/Runestones/RuneMeshes.cs, the runes in Runestones/Model/Runes.cs): sixteen standing stones
-# scattered over the world, each with a rune of its own carved in its face. A menhir is a tall slab, faceted, leaning a
+# The rune stones (Scripts/Runestones/RuneMeshes.cs, the runes in Runestones/Model/Runes.cs): twenty-four standing stones
+# scattered over the world, nine of them under the sea, each with a rune of its own carved in its face. A menhir is a tall slab, faceted, leaning a
 # little, with a flat dressed face toward the one who reads it; the rune is cut into that face (a dark groove with a lit
 # lower lip), and when it is traced it glows stroke by stroke. Lichen and moss on it, a few stones round its foot; in the
-# snow a cap and a drift, under the sea barnacles and weed; in a cave bare and darker.
+# snow a cap and a drift, under the sea barnacles and weed (on a reef coral heads and fans, in a kelp forest tall kelp, on
+# the sandy flats half sunk in a drift of sand with shells, in the deep bare and dark); in a cave bare and darker.
 # Game metres, y up, the face looks along -Z.
 # It renders a picture, without Blender's window:
-#   blender -b --factory-startup --python tools/blender_sketch/runestones.py -- out.png row|stone|lit|snow|sea samples width height
+#   blender -b --factory-startup --python tools/blender_sketch/runestones.py -- out.png row|searow|stone|lit|snow|sea samples width height
 # or, in a live Blender (the MCP), exec it with VIEW set: it builds the scene "Runestones" and renders nothing.
 import sys, os, math
 ARG = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else None
@@ -35,7 +36,19 @@ RUNES = [
     ('ridge',   'Kamba', [[(0, 0), (0, 2.9)], [(-1.1, 2.9), (-0.55, 4), (0, 2.9), (0.55, 4), (1.1, 2.9)]]),
     ('hollow',  'Hola',  [[(-0.9, 0), (-0.9, 2.6), (0, 3.85), (0.9, 2.6), (0.9, 0)], [(0, 0.35), (0, 1.55)]]),
     ('deep',    'Dyp',   [[(-1, 3.25), (-0.5, 3.85), (0, 3.25), (0.5, 3.85), (1, 3.25)], [(0, 3.55), (0, 0)], [(-0.8, 0.9), (0, 0), (0.8, 0.9)]]),
+    # (the runes of the sea)
+    ('coral',   'Kora',  [[(0, 0), (0, 1.4)], [(0, 1.4), (-0.85, 2.4), (-0.85, 4)], [(0, 1.4), (0.85, 2.4), (0.85, 4)], [(-0.85, 3.0), (-0.3, 3.5)], [(0.85, 3.0), (0.3, 3.5)]]),
+    ('kelp',    'Tara',  [[(0, 0), (0.3, 1), (-0.3, 2), (0.3, 3), (0, 4)], [(0.3, 1), (1, 1.6)], [(-0.3, 2), (-1, 2.6)], [(0.3, 3), (1, 3.6)]]),
+    ('pearl',   'Perla', [[(0, 0), (0, 1.0)], [(-1.05, 2.7), (-0.75, 1.4), (0, 1.0), (0.75, 1.4), (1.05, 2.7)],
+                         [(0, 1.9), (0.35, 2.05), (0.5, 2.4), (0.35, 2.75), (0, 2.9), (-0.35, 2.75), (-0.5, 2.4), (-0.35, 2.05), (0, 1.9)], [(-0.55, 3.55), (0, 4), (0.55, 3.55)]]),
+    ('gorge',   'Gjel',  [[(-1.1, 4), (-0.4, 2.4), (-0.4, 0)], [(1.1, 4), (0.4, 2.4), (0.4, 0)], [(0, 3.5), (0, 0.6)]]),
+    ('keel',    'Kjol',  [[(0, 0.4), (0, 4)], [(-1.1, 2.2), (-0.6, 1.2), (0.6, 1.2), (1.1, 2.2)], [(0, 3.7), (-0.85, 2.5), (0, 2.5)]]),
+    ('bell',    'Klokka', [[(0, 4), (0, 3.7)], [(-1, 1), (-0.65, 1.5), (-0.55, 3.2), (0, 3.7), (0.55, 3.2), (0.65, 1.5), (1, 1)], [(-1, 1), (1, 1)], [(0, 1), (0, 0.3)]]),
+    ('abyss',   'Ginn',  [[(-1.1, 4), (0, 1.4), (1.1, 4)], [(0, 1.4), (0, 0)]]),
+    ('glow',    'Lysa',  [[(-0.9, 2.4), (-0.6, 3.5), (0, 3.9), (0.6, 3.5), (0.9, 2.4), (-0.9, 2.4)], [(-0.5, 2.4), (-0.7, 1.2), (-0.4, 0.2)], [(0, 2.4), (0, 0)], [(0.5, 2.4), (0.7, 1.2), (0.4, 0.2)]]),
 ]
+# How each stone under the sea is dressed (RuneMeshes.SeaDress): by its rune
+SEA = {'deep': 'bare', 'coral': 'reef', 'kelp': 'kelp', 'pearl': 'flats', 'gorge': 'plain', 'keel': 'plain', 'bell': 'plain', 'abyss': 'bare', 'glow': 'plain'}
 
 # ---------------------------------------------------------------- colours (Runestones/RuneMeshes.cs)
 StoneA, StoneB, StoneC = hexc('#9c9a93'), hexc('#8d918f'), hexc('#a39a8c')
@@ -43,6 +56,9 @@ Lichen, LichenO, Moss, MossD = hexc('#b9bf6a'), hexc('#d9a24a'), hexc('#6f9a4a')
 Groove, Lip = hexc('#3d3a36'), hexc('#d9d4c8')
 SnowC, SnowS = hexc('#f2f6fa'), hexc('#d6e2ee')
 Barnacle, Weed, SeaTint = hexc('#e8e0cc'), hexc('#4f8a4a'), hexc('#7f9c96')
+Corals = (hexc('#e8846b'), hexc('#f0b45a'), hexc('#b77fc2'), hexc('#e86f8a'))
+Fan, Kelp, KelpTip = hexc('#9a5fb0'), hexc('#5f5f26'), hexc('#8a8436')
+Sand, SandS, Shell, Silt = hexc('#d8c89c'), hexc('#c4b386'), hexc('#efe6d6'), hexc('#56635f')
 Glow = hexc('#ffd98a')
 
 def h(seed, k): return H(seed, k)
@@ -76,8 +92,10 @@ def face_frame(sh):
 def menhir(b, seed, rune, look='green', lit=0.0):
     """One rune stone: its own frame (feet at y 0, the face looking along -Z), leaning and turned as its seed says."""
     sh = shape(seed); Hh = sh['H']
+    dress = SEA.get(RUNES[rune][0], 'plain') if look == 'sea' else None
     base = [StoneA, StoneB, StoneC][int(h(seed, 8) * 3) % 3]
     if look == 'sea': base = mix(base, SeaTint, 0.45)
+    if dress == 'bare': base = dark(base, 0.15)
     if look == 'cave': base = dark(base, 0.18)
     lean = Matrix.Rotation(sh['lean'], 4, 'Z') @ Matrix.Rotation(sh['tip'], 4, 'X')
     b.stack.append(b.xf @ lean)
@@ -85,8 +103,8 @@ def menhir(b, seed, rune, look='green', lit=0.0):
     rings = [[(x, y, z) for (x, z) in ring(sh, y, seed, i)] for i, y in enumerate(ys)]
     def colour(p, n, k):
         x, y, z = p; c = shade(base, (h(seed, 300 + k) - 0.5) * 0.1)
-        if y < 0.45 and look in ('green', 'sea'):                              # the foot: moss (or weed) creeping up
-            c = mix(c, Moss if look == 'green' else Weed, min(1.0, (0.45 - y) / 0.35) * (0.5 + 0.5 * h(seed, 400 + k)))
+        if y < 0.45 and look in ('green', 'sea'):                              # the foot: moss (or weed, sand, silt) creeping up
+            c = mix(c, Moss if look == 'green' else Sand if dress == 'flats' else Silt if dress == 'bare' else Weed, min(1.0, (0.45 - y) / 0.35) * (0.5 + 0.5 * h(seed, 400 + k)))
         elif look != 'cave' and h(seed, 500 + k) < 0.1 and z > -sh['T'] + 0.01:    # lichen on the sides and back
             c = mix(c, Lichen if h(seed, 501 + k) < 0.7 else LichenO, 0.65)
         if look == 'snow' and n.y > 0.45: c = SnowC
@@ -153,12 +171,36 @@ def menhir(b, seed, rune, look='green', lit=0.0):
         b.lump((0, 0.05, 0.05), (sh['W'] + 0.35, 0.22, sh['T'] + 0.3), SnowS, seed * 41, 1, 0.12, 0.08, lambda fn: SnowC if fn.y > 0.3 else SnowS)
         b.lump((0.0, Hh - sh['slant'] * 0.5 + 0.02, 0.0), (sh['W'] * 0.45, 0.1, sh['T'] * 0.75), SnowC, seed * 43, 0, 0.12, 0.05)
     if look == 'sea':
-        for i in range(14):
-            yb = 0.1 + 1.6 * h(seed, 90 + i); xb = (h(seed, 110 + i) - 0.5) * sh['W'] * 1.4; zb = sh['T'] * (0.2 + 0.8 * h(seed, 130 + i))
+        barn = {'plain': 14, 'reef': 8, 'kelp': 10, 'flats': 6, 'bare': 6}[dress]
+        for i in range(barn):
+            yb = (0.25 if dress == 'flats' else 0.1) + (0.7 if dress == 'flats' else 1.6) * h(seed, 90 + i); xb = (h(seed, 110 + i) - 0.5) * sh['W'] * 1.4; zb = sh['T'] * (0.2 + 0.8 * h(seed, 130 + i))
             b.cyl((xb, yb, zb), (xb, yb, zb + 0.05), 0.04, 0.02, Barnacle, 6)
-        for i in range(3):
+        for i in range(3 if dress in ('plain', 'kelp') else 0):
             a = math.tau * h(seed, 150 + i); bx, bz = math.cos(a) * (sh['W'] + 0.1), math.sin(a) * (sh['T'] + 0.15) + 0.1
             b.blade((bx, 0, bz), (bx + 0.1, 1.1 + 0.6 * h(seed, 160 + i), bz + 0.1), 0.06, Weed, 0.3, 4, light(Weed, 0.2))
+        if dress == 'reef':
+            # coral heads round its foot (not in front, where one floats to read it), and two fans at its back
+            for i in range(5):
+                a = math.tau * (i + 0.5 * h(seed, 170 + i)) / 5 + 0.9
+                if math.sin(a) < -0.55: a += 1.3
+                d = sh['W'] * (0.95 + 0.5 * h(seed, 175 + i)); r = 0.16 + 0.16 * h(seed, 180 + i)
+                b.lump((math.cos(a) * d, r * 0.4, math.sin(a) * d * 0.9 + 0.08), (r, r * 0.75, r), Corals[(i + int(h(seed, 185) * 4)) % 4], seed * 47 + i, 1, 0.22, 0.12)
+            for i in range(2):
+                x = (-1 if i == 0 else 1) * sh['W'] * (0.45 + 0.3 * h(seed, 190 + i)); z = sh['T'] + 0.12
+                b.blade((x, 0, z), (x * 1.25, 0.55 + 0.25 * h(seed, 192 + i), z + 0.05), 0.2, Fan, 0.12, 3, light(Fan, 0.25), 0.15)
+        if dress == 'kelp':
+            # tall kelp round its back and sides, over its top
+            for i in range(4):
+                a = math.pi * (0.1 + 0.8 * (i + h(seed, 200 + i) * 0.6) / 4); bx, bz = math.cos(a) * (sh['W'] + 0.25), math.sin(a) * (sh['T'] + 0.3) + 0.15
+                b.blade((bx, 0, bz), (bx * 1.3, 2.4 + 1.2 * h(seed, 205 + i), bz + 0.9), 0.11, Kelp, 0.15, 6, KelpTip)
+        if dress == 'flats':
+            # half sunk in a drift of sand, shells lying about
+            b.lump((0, 0.04, 0.04), (sh['W'] + 0.45, 0.2, sh['T'] + 0.38), SandS, seed * 41, 1, 0.12, 0.08, lambda fn: Sand if fn.y > 0.3 else SandS)
+            for i in range(3):
+                a = math.tau * h(seed, 210 + i)
+                if math.sin(a) < -0.6: a += 1.4
+                d = sh['W'] + 0.5 + 0.4 * h(seed, 213 + i)
+                b.lump((math.cos(a) * d, 0.03, math.sin(a) * d), (0.08, 0.03, 0.065), Shell, seed * 53 + i, 0, 0.1, 0.1)
 
 def figure(b, x, z, touch=False):
     """Someone of a player's size (a middling one: 1.7 m), reaching out to the face."""
@@ -179,12 +221,15 @@ def emissive(ob):
     # (the glow is the only colour with far more red than blue)
     mth = nt.nodes.new('ShaderNodeMath'); mth.operation = 'SUBTRACT'; nt.links.new(sep.outputs[0], mth.inputs[0]); nt.links.new(sep.outputs[2], mth.inputs[1])
     gt = nt.nodes.new('ShaderNodeMath'); gt.operation = 'GREATER_THAN'; gt.inputs[1].default_value = 0.45; nt.links.new(mth.outputs[0], gt.inputs[0])
-    st = nt.nodes.new('ShaderNodeMath'); st.operation = 'MULTIPLY'; st.inputs[1].default_value = 6.0; nt.links.new(gt.outputs[0], st.inputs[0])
+    # (and much green: the corals are red too, but they do not glow)
+    gg = nt.nodes.new('ShaderNodeMath'); gg.operation = 'GREATER_THAN'; gg.inputs[1].default_value = 0.6; nt.links.new(sep.outputs[1], gg.inputs[0])
+    both = nt.nodes.new('ShaderNodeMath'); both.operation = 'MULTIPLY'; nt.links.new(gt.outputs[0], both.inputs[0]); nt.links.new(gg.outputs[0], both.inputs[1])
+    st = nt.nodes.new('ShaderNodeMath'); st.operation = 'MULTIPLY'; st.inputs[1].default_value = 6.0; nt.links.new(both.outputs[0], st.inputs[0])
     nt.links.new(at.outputs['Color'], bsdf.inputs['Emission Color']); nt.links.new(st.outputs[0], bsdf.inputs['Emission Strength'])
     ob.data.materials.clear(); ob.data.materials.append(m)
 
 def build():
-    look = 'snow' if VIEW == 'snow' else 'sea' if VIEW == 'sea' else 'green'
+    look = 'snow' if VIEW == 'snow' else 'sea' if VIEW in ('sea', 'searow') else 'green'
     sc = sketch_scene('Runestones', (40, 14, 14), (0.86, 0.9, 0.95) if look == 'snow' else (0.3, 0.42, 0.42) if look == 'sea' else (0.32, 0.52, 0.22), 'RuneGround' + look)
     sun = next(o for o in sc.objects if o.type == 'LIGHT'); sun.rotation_euler = (math.radians(55), 0, math.radians(200)); sun.data.energy = 3.4
     if VIEW == 'row':
@@ -193,6 +238,14 @@ def build():
             ob = b.build('stone_' + RUNES[k][0], x, z, sc); emissive(ob)
             print(RUNES[k][0], b.tris, 'tris')
         view(sc, (0, 0.6, 2.5), (0, 11.0, -22.0), 34)
+    elif VIEW == 'searow':
+        # the stones under the sea, their runes lit: the deep one, then the eight of the sea's places
+        for j, k in enumerate(range(15, len(RUNES))):
+            b = FB(); menhir(b, 11 + k * 7, k, 'sea', 1.0); x = 8.4 - (j % 5) * 4.2; z = 0.0 if j < 5 else 6.0
+            if j >= 5: x -= 2.1
+            ob = b.build('stone_' + RUNES[k][0], x, z, sc); emissive(ob)
+            print(RUNES[k][0], SEA[RUNES[k][0]], b.tris, 'tris')
+        view(sc, (0, 1.2, 3.0), (0, 10.0, -20.0), 36) if globals().get('CLOSE') is None else view(sc, (CLOSE[0], 1.3, CLOSE[1]), (CLOSE[0] + 1.5, 2.2, CLOSE[1] - 5.5), 40)
     elif VIEW == 'lit':
         bg = next(n for n in sc.world.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (0.08, 0.1, 0.2, 1); bg.inputs[1].default_value = 0.4
         sun.data.energy = 0.3

@@ -256,8 +256,9 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "sheepdog", Name = Loc.N("Sheepdog"), How = Loc.N("Sent the sheep running with a bark, as a dog."), Doodle = "paw" });
             All.Add(new Deed { Id = "flutter", Name = Loc.N("Nearly flying"), How = Loc.N("Fluttered a long way down as a chicken or a duck."), Doodle = "feather" });
             All.Add(new Deed { Id = "rune_first", Name = Loc.N("Hand on the stone"), How = Loc.N("Woke the rune of a standing stone."), Doodle = "menhir" });
-            All.Add(new Deed { Id = "rune_eight", Name = Loc.N("Half the runes"), How = Loc.N("Woke eight runes, stone by stone."), Doodle = "menhirs" });
-            All.Add(new Deed { Id = "every_rune", Name = Loc.N("Every stone awake"), How = Loc.N("Woke the rune of every standing stone in the land."), Doodle = "stone_ring" });
+            All.Add(new Deed { Id = "rune_half", Name = Loc.N("Half the runes"), How = Loc.N("Woke half the runes, stone by stone."), Doodle = "menhirs" });
+            All.Add(new Deed { Id = "sea_runes", Name = Loc.N("Runes of the deep"), How = Loc.N("Woke every rune on the bottom of the sea."), Doodle = "sea_menhir" });
+            All.Add(new Deed { Id = "every_rune", Name = Loc.N("Every stone awake"), How = Loc.N("Woke the rune of every standing stone, on land and under the sea."), Doodle = "stone_ring" });
         }
 
         /// <summary>The deeds the book itself shows were done and that are not written down yet.</summary>
@@ -284,7 +285,8 @@ namespace Hearthwick.Journal
             If("every_find", JournalBook.Finds.All(i => b.Has(JournalBook.Goods, i.Id)));
             int runes = Runes.All.All.Count(r => b.Has(JournalBook.Rune, r.Id));
             If("rune_first", runes > 0);
-            If("rune_eight", runes >= 8);
+            If("rune_half", runes * 2 >= Runes.All.All.Count);
+            If("sea_runes", Runes.All.All.Where(r => r.UnderSea).All(r => b.Has(JournalBook.Rune, r.Id)));
             If("every_rune", runes == Runes.All.All.Count);
             return due;
         }

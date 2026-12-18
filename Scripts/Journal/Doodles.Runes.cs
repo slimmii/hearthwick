@@ -64,10 +64,10 @@ namespace Hearthwick.Journal
             k.L(0.18f, 1.48f, 0.27f, 1.38f, 0.3f, 1.44f);
         }
 
-        /// <summary>The runes' deeds: one standing stone, a few, a ring of them.</summary>
+        /// <summary>The runes' deeds: one standing stone, a few, one under the sea, a ring of them.</summary>
         static bool RuneIcon(Pencil pen, string doodle, Rect2 box, int seed, bool done)
         {
-            if (doodle is not ("menhir" or "menhirs" or "stone_ring")) return false;
+            if (doodle is not ("menhir" or "menhirs" or "sea_menhir" or "stone_ring")) return false;
             var k = In(pen, box, seed, done);
             var gold = Palette.Hex("#f2c14e");
             void Stone(float x, float foot, float h, float wd, bool rune)
@@ -89,6 +89,15 @@ namespace Hearthwick.Journal
                     k.C(0.08f, 0.9f, 0.3f, 0.88f, 0.7f, 0.89f, 0.92f, 0.9f);
                     Stone(0.5f, 0.89f, 0.8f, 0.36f, true);
                     if (done) { k.L(0.78f, 0.22f, 0.86f, 0.15f); k.L(0.8f, 0.34f, 0.9f, 0.33f); k.L(0.72f, 0.12f, 0.74f, 0.03f); }
+                    return true;
+                case "sea_menhir":
+                    // the surface's waves over it, the stone on the sea floor, a frond of weed, bubbles going up
+                    k.C(0.06f, 0.2f, 0.2f, 0.14f, 0.34f, 0.2f, 0.48f, 0.14f, 0.62f, 0.2f, 0.76f, 0.14f, 0.94f, 0.2f);
+                    k.C(0.06f, 0.92f, 0.3f, 0.9f, 0.7f, 0.91f, 0.94f, 0.9f);
+                    k.C(0.2f, 0.91f, 0.16f, 0.8f, 0.22f, 0.7f, 0.17f, 0.6f, 0.21f, 0.52f);
+                    Stone(0.48f, 0.91f, 0.6f, 0.3f, true);
+                    k.E(0.75f, 0.64f, 0.03f, 0.03f); k.E(0.79f, 0.52f, 0.024f, 0.024f);
+                    if (done) { k.E(0.74f, 0.42f, 0.02f, 0.02f); k.E(0.78f, 0.33f, 0.016f, 0.016f); }
                     return true;
                 case "menhirs":
                     k.C(0.04f, 0.9f, 0.4f, 0.88f, 0.96f, 0.9f);

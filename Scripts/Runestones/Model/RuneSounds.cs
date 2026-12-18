@@ -1,7 +1,7 @@
 // What a rune stone sounds like when it wakes (engine-free), made here rather than recorded, as the guitar's tune and the
 // sea's bell are: a low hum of the stone that swells while the rune lights up stroke by stroke, a soft glassy chime as
 // each stroke is done (going up the scale), and at the end the rune's own note (Rune.Note, one of a pentatonic scale, so
-// any two stones heard together sound well), with its octave, ringing out. Out in the open a little air round it; in a
+// any two stones heard together sound well; the sea's runes lower, the deeper they lie), with its octave, ringing out. Out in the open a little air round it; in a
 // cave a long echo; under the sea dull and far. Render takes some tens of milliseconds: the game does it off the main
 // thread, once for each rune and place it is heard in (Runestones/RuneSound.cs).
 using System;
@@ -36,12 +36,14 @@ namespace Hearthwick.Runestones.Model
             // a chime at the end of every stroke, going up the scale
             var seg = Runes.Segments(r);
             int[] steps = { 0, 2, 4, 7, 9, 12, 14 };
+            // (from an octave under the rune's note; the sea's runes, low already, from their note itself)
+            int from = r.Note < 0 ? r.Note : r.Note - 12;
             for (int k = 0; k < r.Strokes.Length; k++)
             {
                 float to = 0f;
                 foreach (var g in seg) if (g.Stroke == k) to = g.To;
                 if (k == r.Strokes.Length - 1) break;                 // (the last one is the rune's own note)
-                Chime(s, Start + to * Trace, Root * Math.Pow(2, (r.Note - 12 + steps[k % steps.Length]) / 12.0), 0.3, 1.1);
+                Chime(s, Start + to * Trace, Root * Math.Pow(2, (from + steps[k % steps.Length]) / 12.0), 0.3, 1.1);
             }
             // the rune's own note, and its octave
             Chime(s, end, Root * Math.Pow(2, r.Note / 12.0), 0.75, 2.6);

@@ -606,7 +606,7 @@ namespace Hearthwick.Journal
             var all = Runes.All.All;
             Heading(0, Loc.T("Runes"), Loc.F("{0} of {1} woken", all.Count(r => Book.Has(JournalBook.Rune, r.Id)), all.Count), 700);
             pen.Begin();
-            string aside = Loc.T("(every stone I wake hums toward another)");
+            string aside = Spread == 0 ? Loc.T("(every stone I wake hums toward another)") : Loc.T("(the sea keeps runes of its own)");
             pen.Text(aside, D(PageW + PageW - Margin - Pencil.Measure(aside, 13f), 100f), 13f * u, Soft, 1.4f, 708);
             var told = new HashSet<string>(Feature.ToldRunes);
             int first = Spread * 16;

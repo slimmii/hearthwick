@@ -1,7 +1,9 @@
-// Where the rune stones stand (engine-free): sixteen menhirs, one for each rune (Runes.cs), each in its own kind of place
-// (RuneSetting): by Hearthwick, on a hill, deep in a wood, on a riverbank, on Mirror Lake's shore, on a headland, on a
-// beach, by a lonely road, at the fields' edge, out in the snows, in a snowy wood, up on the mountains' shelf, on a
-// summit, on a side range, in a cave and on the seabed. All of it from the seed and the generated ground (not what plots
+// Where the rune stones stand (engine-free): twenty-four menhirs, one for each rune (Runes.cs), each in its own kind of
+// place (RuneSetting): by Hearthwick, on a hill, deep in a wood, on a riverbank, on Mirror Lake's shore, on a headland,
+// on a beach, by a lonely road, at the fields' edge, out in the snows, in a snowy wood, up on the mountains' shelf, on a
+// summit, on a side range, in a cave; and under the sea on the deep floor, on a reef, in a kelp forest, on the sandy
+// flats, in a gorge among the deep's tall rocks, by the wreck on the shelf, in drowned Underholm, at the bottom of the
+// trench and under a cloud of jellyfish (the shelf's a diver gets to on a breath, the deep ones are a mermaid's). All of it from the seed and the generated ground (not what plots
 // stamped in), so every game of a world has them in the same places, and nothing of them is sent or saved but which
 // runes a player traced (their journal). They keep off everything the seed laid out and what other features put down,
 // and well apart from each other, so finding them is a journey. The world plan, the plants, the plots, the sea garden
@@ -124,9 +126,12 @@ namespace Hearthwick.Runestones.Model
         /// <summary>The order the kinds of place are looked for in: the ones with least room first.</summary>
         static readonly RuneSetting[] Order =
         {
-            RuneSetting.Lake, RuneSetting.Hearth, RuneSetting.Summit, RuneSetting.Cave, RuneSetting.Seabed, RuneSetting.Headland, RuneSetting.Beach,
+            RuneSetting.Lake, RuneSetting.Hearth, RuneSetting.Summit, RuneSetting.Cave, RuneSetting.Headland, RuneSetting.Beach,
             RuneSetting.SnowWood, RuneSetting.Snow, RuneSetting.Shelf, RuneSetting.Side, RuneSetting.River, RuneSetting.Road, RuneSetting.Fields,
             RuneSetting.Wood, RuneSetting.Hill,
+            // (the sea's: by its places first, then its kinds of floor)
+            RuneSetting.Trench, RuneSetting.Drowned, RuneSetting.Wreck, RuneSetting.Jellies, RuneSetting.Gorge, RuneSetting.Reef, RuneSetting.Kelp,
+            RuneSetting.Flats, RuneSetting.Deep,
         };
 
         static float Hash(int seed, int k)
@@ -163,6 +168,8 @@ namespace Hearthwick.Runestones.Model
             public List<Cliffs.Herd> Herds;
             public List<P2> Lamps;
             public List<RuneStone> Placed = new();
+            /// <summary>Only on the seabed its kind of place asks for (FloorOf), while that is still being tried.</summary>
+            public bool Strict;
             public float G(P2 p) => Boats.Model.Moorings.Ground(Hf, p.X, p.Z);
             public float Depth(P2 p) => Boats.Model.Moorings.Depth(Hf, p.X, p.Z);
         }
@@ -181,12 +188,19 @@ namespace Hearthwick.Runestones.Model
                 var rune = Runes.For(setting);
                 if (rune == null) continue;
                 RuneStone got = null;
-                // (as far apart as they can be; nearer where a kind of place has no room otherwise)
-                foreach (float apart in new[] { Apart, Apart * 0.7f, Apart * 0.45f, 0f })
+                // (as far apart as they can be; nearer where a kind of place has no room otherwise; and under the sea on its
+                // kind of seabed at any distance before another kind)
+                foreach (bool strict in FloorOf(setting) != null ? new[] { true, false } : new[] { false })
                 {
-                    got = Look(c, rune, apart);
+                    c.Strict = strict;
+                    foreach (float apart in new[] { Apart, Apart * 0.7f, Apart * 0.45f, 0f })
+                    {
+                        got = Look(c, rune, apart);
+                        if (got != null) break;
+                    }
                     if (got != null) break;
                 }
+                c.Strict = false;
                 if (got == null) { report.Append($"no {rune.Id}; "); continue; }
                 c.Placed.Add(got);
             }
@@ -394,14 +408,100 @@ namespace Hearthwick.Runestones.Model
                             Try(p, pk.At - p, 2f - pk.Index * 0.05f - j * 0.02f, StoneLook.Snow, true);
                         }
                     break;
-                case RuneSetting.Seabed:
+                case RuneSetting.Deep:
+                    // on the deep floor, out past the drop-off (its face to the coast, as the others under the sea)
                     for (int i = 0; i < 4000; i++)
                     {
-                        float x = R(-800f, 800f), coast = WorldLayout.CoastZ(x);
-                        var p = new P2(x, coast + R(WorldLayout.ShallowsOut, 200f));
-                        if (!Worth(p, 1f) || !Seabed(c, p, out float depth)) continue;
-                        Try(p, new P2(0f, -1f), 1f - MathF.Abs(depth - 9f) / 10f, StoneLook.Sea);
+                        float x = R(-800f, 800f), coast = WorldLayout.CoastZ(x), lip = WorldLayout.DropOff(x, coast);
+                        var p = new P2(x, coast + lip + R(45f, 170f));
+                        if (!Worth(p, 1f) || !Seabed(c, p, 24f, 46f, out float depth)) continue;
+                        Try(p, new P2(0f, -1f), 1f - MathF.Abs(depth - 32f) / 24f, StoneLook.Sea);
                     }
+                    break;
+                case RuneSetting.Reef:
+                case RuneSetting.Kelp:
+                case RuneSetting.Flats:
+                    // on the shelf, in a reach of its kind, a dive off a beach
+                    for (int i = 0; i < 4000; i++)
+                    {
+                        float x = Along(rune.Setting, rnd, c.Strict, out bool kind);
+                        if (c.Strict && !kind) continue;
+                        float coast = WorldLayout.CoastZ(x), lip = WorldLayout.DropOff(x, coast);
+                        if (lip - 6f < WorldLayout.ShallowsOut + 4f) continue;
+                        var p = new P2(x, coast + R(WorldLayout.ShallowsOut + 4f, lip - 6f));
+                        if (!Worth(p, kind ? 3f : 1f) || !Seabed(c, p, 4.5f, 15f, out float depth, beach: 160f, laid: 30f)) continue;
+                        Try(p, new P2(0f, -1f), (kind ? 2f : 0f) + 1f - MathF.Abs(depth - 9f) / 12f, StoneLook.Sea);
+                    }
+                    break;
+                case RuneSetting.Gorge:
+                    // out in the deep off the canyons, low between the tall rocks (mesas and ridges) where the floor is level (off
+                    // another kind of seabed if the canyons have no room: the reef's pinnacles stand as tall)
+                    for (int i = 0; i < 5000; i++)
+                    {
+                        float x = Along(rune.Setting, rnd, c.Strict, out bool kind);
+                        if (c.Strict && !kind) continue;
+                        float coast = WorldLayout.CoastZ(x), lip = WorldLayout.DropOff(x, coast);
+                        var p = new P2(x, coast + lip + R(25f, 170f));
+                        if (!Worth(p, kind ? 3.5f : 1.5f)) continue;
+                        float sunk = -Prominence(c, p, 16f);
+                        if (sunk < 3f || !Seabed(c, p, 28f, 62f, out float depth, walls: true, storm: 20f)) continue;
+                        Try(p, new P2(0f, -1f), (kind ? 2f : 0f) + MathF.Min(sunk, 9f) / 6f - MathF.Abs(depth - 45f) / 40f, StoneLook.Sea);
+                    }
+                    break;
+                case RuneSetting.Wreck:
+                    // a few strokes off the wreck on the shelf, its back to the ship: one floats in front and sees it beyond
+                    foreach (var pl in SeaPlaces.Get(hf).Where(q => q.Kind == SeaPlaceKind.Wreck))
+                        for (int i = 0; i < 800; i++)
+                        {
+                            float a = R(0f, MathF.Tau), d = R(pl.Radius + 3f, pl.Radius + 16f);
+                            var p = pl.At + new P2(MathF.Cos(a), MathF.Sin(a)) * d;
+                            if (!Worth(p, 1f) || !Seabed(c, p, 4.5f, 19f, out _, places: false, crystal: 20f, storm: 12f)) continue;
+                            // (its back to the ship, or else beside it)
+                            Try(p, p - pl.At, 1f - (d - pl.Radius) / 30f, StoneLook.Sea);
+                            Try(p, new P2(pl.At.Z - p.Z, p.X - pl.At.X), 0.6f - (d - pl.Radius) / 30f, StoneLook.Sea);
+                            Try(p, new P2(p.Z - pl.At.Z, pl.At.X - p.X), 0.6f - (d - pl.Radius) / 30f, StoneLook.Sea);
+                        }
+                    break;
+                case RuneSetting.Drowned:
+                    // in drowned Underholm, by its square, off the houses and columns, best with its back to the fountain and the
+                    // chapel beyond it: one floats in front and sees the town over the stone
+                    foreach (var pl in SeaPlaces.Get(hf).Where(q => q.Kind == SeaPlaceKind.Town))
+                    {
+                        var chapel = pl.Part(SeaPartKind.Chapel)?.At ?? pl.At;
+                        for (int i = 0; i < 1500; i++)
+                        {
+                            float a = R(0f, MathF.Tau), d = R(6.5f, 22f);
+                            var p = pl.At + new P2(MathF.Cos(a), MathF.Sin(a)) * d;
+                            if (!Worth(p, 2f) || !Seabed(c, p, 16f, 56f, out _, places: false, crystal: 20f, storm: 12f)) continue;
+                            float lined = Toward(p, pl.At).X * Toward(p, chapel).X + Toward(p, pl.At).Z * Toward(p, chapel).Z;
+                            // (its back to the town; or its face to the fountain, or along the square, where that is all the room)
+                            Try(p, p - pl.At, 1f + lined - d / 40f, StoneLook.Sea);
+                            Try(p, pl.At - p, 0.5f - d / 40f, StoneLook.Sea);
+                            Try(p, new P2(pl.At.Z - p.Z, p.X - pl.At.X), 0.3f - d / 40f, StoneLook.Sea);
+                            Try(p, new P2(p.Z - pl.At.Z, pl.At.X - p.X), 0.3f - d / 40f, StoneLook.Sea);
+                        }
+                    }
+                    break;
+                case RuneSetting.Trench:
+                    // on the trench's floor, off the grotto, its face up the trench toward the coast
+                    for (int i = 0; i < 4000; i++)
+                    {
+                        float x = WorldLayout.TrenchX + R(-70f, 70f), coast = WorldLayout.CoastZ(x), lip = WorldLayout.DropOff(x, coast);
+                        var p = new P2(x, coast + lip + R(-10f, 170f));
+                        if (!Worth(p, 2f) || SeaPlaces.Taken(hf, p.X, p.Z, 10f) || !Seabed(c, p, 50f, 100f, out float depth, places: false, crystal: 20f, storm: 12f)) continue;
+                        Try(p, new P2(0f, -1f), depth / 75f, StoneLook.Sea);
+                    }
+                    break;
+                case RuneSetting.Jellies:
+                    // on the floor under a cloud of jellyfish (SeaRoutes' homes: they drift there)
+                    foreach (var home in SeaRoutes.Get(hf).Homes.Where(h => h.Kind == SeaCreature.Jellyfish))
+                        for (int j = 0; j < 60; j++)
+                        {
+                            float a = R(0f, MathF.Tau), d = R(0f, 9f);
+                            var p = new P2(home.X, home.Z) + new P2(MathF.Cos(a), MathF.Sin(a)) * d;
+                            if (!Worth(p, 1f) || !Seabed(c, p, 14f, 60f, out _, storm: 15f)) continue;
+                            Try(p, new P2(0f, -1f), 1f - d / 18f - MathF.Abs(home.Y - c.G(p) - 9f) / 40f, StoneLook.Sea);
+                        }
                     break;
                 case RuneSetting.Cave:
                     return InCave(c, rune, seed, apart);
@@ -501,7 +601,7 @@ namespace Hearthwick.Runestones.Model
             var hf = c.Hf;
             var p = s.At;
             if (!WorldLayout.Inside(p.X, p.Z, WorldLayout.EdgeMargin + 30f)) return false;
-            if (WorldLayout.Storm(p.X, p.Z) > 0f || Ring(p, 40f, q => -WorldLayout.Storm(q.X, q.Z)) < 0f) return false;
+            if (WorldLayout.Storm(p.X, p.Z) > 0f || Ring(p, s.Look == StoneLook.Sea ? 10f : 40f, q => -WorldLayout.Storm(q.X, q.Z)) < 0f) return false;
             if (!mountains && WorldLayout.InMountains(p)) return false;
             // the ground under the stone and in front of it: dry (on the seabed: under water all of it) and level
             bool sea = s.Look == StoneLook.Sea;
@@ -519,6 +619,8 @@ namespace Hearthwick.Runestones.Model
                 if (Cliffs.Angle(hf, q.X, q.Z, 0.8f) > (mountains ? 20f : 18f)) return false;
             }
             if (hi - lo > (mountains ? 0.7f : 0.8f)) return false;
+            // (under the sea, off whatever of a sunken place lies there: by the wreck, in the drowned town)
+            if (sea && (SeaPlaces.Taken(hf, p.X, p.Z, 2.2f) || SeaPlaces.Taken(hf, stand.X, stand.Z, 1.4f) || SeaPlaces.Taken(hf, s.ToWorld(0f, -s.Thick - 1.4f).X, s.ToWorld(0f, -s.Thick - 1.4f).Z, 1f))) return false;
             return Off(c, p, RuneStone.Clear) && Off(c, stand, 1.5f);
         }
 
@@ -537,28 +639,56 @@ namespace Hearthwick.Runestones.Model
             return true;
         }
 
-        /// <summary>Seabed a diver gets to: deep enough to dive for it, level, off the sunken places, the crystal, the clams
-        /// and what the seed laid out, out of the mist, with a beach to swim out from.</summary>
-        static bool Seabed(Ctx c, P2 p, out float depth)
+        /// <summary>Seabed `min` to `max` metres down: level (with no rock standing up round it, unless `walls`), off the
+        /// sunken places (unless it is about one of them: then the stone keeps off their parts, Room), the crystal, the
+        /// clams, the creatures' homes and what the seed laid out, out of the mist; with a beach within `beach` to swim out
+        /// from, if that is asked.</summary>
+        static bool Seabed(Ctx c, P2 p, float min, float max, out float depth, float beach = 0f, bool walls = false, bool places = true, float laid = 80f, float crystal = 70f, float storm = 40f)
         {
             var hf = c.Hf;
             depth = 0f;
-            if (!WorldLayout.Inside(p.X, p.Z, WorldLayout.EdgeMargin + 30f) || WorldLayout.Storm(p.X, p.Z) > 0f || Ring(p, 40f, q => -WorldLayout.Storm(q.X, q.Z)) < 0f) return false;
+            if (!WorldLayout.Inside(p.X, p.Z, WorldLayout.EdgeMargin + 30f) || WorldLayout.Storm(p.X, p.Z) > 0f || Ring(p, storm, q => -WorldLayout.Storm(q.X, q.Z)) < 0f) return false;
             float water = hf.WaterAt(p.X, p.Z);
             if (float.IsNaN(water)) return false;
             float g = hf.Height(p.X, p.Z);
             depth = water - g;
-            if (depth is < 6f or > 13f || WorldLayout.LaidOutDist(p.X, p.Z) < 80f) return false;
+            if (depth < min || depth > max || WorldLayout.LaidOutDist(p.X, p.Z) < laid) return false;
             for (int k = 0; k < 8; k++)
             {
                 float a = MathF.Tau * k / 8f;
                 if (MathF.Abs(hf.Height(p.X + MathF.Cos(a) * 1.6f, p.Z + MathF.Sin(a) * 1.6f) - g) > 0.45f) return false;
-                if (hf.Height(p.X + MathF.Cos(a) * 5f, p.Z + MathF.Sin(a) * 5f) - g > 2.5f) return false;
+                if (!walls && hf.Height(p.X + MathF.Cos(a) * 5f, p.Z + MathF.Sin(a) * 5f) - g > 2.5f) return false;
             }
-            if (SeaPlaces.Taken(hf, p.X, p.Z, 25f) || (c.Crystal != null && (c.Crystal.At - p).Length < 70f)) return false;
+            if ((places && SeaPlaces.Taken(hf, p.X, p.Z, 25f)) || (c.Crystal != null && (c.Crystal.At - p).Length < crystal)) return false;
             if (SeaRoutes.Get(hf).Homes.Any(h => h.Kind != SeaCreature.Jellyfish && (new P2(h.X, h.Z) - p).Length < 8f)) return false;   // (the octopuses' and sea horses' homes)
             if (c.Finds.Deep.Any(q => (q - p).Length < 12f) || c.Moorings.Any(m => (m.At - p).Length < 40f)) return false;
-            return World.Beach.Near(hf, p, 150f).Any();
+            return beach <= 0f || World.Beach.Near(hf, p, beach).Any();
+        }
+
+        /// <summary>The kind of seabed a kind of place under the sea asks for (the reef, kelp, the sand, the canyons).</summary>
+        public static WorldLayout.SeaFloor? FloorOf(RuneSetting setting) => setting switch
+        {
+            RuneSetting.Reef => WorldLayout.SeaFloor.Reef, RuneSetting.Kelp => WorldLayout.SeaFloor.Kelp,
+            RuneSetting.Flats => WorldLayout.SeaFloor.Sand, RuneSetting.Gorge => WorldLayout.SeaFloor.Canyon, _ => null,
+        };
+
+        /// <summary>A place along the coast (its x): in a reach of the seabed the kind of place asks for, away from where it
+        /// blends into the next (`kind`); unless `strict`, now and then anywhere (where a coast has no room in such a
+        /// reach, the stone stands on another kind of seabed rather than nowhere).</summary>
+        static float Along(RuneSetting setting, Random rnd, bool strict, out bool kind)
+        {
+            var want = FloorOf(setting);
+            var reaches = WorldLayout.SeaReaches.Where(r => r.Kind == want && MathF.Min(r.X1 - 40f, 820f) > MathF.Max(r.X0 + 40f, -820f)).ToList();
+            float x;
+            if (reaches.Count > 0 && (strict || rnd.NextDouble() < 0.8))
+            {
+                var at = reaches[rnd.Next(reaches.Count)];
+                float a = MathF.Max(at.X0 + 40f, -820f), b = MathF.Min(at.X1 - 40f, 820f);
+                x = a + (float)rnd.NextDouble() * (b - a);
+            }
+            else x = -820f + (float)rnd.NextDouble() * 1640f;
+            kind = WorldLayout.SeaFloorAt(x) == want;
+            return x;
         }
 
         /// <summary>The stone in a cave: in a hall (not the bears' den, not past a chasm) with head room over it, off its

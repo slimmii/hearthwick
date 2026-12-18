@@ -362,15 +362,18 @@ entry as it happens. A / D turn the page, W / S change chapter, J or Esc shuts t
 world's: it is kept in its own file next to the save (`save.journal.json`), and what you catch in someone else's game is
 written in your own.
 
-**Rune stones:** sixteen standing stones stand about the world, each with a rune of its own cut into its face: one near
-Hearthwick, the others on a hilltop, deep in a wood, on a riverbank, on the shore of Mirror Lake, high over the sea, on a
-beach, by a lonely road, at the edge of the fields, out in the snows of the north and in its woods, up on the mountains'
-shelf, on a summit by its cairn, on the ranges along the valley's sides, in a cave and on the bottom of the sea (what
-each rune means hints at where its stone stands). Walk up to one and press E to lay a hand on it: the rune wakes stroke
+**Rune stones:** twenty-four standing stones stand about the world, each with a rune of its own cut into its face: one
+near Hearthwick, the others on a hilltop, deep in a wood, on a riverbank, on the shore of Mirror Lake, high over the sea,
+on a beach, by a lonely road, at the edge of the fields, out in the snows of the north and in its woods, up on the
+mountains' shelf, on a summit by its cairn, on the ranges along the valley's sides and in a cave; and nine on the bottom
+of the sea: on a coral reef, in a kelp forest, out on the sandy flats and beside the wreck on the shelf (a dive off the
+beach), and on the deep floor past the drop-off, in a gorge between the deep's tall rocks, in drowned Underholm, under a
+cloud of jellyfish and at the bottom of the trench (a long way down for a diver, easy for a mermaid). What each rune means
+hints at where its stone stands, and the sea's runes ring lower the deeper they lie. Walk up to one and press E to lay a hand on it: the rune wakes stroke
 by stroke, in the order it was cut, while the stone hums and chimes, then it flares, and a rubbing of it goes into your
 journal. Each stone you wake hums toward the nearest one you do not know yet: it goes on your map as a "?" with a dashed
 ring, somewhere within which it stands. A woken rune glows at night; one still asleep shows itself after dark by a faint
-shimmer running along its strokes. Collect them all: one, eight and all sixteen are deeds. The stones stand in the same
+shimmer running along its strokes. Collect them all: one, half of them, every rune under the sea and all twenty-four are deeds. The stones stand in the same
 places for everybody, but which runes you woke is yours (your journal). Others see you touch one, and the rune lights up
 for them too.
 
