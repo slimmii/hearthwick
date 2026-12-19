@@ -70,7 +70,7 @@ namespace Hearthwick.UI
 
             var levels = new[] { GraphicsLevel.Auto, GraphicsLevel.Low, GraphicsLevel.Medium, GraphicsLevel.High };
             Row("Quality", Loc.T("Sets everything below at once. Auto goes by your graphics card."),
-                levels.Select(l => (GraphicsFeature.LevelText(l), l == GraphicsFeature.Chosen, (Action)(() => GraphicsFeature.Choose(l)))).ToArray(), Loc.T("Quality"));
+                levels.Select(l => (GraphicsFeature.LevelText(l), l == GraphicsFeature.Chosen, (Action)(() => GraphicsFeature.Choose(l)))).ToArray(), Loc.T("Quality"), again: GraphicsFeature.AnyOwn);
             Rule();
             foreach (var o in GraphicsOption.All)
             {
@@ -86,7 +86,8 @@ namespace Hearthwick.UI
 
             hint = UiTheme.Label("", 15, UiTheme.Brown);
             hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            hint.CustomMinimumSize = new Vector2(0, 42);
+            // (as wide as the column from the start: a wrapping label without a width asks for a line per letter, and the panel keeps that height)
+            hint.CustomMinimumSize = new Vector2(col.CustomMinimumSize.X, 42);
             hint.VerticalAlignment = VerticalAlignment.Center;
             hint.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(hint);
@@ -102,8 +103,9 @@ namespace Hearthwick.UI
         void OnOff(string id, string name, string about, bool on, Action<bool> set) =>
             Row(id, about, new[] { (Loc.T("Off"), !on, (Action)(() => set(false))), (Loc.T("On"), on, (Action)(() => set(true))) }, name);
 
-        /// <summary>A row: its name (with a star when it is the player's own choice) and its choices side by side.</summary>
-        void Row(string id, string about, (string Text, bool On, Action Pick)[] choices, string name, bool own = false)
+        /// <summary>A row: its name (with a star when it is the player's own choice) and its choices side by side. again: the one
+        /// in force can be picked too (the level, to undo one's own choices).</summary>
+        void Row(string id, string about, (string Text, bool On, Action Pick)[] choices, string name, bool own = false, bool again = false)
         {
             var row = UiTheme.HBox(6);
             row.Name = id;
@@ -116,7 +118,7 @@ namespace Hearthwick.UI
             row.AddChild(l);
             foreach (var (text, on, pick) in choices)
             {
-                var b = UiTheme.Button(text, on ? null : pick, 16, Choice);
+                var b = UiTheme.Button(text, on && !again ? null : pick, 16, Choice);
                 b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 if (on)
                 {
