@@ -81,6 +81,7 @@ namespace Hearthwick.World
                     nodes.Near.Mesh = ChunkArrayMesh(d);
                     nodes.Far.Mesh = ChunkArrayMesh(FarArrays(d));
                 }
+            if (groundTex != null) { WriteGround(r.Z0, r.Z1); groundImg.SetData(HF.NX, HF.NZ, false, Image.Format.Rh, groundBytes); groundTex.Update(groundImg); }
             if (heightShape == null) return;
             int n = HF.NX;
             for (int iz = r.Z0; iz <= r.Z1; iz++)
@@ -424,6 +425,53 @@ namespace Hearthwick.World
         /// <summary>The colour the water's surface has seen from under it.</summary>
         public void Underside(Color water) => waterMat?.SetShaderParameter("under", water);
 
+        bool? detailedWater;
+        static Shader simpleWater;
+        // the ground's heights for the simple water: a half float per heightfield sample less the lake level, and the image
+        // and bytes it is made from (kept to follow changes); only made once the simple water is asked for
+        ImageTexture groundTex;
+        Image groundImg;
+        byte[] groundBytes;
+
+        /// <summary>The water that reads the screen and the depth behind it, or (the graphics settings' Simple) the one that
+        /// does without the copies of them that takes every frame: the same shader with WATER_SIMPLE defined, which goes by
+        /// the ground's heights and lets the ground show through by blending.</summary>
+        public bool DetailedWater
+        {
+            get => detailedWater ?? true;
+            set
+            {
+                if (waterMat == null || detailedWater == value) return;
+                detailedWater = value;
+                var full = GD.Load<Shader>("res://Shaders/water.gdshader");
+                if (value) { waterMat.Shader = full; return; }
+                if (groundTex == null)
+                {
+                    groundBytes = new byte[HF.NX * HF.NZ * 2];
+                    WriteGround(0, HF.NZ - 1);
+                    groundImg = Image.CreateFromData(HF.NX, HF.NZ, false, Image.Format.Rh, groundBytes);
+                    groundTex = ImageTexture.CreateFromImage(groundImg);
+                }
+                waterMat.Shader = simpleWater ??= new Shader { Code = "#define WATER_SIMPLE\n" + full.Code };
+                waterMat.SetShaderParameter("ground_tex", groundTex);
+                waterMat.SetShaderParameter("ground_map", new Vector4(Heightfield.WorldX(0), Heightfield.WorldZ(0), WorldLayout.Cell, HF.LakeLevel));
+            }
+        }
+
+        /// <summary>Writes rows z0..z1 of the heights into the bytes of the simple water's texture (from the lake level, where a
+        /// half float is the most precise).</summary>
+        void WriteGround(int z0, int z1)
+        {
+            int n = HF.NX;
+            float lake = HF.LakeLevel;
+            System.Threading.Tasks.Parallel.For(Math.Max(0, z0), Math.Min(HF.NZ - 1, z1) + 1, iz =>
+            {
+                var row = groundBytes.AsSpan(iz * n * 2, n * 2);
+                for (int ix = 0; ix < n; ix++)
+                    System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(row.Slice(ix * 2), BitConverter.HalfToInt16Bits((Half)(HF.H[iz * n + ix] - lake)));
+            });
+        }
+
         MeshInstance3D seaSheet, farSea;
 
         /// <summary>The sea's surface drawn or not: building on the seabed one looks down through it (Diving/DivingFeature.cs).</summary>
@@ -435,7 +483,8 @@ namespace Hearthwick.World
 
         void BuildWater()
         {
-            waterMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/water.gdshader") };
+            waterMat = new ShaderMaterial();
+            DetailedWater = DisplayServer.GetName() == "headless" || GraphicsFeature.Preset.DetailedWater;
             waterMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
             // the sea / lake / low ground sheet: a subdivided plane over the valley's square at the water level (north of
             // it the mountains stand on the uplands, far above any water), and a coarse one far past the south edge so

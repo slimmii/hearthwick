@@ -8,6 +8,11 @@
 // white out at sea; in the shallows it gives way to lines of surf running up the beach along the depth's contours. A
 // lake only chops a little. The rivers flow (Terrain.BuildWater gives their vertices the current in UV and a red of 0
 // in COLOR): their ripples and streaks of foam are carried down the stream.
+//
+// Two waters in one file: with WATER_SIMPLE defined (World/Terrain.cs DetailedWater, the graphics settings) it reads
+// neither the screen nor the depth, which spares the engine a copy of both every frame. How deep it is then comes from the
+// ground's heights, and what lies under it shows through by blending; only the ground makes foam (no rings round posts,
+// reeds or swimmers), and nothing under water shimmers.
 shader_type spatial;
 render_mode specular_disabled, cull_disabled, depth_draw_always;
 
@@ -49,8 +54,15 @@ bool in_boat(vec4 b, vec2 p) {
 	return abs(lx) < mix(HULL[i], HULL[min(i + 1, 16)], fract(f));
 }
 
+#ifdef WATER_SIMPLE
+// the ground's height at each heightfield sample, less ground_map.w
+uniform sampler2D ground_tex : filter_linear, repeat_disable;
+// the first sample's world x and z, the spacing of the samples, the height the texture's values are measured from
+uniform vec4 ground_map = vec4(0.0, 0.0, 2.0, 0.0);
+#else
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+#endif
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 // Waves.Build: r how big the waves are, g the depth / DEPTH_SCALE, b how much it is the sea; over x, z in [-1024, 1024]
 uniform sampler2D wave_tex : hint_default_black, filter_linear, repeat_disable;
@@ -106,9 +118,20 @@ void vertex() {
 		NORMAL = normalize((inverse(MODEL_MATRIX) * vec4(normalize(n), 0.0)).xyz);
 	} else {
 		wave_info = vec4(0.0, 0.0, 0.0, 0.0);
-		VERTEX.y += sin(world_pos.x * 0.35 + TIME * 1.3) * 0.015 + cos(world_pos.z * 0.29 + TIME * 1.1) * 0.015;
+		float bob = sin(world_pos.x * 0.35 + TIME * 1.3) * 0.015 + cos(world_pos.z * 0.29 + TIME * 1.1) * 0.015;
+		VERTEX.y += bob;
+		world_pos.y += bob;
 	}
 }
+
+#ifdef WATER_SIMPLE
+// how deep the water is under this point (past the heightfield's edge: deep sea)
+float depth_here() {
+	vec2 uv = ((world_pos.xz - ground_map.xy) / ground_map.z + 0.5) / vec2(textureSize(ground_tex, 0));
+	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 30.0;
+	return world_pos.y - (texture(ground_tex, uv).r + ground_map.w);
+}
+#endif
 
 // ripples carried by a current: two copies of the noise slide down it half a cycle apart and take turns, so it never
 // stretches; along the current the noise is drawn out into streaks
@@ -132,6 +155,14 @@ float carried(vec2 p, vec2 cur, float t, out float streak) {
 
 void fragment() {
 	if (in_boat(hw_boat0, world_pos.xz) || in_boat(hw_boat1, world_pos.xz) || in_boat(hw_boat2, world_pos.xz) || in_boat(hw_boat3, world_pos.xz)) discard;
+#ifdef WATER_SIMPLE
+	// how far the eye looks through the water to the ground: the depth, longer the more slanting the look
+	float depth = depth_here();
+	// (over dry ground nothing shows through from afar, where the ground is drawn coarser and can dip under the water)
+	if (depth < -0.05) discard;
+	vec3 to_eye = normalize(INV_VIEW_MATRIX[3].xyz - world_pos);
+	float thickness = max(depth, 0.0) / max(abs(to_eye.y), 0.03);
+#else
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	vec4 ndc = vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	vec4 view = INV_PROJECTION_MATRIX * ndc;
@@ -139,6 +170,7 @@ void fragment() {
 	float scene_dist = -view.z;
 	float water_dist = -VERTEX.z;
 	float thickness = max(scene_dist - water_dist, 0.0);
+#endif
 
 	float t = hw_waves;
 	float size = wave_info.r, sea = wave_info.b, crest = wave_info.a;
@@ -159,13 +191,19 @@ void fragment() {
 		// from under the water: how straight up one looks at this bit of the surface (VIEW runs from it to the camera)
 		vec3 to_cam = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 		float overhead = smoothstep(0.55, 0.85, -to_cam.y);
-		vec3 sky = texture(screen_tex, SCREEN_UV + (n - 0.85) * 0.04 + NORMAL.xy * 0.03).rgb;
 		// (the colour of the water round it, so the surface runs out into it)
 		vec3 mirror = under * (0.82 + 0.2 * n);
 		ALBEDO = vec3(0.0);
 		ROUGHNESS = 1.0;
+#ifdef WATER_SIMPLE
+		// (the sky itself shows through; what is added to it is divided by the alpha it will be blended with)
+		ALPHA = 1.0 - overhead * 0.9;
+		EMISSION = (mirror * (1.0 - overhead) + (shallow * 0.2 + vec3(0.35) * rip) * overhead) / ALPHA;
+#else
+		vec3 sky = texture(screen_tex, SCREEN_UV + (n - 0.85) * 0.04 + NORMAL.xy * 0.03).rgb;
 		EMISSION = mix(mirror, sky * 1.15 + shallow * 0.2, overhead) + vec3(0.35) * rip * overhead;
 		ALPHA = 1.0;
+#endif
 	} else {
 		float d = clamp(thickness / 2.2, 0.0, 1.0);
 		vec3 col = mix(shallow, deep, d);
@@ -203,10 +241,15 @@ void fragment() {
 		col = mix(col, vec3(0.78, 0.92, 0.98) * mix(1.0, 0.25, hw_night), fres * 0.22 * (1.0 - foam));
 
 		// see the ground through shallow water
-		vec3 behind = texture(screen_tex, SCREEN_UV + (n - 0.85) * 0.01 + NORMAL.xy * 0.01).rgb;
 		float clarity = (1.0 - d) * 0.55 * (1.0 - foam);
+#ifdef WATER_SIMPLE
+		ALBEDO = col;
+		ALPHA = 1.0 - clarity;
+#else
+		vec3 behind = texture(screen_tex, SCREEN_UV + (n - 0.85) * 0.01 + NORMAL.xy * 0.01).rgb;
 		ALBEDO = mix(col, behind, clarity);
 		ALPHA = 1.0;
+#endif
 		ROUGHNESS = 1.0;
 		float sparkle = smoothstep(0.955, 0.985, n) * (1.0 - hw_night) * (1.0 - foam);
 		EMISSION = vec3(0.6) * sparkle + ALBEDO * 0.05;

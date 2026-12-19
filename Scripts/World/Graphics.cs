@@ -1,17 +1,20 @@
 // How much the graphics card is asked to do: Low, Medium or High, or Auto (Low on integrated graphics and on the OpenGL
-// fallback, High on a graphics card of its own). Chosen in the pause menu or on the title screen and kept in
-// user://settings.cfg (as the language is); --graphics=low|medium|high|auto sets it for one run without keeping it.
+// fallback, High on a graphics card of its own). Chosen on the graphics screen (UI/GraphicsScreen.cs, from the pause menu and
+// the title screen) and kept in user://settings.cfg (as the language is); --graphics=low|medium|high|auto sets it for one
+// run without keeping it, and without the player's own choices. Those (GraphicsOptions.cs) lie over the level one by one.
 // High is the game as it was drawn before there was a choice. A level sets:
 //  - how many pixels the world is drawn in at most (RenderScale reads Level.MaxPixels) and how it is scaled up;
 //  - anti-aliasing (MSAA, or the cheaper FXAA), ambient occlusion and glow;
 //  - the sun's shadows: the atlas, how soft and how far. Every level keeps High's four splits: with two, the shadows of
 //    small things blinked on and off from frame to frame on a Mac (Low and Medium, 2026-12-16);
+//  - whether the water reads the screen and the depth behind it (DetailedWater: Terrain.DetailedWater);
 //  - how far small things are drawn (Reach): every visibility range in the world that ends within ReachUpTo metres is
 //    brought in by it, a far stand-in starts that much sooner (so it still takes over where the near one stops), and
 //    what is seen from farther (landmarks, the far trees) stays as it was. Nodes made later are caught as they enter
 //    the tree, and the ranges a node was given are kept in its meta, so changing the level back restores them.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Godot;
 using Hearthwick.Core;
@@ -26,7 +29,7 @@ namespace Hearthwick.World
     public sealed record GraphicsPreset(
         string Name, int MaxPixels, Viewport.Scaling3DModeEnum Upscale, Viewport.Msaa Msaa, Viewport.ScreenSpaceAAEnum ScreenAA,
         bool Ssao, bool Glow, bool Debanding, int ShadowAtlas, RenderingServer.ShadowQuality SoftShadows,
-        DirectionalLight3D.ShadowMode ShadowSplits, float ShadowDistance, float Reach);
+        DirectionalLight3D.ShadowMode ShadowSplits, float ShadowDistance, float Reach, bool DetailedWater);
 
     [GameFeature("graphics", 955)]
     public sealed partial class GraphicsFeature : Node, IGameFeature
@@ -38,13 +41,13 @@ namespace Hearthwick.World
 
         public static readonly GraphicsPreset Low = new("low", 1280 * 720, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: false, Glow: false, Debanding: false, ShadowAtlas: 2048, RenderingServer.ShadowQuality.Hard,
-            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 60f, Reach: 0.55f);
+            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 60f, Reach: 0.55f, DetailedWater: false);
         public static readonly GraphicsPreset Medium = new("medium", 1920 * 1080, Viewport.Scaling3DModeEnum.Fsr, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: true, Glow: true, Debanding: true, ShadowAtlas: 4096, RenderingServer.ShadowQuality.SoftVeryLow,
-            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 85f, Reach: 0.8f);
+            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 85f, Reach: 0.8f, DetailedWater: true);
         public static readonly GraphicsPreset High = new("high", 2560 * 1440, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Msaa2X,
             Viewport.ScreenSpaceAAEnum.Disabled, Ssao: true, Glow: true, Debanding: true, ShadowAtlas: 4096, RenderingServer.ShadowQuality.SoftLow,
-            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 110f, Reach: 1f);
+            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 110f, Reach: 1f, DetailedWater: true);
 
         /// <summary>The level chosen (Auto included).</summary>
         public static GraphicsLevel Chosen { get; private set; } = Load();
@@ -52,7 +55,27 @@ namespace Hearthwick.World
         public static GraphicsLevel AutoLevel => DetectLevel();
         /// <summary>The level in force.</summary>
         public static GraphicsLevel Level => Chosen == GraphicsLevel.Auto ? AutoLevel : Chosen;
-        public static GraphicsPreset Preset => Level switch { GraphicsLevel.Low => Low, GraphicsLevel.Medium => Medium, _ => High };
+        /// <summary>The level in force as it comes, without the player's own choices.</summary>
+        static GraphicsPreset Plain => Level switch { GraphicsLevel.Low => Low, GraphicsLevel.Medium => Medium, _ => High };
+        static GraphicsPreset preset;
+        /// <summary>What is in force: the level with the player's own choices over it.</summary>
+        public static GraphicsPreset Preset
+        {
+            get
+            {
+                if (preset != null) return preset;
+                var p = Plain;
+                foreach (var o in GraphicsOption.All) if (Own.TryGetValue(o.Key, out var v)) p = o.Set(p, v);
+                return preset = p;
+            }
+        }
+
+        static Dictionary<string, string> own;
+        /// <summary>The settings the player chose apart from the level, by key.</summary>
+        static Dictionary<string, string> Own => own ??= LoadOwn();
+        public static bool IsOwn(GraphicsOption o) => Own.ContainsKey(o.Key);
+        public static bool AnyOwn => Own.Count > 0;
+
         public static GraphicsFeature Instance { get; private set; }
         public static event Action Changed;
 
@@ -72,6 +95,19 @@ namespace Hearthwick.World
             return cfg.Load(File) == Error.Ok ? Parse((string)cfg.GetValue("graphics", "level", "auto")) : GraphicsLevel.Auto;
         }
 
+        static Dictionary<string, string> LoadOwn()
+        {
+            var d = new Dictionary<string, string>();
+            var cfg = new ConfigFile();
+            if (Args.Has("graphics") || cfg.Load(File) != Error.Ok) return d;
+            foreach (var o in GraphicsOption.All)
+            {
+                string v = (string)cfg.GetValue("graphics", o.Key, "");
+                if (o.Has(v)) d[o.Key] = v;
+            }
+            return d;
+        }
+
         static GraphicsLevel? detected;
         static GraphicsLevel DetectLevel()
         {
@@ -88,26 +124,78 @@ namespace Hearthwick.World
             return detected.Value;
         }
 
-        /// <summary>Chooses a level, keeps it in the settings and applies it.</summary>
+        /// <summary>Chooses a level, keeps it in the settings (the settings changed one by one go back to it) and applies it.</summary>
         public static void Choose(GraphicsLevel level)
         {
             Chosen = level;
             var cfg = new ConfigFile();
             cfg.Load(File);
             cfg.SetValue("graphics", "level", level.ToString().ToLowerInvariant());
+            foreach (var o in GraphicsOption.All) if (cfg.HasSectionKey("graphics", o.Key)) cfg.EraseSectionKey("graphics", o.Key);
             cfg.Save(File);
+            Own.Clear();
+            InForce();
+        }
+
+        /// <summary>Sets one setting over the level, keeps it and applies it (what the level has anyway is no longer an own choice).</summary>
+        public static void Set(GraphicsOption o, string value)
+        {
+            if (!o.Has(value)) return;
+            var cfg = new ConfigFile();
+            cfg.Load(File);
+            if (o.Get(Plain) == value)
+            {
+                Own.Remove(o.Key);
+                if (cfg.HasSectionKey("graphics", o.Key)) cfg.EraseSectionKey("graphics", o.Key);
+            }
+            else { Own[o.Key] = value; cfg.SetValue("graphics", o.Key, value); }
+            cfg.Save(File);
+            InForce();
+        }
+
+        static void InForce()
+        {
+            preset = null;
             Instance?.Apply();
             Changed?.Invoke();
         }
 
-        /// <summary>The next level round (for the menus' button): Auto, Low, Medium, High.</summary>
-        public static void Cycle() => Choose((GraphicsLevel)(((int)Chosen + 1) % 4));
+        // ---- the window (kept in [window]; what was never chosen is left as the project and the command line have it)
+
+        public static bool Fullscreen => DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
+        public static bool VSync => DisplayServer.WindowGetVsyncMode() != DisplayServer.VSyncMode.Disabled;
+
+        public static void SetFullscreen(bool on) { Keep("fullscreen", on); ShowFullscreen(on); Changed?.Invoke(); }
+        public static void SetVSync(bool on) { Keep("vsync", on); SyncFrames(on); Changed?.Invoke(); }
+
+        static void ShowFullscreen(bool on) => DisplayServer.WindowSetMode(on ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
+        static void SyncFrames(bool on) => DisplayServer.WindowSetVsyncMode(on ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+
+        static void Keep(string key, bool on)
+        {
+            var cfg = new ConfigFile();
+            cfg.Load(File);
+            cfg.SetValue("window", key, on);
+            cfg.Save(File);
+        }
+
+        static bool windowDone;
+        /// <summary>The window as it was chosen, once at the start (a new game makes the features again). A run for a level of
+        /// its own (--graphics) keeps the window it was given.</summary>
+        static void WindowAtStart()
+        {
+            if (windowDone) return;
+            windowDone = true;
+            var cfg = new ConfigFile();
+            if (Args.Has("graphics") || cfg.Load(File) != Error.Ok) return;
+            if (cfg.HasSectionKey("window", "fullscreen") && (bool)cfg.GetValue("window", "fullscreen") != Fullscreen) ShowFullscreen(!Fullscreen);
+            if (cfg.HasSectionKey("window", "vsync") && (bool)cfg.GetValue("window", "vsync") != VSync) SyncFrames(!VSync);
+        }
 
         static string LevelName(GraphicsLevel l) => Loc.T(l switch { GraphicsLevel.Low => "Low", GraphicsLevel.Medium => "Medium", GraphicsLevel.High => "High", _ => "Auto" });
 
-        /// <summary>The menus' button's text, e.g. "Graphics: Auto (Low)".</summary>
-        public static string ButtonText => Loc.F("Graphics: {0}", Chosen == GraphicsLevel.Auto
-            ? Loc.F("Auto ({0})", LevelName(AutoLevel)) : LevelName(Chosen));
+        /// <summary>A level as the screen names it, e.g. "Auto (Low)".</summary>
+        public static string LevelText(GraphicsLevel l) => l == GraphicsLevel.Auto ? Loc.F("Auto ({0})", LevelName(AutoLevel)) : LevelName(l);
 
         public void Init(GameWorld w)
         {
@@ -117,6 +205,7 @@ namespace Hearthwick.World
             ProcessMode = ProcessModeEnum.Always;
             if (headless) return;
             GetTree().NodeAdded += OnNodeAdded;
+            WindowAtStart();
             // after every feature has made its nodes
             Callable.From(Apply).CallDeferred();
         }
@@ -158,7 +247,7 @@ namespace Hearthwick.World
                 env.GlowEnabled = p.Glow;
             }
             // half-size ambient occlusion at medium quality is Godot's default; low quality on Medium
-            RenderingServer.EnvironmentSetSsaoQuality(p == High ? RenderingServer.EnvironmentSsaoQuality.Medium : RenderingServer.EnvironmentSsaoQuality.Low,
+            RenderingServer.EnvironmentSetSsaoQuality(Level == GraphicsLevel.High ? RenderingServer.EnvironmentSsaoQuality.Medium : RenderingServer.EnvironmentSsaoQuality.Low,
                 true, 0.5f, 2, 50f, 300f);
             RenderingServer.DirectionalShadowAtlasSetSize(p.ShadowAtlas, true);
             RenderingServer.DirectionalSoftShadowFilterSetQuality(p.SoftShadows);
@@ -168,6 +257,7 @@ namespace Hearthwick.World
                 sun.DirectionalShadowMode = p.ShadowSplits;
                 sun.DirectionalShadowMaxDistance = p.ShadowDistance;
             }
+            if (world.Terrain != null) world.Terrain.DetailedWater = p.DetailedWater;
             int n = ReachAll(world, p.Reach);
             GD.Print($"[graphics] {Chosen} -> {p.Name}: {n} visibility ranges at {p.Reach * 100f:0}%");
         }
@@ -219,10 +309,12 @@ namespace Hearthwick.World
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.Add("graphics", "The graphics level (what the pause menu's Graphics button sets): auto, low, medium or high. Without level " +
-                "it only reports: the chosen level, what auto comes to on this machine, the graphics card and the settings in force. " +
+            r.Add("graphics", "The graphics level (the pause menu's Graphics screen): auto, low, medium or high, and the settings one by one over it " +
+                "(option and value; options lists them with what is in force, own those that differ from the level). Without them it only reports: the chosen level, what auto comes to on this machine, the graphics card and the settings in force. " +
                 "census=true adds the triangles in range of the camera by kind of node (the heaviest first), to find what to draw less of.",
                 S.Object(("level", S.Str("The level to choose (kept in the settings).", "auto", "low", "medium", "high")),
+                    ("option", S.Str("One setting to change, kept (resolution, antialiasing, shadows, water, reach, ssao, glow).", GraphicsOption.All.Select(o => o.Key).ToArray())),
+                    ("value", S.Str("What to set the option to (a wrong one answers with the choices).")),
                     ("census", S.Bool("Also count the triangles in range by kind of node.")),
                     ("try_atlas", S.Num("Trial, not kept: the sun's shadow atlas size.")),
                     ("try_distance", S.Num("Trial, not kept: the sun's shadow distance.")),
@@ -230,6 +322,13 @@ namespace Hearthwick.World
                     ("try_soft", S.Num("Trial, not kept: the soft shadow quality, 0 (hard) to 5."))), async (c, a) =>
                 {
                     if (a.Has("level")) Choose(Parse(a.Str("level")));
+                    if (a.Has("option"))
+                    {
+                        var opt = GraphicsOption.Find(a.Str("option"));
+                        if (opt == null) return McpToolResult.Error("no such option: " + string.Join(", ", GraphicsOption.All.Select(x => x.Key)));
+                        if (!opt.Has(a.Str("value", ""))) return McpToolResult.Error($"{opt.Key} is one of: " + string.Join(", ", opt.Choices.Select(x => x.Value)));
+                        Set(opt, a.Str("value"));
+                    }
                     if (a.OptNum("try_atlas") is double ta) RenderingServer.DirectionalShadowAtlasSetSize((int)ta, true);
                     if (a.OptNum("try_soft") is double ts) RenderingServer.DirectionalSoftShadowFilterSetQuality((RenderingServer.ShadowQuality)(int)ts);
                     if (world.Time?.Sun is { } tsun)
@@ -257,6 +356,9 @@ namespace Hearthwick.World
                         ["shadow_atlas"] = p.ShadowAtlas, ["soft_shadows"] = p.SoftShadows.ToString(),
                         ["shadow_splits"] = p.ShadowSplits.ToString(), ["shadow_distance"] = p.ShadowDistance,
                         ["reach"] = p.Reach,
+                        ["options"] = new JsonObject(GraphicsOption.All.Select(x => KeyValuePair.Create(x.Key, (JsonNode)x.Get(p)))),
+                        ["own"] = new JsonArray(Own.Keys.Select(k => (JsonNode)k).ToArray()),
+                        ["fullscreen"] = Fullscreen, ["vsync"] = VSync,
                     };
                     if (world.Time?.Sun is { } ssun)
                         o["sun"] = new JsonObject { ["splits"] = ssun.DirectionalShadowMode.ToString(), ["distance"] = ssun.DirectionalShadowMaxDistance,
