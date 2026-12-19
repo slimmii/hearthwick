@@ -133,6 +133,10 @@ namespace Hearthwick.Caves
         const float Outside = 0.08f;
         /// <summary>The cliff's grey (Shaders/terrain.gdshader's rock, about): the cave's rock turns to it at the rim of the mouth.</summary>
         static readonly Color Cliff = new(0.5f, 0.49f, 0.485f);
+        /// <summary>How far the mouth's pieces (its ground, the face round it, its rock) are drawn: past where the terrain's
+        /// near chunk with the hole for it is, wherever in the chunk the mouth is and at every graphics level (over 500 m a
+        /// level does not bring it in), or the hole would show from afar.</summary>
+        static readonly float MouthRange = Terrain.FarFrom + 100f;
 
         int Rock(Node3D node, Cave c, CaveMesh m, List<int> tris)
         {
@@ -171,8 +175,8 @@ namespace Hearthwick.Caves
                 // the sun's shadow: inside, the mountain over it does)
                 var ctr = (lo + hi) * 0.5f;
                 bool mouth = new P2(ctr.X - c.Foot.X, ctr.Z - c.Foot.Z).Length < BlockSize + 8f;
-                mi.VisibilityRangeEnd = mouth ? Terrain.FarFrom + 30f : BlockRange;
-                mi.VisibilityRangeEndMargin = 20f;
+                mi.VisibilityRangeEnd = mouth ? MouthRange : BlockRange;
+                mi.VisibilityRangeEndMargin = mouth ? 0f : 20f;
                 mi.CastShadow = mouth ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
                 node.AddChild(mi);
             }
@@ -237,7 +241,7 @@ namespace Hearthwick.Caves
                 }
             }
             var mi = new MeshInstance3D { Name = "Ground", Mesh = Arrays(v, nr, col, uv, terrain.GroundMaterial) };
-            mi.VisibilityRangeEnd = Terrain.FarFrom; mi.VisibilityRangeEndMargin = 24f;
+            mi.VisibilityRangeEnd = MouthRange;
             node.AddChild(mi);
         }
 

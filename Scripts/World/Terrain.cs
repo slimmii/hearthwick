@@ -52,13 +52,15 @@ namespace Hearthwick.World
             for (int i = 0; i < data.Length; i++)
             {
                 var near = ChunkMesh(data[i]);
-                near.VisibilityRangeEnd = FarFrom; near.VisibilityRangeEndMargin = 24f;
                 AddChild(near);
                 var lo = ChunkMesh(far[i]);
                 lo.Name += "_far";
                 lo.VisibilityRangeBegin = FarFrom; lo.VisibilityRangeBeginMargin = 24f;
                 lo.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 AddChild(lo);
+                // (the near one has no range of its own: it is drawn exactly while the far one is not. With a range each, a
+                // chunk within the margin was drawn by neither after the camera jumped there: a hole like a blue lake)
+                near.VisibilityParent = near.GetPathTo(lo);
                 chunkNodes[(data[i].Cx, data[i].Cz)] = (near, lo);
             }
             BuildCollision();
