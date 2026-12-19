@@ -1,7 +1,7 @@
 // The ground's meshes (32 x 44 chunks of 64 m, painted with vertex colours: meadow greens, sand at the water and along
 // the beaches, rock on steep slopes and cliffs, snow on the peaks, dirt roads, cobbled plazas and streets, the railway's
 // gravel bed and paved platforms), its collision (one HeightMapShape3D) and the water (a sheet at sea level that runs on
-// to the horizon, and a ribbon along every river).
+// to the horizon, and a ribbon along every river; how deep it is the water shader reads from a texture of the heights).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -23,6 +23,11 @@ namespace Hearthwick.World
         readonly Dictionary<(int, int), (MeshInstance3D Near, MeshInstance3D Far)> chunkNodes = new();
         HeightMapShape3D heightShape;
         float[] heightData;
+        /// <summary>The ground's heights for the water shader (how deep the water is: Shaders/water.gdshader), a half float
+        /// per heightfield sample less the lake level, and the image and bytes it is made from (kept to follow changes).</summary>
+        ImageTexture groundTex;
+        Image groundImg;
+        byte[] groundBytes;
 
         public void Build(Heightfield hf)
         {
@@ -69,6 +74,12 @@ namespace Hearthwick.World
                     nodes.Near.Mesh = ChunkArrayMesh(d);
                     nodes.Far.Mesh = ChunkArrayMesh(FarArrays(d));
                 }
+            if (groundImg != null)
+            {
+                WriteGround(r.Z0, r.Z1);
+                groundImg.SetData(HF.NX, HF.NZ, false, Image.Format.Rh, groundBytes);
+                groundTex.Update(groundImg);
+            }
             if (heightShape == null) return;
             int n = HF.NX;
             for (int iz = r.Z0; iz <= r.Z1; iz++)
@@ -379,10 +390,32 @@ namespace Hearthwick.World
             AddChild(body);
         }
 
+        /// <summary>Writes rows z0..z1 of the heights into the water shader's texture of the ground (heights from the lake
+        /// level, where a half float is the most precise).</summary>
+        void WriteGround(int z0, int z1)
+        {
+            int n = HF.NX;
+            float lake = HF.LakeLevel;
+            System.Threading.Tasks.Parallel.For(Math.Max(0, z0), Math.Min(HF.NZ - 1, z1) + 1, iz =>
+            {
+                var row = groundBytes.AsSpan(iz * n * 2, n * 2);
+                for (int ix = 0; ix < n; ix++)
+                    System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(row.Slice(ix * 2), BitConverter.HalfToInt16Bits((Half)(HF.H[iz * n + ix] - lake)));
+            });
+        }
+
         void BuildWater()
         {
             waterMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/water.gdshader") };
             waterMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
+            // how deep the water is comes from the ground under it, not from the depth buffer (copying that, and the
+            // screen to see the ground through it, cost every frame the water was in view)
+            groundBytes = new byte[HF.NX * HF.NZ * 2];
+            WriteGround(0, HF.NZ - 1);
+            groundImg = Image.CreateFromData(HF.NX, HF.NZ, false, Image.Format.Rh, groundBytes);
+            groundTex = ImageTexture.CreateFromImage(groundImg);
+            waterMat.SetShaderParameter("ground_tex", groundTex);
+            waterMat.SetShaderParameter("ground_map", new Vector4(Heightfield.WorldX(0), Heightfield.WorldZ(0), WorldLayout.Cell, HF.LakeLevel));
             // the sea / lake / low ground sheet: a subdivided plane over the valley's square at the water level (north of
             // it the mountains stand on the uplands, far above any water), and a coarse one far past the south edge so
             // the sea runs on to the horizon. Only there: west, east and north of the land there is no sea to be seen

@@ -42,6 +42,10 @@ namespace Hearthwick.Art
         /// <summary>0 or more: ToMesh gives every triangle its own vertices and blends its flat normal towards the smooth
         /// ones by this much (0 flat .. 1 smooth), the carved look of Art/Faceted.cs. Below 0: off.</summary>
         public float Facet = -1f;
+        /// <summary>The far version of something (a house seen from afar: LotNode): rounded boxes lose their rounding (a
+        /// plain box, or a single bevel where the rounding is big enough to see from there), faceted lumps their finer
+        /// faces (Faceted.Lump). Set Coarse with it for fewer segments on round shapes.</summary>
+        public bool Far;
         /// <summary>--faceted-characters: characters and horses are built chunky and faceted (a trial of the look).</summary>
         public static readonly bool FacetedCharacters = Hearthwick.Core.Args.Has("faceted-characters");
         /// <summary>A builder for a part of a character or a horse: chunky and faceted when FacetedCharacters.</summary>
@@ -191,8 +195,8 @@ namespace Hearthwick.Art
         {
             var h = size * 0.5f;
             radius = Mathf.Min(radius, Mathf.Min(h.X, Mathf.Min(h.Y, h.Z)) * 0.999f);
-            if (radius < 0.002f) { Box(center, size, c); return; }
-            if (Coarse > 1) seg = 1;
+            if (radius < 0.002f || Far && radius < 0.1f) { Box(center, size, c); return; }
+            if (Coarse > 1 || Far) seg = 1;
             var inner = h - Vector3.One * radius;
             // samples along an axis of half extent e: the rounded part, then the flat part
             float[] Axis(float e, float ie)
@@ -236,7 +240,7 @@ namespace Hearthwick.Art
         /// the height (-1 none .. 1), e.g. 0 for a dome.</summary>
         public void Ellipsoid(Vector3 center, Vector3 radii, Color c, int lat = 10, int lon = 16, float cut = -1f)
         {
-            if (Coarse > 1 && Mathf.Max(radii.X, Mathf.Max(radii.Y, radii.Z)) > 0.035f) { lat = Less(lat, 3); lon = Less(lon, 5); }
+            if (Coarse > 1 && (Far || Mathf.Max(radii.X, Mathf.Max(radii.Y, radii.Z)) > 0.035f)) { lat = Less(lat, 3); lon = Less(lon, 5); }
             float thetaMax = Mathf.Acos(Mathf.Clamp(cut, -1f, 1f)); // from the top: 0..pi
             int baseIdx = cur.V.Count;
             for (int i = 0; i <= lat; i++)
@@ -284,6 +288,7 @@ namespace Hearthwick.Art
             float len = axis.Length();
             if (len < 1e-5f) return;
             if (Mathf.Max(ra, rb) > 0.025f) seg = Less(seg, 5);
+            else if (Far) seg = Less(seg, 3);
             var z = axis / len;
             var x = (Mathf.Abs(z.Y) > 0.95f ? Vector3.Right : Vector3.Up).Cross(z).Normalized();
             var y = z.Cross(x);
@@ -348,7 +353,7 @@ namespace Hearthwick.Art
         public void Tube(IList<Vector3> path, float r, Color c, int seg = 6, bool caps = true)
         {
             if (path.Count < 2) return;
-            if (r > 0.015f) seg = Less(seg, 4);
+            if (r > 0.015f || Far) seg = Less(seg, r > 0.015f ? 4 : 3);
             int baseIdx = cur.V.Count;
             for (int i = 0; i < path.Count; i++)
             {

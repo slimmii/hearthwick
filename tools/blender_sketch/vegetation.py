@@ -136,8 +136,52 @@ def bare_tree(b, far=False, snow=True):
             b.lump(p1.lerp(p2, 0.55) + UP * 0.07, (0.2, 0.07, 0.15), Snow, 320 + i, 0, 0.18)
     if snow and not far: b.lump((0.0, 2.05, 0.0), (0.3, 0.1, 0.28), Snow, 340, 0, 0.18)
 
+# ------------------------------------------------------------------ distant trees
+def tree_distant(b, shape, leaf, snow=False):
+    """The third, distant version of a tree (past the far one): a few dozen faces in the far tree's outline. A broad
+    crown is one lump round all its clouds, a conifer two tiers round all of its, on a trunk of three sides; the bare
+    tree its trunk and five straight boughs."""
+    b.stack.append(b.xf @ Matrix.Scale(0.97, 4))
+    def crown_(x0, x1, y0, y1, z0, z1, v, seed):
+        b.lump(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), ((x1 - x0) * 0.49, (y1 - y0) * 0.49, (z1 - z0) * 0.49), leaf(v), seed, 0, 0.1)
+    def spire(top, mid, r_mid, bottom, r_bottom, v_top, v_low, sides=5):
+        hi = Snow if snow else leaf(v_top)
+        b.tier((0, 0, 0), top, 0, mid, r_mid, hi, leaf(v_low + 0.05), sides, 0, 0.15, 70, False)
+        b.tier((0, 0, 0), mid + (top - mid) * 0.35, r_mid * 0.4, bottom, r_bottom, hi, leaf(v_low), sides, 0.5, 0.25, 71, False)
+    if shape == 'oak':
+        b.limb([(0, -0.3, 0), (0.03, 3.0, 0)], [0.32, 0.16], P.Wood, 3, 1); crown_(-2.35, 2.35, 2.2, 5.43, -2.1, 2.05, 0.87, 21)
+    elif shape == 'poplar':
+        b.limb([(0, -0.3, 0), (0, 1.9, 0)], [0.25, 0.15], dark(P.Wood, 0.06), 3, 5); crown_(-1.15, 1.15, 1.15, 6.55, -1.15, 1.15, 0.9, 22)
+    elif shape == 'umbrella':
+        b.limb([(0, -0.3, 0), (0.1, 2.6, 0.05)], [0.3, 0.15], P.Wood, 3, 6); crown_(-2.4, 2.45, 2.5, 5.2, -1.55, 1.95, 0.88, 23)
+    elif shape == 'birch':
+        b.limb([(0, -0.3, 0), (0.03, 3.6, 0)], [0.17, 0.08], Birch, 3, 8); crown_(-1.4, 1.45, 2.6, 5.65, -1.25, 1.2, 0.9, 24)
+    elif shape == 'fir':
+        spire(6.0, 3.4, 1.3, 0.75, 1.75, 0.98, 0.7)
+    elif shape == 'spruce':
+        b.limb([(0, -0.3, 0), (0, 1.0, 0)], [0.24, 0.17], BarkCold, 3, 16); spire(8.3, 3.6, 0.95, 0.55, 1.32, 0.97, 0.66)
+    elif shape == 'bare':
+        b.limb([(0, -0.3, 0), (0.05, 1.9, 0), (0, 3.5, 0)], [0.32, 0.2, 0.1], BarkCold, 3, 17)
+        for p0, p2 in [((-0.05, 2.0, 0), (1.5, 3.7, 0.45)), ((0, 2.3, 0), (-1.3, 4.0, -0.75)), ((0.02, 2.8, 0), (0.55, 4.7, -1.35)), ((0, 3.0, 0), (-0.6, 4.9, 1.3)), ((0, 3.4, 0), (-0.05, 5.6, 0.05))]:
+            b.limb([p0, p2], [0.11, 0.04], mix(BarkCold, Snow, 0.25) if snow else BarkCold, 3, 20)
+    else:   # the tall pine: its long bare trunk, the tufts at the top
+        b.limb([(0, -0.3, 0), (0, 8.0, 0)], [0.26, 0.08], hexc('#a5694a'), 3, 15); spire(8.9, 6.6, 0.9, 4.35, 1.12, 0.98, 0.72)
+    b.pop()
+
 # ------------------------------------------------------------------ shrubs
-def bush(b, col, seed, dots=None, snow=False):
+def far_buried(lumps, self):
+    """For a shrub's far version: a point under the ground or inside another of its clumps (shrunk a little)."""
+    def f(p):
+        if p.y < 0.03: return True
+        for j, (c, r) in enumerate(lumps):
+            if j != self and ((p.x - c[0]) / (r[0] * 0.8)) ** 2 + ((p.y - c[1]) / (r[1] * 0.8)) ** 2 + ((p.z - c[2]) / (r[2] * 0.8)) ** 2 < 1: return True
+        return False
+    return f
+
+def bush(b, col, seed, dots=None, snow=False, far=False):
+    """far: the low-detail version that is always drawn, as the far trees are: the same clumps with 20 faces each (so it
+    lies inside the near one), less the faces hidden in the other clumps or under the ground; the berries or the
+    blossom are a face of every other clump in their colour."""
     rnd = random.Random(seed); clumps = []; n = 6
     for i in range(n):
         a = math.tau * i / n + rnd.uniform(-0.2, 0.2); d = rnd.uniform(0.38, 0.48); r = rnd.uniform(0.32, 0.4)
@@ -148,22 +192,33 @@ def bush(b, col, seed, dots=None, snow=False):
     for i, (c, r) in enumerate(clumps):
         cc = light(col, 0.03 + 0.03 * (i - n)) if i >= n else dark(col, 0.07) if i % 2 == 0 else dark(col, 0.01)
         if snow and i >= n: cc = Snow       # the tufts on top are snow
-        b.lump(c, r, cc, seed * 50 + i, 1, 0.2)
+        ds = []
         if dots:
             for k in range(2):
                 a = rnd.uniform(0, math.tau); el = rnd.uniform(0.1, 1.1)
-                dr = Vector((math.cos(a) * math.cos(el), math.sin(el), math.sin(a) * math.cos(el)))
-                b.lump(c + Vector((dr.x * r[0], dr.y * r[1], dr.z * r[2])) * 1.0, 0.065, light(dots, rnd.uniform(-0.05, 0.1)), seed * 9 + i * 2 + k, 0, 0.05)
+                ds.append((Vector((math.cos(a) * math.cos(el), math.sin(el), math.sin(a) * math.cos(el))), light(dots, rnd.uniform(-0.05, 0.1))))
+        if not far:
+            b.lump(c, r, cc, seed * 50 + i, 1, 0.2)
+            for k, (dr, dc) in enumerate(ds): b.lump(c + Vector((dr.x * r[0], dr.y * r[1], dr.z * r[2])), 0.065, dc, seed * 9 + i * 2 + k, 0, 0.05)
+            continue
+        dotted = (lambda fn, d=ds[0], base=cc: d[1] if fn.dot(d[0]) > 0.86 else base) if ds and i % 2 == 0 else None
+        b.lump(c, r, cc, seed * 50 + i, 0, 0.2, color_at=dotted, buried=far_buried(clumps, i))
 
-def tall_bush(b, col):
-    b.limb([(0, 0, 0), (0.02, 0.55, 0)], [0.1, 0.07], Bark, 5, 1)
-    b.lump((0, 0.72, 0), (0.6, 0.5, 0.58), col, 71, 1, 0.2); b.lump((0.06, 1.3, 0.02), (0.44, 0.45, 0.42), light(col, 0.07), 72, 1, 0.2)
-    b.lump((0.36, 0.52, -0.2), (0.36, 0.3, 0.34), dark(col, 0.06), 73, 1, 0.2); b.lump((-0.3, 0.95, 0.18), (0.32, 0.3, 0.3), dark(col, 0.02), 74, 1, 0.2)
+def far_lumps(b, lumps, seed0, far):
+    """A shrub's clumps (seeds from seed0 on): near with 80 faces each, far with 20 less the buried ones."""
+    for i, (c, r, col) in enumerate(lumps):
+        if far: b.lump(c, r, col, seed0 + i, 0, 0.2, buried=far_buried([(l[0], l[1]) for l in lumps], i))
+        else: b.lump(c, r, col, seed0 + i, 1, 0.2)
 
-def sapling(b, col):
-    b.limb([(0, 0, 0), (0.04, 0.6, 0), (-0.02, 1.1, 0.02)], [0.06, 0.045, 0.03], Bark, 5, 2)
-    b.limb([(0.02, 0.6, 0), (0.25, 0.9, 0.1)], [0.03, 0.02], Bark, 4, 3)
-    b.lump((0, 1.28, 0), (0.42, 0.4, 0.4), col, 81, 1, 0.2); b.lump((0.3, 1.0, 0.12), 0.26, dark(col, 0.06), 82, 1, 0.2); b.lump((-0.2, 1.02, -0.12), 0.25, light(col, 0.06), 83, 1, 0.2)
+def tall_bush(b, col, far=False):
+    b.limb([(0, 0, 0), (0.02, 0.55, 0)], [0.1, 0.07], Bark, 4 if far else 5, 1)
+    far_lumps(b, [((0, 0.72, 0), (0.6, 0.5, 0.58), col), ((0.06, 1.3, 0.02), (0.44, 0.45, 0.42), light(col, 0.07)),
+                  ((0.36, 0.52, -0.2), (0.36, 0.3, 0.34), dark(col, 0.06)), ((-0.3, 0.95, 0.18), (0.32, 0.3, 0.3), dark(col, 0.02))], 71, far)
+
+def sapling(b, col, far=False):
+    b.limb([(0, 0, 0), (0.04, 0.6, 0), (-0.02, 1.1, 0.02)], [0.06, 0.045, 0.03], Bark, 3 if far else 5, 2)
+    if not far: b.limb([(0.02, 0.6, 0), (0.25, 0.9, 0.1)], [0.03, 0.02], Bark, 4, 3)
+    far_lumps(b, [((0, 1.28, 0), (0.42, 0.4, 0.4), col), ((0.3, 1.0, 0.12), (0.26, 0.26, 0.26), dark(col, 0.06)), ((-0.2, 1.02, -0.12), (0.25, 0.25, 0.25), light(col, 0.06))], 81, far)
 
 # ------------------------------------------------------------------ ground cover
 def grass_patch(b, seed, c, tufts=6, r=0.85, h=0.4):
@@ -370,9 +425,13 @@ ROWS = [
      ('birch', lambda b: birch(b, tint(BIRCHL))), ('fir', lambda b: fir(b, tint(PINE))), ('pine_tall', lambda b: pine_tall(b, tint(hexc('#4f9a52'))))],
     [('oak_far', lambda b: oak(b, tint(G), True)), ('poplar_far', lambda b: poplar(b, tint(G2), True)), ('umbrella_far', lambda b: umbrella(b, tint(hexc('#4c9a45')), True)),
      ('birch_far', lambda b: birch(b, tint(BIRCHL), True)), ('fir_far', lambda b: fir(b, tint(PINE), True)), ('pine_tall_far', lambda b: pine_tall(b, tint(hexc('#4f9a52')), True))],
+    [('oak_dist', lambda b: tree_distant(b, 'oak', tint(G))), ('poplar_dist', lambda b: tree_distant(b, 'poplar', tint(G2))), ('umbrella_dist', lambda b: tree_distant(b, 'umbrella', tint(hexc('#4c9a45')))),
+     ('birch_dist', lambda b: tree_distant(b, 'birch', tint(BIRCHL))), ('fir_dist', lambda b: tree_distant(b, 'fir', tint(PINE))), ('pine_tall_dist', lambda b: tree_distant(b, 'pine', tint(hexc('#4f9a52'))))],
     [('bush', lambda b: bush(b, BUSH, 1)), ('bush_berry', lambda b: bush(b, hexc('#4b8c49'), 3, hexc('#d9334a'))), ('bush_flower', lambda b: bush(b, hexc('#68a653'), 5, hexc('#f3a6b8'))),
      ('tall_bush', lambda b: tall_bush(b, BUSH)), ('sapling', lambda b: sapling(b, hexc('#70a857'))), ('hedge', lambda b: hedge_run(b, Leaf, 1)),
      ('rock_a', lambda b: rock(b, 1)), ('rock_b', lambda b: rock(b, 2)), ('rock_moss', lambda b: rock(b, 3, True)), ('log', lambda b: fallen_log(b, 1)), ('stump', lambda b: stump(b, 1))],
+    [('bush_far', lambda b: bush(b, BUSH, 1, far=True)), ('bush_berry_far', lambda b: bush(b, hexc('#4b8c49'), 3, hexc('#d9334a'), far=True)),
+     ('bush_flower_far', lambda b: bush(b, hexc('#68a653'), 5, hexc('#f3a6b8'), far=True)), ('tall_bush_far', lambda b: tall_bush(b, BUSH, True)), ('sapling_far', lambda b: sapling(b, hexc('#70a857'), True))],
     [('grass', lambda b: grass_patch(b, 9, GR)), ('grass_tall', lambda b: tall_grass(b, 1, hexc('#9ccb62'))), ('fern', lambda b: fern(b, 1, hexc('#5cae52'))),
      ('clover', lambda b: clover(b, 1)), ('flowers', lambda b: flower_patch(b, hexc('#f3a6b8'), 3)), ('wild_round', lambda b: wildflowers(b, 0, 7, White)),
      ('wild_spike', lambda b: wildflowers(b, 1, 8, Lavender)), ('wild_cup', lambda b: wildflowers(b, 2, 9, hexc('#e8483a'))), ('mushroom', mushrooms),
@@ -380,9 +439,9 @@ ROWS = [
     [('wheat', lambda b: wheat(b, 1, Wheat)), ('cabbage', lambda b: cabbage(b, 1)), ('pumpkin', lambda b: pumpkin(b, 1)), ('lavender', lambda b: lavender(b, 1)),
      ('beans', lambda b: beans(b, 1)), ('lettuce', lambda b: lettuce(b, 1))],
 ]
-SPACING = [5.5, 5.5, 3.0, 2.2, 1.8]; ROWZ = [0, -9, 6, 10, 13]     # game z (south is towards the camera)
+SPACING = [5.5, 5.5, 5.5, 3.0, 3.0, 2.2, 1.8]; ROWZ = [0, -9, -18, 6, 9, 12, 15]     # game z (south is towards the camera)
 
-# the snowy north (a scene of its own, "North", on white ground): the trees, their far versions behind them, the small things in front
+# the snowy north (a scene of its own, "North", on white ground): the trees, their far and distant versions behind them, the small things in front
 SPRUCE = hexc('#3f8a5c'); PINEN = hexc('#3a8050'); FROST = hexc('#e6eff6'); BUSHN = hexc('#3f7f4d'); DRY = hexc('#d8d2a8')
 NORTH = [
     [('spruce', lambda b: spruce(b, tint(SPRUCE))), ('spruce_b', lambda b: spruce(b, tint(hexc('#4a9463')))), ('fir_snow', lambda b: fir(b, tint(PINEN), False, True)),
@@ -390,11 +449,15 @@ NORTH = [
      ('birch_gold', lambda b: birch(b, tint(hexc('#e8c95a')))), ('tree_bare', lambda b: bare_tree(b))],
     [('spruce_far', lambda b: spruce(b, tint(SPRUCE), True)), ('fir_snow_far', lambda b: fir(b, tint(PINEN), True, True)), ('pine_snow_far', lambda b: pine_tall(b, tint(hexc('#448a52')), True, True)),
      ('birch_frost_far', lambda b: birch(b, tint(FROST), True)), ('tree_bare_far', lambda b: bare_tree(b, True))],
+    [('spruce_dist', lambda b: tree_distant(b, 'spruce', tint(SPRUCE), True)), ('fir_snow_dist', lambda b: tree_distant(b, 'fir', tint(PINEN), True)),
+     ('pine_snow_dist', lambda b: tree_distant(b, 'pine', tint(hexc('#448a52')), True)), ('birch_frost_dist', lambda b: tree_distant(b, 'birch', tint(FROST))),
+     ('tree_bare_dist', lambda b: tree_distant(b, 'bare', None, True))],
     [('bush_snow', lambda b: bush(b, BUSHN, 1, None, True)), ('bush_holly', lambda b: bush(b, hexc('#35743f'), 3, hexc('#d9334a'), True)), ('rock_snow_a', lambda b: rock(b, 1, False, True)),
      ('rock_snow_b', lambda b: rock(b, 2, False, True)), ('log_snow', lambda b: fallen_log(b, 1, True)), ('stump_snow', lambda b: stump(b, 1, True)), ('snow_drift', lambda b: snow_drift(b, 1)),
      ('grass_dry', lambda b: grass_patch(b, 9, DRY)), ('grass_tall_dry', lambda b: tall_grass(b, 1, hexc('#cfc79a'))), ('reeds_dry', lambda b: reeds(b, 2, True, ReedDry))],
+    [('bush_snow_far', lambda b: bush(b, BUSHN, 1, None, True, True)), ('bush_holly_far', lambda b: bush(b, hexc('#35743f'), 3, hexc('#d9334a'), True, True))],
 ]
-NORTH_SPACING = [5.5, 5.5, 3.0]; NORTH_Z = [0, -9, 6]
+NORTH_SPACING = [5.5, 5.5, 5.5, 3.0, 3.0]; NORTH_Z = [0, -9, -18, 6, 9]
 
 def build_north(only=None):
     sc = sketch_scene('North', (26, 16, 12), (0.86, 0.9, 0.95), 'SnowGround'); out = []

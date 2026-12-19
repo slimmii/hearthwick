@@ -1,6 +1,9 @@
 // One building lot in the world: its model, the meshes and collision built from it, animated doors, lights at night,
 // the sign you interact with to build, corner stakes, and the build-mode grid. Its origin is the lot's local (0, 0, 0)
 // corner (front-left), rotated so local -z faces the road.
+// From afar (FarFrom) the lot is one plain mesh (BuildingMesher.BuildFar: the outside only, coarser): it is the
+// visibility parent of the level nodes, so those show only nearer than that, and the rooms' furniture only within
+// PropsTo. In build mode it is hidden (everything near shows wherever the camera is) and built again on leaving.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,6 +25,12 @@ namespace Hearthwick.Building
 
         readonly List<Node3D> levelNodes = new();
         readonly List<(MeshInstance3D Walls, MeshInstance3D Cut, MeshInstance3D Floor, MeshInstance3D Props, MeshInstance3D Roof)> levelMeshes = new();
+        readonly List<MeshInstance3D> propsOut = new();
+        /// <summary>The lot from afar (shown beyond FarFrom); stale after an edit in build mode until it is built again.</summary>
+        MeshInstance3D far;
+        bool farStale;
+        /// <summary>Where the far mesh takes over from the levels, and how far the furniture in the rooms is drawn.</summary>
+        public const float FarFrom = 70f, FarMargin = 4f, PropsTo = 45f;
         readonly List<StaticBody3D> bodies = new();
         readonly List<(Node3D Hinge, DoorLeaf Leaf, float Angle)> doors = new();
         readonly List<(OmniLight3D Light, int Level)> lights = new();
@@ -57,11 +66,19 @@ namespace Hearthwick.Building
                 var w = new MeshInstance3D { Name = "Walls" };
                 var c = new MeshInstance3D { Name = "WallsCut", Visible = false };
                 var f = new MeshInstance3D { Name = "Floor" };
-                var p = new MeshInstance3D { Name = "Props" };
+                var p = new MeshInstance3D { Name = "Props", VisibilityRangeEnd = PropsTo, VisibilityRangeEndMargin = FarMargin };
+                var o = new MeshInstance3D { Name = "PropsOut" };
                 var r = new MeshInstance3D { Name = "Roof" };
-                foreach (var mi in new[] { w, c, f, p, r }) n.AddChild(mi);
+                foreach (var mi in new[] { w, c, f, p, o, r }) n.AddChild(mi);
                 levelMeshes.Add((w, c, f, p, r));
+                propsOut.Add(o);
             }
+            far = new MeshInstance3D
+            {
+                Name = "Far", VisibilityRangeBegin = FarFrom, VisibilityRangeBeginMargin = FarMargin,
+                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
+            };
+            AddChild(far);
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var b = new StaticBody3D { Name = "Body" + l, CollisionLayer = Terrain.LayerBuilding, CollisionMask = 0 };
@@ -99,7 +116,12 @@ namespace Hearthwick.Building
                 var lm = meshes.Levels[l];
                 var (w, c, f, p, r) = levelMeshes[l];
                 w.Mesh = lm.Walls; c.Mesh = lm.WallsCut; f.Mesh = lm.Floor; p.Mesh = lm.Props; r.Mesh = lm.Roof;
+                propsOut[l].Mesh = lm.PropsOut;
             }
+            // the lot from afar: now, or (in build mode, where it is not shown) once the building is done
+            farStale = true;
+            long farMs = 0;
+            if (!Editing) { var fw = System.Diagnostics.Stopwatch.StartNew(); RebuildFar(); farMs = fw.ElapsedMilliseconds; }
             // collision
             foreach (var body in bodies)
                 foreach (var ch in body.GetChildren()) { body.RemoveChild(ch); ch.QueueFree(); }
@@ -142,7 +164,7 @@ namespace Hearthwick.Building
                 bool open = Model.Fences.TryGetValue(g.Edge, out var f) && f.Open;
                 var hinge = new Node3D { Name = "Gate" };
                 hinge.AddChild(new MeshInstance3D { Mesh = g.Mesh });
-                levelNodes[0].AddChild(hinge);
+                AddChild(hinge);   // (outdoors: not one of the levels, which only show near)
                 var shape = new CollisionShape3D { Shape = new BoxShape3D { Size = g.Box.Size }, Transform = new Transform3D(g.Box.Basis, g.Box.Center), Disabled = open };
                 fenceBody.AddChild(shape);
                 var spot = new GateSpot(this, g, hinge, shape) { Sign = swung.TryGetValue(g.Edge, out float sg) ? sg : 1f };
@@ -158,17 +180,34 @@ namespace Hearthwick.Building
             foreach (var ls in meshes.Lights.Take(8))
             {
                 var ol = new OmniLight3D { Position = ls.Position, LightColor = ls.Color, LightEnergy = ls.Energy, OmniRange = ls.Range, ShadowEnabled = false, Visible = false };
-                levelNodes[ls.Level].AddChild(ol);
+                AddChild(ol);   // (seen from afar too: not under the level, which only shows near)
                 lights.Add((ol, ls.Level));
             }
             UpdateSign();
             RefreshGrid();
             ApplyView();
-            if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id} rebuilt in {sw.ElapsedMilliseconds} ms ({meshes.Boxes.Count} shapes)");
+            if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id} rebuilt in {sw.ElapsedMilliseconds} ms ({meshes.Boxes.Count} shapes, from afar {farMs} ms)");
+        }
+
+        /// <summary>Builds the lot as seen from afar and hands the levels to it (none: they show at any distance).</summary>
+        void RebuildFar()
+        {
+            farStale = false;
+            ArrayMesh mesh = null;
+            try { mesh = BuildingMesher.BuildFar(Model, WorldLayout.Snowy(Site.Center)); }
+            catch (Exception e) { GD.PrintErr($"[lot] {Site.Id}: far mesher failed: {e}"); }
+            // (the levels let go of it while its mesh changes: the renderer does not expect a visibility parent's mesh
+            // to change under dependants it is not drawing just then, a hidden level or the cut walls)
+            foreach (var n in levelNodes) n.VisibilityParent = new NodePath();
+            far.Mesh = mesh;
+            if (mesh != null) foreach (var n in levelNodes) n.VisibilityParent = new NodePath("../Far");
         }
 
         public void ApplyView()
         {
+            // (in build mode nothing hands over to the far mesh: a hidden visibility parent lets its children show)
+            if (!Editing && farStale) RebuildFar();
+            far.Visible = !Editing;
             bool inside = interior && !Editing;
             int maxLevel = Editing ? ViewLevel : inside ? insideLevel : LotModel.MaxLevels - 1;
             for (int l = 0; l < LotModel.MaxLevels; l++)
@@ -178,6 +217,7 @@ namespace Hearthwick.Building
                 // hidden floors stay solid for walkers but let the camera through
                 bodies[l].CollisionLayer = vis ? Terrain.LayerBuilding : Terrain.LayerHidden;
                 var (w, c, f, p, r) = levelMeshes[l];
+                p.VisibilityRangeEnd = Editing ? 0f : PropsTo;
                 bool cutNow = Editing && Cutaway && l == ViewLevel;
                 w.Visible = !cutNow;
                 c.Visible = cutNow;

@@ -243,11 +243,75 @@ namespace Hearthwick.World
             return Done(b);
         }
 
+        /// <summary>The third, distant version of a tree (past the far one: Vegetation): a few dozen faces in the far
+        /// tree's outline. A broad crown is one lump round all its clouds, a conifer two tiers round all of its, on a
+        /// trunk of three sides; the bare tree its trunk and five straight boughs. It takes over from the far version at
+        /// one distance (it is not drawn inside it), so it need not lie within it.</summary>
+        public static Mesh TreeDistant(TreeShape shape, Func<float, Color> leaf, bool snow = false)
+        {
+            var b = new MeshBuilder(Foliage.Still);
+            b.Xf = new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.97f), Vector3.Zero);
+            // one lump round a crown's clouds: centre and half extents of their bounds (a little less: a lump's faces
+            // cut inside its corners, the clouds' union is not a full box), coloured as their average shade
+            void Crown(float x0, float x1, float y0, float y1, float z0, float z1, float v, int seed) =>
+                b.Lump(V((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), V(x1 - x0, y1 - y0, z1 - z0) * 0.49f, leaf(v), seed, 0, 0.1f, 0.6f);
+            // the two tiers round a conifer's: the upper half of its tiers and the lower, white on top in the snow
+            void Spire(float top, float mid, float rMid, float bottom, float rBottom, float vTop, float vLow, int sides)
+            {
+                var hi = snow ? Snow : leaf(vTop);
+                b.Tier(Vector3.Zero, top, 0f, mid, rMid, hi, leaf(vLow + 0.05f), sides, 0f, 0.15f, 70, false);
+                b.Tier(Vector3.Zero, mid + (top - mid) * 0.35f, rMid * 0.4f, bottom, rBottom, hi, leaf(vLow), sides, 0.5f, 0.25f, 71, false);
+            }
+            switch (shape)
+            {
+                case TreeShape.Oak:
+                    b.Limb(V(0, -0.3f, 0), V(0.03f, 3.0f, 0), 0.32f, 0.16f, Palette.Wood, 3, seed: 1);
+                    Crown(-2.35f, 2.35f, 2.2f, 5.43f, -2.1f, 2.05f, 0.87f, 21);
+                    break;
+                case TreeShape.Poplar:
+                    b.Limb(V(0, -0.3f, 0), V(0, 1.9f, 0), 0.25f, 0.15f, Palette.Wood.Darkened(0.06f), 3, seed: 5);
+                    Crown(-1.15f, 1.15f, 1.15f, 6.55f, -1.15f, 1.15f, 0.9f, 22);
+                    break;
+                case TreeShape.Umbrella:
+                    b.Limb(V(0, -0.3f, 0), V(0.1f, 2.6f, 0.05f), 0.3f, 0.15f, Palette.Wood, 3, seed: 6);
+                    Crown(-2.4f, 2.45f, 2.5f, 5.2f, -1.55f, 1.95f, 0.88f, 23);
+                    break;
+                case TreeShape.Birch:
+                    b.Limb(V(0, -0.3f, 0), V(0.03f, 3.6f, 0), 0.17f, 0.08f, Birch, 3, seed: 8);
+                    Crown(-1.4f, 1.45f, 2.6f, 5.65f, -1.25f, 1.2f, 0.9f, 24);
+                    break;
+                case TreeShape.Fir:
+                    Spire(6.0f, 3.4f, 1.3f, 0.75f, 1.75f, 0.98f, 0.7f, 5);
+                    break;
+                case TreeShape.Spruce:
+                    b.Limb(V(0, -0.3f, 0), V(0, 1.0f, 0), 0.24f, 0.17f, BarkCold, 3, seed: 16);
+                    Spire(8.3f, 3.6f, 0.95f, 0.55f, 1.32f, 0.97f, 0.66f, 5);
+                    break;
+                case TreeShape.Bare:
+                {
+                    var bark = BarkCold;
+                    b.Limb(new[] { V(0, -0.3f, 0), V(0.05f, 1.9f, 0), V(0, 3.5f, 0) }, new[] { 0.32f, 0.2f, 0.1f }, bark, 3, seed: 17);
+                    foreach (var (p0, p2) in new[] { (V(-0.05f, 2.0f, 0), V(1.5f, 3.7f, 0.45f)), (V(0, 2.3f, 0), V(-1.3f, 4.0f, -0.75f)), (V(0.02f, 2.8f, 0), V(0.55f, 4.7f, -1.35f)),
+                        (V(0, 3.0f, 0), V(-0.6f, 4.9f, 1.3f)), (V(0, 3.4f, 0), V(-0.05f, 5.6f, 0.05f)) })
+                        b.Limb(p0, p2, 0.11f, 0.04f, snow ? bark.Lerp(Snow, 0.25f) : bark, 3, seed: 20);
+                    break;
+                }
+                default:
+                    // the tall pine: its long bare trunk, the tufts at the top
+                    b.Limb(V(0, -0.3f, 0), V(0, 8.0f, 0), 0.26f, 0.08f, C("#a5694a"), 3, seed: 15);
+                    Spire(8.9f, 6.6f, 0.9f, 4.35f, 1.12f, 0.98f, 0.72f, 5);
+                    break;
+            }
+            return Done(b);
+        }
+
         /// <summary>A low, loose bush to walk through: leafy clumps on a ring round a shallower middle, with smaller tufts on
         /// top, its crown below a villager's chin. Each clump carries its centre in the UVs, so Foliage.Bush leans whole
         /// clumps aside round a body (branches pushed apart) rather than warping the leaves. dots: berries or blossom.
-        /// snow: the tufts on top are snow.</summary>
-        public static Mesh Bush(Color c, int seed, Color? dots = null, bool snow = false)
+        /// snow: the tufts on top are snow. far: the low-detail version that is always drawn, as the far trees are: the
+        /// same clumps with 20 faces each (so it lies inside the near one), less the faces hidden in the other clumps or
+        /// under the ground; the berries or the blossom are a few of its faces in their colour.</summary>
+        public static Mesh Bush(Color c, int seed, Color? dots = null, bool snow = false, bool far = false)
         {
             var b = new MeshBuilder(Foliage.Bush);
             var rnd = new Random(seed);
@@ -271,40 +335,78 @@ namespace Hearthwick.World
                 var col = i >= n ? c.Lightened(0.03f + 0.03f * (i - n)) : i % 2 == 0 ? c.Darkened(0.07f) : c.Darkened(0.01f);
                 if (snow && i >= n) col = Snow;
                 b.UvOverride = new Vector2(cc.X, cc.Z);
-                b.Lump(cc, rr, col, seed * 50 + i, 1, 0.2f);
+                // (the dots' places are drawn whether they are used or not, so near and far stay alike)
+                var dotDir = new Vector3[2]; var dotCol = new Color[2];
                 if (dots is Color dc)
                     for (int k = 0; k < 2; k++)
                     {
                         float a = Rf(rnd, 0, Mathf.Tau), el = Rf(rnd, 0.1f, 1.1f);
-                        var dir = V(Mathf.Cos(a) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(a) * Mathf.Cos(el));
-                        b.Lump(cc + dir * rr, 0.065f, dc.Lightened(Rf(rnd, 0f, 0.1f)), seed * 9 + i * 2 + k, 0, 0.05f);
+                        dotDir[k] = V(Mathf.Cos(a) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(a) * Mathf.Cos(el));
+                        dotCol[k] = dc.Lightened(Rf(rnd, 0f, 0.1f));
                     }
+                if (!far)
+                {
+                    b.Lump(cc, rr, col, seed * 50 + i, 1, 0.2f);
+                    if (dots != null)
+                        for (int k = 0; k < 2; k++) b.Lump(cc + dotDir[k] * rr, 0.065f, dotCol[k], seed * 9 + i * 2 + k, 0, 0.05f);
+                    continue;
+                }
+                int self = i;
+                bool Buried(Vector3 p)
+                {
+                    if (p.Y < 0.03f) return true;
+                    for (int j = 0; j < clumps.Count; j++)
+                        if (j != self && ((p - clumps[j].C) / (clumps[j].R * 0.8f)).LengthSquared() < 1f) return true;
+                    return false;
+                }
+                // (one face of every other clump looking the way its first berry sits)
+                Func<Vector3, Color> dotted = dots != null && i % 2 == 0 ? fn => fn.Dot(dotDir[0]) > 0.86f ? dotCol[0] : col : null;
+                b.Lump(cc, rr, col, seed * 50 + i, 0, 0.2f, 0.6f, colorAt: dotted, buried: Buried);
             }
             b.UvOverride = null;
             return Done(b);
         }
 
-        /// <summary>A tall, upright shrub (stacked clumps) for hedgerows and forest edges.</summary>
-        public static Mesh TallBush(Color c)
+        /// <summary>A tall, upright shrub (stacked clumps) for hedgerows and forest edges. far: as Bush's.</summary>
+        public static Mesh TallBush(Color c, bool far = false)
         {
             var b = new MeshBuilder(Foliage.Shrub);
-            b.Limb(V(0, 0, 0), V(0.02f, 0.55f, 0), 0.1f, 0.07f, Bark, 5, seed: 1);
-            b.Lump(V(0, 0.72f, 0), V(0.6f, 0.5f, 0.58f), c, 71, 1, 0.2f);
-            b.Lump(V(0.06f, 1.3f, 0.02f), V(0.44f, 0.45f, 0.42f), c.Lightened(0.07f), 72, 1, 0.2f);
-            b.Lump(V(0.36f, 0.52f, -0.2f), V(0.36f, 0.3f, 0.34f), c.Darkened(0.06f), 73, 1, 0.2f);
-            b.Lump(V(-0.3f, 0.95f, 0.18f), V(0.32f, 0.3f, 0.3f), c.Darkened(0.02f), 74, 1, 0.2f);
+            var lumps = new[] { (V(0, 0.72f, 0), V(0.6f, 0.5f, 0.58f), c), (V(0.06f, 1.3f, 0.02f), V(0.44f, 0.45f, 0.42f), c.Lightened(0.07f)),
+                (V(0.36f, 0.52f, -0.2f), V(0.36f, 0.3f, 0.34f), c.Darkened(0.06f)), (V(-0.3f, 0.95f, 0.18f), V(0.32f, 0.3f, 0.3f), c.Darkened(0.02f)) };
+            b.Limb(V(0, 0, 0), V(0.02f, 0.55f, 0), 0.1f, 0.07f, Bark, far ? 4 : 5, seed: 1);
+            FarLumps(b, lumps, 71, far);
             return Done(b);
         }
 
-        public static Mesh Sapling(Color c, int seed)
+        /// <summary>A young tree: a thin trunk under three clumps. far: as Bush's (without the side branch).</summary>
+        public static Mesh Sapling(Color c, int seed, bool far = false)
         {
             var b = new MeshBuilder(Foliage.Shrub);
-            b.Limb(new[] { V(0, 0, 0), V(0.04f, 0.6f, 0), V(-0.02f, 1.1f, 0.02f) }, new[] { 0.06f, 0.045f, 0.03f }, Bark, 5, seed: 2);
-            b.Limb(V(0.02f, 0.6f, 0), V(0.25f, 0.9f, 0.1f), 0.03f, 0.02f, Bark, 4, seed: 3);
-            b.Lump(V(0, 1.28f, 0), V(0.42f, 0.4f, 0.4f), c, 81, 1, 0.2f);
-            b.Lump(V(0.3f, 1.0f, 0.12f), 0.26f, c.Darkened(0.06f), 82, 1, 0.2f);
-            b.Lump(V(-0.2f, 1.02f, -0.12f), 0.25f, c.Lightened(0.06f), 83, 1, 0.2f);
+            b.Limb(new[] { V(0, 0, 0), V(0.04f, 0.6f, 0), V(-0.02f, 1.1f, 0.02f) }, new[] { 0.06f, 0.045f, 0.03f }, Bark, far ? 3 : 5, seed: 2);
+            if (!far) b.Limb(V(0.02f, 0.6f, 0), V(0.25f, 0.9f, 0.1f), 0.03f, 0.02f, Bark, 4, seed: 3);
+            FarLumps(b, new[] { (V(0, 1.28f, 0), V(0.42f, 0.4f, 0.4f), c), (V(0.3f, 1.0f, 0.12f), V(0.26f, 0.26f, 0.26f), c.Darkened(0.06f)),
+                (V(-0.2f, 1.02f, -0.12f), V(0.25f, 0.25f, 0.25f), c.Lightened(0.06f)) }, 81, far);
             return Done(b);
+        }
+
+        /// <summary>Clumps of a shrub (seeds from seed0 on): near with 80 faces each; far with 20, less the faces buried in
+        /// the other clumps or under the ground.</summary>
+        static void FarLumps(MeshBuilder b, (Vector3 C, Vector3 R, Color Col)[] lumps, int seed0, bool far)
+        {
+            for (int i = 0; i < lumps.Length; i++)
+            {
+                var (cc, rr, col) = lumps[i];
+                if (!far) { b.Lump(cc, rr, col, seed0 + i, 1, 0.2f); continue; }
+                int self = i;
+                bool Buried(Vector3 p)
+                {
+                    if (p.Y < 0.03f) return true;
+                    for (int j = 0; j < lumps.Length; j++)
+                        if (j != self && ((p - lumps[j].C) / (lumps[j].R * 0.8f)).LengthSquared() < 1f) return true;
+                    return false;
+                }
+                b.Lump(cc, rr, col, seed0 + i, 0, 0.2f, 0.6f, buried: Buried);
+            }
         }
 
         // ------------------------------------------------------------------ ground cover

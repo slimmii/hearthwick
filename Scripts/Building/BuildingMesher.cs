@@ -7,6 +7,9 @@
 // the outside of timbered styles. Horizontal walls are lengthened by half a wall where a vertical wall meets them, and
 // vertical walls shortened, so corners close without overlapping faces.
 // Roofs: the level's roof rectangles (LotModel.RoofRects) each get a gable / hipped / flat roof with an overhang.
+// Far: the whole lot again as one coarse mesh for seeing it from afar (BuildFar, LotNode): only what shows from outside
+// (the outside walls with their timbers and frames, shut doors, the foundation, the roofs, what stands outdoors), every
+// rounded edge plain and every round thing with fewer sides.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,7 +22,8 @@ namespace Hearthwick.Building
 {
     public sealed class LevelMeshes
     {
-        public ArrayMesh Walls, WallsCut, Floor, Props, Roof;
+        /// <summary>Props: the ones in the level's rooms; PropsOut: the ones outdoors, and the fences.</summary>
+        public ArrayMesh Walls, WallsCut, Floor, Props, PropsOut, Roof;
     }
 
     public sealed class DoorLeaf
@@ -29,6 +33,7 @@ namespace Hearthwick.Building
         public float OpenSign;         // +1 / -1: which way it swings (into the room)
         public Vector3 Center;         // the doorway's centre (lot-local), for proximity
         public int Level;
+        internal Opening Op;
     }
 
     public sealed class BoxShapeSpec
@@ -86,17 +91,49 @@ namespace Hearthwick.Building
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = new LevelMeshes();
-                if (m.HasAnyRoom(l) || m.Props.Any(p => p.Level == l) || (l == 0 && m.Fences.Count > 0))
+                if (Drawn(m, l))
                 {
                     lm.Walls = Walls(m, l, cut: false, r);
                     lm.WallsCut = Walls(m, l, cut: true, null);
                     lm.Floor = Floors(m, l, r);
-                    lm.Props = Props(m, l, r);
+                    (lm.Props, lm.PropsOut) = Props(m, l, r);
                     lm.Roof = Roofs(m, l, snow);
                 }
                 r.Levels.Add(lm);
             }
             return r;
+        }
+
+        static bool Drawn(LotModel m, int l) => m.HasAnyRoom(l) || m.Props.Any(p => p.Level == l) || (l == 0 && m.Fences.Count > 0);
+
+        /// <summary>Building the far version (BuildFar): what is only seen from inside is left out.</summary>
+        [ThreadStatic] static bool far;
+
+        /// <summary>The lot as seen from afar, in one mesh (null: nothing stands there): the outside walls with their
+        /// timbers, frames, shutters and flower boxes, the doors shut, the foundation and the steps, the roofs and the
+        /// chimneys, the props outdoors and the fences, all built coarse (MeshBuilder.Far, Coarse); no rooms, floors or
+        /// furniture inside (the windows' glass is opaque). LotNode shows it past the distance where the difference shows.</summary>
+        public static ArrayMesh BuildFar(LotModel m, bool snow = false)
+        {
+            var b = new MeshBuilder { Far = true, Coarse = 3 };
+            var r = new BuildingMeshes();
+            far = true;
+            try
+            {
+                for (int l = 0; l < LotModel.MaxLevels; l++)
+                {
+                    if (!Drawn(m, l)) continue;
+                    Walls(m, l, cut: false, r, b);
+                    Floors(m, l, null, b);
+                    Props(m, l, null, b);
+                    Roofs(m, l, snow, b);
+                }
+                foreach (var d in r.Doors)
+                    using (b.PushXf(d.Hinge)) DoorLeafInto(b, d.Op);
+                UseToon(b);
+            }
+            finally { far = false; }
+            return b.IsEmpty ? null : b.ToMesh();
         }
 
         // ------------------------------------------------------------------ helpers
@@ -174,9 +211,9 @@ namespace Hearthwick.Building
             return Floored(e.A) && Floored(e.B);
         }
 
-        static ArrayMesh Walls(LotModel m, int level, bool cut, BuildingMeshes r)
+        static ArrayMesh Walls(LotModel m, int level, bool cut, BuildingMeshes r, MeshBuilder into = null)
         {
-            var b = new MeshBuilder();
+            var b = into ?? new MeshBuilder();
             float y0 = level == 0 ? Foundation : FloorY(level);
             float yTop = FloorY(level + 1);
             float y1 = cut ? y0 + 0.95f : yTop;
@@ -191,6 +228,7 @@ namespace Hearthwick.Building
                 var roomA = ra != 0 ? m.Rooms.GetValueOrDefault(ra) : null;
                 var roomB = rb != 0 ? m.Rooms.GetValueOrDefault(rb) : null;
                 bool exterior = ra == 0 || rb == 0;
+                if (far && !exterior) continue;
                 var inner = roomA ?? roomB;            // the room whose outside look this wall has (exterior walls)
                 int outsideSide = ra == 0 ? -1 : rb == 0 ? 1 : 0;
 
@@ -245,7 +283,7 @@ namespace Hearthwick.Building
                 foreach (int side in new[] { -1, 1 })
                 {
                     var room = side < 0 ? roomA : roomB;
-                    if (room == null) continue;
+                    if (room == null || far) continue;
                     if (!exterior && side < 0) continue;      // the core already has side A's interior colour
                     var c = WallPaint(room.InteriorColor);
                     // inside a room the skin stops at the perpendicular walls' faces
@@ -299,7 +337,7 @@ namespace Hearthwick.Building
                 // door and window frames
                 if (op != null) Opening(b, m, e, op, y0, y1, outsideSide, roomA, roomB, r, cut);
             }
-            return b.IsEmpty ? null : b.ToMesh();
+            return into != null || b.IsEmpty ? null : b.ToMesh();
         }
 
         /// <summary>How far frames, sills and lintels reach past the edges of the hole in the wall, so none of their faces lies
@@ -330,7 +368,7 @@ namespace Hearthwick.Building
                     int roomSide = roomB != null ? 1 : -1;
                     r.Doors.Add(new DoorLeaf
                     {
-                        Hinge = new Transform3D(basis, hingePos), Mesh = DoorLeafMesh(op),
+                        Hinge = new Transform3D(basis, hingePos), Mesh = far ? null : DoorLeafMesh(op), Op = op,
                         OpenSign = roomSide * (e.Vertical ? 1 : -1), Center = p0 + u * (T * 0.5f) + Vector3.Up * (y0 + 1f), Level = e.Level,
                     });
                 }
@@ -387,11 +425,15 @@ namespace Hearthwick.Building
                     var rnd = new Random(e.X * 31 + e.Z * 17 + e.Level);
                     var flowerCols = new[] { Palette.Hex("#f3a6b8"), Palette.Hex("#d9553f"), Palette.Hex("#f2c14e"), Palette.Hex("#fbf7ee"), Palette.Hex("#8a5ac9") };
                     float fo = (f0 + f1) * 0.5f;
+                    // (from afar the greenery is one mound along the box, the flowers little blocks on it)
+                    if (far) b.Ellipsoid(p0 + u * (T * 0.5f) + n * fo + Vector3.Up * (sill - 0.1f), (u * (WindowW * 0.5f + 0.06f)).Abs() + (n * 0.14f).Abs() + Vector3.Up * 0.13f, Palette.Leaf);
                     for (int i = 0; i < 4; i++)
                     {
                         var pos = p0 + u * (a + 0.06f + i * (WindowW - 0.12f) / 3f) + n * fo + Vector3.Up * (sill - 0.12f);
+                        var fc = flowerCols[rnd.Next(flowerCols.Length)];
+                        if (far) { b.Box(pos + Vector3.Up * 0.1f + n * (outsideSide * 0.04f), Vector3.One * 0.14f, fc, bottom: false); continue; }
                         b.Sphere(pos, 0.13f, Palette.Leaf, 5, 8);
-                        b.Sphere(pos + Vector3.Up * 0.1f + n * (outsideSide * 0.04f), 0.08f, flowerCols[rnd.Next(flowerCols.Length)], 5, 8);
+                        b.Sphere(pos + Vector3.Up * 0.1f + n * (outsideSide * 0.04f), 0.08f, fc, 5, 8);
                     }
                 }
             }
@@ -401,6 +443,12 @@ namespace Hearthwick.Building
         static ArrayMesh DoorLeafMesh(Opening op)
         {
             var lb = new MeshBuilder();
+            DoorLeafInto(lb, op);
+            return lb.ToMesh();
+        }
+
+        static void DoorLeafInto(MeshBuilder lb, Opening op)
+        {
             var leafC = op.Color >= 0 ? Fabric(op.Color) : Palette.Wood;
             float lw = DoorW, lh = DoorH - 0.02f;
             UsePattern(lb, "planks");
@@ -413,14 +461,15 @@ namespace Hearthwick.Building
             // a little round window in the door
             lb.Use(Mat.NightGlow);
             lb.Cylinder(new Vector3(lw * 0.5f, lh * 0.75f, -0.045f), new Vector3(lw * 0.5f, lh * 0.75f, 0.045f), 0.12f, 0.12f, Palette.Glass, 12);
-            return lb.ToMesh();
         }
 
         // ------------------------------------------------------------------ floors
 
-        static ArrayMesh Floors(LotModel m, int level, BuildingMeshes r)
+        static ArrayMesh Floors(LotModel m, int level, BuildingMeshes r, MeshBuilder into = null)
         {
-            var b = new MeshBuilder();
+            // (from afar only the foundation's sides show)
+            if (far && level > 0) return null;
+            var b = into ?? new MeshBuilder();
             var holes = m.StairHoles(level);
             float y = level == 0 ? Foundation : FloorY(level);
             var tiles = new List<(int X, int Z)>();
@@ -437,7 +486,7 @@ namespace Hearthwick.Building
                     UsePattern(b, pat);
                     var c = WallPaint(room.FloorColor);
                     float x0 = x * T, x1 = (x + 1) * T, z0 = z * T, z1 = (z + 1) * T;
-                    b.Quad(new Vector3(x0, y, z0), new Vector3(x1, y, z0), new Vector3(x1, y, z1), new Vector3(x0, y, z1), c, Vector3.Up);
+                    if (!far) b.Quad(new Vector3(x0, y, z0), new Vector3(x1, y, z0), new Vector3(x1, y, z1), new Vector3(x0, y, z1), c, Vector3.Up);
                     UseToon(b);
                     if (level > 0)
                         b.Quad(new Vector3(x0, y - SlabT, z0), new Vector3(x1, y - SlabT, z0), new Vector3(x1, y - SlabT, z1), new Vector3(x0, y - SlabT, z1), Ceiling, Vector3.Down);
@@ -460,6 +509,7 @@ namespace Hearthwick.Building
                     }
                 }
             foreach (var rd in m.Rounds) if (rd.Level == level) RoundFloor(b, m, rd, r, holes, y);
+            if (into != null) return null;
             // collision: rectangles of floor tiles
             if (r != null)
             {
@@ -489,13 +539,20 @@ namespace Hearthwick.Building
             return new Transform3D(new Basis(Vector3.Up, p.Rot * Mathf.Pi * 0.5f), pos);
         }
 
-        static ArrayMesh Props(LotModel m, int level, BuildingMeshes r)
+        /// <summary>A level's props: the ones in its rooms, and the ones outdoors with the fences (far: only those, into
+        /// the far builder).</summary>
+        static (ArrayMesh In, ArrayMesh Out) Props(LotModel m, int level, BuildingMeshes r, MeshBuilder into = null)
         {
-            var b = new MeshBuilder();
+            var bIn = new MeshBuilder();
+            var bOut = into ?? new MeshBuilder();
             foreach (var p in m.Props.Where(p => p.Level == level))
             {
                 var info = PropInfos.Get(p.Id);
                 if (info == null) continue;
+                // (outdoors: on no room's floor, out in the garden or on a roof)
+                bool outdoors = m.RoomAt(level, p.X, p.Z) == 0;
+                if (far && !outdoors) continue;
+                var b = outdoors ? bOut : bIn;
                 var xf = PropTransform(m, p);
                 using (b.PushXf(xf))
                 {
@@ -552,18 +609,19 @@ namespace Hearthwick.Building
                 if (light != null)
                     r.Lights.Add(new LightSpec { Position = xf * light.Offset, Color = light.Color, Energy = light.Energy, Range = light.Range, Level = level });
             }
-            if (level == 0) Fences(b, m, r);
-            return b.IsEmpty ? null : b.ToMesh();
+            if (level == 0) Fences(bOut, m, r);
+            if (into != null) return (null, null);
+            return (bIn.IsEmpty ? null : bIn.ToMesh(), bOut.IsEmpty ? null : bOut.ToMesh());
         }
 
         // ------------------------------------------------------------------ roofs
 
-        static ArrayMesh Roofs(LotModel m, int level, bool snow)
+        static ArrayMesh Roofs(LotModel m, int level, bool snow, MeshBuilder into = null)
         {
             var rects = m.RoofRects(level);
             var rounds = m.RoofRounds(level);
             if (rects.Count == 0 && rounds.Count == 0) return null;
-            var b = new MeshBuilder();
+            var b = into ?? new MeshBuilder();
             // chimneys (part of the roof, so they hide with it in build mode) above fireplaces, stoves, ovens and forges standing on the top floor under a roof
             foreach (var p in m.Props.Where(p => p.Level == level && p.Id is "fireplace" or "stove" or "bread_oven" or "forge"))
             {
@@ -602,7 +660,7 @@ namespace Hearthwick.Building
                 if (m.RoofShape == "flat") FlatRound(b, m, rd, yb, m.Rooms.GetValueOrDefault(m.RoomOf(rd)));
                 else ConeRoof(b, m, rd, yb, col, snow);
             }
-            return b.ToMesh();
+            return into != null ? null : b.ToMesh();
         }
 
         static void FlatRoof(MeshBuilder b, LotModel m, Rect rc, float yb, Room room)

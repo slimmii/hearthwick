@@ -190,6 +190,7 @@ namespace Hearthwick.Characters
                     // a pool of water round the look's views
                     var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/water.gdshader") };
                     mat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
+                    mat.SetShaderParameter("fixed_depth", items[i].Water);
                     var pool = new MeshInstance3D { Name = $"Pool{i}", Mesh = new PlaneMesh { Size = new Vector2(nv * dv + 0.3f, 1.8f) }, MaterialOverride = mat };
                     AddChild(pool);
                     pool.GlobalPosition = new Vector3(cx, y + items[i].Water, origin.Y + row * dz);

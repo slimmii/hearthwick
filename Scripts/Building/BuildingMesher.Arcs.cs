@@ -27,7 +27,7 @@ namespace Hearthwick.Building
         static void ArcBox(MeshBuilder b, Vector3 c, float a0, float a1, float ya, float yb, float r0, float r1, Color col, Faces faces = Faces.All)
         {
             if (a1 - a0 < 1e-4f || yb - ya < 1e-3f || r1 - r0 < 1e-4f) return;
-            int n = Math.Max(1, Mathf.CeilToInt((a1 - a0) * r1 / 0.3f));
+            int n = Math.Max(1, Mathf.CeilToInt((a1 - a0) * r1 / (b.Far ? 0.9f : 0.3f)));
             float s = b.UvScale;
             Vector3 P(float a, float r, float y) => c + ADir(a) * r + Vector3.Up * y;
             for (int i = 0; i < n; i++)
@@ -133,7 +133,7 @@ namespace Hearthwick.Building
                 // the inside: the room's own colour, and a skirting board
                 UseToon(b);
                 float bt = Math.Min(0.14f, y1 - y0);
-                foreach (var pc in pieces)
+                foreach (var pc in far ? new() : pieces)
                 {
                     ArcBox(b, c, pc.A0, pc.A1, pc.Ya, pc.Yb, rm - h, rm, skin, Faces.Inner);
                     if (pc.Ya <= y0 + 0.01f) ArcBox(b, c, pc.A0, pc.A1, y0, y0 + bt, rm - h - 0.04f, rm - h, Palette.Wood, Faces.Inner | Faces.Top | Faces.Ends);
@@ -180,7 +180,7 @@ namespace Hearthwick.Building
                     var u = (c + ADir(mid + hw) * rm - a).Normalized();
                     r.Doors.Add(new DoorLeaf
                     {
-                        Hinge = new Transform3D(new Basis(u, Vector3.Up, u.Cross(Vector3.Up)), a + Vector3.Up * (y0 + 0.01f)), Mesh = DoorLeafMesh(op),
+                        Hinge = new Transform3D(new Basis(u, Vector3.Up, u.Cross(Vector3.Up)), a + Vector3.Up * (y0 + 0.01f)), Mesh = far ? null : DoorLeafMesh(op), Op = op,
                         OpenSign = -1f, Center = c + ADir(mid) * rm + Vector3.Up * (y0 + 1f), Level = rd.Level,
                     });
                     if (rd.Level == 0)
@@ -286,7 +286,8 @@ namespace Hearthwick.Building
             for (int z = sq.Z; z < sq.Z + sq.D; z++)
                 for (int x = sq.X; x < sq.X + sq.W; x++)
                 {
-                    if (holes.Contains((x, z)) || !rd.CurvedAt(x, z)) continue;   // (squared quarters are ordinary floor tiles)
+                    // (squared quarters are ordinary floor tiles; from afar only the foundation shows)
+                    if (far || holes.Contains((x, z)) || !rd.CurvedAt(x, z)) continue;
                     float x0 = x * T, x1 = (x + 1) * T, z0 = z * T, z1 = (z + 1) * T;
                     var poly = ClipToTile(disc, x0, x1, z0, z1);
                     if (poly.Count < 3) continue;
@@ -375,7 +376,7 @@ namespace Hearthwick.Building
             var c = RoundCentre(rd);
             float rm = rd.R * T, over = WallT * 0.5f + RoofOverhang, re = rm + over;
             float rise = ConeRise(rd), eave = yb - over * rise / rm, apex = yb + rise, th = RoofTh;
-            int seg = Math.Max(4, Mathf.CeilToInt(Mathf.Pi * 0.5f * re / 0.35f));
+            int seg = Math.Max(4, Mathf.CeilToInt(Mathf.Pi * 0.5f * re / (b.Far ? 1.0f : 0.35f)));
             float slope = new Vector2(re, apex - eave).Length();
             var tip = c + Vector3.Up * (apex + th);
             var under = Palette.Wood.Darkened(0.1f);
@@ -432,7 +433,7 @@ namespace Hearthwick.Building
             var slab = Palette.Stone.Lightened(0.1f);
             foreach (var (p, q) in rd.Arcs())
             {
-                int seg = Math.Max(4, Mathf.CeilToInt((q - p) * rm / 0.3f));
+                int seg = Math.Max(4, Mathf.CeilToInt((q - p) * rm / (b.Far ? 0.9f : 0.3f)));
                 for (int i = 0; i < seg; i++)
                     b.Triangle(c + Vector3.Up * (yb + 0.12f), c + ADir(p + (q - p) * i / seg) * (ro - 0.05f) + Vector3.Up * (yb + 0.12f),
                         c + ADir(p + (q - p) * (i + 1) / seg) * (ro - 0.05f) + Vector3.Up * (yb + 0.12f), slab, Vector3.Up);

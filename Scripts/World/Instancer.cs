@@ -18,6 +18,13 @@ namespace Hearthwick.World
         public float VisibleTo = 900f;
         /// <summary>Hidden closer than this (the far, low-detail stand-in of something).</summary>
         public float VisibleFrom;
+        /// <summary>How far past VisibleFrom / VisibleTo the switch waits, to and fro (below 0: a tenth of the distance).
+        /// Two kinds that hand over to each other at one distance take 0: each would wait its own way, and both would be
+        /// hidden in between.</summary>
+        public float BeginMargin = -1f, EndMargin = -1f;
+        /// <summary>When set, the box (in the mesh's space) that visibility ranges and culling measure instead of the mesh's
+        /// own: kinds that hand over at one distance give the same, so both measure a chunk from the same centre.</summary>
+        public Aabb? Bounds;
         public bool Shadow = true;
         /// <summary>Chunk size in metres: visibility ranges are measured to a chunk's centre, so small things need small chunks.</summary>
         public float Chunk = 128f;
@@ -30,8 +37,9 @@ namespace Hearthwick.World
     public sealed class Instancer
     {
         readonly Dictionary<(int, int, InstKind), List<(Transform3D T, Color C)>> placed = new();
-        /// <summary>The MultiMeshes Build made and the square their instances stand in (min x, min z, size).</summary>
-        readonly List<(MultiMesh Mm, float X, float Z, float Size)> built = new();
+        /// <summary>The MultiMeshes Build made, the square their instances stand in (min x, min z, size) and their kind's
+        /// Bounds.</summary>
+        readonly List<(MultiMesh Mm, float X, float Z, float Size, Aabb? Bounds)> built = new();
         /// <summary>The instances hidden by Adjust (a zero basis) and the basis they had, per MultiMesh.</summary>
         readonly Dictionary<MultiMesh, Dictionary<int, Basis>> hidden = new();
         public int Count { get; private set; }
@@ -70,28 +78,45 @@ namespace Hearthwick.World
                 }
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = k.Tinted, Mesh = k.Mesh, InstanceCount = list.Count };
                 mm.Buffer = buf;
+                if (k.Bounds is Aabb bounds) mm.CustomAabb = BoundsOf(buf, stride, list.Count, bounds);
                 var mi = new MultiMeshInstance3D
                 {
                     Multimesh = mm, Name = $"{prefix}{k.Id}_{cx}_{cz}",
                     CastShadow = k.Shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
-                    VisibilityRangeEnd = k.VisibleTo, VisibilityRangeEndMargin = k.VisibleTo * 0.1f,
-                    VisibilityRangeBegin = k.VisibleFrom, VisibilityRangeBeginMargin = k.VisibleFrom * 0.1f,
+                    VisibilityRangeEnd = k.VisibleTo, VisibilityRangeEndMargin = k.EndMargin >= 0f ? k.EndMargin : k.VisibleTo * 0.1f,
+                    VisibilityRangeBegin = k.VisibleFrom, VisibilityRangeBeginMargin = k.BeginMargin >= 0f ? k.BeginMargin : k.VisibleFrom * 0.1f,
                     VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
                 };
                 if (k.Override != null) mi.MaterialOverride = k.Override;
                 parent.AddChild(mi);
-                built.Add((mm, cx * k.Chunk - WorldLayout.HalfSize, cz * k.Chunk - WorldLayout.HalfSize, k.Chunk));
+                built.Add((mm, cx * k.Chunk - WorldLayout.HalfSize, cz * k.Chunk - WorldLayout.HalfSize, k.Chunk, k.Bounds));
                 nodes++;
             }
             placed.Clear();
             return nodes;
         }
 
+        /// <summary>The box round the instances in a MultiMesh buffer (stride floats each) of a mesh within bounds. (Hidden
+        /// instances, a zero basis, count where they stand.)</summary>
+        static Aabb BoundsOf(float[] buf, int stride, int count, Aabb bounds)
+        {
+            Aabb? box = null;
+            for (int i = 0; i < count; i++)
+            {
+                int o = i * stride;
+                var t = new Transform3D(new Basis(new Vector3(buf[o], buf[o + 4], buf[o + 8]), new Vector3(buf[o + 1], buf[o + 5], buf[o + 9]), new Vector3(buf[o + 2], buf[o + 6], buf[o + 10])),
+                    new Vector3(buf[o + 3], buf[o + 7], buf[o + 11]));
+                var a = t * bounds;
+                box = box is Aabb b ? b.Merge(a) : a;
+            }
+            return box ?? bounds;
+        }
+
         /// <summary>The ground changed: moves the instances standing in the changed area up or down with it, hides the ones
         /// within clearMargin of a plot and brings back the ones a plot no longer covers.</summary>
         public void Adjust(GroundChange ch, float clearMargin)
         {
-            foreach (var (mm, x0, z0, size) in built)
+            foreach (var (mm, x0, z0, size, bounds) in built)
             {
                 if (!ch.Overlaps(x0, z0, x0 + size, z0 + size)) continue;
                 int stride = 12 + (mm.UseColors ? 4 : 0) + (mm.UseCustomData ? 4 : 0);
@@ -124,7 +149,10 @@ namespace Hearthwick.World
                         buf[o + 8] = b.Row2.X; buf[o + 9] = b.Row2.Y; buf[o + 10] = b.Row2.Z;
                     }
                 }
-                if (changed) mm.Buffer = buf;
+                if (!changed) continue;
+                mm.Buffer = buf;
+                // (a hidden instance keeps its place in the box, so the kinds that hand over to each other keep one box)
+                if (bounds is Aabb bb) mm.CustomAabb = BoundsOf(buf, stride, mm.InstanceCount, bb);
             }
         }
     }

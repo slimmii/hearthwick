@@ -113,8 +113,8 @@ README.md has the overview, controls and the extension points.
   and props.
 - **Fish** (`Fishing/Model/`, engine-free) are never sent or saved: which fish swims in which cell of water is a
   function of the seed and the period of the day (`FishSchool.Make`), and where it is now of the shared clock
-  (`SwimFish.At`), so every game sees the same ones. A fish under water would read as foam in `water.gdshader` (it looks
-  at the depth behind the surface), so they are drawn as soft shapes just over the waves (`fish_shadow.gdshader`), like
+  (`SwimFish.At`), so every game sees the same ones. A fish under water would hardly show through `water.gdshader` (it is
+  blended over what lies under it, the more opaque the deeper), so they are drawn as soft shapes just over the waves (`fish_shadow.gdshader`), like
   the ripples. Water that is not the heightfield's (the duck pond) is a `FishSchool.Pool`; ask `FishSchool.Surface` /
   `Depth` / `KindAt`, not `WaterAt`, when it is about fishing. Fishing is one key (E): `FishingFeature` is an
   interactable whose point is the cast spot, and with a line out a point under the player's nose so the key stays its

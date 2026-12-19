@@ -85,10 +85,12 @@ namespace Hearthwick.Art
         /// 2 has 320. The detail 0 lump of a seed lies within its detail 1 lump (far and near versions of a tree).
         /// colorAt(face normal) overrides the colour (moss on the faces looking up); paint(direction from the centre, in
         /// the lump's own proportions) does too when it returns one (a cow's patches). box squares it off: 0 round, 1 a
-        /// cube (the barrel of an animal).</summary>
+        /// cube (the barrel of an animal). A face whose three corners are buried(corner) is left out (inside the other
+        /// lumps of a far bush, or under the ground).</summary>
         public static void Lump(this MeshBuilder b, Vector3 c, Vector3 radii, Color col, int seed, int detail = 1, float rough = 0.16f, float soft = 0.38f,
-            float shade = 0.09f, Func<Vector3, Color> colorAt = null, float box = 0f, Func<Vector3, Color?> paint = null)
+            float shade = 0.09f, Func<Vector3, Color> colorAt = null, float box = 0f, Func<Vector3, Color?> paint = null, Func<Vector3, bool> buried = null)
         {
+            if (b.Far) detail = Math.Min(detail, 0);
             var (V, T) = Ico(detail);
             var rot = new Basis(Vector3.Up, H(seed, 9001) * Mathf.Tau) * new Basis(Vector3.Right, (H(seed, 9002) - 0.5f) * 0.6f);
             var p = new Vector3[V.Length];
@@ -104,6 +106,7 @@ namespace Hearthwick.Art
             for (int k = 0; k < T.Length; k += 3)
             {
                 Vector3 p0 = p[T[k]], p1 = p[T[k + 1]], p2 = p[T[k + 2]];
+                if (buried != null && buried(p0) && buried(p1) && buried(p2)) continue;
                 if (!Normal(p0, p1, p2, c, out var fn)) continue;
                 var bc = colorAt?.Invoke(fn) ?? col;
                 if (paint != null) bc = paint(Round((p0 + p1 + p2) / 3f)) ?? bc;
