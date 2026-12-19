@@ -48,7 +48,7 @@ class FB(MB):
         if (Vector(p1) - Vector(p0)).cross(Vector(p2) - Vector(p0)).length < 1e-9: return
         s.face([p0, p1, p2], [c0, c1 or c0, c2 or c0])
 
-    def lump(s, c, radii, col, seed, detail=1, rough=0.16, shd=0.09, color_at=None, box=0.0, paint=None):
+    def lump(s, c, radii, col, seed, detail=1, rough=0.16, shd=0.09, color_at=None, box=0.0, paint=None, buried=None):
         c = Vector(c)
         if not hasattr(radii, '__len__'): radii = (radii, radii, radii)
         radii = Vector(radii); V_, T = ico(detail)
@@ -61,6 +61,7 @@ class FB(MB):
             p.append(c + Vector((w.x * radii.x, w.y * radii.y, w.z * radii.z)) * (1 + d))
         for k in range(0, len(T), 3):
             p0, p1, p2 = p[T[k]], p[T[k + 1]], p[T[k + 2]]
+            if buried and buried(p0) and buried(p1) and buried(p2): continue      # (a face no one sees: inside another, under the ground)
             fn = (p1 - p0).cross(p2 - p0)
             if fn.length < 1e-9: continue
             fn.normalize()
