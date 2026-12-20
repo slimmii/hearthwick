@@ -16,30 +16,41 @@ namespace Hearthwick.World
         GameWorld world;
         StaticBody3D body;
         readonly List<OmniLight3D> lamps = new();
-        MeshBuilder props;
+        /// <summary>The props, a mesh per square of Cell metres: one for the whole world was always in view, and was drawn
+        /// whole (335,000 triangles) in the picture and in every split of the sun's shadow.</summary>
+        readonly Dictionary<(int X, int Z), MeshBuilder> props = new();
+        const float Cell = 64f;
 
         public void Init(GameWorld w)
         {
             world = w;
             body = new StaticBody3D { Name = "DressingBody", CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
             AddChild(body);
-            props = new MeshBuilder();
             Plaza();
             foreach (var t in WorldLayout.Towns) if (!t.Authored) TownPlaza(t);
             RoadLamps();
             Signposts();
             Bridges();
-            AddChild(props.ToInstance("Props"));
+            foreach (var (at, b) in props) AddChild(b.ToInstance($"Props_{at.X}_{at.Z}"));
+            props.Clear();
+        }
+
+        MeshBuilder CellAt(float x, float z)
+        {
+            var key = (Mathf.FloorToInt(x / Cell), Mathf.FloorToInt(z / Cell));
+            if (!props.TryGetValue(key, out var b)) props[key] = b = new MeshBuilder();
+            return b;
         }
 
         void Prop(string id, float x, float z, float yawDeg, float scale = 1f, Vector3? collide = null, float yOffset = 0f)
         {
             float y = world.Terrain.HeightAt(x, z) + yOffset;
             var xf = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yawDeg)).Scaled(Vector3.One * scale), new Vector3(x, y, z));
-            using (props.PushXf(xf))
+            var b = CellAt(x, z);
+            using (b.PushXf(xf))
             {
-                PropMeshes.Build(props, id, -1, (int)(x * 13 + z * 7));
-                props.Use(Mat.Toon); props.UvScale = 1f;
+                PropMeshes.Build(b, id, -1, (int)(x * 13 + z * 7));
+                b.Use(Mat.Toon); b.UvScale = 1f;
             }
             // a bench to sit on (World/Seats.cs), bumped into only where it is (room to stand in front of it)
             Seats.AddProp(this, id, -1, xf, ground: v => world.Terrain.HeightAt(v.X, v.Z));

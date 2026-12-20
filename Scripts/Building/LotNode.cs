@@ -363,7 +363,9 @@ namespace Hearthwick.Building
                     var (h, leaf, ang) = doors[i];
                     bool near = lp.DistanceTo(leaf.Center) < 2.2f || NearCreature(leaf.Center);
                     float target = near ? 1.65f : 0f;
+                    if (ang == target) continue;   // (at rest)
                     ang = Mathf.Lerp(ang, target, 1f - Mathf.Exp(-dt * 6f));
+                    if (Mathf.Abs(ang - target) < 0.0005f) ang = target;
                     h.Transform = leaf.Hinge * new Transform3D(new Basis(Vector3.Up, ang * leaf.OpenSign), Vector3.Zero);
                     doors[i] = (h, leaf, ang);
                 }
@@ -384,9 +386,24 @@ namespace Hearthwick.Building
 
         bool NearCreature(Vector3 localDoor)
         {
-            foreach (var n in GetTree().GetNodesInGroup("door_openers"))
-                if (n is Node3D c && WorldToLocal(c.GlobalPosition).DistanceTo(localDoor) < 2.0f) return true;
+            var door = LocalToWorld(localDoor);
+            foreach (var at in Openers(GetTree()))
+                if (at.DistanceTo(door) < 2.0f) return true;
             return false;
+        }
+
+        static readonly List<Vector3> openers = new();
+        static ulong openersFrame = ulong.MaxValue;
+        /// <summary>Where everyone is who swings doors open, asked once a frame for all the doors of all the lots.</summary>
+        static List<Vector3> Openers(SceneTree tree)
+        {
+            ulong now = Engine.GetProcessFrames();
+            if (now == openersFrame) return openers;
+            openersFrame = now;
+            openers.Clear();
+            foreach (var n in tree.GetNodesInGroup("door_openers"))
+                if (n is Node3D c) openers.Add(c.GlobalPosition);
+            return openers;
         }
 
         // ---- gates

@@ -18,6 +18,7 @@ namespace Hearthwick.Ambient
         public readonly MultiMeshInstance3D Node;
         readonly MultiMesh mm;
         readonly float[] buf;
+        readonly bool[] shown;
         readonly int count;
         const int Stride = 20;   // transform 12 + colour 4 + custom 4
 
@@ -26,6 +27,7 @@ namespace Hearthwick.Ambient
             this.count = count;
             mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh, InstanceCount = count };
             buf = new float[count * Stride];
+            shown = new bool[count];
             Node = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat, CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
             // instances move all over the place: never cull the node by its (stale) bounds. The box is the whole world,
             // the mountains in the north and their peaks too (the footprints in the snow, a campfire up there): a smaller
@@ -37,6 +39,7 @@ namespace Hearthwick.Ambient
 
         public void Set(int i, Transform3D t, Color c, Color custom)
         {
+            shown[i] = true;
             var b = t.Basis; int o = i * Stride;
             buf[o + 0] = b.Row0.X; buf[o + 1] = b.Row0.Y; buf[o + 2] = b.Row0.Z; buf[o + 3] = t.Origin.X;
             buf[o + 4] = b.Row1.X; buf[o + 5] = b.Row1.Y; buf[o + 6] = b.Row1.Z; buf[o + 7] = t.Origin.Y;
@@ -46,9 +49,21 @@ namespace Hearthwick.Ambient
         }
 
         /// <summary>Hides instance i (scaled to nothing).</summary>
-        public void Hide(int i) => Set(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.0001f), new Vector3(0, -500, 0)), default, default);
+        public void Hide(int i)
+        {
+            Set(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.0001f), new Vector3(0, -500, 0)), default, default);
+            shown[i] = false;
+        }
 
-        public void Commit() => mm.Buffer = buf;
+        /// <summary>Hands the instances to the graphics card. Those after the last one shown are not drawn at all: a hidden
+        /// one costs as much as any other, and most of these are pools that are empty most of the time.</summary>
+        public void Commit()
+        {
+            int n = count;
+            while (n > 0 && !shown[n - 1]) n--;
+            mm.VisibleInstanceCount = n;
+            if (n > 0) mm.Buffer = buf;
+        }
     }
 
     public sealed class Flyers

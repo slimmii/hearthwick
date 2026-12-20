@@ -474,7 +474,8 @@ namespace Hearthwick.World
             });
         }
 
-        MeshInstance3D seaSheet, farSea;
+        Node3D seaSheet;
+        MeshInstance3D farSea;
 
         /// <summary>The sea's surface drawn or not: building on the seabed one looks down through it (Diving/DivingFeature.cs).</summary>
         public void ShowSea(bool on)
@@ -509,10 +510,15 @@ namespace Hearthwick.World
             // the sea / lake / low ground sheet at the water level over the valley's square (north of it the mountains
             // stand on the uplands, far above any water): a grid that follows the camera, fine under it for the waves and
             // ever coarser away from it, its vertices kept inside the square by the shader
-            var sheet = new MeshInstance3D { Mesh = SheetMesh(), MaterialOverride = waterMat, Name = "WaterSheet", Position = new Vector3(0, HF.LakeLevel, 0) };
-            sheet.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            sheet.CustomAabb = new Aabb(new Vector3(-SheetReach, -2f, -SheetReach), new Vector3(SheetReach * 2f, 4f, SheetReach * 2f));
-            AddChild(seaSheet = sheet);
+            // (in tiles, so only those in view are drawn; they are sorted among what is see-through by the sheet's middle,
+            // all alike, as one mesh would be)
+            AddChild(seaSheet = new Node3D { Name = "WaterSheet", Position = new Vector3(0, HF.LakeLevel, 0) });
+            foreach (var (mesh, box) in SheetTiles())
+                seaSheet.AddChild(new MeshInstance3D
+                {
+                    Mesh = mesh, MaterialOverride = waterMat, Name = "Tile", CustomAabb = box, SortingUseAabbCenter = false,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                });
             // the far sea: beyond the sheet to the south, and west and east of it from a little north of the coast on
             // (not under the sheet, so the two never fight over the same pixels)
             var ob = new MeshBuilder(waterMat);
@@ -568,49 +574,53 @@ namespace Hearthwick.World
         static readonly Color RiverMark = new(0f, 1f, 1f);
         /// <summary>How far the water sheet reaches from the camera: from anywhere in the world, all of the valley's square.</summary>
         const float SheetReach = 3000f;
+        const int SheetCuts = 8;
 
-        /// <summary>A square grid of Cells x Cells round its middle, about 0.7 m apart there (water.gdshader's WAVE_FADE goes by these spacings) and ever further apart out to
-        /// SheetReach.</summary>
-        static ArrayMesh SheetMesh()
+        /// <summary>A square grid of cells x cells round its middle, about 0.7 m apart there (water.gdshader's WAVE_FADE goes by these spacings) and ever further apart out to
+        /// SheetReach, cut into SheetCuts x SheetCuts tiles, each with the box it is culled by (the waves' heights and
+        /// sideways pull within it).</summary>
+        static IEnumerable<(ArrayMesh Mesh, Aabb Box)> SheetTiles()
         {
-            const int cells = 448, half = cells / 2;
-            const float lin = 0.05f;
-            int n = cells + 1;
-            var verts = new Vector3[n * n];
-            var norms = new Vector3[n * n];
-            var cols = new Color[n * n];
+            const int cells = 448, half = cells / 2, side = cells / SheetCuts;
+            const float lin = 0.05f, pull = 6f;
             static float Warp(int i)
             {
                 float u = (float)(i - half) / half, a = Mathf.Abs(u);
                 return Mathf.Sign(u) * SheetReach * (lin * a + (1f - lin) * a * a * a * a);
             }
-            for (int iz = 0; iz < n; iz++)
-                for (int ix = 0; ix < n; ix++)
-                {
-                    int i = iz * n + ix;
-                    verts[i] = new Vector3(Warp(ix), 0f, Warp(iz));
-                    norms[i] = Vector3.Up;
-                    cols[i] = Colors.White;
-                }
-            var idx = new int[cells * cells * 6];
+            int n = side + 1;
+            // (the same for every tile)
+            var norms = new Vector3[n * n];
+            var cols = new Color[n * n];
+            Array.Fill(norms, Vector3.Up);
+            Array.Fill(cols, Colors.White);
+            var idx = new int[side * side * 6];
             int k = 0;
-            for (int iz = 0; iz < cells; iz++)
-                for (int ix = 0; ix < cells; ix++)
+            for (int iz = 0; iz < side; iz++)
+                for (int ix = 0; ix < side; ix++)
                 {
                     int a = iz * n + ix, b = a + 1, c = a + n, d = c + 1;
                     // (clockwise from above: Godot's front faces)
                     idx[k++] = a; idx[k++] = b; idx[k++] = d;
                     idx[k++] = a; idx[k++] = d; idx[k++] = c;
                 }
-            var arr = new Godot.Collections.Array();
-            arr.Resize((int)Mesh.ArrayType.Max);
-            arr[(int)Mesh.ArrayType.Vertex] = verts;
-            arr[(int)Mesh.ArrayType.Normal] = norms;
-            arr[(int)Mesh.ArrayType.Color] = cols;
-            arr[(int)Mesh.ArrayType.Index] = idx;
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
-            return mesh;
+            for (int tz = 0; tz < SheetCuts; tz++)
+                for (int tx = 0; tx < SheetCuts; tx++)
+                {
+                    var verts = new Vector3[n * n];
+                    for (int iz = 0; iz < n; iz++)
+                        for (int ix = 0; ix < n; ix++) verts[iz * n + ix] = new Vector3(Warp(tx * side + ix), 0f, Warp(tz * side + iz));
+                    var arr = new Godot.Collections.Array();
+                    arr.Resize((int)Mesh.ArrayType.Max);
+                    arr[(int)Mesh.ArrayType.Vertex] = verts;
+                    arr[(int)Mesh.ArrayType.Normal] = norms;
+                    arr[(int)Mesh.ArrayType.Color] = cols;
+                    arr[(int)Mesh.ArrayType.Index] = idx;
+                    var mesh = new ArrayMesh();
+                    mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+                    var from = verts[0] - new Vector3(pull, 2f, pull);
+                    yield return (mesh, new Aabb(from, verts[^1] + new Vector3(pull, 2f, pull) - from));
+                }
         }
 
         public override void _Process(double delta)
