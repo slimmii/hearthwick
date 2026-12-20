@@ -64,7 +64,7 @@ namespace Hearthwick.World
                 near.VisibilityParent = near.GetPathTo(lo);
                 chunkNodes[(data[i].Cx, data[i].Cz)] = (near, lo);
             }
-            if (Art.PlainMeshes.On)
+            if (GraphicsFeature.Started.SimpleAfar)
             {
                 farData = far.ToDictionary(d => (d.Cx, d.Cz));
                 for (int bz = 0; bz * BlockChunks < rows; bz++)
@@ -227,7 +227,7 @@ namespace Hearthwick.World
             return new ChunkData { Cx = cx, Cz = cz, V = verts, N = norms, C = cols, UV = uvs, I = idx.ToArray() };
         }
 
-        // ---- plainer ground (Art/PlainMeshes.cs: the Lowest graphics level): the far chunks joined in blocks
+        // ---- plainer ground (SimpleAfar, Art/PlainMeshes.cs): the far chunks joined in blocks
 
         /// <summary>From BlockFrom on, BlockChunks x BlockChunks far chunks are one mesh: the same ground in a sixteenth of the
         /// draws, and without the skirts (round a block all is as coarse as it is, so there is no gap to hide). Farther than the
@@ -636,8 +636,8 @@ namespace Hearthwick.World
         /// sideways pull within it).</summary>
         static IEnumerable<(ArrayMesh Mesh, Aabb Box)> SheetTiles()
         {
-            // (half as fine where meshes are plain: Art/PlainMeshes.cs)
-            int cells = Art.PlainMeshes.On ? 224 : 448, half = cells / 2, side = cells / SheetCuts;
+            // (half as fine with CoarseWaves: Art/PlainMeshes.cs)
+            int cells = GraphicsFeature.Started.CoarseWaves ? 224 : 448, half = cells / 2, side = cells / SheetCuts;
             const float lin = 0.05f, pull = 6f;
             float Warp(int i)
             {

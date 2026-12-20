@@ -1,7 +1,10 @@
 // The graphics screen (the pause menu's and the title screen's Graphics button): the level on top (Auto, Lowest, Low,
-// Medium, High), under it a row for each setting of its own (World/GraphicsOptions.cs), then the window (full screen, vertical
-// sync) and the frames per second (UI/FpsCounter.cs). Every choice applies at once and is kept. The panel stands at the left with nothing dimmed, so the world beside
-// it shows what a choice does. Esc or Back returns to where it was opened from.
+// Medium, High), under it a row for each setting of its own (World/GraphicsOptions.cs) by group, then the window (full screen,
+// vertical sync) and the frames per second (UI/FpsCounter.cs). Every choice is kept and applies at once, but for those that are
+// only read when the game starts: such a row says "at the next start" until then. A choice the renderer at work cannot do is
+// grey, and its row says it has no effect. The rows scroll where the window is too low for them all; the level, the hint and
+// Back stay. The panel stands at the left with nothing dimmed, so the world beside it shows what a choice does. Esc or Back
+// returns to where it was opened from.
 using System;
 using System.Linq;
 using Godot;
@@ -14,8 +17,13 @@ namespace Hearthwick.UI
     {
         const string NodeName = "GraphicsScreen";
         static readonly Vector2 Choice = new(0, 38);
+        /// <summary>The panel's inner width, and what stays free above and under it.</summary>
+        const float Wide = 640f, Around = 12f;
 
-        VBoxContainer col;
+        /// <summary>The rows are made anew at every choice; the panel, and how far it is scrolled, stays.</summary>
+        VBoxContainer col, top, rows, foot;
+        PanelContainer panel;
+        ScrollContainer scroll;
         Label hint;
         Action back;
         bool fromTitle;
@@ -45,8 +53,29 @@ namespace Hearthwick.UI
             side.AddThemeConstantOverride("margin_left", 40);
             AddChild(side);
             col = UiTheme.VBox(8);
-            col.CustomMinimumSize = new Vector2(620, 0);
-            var panel = UiTheme.Panel(col, UiTheme.Box(UiTheme.Cream, UiTheme.Brown, 3, 18, 22, 8));
+            col.CustomMinimumSize = new Vector2(Wide, 0);
+            top = UiTheme.VBox(8);
+            col.AddChild(top);
+            scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+            var inset = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            inset.AddThemeConstantOverride("margin_right", 10);   // (room for the scroll bar)
+            rows = UiTheme.VBox(6);
+            rows.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            inset.AddChild(rows);
+            scroll.AddChild(inset);
+            col.AddChild(scroll);
+            col.AddChild(Rule());
+            hint = UiTheme.Label("", 15, UiTheme.Brown);
+            hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            // (as wide as the column from the start: a wrapping label without a width asks for a line per letter, and the panel keeps
+            // that height; and as high as the longest hint, so nothing moves under the mouse)
+            hint.CustomMinimumSize = new Vector2(Wide, 76);
+            hint.VerticalAlignment = VerticalAlignment.Center;
+            hint.HorizontalAlignment = HorizontalAlignment.Center;
+            col.AddChild(hint);
+            foot = UiTheme.VBox(0);
+            col.AddChild(foot);
+            panel = UiTheme.Panel(col, UiTheme.Box(UiTheme.Cream, UiTheme.Brown, 3, 18, 22, 8));
             panel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             side.AddChild(panel);
             GraphicsFeature.Changed += Rebuild;
@@ -63,77 +92,111 @@ namespace Hearthwick.UI
         void Rebuild()
         {
             if (!Visible) return;
-            UiTheme.Clear(col);
+            foreach (var part in new[] { top, rows, foot }) UiTheme.Clear(part);
             var t = UiTheme.Label(Loc.T("Graphics"), 34);
             t.HorizontalAlignment = HorizontalAlignment.Center;
-            col.AddChild(t);
+            top.AddChild(t);
 
             var levels = new[] { GraphicsLevel.Auto, GraphicsLevel.Lowest, GraphicsLevel.Low, GraphicsLevel.Medium, GraphicsLevel.High };
-            Row("Quality", Loc.T("Sets everything below at once. Auto goes by your graphics card."),
+            Row(top, "Quality", Loc.T("Sets everything below at once. Auto goes by your graphics card."),
                 levels.Select(l => (GraphicsFeature.LevelText(l), l == GraphicsFeature.Chosen, (Action)(() => GraphicsFeature.Choose(l)))).ToArray(), Loc.T("Quality"), again: GraphicsFeature.AnyOwn);
-            Rule();
-            foreach (var o in GraphicsOption.All)
+            top.AddChild(Rule());
+            foreach (var group in GraphicsOption.All.GroupBy(o => o.Group))
             {
-                string now = o.Get(GraphicsFeature.Preset);
-                Row(o.Key, Loc.T(o.Hint), o.Choices.Select(c => (Loc.T(c.Name), c.Value == now, (Action)(() => GraphicsFeature.Set(o, c.Value)))).ToArray(),
-                    Loc.T(o.Name), GraphicsFeature.IsOwn(o));
+                Heading(Loc.T(group.Key));
+                if (group.Key == GraphicsOption.Window) OnOff("fullscreen", Loc.T("Full screen"), Loc.T("Fill the whole screen."), GraphicsFeature.Fullscreen, GraphicsFeature.SetFullscreen);
+                foreach (var o in group) Option(o);
             }
-            Rule();
-            OnOff("fullscreen", Loc.T("Full screen"), Loc.T("Fill the whole screen."), GraphicsFeature.Fullscreen, GraphicsFeature.SetFullscreen);
             OnOff("vsync", Loc.T("Vertical sync"), Loc.T("Draw in step with the screen: no tearing, and no more frames than it can show."), GraphicsFeature.VSync, GraphicsFeature.SetVSync);
-
             OnOff("fps", Loc.T("Show fps"), Loc.T("Show the frames drawn each second at the top of the screen."), FpsFeature.On, on => { FpsFeature.Turn(on); Rebuild(); });
 
-            hint = UiTheme.Label("", 15, UiTheme.Brown);
-            hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            // (as wide as the column from the start: a wrapping label without a width asks for a line per letter, and the panel keeps that height)
-            hint.CustomMinimumSize = new Vector2(col.CustomMinimumSize.X, 42);
-            hint.VerticalAlignment = VerticalAlignment.Center;
-            hint.HorizontalAlignment = HorizontalAlignment.Center;
-            col.AddChild(hint);
             Hint(null);
             var b = UiTheme.Button(Loc.T("Back"), Close, 21, new Vector2(220, 46));
             b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-            col.AddChild(b);
+            foot.AddChild(b);
+
+            // all the rows where there is room for them, else as many as fit
+            scroll.CustomMinimumSize = Vector2.Zero;
+            float rest = panel.GetCombinedMinimumSize().Y + 2f * Around;
+            scroll.CustomMinimumSize = new Vector2(0, Mathf.Max(120f, Mathf.Min(rows.GetCombinedMinimumSize().Y, GetViewportRect().Size.Y - rest)));
         }
 
-        /// <summary>The line at the bottom: what the row under the mouse does, else that a level undoes one's own choices.</summary>
-        void Hint(string text) => hint.Text = text ?? (Renderer.Waiting ? Loc.T("This quality is complete the next time the game starts.")
-            : GraphicsFeature.AnyOwn ? Loc.T("* changed by you. Pick a quality to put everything back to it.") : "");
+        void Option(GraphicsOption o)
+        {
+            string now = o.Get(GraphicsFeature.Preset), about = Loc.T(o.Hint);
+            if (o.AtStart) about += " " + Loc.T("Changes when the game starts again.");
+            string cannot = Loc.F("This has no effect with {0}, which draws the game now.", Renderer.Name);
+            Row(rows, o.Key, about, o.Choices.Select(c => (Loc.T(c.Name), c.Value == now, (Action)(() => GraphicsFeature.Set(o, c.Value)))).ToArray(),
+                Loc.T(o.Name), GraphicsFeature.IsOwn(o),
+                note: o.Waiting ? Loc.T("at the next start") : o.Idle(now) ? Loc.F("no effect with {0}", Renderer.Name) : null,
+                idle: o.Choices.Select(c => o.Idle(c.Value) ? cannot : null).ToArray());
+        }
+
+        /// <summary>The lines at the bottom: what the row under the mouse does, else that something waits for the next start and that a
+        /// level undoes one's own choices.</summary>
+        void Hint(string text) => hint.Text = text ?? string.Join("\n", new[]
+        {
+            GraphicsOption.AnyWaiting ? Loc.T("Not everything is in force yet: the rest comes when the game starts again.") : null,
+            GraphicsFeature.AnyOwn ? Loc.T("* changed by you. Pick a quality to put everything back to it.") : null,
+        }.Where(l => l != null));
 
         void OnOff(string id, string name, string about, bool on, Action<bool> set) =>
-            Row(id, about, new[] { (Loc.T("Off"), !on, (Action)(() => set(false))), (Loc.T("On"), on, (Action)(() => set(true))) }, name);
+            Row(rows, id, about, new[] { (Loc.T("Off"), !on, (Action)(() => set(false))), (Loc.T("On"), on, (Action)(() => set(true))) }, name);
 
         /// <summary>A row: its name (with a star when it is the player's own choice) and its choices side by side. again: the one
-        /// in force can be picked too (the level, to undo one's own choices).</summary>
-        void Row(string id, string about, (string Text, bool On, Action Pick)[] choices, string name, bool own = false, bool again = false)
+        /// in force can be picked too (the level, to undo one's own choices). note: small, under the name. idle: for each choice why
+        /// it would do nothing (null: it does).</summary>
+        void Row(Container into, string id, string about, (string Text, bool On, Action Pick)[] choices, string name, bool own = false, bool again = false,
+            string note = null, string[] idle = null)
         {
             var row = UiTheme.HBox(6);
             row.Name = id;
             row.MouseFilter = MouseFilterEnum.Stop;
-            void Hover(Control c) { c.MouseEntered += () => Hint(about); c.MouseExited += () => Hint(null); }
+            void Hover(Control c, string more = null) { c.MouseEntered += () => Hint(more == null ? about : more + " " + about); c.MouseExited += () => Hint(null); }
             Hover(row);
             var l = UiTheme.Label(own ? name + " *" : name, 18, own ? UiTheme.Accent : null);
-            l.CustomMinimumSize = new Vector2(180, 0);
             l.MouseFilter = MouseFilterEnum.Ignore;
-            row.AddChild(l);
-            foreach (var (text, on, pick) in choices)
+            var head = UiTheme.VBox(-7);
+            head.CustomMinimumSize = new Vector2(186, 0);
+            head.Alignment = BoxContainer.AlignmentMode.Center;
+            head.MouseFilter = MouseFilterEnum.Ignore;
+            head.AddChild(l);
+            if (note != null)
             {
+                var n = UiTheme.Label(note, 13, UiTheme.Accent);
+                n.MouseFilter = MouseFilterEnum.Ignore;
+                head.AddChild(n);
+            }
+            row.AddChild(head);
+            for (int i = 0; i < choices.Length; i++)
+            {
+                var (text, on, pick) = choices[i];
+                string why = idle?[i];
                 var b = UiTheme.Button(text, on && !again ? null : pick, 16, Choice);
                 b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 if (on)
                 {
                     var s = UiTheme.Box(UiTheme.Brown, UiTheme.Ink, 2, 10, 10, 1);
                     foreach (var state in new[] { "normal", "hover", "pressed" }) b.AddThemeStyleboxOverride(state, s);
-                    foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color" }) b.AddThemeColorOverride(c, UiTheme.Cream);
+                    foreach (var c in FontColors) b.AddThemeColorOverride(c, why == null ? UiTheme.Cream : UiTheme.CreamDark.Darkened(0.15f));
                 }
-                Hover(b);
+                else if (why != null) foreach (var c in FontColors) b.AddThemeColorOverride(c, UiTheme.Mute);
+                Hover(b, why);
                 row.AddChild(b);
             }
-            col.AddChild(row);
+            into.AddChild(row);
         }
 
-        void Rule() => col.AddChild(new ColorRect { Color = Color.FromHtml("#e2cfa9"), CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Ignore });
+        static readonly string[] FontColors = { "font_color", "font_hover_color", "font_pressed_color" };
+
+        static ColorRect Rule() => new ColorRect { Color = Color.FromHtml("#e2cfa9"), CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Ignore };
+
+        void Heading(string text)
+        {
+            var l = UiTheme.Label(text, 15, UiTheme.Brown);
+            l.AddThemeFontOverride("font", UiTheme.Bold);
+            rows.AddChild(l);
+        }
 
         public void Close()
         {

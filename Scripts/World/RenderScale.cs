@@ -1,5 +1,5 @@
 // How big the world is drawn. Up to a budget of pixels (the graphics level's MaxPixels, World/Graphics.cs: 2560 x 1440
-// on High, 1920 x 1080 on Medium, 1280 x 720 on Low, 960 x 540 on Lowest, where Pace.cs takes it down further when the
+// on High, 1920 x 1080 on Medium, 1280 x 720 on Low, 960 x 540 on Lowest; Pace.cs, where it is on, takes it down further while the
 // graphics card cannot keep up) the 3D picture is drawn at the window's own resolution. A bigger window (maximized on a 4K screen it is 8 million pixels, more than the graphics
 // card gets done in a sixtieth of a second, so frames come late and the picture stutters) gets the world drawn
 // smaller and scaled up to the window; the UI and its text are always drawn at the window's resolution.

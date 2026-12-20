@@ -254,12 +254,12 @@ namespace Hearthwick.World
             // one lump round a crown's clouds: centre and half extents of their bounds (a little less: a lump's faces
             // cut inside its corners, the clouds' union is not a full box), coloured as their average shade
             void Crown(float x0, float x1, float y0, float y1, float z0, float z1, float v, int seed) =>
-                b.Lump(V((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), V(x1 - x0, y1 - y0, z1 - z0) * 0.49f, leaf(v), seed, PlainMeshes.On ? -1 : 0, 0.1f, 0.6f);
+                b.Lump(V((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), V(x1 - x0, y1 - y0, z1 - z0) * 0.49f, leaf(v), seed, GraphicsFeature.Started.PlainShapes ? -1 : 0, 0.1f, 0.6f);
             // the two tiers round a conifer's: the upper half of its tiers and the lower, white on top in the snow
             void Spire(float top, float mid, float rMid, float bottom, float rBottom, float vTop, float vLow, int sides)
             {
                 var hi = snow ? Snow : leaf(vTop);
-                if (PlainMeshes.On) { b.Tier(Vector3.Zero, top, 0f, bottom, rBottom, hi, leaf(vLow), 4, 0f, 0.25f, 70, false); return; }
+                if (GraphicsFeature.Started.PlainShapes) { b.Tier(Vector3.Zero, top, 0f, bottom, rBottom, hi, leaf(vLow), 4, 0f, 0.25f, 70, false); return; }
                 b.Tier(Vector3.Zero, top, 0f, mid, rMid, hi, leaf(vLow + 0.05f), sides, 0f, 0.15f, 70, false);
                 b.Tier(Vector3.Zero, mid + (top - mid) * 0.35f, rMid * 0.4f, bottom, rBottom, hi, leaf(vLow), sides, 0.5f, 0.25f, 71, false);
             }
@@ -723,7 +723,7 @@ namespace Hearthwick.World
         public static Mesh HedgeRun(int seed)
         {
             var b = new MeshBuilder(Foliage.Shrub);
-            Building.PropMeshes.HedgeRun(b, -1, seed, fine: false, plain: PlainMeshes.On);
+            Building.PropMeshes.HedgeRun(b, -1, seed, fine: false, plain: GraphicsFeature.Started.PlainShapes);
             return Done(b);
         }
 
@@ -758,12 +758,12 @@ namespace Hearthwick.World
         {
             var b = new MeshBuilder(Foliage.Tall);
             var rnd = new Random(seed);
-            for (int i = 0; i < (PlainMeshes.On ? 6 : 9); i++)
+            for (int i = 0; i < (GraphicsFeature.Started.PlainShapes ? 6 : 9); i++)
             {
                 float a = Rf(rnd, 0, Mathf.Tau), d = Mathf.Sqrt((float)rnd.NextDouble()) * 0.42f;
                 var p = Ring(a, d, -0.03f);
                 var top = p + V(Rf(rnd, -0.06f, 0.06f), Rf(rnd, 0.8f, 1.0f), Rf(rnd, -0.06f, 0.06f));
-                if (PlainMeshes.On)
+                if (GraphicsFeature.Started.PlainShapes)
                 {
                     // (an ear, thin below for its stalk)
                     b.Turned(p, Prof(0.012f, 0, 0.018f, top.Y - p.Y, 0.06f, top.Y - p.Y + 0.08f, 0, top.Y - p.Y + 0.24f), c.Lightened(Rf(rnd, 0f, 0.08f)), 3, seed: i);
@@ -772,7 +772,7 @@ namespace Hearthwick.World
                 b.Limb(p, top, 0.018f, 0.012f, c.Darkened(0.12f), 3, seed: i);
                 b.Turned(top, Prof(0, -0.03f, 0.05f, 0.04f, 0.035f, 0.14f, 0, 0.24f), c.Lightened(Rf(rnd, 0f, 0.08f)), 4, seed: i, twist: 0.6f);
             }
-            for (int i = 0; i < (PlainMeshes.On ? 0 : 4); i++)
+            for (int i = 0; i < (GraphicsFeature.Started.PlainShapes ? 0 : 4); i++)
             {
                 float a = Rf(rnd, 0, Mathf.Tau);
                 var p = Ring(a, 0.1f, -0.02f);
@@ -785,7 +785,7 @@ namespace Hearthwick.World
         public static Mesh GrainFar(Color c)
         {
             var b = new MeshBuilder(Mat.Toon);
-            b.Lump(V(0, 0.45f, 0), V(0.42f, 0.55f, 0.42f), c, 1, PlainMeshes.On ? -1 : 0, 0.1f, 0.6f);
+            b.Lump(V(0, 0.45f, 0), V(0.42f, 0.55f, 0.42f), c, 1, GraphicsFeature.Started.PlainShapes ? -1 : 0, 0.1f, 0.6f);
             return Done(b);
         }
 
@@ -794,7 +794,7 @@ namespace Hearthwick.World
             var b = new MeshBuilder(Mat.Toon);
             var rnd = new Random(seed);
             b.Petals(V(0, 0.03f, 0), 0.34f, 5, CabbageDark, null, 0.35f, Rf(rnd, 0, 1), 1.15f);
-            if (PlainMeshes.On) { b.Lump(V(0, 0.18f, 0), V(0.18f, 0.16f, 0.18f), Cabbage, seed, 0, 0.12f); return Done(b); }
+            if (GraphicsFeature.Started.PlainShapes) { b.Lump(V(0, 0.18f, 0), V(0.18f, 0.16f, 0.18f), Cabbage, seed, 0, 0.12f); return Done(b); }
             b.Petals(V(0, 0.06f, 0), 0.26f, 5, CabbageDark.Lightened(0.08f), null, 0.7f, Rf(rnd, 0.6f, 1.6f), 1.1f);
             b.Lump(V(0, 0.17f, 0), V(0.17f, 0.15f, 0.17f), Cabbage, seed, 1, 0.12f);
             b.Lump(V(0, 0.27f, 0), V(0.09f, 0.06f, 0.09f), Cabbage.Lightened(0.12f), seed + 1, 0, 0.1f);
@@ -808,7 +808,7 @@ namespace Hearthwick.World
             var rnd = new Random(seed);
             float s = Rf(rnd, 0.85f, 1.2f) * 0.8f;
             var pc = GreenPumpkin.Lightened(Rf(rnd, 0f, 0.06f));
-            b.Turned(Vector3.Zero, Prof(0, 0, 0.16f * s, 0.01f * s, 0.26f * s, 0.1f * s, 0.27f * s, 0.2f * s, 0.2f * s, 0.3f * s, 0.05f * s, 0.33f * s, 0, 0.31f * s), pc, PlainMeshes.On ? 6 : 10, seed: seed,
+            b.Turned(Vector3.Zero, Prof(0, 0, 0.16f * s, 0.01f * s, 0.26f * s, 0.1f * s, 0.27f * s, 0.2f * s, 0.2f * s, 0.3f * s, 0.05f * s, 0.33f * s, 0, 0.31f * s), pc, GraphicsFeature.Started.PlainShapes ? 6 : 10, seed: seed,
                 ripple: j => j % 2 == 0 ? 1f : 0.86f, rowColor: i => i < 2 ? pc.Darkened(0.1f) : pc, inside: V(0, 0.16f * s, 0));
             b.Limb(new[] { V(0, 0.3f * s, 0), V(0.02f, 0.38f * s, 0.01f), V(0.07f, 0.43f * s, 0.03f) }, new[] { 0.04f, 0.03f, 0.022f }, C("#6b8a3a"), 5, seed: seed);
             for (int i = 0; i < 3; i++)
@@ -841,7 +841,7 @@ namespace Hearthwick.World
             var b = new MeshBuilder(Mat.Toon);
             var rnd = new Random(seed);
             var top = V(0, 1.75f, 0);
-            if (PlainMeshes.On)
+            if (GraphicsFeature.Started.PlainShapes)
             {
                 for (int i = 0; i < 3; i++)
                 {
@@ -879,7 +879,7 @@ namespace Hearthwick.World
             {
                 var p = V((i - 1) * 0.32f + Rf(rnd, -0.04f, 0.04f), 0.02f, Rf(rnd, -0.04f, 0.04f));
                 b.Petals(p, 0.16f, 6, c.Darkened(0.06f), null, 0.5f, Rf(rnd, 0, 1), 1.1f);
-                if (PlainMeshes.On) { b.Lump(p + V(0, 0.07f, 0), V(0.09f, 0.07f, 0.09f), C("#d4ef8a"), seed + i, -1, 0.1f); continue; }
+                if (GraphicsFeature.Started.PlainShapes) { b.Lump(p + V(0, 0.07f, 0), V(0.09f, 0.07f, 0.09f), C("#d4ef8a"), seed + i, -1, 0.1f); continue; }
                 b.Petals(p + V(0, 0.03f, 0), 0.11f, 5, c, null, 1.0f, Rf(rnd, 0, 1), 1.1f);
                 b.Lump(p + V(0, 0.09f, 0), V(0.06f, 0.05f, 0.06f), C("#d4ef8a"), seed + i, 0, 0.1f);
             }

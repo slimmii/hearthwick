@@ -205,7 +205,7 @@ namespace Hearthwick.World
             var kinds = new Dictionary<LineKind, InstKind[]>
             {
                 [LineKind.Fence] = new[] { new InstKind { Id = "fence", Mesh = NatureMeshes.FenceRun(), VisibleTo = 220f, Chunk = 128f, Shadow = false } },
-                [LineKind.Hedge] = new[] { new InstKind { Id = "hedge0", Mesh = NatureMeshes.HedgeRun(1), VisibleTo = 280f, Chunk = 128f, Shadow = !PlainMeshes.On }, new InstKind { Id = "hedge1", Mesh = NatureMeshes.HedgeRun(2), VisibleTo = 280f, Chunk = 128f, Shadow = !PlainMeshes.On } },
+                [LineKind.Hedge] = new[] { new InstKind { Id = "hedge0", Mesh = NatureMeshes.HedgeRun(1), VisibleTo = 280f, Chunk = 128f, Shadow = GraphicsFeature.Started.SmallShadows }, new InstKind { Id = "hedge1", Mesh = NatureMeshes.HedgeRun(2), VisibleTo = 280f, Chunk = 128f, Shadow = GraphicsFeature.Started.SmallShadows } },
                 [LineKind.Wall] = new[] { new InstKind { Id = "stone_wall0", Mesh = NatureMeshes.WallRun(1), VisibleTo = 240f, Chunk = 128f }, new InstKind { Id = "stone_wall1", Mesh = NatureMeshes.WallRun(2), VisibleTo = 240f, Chunk = 128f } },
             };
             var size = new Dictionary<LineKind, Vector3> { [LineKind.Fence] = new(1.5f, 1.0f, 0.18f), [LineKind.Hedge] = new(1.5f, 1.2f, 0.8f), [LineKind.Wall] = new(1.5f, 0.85f, 0.55f) };
@@ -233,11 +233,11 @@ namespace Hearthwick.World
         {
             var rnd = new Random(WorldGen.Seed + 505);
             // low crops cast no shadow (it hardly shows, and there are thousands); bean poles do
-            // (in smaller squares where meshes are plain, Art/PlainMeshes.cs: less of a field is near)
-            float square = PlainMeshes.On ? 32f : 64f;
+            // (in smaller squares with SimpleAfar, Art/PlainMeshes.cs: less of a field is near)
+            float square = GraphicsFeature.Started.SimpleAfar ? 32f : 64f;
             InstKind K(string id, Mesh m, float range = 200f, bool shadow = false) => new() { Id = id, Mesh = m, VisibleTo = range, Chunk = square, Shadow = shadow };
             // grain: a detailed clump close by, a simple tuft far away (the field's painted ground does the rest)
-            InstKind Near(string id, Mesh m) => new() { Id = id, Mesh = m, VisibleTo = PlainMeshes.On ? 75f : 110f, Chunk = square, Shadow = false };
+            InstKind Near(string id, Mesh m) => new() { Id = id, Mesh = m, VisibleTo = GraphicsFeature.Started.SimpleAfar ? 75f : 110f, Chunk = square, Shadow = false };
             InstKind Far(string id, Mesh m) => new() { Id = id, Mesh = m, VisibleTo = 380f, Chunk = 128f, Shadow = false };
             var wheatFar = Far("wheat_far", NatureMeshes.GrainFar(NatureMeshes.Wheat));
             var barleyFar = Far("barley_far", NatureMeshes.GrainFar(Palette.Hex("#d8cf7a")));
@@ -246,7 +246,7 @@ namespace Hearthwick.World
             var cabbage = new[] { K("cabbage", NatureMeshes.CabbagePlant(1), 160f) };
             var pumpkin = new[] { K("pumpkin0", NatureMeshes.PumpkinPlant(1), 180f), K("pumpkin1", NatureMeshes.PumpkinPlant(2), 180f) };
             var lavender = new[] { K("lavender", NatureMeshes.LavenderBush(1), 220f) };
-            var beans = new[] { K("beans", NatureMeshes.BeanPoles(1), 220f, !PlainMeshes.On) };
+            var beans = new[] { K("beans", NatureMeshes.BeanPoles(1), 220f, GraphicsFeature.Started.SmallShadows) };
             var lettuce = new[] { K("lettuce", NatureMeshes.Lettuce(1), 160f, false) };
             foreach (var f in WorldLayout.Fields)
             {

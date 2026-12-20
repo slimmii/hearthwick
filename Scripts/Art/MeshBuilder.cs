@@ -37,8 +37,8 @@ namespace Hearthwick.Art
 
         /// <summary>The chunky look for sculpted shapes (characters, horses): above 1, round shapes are built with about
         /// 1 / Coarse of their segments (grids keep every Coarse-th row and column), so their faces show. Small things
-        /// (eyes, buttons) keep theirs. Change it while building to leave a part fine. (2 where meshes are plainer: PlainMeshes.)</summary>
-        public int Coarse = PlainMeshes.On ? 2 : 1;
+        /// (eyes, buttons) keep theirs. Change it while building to leave a part fine. (2 where shapes are plain: PlainMeshes.cs.)</summary>
+        public int Coarse = World.GraphicsFeature.Started.PlainShapes ? 2 : 1;
         /// <summary>0 or more: ToMesh gives every triangle its own vertices and blends its flat normal towards the smooth
         /// ones by this much (0 flat .. 1 smooth), the carved look of Art/Faceted.cs. Below 0: off.</summary>
         public float Facet = -1f;
