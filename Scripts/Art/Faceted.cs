@@ -22,12 +22,16 @@ namespace Hearthwick.Art
             return (h & 0xFFFFFF) / (float)0x1000000;
         }
 
-        /// <summary>A unit icosphere. Subdividing appends vertices, so the first 12 are the same at every detail.</summary>
+        /// <summary>A unit icosphere. Subdividing appends vertices, so the first 12 are the same at every detail. Below 0: the eight
+        /// faces of an octahedron, a little bigger to fill as much.</summary>
         static (Vector3[] V, int[] T) Ico(int detail)
         {
             lock (icos)
             {
                 if (icos.TryGetValue(detail, out var got)) return got;
+                if (detail < 0)
+                    return icos[detail] = (new Vector3[] { new(0, 1.15f, 0), new(1.15f, 0, 0), new(0, 0, 1.15f), new(-1.15f, 0, 0), new(0, 0, -1.15f), new(0, -1.15f, 0) },
+                        new[] { 0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1, 5, 2, 1, 5, 3, 2, 5, 4, 3, 5, 1, 4 });
                 float t = (1f + Mathf.Sqrt(5f)) * 0.5f;
                 var v = new List<Vector3>
                 {
@@ -82,7 +86,7 @@ namespace Hearthwick.Art
 
         /// <summary>A lump (a cloud of leaves, a boulder, a head of cabbage): an icosphere of the given radii, its corners
         /// pushed in and out by `rough` (a fraction of the radius) and turned at random. detail 0 has 20 faces, 1 has 80,
-        /// 2 has 320. The detail 0 lump of a seed lies within its detail 1 lump (far and near versions of a tree).
+        /// 2 has 320, -1 has 8 (PlainMeshes). The detail 0 lump of a seed lies within its detail 1 lump (far and near versions of a tree).
         /// colorAt(face normal) overrides the colour (moss on the faces looking up); paint(direction from the centre, in
         /// the lump's own proportions) does too when it returns one (a cow's patches). box squares it off: 0 round, 1 a
         /// cube (the barrel of an animal). A face whose three corners are buried(corner) is left out (inside the other

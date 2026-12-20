@@ -254,7 +254,7 @@ namespace Hearthwick.World
             millMidBody = new StaticBody3D { Name = "WindmillLoftBody", CollisionLayer = Terrain.LayerBuilding, CollisionMask = 0 };
             root.AddChild(millMidBody);
             into = millMidBody;
-            var floorOnly = new MeshBuilder();
+            var floorOnly = new MeshBuilder { Coarse = 1 };   // (walked on: alike at every graphics level)
             LoftFloor(floorOnly, MillLoft, rLoft, Palette.Wood);
             Shape(new ConcavePolygonShape3D { Data = floorOnly.Faces(), BackfaceCollision = true }, Transform3D.Identity);
             float rc2 = MillOuter(MillLoft + 0.7f) - 0.2f;

@@ -37,8 +37,8 @@ namespace Hearthwick.Art
 
         /// <summary>The chunky look for sculpted shapes (characters, horses): above 1, round shapes are built with about
         /// 1 / Coarse of their segments (grids keep every Coarse-th row and column), so their faces show. Small things
-        /// (eyes, buttons) keep theirs. Change it while building to leave a part fine.</summary>
-        public int Coarse = 1;
+        /// (eyes, buttons) keep theirs. Change it while building to leave a part fine. (2 where meshes are plainer: PlainMeshes.)</summary>
+        public int Coarse = PlainMeshes.On ? 2 : 1;
         /// <summary>0 or more: ToMesh gives every triangle its own vertices and blends its flat normal towards the smooth
         /// ones by this much (0 flat .. 1 smooth), the carved look of Art/Faceted.cs. Below 0: off.</summary>
         public float Facet = -1f;
@@ -669,18 +669,20 @@ namespace Hearthwick.Art
                     arrays[(int)Mesh.ArrayType.Vertex] = fv; arrays[(int)Mesh.ArrayType.Normal] = fn; arrays[(int)Mesh.ArrayType.Color] = fc;
                     arrays[(int)Mesh.ArrayType.TexUV] = fu; arrays[(int)Mesh.ArrayType.Index] = fi;
                     AddBones(arrays, fv);
-                    mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                    PlainMeshes.AddSurface(mesh, arrays, Bind == null && into == null ? PlainMeshes.Lods(arrays, fv, fn, fc, fu, fi) : null);
                     mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
                     continue;
                 }
-                var sv = s.V.ToArray();
+                Vector3[] sv = s.V.ToArray(), sn = s.N.ToArray();
+                var sc = s.C.ToArray(); var su = s.UV.ToArray(); var si = s.I.ToArray();
                 arrays[(int)Mesh.ArrayType.Vertex] = sv;
-                arrays[(int)Mesh.ArrayType.Normal] = s.N.ToArray();
-                arrays[(int)Mesh.ArrayType.Color] = s.C.ToArray();
-                arrays[(int)Mesh.ArrayType.TexUV] = s.UV.ToArray();
-                arrays[(int)Mesh.ArrayType.Index] = s.I.ToArray();
+                arrays[(int)Mesh.ArrayType.Normal] = sn;
+                arrays[(int)Mesh.ArrayType.Color] = sc;
+                arrays[(int)Mesh.ArrayType.TexUV] = su;
+                arrays[(int)Mesh.ArrayType.Index] = si;
                 AddBones(arrays, sv);
-                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                // (not for one that is bent by bones or made again and again)
+                PlainMeshes.AddSurface(mesh, arrays, Bind == null && into == null ? PlainMeshes.Lods(arrays, sv, sn, sc, su, si) : null);
                 mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
             }
             return mesh;

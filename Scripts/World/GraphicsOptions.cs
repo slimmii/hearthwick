@@ -23,9 +23,9 @@ namespace Hearthwick.World
         {
             new GraphicsOption("resolution", Loc.N("Resolution"),
                 Loc.N("The most the world is drawn in, scaled up to a bigger window. Text and menus are always sharp."),
-                new[] { ("720", "720p"), ("1080", "1080p"), ("1440", "1440p"), ("full", Loc.N("Full")) },
-                p => p.MaxPixels switch { 1280 * 720 => "720", 1920 * 1080 => "1080", 2560 * 1440 => "1440", _ => "full" },
-                (p, v) => p with { MaxPixels = v switch { "720" => 1280 * 720, "1080" => 1920 * 1080, "1440" => 2560 * 1440, _ => int.MaxValue } }),
+                new[] { ("540", "540p"), ("720", "720p"), ("1080", "1080p"), ("1440", "1440p"), ("full", Loc.N("Full")) },
+                p => p.MaxPixels switch { 960 * 540 => "540", 1280 * 720 => "720", 1920 * 1080 => "1080", 2560 * 1440 => "1440", _ => "full" },
+                (p, v) => p with { MaxPixels = v switch { "540" => 960 * 540, "720" => 1280 * 720, "1080" => 1920 * 1080, "1440" => 2560 * 1440, _ => int.MaxValue } }),
             new GraphicsOption("antialiasing", Loc.N("Smooth edges"),
                 Loc.N("FXAA is cheap and a little soft; MSAA is sharper and costs more."),
                 new[] { ("off", Loc.N("Off")), ("fxaa", "FXAA"), ("msaa2", "MSAA 2x"), ("msaa4", "MSAA 4x") },
@@ -37,11 +37,11 @@ namespace Hearthwick.World
                 }),
             new GraphicsOption("shadows", Loc.N("Shadows"),
                 Loc.N("How sharp and soft the sun's shadows are, and how far off they are still drawn."),
-                new[] { ("low", Loc.N("Low")), ("medium", Loc.N("Medium")), ("high", Loc.N("High")) },
-                p => p.ShadowDistance == GraphicsFeature.Low.ShadowDistance ? "low" : p.ShadowDistance == GraphicsFeature.Medium.ShadowDistance ? "medium" : "high",
+                new[] { ("lowest", Loc.N("Lowest")), ("low", Loc.N("Low")), ("medium", Loc.N("Medium")), ("high", Loc.N("High")) },
+                p => p.ShadowDistance == GraphicsFeature.Lowest.ShadowDistance ? "lowest" : p.ShadowDistance == GraphicsFeature.Low.ShadowDistance ? "low" : p.ShadowDistance == GraphicsFeature.Medium.ShadowDistance ? "medium" : "high",
                 (p, v) =>
                 {
-                    var from = v switch { "low" => GraphicsFeature.Low, "medium" => GraphicsFeature.Medium, _ => GraphicsFeature.High };
+                    var from = v switch { "lowest" => GraphicsFeature.Lowest, "low" => GraphicsFeature.Low, "medium" => GraphicsFeature.Medium, _ => GraphicsFeature.High };
                     return p with { ShadowAtlas = from.ShadowAtlas, SoftShadows = from.SoftShadows, ShadowSplits = from.ShadowSplits, ShadowDistance = from.ShadowDistance };
                 }),
             new GraphicsOption("water", Loc.N("Water"),
@@ -50,15 +50,20 @@ namespace Hearthwick.World
                 p => p.DetailedWater ? "detailed" : "simple", (p, v) => p with { DetailedWater = v == "detailed" }),
             new GraphicsOption("reach", Loc.N("Small things"),
                 Loc.N("From how far plants, furniture and other small things are drawn."),
-                new[] { ("near", Loc.N("Near")), ("medium", Loc.N("Medium")), ("far", Loc.N("Far")) },
-                p => p.Reach == GraphicsFeature.Low.Reach ? "near" : p.Reach == GraphicsFeature.Medium.Reach ? "medium" : "far",
-                (p, v) => p with { Reach = v switch { "near" => GraphicsFeature.Low.Reach, "medium" => GraphicsFeature.Medium.Reach, _ => GraphicsFeature.High.Reach } }),
+                new[] { ("nearest", Loc.N("Nearest")), ("near", Loc.N("Near")), ("medium", Loc.N("Medium")), ("far", Loc.N("Far")) },
+                p => p.Reach == GraphicsFeature.Lowest.Reach ? "nearest" : p.Reach == GraphicsFeature.Low.Reach ? "near" : p.Reach == GraphicsFeature.Medium.Reach ? "medium" : "far",
+                (p, v) => p with { Reach = v switch { "nearest" => GraphicsFeature.Lowest.Reach, "near" => GraphicsFeature.Low.Reach, "medium" => GraphicsFeature.Medium.Reach, _ => GraphicsFeature.High.Reach } }),
             new GraphicsOption("ssao", Loc.N("Soft corners"),
                 Loc.N("Gentle shade in corners and where things stand on the ground (ambient occlusion)."),
                 OffOn, p => Word(p.Ssao), (p, v) => p with { Ssao = v == "on" }),
             new GraphicsOption("glow", Loc.N("Glow"),
                 Loc.N("Light spills a little round lamps, fires and the sun."),
                 OffOn, p => Word(p.Glow), (p, v) => p with { Glow = v == "on" }),
+            new GraphicsOption("framerate", Loc.N("Frames a second"),
+                Loc.N("The most that are drawn. Fewer keep a laptop cool, and a cool one does not slow down."),
+                new[] { ("30", "30"), ("60", "60"), ("free", Loc.N("No limit")) },
+                p => p.MaxFps switch { 30 => "30", 60 => "60", _ => "free" },
+                (p, v) => p with { MaxFps = v switch { "30" => 30, "60" => 60, _ => 0 } }),
         };
 
         public static GraphicsOption Find(string key) => All.FirstOrDefault(o => o.Key == key);

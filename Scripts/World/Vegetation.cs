@@ -48,6 +48,7 @@ namespace Hearthwick.World
 
         readonly Dictionary<string, Kind> kinds = new();
         readonly Instancer inst = new();
+        int tufts;
         StaticShapes shapes;
         GameWorld world;
         WorldPlan plan;
@@ -109,7 +110,8 @@ namespace Hearthwick.World
 
         /// <summary>Where a far tree hands over to its distant version (both in 256 m chunks measured from one box, so
         /// they switch together), and how far the distant ones are drawn.</summary>
-        const float FarTo = 480f, DistTo = 950f;
+        static readonly float FarTo = PlainMeshes.On ? 260f : 480f;
+        const float DistTo = 950f;
         /// <summary>Bushes and saplings: near (wind, shadows) to here in 64 m chunks; the far version, inside the near one,
         /// to their old range.</summary>
         const float BushNear = 100f;
@@ -382,7 +384,8 @@ namespace Hearthwick.World
             Vector3? n = k.AlignToSlope ? world.Terrain.NormalAt(s.X, s.Z) : null;
             var t = Instancer.Stand(s.X, y, s.Z, s.Yaw, s.Scale, n);
             var tint = new Color(s.Tint.R, s.Tint.G, s.Tint.B, 1f);
-            inst.Add(k.Near, t, tint);
+            // (every other tuft where meshes are plain: Art/PlainMeshes.cs)
+            if (!PlainMeshes.On || k.Id is not ("grass" or "grass_tall" or "clover") || (tufts++ & 1) == 0) inst.Add(k.Near, t, tint);
             if (k.Far != null)
             {
                 // the shared far tree takes the near one's colour

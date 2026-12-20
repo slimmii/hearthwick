@@ -1,5 +1,5 @@
-// The graphics screen (the pause menu's and the title screen's Graphics button): the level on top (Auto, Low, Medium,
-// High), under it a row for each setting of its own (World/GraphicsOptions.cs), then the window (full screen, vertical
+// The graphics screen (the pause menu's and the title screen's Graphics button): the level on top (Auto, Lowest, Low,
+// Medium, High), under it a row for each setting of its own (World/GraphicsOptions.cs), then the window (full screen, vertical
 // sync) and the frames per second (UI/FpsCounter.cs). Every choice applies at once and is kept. The panel stands at the left with nothing dimmed, so the world beside
 // it shows what a choice does. Esc or Back returns to where it was opened from.
 using System;
@@ -68,7 +68,7 @@ namespace Hearthwick.UI
             t.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(t);
 
-            var levels = new[] { GraphicsLevel.Auto, GraphicsLevel.Low, GraphicsLevel.Medium, GraphicsLevel.High };
+            var levels = new[] { GraphicsLevel.Auto, GraphicsLevel.Lowest, GraphicsLevel.Low, GraphicsLevel.Medium, GraphicsLevel.High };
             Row("Quality", Loc.T("Sets everything below at once. Auto goes by your graphics card."),
                 levels.Select(l => (GraphicsFeature.LevelText(l), l == GraphicsFeature.Chosen, (Action)(() => GraphicsFeature.Choose(l)))).ToArray(), Loc.T("Quality"), again: GraphicsFeature.AnyOwn);
             Rule();
@@ -98,7 +98,8 @@ namespace Hearthwick.UI
         }
 
         /// <summary>The line at the bottom: what the row under the mouse does, else that a level undoes one's own choices.</summary>
-        void Hint(string text) => hint.Text = text ?? (GraphicsFeature.AnyOwn ? Loc.T("* changed by you. Pick a quality to put everything back to it.") : "");
+        void Hint(string text) => hint.Text = text ?? (Renderer.Waiting ? Loc.T("This quality is complete the next time the game starts.")
+            : GraphicsFeature.AnyOwn ? Loc.T("* changed by you. Pick a quality to put everything back to it.") : "");
 
         void OnOff(string id, string name, string about, bool on, Action<bool> set) =>
             Row(id, about, new[] { (Loc.T("Off"), !on, (Action)(() => set(false))), (Loc.T("On"), on, (Action)(() => set(true))) }, name);

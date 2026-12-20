@@ -185,7 +185,7 @@ namespace Hearthwick.SeaLife
         {
             if (s.Node == null) { s.Node = new Node3D { Name = s.Place.Id, Visible = false }; AddChild(s.Node); }
             var part = s.Place.Parts[s.Built++];
-            var b = new MeshBuilder(SeaMat.Still);
+            var b = new MeshBuilder(SeaMat.Still) { Coarse = 1 };   // (one bumps into these very faces: alike at every graphics level)
             var turn = new Basis(Vector3.Up, part.Yaw);
             var at = new Vector3(part.At.X, part.Y, part.At.Z);
             switch (part.Kind)

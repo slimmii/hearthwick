@@ -58,10 +58,11 @@ namespace Hearthwick.Building
         public bool Snowy => WorldLayout.Snowy(Site.Center);
 
         /// <summary>How far a lot's furniture and floors are drawn (metres).</summary>
-        const float InsideReach = 260f;
+        static readonly float InsideReach = Art.PlainMeshes.On ? 130f : 260f;
         /// <summary>From how far the lot is drawn as its far stand-in (metres; the graphics level brings it in), and the
         /// grid its walls and roofs are clustered on for it (Art/MeshClusters.cs).</summary>
-        const float FarFrom = 180f, FarCell = 0.35f;
+        static readonly float FarFrom = Art.PlainMeshes.On ? 120f : 180f;
+        const float FarCell = 0.35f;
         /// <summary>--no-far-lots: lots have no far stand-in (to compare).</summary>
         static readonly bool NoFar = Core.Args.Has("no-far-lots");
         /// <summary>The far stand-in: every floor's walls and roofs in one simpler mesh, shown beyond FarFrom (it is the
@@ -96,6 +97,7 @@ namespace Hearthwick.Building
                 // what is in and round the house (furniture, a floor seen through the door) is not made out from afar:
                 // the graphics level brings this in further (World/Graphics.cs)
                 foreach (var mi in new[] { f, p }) { mi.VisibilityRangeEnd = InsideReach; mi.VisibilityRangeEndMargin = InsideReach * 0.1f; }
+                if (Art.PlainMeshes.On) p.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 foreach (var mi in new[] { w, c, f, p, r }) n.AddChild(mi);
                 levelMeshes.Add((w, c, f, p, r));
             }

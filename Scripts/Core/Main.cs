@@ -40,6 +40,7 @@ namespace Hearthwick.Core
         {
             Instance = this;
             GD.Print($"[main] {GameInfo.Title} {GameInfo.Version} (Godot {Engine.GetVersionInfo()["string"]})");
+            if (Hearthwick.World.Renderer.Restart(GetTree())) { SetProcess(false); return; }
             Language.Init();
             GameInput.Setup();
             Mat.RegisterGlobals();

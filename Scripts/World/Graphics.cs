@@ -1,13 +1,18 @@
-// How much the graphics card is asked to do: Low, Medium or High, or Auto (Low on integrated graphics and on the OpenGL
-// fallback, High on a graphics card of its own). Chosen on the graphics screen (UI/GraphicsScreen.cs, from the pause menu and
-// the title screen) and kept in user://settings.cfg (as the language is); --graphics=low|medium|high|auto sets it for one
+// How much the graphics card is asked to do: Lowest, Low, Medium or High, or Auto (Low on integrated graphics and on the
+// OpenGL fallback, Lowest on Intel's of 2012 to 2016, High on a graphics card of its own). Chosen on the graphics screen (UI/GraphicsScreen.cs, from the pause menu and
+// the title screen) and kept in user://settings.cfg (as the language is); --graphics=lowest|low|medium|high|auto sets it for one
 // run without keeping it, and without the player's own choices. Those (GraphicsOptions.cs) lie over the level one by one.
 // High is the game as it was drawn before there was a choice. A level sets:
 //  - how many pixels the world is drawn in at most (RenderScale reads Level.MaxPixels) and how it is scaled up;
 //  - anti-aliasing (MSAA, or the cheaper FXAA), ambient occlusion and glow;
 //  - the sun's shadows: the atlas, how soft and how far. Every level keeps High's four splits: with two, the shadows of
-//    small things blinked on and off from frame to frame on a Mac (Low and Medium, 2026-12-16);
+//    small things blinked on and off from frame to frame on a Mac (Low and Medium, 2026-12-16). Only Lowest has one, over
+//    a short distance;
 //  - whether the water reads the screen and the depth behind it (DetailedWater: Terrain.DetailedWater);
+//  - whether the world's depth is drawn before its colours (DepthPrepass: it saves colouring what is hidden, and costs every
+//    triangle twice), whether meshes are plainer (PlainMeshes, Art/PlainMeshes.cs: made at the start only) and how
+//    many frames a second are drawn at most (MaxFps, 0: as many as it can). All three are only for Lowest: there the
+//    triangles are what is slow, and a laptop that draws all it can gets hot and slows down to half;
 //  - how far small things are drawn (Reach): every visibility range in the world that ends within ReachUpTo metres is
 //    brought in by it, a far stand-in starts that much sooner (so it still takes over where the near one stops), and
 //    what is seen from farther (landmarks, the far trees) stays as it was. Nodes made later are caught as they enter
@@ -23,13 +28,14 @@ using S = Hearthwick.Mcp.McpSchema;
 
 namespace Hearthwick.World
 {
-    public enum GraphicsLevel { Auto, Low, Medium, High }
+    public enum GraphicsLevel { Auto, Lowest, Low, Medium, High }
 
     /// <summary>What one level asks of the graphics card.</summary>
     public sealed record GraphicsPreset(
         string Name, int MaxPixels, Viewport.Scaling3DModeEnum Upscale, Viewport.Msaa Msaa, Viewport.ScreenSpaceAAEnum ScreenAA,
         bool Ssao, bool Glow, bool Debanding, int ShadowAtlas, RenderingServer.ShadowQuality SoftShadows,
-        DirectionalLight3D.ShadowMode ShadowSplits, float ShadowDistance, float Reach, bool DetailedWater);
+        DirectionalLight3D.ShadowMode ShadowSplits, float ShadowDistance, float Reach, bool DetailedWater,
+        bool DepthPrepass = true, int MaxFps = 0, bool PlainMeshes = false);
 
     [GameFeature("graphics", 955)]
     public sealed partial class GraphicsFeature : Node, IGameFeature
@@ -39,6 +45,10 @@ namespace Hearthwick.World
         const float ReachUpTo = 500f;
         const string RangeMeta = "hw_range";
 
+        /// <summary>For graphics of 2012 to 2016 without a card of their own (an Iris Pro 5200): 30 frames a second, all the time.</summary>
+        public static readonly GraphicsPreset Lowest = new("lowest", 960 * 540, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Disabled,
+            Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: false, Glow: false, Debanding: false, ShadowAtlas: 2048, RenderingServer.ShadowQuality.Hard,
+            DirectionalLight3D.ShadowMode.Orthogonal, ShadowDistance: 40f, Reach: 0.4f, DetailedWater: false, DepthPrepass: false, MaxFps: 30, PlainMeshes: true);
         public static readonly GraphicsPreset Low = new("low", 1280 * 720, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: false, Glow: false, Debanding: false, ShadowAtlas: 2048, RenderingServer.ShadowQuality.Hard,
             DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 60f, Reach: 0.55f, DetailedWater: false);
@@ -56,7 +66,7 @@ namespace Hearthwick.World
         /// <summary>The level in force.</summary>
         public static GraphicsLevel Level => Chosen == GraphicsLevel.Auto ? AutoLevel : Chosen;
         /// <summary>The level in force as it comes, without the player's own choices.</summary>
-        static GraphicsPreset Plain => Level switch { GraphicsLevel.Low => Low, GraphicsLevel.Medium => Medium, _ => High };
+        static GraphicsPreset Plain => Level switch { GraphicsLevel.Lowest => Lowest, GraphicsLevel.Low => Low, GraphicsLevel.Medium => Medium, _ => High };
         static GraphicsPreset preset;
         /// <summary>What is in force: the level with the player's own choices over it.</summary>
         public static GraphicsPreset Preset
@@ -85,7 +95,7 @@ namespace Hearthwick.World
 
         static GraphicsLevel Parse(string s) => s?.ToLowerInvariant() switch
         {
-            "low" => GraphicsLevel.Low, "medium" => GraphicsLevel.Medium, "high" => GraphicsLevel.High, _ => GraphicsLevel.Auto,
+            "lowest" => GraphicsLevel.Lowest, "low" => GraphicsLevel.Low, "medium" => GraphicsLevel.Medium, "high" => GraphicsLevel.High, _ => GraphicsLevel.Auto,
         };
 
         static GraphicsLevel Load()
@@ -118,11 +128,15 @@ namespace Hearthwick.World
             {
                 RenderingDevice.DeviceType.DiscreteGpu => GraphicsLevel.High,
                 RenderingDevice.DeviceType.Other => GraphicsLevel.Medium,
-                _ => GraphicsLevel.Low,   // integrated, virtual, a CPU
+                _ => OldIntel(RenderingServer.GetVideoAdapterName()) ? GraphicsLevel.Lowest : GraphicsLevel.Low,   // integrated, virtual, a CPU
             };
             GD.Print($"[graphics] {RenderingServer.GetVideoAdapterName()} ({RenderingServer.GetVideoAdapterType()}): auto is {detected}");
             return detected.Value;
         }
+
+        /// <summary>Intel's graphics of the 3rd to the 5th generation of Core (and the Atoms of then), as Mesa names them: "Intel(R)
+        /// Iris(R) Pro Graphics P5200 (HSW GT3)". Newer ones (and Apple's, integrated as well) manage Low.</summary>
+        static bool OldIntel(string adapter) => adapter.Contains("Intel") && new[] { "(IVB", "(HSW", "(BYT", "(BDW", "(CHV", "(BSW" }.Any(adapter.Contains);
 
         /// <summary>Chooses a level, keeps it in the settings (the settings changed one by one go back to it) and applies it.</summary>
         public static void Choose(GraphicsLevel level)
@@ -156,6 +170,7 @@ namespace Hearthwick.World
         static void InForce()
         {
             preset = null;
+            Renderer.Keep();
             Instance?.Apply();
             Changed?.Invoke();
         }
@@ -168,7 +183,10 @@ namespace Hearthwick.World
         public static void SetFullscreen(bool on) { Keep("fullscreen", on); ShowFullscreen(on); Changed?.Invoke(); }
         public static void SetVSync(bool on) { Keep("vsync", on); SyncFrames(on); Changed?.Invoke(); }
 
-        static void ShowFullscreen(bool on) => DisplayServer.WindowSetMode(on ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
+        // (at the Lowest level the screen is the game's alone: a desktop that puts windows together on the graphics card takes a
+        // sixth of an old one's time for it)
+        static void ShowFullscreen(bool on) => DisplayServer.WindowSetMode(!on ? DisplayServer.WindowMode.Windowed
+            : Level == GraphicsLevel.Lowest ? DisplayServer.WindowMode.ExclusiveFullscreen : DisplayServer.WindowMode.Fullscreen);
         static void SyncFrames(bool on) => DisplayServer.WindowSetVsyncMode(on ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
 
         static void Keep(string key, bool on)
@@ -192,7 +210,7 @@ namespace Hearthwick.World
             if (cfg.HasSectionKey("window", "vsync") && (bool)cfg.GetValue("window", "vsync") != VSync) SyncFrames(!VSync);
         }
 
-        static string LevelName(GraphicsLevel l) => Loc.T(l switch { GraphicsLevel.Low => "Low", GraphicsLevel.Medium => "Medium", GraphicsLevel.High => "High", _ => "Auto" });
+        static string LevelName(GraphicsLevel l) => Loc.T(l switch { GraphicsLevel.Lowest => "Lowest", GraphicsLevel.Low => "Low", GraphicsLevel.Medium => "Medium", GraphicsLevel.High => "High", _ => "Auto" });
 
         /// <summary>A level as the screen names it, e.g. "Auto (Low)".</summary>
         public static string LevelText(GraphicsLevel l) => l == GraphicsLevel.Auto ? Loc.F("Auto ({0})", LevelName(AutoLevel)) : LevelName(l);
@@ -258,8 +276,22 @@ namespace Hearthwick.World
                 sun.DirectionalShadowMaxDistance = p.ShadowDistance;
             }
             if (world.Terrain != null) world.Terrain.DetailedWater = p.DetailedWater;
+            DepthFirst(p.DepthPrepass);
+            if (Art.PlainMeshes.On) vp.MeshLodThreshold = p.PlainMeshes ? Art.PlainMeshes.Pixels * Pace.Lods : 0f;
+            if ((p.MaxFps > 0 ? p.MaxFps : startFps) is var fps && Engine.MaxFps != fps) Engine.MaxFps = fps;
             int n = ReachAll(world, p.Reach);
             GD.Print($"[graphics] {Chosen} -> {p.Name}: {n} visibility ranges at {p.Reach * 100f:0}%");
+        }
+
+        /// <summary>The most frames a second the game was started with (--max-fps; 0: no limit).</summary>
+        static readonly int startFps = Engine.MaxFps;
+
+        const string PrepassSetting = "rendering/driver/depth_prepass/enable";
+        /// <summary>The depth drawn before the colours or not. (A project setting, but the renderer reads it every frame. It is left
+        /// alone until a level wants it otherwise.)</summary>
+        static void DepthFirst(bool on)
+        {
+            if ((bool)ProjectSettings.GetSetting(PrepassSetting, true) != on) ProjectSettings.SetSetting(PrepassSetting, on);
         }
 
         static int ReachAll(Node root, float reach)
@@ -309,11 +341,11 @@ namespace Hearthwick.World
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.Add("graphics", "The graphics level (the pause menu's Graphics screen): auto, low, medium or high, and the settings one by one over it " +
+            r.Add("graphics", "The graphics level (the pause menu's Graphics screen): auto, lowest, low, medium or high, and the settings one by one over it " +
                 "(option and value; options lists them with what is in force, own those that differ from the level). Without them it only reports: the chosen level, what auto comes to on this machine, the graphics card and the settings in force. " +
                 "census=true adds the triangles in range of the camera by kind of node (the heaviest first), to find what to draw less of.",
-                S.Object(("level", S.Str("The level to choose (kept in the settings).", "auto", "low", "medium", "high")),
-                    ("option", S.Str("One setting to change, kept (resolution, antialiasing, shadows, water, reach, ssao, glow).", GraphicsOption.All.Select(o => o.Key).ToArray())),
+                S.Object(("level", S.Str("The level to choose (kept in the settings).", "auto", "lowest", "low", "medium", "high")),
+                    ("option", S.Str("One setting to change, kept (resolution, antialiasing, shadows, water, reach, ssao, glow, framerate).", GraphicsOption.All.Select(o => o.Key).ToArray())),
                     ("value", S.Str("What to set the option to (a wrong one answers with the choices).")),
                     ("census", S.Bool("Also count the triangles in range by kind of node.")),
                     ("try_atlas", S.Num("Trial, not kept: the sun's shadow atlas size.")),
@@ -348,6 +380,7 @@ namespace Hearthwick.World
                         ["adapter"] = RenderingServer.GetVideoAdapterName(),
                         ["adapter_type"] = RenderingServer.GetVideoAdapterType().ToString(),
                         ["renderer"] = RenderingServer.GetRenderingDevice() == null ? "opengl3" : "vulkan",
+                        ["rendering_method"] = RenderingServer.GetCurrentRenderingMethod(), ["restart_wanted"] = Renderer.Waiting,
                         ["window"] = $"{win.Size.X} x {win.Size.Y}",
                         ["render_scale"] = MathF.Round(win.Scaling3DScale * 100f) / 100f,
                         ["max_pixels"] = p.MaxPixels,
@@ -356,6 +389,7 @@ namespace Hearthwick.World
                         ["shadow_atlas"] = p.ShadowAtlas, ["soft_shadows"] = p.SoftShadows.ToString(),
                         ["shadow_splits"] = p.ShadowSplits.ToString(), ["shadow_distance"] = p.ShadowDistance,
                         ["reach"] = p.Reach,
+                        ["depth_prepass"] = p.DepthPrepass, ["max_fps"] = Engine.MaxFps, ["pace_step"] = Pace.Step,
                         ["options"] = new JsonObject(GraphicsOption.All.Select(x => KeyValuePair.Create(x.Key, (JsonNode)x.Get(p)))),
                         ["own"] = new JsonArray(Own.Keys.Select(k => (JsonNode)k).ToArray()),
                         ["fullscreen"] = Fullscreen, ["vsync"] = VSync,

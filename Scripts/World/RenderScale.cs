@@ -1,5 +1,6 @@
 // How big the world is drawn. Up to a budget of pixels (the graphics level's MaxPixels, World/Graphics.cs: 2560 x 1440
-// on High, 1920 x 1080 on Medium, 1280 x 720 on Low) the 3D picture is drawn at the window's own resolution. A bigger window (maximized on a 4K screen it is 8 million pixels, more than the graphics
+// on High, 1920 x 1080 on Medium, 1280 x 720 on Low, 960 x 540 on Lowest, where Pace.cs takes it down further when the
+// graphics card cannot keep up) the 3D picture is drawn at the window's own resolution. A bigger window (maximized on a 4K screen it is 8 million pixels, more than the graphics
 // card gets done in a sixtieth of a second, so frames come late and the picture stutters) gets the world drawn
 // smaller and scaled up to the window; the UI and its text are always drawn at the window's resolution.
 // --render-scale=x sets the scale by hand (1: the window's own resolution whatever its size).
@@ -40,7 +41,7 @@ namespace Hearthwick.World
 
         public void Apply()
         {
-            float scale = forced > 0f ? Mathf.Clamp(forced, 0.25f, 1f) : For(window.Size);
+            float scale = forced > 0f ? Mathf.Clamp(forced, 0.25f, 1f) : For(window.Size) * Pace.Scale;
             if (Mathf.IsEqualApprox(window.Scaling3DScale, scale)) return;
             window.Scaling3DScale = scale;
             GD.Print($"[render] window {window.Size.X} x {window.Size.Y}: the world drawn at {scale * 100f:0}% ({Mathf.RoundToInt(window.Size.X * scale)} x {Mathf.RoundToInt(window.Size.Y * scale)})");

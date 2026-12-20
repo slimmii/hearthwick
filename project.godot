@@ -8,6 +8,7 @@ config/description="A cozy medieval village builder."
 run/main_scene="res://Scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.svg"
+config/project_settings_override="user://renderer.cfg"
 
 [display]
 

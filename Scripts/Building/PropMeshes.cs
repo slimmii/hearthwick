@@ -1474,8 +1474,8 @@ namespace Hearthwick.Building
         // fields (NatureMeshes.HedgeRun, coarse) and the one the player plants on a lot with the Fence tool.
 
         /// <summary>One tile of hedge, 1.5 m along x round the origin; its ends reach into the next piece. fine: more
-        /// segments and a few blossoms, for the ones seen close by.</summary>
-        public static void HedgeRun(MeshBuilder b, int color, int seed, bool fine = true)
+        /// segments and a few blossoms, for the ones seen close by. plain: a quarter of the faces (Art/PlainMeshes.cs).</summary>
+        public static void HedgeRun(MeshBuilder b, int color, int seed, bool fine = true, bool plain = false)
         {
             var g = Pick(color, Palette.Leaf);
             var rnd = Rng(seed, 15);
@@ -1484,11 +1484,12 @@ namespace Hearthwick.Building
             {
                 float h = Rf(rnd, 0.55f, 0.65f);
                 b.Lump(V(x + Rf(rnd, -0.04f, 0.04f), h - 0.07f, Rf(rnd, -0.03f, 0.03f)), V(Rf(rnd, 0.44f, 0.5f), h, Rf(rnd, 0.37f, 0.43f)),
-                    Tone(g, Rf(rnd, -0.04f, 0.04f)), seed * 16 + li++, 1, 0.14f);
+                    Tone(g, Rf(rnd, -0.04f, 0.04f)), seed * 16 + li++, plain ? 0 : 1, 0.14f);
             }
-            int td = fine ? 1 : 0;
+            int td = plain ? -1 : fine ? 1 : 0;
             for (int i = 0; i < (fine ? 4 : 3); i++)   // on top, in the light
                 b.Lump(V(Rf(rnd, -0.62f, 0.62f), Rf(rnd, 0.95f, 1.1f), Rf(rnd, -0.14f, 0.14f)), Rf(rnd, 0.18f, 0.25f), g.Lightened(Rf(rnd, 0.05f, 0.13f)), seed * 16 + li++, td, 0.2f);
+            if (plain) return;
             foreach (float sz in new[] { -1f, 1f })    // low on the sides, in the shade
                 for (int i = 0; i < 2; i++)
                     b.Lump(V(Rf(rnd, -0.6f, 0.6f), Rf(rnd, 0.3f, 0.72f), sz * Rf(rnd, 0.25f, 0.32f)), Rf(rnd, 0.17f, 0.23f), g.Darkened(Rf(rnd, 0.02f, 0.09f)), seed * 16 + li++, td, 0.2f);
