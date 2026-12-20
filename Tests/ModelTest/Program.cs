@@ -69,6 +69,7 @@ static partial class Program
             foreach (var pk in WorldLayout.Peaks) Console.WriteLine($"peak {pk.Name} ({pk.At.X:0}, {pk.At.Z:0}) {pk.Height:0} m");
             return 0;
         }
+        if (args.Contains("--hold")) return HoldMain(args);
         if (args.Contains("--layout-hash"))
         {
             // with the rim and the front straight, and winding as they are: the same valley either way
@@ -1482,6 +1483,13 @@ static partial class Program
             foreach (var why in cp) Check(false, "caves: " + why);
             Check(true, "caves");
             Console.WriteLine($"  caves: {CaveLayout.Report}; {meshes}");
+        }
+        // the castle of the dwarves (WorldLayout.Hold.cs, Dwarves/Model/HoldPlan.cs)
+        {
+            var hp = HoldProblems(hf, Cliffs.Explore(hf), out string report);
+            foreach (var why in hp) Check(false, "the dwarves' castle: " + why);
+            Check(hp.Count == 0, "the dwarves' castle");
+            Console.WriteLine($"  the dwarves' castle: {report}");
         }
         // the rim of the valley and the front of the mountains wind, but not under anything laid out: with both
         // straight (as they are while the seed lays out the valley) the layout and the ground under it are the same

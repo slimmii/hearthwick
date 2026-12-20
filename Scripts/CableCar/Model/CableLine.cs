@@ -285,7 +285,7 @@ namespace Hearthwick.CableCar
                     var p = new P2(x, z);
                     if ((summit - p).Length > 1300f) continue;
                     var site = Site(hf, p, (summit - p).Normalized, out float lo, out float hi);
-                    if (!site) continue;
+                    if (!site || OverHold(p, summit)) continue;
                     float score = (summit - p).Length + 1.1f * MathF.Min(RoadDist(p), 600f) + 8f * (hi - lo);
                     sites.Add((score, p, lo, hi));
                 }
@@ -315,12 +315,21 @@ namespace Hearthwick.CableCar
             return null;
         }
 
+        /// <summary>Would a line from p to the summit run over the dwarves' hold?</summary>
+        static bool OverHold(P2 p, P2 summit)
+        {
+            if (WorldLayout.Hold is not DwarfHold h) return false;
+            var d = summit - p;
+            float t = Math.Clamp(((h.At.X - p.X) * d.X + (h.At.Z - p.Z) * d.Z) / (d.X * d.X + d.Z * d.Z), 0f, 1f);
+            return h.Near(p.X + d.X * t, p.Z + d.Z * t, 6f);
+        }
+
         /// <summary>May the valley station stand at p (its mouth toward dir)? lo and hi: the ground under it.</summary>
         static bool Site(Heightfield hf, P2 p, P2 dir, out float lo, out float hi)
         {
             lo = float.MaxValue; hi = float.MinValue;
             if (!WorldLayout.Inside(p.X, p.Z, 120f)) return false;
-            if (WorldLayout.LaidOutDist(p.X, p.Z) < 22f) return false;
+            if (WorldLayout.LaidOutDist(p.X, p.Z) < 22f || WorldLayout.Hold?.Near(p.X, p.Z, 20f) == true) return false;
             var right = dir.Right;
             for (int j = -2; j <= 2; j++)
                 for (int i = -2; i <= 2; i++)
@@ -419,7 +428,7 @@ namespace Hearthwick.CableCar
 
         static bool TowerSite(Heightfield hf, CableLine line, P2 at)
         {
-            if (!WorldLayout.Inside(at.X, at.Z, 40f) || WorldLayout.Storm(at.X, at.Z) > 0f) return false;
+            if (!WorldLayout.Inside(at.X, at.Z, 40f) || WorldLayout.Storm(at.X, at.Z) > 0f || WorldLayout.Hold?.Near(at.X, at.Z, 8f) == true) return false;
             if (!float.IsNaN(hf.WaterAt(at.X, at.Z)) || Steep(hf, at.X, at.Z) > 50f) return false;
             if ((at - line.Peak.At).Length < WorldLayout.SummitRadius + 14f) return false;
             // (out in the valley, clear of what is laid out there)

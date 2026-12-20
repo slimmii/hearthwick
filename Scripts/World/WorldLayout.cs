@@ -213,6 +213,7 @@ namespace Hearthwick.World
             Roads.Clear(); Lots.Clear(); Fields.Clear(); Sites.Clear(); Rivers.Clear(); Towns.Clear();
             Rail = new Railway();
             AddHearthwick();
+            Hold = null;
             PlaceMountains();
             laidOut = null;
             Generate();
@@ -220,6 +221,7 @@ namespace Hearthwick.World
             WindFront();
             WindSides();
             PlaceSea();
+            PlaceHold();
             PlaceSnowLine();
             Index();
         }
@@ -618,6 +620,7 @@ namespace Hearthwick.World
             if (dc < -40f) return Loc.N("The Sea");
             if (RiverDist(p, out var river, out _) < 25f) return river.Name;
             if (dc < 90f) return CoastName;
+            if (Hold != null && (p - Hold.At).Length < 70f) return DwarfHold.Name;
             if (Mountains(p.X, p.Z) > 0.5f)
             {
                 foreach (var pk in Peaks) if ((p - pk.At).Length < 30f) return pk.Name;

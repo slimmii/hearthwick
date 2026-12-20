@@ -628,6 +628,7 @@ namespace Hearthwick.Runestones.Model
         /// wagons and shops, the moorings, the beds and bushes of the finds, the summits' cairns?</summary>
         static bool Off(Ctx c, P2 p, float room)
         {
+            if (WorldLayout.Hold?.Near(p.X, p.Z, room) == true) return false;
             if (c.Cable?.Blocks(p, room + 6f) == true) return false;
             foreach (var cl in c.Cable?.Clearings() ?? Enumerable.Empty<(P2 C, float R)>()) if ((cl.C - p).Length < cl.R + room) return false;
             foreach (var cl in c.Caves.Clearings()) if ((cl.C - p).Length < cl.R + room + 4f) return false;

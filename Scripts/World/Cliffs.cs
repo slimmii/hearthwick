@@ -113,7 +113,7 @@ namespace Hearthwick.World
                 for (int i = 0; i < n; i++)
                 {
                     float a = MathF.Tau * i / n, qx = x + MathF.Cos(a) * r, qz = z + MathF.Sin(a) * r;
-                    if (!WorldLayout.Inside(qx, qz, 40f) || WorldLayout.Storm(qx, qz) > 0f || WorldLayout.Into(qx, qz) <= 12f || Angle(hf, qx, qz, 2f) > 20f) continue;
+                    if (!WorldLayout.Inside(qx, qz, 40f) || WorldLayout.Storm(qx, qz) > 0f || WorldLayout.Into(qx, qz) <= 12f || WorldLayout.Hold?.Near(qx, qz, 16f) == true || Angle(hf, qx, qz, 2f) > 20f) continue;
                     bool level = true;
                     for (int k = 0; k < 6 && level; k++)
                         level = Angle(hf, qx + MathF.Cos(k * 1.047f) * 5f, qz + MathF.Sin(k * 1.047f) * 5f, 1.5f) < 30f;
@@ -163,8 +163,8 @@ namespace Hearthwick.World
                     r.Steep[i] = MathF.Atan(MathF.Max(a, b)) * (180f / MathF.PI);
                     mid[i] = (h00 + h10 + h01 + h11) * 0.25f;
                     r.Breath[i] = -1f;
-                    // on foot: the valley to begin with
-                    r.Walked[i] = !lost[i] && r.Steep[i] <= WalkAngle && WorldLayout.Into(cx, cz) <= 0f;
+                    // on foot: the valley to begin with (not the dwarves' crags, which stand out in front of the wall)
+                    r.Walked[i] = !lost[i] && r.Steep[i] <= WalkAngle && WorldLayout.Into(cx, cz) <= 0f && WorldLayout.Hold?.Near(cx, cz) != true;
                 }
             });
             // and from there, cell to cell where both can be walked

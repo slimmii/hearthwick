@@ -250,6 +250,8 @@ namespace Hearthwick.World
                 Reserve(st.At.X, st.At.Z, Hearthwick.Runestones.Model.RuneStone.Clear);
                 Reserve(st.Stand.X, st.Stand.Z, 1.2f);
             }
+            // the dwarves' hold and its grounds (World/WorldLayout.Hold.cs)
+            if (WorldLayout.Hold is DwarfHold hold) Reserve(hold.At.X, hold.At.Z, DwarfHold.Grounds);
             // the caves' mouths (Caves/Model/CaveLayout.cs)
             if (!Core.FeatureCatalog.Disabled.Contains("caves"))
                 foreach (var (c, r) in Hearthwick.Caves.CaveLayout.Get(hf).Clearings()) Reserve(c.X, c.Z, r);

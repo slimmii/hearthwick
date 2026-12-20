@@ -20,7 +20,7 @@ README.md has the overview, controls and the extension points.
   `WorldLayout.MountainFront(x)` (it winds in bays and spurs, never south of z = -906; the massif behind it is laid
   out from the straighter `MassifLine`, so the peaks do not move with it), a shelf on top of it, then terraces (a ledge and a cliff
   to a band) up to the `WorldLayout.Peaks` (named, each with a flat summit, the highest first). `InMountains(p)` /
-  `Mountains(x, z)` say where they are; `RegionAt` names the range and the summits. The seed builds nothing there, but a player
+  `Mountains(x, z)` say where they are; `RegionAt` names the range and the summits. The seed builds nothing there but the dwarves' castle (Emberhold, below), but a player
   may mark a plot on ground level enough (`Plots.WildProblem`: off the caves, the goats' ledges and the cairns). Nobody walks in: what is too steep to walk (over 48 degrees, `Cliffs.WalkAngle`) is climbed.
   The mountains go round the valley: a range runs down its west and its east side to the sea (`SideFront(z, east)`
   is the foot of its wall, `WorldGen.Sides` the ground: the same wall, shelf and terraces, lower, and green below the
@@ -352,6 +352,24 @@ README.md has the overview, controls and the extension points.
   `Tests/ModelTest -- --caves` lays out the caves on 30 seeds and checks the mouths, the floors and head room along
   every route, the chasms (every jump's gap and rise, a floor and head room on every pillar, the ledges, the pit), the den
   and the meshes' closure (`--no-mesh` skips that); run it after touching the mountains' shape.
+- **Emberhold** (`Dwarves/`), the dwarves' castle in the north-west, where the northern wall and the western range meet and no
+  town stands. Its gates are shut: knocking (E, `HoldGate`) gets a voice from behind them that says they are not open yet,
+  and there is nothing behind them so far. The site and the rock are the world's: `World/WorldLayout.Hold.cs` (engine-free):
+  `WorldLayout.Hold` (null with a straight rim: like the winding rim it is put down once the valley is laid out, `HoldClear`
+  off everything laid out, so `--layout-hash` stays equal), a `DwarfHold` with its own frame (`ToWorld`, `Local`: the
+  gate's threshold is the origin, x across, z into the mountain, its front looks along -z, heights over the court), whose
+  `Shape` is asked last by `WorldGen.BaseHeight`: a level court, an even way up to it, the crags. `Dwarves/Model/HoldPlan.cs`
+  (engine-free) says what stands where: the towers on the crags (feet and tops from the generated ground), lantern posts,
+  flagstones. Put nothing down within its `Grounds`: ask `DwarfHold.Near` (the world plan, plots, caves, goats, the cable
+  car, rune stones do), `HoldPlan.Keeps` for what grows, `HoldPlan.Built` for climbing. What finds its places by scanning
+  the mountains and was there before the hold scans `Heightfield.WithoutHold()` and then keeps off it, or the dice fall
+  differently and a seed's caves move. `DwarfHoldFeature` (`hold`) draws it (a clustered far stand-in from 320 m, the
+  campfire's flames in the bowls, lamps after dark), stands its collision, and writes it into the journal once somebody is
+  at the court (a place `hold:emberhold`, from then on a `MapSign.Hold` on the map). Nothing is sent or saved. The knock
+  is made in code (`Model/HoldSounds.cs`). Sketched in `tools/blender_sketch/dwarfhold.py` (renders headless, on the game's
+  own ground: `--hold --ground=FILE`). `Tests/ModelTest -- --hold` (`--seeds=a-b`) puts it down on 30 seeds and says what is
+  wrong; run it after touching the mountains, the side ranges or the hold. MCP `hold` (`go`: way, court, gate; `knock`),
+  `game_state.hold`.
 - **Seats** (`World/Seats.cs`, places from `Building/Model/Seating.cs`): every chair, stool, bench and picnic table
   someone puts in the world registers its places (`Seats.AddProp`, a lot's with `Seats.AddLot`; `Seats.RemoveOf` takes
   them away). One sitter per place, claimed by whoever sits (player, resident, a remote copy), so nobody sits on anyone.
@@ -563,7 +581,7 @@ README.md has the overview, controls and the extension points.
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
   `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the dolphin in a scene of its own, "Dolphin", on sea-blue ground; the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
   `Snowmen/SnowmanMeshes.cs` (on white ground) and `paraglider.py` the glider of
-  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
+  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot

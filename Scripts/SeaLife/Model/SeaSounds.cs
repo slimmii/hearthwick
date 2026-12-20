@@ -26,7 +26,7 @@ namespace Hearthwick.SeaLife.Model
                     s[i] += (float)(amp * env * (0.7 * Math.Sin(w * i) + 0.3 * Math.Sin(w2 * i + 0.6)));
                 }
             }
-            return Water(s, 2400f, 0.34f, 0.8f);
+            return Echo(s, 2400f, 0.34f, 0.8f);
         }
 
         /// <summary>A whale's call: three slides, low, with a slow tremble and an octave over them.</summary>
@@ -47,12 +47,12 @@ namespace Hearthwick.SeaLife.Model
                     s[i0 + i] += (float)(amp * env * (0.72 * Math.Sin(phase) + 0.2 * Math.Sin(2 * phase + 0.4) + 0.08 * Math.Sin(3 * phase)));
                 }
             }
-            return Water(s, 1100f, 0.5f, 0.85f);
+            return Echo(s, 1100f, 0.5f, 0.85f);
         }
 
-        /// <summary>Through the water: the top end taken off at cut (Hz), an echo of wet (four combs and two all-passes, long
-        /// and dull), brought to peak.</summary>
-        static float[] Water(float[] dry, float cut, float wet, float peak)
+        /// <summary>Through the water (or a great hall: Dwarves/Model/HoldSounds.cs): the top end taken off at cut (Hz), an
+        /// echo of wet (four combs and two all-passes, long and dull), brought to peak.</summary>
+        public static float[] Echo(float[] dry, float cut, float wet, float peak)
         {
             int n = dry.Length;
             float k = 1f - MathF.Exp(-2f * MathF.PI * cut / Rate), a = 0f, b = 0f;

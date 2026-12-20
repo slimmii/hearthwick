@@ -148,6 +148,9 @@ namespace Hearthwick.World
                 var off = new P2(MathF.Max(0f, MathF.Max(x0 - st.At.X, st.At.X - x1)), MathF.Max(0f, MathF.Max(z0 - st.At.Z, st.At.Z - z1)));
                 if (off.Length < Blend + Hearthwick.Runestones.Model.RuneStone.Clear) return new Reason(Loc.N("Too close to a rune stone"));
             }
+            // (nor does a pad's blend reach into the dwarves' grounds)
+            if (WorldLayout.Hold is DwarfHold hold && new P2(MathF.Max(0f, MathF.Max(x0 - hold.At.X, hold.At.X - x1)), MathF.Max(0f, MathF.Max(z0 - hold.At.Z, hold.At.Z - z1))).Length < DwarfHold.Grounds + Blend)
+                return new Reason(Loc.N("Too close to {0}"), DwarfHold.Name);
             float lo = float.MaxValue, hi = float.MinValue, sum = 0;
             int nx = Math.Max(2, (int)MathF.Ceiling(x1 - x0) + 1), nz = Math.Max(2, (int)MathF.Ceiling(z1 - z0) + 1);
             for (int j = 0; j < nz; j++)

@@ -51,6 +51,13 @@ a jumper gets to. Every jump is a running jump (the double jump gives you some r
 into the dark, and come to lying outside the cave's mouth, stiff and sore: something big and furry must have carried
 you out. The bears never go near the chasm.
 
+Up in the north-west corner, where no town lies and the northern wall meets the western range, a castle of the dwarves is
+built into the mountain: **Emberhold**. A flagged way between lantern posts leads up to a court with fire bowls and two
+stone dwarves on guard; behind it stands the gatehouse, let into the rock, with an anvil and its flame carved over a great
+round arch, and from the crags on both sides rise round towers with a crown of lit windows, seen from far off after dark.
+The bronze gates are shut. You can knock (E), and somebody answers, but **they are not open yet**. Once you have stood in
+its court it is in your journal and on your map.
+
 The world has no edge to walk to. All round the world, behind the mountains and far out at sea, stands **a storm**: from the valley and from the peaks you see
 it as a wall of cloud. Walk, ride, climb or swim toward it and the mist closes in, snow drives across, and the wind
 holds you back; go on regardless and it throws you down. You wake up on the plaza of the nearest town, where somebody
@@ -73,7 +80,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip, or with the ground well below, the paraglider (in the water: climb out onto a dock or bank, or hop) |
-| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone, knock on the dwarves' gate |
 | Tab | more than one thing in reach: E goes to the next one (the marker over it moves) |
 | X | give the tame dog in front of you a treat |
 | V | tell your dog in front of you to stay (V again: come along) |

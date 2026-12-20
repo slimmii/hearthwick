@@ -10,7 +10,7 @@ using Hearthwick.World;
 namespace Hearthwick.UI
 {
     /// <summary>What a mark looks like: a pet's paw, a little house, a twinkle.</summary>
-    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint }
+    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint, Hold }
 
     /// <summary>Something a feature marks on the map (a pet: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.
     /// Area: the mark only says it is somewhere within that many metres (the map draws a dashed ring of it).</summary>
@@ -322,6 +322,20 @@ namespace Hearthwick.UI
                     ci.DrawLine(m + k * new Vector2(-3f, -0.8f), m + k * new Vector2(3f, -0.8f), UiTheme.Brown, 1.6f * k, true);
                     ci.DrawArc(m + k * new Vector2(0f, 0.8f), 5.2f * k, 0.25f, Mathf.Pi - 0.25f, 16, UiTheme.Brown, 1.8f * k, true);
                     break;
+                case MapSign.Hold:
+                {
+                    // (a gatehouse between two towers, a fire in its arch)
+                    var stone = new Color("#8d8079");
+                    foreach (int sd in new[] { -1, 1 })
+                    {
+                        ci.DrawRect(new Rect2(m + k * new Vector2(sd * 4.7f - 1.6f, -4.5f), k * new Vector2(3.2f, 10f)), stone);
+                        ci.DrawRect(new Rect2(m + k * new Vector2(sd * 4.7f - 2f, -6.4f), k * new Vector2(4f, 2.2f)), UiTheme.Brown);
+                    }
+                    ci.DrawRect(new Rect2(m + k * new Vector2(-3.4f, -2.6f), k * new Vector2(6.8f, 8.1f)), stone);
+                    ci.DrawRect(new Rect2(m + k * new Vector2(-1.9f, 1.4f), k * new Vector2(3.8f, 4.1f)), new Color("#e08a2e"));
+                    ci.DrawCircle(m + k * new Vector2(0f, 1.4f), 1.9f * k, new Color("#e08a2e"));
+                    break;
+                }
                 default:
                     ci.DrawCircle(m + k * new Vector2(0, 2.4f), 3.4f * k, UiTheme.Brown);
                     foreach (var toe in new[] { new Vector2(-4f, -1.6f), new Vector2(-1.4f, -4.2f), new Vector2(1.4f, -4.2f), new Vector2(4f, -1.6f) })

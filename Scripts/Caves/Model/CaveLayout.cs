@@ -102,7 +102,8 @@ namespace Hearthwick.Caves
             var w = new CaveLayout(hf);
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var rnd = new Random(WorldLayout.Seed * 4243 + 91);
-            var sites = Sites(hf);
+            // (on the ground as it is without the dwarves' hold, so the caves away from it are what they are without it)
+            var sites = Sites(hf.WithoutHold());
             // the best first, but shuffled a little, and the valley's foot of the wall and the ledges taken in turns
             foreach (var s in sites) s.Score += R(rnd, 0f, 14f);
             sites.Sort((a, b) => b.Score.CompareTo(a.Score));
@@ -117,7 +118,7 @@ namespace Hearthwick.Caves
                 var s = fromFront ? front[fi++] : ledge[li++];
                 bool near = false;
                 foreach (var c in w.Caves) if ((c.Foot - s.Foot).Length < Apart) { near = true; break; }
-                if (near || (cable != null && (cable.Blocks(s.Stand, 30f) || cable.Blocks(s.Foot, 30f)))) continue;
+                if (near || WorldLayout.Hold?.Near(s.Foot.X, s.Foot.Z, 30f) == true || (cable != null && (cable.Blocks(s.Stand, 30f) || cable.Blocks(s.Foot, 30f)))) continue;
                 tried++;
                 var cave = Grow(hf, s, rnd.Next(), w.Caves);
                 if (cave == null) continue;
@@ -456,7 +457,7 @@ namespace Hearthwick.Caves
                     float u = dx * r.AxisX + dz * r.AxisZ, v = -dx * r.AxisZ + dz * r.AxisX;
                     if (u * u / ((ru + 3f) * (ru + 3f)) + v * v / ((rv + 3f) * (rv + 3f)) > 1f) continue;
                     float x = r.At.X + dx, z = r.At.Z + dz;
-                    if (!WorldLayout.Inside(x, z, 70f) || WorldLayout.Storm(x, z) > 0f) return false;
+                    if (!WorldLayout.Inside(x, z, 70f) || WorldLayout.Storm(x, z) > 0f || WorldLayout.Hold?.Near(x, z) == true) return false;
                     if (hf.Height(x, z) < r.Ceiling + Cover) return false;
                 }
             foreach (var o in c.Rooms)
@@ -485,7 +486,7 @@ namespace Hearthwick.Caves
                 for (int sgn = -1; sgn <= 1; sgn++)
                 {
                     float x = p.X + dir.Right.X * sgn * (t.HalfWidth + 2f), z = p.Z + dir.Right.Z * sgn * (t.HalfWidth + 2f);
-                    if (!WorldLayout.Inside(x, z, 70f) || WorldLayout.Storm(x, z) > 0f) return false;
+                    if (!WorldLayout.Inside(x, z, 70f) || WorldLayout.Storm(x, z) > 0f || WorldLayout.Hold?.Near(x, z) == true) return false;
                     if (hf.Height(x, z) < p.Y + t.Height + Cover - 1.5f) return false;
                 }
             }

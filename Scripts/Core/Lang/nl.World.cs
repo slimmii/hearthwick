@@ -1,5 +1,5 @@
 // Dutch: the world and the caves (World/Storm.cs, World/Seats.cs, World/WorldDressing.cs, World/WorldLayout*.cs,
-// Caves/CavesFeature.Chasm.cs).
+// Caves/CavesFeature.Chasm.cs, Dwarves/DwarfHoldFeature.cs).
 namespace Hearthwick
 {
     public static partial class Loc
@@ -108,6 +108,14 @@ namespace Hearthwick
             ("There's a lighthouse that forgot to stay above the water. {0} metres east, {1} out. Go in at the door and swim up the stairs, it's quicker than climbing them.", "Er is een vuurtoren die vergat boven water te blijven. {0} meter naar het oosten, {1} de zee in. Ga door de deur naar binnen en zwem de trap op, dat gaat sneller dan klimmen."),
             ("Now the best one. {0} metres west and {1} out the sea floor drops away. Go all the way down into the dark, until it isn't dark any more.", "En dan nu de mooiste. {0} meter naar het westen en {1} de zee in valt de zeebodem weg. Zwem helemaal naar beneden, het donker in, tot het niet donker meer is."),
             ("Now the best one. {0} metres east and {1} out the sea floor drops away. Go all the way down into the dark, until it isn't dark any more.", "En dan nu de mooiste. {0} meter naar het oosten en {1} de zee in valt de zeebodem weg. Zwem helemaal naar beneden, het donker in, tot het niet donker meer is."),
+            // the castle of the dwarves (Dwarves/DwarfHoldFeature.cs)
+            ("Knock on the gate", "Op de poort kloppen"),
+            ("We're not open yet! Come back another day.", "We zijn nog niet open! Kom een andere keer terug."),
+            ("Still not open. The hinges want another hundred years of oil. Well, weeks.", "Nog steeds niet open. De scharnieren moeten nog honderd jaar in de olie. Nou ja, weken."),
+            ("We heard you. The whole mountain heard you. Not yet!", "We hebben je gehoord. De hele berg heeft je gehoord. Nog niet!"),
+            ("When these gates open there will be horns. Big ones. You won't miss it.", "Als deze poort opengaat, klinken er hoorns. Grote. Je kunt het niet missen."),
+            ("Yes, there is a key. No, you can't have it.", "Ja, er is een sleutel. Nee, die krijg je niet."),
+            ("{0}, the castle of the dwarves. The gates are not open yet.", "{0}, het kasteel van de dwergen. De poort is nog niet open."),
         };
     }
 }

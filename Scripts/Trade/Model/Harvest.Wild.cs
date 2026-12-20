@@ -259,7 +259,7 @@ namespace Hearthwick.Trade.Model
             // open ground to grow on: dry, fairly level, off everything that is laid out
             bool Open(P2 p, float room)
             {
-                if (!WorldLayout.Inside(p.X, p.Z, WorldLayout.EdgeMargin + 20f) || WorldLayout.Storm(p.X, p.Z) > 0f || WorldLayout.InMountains(p)) return false;
+                if (!WorldLayout.Inside(p.X, p.Z, WorldLayout.EdgeMargin + 20f) || WorldLayout.Storm(p.X, p.Z) > 0f || WorldLayout.InMountains(p) || WorldLayout.Hold?.Near(p.X, p.Z) == true) return false;
                 if (WorldLayout.RoadEdgeDist(p) < room || WorldLayout.PlazaEdgeDist(p, out _) < 3f || WorldLayout.RiverEdgeDist(p) < room + 2f || WorldLayout.RailDist(p) < 6f) return false;
                 if (WorldLayout.LotsAt(p).Any(l => !l.Custom && WorldLayout.LotDist(p, l) < room + 2f) || WorldLayout.FieldAt(p, room + 1f) != null) return false;
                 if (WorldLayout.Sites.Any(s => (s.Center - p).Length < s.Radius + 2f) || (WorldLayout.RanchCenter - p).Length < WorldLayout.RanchRadius + 4f) return false;

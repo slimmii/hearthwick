@@ -90,6 +90,27 @@ namespace Hearthwick.World
 
         public Heightfield() { H = new float[NX * NZ]; }
 
+        /// <summary>These heights as they would be without the dwarves' hold (these very ones when there is none). What was
+        /// laid out on the mountains before it was there looks for its places on them, and then keeps off it: so it finds
+        /// the same ones everywhere else.</summary>
+        public Heightfield WithoutHold()
+        {
+            if (WorldLayout.Hold is not DwarfHold hold) return this;
+            var o = new Heightfield { LakeLevel = LakeLevel };
+            Array.Copy(H, o.H, H.Length);
+            foreach (var (i, h) in Pristine) o.H[i] = h;
+            for (int iz = SampleZ(hold.At.Z - DwarfHold.Reach); iz <= SampleZ(hold.At.Z + DwarfHold.Reach) + 1 && iz < NZ; iz++)
+                for (int ix = SampleX(hold.At.X - DwarfHold.Reach); ix <= SampleX(hold.At.X + DwarfHold.Reach) + 1 && ix < NX; ix++)
+                {
+                    float x = WorldX(ix), z = WorldZ(iz), plain = WorldGen.BaseHeight(x, z, false), with = hold.Shape(x, z, plain);
+                    if (with == plain) continue;
+                    // (nothing else shapes the ground where the hold does: it keeps off whatever is laid out)
+                    ref float h = ref o.H[iz * NX + ix];
+                    h = h == with ? plain : h + (plain - with);
+                }
+            return o;
+        }
+
         /// <summary>The index of the sample at or before world coordinate x / z (clamped).</summary>
         public int SampleX(float x) => Math.Clamp((int)MathF.Floor((x + WorldLayout.HalfSize) / WorldLayout.Cell), 0, NX - 1);
         public int SampleZ(float z) => Math.Clamp((int)MathF.Floor((z - WorldLayout.MinZ) / WorldLayout.Cell), 0, NZ - 1);
@@ -194,8 +215,13 @@ namespace Hearthwick.World
     {
         public static int Seed => WorldLayout.Seed;
 
-        /// <summary>The terrain before the roads, rivers, the lake and the flat pads (the coast and the mountains included).</summary>
-        public static float BaseHeight(float x, float z) => Mountains(x, z, Lowland(x, z), true);
+        /// <summary>The terrain before the roads, rivers, the lake and the flat pads (the coast, the mountains and the
+        /// dwarves' hold in them included).</summary>
+        public static float BaseHeight(float x, float z, bool withHold = true)
+        {
+            float h = Mountains(x, z, Lowland(x, z), true);
+            return withHold && WorldLayout.Hold is DwarfHold hold ? hold.Shape(x, z, h) : h;
+        }
 
         /// <summary>The ground the northern mountains stand on: the valley with its coast, and the ranges on its sides.</summary>
         static float Lowland(float x, float z) => Sides(x, z, Shore(x, z));

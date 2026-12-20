@@ -93,7 +93,7 @@ namespace Hearthwick.Player
             {
                 float x = p.X + up.X * t, z = p.Z + up.Z * t, h = hf.Height(x, z);
                 if (h < want) continue;
-                if (Cliffs.Angle(hf, x, z) < Cliffs.StandAngle + 3f || !WorldLayout.Inside(x, z, WorldLayout.EdgeMargin) || Caves.Caverns.Covered(x, z)) break;
+                if (Cliffs.Angle(hf, x, z) < Cliffs.StandAngle + 3f || !WorldLayout.Inside(x, z, WorldLayout.EdgeMargin) || NoRock(x, z)) break;
                 if (Swimming && !float.IsNaN(water)) Events.Emit(Events.Splash, new WaterSplash(new Vector3(p.X, water, p.Z), 0.3f));
                 OnCliff = true;
                 cliffAt = new Vector3(x, h, z);
@@ -104,6 +104,9 @@ namespace Hearthwick.Player
             }
             return false;
         }
+
+        /// <summary>No rock to hold at (x, z): a cave's mouth, or the dwarves' walls stand over it.</summary>
+        static bool NoRock(float x, float z) => Caves.Caverns.Covered(x, z) || Dwarves.Model.HoldPlan.Current?.Built(x, z) == true;
 
         /// <summary>On the rock: climbs with the stick, leaps, lets go, gets up where the ground eases.</summary>
         void CliffStep(float dt, Vector2 input, bool jump, bool letGo)
@@ -163,7 +166,7 @@ namespace Hearthwick.Player
                 var n = new Vector3(cliffAt.X + d.X, 0f, cliffAt.Z + d.Z);
                 n.Y = hf.Height(n.X, n.Z);
                 // (the world ends a little before the heights do; over a cave's mouth there is no rock to hold)
-                if (WorldLayout.Inside(n.X, n.Z, WorldLayout.EdgeMargin) && !Caves.Caverns.Covered(n.X, n.Z))
+                if (WorldLayout.Inside(n.X, n.Z, WorldLayout.EdgeMargin) && !NoRock(n.X, n.Z))
                 {
                     float len = (n - cliffAt).Length();
                     cliffAt = n;

@@ -13,8 +13,8 @@ namespace Hearthwick.SeaLife
         public static AudioStreamWav Bell => Get(ref bell, SeaSounds.RenderBell);
         public static AudioStreamWav Whale => Get(ref whale, SeaSounds.RenderWhale);
 
-        /// <summary>The sound, or null while it is still being made.</summary>
-        static AudioStreamWav Get(ref Task<AudioStreamWav> t, Func<float[]> render)
+        /// <summary>The sound (at SeaSounds.Rate), or null while it is still being made.</summary>
+        public static AudioStreamWav Get(ref Task<AudioStreamWav> t, Func<float[]> render)
         {
             t ??= Task.Run(() => ToStream(render()));
             if (t.IsFaulted) return null;
