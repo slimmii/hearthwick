@@ -238,7 +238,7 @@ namespace Hearthwick.Boats
                 // (the world's edge: no boat leaves it either)
                 const float m = WorldLayout.EdgeMargin;
                 p.X = Math.Clamp(p.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m);
-                p.Z = Math.Clamp(p.Z, WorldLayout.MinZ + m, WorldLayout.HalfSize - m);
+                p.Z = Math.Clamp(p.Z, WorldLayout.MinZ + m, WorldLayout.MaxZ - m);
                 GlobalPosition = p;
                 Wake(w, dt);
             }

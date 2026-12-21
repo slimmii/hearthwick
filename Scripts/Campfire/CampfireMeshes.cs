@@ -91,20 +91,26 @@ namespace Hearthwick.Campfire
         }, null);
 
         /// <summary>The flames (for Shaders/flame.gdshader: UV.x the tongue's phase, UV.y how far up it).</summary>
-        public static Mesh Flames => flames ??= Build(b =>
+        public static Mesh Flames => flames ??= Build(b => Tongues(b, Red, Orange, Yellow, Tip), null);
+
+        /// <summary>The same flames burning sea-green, as the fires under the sea do (Tidecoil's bowls: Nagas/NagaHoldFeature.cs).</summary>
+        public static Mesh SeaFlames => seaFlames ??= Build(b => Tongues(b, Palette.Hex("#1f9c94"), Palette.Hex("#2fc4b4"), Palette.Hex("#8ff0da"), Palette.Hex("#d6fff4")), null);
+        static Mesh seaFlames;
+
+        static void Tongues(MeshBuilder b, Color red, Color orange, Color yellow, Color tip)
         {
-            Tongue(b, V(0, 0.04f, 0), 0.74f, 0.19f, Yellow, Tip, new Vector2(0.02f, -0.01f), 1);
+            Tongue(b, V(0, 0.04f, 0), 0.74f, 0.19f, yellow, tip, new Vector2(0.02f, -0.01f), 1);
             for (int i = 0; i < 5; i++)
             {
                 float a = Mathf.Tau * i / 5 + 0.2f;
-                Tongue(b, V(Mathf.Cos(a) * 0.1f, 0.04f, Mathf.Sin(a) * 0.1f), 0.44f + 0.12f * H(80, i), 0.13f, Orange, Yellow, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.08f, 10 + i);
+                Tongue(b, V(Mathf.Cos(a) * 0.1f, 0.04f, Mathf.Sin(a) * 0.1f), 0.44f + 0.12f * H(80, i), 0.13f, orange, yellow, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.08f, 10 + i);
             }
             for (int i = 0; i < 7; i++)
             {
                 float a = Mathf.Tau * i / 7 + 0.6f;
-                Tongue(b, V(Mathf.Cos(a) * 0.2f, 0.04f, Mathf.Sin(a) * 0.2f), 0.24f + 0.1f * H(81, i), 0.1f, Red, Orange, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.1f, 20 + i);
+                Tongue(b, V(Mathf.Cos(a) * 0.2f, 0.04f, Mathf.Sin(a) * 0.2f), 0.24f + 0.1f * H(81, i), 0.1f, red, orange, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.1f, 20 + i);
             }
-        }, null);
+        }
 
         static readonly Vector2[] TongueRows = { new(0.7f, 0f), new(1f, 0.17f), new(0.97f, 0.35f), new(0.74f, 0.55f), new(0.4f, 0.77f), new(0f, 1f) };
 

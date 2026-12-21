@@ -113,7 +113,7 @@ namespace Hearthwick.World
                 for (int i = 0; i < n; i++)
                 {
                     float a = MathF.Tau * i / n, qx = x + MathF.Cos(a) * r, qz = z + MathF.Sin(a) * r;
-                    if (!WorldLayout.Inside(qx, qz, 40f) || WorldLayout.Storm(qx, qz) > 0f || WorldLayout.Into(qx, qz) <= 12f || WorldLayout.Hold?.Near(qx, qz, 16f) == true || Angle(hf, qx, qz, 2f) > 20f) continue;
+                    if (!WorldLayout.Inside(qx, qz, 40f) || WorldLayout.ShoreStorm(qx, qz) > 0f || WorldLayout.Into(qx, qz) <= 12f || WorldLayout.Hold?.Near(qx, qz, 16f) == true || Angle(hf, qx, qz, 2f) > 20f) continue;
                     bool level = true;
                     for (int k = 0; k < 6 && level; k++)
                         level = Angle(hf, qx + MathF.Cos(k * 1.047f) * 5f, qz + MathF.Sin(k * 1.047f) * 5f, 1.5f) < 30f;
@@ -155,7 +155,7 @@ namespace Hearthwick.World
                 {
                     float cx = -WorldLayout.HalfSize + (ix + 0.5f) * WorldLayout.Cell, cz = WorldLayout.MinZ + (iz + 0.5f) * WorldLayout.Cell;
                     int i = iz * w + ix;
-                    lost[i] = WorldLayout.Lost(cx, cz);
+                    lost[i] = WorldLayout.ShoreStorm(cx, cz) >= 0.999f;
                     float h00 = hf.Sample(ix, iz), h10 = hf.Sample(ix + 1, iz), h01 = hf.Sample(ix, iz + 1), h11 = hf.Sample(ix + 1, iz + 1);
                     float c = WorldLayout.Cell;
                     // the two triangles of the cell (split as the mesh is): the steeper one counts

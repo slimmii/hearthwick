@@ -11,7 +11,7 @@ using Hearthwick.World;
 namespace Hearthwick.UI
 {
     /// <summary>What a mark looks like: a pet's paw, a little house, a twinkle, another player.</summary>
-    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint, Hold, Player }
+    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint, Hold, Player, Naga }
 
     /// <summary>Something a feature marks on the map (a pet: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.
     /// Area: the mark only says it is somewhere within that many metres (the map draws a dashed ring of it).
@@ -88,9 +88,9 @@ namespace Hearthwick.UI
         static readonly Color ContourInk = new("#75553a");
         /// <summary>The sheet's paper (the frame's colour): what shows where the storm hides the world.</summary>
         static readonly Color Paper = UiTheme.Cream;
-        /// <summary>The world is taller than it is wide (the mountains): rows of the painting, and its height over its width.</summary>
+        /// <summary>The world is taller than it is wide (the mountains, the open sea): rows of the painting, and its height over its width.</summary>
         static readonly int PxZ = (int)MathF.Round(Px * Aspect);
-        public const float Aspect = (WorldLayout.HalfSize - WorldLayout.MinZ) / (2 * WorldLayout.HalfSize);
+        public const float Aspect = (WorldLayout.MaxZ - WorldLayout.MinZ) / (2 * WorldLayout.HalfSize);
         MapCanvas canvas;
 
         /// <summary>The ground changed: the sheet is painted again (at once when the map opens, in the background for the
@@ -215,6 +215,12 @@ namespace Hearthwick.UI
                         {
                             c = c.Lerp(new Color("#dfe7f0"), mnt * 0.7f * Mathf.SmoothStep(60f, 300f, h));
                             c = c.Lerp(new Color("#b4ada3"), mnt * 0.8f * Mathf.SmoothStep(38f, 56f, hf.Steepness(wx, wz)));
+                        }
+                        // the naga castle's rock out at sea: bare rock, its court paved
+                        if (WorldLayout.Naga is NagaHold naga && naga.Near(wx, wz))
+                        {
+                            var (lx, lz) = naga.Local(wx, wz);
+                            c = NagaHold.OffLevel(lx, lz) <= 0f && lz < 0f ? new Color("#d9d2c2") : c.Lerp(new Color("#b4ada3"), 0.8f);
                         }
                         // the same light on all of it, soft enough that a cliff's shadow side stays paper
                         var n = hf.Normal(wx, wz);
@@ -362,6 +368,20 @@ namespace Hearthwick.UI
                     ci.DrawRect(new Rect2(m + k * new Vector2(-3.4f, -2.6f), k * new Vector2(6.8f, 8.1f)), stone);
                     ci.DrawRect(new Rect2(m + k * new Vector2(-1.9f, 1.4f), k * new Vector2(3.8f, 4.1f)), new Color("#e08a2e"));
                     ci.DrawCircle(m + k * new Vector2(0f, 1.4f), 1.9f * k, new Color("#e08a2e"));
+                    break;
+                }
+                case MapSign.Naga:
+                {
+                    // (a gatehouse of sea stone with a pointed gold gate, a fan of heads over it, waves under it)
+                    var stone = new Color("#4f8a7c");
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float a = (i - 2) * 0.5f;
+                        ci.DrawCircle(m + k * new Vector2(Mathf.Sin(a) * 5f, -3.2f - Mathf.Cos(a) * 5f), 1.3f * k, stone);
+                    }
+                    ci.DrawRect(new Rect2(m + k * new Vector2(-5f, -3.6f), k * new Vector2(10f, 8.4f)), stone);
+                    ci.DrawColoredPolygon(new[] { m + k * new Vector2(-2.2f, 4.8f), m + k * new Vector2(-2.2f, 0.6f), m + k * new Vector2(0f, -2.2f), m + k * new Vector2(2.2f, 0.6f), m + k * new Vector2(2.2f, 4.8f) }, new Color("#d8b04c"));
+                    foreach (float x in new[] { -3f, 3f }) ci.DrawArc(m + k * new Vector2(x, 9.2f), 3f * k, Mathf.Pi * 1.15f, Mathf.Pi * 1.85f, 8, new Color("#2f7fa8"), 1.8f * k, true);
                     break;
                 }
                 default:

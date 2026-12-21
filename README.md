@@ -58,6 +58,15 @@ round arch, and from the crags on both sides rise round towers with a crown of l
 The bronze gates are shut. You can knock (E), and somebody answers, but **they are not open yet**. Once you have stood in
 its court it is in your journal and on your map.
 
+Far out in the south-east corner of the open sea, some 500 m off the coast, crags rise out of the water with towers on
+them: **Tidecoil**, the castle of the nagas. Its gate is not up there. Row or swim out and dive, far down: on a reef
+40 m under the sea an avenue of flagstones runs between pillars that serpents coil up, a glowing pearl in their jaws;
+broad steps go up between two stone serpents to a paved court with sea-green fires and two stone nagas on guard, and
+the gatehouse is let into the cliff behind it, a fan of serpents' heads over its pointed arch. A diver gets there and
+back on one breath, if only just; a mermaid has all the time in the world. Round windows glow in the rock, under the
+water and over it after dark. The gate is shut: knock (E) and a hissing voice answers that **they are not open yet**.
+Once you have been in its court it is in your journal and on your map.
+
 The world has no edge to walk to. All round the world, behind the mountains and far out at sea, stands **a storm**: from the valley and from the peaks you see
 it as a wall of cloud. Walk, ride, climb or swim toward it and the mist closes in, snow drives across, and the wind
 holds you back; go on regardless and it throws you down. You wake up on the plaza of the nearest town, where somebody
@@ -65,8 +74,8 @@ carried you, your horse trotting in after you. On the map the storm is the blank
 has no straight border either.
 
 The sea is deep. Past the shallows by the beach a shelf lies a few metres down, out to a drop-off where the floor falls
-away, mostly as a sheer wall, to a deep floor thirty to fifty metres down; the storm stands a good 250 m off the coast,
-so there is plenty of it. Along the coast the seabed changes from reach to reach (a reef with coral heads and
+away, mostly as a sheer wall, to a deep floor thirty to fifty metres down, and out past it the open sea, ever deeper; the storm stands a good 600 m
+off the coast, so there is plenty of it. Along the coast the seabed changes from reach to reach (a reef with coral heads and
 pinnacles, a rocky kelp shelf, rippled sand flats sloping gently into the deep, canyons cut through the shelf), and
 somewhere a trench runs out from the shelf, over seventy metres deep. By the harbour and wherever something was built by
 the water, the sea floor is what it always was.

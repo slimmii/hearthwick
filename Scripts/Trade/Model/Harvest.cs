@@ -196,7 +196,7 @@ namespace Hearthwick.Trade.Model
             {
                 float a = MathF.Tau * k / 8f, cx = MathF.Cos(a), cz = MathF.Sin(a);
                 if (MathF.Abs(Moorings.Ground(hf, p.X + cx * 1.8f, p.Z + cz * 1.8f) - h) > 0.8f) return false;
-                if (WorldLayout.Storm(p.X + cx * 25f, p.Z + cz * 25f) > 0f) return false;
+                if (WorldLayout.ShoreStorm(p.X + cx * 25f, p.Z + cz * 25f) > 0f) return false;
             }
             if (CrystalSpot.Get(hf) is CrystalSpot c && (c.At - p).Length < 22f) return false;
             return !SeaPlaces.Taken(hf, p.X, p.Z, 4f);

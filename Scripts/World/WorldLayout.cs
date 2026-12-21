@@ -152,17 +152,21 @@ namespace Hearthwick.World
         /// <summary>The mountains: the world runs on this far north of the valley's square (WorldLayout.Mountains.cs).
         /// Nothing is built there: the towns, roads, rivers and the railway all stay in the square.</summary>
         public const float NorthSize = 768f;
-        /// <summary>The world's north edge (x spans [-HalfSize, HalfSize], z spans [MinZ, HalfSize]).</summary>
-        public const float MinZ = -(HalfSize + NorthSize);
+        /// <summary>The open sea: the world runs on this far south of the valley's square, all of it sea (the storm stands
+        /// OffCoast out in it, and Tidecoil, the nagas' castle, on a rock out there: WorldLayout.Naga.cs). Nothing the
+        /// seed lays out along the coast goes there (it keeps to ShoreStorm).</summary>
+        public const float SouthSize = 640f;
+        /// <summary>The world's north and south edges (x spans [-HalfSize, HalfSize], z spans [MinZ, MaxZ]).</summary>
+        public const float MinZ = -(HalfSize + NorthSize), MaxZ = HalfSize + SouthSize;
         public const float Cell = 2f;                // terrain sample spacing
         public const int SamplesX = 1025;            // (2 * HalfSize / Cell) + 1
-        public const int SamplesZ = 1409;            // ((HalfSize - MinZ) / Cell) + 1
+        public const int SamplesZ = 1729;            // ((MaxZ - MinZ) / Cell) + 1
         /// <summary>Nobody goes nearer the world's edge than this (the player is held there: Inside).</summary>
         public const float EdgeMargin = 14f;
 
         /// <summary>Is (x, z) in the world, at least margin from its edge?</summary>
         public static bool Inside(float x, float z, float margin = 0f) =>
-            MathF.Abs(x) <= HalfSize - margin && z >= MinZ + margin && z <= HalfSize - margin;
+            MathF.Abs(x) <= HalfSize - margin && z >= MinZ + margin && z <= MaxZ - margin;
         public const float WaterLevel = 0f;          // lake / sea level
         public const float Tile = 1.5f;              // building grid tile, metres
         public const int DefaultSeed = 1207;
@@ -213,7 +217,7 @@ namespace Hearthwick.World
             Roads.Clear(); Lots.Clear(); Fields.Clear(); Sites.Clear(); Rivers.Clear(); Towns.Clear();
             Rail = new Railway();
             AddHearthwick();
-            Hold = null;
+            Hold = null; Naga = null;
             PlaceMountains();
             laidOut = null;
             Generate();
@@ -222,6 +226,7 @@ namespace Hearthwick.World
             WindSides();
             PlaceSea();
             PlaceHold();
+            PlaceNaga();
             PlaceSnowLine();
             Index();
         }
@@ -617,6 +622,7 @@ namespace Hearthwick.World
             var lot = NearestLot(p, out float ld);
             if (lot != null && lot.Region != "Hearthwick" && ld < 24f) return lot.Region;
             float dc = CoastDist(p.X, p.Z);
+            if (Naga != null && Naga.Near(p.X, p.Z)) return NagaHold.Name;
             if (dc < -40f) return Loc.N("The Sea");
             if (RiverDist(p, out var river, out _) < 25f) return river.Name;
             if (dc < 90f) return CoastName;

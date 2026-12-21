@@ -134,7 +134,7 @@ namespace Hearthwick.Shack.Model
             for (int k = 0; k < 12; k++)
             {
                 float a = MathF.Tau * k / 12f;
-                if (WorldLayout.Storm(at.X + MathF.Cos(a) * 40f, at.Z + MathF.Sin(a) * 40f) > 0f) return null;
+                if (WorldLayout.ShoreStorm(at.X + MathF.Cos(a) * 40f, at.Z + MathF.Sin(a) * 40f) > 0f) return null;
             }
             var s = new ShackSpot { At = at, Ground = h, Yaw = yaw };
             var foot = Place(at, yaw, 0f, -edge - 0.8f);

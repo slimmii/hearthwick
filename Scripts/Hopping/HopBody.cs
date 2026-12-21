@@ -133,7 +133,7 @@ namespace Hearthwick.Hopping
             // ---- never out of the world, never through it
             var q = GlobalPosition;
             const float m = WorldLayout.EdgeMargin;
-            float ex = Math.Clamp(q.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m), ez = Math.Clamp(q.Z, WorldLayout.MinZ + m, WorldLayout.HalfSize - m);
+            float ex = Math.Clamp(q.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m), ez = Math.Clamp(q.Z, WorldLayout.MinZ + m, WorldLayout.MaxZ - m);
             if (ex != q.X || ez != q.Z) { q = new Vector3(ex, q.Y, ez); GlobalPosition = q; Speed = 0f; }
             if (Caves.Caverns.Around(q.X, q.Y, q.Z) is Caves.Cave cave)
             {

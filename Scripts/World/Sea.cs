@@ -34,7 +34,7 @@ namespace Hearthwick.World
         /// <summary>May a dolphin swim here? Deep enough, out from the shore, and clear of the mist.</summary>
         public static bool Swims(Heightfield hf, float x, float z) =>
             WorldLayout.Inside(x, z, WorldLayout.EdgeMargin + 4f) && WorldLayout.CoastDist(x, z) < -Offshore
-            && Depth(hf, x, z) >= SwimDepth && WorldLayout.Storm(x, z) <= 0f;
+            && Depth(hf, x, z) >= SwimDepth && WorldLayout.ShoreStorm(x, z) <= 0f;
 
         static bool Home(Heightfield hf, P2 p)
         {
@@ -45,7 +45,7 @@ namespace Hearthwick.World
             {
                 float a = i * MathF.Tau / 32f;
                 var q = p + new P2(MathF.Cos(a), MathF.Sin(a)) * Roam;
-                if (WorldLayout.Storm(q.X, q.Z) > 0f) return false;
+                if (WorldLayout.ShoreStorm(q.X, q.Z) > 0f) return false;
                 if (Swims(hf, q.X, q.Z)) wet++;
             }
             return wet >= 22;

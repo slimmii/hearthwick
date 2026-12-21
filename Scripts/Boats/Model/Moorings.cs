@@ -165,7 +165,7 @@ namespace Hearthwick.Boats.Model
         /// <summary>A mooring with the boat at c, if the place will do.</summary>
         public static Mooring Try(Heightfield hf, P2 c)
         {
-            if (!WorldLayout.Inside(c.X, c.Z, WorldLayout.EdgeMargin + 30f) || WorldLayout.Storm(c.X, c.Z) > 0f) return null;
+            if (!WorldLayout.Inside(c.X, c.Z, WorldLayout.EdgeMargin + 30f) || WorldLayout.ShoreStorm(c.X, c.Z) > 0f) return null;
             float water = WaterAt(hf, c.X, c.Z);
             if (float.IsNaN(water)) return null;
             // the nearest bank: the first dry ground in 24 directions
@@ -187,7 +187,7 @@ namespace Hearthwick.Boats.Model
             var bank = c + dir * (bestD + 0.9f);
             float g = Ground(hf, bank.X, bank.Z);
             if (!float.IsNaN(WaterAt(hf, bank.X, bank.Z)) || g < water + 0.05f || g > water + 1.4f || Steep(hf, bank.X, bank.Z) > 26f) return null;
-            if (WorldLayout.Storm(bank.X, bank.Z) > 0f) return null;
+            if (WorldLayout.ShoreStorm(bank.X, bank.Z) > 0f) return null;
             // the hull: lying along the bank, deep water all under it, the same water all along (not across a weir)
             float yaw = MathF.Atan2(dir.Z, -dir.X);     // forward (-sin, -cos) runs along the bank
             var fwd = new P2(-MathF.Sin(yaw), -MathF.Cos(yaw)); var side = fwd.Right;

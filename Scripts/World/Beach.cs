@@ -35,7 +35,7 @@ namespace Hearthwick.World
         /// mountains, off the lots?</summary>
         public static bool Fits(Heightfield hf, P2 q)
         {
-            if (!WorldLayout.Inside(q.X, q.Z, WorldLayout.EdgeMargin + 10f) || WorldLayout.Storm(q.X, q.Z) > 0f) return false;
+            if (!WorldLayout.Inside(q.X, q.Z, WorldLayout.EdgeMargin + 10f) || WorldLayout.ShoreStorm(q.X, q.Z) > 0f) return false;
             if (!float.IsNaN(hf.WaterAt(q.X, q.Z)) || hf.Steepness(q.X, q.Z) > MaxSlope) return false;
             if (WorldLayout.InMountains(q) || WorldLayout.NearLot(q, 2f)) return false;
             // (not right at the water's edge: a step up onto the dry)

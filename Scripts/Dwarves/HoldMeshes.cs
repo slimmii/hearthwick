@@ -37,7 +37,7 @@ namespace Hearthwick.Dwarves
         // ---------------------------------------------------------------- building blocks
 
         /// <summary>A flat face whose front looks away from `behind`.</summary>
-        static void Quad(MeshBuilder b, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Color c, Vector3 behind)
+        internal static void Quad(MeshBuilder b, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Color c, Vector3 behind)
         {
             var n = (p2 - p0).Cross(p3 - p1);
             if (n.LengthSquared() < 1e-12f) return;
@@ -45,7 +45,7 @@ namespace Hearthwick.Dwarves
             b.Quad(p0, p1, p2, p3, c, n.Dot((p0 + p1 + p2 + p3) * 0.25f - behind) < 0f ? -n : n);
         }
 
-        static void Tri(MeshBuilder b, Vector3 p0, Vector3 p1, Vector3 p2, Color c, Vector3 behind)
+        internal static void Tri(MeshBuilder b, Vector3 p0, Vector3 p1, Vector3 p2, Color c, Vector3 behind)
         {
             var n = (p1 - p0).Cross(p2 - p0);
             if (n.LengthSquared() < 1e-12f) return;
@@ -54,7 +54,7 @@ namespace Hearthwick.Dwarves
         }
 
         /// <summary>A battered block: half widths at the foot and the top, its front leaning from zf0 to zf1, its back upright at zb.</summary>
-        static void Taper(MeshBuilder b, float x, float hw0, float hw1, float zf0, float zf1, float zb, float y0, float y1, Color col, Color? top = null)
+        internal static void Taper(MeshBuilder b, float x, float hw0, float hw1, float zf0, float zf1, float zb, float y0, float y1, Color col, Color? top = null)
         {
             Vector3[] a = { V(x - hw0, y0, zf0), V(x + hw0, y0, zf0), V(x + hw0, y0, zb), V(x - hw0, y0, zb) };
             Vector3[] c = { V(x - hw1, y1, zf1), V(x + hw1, y1, zf1), V(x + hw1, y1, zb), V(x - hw1, y1, zb) };

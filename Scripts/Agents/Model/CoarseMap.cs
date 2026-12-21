@@ -27,7 +27,7 @@ namespace Hearthwick.Agents.Model
         {
             this.hf = hf;
             W = (int)MathF.Ceiling(2f * WorldLayout.HalfSize / Cell);
-            H = (int)MathF.Ceiling((WorldLayout.HalfSize - WorldLayout.MinZ) / Cell);
+            H = (int)MathF.Ceiling((WorldLayout.MaxZ - WorldLayout.MinZ) / Cell);
             cost = new float[W * H];
             Parallel.For(0, H, z => { for (int x = 0; x < W; x++) cost[z * W + x] = Compute(x, z); });
             if (fences != null)

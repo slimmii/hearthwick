@@ -32,6 +32,9 @@ namespace Hearthwick.World
         const float ReachBlend = 45f;
         /// <summary>The trench's floor lies about this deep, and it is about this wide (half of it).</summary>
         public const float TrenchDepth = 72f, TrenchHalf = 30f;
+        /// <summary>The open sea begins this far off the coast: out past where the shore's storm stood (ShoreStorm), where
+        /// nothing laid out along the coast is. The deep floor there deepens more slowly.</summary>
+        public const float OpenSea = 300f;
         /// <summary>For the tests: build the sea floor as it was before the seabed (a plain slope down to 16 m).</summary>
         public static bool PlainSea;
 
@@ -150,8 +153,9 @@ namespace Hearthwick.World
             shelf += canyon * 1.5f * Noise.Fbm(x / 20f, z / 20f, sd + 440, 2);
             shelf = MathF.Min(shelf, -2.5f);
 
-            // the deep floor: deeper further out, with its kind's ground on it
-            float floor = -deep - 8f * Noise.Fbm(x / 300f, z / 300f, sd + 403, 3) - 0.04f * MathF.Max(0f, o - lip);
+            // the deep floor: deeper further out (out in the open sea, past where the shore's storm stood, more slowly), with
+            // its kind's ground on it
+            float floor = -deep - 8f * Noise.Fbm(x / 300f, z / 300f, sd + 403, 3) - 0.04f * MathF.Max(0f, o - lip) + 0.024f * MathF.Max(0f, o - OpenSea);
             floor += reef * 13f * Noise.Smooth(0.62f, 0.92f, 0.5f + 0.5f * Noise.Fbm(x / 38f, z / 38f, sd + 411, 3));   // pinnacles
             floor += kelp * 3f * Noise.Fbm(x / 24f, z / 24f, sd + 421, 3);                                              // rocks
             floor += sand * 1.6f * MathF.Sin((x * 0.6f + z * 0.8f) / 7f + 3f * Noise.Fbm(x / 90f, z / 90f, sd + 431, 2));   // dunes
@@ -174,18 +178,36 @@ namespace Hearthwick.World
 
             // the trench: from a notch in the shelf out into the deep, winding a little
             {
-                float tx = TrenchX + 30f * Noise.Fbm(o / 150f, 7.7f, sd + 450, 2);
-                float half = TrenchHalf + 9f * Noise.Fbm(o / 80f, 2.2f, sd + 451, 2);
-                float d = MathF.Abs(x - tx);
-                if (d < half)
+                float cut = TrenchCut(x, o, lip, sd);
+                if (cut > 0f)
                 {
                     float bottom = -TrenchDepth - 5f * Noise.Fbm(x / 40f, z / 40f, sd + 452, 2);
-                    float cut = Noise.Smooth(half, half * 0.45f, d) * Noise.Smooth(lip - 25f, lip + 5f, o);
                     h = MathF.Min(h, h + (bottom - h) * cut);
                 }
             }
 
             return old + (h - old) * keep;
+        }
+
+        /// <summary>How much of the trench is cut at x, o metres off the coast (the drop-off's lip at `lip`): 1 down on its
+        /// floor, 0 off it.</summary>
+        static float TrenchCut(float x, float o, float lip, int sd)
+        {
+            float tx = TrenchX + 30f * Noise.Fbm(o / 150f, 7.7f, sd + 450, 2);
+            float half = TrenchHalf + 9f * Noise.Fbm(o / 80f, 2.2f, sd + 451, 2);
+            float d = MathF.Abs(x - tx);
+            if (d >= half) return 0f;
+            return Noise.Smooth(half, half * 0.45f, d) * Noise.Smooth(lip - 25f, lip + 5f, o);
+        }
+
+        /// <summary>How much of the trench there is at (x, z): 1 on its floor, 0 off it (Tidecoil keeps its rock off it, and
+        /// lets it cut through its reef).</summary>
+        public static float TrenchAt(float x, float z)
+        {
+            if (!SeaShaped) return 0f;
+            float o = -CoastDist(x, z);
+            if (o <= Shallows) return 0f;
+            return TrenchCut(x, o, DropOff(x, z), Seed);
         }
     }
 }

@@ -151,6 +151,9 @@ namespace Hearthwick.World
             // (nor does a pad's blend reach into the dwarves' grounds)
             if (WorldLayout.Hold is DwarfHold hold && new P2(MathF.Max(0f, MathF.Max(x0 - hold.At.X, hold.At.X - x1)), MathF.Max(0f, MathF.Max(z0 - hold.At.Z, hold.At.Z - z1))).Length < DwarfHold.Grounds + Blend)
                 return new Reason(Loc.N("Too close to {0}"), DwarfHold.Name);
+            // (nor into the nagas')
+            if (WorldLayout.Naga is NagaHold naga && NearNaga(naga, x0, z0, x1, z1))
+                return new Reason(Loc.N("Too close to {0}"), NagaHold.Name);
             float lo = float.MaxValue, hi = float.MinValue, sum = 0;
             int nx = Math.Max(2, (int)MathF.Ceiling(x1 - x0) + 1), nz = Math.Max(2, (int)MathF.Ceiling(z1 - z0) + 1);
             for (int j = 0; j < nz; j++)
@@ -175,6 +178,15 @@ namespace Hearthwick.World
         /// <summary>What a plot up in the mountains keeps off (null: nothing in the way): the caves (the pad's blend must not
         /// change the ground over a cave or at its mouth), the goats' ledges and the cairns on the summits. Ledges and shelves
         /// are fair ground otherwise; how steep it is decides the rest.</summary>
+        /// <summary>Does a pad over this rectangle (its blend included) reach into the nagas' grounds?</summary>
+        static bool NearNaga(NagaHold naga, float x0, float z0, float x1, float z1)
+        {
+            for (int i = 0; i <= 2; i++)
+                for (int j = 0; j <= 2; j++)
+                    if (naga.Near(x0 + (x1 - x0) * i * 0.5f, z0 + (z1 - z0) * j * 0.5f, Blend)) return true;
+            return false;
+        }
+
         static Reason? WildProblem(float x0, float z0, float x1, float z1, Heightfield hf)
         {
             float g = Blend + 3f;

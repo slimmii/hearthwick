@@ -64,8 +64,10 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 #endif
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
-// Waves.Build: r how big the waves are, g the depth / DEPTH_SCALE, b how much it is the sea; over x, z in [-1024, 1024]
+// Waves.Build: r how big the waves are, g the depth / DEPTH_SCALE, b how much it is the sea; over x in [-1024, 1024] and z
+// from -1024 to the world's south edge (bake_map: the first sample's x and z, the spacing)
 uniform sampler2D wave_tex : hint_default_black, filter_linear, repeat_disable;
+uniform vec3 bake_map = vec3(-1024.0, -1024.0, 2.0);
 uniform vec3 shallow : source_color = vec3(0.45, 0.85, 0.86);
 // the water's own colour as a diver sees it now (DayNight.WaterColor)
 uniform vec3 under : source_color = vec3(0.13, 0.45, 0.52);
@@ -80,7 +82,7 @@ varying vec2 current;   // a river's current (m/s), 0 elsewhere
 varying float river;
 
 vec4 wave_bake(vec2 p) {
-	vec2 uv = (p + 1024.0) / 2048.0 * (1024.0 / 1025.0) + 0.5 / 1025.0;
+	vec2 uv = ((p - bake_map.xy) / bake_map.z + 0.5) / vec2(textureSize(wave_tex, 0));
 	return texture(wave_tex, uv);
 }
 

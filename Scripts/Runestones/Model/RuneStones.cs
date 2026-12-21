@@ -404,7 +404,7 @@ namespace Hearthwick.Runestones.Model
                             var d = Toward(pk.At, WorldLayout.Plaza);
                             float a = MathF.Atan2(d.Z, d.X) + (j % 2 == 0 ? 1 : -1) * ((j + 1) / 2) * 0.5f;
                             var p = pk.At + new P2(MathF.Cos(a), MathF.Sin(a)) * (WorldLayout.SummitRadius * 0.66f);
-                            if (WorldLayout.Storm(p.X, p.Z) > 0f || c.Cable?.Blocks(p, 4f) == true) continue;
+                            if (WorldLayout.ShoreStorm(p.X, p.Z) > 0f || c.Cable?.Blocks(p, 4f) == true) continue;
                             Try(p, pk.At - p, 2f - pk.Index * 0.05f - j * 0.02f, StoneLook.Snow, true);
                         }
                     break;
@@ -601,7 +601,7 @@ namespace Hearthwick.Runestones.Model
             var hf = c.Hf;
             var p = s.At;
             if (!WorldLayout.Inside(p.X, p.Z, WorldLayout.EdgeMargin + 30f)) return false;
-            if (WorldLayout.Storm(p.X, p.Z) > 0f || Ring(p, s.Look == StoneLook.Sea ? 10f : 40f, q => -WorldLayout.Storm(q.X, q.Z)) < 0f) return false;
+            if (WorldLayout.ShoreStorm(p.X, p.Z) > 0f || Ring(p, s.Look == StoneLook.Sea ? 10f : 40f, q => -WorldLayout.ShoreStorm(q.X, q.Z)) < 0f) return false;
             if (!mountains && WorldLayout.InMountains(p)) return false;
             // the ground under the stone and in front of it: dry (on the seabed: under water all of it) and level
             bool sea = s.Look == StoneLook.Sea;
@@ -628,7 +628,7 @@ namespace Hearthwick.Runestones.Model
         /// wagons and shops, the moorings, the beds and bushes of the finds, the summits' cairns?</summary>
         static bool Off(Ctx c, P2 p, float room)
         {
-            if (WorldLayout.Hold?.Near(p.X, p.Z, room) == true) return false;
+            if (WorldLayout.Hold?.Near(p.X, p.Z, room) == true || WorldLayout.Naga?.Near(p.X, p.Z, room) == true) return false;
             if (c.Cable?.Blocks(p, room + 6f) == true) return false;
             foreach (var cl in c.Cable?.Clearings() ?? Enumerable.Empty<(P2 C, float R)>()) if ((cl.C - p).Length < cl.R + room) return false;
             foreach (var cl in c.Caves.Clearings()) if ((cl.C - p).Length < cl.R + room + 4f) return false;
@@ -648,7 +648,7 @@ namespace Hearthwick.Runestones.Model
         {
             var hf = c.Hf;
             depth = 0f;
-            if (!WorldLayout.Inside(p.X, p.Z, WorldLayout.EdgeMargin + 30f) || WorldLayout.Storm(p.X, p.Z) > 0f || Ring(p, storm, q => -WorldLayout.Storm(q.X, q.Z)) < 0f) return false;
+            if (!WorldLayout.Inside(p.X, p.Z, WorldLayout.EdgeMargin + 30f) || WorldLayout.ShoreStorm(p.X, p.Z) > 0f || Ring(p, storm, q => -WorldLayout.ShoreStorm(q.X, q.Z)) < 0f) return false;
             float water = hf.WaterAt(p.X, p.Z);
             if (float.IsNaN(water)) return false;
             float g = hf.Height(p.X, p.Z);

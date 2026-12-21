@@ -34,7 +34,7 @@ namespace Hearthwick.Ambient
             // one hid them whenever the camera turned away from it
             const float m = 64f;
             Node.CustomAabb = new Aabb(new Vector3(-WorldLayout.HalfSize - m, -200f, WorldLayout.MinZ - m),
-                new Vector3(2f * (WorldLayout.HalfSize + m), 2400f, WorldLayout.HalfSize - WorldLayout.MinZ + 2f * m));
+                new Vector3(2f * (WorldLayout.HalfSize + m), 2400f, WorldLayout.MaxZ - WorldLayout.MinZ + 2f * m));
         }
 
         public void Set(int i, Transform3D t, Color c, Color custom)
@@ -183,6 +183,8 @@ namespace Hearthwick.Ambient
             if (!float.IsNaN(world.HF.WaterAt(x, z))) return false;
             if (WorldLayout.PlazaEdgeDist(p, out _) < 2f) return false;
             if (WorldLayout.NearLot(p, 1f)) return false;
+            // (no meadow on the naga castle's rock, far out at sea)
+            if (WorldLayout.Naga?.Near(x, z, 40f) == true) return false;
             return true;
         }
 

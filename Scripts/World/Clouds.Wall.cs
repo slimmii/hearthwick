@@ -38,12 +38,12 @@ namespace Hearthwick.World
             // (the ground under a bank: the world's own where it stands in it, the rim's nearest ground where it stands outside)
             float Ground(float x, float z)
             {
-                float cx = Math.Clamp(x, -WorldLayout.HalfSize + 4f, WorldLayout.HalfSize - 4f), cz = Math.Clamp(z, WorldLayout.MinZ + 4f, WorldLayout.HalfSize - 4f);
+                float cx = Math.Clamp(x, -WorldLayout.HalfSize + 4f, WorldLayout.HalfSize - 4f), cz = Math.Clamp(z, WorldLayout.MinZ + 4f, WorldLayout.MaxZ - 4f);
                 return MathF.Max(hf.Height(cx, cz), WorldLayout.WaterLevel);
             }
             // a jittered grid over the world and a margin round it: a point of it in a band along the outline is a bank
             const float margin = 200f;
-            for (float gz = WorldLayout.MinZ - margin; gz < WorldLayout.HalfSize + margin; gz += WallStep)
+            for (float gz = WorldLayout.MinZ - margin; gz < WorldLayout.MaxZ + margin; gz += WallStep)
                 for (float gx = -WorldLayout.HalfSize - margin; gx < WorldLayout.HalfSize + margin; gx += WallStep)
                 {
                     float x = gx + R(0.1f, 0.9f) * WallStep, z = gz + R(0.1f, 0.9f) * WallStep;
@@ -56,7 +56,7 @@ namespace Hearthwick.World
                     if (d > -65f && d <= -20f) Bank(x, z, Ground(x, z), 55f + 25f * u, 0.75f + 0.3f * v, along + (w - 0.5f) * 0.5f);
                     else if (d > -150f && d <= -85f) Bank(x, z, Ground(x, z) - 8f, 85f + 35f * u, 0.8f + 0.35f * v, along + (w - 0.5f) * 0.7f);
                     // out at sea: a low bank beyond where the mist throws a swimmer down, a higher one behind it
-                    float off = z - WorldLayout.CoastZ(x) - WorldLayout.OffCoast * 1.25f;
+                    float off = z - WorldLayout.CoastZ(x) - WorldLayout.OffCoast * 1.2f;
                     if (d > 30f && off > 70f && off <= 130f) Bank(x, z, WorldLayout.WaterLevel, 60f + 25f * u, 0.45f + 0.2f * v, (w - 0.5f) * 0.6f);
                     else if (d > 30f && off > 150f && off <= 215f) Bank(x, z, WorldLayout.WaterLevel - 4f, 85f + 30f * u, 0.55f + 0.25f * v, (w - 0.5f) * 0.6f);
                 }

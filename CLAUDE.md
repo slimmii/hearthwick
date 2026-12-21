@@ -10,12 +10,13 @@ README.md has the overview, controls and the extension points.
 - The valley is 2048 m across (`WorldLayout.HalfSize` 1024), the sea in the south, mountains west, east and north. Hearthwick sits
   in the middle, authored in `WorldLayout.cs`; `WorldPlan.Places.cs` dresses it by hand. Everything else comes from the seed
   (`WorldLayout.Gen.cs`, default 1207, `--world-seed=N`): towns, rivers, roads, the railway loop, stations, farms, harbour.
-- The world is not square: north of the valley come 768 m of mountains (`WorldLayout.MinZ` = -1792; x is ±1024, z runs
-  from `MinZ` to 1024). The heights are `Heightfield.NX` by `NZ` samples (1025 x 1409, row 0 in the north: `SampleX`,
-  `SampleZ`, `WorldX`, `WorldZ`), the terrain 32 x 44 chunks. Never assume ±`HalfSize` on z: ask `WorldLayout.Inside(x, z,
-  margin)`. Everything the seed lays out stays in the valley's square, so a seed's towns, roads and rivers are what they
-  were before the mountains (`Tests/ModelTest -- --layout-hash` prints a fingerprint of the layout and of the ground
-  under it to check that).
+- The world is not square: north of the valley come 768 m of mountains (`WorldLayout.MinZ` = -1792), south of it 640 m
+  more of open sea (`SouthSize`, `WorldLayout.MaxZ` = 1664); x is ±1024, z runs from `MinZ` to `MaxZ`. The heights are
+  `Heightfield.NX` by `NZ` samples (1025 x 1729, row 0 in the north: `SampleX`, `SampleZ`, `WorldX`, `WorldZ`), the
+  terrain 32 x 54 chunks. Never assume ±`HalfSize` on z: ask `WorldLayout.Inside(x, z, margin)`. Everything the seed lays
+  out stays in the valley's square, so a seed's towns, roads and rivers are what they were before the mountains and the
+  open sea (`Tests/ModelTest -- --layout-hash` prints a fingerprint of the layout and of the ground under it to check
+  that; `--coast-hash` one of what lies along the coast and in the sea off it, and of the ground there).
 - The mountains (`WorldLayout.Mountains.cs`, the ground in `WorldGen.Mountains`): a wall of rock along
   `WorldLayout.MountainFront(x)` (it winds in bays and spurs, never south of z = -906; the massif behind it is laid
   out from the straighter `MassifLine`, so the peaks do not move with it), a shelf on top of it, then terraces (a ledge and a cliff
@@ -35,14 +36,17 @@ README.md has the overview, controls and the extension points.
 - The world's end (`WorldLayout.Edge.cs`, engine-free): nobody comes to the edge of the world. A storm stands all round
   it: `Storm(x, z)` is 0 where the weather is the valley's and 1 where it throws one down (`Lost`), thickening over
   `StormWidth`. It follows the world's outline (`EdgeDist`: the rectangle with its corners rounded off) `StormReach`
-  in (22 to 150 m, by a noise, so its front winds), stands off the coast as well (`OffCoast`), never on a summit and
-  never within `StormClear` of anything the seed laid out. `World/Storm.cs` (`storm`) is what the player gets of it:
+  in (22 to 150 m, by a noise, so its front winds), stands off the coast as well (`OffCoast`, 600 m), never on a summit and
+  never within `StormClear` of anything the seed laid out (and `NagaHold.StormKeep` off the nagas' castle's grounds). `World/Storm.cs` (`storm`) is what the player gets of it:
   mist (`DayNight.Mist`), driving snow, a wind that holds them back (`PlayerCharacter.Hindered`), and where they are
   `Lost` they faint (`Player/PlayerCharacter.Faint.cs`: `Faint`, `WakeUp`, `Down`; off their horse first, a led animal
   runs off) and wake up on the plaza of `NearestTown`, their horse brought after (`HorsesFeature.Bring`), with a deed
   in the journal (`storm`, at sea `adrift`). `EdgeMargin` is still the hard stop behind it (for horses too). Ask
   `Storm` before putting something where a player should get to: plots (`Plots.Problem`), the goats' ledges
-  (`Cliffs.Ledge`) and `Cliffs.Explore` keep out of it. Seen from afar the world ends in a wall of cloud
+  (`Cliffs.Ledge`) and `Cliffs.Explore` keep out of it. What the seed lays out along the coast and in the sea off it
+  (moorings, beaches, the sunken places, the sea's routes and homes, the crystal, the shack, rune stones, finds, pods)
+  asks `ShoreStorm` instead: the storm as it stood before the open sea (the south edge at `HalfSize`, `ShoreOffCoast`
+  250 m off the coast), so it all stays where it was; `--coast-hash` checks that. Seen from afar the world ends in a wall of cloud
   (`Clouds.Wall.cs`), the far sea lies only in the south (`Terrain.BuildWater`), and the map leaves the storm blank.
 - The land does not end in straight lines either: the valley's rim (`RimOut`, read by `WorldGen.RimAt`), the
   mountains' front (`WindFront`: `MountainFront`, and `Bay` where the uplands stand back with it) and the side
@@ -58,8 +62,9 @@ README.md has the overview, controls and the extension points.
   `WorldGen.Rim`): a bare ramp is a steep slab of rock, which is what the valley's sides were before the ranges.
 - The sea floor (`WorldLayout.Seabed.cs`, engine-free, asked by `WorldGen.Coast`): the first `Shallows` metres off the
   coast are what they were; out past them a shelf a few metres down, a drop-off (`DropOff`: its lip, metres off the
-  coast) where the floor falls away (a wall, or off the sand a long slope) to a deep floor 30 to 50 m down, out into the
-  storm, which stands `OffCoast` (250 m) off the coast (the edge's own storm is kept thin at sea). The coast comes in
+  coast) where the floor falls away (a wall, or off the sand a long slope) to a deep floor 30 to 50 m down; past
+  `OpenSea` (300 m, where the shore's storm stood) it sinks slowly deeper, out to the storm `OffCoast` (600 m) off the
+  coast (the edge's own storm is kept thin at sea). The coast comes in
   reaches of a kind (`SeaReaches`, `SeaFloorAt`: `SeaFloor` Reef, Kelp, Sand, Canyon; they blend where they meet), and
   one trench (`TrenchX`, `TrenchDepth`) runs out from the shelf. Like the winding rim it is shaped only once the valley
   is laid out (the layout reads the ground while it is made) and not within `SeaHold` of anything laid out, so
@@ -68,7 +73,7 @@ README.md has the overview, controls and the extension points.
   reached, walls at the drop-off, every kind, the trench); run it, `--layout-hash` and `--boats` after touching the sea.
 - **Waves and currents** (`World/Waves.cs`, engine-free; `Shaders/water.gdshader`): a swell of four trains rolls in
   from the south (`Waves.Trains`, the shader's `WAVE` table: keep them in step), a lake only chops (`LakeChop`). `Build`
-  bakes every 2 m how big the waves are, the depth and how much is sea (the shader's `wave_tex`); in the shallows surf
+  bakes every 2 m (`NX` by `NZ`, the shader's `bake_map` says where) how big the waves are, the depth and how much is sea (the shader's `wave_tex`); in the shallows surf
   lines run up the beach (depth over slope, so they keep their gap and speed on any beach). They run on
   `Terrain.WaveClock` (game time, the global `hw_waves`), and `Waves.At` gives the same surface on the CPU: boats pitch
   and roll on it, swimmers float on it, `WaterFx` rings ride it; anything new afloat should too. The sea sheet is a grid
@@ -370,6 +375,30 @@ README.md has the overview, controls and the extension points.
   own ground: `--hold --ground=FILE`). `Tests/ModelTest -- --hold` (`--seeds=a-b`) puts it down on 30 seeds and says what is
   wrong; run it after touching the mountains, the side ranges or the hold. MCP `hold` (`go`: way, court, gate; `knock`),
   `game_state.hold`.
+- **Tidecoil** (`Nagas/`), the nagas' castle under the sea, in its south-east corner (Emberhold's opposite), some 500 m
+  off the coast. Its rock's crags stand out of the water with towers on them; the gate, the court and the avenue are far
+  down. Emberhold's sister: its gate is shut too (`NagaGate`, a hissing voice says they are not open yet), and nothing is
+  behind it. `World/WorldLayout.Naga.cs` (engine-free): `WorldLayout.Naga` (null with a straight rim; put down once the
+  valley is laid out, as far into the south-east as its `Outline` keeps out of the storm along the world's edge, out past
+  where the shore's storm stood and off the trench's `Core`), a `NagaHold` with its own frame (`At` the gate's threshold,
+  `In` into the rock: `ToWorld`, `Local`; x across, z into the rock, heights over the sea), whose `Shape` is asked by
+  `WorldGen.BaseHeight`: a level court `Ground` (34.5 m) under the sea, steps down to a reef `ApronDepth` (40 m) down, a
+  tongue of reef under the avenue, a moat dug to `MoatDepth` (54 m) round the reef that comes back up to the deep floor at
+  the grounds' edge, and the crags (`Crags`, their heights over the sea) with level `Perches` cut for the towers. A diver
+  gets to the gate and back on one breath, if only just (sprinting); a mermaid easily. `Nagas/Model/NagaPlan.cs`
+  (engine-free): the towers on the perches (all out of the water), the avenue's pillars and flagstones, the lit windows in
+  the rock in rows at `WindowLevels` (one over the water, three under it); `Keeps` for what grows (plants, the sea garden),
+  `Built` for climbing. Put nothing down within its `Grounds`: ask `NagaHold.Near` (plots, rune stones, the storm, the
+  map's rock colour and the insects do). `NagaHoldFeature` (`naga`) draws it (`NagaMeshes.cs`: a clustered far stand-in
+  from 320 m, sea-green flames in the bowls, `CampfireMeshes.SeaFlames`; the lamps by the bowls and the pillars' pearls
+  are lit at night and whenever the camera is under water), stands its collision, names the region and writes it into the
+  journal once somebody is in the court, on the paving or swimming over it (a place `hold:tidecoil`, then a
+  `MapSign.Naga`). Nothing is sent or saved. The knock and the hiss are made in code (`Model/NagaSounds.cs`); a diver
+  floating at the door reaches the knocker. Sketched in `tools/blender_sketch/nagahold.py` (renders headless, on the
+  game's own ground: `--naga --ground=FILE`; views under the water in a murk, and from the surface). `Tests/ModelTest --
+  --naga` (`--seeds=a-b`) puts it down on 30 seeds and says what is wrong; run it after touching the coast, the seabed,
+  the storm or the castle. MCP `naga` (`go`: surface, avenue, steps, court, gate, window: all but surface dive the player
+  in; `knock`), `game_state.naga`.
 - **Seats** (`World/Seats.cs`, places from `Building/Model/Seating.cs`): every chair, stool, bench and picnic table
   someone puts in the world registers its places (`Seats.AddProp`, a lot's with `Seats.AddLot`; `Seats.RemoveOf` takes
   them away). One sitter per place, claimed by whoever sits (player, resident, a remote copy), so nobody sits on anyone.
@@ -588,7 +617,7 @@ README.md has the overview, controls and the extension points.
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
   `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the dolphin in a scene of its own, "Dolphin", on sea-blue ground; the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
   `Snowmen/SnowmanMeshes.cs` (on white ground) and `paraglider.py` the glider of
-  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
+  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes.cs` and `nagahold.py` the castle of `Nagas/NagaMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot

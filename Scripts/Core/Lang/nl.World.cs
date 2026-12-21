@@ -1,5 +1,5 @@
 // Dutch: the world and the caves (World/Storm.cs, World/Seats.cs, World/WorldDressing.cs, World/WorldLayout*.cs,
-// Caves/CavesFeature.Chasm.cs, Dwarves/DwarfHoldFeature.cs).
+// Caves/CavesFeature.Chasm.cs, Dwarves/DwarfHoldFeature.cs, Nagas/NagaHoldFeature.cs).
 namespace Hearthwick
 {
     public static partial class Loc
@@ -116,6 +116,13 @@ namespace Hearthwick
             ("When these gates open there will be horns. Big ones. You won't miss it.", "Als deze poort opengaat, klinken er hoorns. Grote. Je kunt het niet missen."),
             ("Yes, there is a key. No, you can't have it.", "Ja, er is een sleutel. Nee, die krijg je niet."),
             ("{0}, the castle of the dwarves. The gates are not open yet.", "{0}, het kasteel van de dwergen. De poort is nog niet open."),
+            // the castle of the nagas (Nagas/NagaHoldFeature.cs)
+            ("Ssso. Someone from the dry world knocks. We are not open yet.", "Zzzo. Iemand van het droge land klopt aan. We zijn nog niet open."),
+            ("The tide is not right for guests. Come back when it turns. Not that tide. A later one.", "Het tij is niet goed voor gasten. Kom terug als het keert. Niet dit tij. Een later."),
+            ("Hush, air-breather. The queen is sleeping. Not yet.", "Ssst, luchthapper. De koningin slaapt. Nog niet."),
+            ("We heard you. The fish heard you. The whole sea heard you. Not yet!", "We hebben je gehoord. De vissen hebben je gehoord. De hele zee heeft je gehoord. Nog niet!"),
+            ("You knock well, for one without gills. Still: not yet.", "Je klopt goed, voor iemand zonder kieuwen. Toch: nog niet."),
+            ("{0}, the castle of the nagas. The gates are not open yet.", "{0}, het kasteel van de naga's. De poort is nog niet open."),
         };
     }
 }

@@ -101,7 +101,7 @@ namespace Hearthwick.SeaLife.Model
         }
 
         static bool Open(Heightfield hf, float x, float z, float need, float off) =>
-            WorldLayout.Inside(x, z, WorldLayout.EdgeMargin + 8f) && Depth(hf, x, z) >= need && WorldLayout.Storm(x, z) <= 0f && WorldLayout.LaidOutDist(x, z) > off;
+            WorldLayout.Inside(x, z, WorldLayout.EdgeMargin + 8f) && Depth(hf, x, z) >= need && WorldLayout.ShoreStorm(x, z) <= 0f && WorldLayout.LaidOutDist(x, z) > off;
 
         /// <summary>A loop round (cx, cz), a by b metres, at a height of its own between the ground and the surface (high: 0 low
         /// over the ground .. 1 under the surface), or null when the water is too shallow somewhere on it.</summary>

@@ -156,7 +156,7 @@ namespace Hearthwick.SeaLife.Model
             for (int k = 0; k < 8; k++)
             {
                 float a = MathF.Tau * k / 8f, r = n.Radius + 8f;
-                if (WorldLayout.Storm(at.X + MathF.Cos(a) * r, at.Z + MathF.Sin(a) * r) > 0f) return null;
+                if (WorldLayout.ShoreStorm(at.X + MathF.Cos(a) * r, at.Z + MathF.Sin(a) * r) > 0f) return null;
             }
             if (CrystalSpot.Get(hf) is CrystalSpot c && (c.At - at).Length < n.Radius + 25f) return null;
             return hi - lo;

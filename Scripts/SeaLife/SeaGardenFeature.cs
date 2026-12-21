@@ -164,6 +164,7 @@ namespace Hearthwick.SeaLife
                 if (Plots.Covers(new P2(x, z), what.Id.StartsWith("rock") || what.Id.StartsWith("kelp") ? 1.2f : 0.5f)) continue;
                 if (AtStone(x, z, what.Id.StartsWith("rock") || what.Id.StartsWith("kelp") ? 1.6f : 0.4f)) continue;
                 if (SeaPlaces.Taken(hf, x, z, what.Id.StartsWith("rock") || what.Id.StartsWith("kelp") ? 0.8f : 0.1f)) continue;
+                if (Nagas.Model.NagaPlan.Get(hf)?.Keeps(x, z, what.Id.StartsWith("rock") || what.Id.StartsWith("kelp") ? 1.6f : 0.4f) == true) continue;
                 float s = Mathf.Lerp(what.Min, what.Max, size);
                 if (what.Id.StartsWith("kelp"))
                 {

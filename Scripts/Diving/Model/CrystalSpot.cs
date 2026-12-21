@@ -78,7 +78,7 @@ namespace Hearthwick.Diving.Model
                 if (MathF.Abs(hf.Height(p.X + cx * 1.2f, p.Z + cz * 1.2f) - h) > rough) return false;
                 // (not down a hole: room to swim up to it from all sides)
                 if (hf.Height(p.X + cx * 5f, p.Z + cz * 5f) - h > 2.5f) return false;
-                if (WorldLayout.Storm(p.X + cx * 25f, p.Z + cz * 25f) > 0f) return false;
+                if (WorldLayout.ShoreStorm(p.X + cx * 25f, p.Z + cz * 25f) > 0f) return false;
             }
             return true;
         }

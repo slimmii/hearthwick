@@ -81,6 +81,8 @@ namespace Hearthwick.Journal
         public static string PeakId(string name) => "peak:" + name;
         /// <summary>The dwarves' castle among the places (Dwarves/DwarfHoldFeature.cs).</summary>
         public const string HoldId = "hold:emberhold";
+        /// <summary>The nagas' castle at sea among the places (Nagas/NagaHoldFeature.cs).</summary>
+        public const string NagaId = "hold:tidecoil";
 
         /// <summary>What there is to find and sell, in the trade chapter's order (a fish has a chapter of its own).</summary>
         public static readonly BagItem[] Finds = BagItems.All.All.Where(i => i.Price > 0 && i.Fish == null).ToArray();

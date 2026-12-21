@@ -366,6 +366,8 @@ namespace Hearthwick.World
             bool tall = s.K.CollideRadius > 0f || s.K.Id.StartsWith("bush") || s.K.Id is "sapling" or "fern" or "grass_tall" or "mushroom" or "snow_drift";
             // (trees keep back from the dwarves' court and the way up to it, so the gate is seen)
             if (Hearthwick.Dwarves.Model.HoldPlan.Get(world.HF)?.Keeps(s.X, s.Z, s.K.CollideRadius > 0f ? 4.5f : tall ? 1.5f : 0.2f) == true) return true;
+            // (and off what the nagas built on their rock)
+            if (Hearthwick.Nagas.Model.NagaPlan.Get(world.HF)?.Keeps(s.X, s.Z, s.K.CollideRadius > 0f ? 4.5f : tall ? 1.5f : 0.2f) == true) return true;
             if (!finds.TryGetValue(((int)MathF.Floor(s.X / 8f), (int)MathF.Floor(s.Z / 8f)), out var near)) return false;
             foreach (var (at, r, low) in near) if ((at - new P2(s.X, s.Z)).Length < (tall ? r : low)) return true;
             return false;

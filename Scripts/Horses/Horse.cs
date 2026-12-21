@@ -413,7 +413,7 @@ namespace Hearthwick.Horses
                 // (the world's edge: no horse leaves it either)
                 const float m = WorldLayout.EdgeMargin;
                 var q = GlobalPosition;
-                float ex = Math.Clamp(q.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m), ez = Math.Clamp(q.Z, WorldLayout.MinZ + m, WorldLayout.HalfSize - m);
+                float ex = Math.Clamp(q.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m), ez = Math.Clamp(q.Z, WorldLayout.MinZ + m, WorldLayout.MaxZ - m);
                 if (ex != q.X || ez != q.Z) { GlobalPosition = new Vector3(ex, q.Y, ez); speed = 0f; }
             }
             Face();

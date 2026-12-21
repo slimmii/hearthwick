@@ -471,8 +471,8 @@ namespace Hearthwick.World
             var shape = new HeightMapShape3D { MapWidth = n, MapDepth = nz, MapData = data };
             heightShape = shape;
             heightData = data;
-            // (the shape is centred on its body: the world's middle lies north of the origin, by half the mountains)
-            var body = new StaticBody3D { Name = "TerrainBody", CollisionLayer = LayerWorld, CollisionMask = 0, Position = new Vector3(0, 0, (WorldLayout.MinZ + WorldLayout.HalfSize) * 0.5f) };
+            // (the shape is centred on its body: the world's middle lies off the origin, by half the mountains less half the open sea)
+            var body = new StaticBody3D { Name = "TerrainBody", CollisionLayer = LayerWorld, CollisionMask = 0, Position = new Vector3(0, 0, (WorldLayout.MinZ + WorldLayout.MaxZ) * 0.5f) };
             Body = body;
             var cs = new CollisionShape3D { Shape = shape, Scale = new Vector3(WorldLayout.Cell, WorldLayout.Cell, WorldLayout.Cell) };
             body.AddChild(cs);
@@ -545,26 +545,27 @@ namespace Hearthwick.World
             DetailedWater = DisplayServer.GetName() == "headless" || GraphicsFeature.Preset.DetailedWater;
             waterMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
             // the sea / lake / low ground sheet: a subdivided plane over the valley's square at the water level (north of
-            // it the mountains stand on the uplands, far above any water), and a coarse one far past the south edge so
-            // the sea runs on to the horizon. Only there: west, east and north of the land there is no sea to be seen
-            // through a gap in the ridges, the world ends in the storm's clouds (Clouds.Wall.cs)
-            float half = WorldLayout.HalfSize, south = half * 1.05f;
+            // it the mountains stand on the uplands, far above any water) and the open sea south of it, and a coarse one
+            // far past the south edge so the sea runs on to the horizon. Only there: west, east and north of the land
+            // there is no sea to be seen through a gap in the ridges, the world ends in the storm's clouds (Clouds.Wall.cs)
+            float half = WorldLayout.HalfSize, south = WorldLayout.MaxZ + 50f;
             // the waves: where and how big (World/Waves.cs), baked into a texture the shader reads
             var sw = System.Diagnostics.Stopwatch.StartNew();
             Waves.Build(HF);
-            var bake = new byte[Waves.N * Waves.N * 3];
-            for (int i = 0; i < Waves.N * Waves.N; i++)
+            var bake = new byte[Waves.NX * Waves.NZ * 3];
+            for (int i = 0; i < Waves.NX * Waves.NZ; i++)
             {
                 bake[i * 3] = (byte)Mathf.Clamp(Mathf.RoundToInt(Waves.Size[i] * 255f), 0, 255);
                 bake[i * 3 + 1] = (byte)Mathf.Clamp(Mathf.RoundToInt(Waves.Depth[i] / Waves.DepthScale * 255f), 0, 255);
                 bake[i * 3 + 2] = (byte)Mathf.Clamp(Mathf.RoundToInt(Waves.Sea[i] * 255f), 0, 255);
             }
-            waterMat.SetShaderParameter("wave_tex", ImageTexture.CreateFromImage(Image.CreateFromData(Waves.N, Waves.N, false, Image.Format.Rgb8, bake)));
+            waterMat.SetShaderParameter("wave_tex", ImageTexture.CreateFromImage(Image.CreateFromData(Waves.NX, Waves.NZ, false, Image.Format.Rgb8, bake)));
+            waterMat.SetShaderParameter("bake_map", new Vector3(-Waves.Half, -Waves.Half, Waves.Step));
             waterMat.SetShaderParameter("sheet_rect", new Vector4(-half, -half, half, south));
             GD.Print($"[terrain] waves baked ({sw.ElapsedMilliseconds} ms)");
-            // the sea / lake / low ground sheet at the water level over the valley's square (north of it the mountains
-            // stand on the uplands, far above any water): a grid that follows the camera, fine under it for the waves and
-            // ever coarser away from it, its vertices kept inside the square by the shader
+            // the sea / lake / low ground sheet at the water level over the valley's square and the open sea (north of it the
+            // mountains stand on the uplands, far above any water): a grid that follows the camera, fine under it for the
+            // waves and ever coarser away from it, its vertices kept inside by the shader
             // (in tiles, so only those in view are drawn; they are sorted among what is see-through by the sheet's middle,
             // all alike, as one mesh would be)
             AddChild(seaSheet = new Node3D { Name = "WaterSheet", Position = new Vector3(0, HF.LakeLevel, 0) });

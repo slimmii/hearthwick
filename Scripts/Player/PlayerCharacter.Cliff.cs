@@ -106,7 +106,7 @@ namespace Hearthwick.Player
         }
 
         /// <summary>No rock to hold at (x, z): a cave's mouth, or the dwarves' walls stand over it.</summary>
-        static bool NoRock(float x, float z) => Caves.Caverns.Covered(x, z) || Dwarves.Model.HoldPlan.Current?.Built(x, z) == true;
+        static bool NoRock(float x, float z) => Caves.Caverns.Covered(x, z) || Dwarves.Model.HoldPlan.Current?.Built(x, z) == true || Nagas.Model.NagaPlan.Current?.Built(x, z) == true;
 
         /// <summary>On the rock: climbs with the stick, leaps, lets go, gets up where the ground eases.</summary>
         void CliffStep(float dt, Vector2 input, bool jump, bool letGo)
@@ -238,7 +238,7 @@ namespace Hearthwick.Player
         {
             var p = GlobalPosition;
             const float m = WorldLayout.EdgeMargin;
-            float x = Math.Clamp(p.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m), z = Math.Clamp(p.Z, WorldLayout.MinZ + m, WorldLayout.HalfSize - m);
+            float x = Math.Clamp(p.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m), z = Math.Clamp(p.Z, WorldLayout.MinZ + m, WorldLayout.MaxZ - m);
             if (x == p.X && z == p.Z) return;
             GlobalPosition = new Vector3(x, p.Y, z);
             Velocity = new Vector3(x != p.X ? 0f : Velocity.X, Velocity.Y, z != p.Z ? 0f : Velocity.Z);

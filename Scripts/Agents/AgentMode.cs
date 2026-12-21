@@ -42,7 +42,7 @@ namespace Hearthwick.Agents
         {
             "player_teleport", "time_set", "game_new", "game_save", "get_screenshot", "camera_set", "camera_focus",
             "ui_list", "ui_click", "pointer", "plot_mode", "plot_pointer", "build_pointer", "build_tool", "sky_debug",
-            "snowfall", "footprints", "world_perf", "graphics", "journal_note", "journal_open", "bag_put", "bag_open", "trade_open", "crystal_state", "shack", "hold", "sea_places", "sea_life", "cave_go", "resident_nav",
+            "snowfall", "footprints", "world_perf", "graphics", "journal_note", "journal_open", "bag_put", "bag_open", "trade_open", "crystal_state", "shack", "hold", "naga", "sea_places", "sea_life", "cave_go", "resident_nav",
             "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state", "pets_open", "boat_home",
             "shop_open", "friend_note",
         };

@@ -87,6 +87,8 @@ static partial class Program
             return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--hold")) return HoldMain(args);
+        if (args.Contains("--coast-hash")) return CoastHashMain(args);
+        if (args.Contains("--naga")) return NagaMain(args);
         if (args.Contains("--layout-hash"))
         {
             // with the rim and the front straight, and winding as they are: the same valley either way
@@ -1732,7 +1734,9 @@ static partial class Program
                 if (a == b) continue;
                 if (off < 0f) landMoved = MathF.Max(landMoved, MathF.Abs(a - b));
                 if ((off >= 0f && off <= WorldLayout.Shallows) || WorldLayout.LaidOutDist(x, z) < 60f) moved++;
-                else if (off > 0f && a > WorldLayout.WaterLevel - 2f && a > b) risen++;
+                // (the naga castle's rock rises out of the sea on purpose)
+                else if (off > 0f && a > WorldLayout.WaterLevel - 2f && a > b
+                         && WorldLayout.Naga?.Near(x, z) != true) risen++;
             }
         if (moved > 0) o.Add($"{moved} samples of the shallows, the land or near what is laid out moved");
         // (the land moves only where a side range's foot comes down to the sea, and only a little)
@@ -1921,12 +1925,12 @@ static partial class Program
         int open = 0, border = 0;
         float m = WorldLayout.EdgeMargin;
         void Edge(float x, float z) { border++; if (!WorldLayout.Lost(x, z)) open++; }
-        for (float x = -WorldLayout.HalfSize + m; x <= WorldLayout.HalfSize - m; x += 4f) { Edge(x, WorldLayout.MinZ + m); Edge(x, WorldLayout.HalfSize - m); }
-        for (float z = WorldLayout.MinZ + m; z <= WorldLayout.HalfSize - m; z += 4f) { Edge(-WorldLayout.HalfSize + m, z); Edge(WorldLayout.HalfSize - m, z); }
+        for (float x = -WorldLayout.HalfSize + m; x <= WorldLayout.HalfSize - m; x += 4f) { Edge(x, WorldLayout.MinZ + m); Edge(x, WorldLayout.MaxZ - m); }
+        for (float z = WorldLayout.MinZ + m; z <= WorldLayout.MaxZ - m; z += 4f) { Edge(-WorldLayout.HalfSize + m, z); Edge(WorldLayout.HalfSize - m, z); }
         Check(open == 0, $"the storm stands all round the world ({open} of {border} places along its edge are open)");
         // and it does not begin as a wall: from the first mist to where one is thrown down it is a good walk
         int sudden = 0;
-        for (float z = WorldLayout.MinZ + 8f; z < WorldLayout.HalfSize; z += 8f)
+        for (float z = WorldLayout.MinZ + 8f; z < WorldLayout.MaxZ; z += 8f)
             for (float x = -WorldLayout.HalfSize + 8f; x < WorldLayout.HalfSize; x += 8f)
                 if (WorldLayout.Lost(x, z))
                     foreach (var (dx, dz) in new[] { (30f, 0f), (-30f, 0f), (0f, 30f), (0f, -30f) })
@@ -1938,14 +1942,14 @@ static partial class Program
         {
             float coast = WorldLayout.CoastZ(x);
             float out_ = WorldLayout.OffCoast * 1.25f + 5f;
-            if (coast + out_ < WorldLayout.HalfSize - WorldLayout.EdgeMargin && !WorldLayout.Lost(x, coast + out_)) far++;
+            if (coast + out_ < WorldLayout.MaxZ - WorldLayout.EdgeMargin && !WorldLayout.Lost(x, coast + out_)) far++;
             if (MathF.Abs(x) < 700f && WorldLayout.Storm(x, coast + 60f) > 0f) near++;
         }
         Check(far == 0, $"nobody swims far out to sea ({far} places {WorldLayout.OffCoast * 1.25f + 5f:0} m off the coast are open)");
         Check(near == 0, $"the water near the shore is clear of the mist ({near} places 60 m off the coast are not)");
         // the wind blows out of the storm: a step along it and the storm is thinner
         int wind = 0, against = 0;
-        for (float z = WorldLayout.MinZ + 30f; z < WorldLayout.HalfSize - 30f; z += 24f)
+        for (float z = WorldLayout.MinZ + 30f; z < WorldLayout.MaxZ - 30f; z += 24f)
             for (float x = -WorldLayout.HalfSize + 30f; x < WorldLayout.HalfSize - 30f; x += 24f)
             {
                 float here = WorldLayout.Storm(x, z);
@@ -1956,7 +1960,7 @@ static partial class Program
             }
         Check(wind > 100 && against < wind * 0.02f, $"the storm's wind blows out of it ({against} of {wind} places not)");
         Check(WorldLayout.NearestTown(new P2(-WorldLayout.HalfSize, WorldLayout.MinZ)) != null && WorldLayout.Towns.All(t => WorldLayout.NearestTown(t.Center) == t), "the nearest town is found");
-        Check(WorldLayout.RegionAt(new P2(0f, WorldLayout.HalfSize - 20f)) == WorldLayout.StormSeaName, "far out at sea is the Misty Deep");
+        Check(WorldLayout.RegionAt(new P2(0f, WorldLayout.MaxZ - 20f)) == WorldLayout.StormSeaName, "far out at sea is the Misty Deep");
         Check(WorldLayout.RegionAt(new P2(WorldLayout.HalfSize - 20f, 0f)) == WorldLayout.StormName && WorldLayout.RegionAt(new P2(-600f, WorldLayout.MinZ + 18f)) == WorldLayout.StormName, "the edge of the land is the World's End");
         Check(Cliffs.Herds(hf).All(h => S(h.At) == 0f), "no goats in the storm");
         var dolphins = Dolphins(hf, Sea.Pods(hf));

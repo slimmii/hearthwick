@@ -142,7 +142,7 @@ namespace Hearthwick.UI
             DrawCircle(c, R + 7f, UiTheme.Cream);
             const int N = 64;
             var pts = new Vector2[N]; var uvs = new Vector2[N];
-            float w = 2 * WorldLayout.HalfSize, tall = WorldLayout.HalfSize - WorldLayout.MinZ;
+            float w = 2 * WorldLayout.HalfSize, tall = WorldLayout.MaxZ - WorldLayout.MinZ;
             for (int i = 0; i < N; i++)
             {
                 float a = Mathf.Tau * i / N;

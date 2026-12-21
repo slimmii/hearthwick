@@ -3,7 +3,8 @@
 // trains (keep Trains in step with its WAVE table) from the same clock (hw_time, DayNight), so a boat, a swimmer or a
 // ring on the water rides the crest one sees. Where they are how big comes from the ground: Build bakes, every 2 m over
 // the valley's square, how open the water is (out at sea 1, a lake a little, dying away in the shallows where the surf
-// takes over), how deep it is (the surf's bands run in along its contours) and whether it is the sea. Nothing of it is
+// takes over), how deep it is (the surf's bands run in along its contours) and whether it is the sea (and on over the
+// open sea south of it, to the world's edge). Nothing of it is
 // sent or saved: it is a function of the seed's ground and the clock.
 using System;
 
@@ -24,38 +25,39 @@ namespace Hearthwick.World
         public const float Pace = 0.75f;
         /// <summary>A lake's chop against the open sea's swell.</summary>
         public const float LakeChop = 0.2f;
-        /// <summary>The baked grid: samples every Step m over x, z in [-Half, Half].</summary>
+        /// <summary>The baked grid: samples every Step m over x in [-Half, Half] and z from -Half to the world's south edge
+        /// (the open sea: WorldLayout.SouthSize), NX by NZ of them, row by row from the north.</summary>
         public const float Step = 2f, Half = 1024f;
-        public const int N = 1025;
+        public const int NX = 1025, NZ = (int)((WorldLayout.MaxZ + Half) / Step) + 1;
         /// <summary>The surf's bands are drawn this deep and less (the bake's depth channel is depth / DepthScale).</summary>
         public const float DepthScale = 6f;
 
         /// <summary>Per sample: the waves' size (0..1), the water's depth (m, 0 on land) and how much of it is sea (0..1).</summary>
         public static float[] Size = Array.Empty<float>(), Depth = Array.Empty<float>(), Sea = Array.Empty<float>();
-        public static bool Built => Size.Length == N * N;
+        public static bool Built => Size.Length == NX * NZ;
 
         static float S(float x) { x = Math.Clamp(x, 0f, 1f); return x * x * (3f - 2f * x); }
 
         /// <summary>Bakes the grid from the ground (the seed's, as laid out).</summary>
         public static void Build(Heightfield hf)
         {
-            var size = new float[N * N];
-            var depth = new float[N * N];
-            var sea = new float[N * N];
+            var size = new float[NX * NZ];
+            var depth = new float[NX * NZ];
+            var sea = new float[NX * NZ];
             float lake = hf.LakeLevel;
-            System.Threading.Tasks.Parallel.For(0, N, iz =>
+            System.Threading.Tasks.Parallel.For(0, NZ, iz =>
             {
                 float z = -Half + iz * Step;
-                for (int ix = 0; ix < N; ix++)
+                for (int ix = 0; ix < NX; ix++)
                 {
                     float x = -Half + ix * Step;
-                    int i = iz * N + ix;
+                    int i = iz * NX + ix;
                     int hi = hf.SampleZ(z) * hf.NX + hf.SampleX(x);
                     float h = hf.Pristine.TryGetValue(hi, out float p) ? p : hf.H[hi];
                     float d = MathF.Max(0f, lake - h);
                     float open = S((-WorldLayout.CoastDist(x, z) + 20f) / 90f);
                     // (fading out at the sheet's south end, where the far sea runs on flat, and at its sides)
-                    float edge = S((1000f - z) / 60f) * S((1010f - MathF.Abs(x)) / 50f);
+                    float edge = S((WorldLayout.MaxZ - 24f - z) / 60f) * S((1010f - MathF.Abs(x)) / 50f);
                     size[i] = edge * S((d - 0.15f) / 2.6f) * (LakeChop + (1f - LakeChop) * open);
                     depth[i] = d;
                     sea[i] = open;
@@ -66,12 +68,12 @@ namespace Hearthwick.World
 
         static float At(float[] a, float x, float z)
         {
-            if (a.Length != N * N) return 0f;
-            float fx = Math.Clamp((x + Half) / Step, 0f, N - 1.001f), fz = Math.Clamp((z + Half) / Step, 0f, N - 1.001f);
+            if (a.Length != NX * NZ) return 0f;
+            float fx = Math.Clamp((x + Half) / Step, 0f, NX - 1.001f), fz = Math.Clamp((z + Half) / Step, 0f, NZ - 1.001f);
             int ix = (int)fx, iz = (int)fz;
             float tx = fx - ix, tz = fz - iz;
-            int i = iz * N + ix;
-            float a0 = a[i] + (a[i + 1] - a[i]) * tx, a1 = a[i + N] + (a[i + N + 1] - a[i + N]) * tx;
+            int i = iz * NX + ix;
+            float a0 = a[i] + (a[i + 1] - a[i]) * tx, a1 = a[i + NX] + (a[i + NX + 1] - a[i + NX]) * tx;
             return a0 + (a1 - a0) * tz;
         }
 

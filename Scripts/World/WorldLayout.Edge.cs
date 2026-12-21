@@ -18,16 +18,24 @@ namespace Hearthwick.World
         public const float StormReachMin = 22f, StormReachMax = 150f;
         /// <summary>The storm keeps this far from anything the seed laid out.</summary>
         public const float StormClear = 30f;
-        /// <summary>At sea the storm throws one down about this far off the coast (a quarter more or less): room for the
-        /// seabed's deep water (WorldLayout.Seabed.cs).</summary>
-        public const float OffCoast = 250f;
+        /// <summary>At sea the storm throws one down about this far off the coast (a fifth more or less): the open sea, out
+        /// past the seabed's deep water (WorldLayout.Seabed.cs), and round Tidecoil's grounds (WorldLayout.Naga.cs).</summary>
+        public const float OffCoast = 600f;
+        /// <summary>Where the storm stood at sea before the sea was made larger (a quarter more or less; the world ended at
+        /// HalfSize then): what the seed lays out along the coast and in the sea off it keeps to that storm (ShoreStorm),
+        /// so it stays where it was.</summary>
+        public const float ShoreOffCoast = 250f;
         /// <summary>What the HUD calls the storm, on land and at sea.</summary>
         public static readonly string StormName = Loc.N("The World's End"), StormSeaName = Loc.N("The Misty Deep");
 
         /// <summary>How far (x, z) is inside the world's outline: its rectangle with the corners rounded off.</summary>
-        public static float EdgeDist(float x, float z)
+        public static float EdgeDist(float x, float z) => EdgeDistTo(x, z, MaxZ);
+
+        /// <summary>The same for a world whose south edge is at `south` (ShoreStorm: the world as it was before the sea
+        /// was made larger).</summary>
+        static float EdgeDistTo(float x, float z, float south)
         {
-            float dx = HalfSize - MathF.Abs(x), dz = MathF.Min(z - MinZ, HalfSize - z);
+            float dx = HalfSize - MathF.Abs(x), dz = MathF.Min(z - MinZ, south - z);
             if (dx < EdgeCorner && dz < EdgeCorner)
             {
                 float a = EdgeCorner - dx, b = EdgeCorner - dz;
@@ -42,20 +50,34 @@ namespace Hearthwick.World
 
         /// <summary>The storm at the world's end: 0 where the weather is the valley's, rising to 1 where nobody goes on
         /// (Lost). It thickens over StormWidth metres. The summits of the mountains stand clear of it, and so does
-        /// everything the seed laid out.</summary>
-        public static float Storm(float x, float z)
+        /// everything the seed laid out; the sea's own storm stands back from Tidecoil's grounds as well.</summary>
+        public static float Storm(float x, float z) => StormOf(x, z, MaxZ, OffCoast, 0.2f, 380f, Naga);
+
+        /// <summary>The storm as it stood before the sea was made larger: the world's south edge at HalfSize, the storm at
+        /// sea ShoreOffCoast off the coast (and no rock out there). Everything the seed lays out along the coast, in the
+        /// sea off it and in the ranges asks this one, not Storm (the sunken places, the sea's creatures, the crystal, the
+        /// shack, the dolphins, the goats' ledges, the rune stones, the finds), so it stays where it was; and since this
+        /// storm stands nearer everywhere, what keeps out of it keeps out of the storm. Tests/ModelTest -- --coast-hash.</summary>
+        public static float ShoreStorm(float x, float z) => StormOf(x, z, HalfSize, ShoreOffCoast, 0.25f, 210f);
+
+        /// <summary>The storm of a world whose south edge is at `south`, at sea offCoast off the coast (`wander` of that
+        /// more or less, by a noise of `scale` metres), the sea's part kept off the nagas' castle's grounds (naga).</summary>
+        static float StormOf(float x, float z, float south, float offCoast, float wander, float scale, NagaHold naga = null)
         {
             float reach = StormReach(x, z);
             float off = z - CoastZ(x);
-            // (at sea the storm along the world's edge stays thin: the sea's own, OffCoast out, is what ends it there)
+            // (at sea the storm along the world's edge stays thin: the sea's own, offCoast out, is what ends it there)
             if (off > 0f) reach += (StormReachMin - reach) * Noise.Smooth(0f, 80f, off);
-            float s = Noise.Smooth(reach + StormWidth, reach, EdgeDist(x, z));
+            float s = Noise.Smooth(reach + StormWidth, reach, EdgeDistTo(x, z, south));
             if (s > 0f && z < -900f)
                 foreach (var p in Peaks) s *= Noise.Smooth(30f, 110f, (new P2(x, z) - p.At).Length);
-            if (off > OffCoast * 0.75f - StormWidth)
+            if (off > offCoast * (1f - wander) - StormWidth)
             {
-                float far = OffCoast * (1f + 0.25f * Noise.Fbm(x / 210f, z / 210f, Seed + 321, 2));
-                s = MathF.Max(s, Noise.Smooth(far - StormWidth, far, off));
+                float far = offCoast * (1f + wander * Noise.Fbm(x / scale, z / scale, Seed + 321, 2));
+                float sea = Noise.Smooth(far - StormWidth, far, off);
+                // (it stands back from Tidecoil's grounds; the storm along the world's edge does not: the castle keeps off that)
+                if (sea > 0f && naga != null) sea *= Noise.Smooth(NagaHold.StormKeep, NagaHold.StormKeep + StormWidth, naga.Outside(x, z));
+                s = MathF.Max(s, sea);
             }
             // and it stands on nothing the seed laid out (a town, a road, a farm near the world's edge): clear within
             // StormClear of it, and as thick as elsewhere only StormWidth further on

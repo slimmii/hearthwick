@@ -10,7 +10,7 @@ static class WorldMap
     public static void Save(Heightfield hf, string path, int size = 512)
     {
         float scale = 2 * WorldLayout.HalfSize / size;
-        int rows = (int)MathF.Round((WorldLayout.HalfSize - WorldLayout.MinZ) / scale);
+        int rows = (int)MathF.Round((WorldLayout.MaxZ - WorldLayout.MinZ) / scale);
         var px = new byte[size * rows * 3];
         void Put(int x, int y, (int R, int G, int B) c)
         {
