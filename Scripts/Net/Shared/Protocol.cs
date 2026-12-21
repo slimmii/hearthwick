@@ -18,7 +18,7 @@ namespace Hearthwick.Net
     public static class NetInfo
     {
         /// <summary>Bumped whenever a message changes shape; the server refuses another version.</summary>
-        public const int ProtocolVersion = 8;
+        public const int ProtocolVersion = 9;
         /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;
@@ -27,13 +27,17 @@ namespace Hearthwick.Net
         public const float StateRate = 20f;
         /// <summary>How often the game that simulates the shared world sends it, and the server passes it on (per second).</summary>
         public const float EntityRate = 10f;
-        /// <summary>A player hears about creatures within this many metres of them (the train: everywhere).</summary>
+        /// <summary>A player hears about creatures within this many metres of them (the train, and what is Everywhere:
+        /// wherever they are).</summary>
         public const float EntityRange = 250f;
         /// <summary>Records are packed into messages up to this size (unreliable messages must fit one UDP packet, which
         /// LiteNetLib keeps under about 1000 bytes until it has measured the path).</summary>
         public const int EntityPacket = 900;
 
-        public static bool Everywhere(EntityKind k) => k is EntityKind.Train or EntityKind.CableCar;
+        /// <summary>Every player hears about it, however far off: the train and the cable car, and whatever the authority
+        /// marks so (a tame dog: it goes wherever its person goes, and a copy left where it was last heard of would sit
+        /// there for the others, or where the world they joined put it).</summary>
+        public static bool Everywhere(in EntityRecord e) => e.Kind is EntityKind.Train or EntityKind.CableCar || e.Everywhere;
     }
 
     /// <summary>The shared things one game simulates (the authority) and every other game copies.</summary>
@@ -47,20 +51,25 @@ namespace Hearthwick.Net
         public int Id;
         public float X, Z;
         public byte[] Data;
+        /// <summary>Sent to every player, wherever they are (NetInfo.Everywhere). On the wire: the kind's top bit.</summary>
+        public bool Everywhere;
+
+        const byte EverywhereBit = 0x80;
 
         public long Key => ((long)Kind << 32) | (uint)Id;
         public int Size => 14 + (Data?.Length ?? 0);
 
         public void Write(NetWriter w)
         {
-            w.Byte((byte)Kind).Int(Id).Float(X).Float(Z);
+            w.Byte((byte)((byte)Kind | (Everywhere ? EverywhereBit : 0))).Int(Id).Float(X).Float(Z);
             var d = Data ?? Array.Empty<byte>();
             w.Byte((byte)d.Length).Raw(d);
         }
 
         public static EntityRecord Read(NetReader r)
         {
-            var e = new EntityRecord { Kind = (EntityKind)r.Byte(), Id = r.Int(), X = r.Float(), Z = r.Float() };
+            byte k = r.Byte();
+            var e = new EntityRecord { Kind = (EntityKind)(k & ~EverywhereBit), Everywhere = (k & EverywhereBit) != 0, Id = r.Int(), X = r.Float(), Z = r.Float() };
             e.Data = r.Raw(r.Byte());
             return e;
         }

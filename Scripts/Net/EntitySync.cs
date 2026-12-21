@@ -1,7 +1,8 @@
 // The living world between games (Core/SharedWorld.cs): the game that simulates it writes the train, the cable car, the horses, the rowboats, the farm
 // animals, the dogs and the villagers near the other players as entity records (Net/Shared/Protocol.cs EntityRecord: kind, index,
 // x, z and a few bytes of its own), only the ones that changed (and all of them now and then); the server passes each
-// on to the players near it, and their games hand them to the copies, which follow (Train.Follow, Horse.NetTo,
+// on to the players near it (a tame dog to everyone: it goes wherever its person goes), and their games hand them to the
+// copies, which follow (Train.Follow, Horse.NetTo,
 // Animal.NetTo, DogsFeature.NetDog, Villager.NetTo, Resident.NetTo). Things are found by their place in their feature's list, the same in every
 // game: they all load the same world (the residents of the houses by their lot and uid, ResidentsFeature.KeyOf).
 using System;
@@ -21,7 +22,7 @@ namespace Hearthwick.Net
     {
         readonly GameWorld world;
         readonly NetWriter pw = new();
-        readonly Dictionary<long, (float X, float Z, byte[] Data)> last = new();
+        readonly Dictionary<long, (float X, float Z, byte[] Data, bool Everywhere)> last = new();
         readonly List<EntityRecord> outbox = new();
         readonly List<Vector3> near = new();
 
@@ -86,15 +87,17 @@ namespace Hearthwick.Net
                         .Int(a.LedBy?.NetId ?? 0).Byte((byte)(a.Away ? 1 : 0));
                     Add(EntityKind.Animal, i, p, all);
                 }
+            // (a tame one to every player, wherever it is: it goes along with its person, and a copy that only heard of it
+            // near its player would sit where it was last seen, or where the world they joined put it)
             if (world.Feature<DogsFeature>() is DogsFeature df)
                 for (int i = 0; i < df.Dogs.Count; i++)
                 {
                     var d = df.Dogs[i];
                     var p = d.GlobalPosition;
-                    if (d.Hopper != null || !Near(p)) continue;
+                    if (d.Hopper != null || !(d.Tamed || Near(p))) continue;
                     pw.Clear().Float(p.Y).Half(Mathf.Wrap(d.Yaw, -Mathf.Pi, Mathf.Pi)).Half(d.Speed).Byte((byte)d.Pose).Byte(d.NetFlags)
                         .Int(d.Person?.NetId ?? 0);
-                    Add(EntityKind.Dog, i, p, all);
+                    Add(EntityKind.Dog, i, p, all, d.Tamed);
                 }
             if (world.Feature<VillagersFeature>() is VillagersFeature vf)
                 for (int i = 0; i < vf.All.Count; i++)
@@ -130,11 +133,12 @@ namespace Hearthwick.Net
             return false;
         }
 
-        void Add(EntityKind kind, int id, Vector3 p, bool all)
+        void Add(EntityKind kind, int id, Vector3 p, bool all, bool everywhere = false)
         {
-            var e = new EntityRecord { Kind = kind, Id = id, X = MathF.Round(p.X, 2), Z = MathF.Round(p.Z, 2), Data = pw.Bytes() };
-            if (!all && last.TryGetValue(e.Key, out var was) && was.X == e.X && was.Z == e.Z && was.Data.AsSpan().SequenceEqual(e.Data)) return;
-            last[e.Key] = (e.X, e.Z, e.Data);
+            var e = new EntityRecord { Kind = kind, Id = id, X = MathF.Round(p.X, 2), Z = MathF.Round(p.Z, 2), Data = pw.Bytes(), Everywhere = everywhere };
+            if (!all && last.TryGetValue(e.Key, out var was) && was.X == e.X && was.Z == e.Z && was.Everywhere == everywhere
+                && was.Data.AsSpan().SequenceEqual(e.Data)) return;
+            last[e.Key] = (e.X, e.Z, e.Data, everywhere);
             outbox.Add(e);
         }
 

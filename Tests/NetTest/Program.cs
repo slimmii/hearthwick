@@ -340,6 +340,19 @@ static class Program
         Pump(server, a, b, c);
         Check(server.EntityCount == before, "only the game that simulates may send the world");
 
+        // a tame dog goes wherever its person goes: everyone hears of it, however far off
+        Entities(b); Entities(c);
+        a.Send(w => w.Begin(Msg.Entities).Int(2)
+            .Raw(Rec(EntityKind.Dog, 7, 22, 20, Data(4), everywhere: true))
+            .Raw(Rec(EntityKind.Dog, 8, 24, 20, Data(5))), false);
+        server.Pump(0.11); b.Poll(); c.Poll();
+        Check(Entities(c) is var far && far.Count == 1 && far[0].Kind == EntityKind.Dog && far[0].Id == 7 && far[0].Everywhere && far[0].Data[0] == 4,
+            "a tame dog reaches everyone, wherever they are, and a wild one only those near it");
+        Check(Entities(b).Count(e => e.Kind == EntityKind.Dog) == 2, "both reach a player near them");
+        a.Send(w => w.Begin(Msg.Entities).Int(1).Raw(Rec(EntityKind.Dog, 7, 22, 20, Data(4))), false);
+        server.Pump(0.11); b.Poll(); c.Poll();
+        Check(Entities(b) is var let && let.Count == 1 && !let[0].Everywhere && Entities(c).Count == 0, "let go, it is heard of only near it again");
+
         // requests go to it; what it tells comes back
         b.Send(w => w.Begin(Msg.Request).Str("lead").Str("5"));
         Pump(server, a, b, c);
@@ -382,11 +395,11 @@ static class Program
         hs.Stop();
     }
 
-    static byte[] Rec(EntityKind kind, int id, float x, float z, byte[] data)
+    static byte[] Rec(EntityKind kind, int id, float x, float z, byte[] data, bool everywhere = false)
     {
         var w = new NetWriter();
         w.Clear();
-        new EntityRecord { Kind = kind, Id = id, X = x, Z = z, Data = data }.Write(w);
+        new EntityRecord { Kind = kind, Id = id, X = x, Z = z, Data = data, Everywhere = everywhere }.Write(w);
         return w.Bytes();
     }
 

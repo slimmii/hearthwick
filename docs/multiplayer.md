@@ -87,8 +87,10 @@ How playing together works, and where to change it. For how to play it, see the 
   player's name (the record carries their id while they are in the game), so it is theirs again when they rejoin.
 - **`Net/EntitySync.cs`** writes the records (`EntityRecord`: kind, index in its feature's list, x, z, a few bytes of
   its own), ten times a second, only what is within `NetInfo.EntityRange` (250 m) of another player and has changed,
-  everything once a second. The server keeps the latest of each and sends each player what is near them (the train to
-  everyone), what changed and everything every two seconds, in messages under `NetInfo.EntityPacket` bytes (an
+  everything once a second. A tame dog is written wherever it is and marked `Everywhere` (the kind's top bit on the
+  wire): it goes where its person goes, so another player's copy must not stay where it was last heard of. The server
+  keeps the latest of each and sends each player what is near them (the train, the cable car and what is marked
+  `Everywhere` to everyone, `NetInfo.Everywhere`), what changed and everything every two seconds, in messages under `NetInfo.EntityPacket` bytes (an
   unreliable message must fit one packet; `LiteNetListener.SendTo` sends a bigger one reliably rather than fail).
 - **Requests**: a follower's player does something to the living world: `SharedWorld.Ask(verb, arg)` returns true and
   sends it (`Msg.Request`, forwarded to the authority as `PeerRequest` with who asked); alone it returns false and the
@@ -150,8 +152,11 @@ the server keeps:
 
 - A thing is found by its place in its feature's list, the same in every game because they all load the same world;
   a feature that adds creatures at runtime would need ids instead.
-- Copies out of a player's range (250 m) stand still where they were last seen until the player comes near again (they
-  are hidden at that distance anyway).
+- Copies out of a player's range (250 m) stand still where they were last seen, or where the world they joined put
+  them (the host's world as it was when it was opened, or at most a minute old), until the player comes near again.
+  That is wrong for anything that travels far while nobody else is near: the tame dogs are sent everywhere for that
+  reason. Horses, farm animals and villagers mostly stay near where they are; one taken far off can still be seen
+  where it was.
 - Requests trust the asker (a guest could ask for any animal by index): fine among friends.
 - No accounts or encryption: anyone on the network who can reach the port can join under any name. Fine at home, not
   for a public server.

@@ -370,7 +370,7 @@ namespace Hearthwick.Net
                         var e = EntityRecord.Read(r);
                         if (entities.TryGetValue(e.Key, out var old))
                         {
-                            if (old.R.Data.AsSpan().SequenceEqual(e.Data) && old.R.X == e.X && old.R.Z == e.Z) continue;
+                            if (old.R.Data.AsSpan().SequenceEqual(e.Data) && old.R.X == e.X && old.R.Z == e.Z && old.R.Everywhere == e.Everywhere) continue;
                             old.R = e; old.Stamp = ++stampNext;
                         }
                         else entities[e.Key] = new Entity { R = e, Stamp = ++stampNext };
@@ -551,7 +551,7 @@ namespace Hearthwick.Net
             .Select(p => new PeerInfo(p.Conn.Id, p.Name, p.Admin, p.Conn.Address, p.Conn.Ping, p.State.X, p.State.Z, p.Conn.Id == authority)).ToList();
 
         /// <summary>The living world to everyone but the authority: what changed since they last heard (or, with all, what
-        /// is near them), only what is near them (the train everywhere), in messages that fit a packet.</summary>
+        /// is near them), only what is near them (the train and tame dogs everywhere), in messages that fit a packet.</summary>
         void SendEntities(bool all)
         {
             if (entities.Count == 0) return;
@@ -563,7 +563,7 @@ namespace Hearthwick.Net
                 batch.Clear();
                 foreach (var e in entities.Values)
                 {
-                    if (!NetInfo.Everywhere(e.R.Kind))
+                    if (!NetInfo.Everywhere(e.R))
                     {
                         if (to.State.Dist2(e.R.X, e.R.Z) > R2) continue;
                     }
