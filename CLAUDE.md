@@ -504,7 +504,8 @@ README.md has the overview, controls and the extension points.
   that when writing a shader.
 - **The minimap** (`UI/Minimap.cs`, O: near, far, off, kept in `user://settings.cfg`): a round cut of the map's sheet
   under the clock, turned with the camera, with every `IMapMarks` mark (beyond its edge: on the rim with the distance),
-  so a new kind of mark shows on both. It takes the sheet through `MapFeature.Glance`, which paints a new one off the
+  so a new kind of mark shows on both. A mark may face a way (`MapMark.Yaw`) and have a colour (`Tint`): the other
+  players are `MapSign.Player` marks (`Net/NetFeature.Map.cs`), never merged with others standing by. It takes the sheet through `MapFeature.Glance`, which paints a new one off the
   main thread after `GroundChanged` and shows the old one till then. What else goes in the top right corner keeps
   under `MinimapView.Bottom`. MCP `game_state.minimap`.
 - **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud.cs`): every key's meaning here and now is a

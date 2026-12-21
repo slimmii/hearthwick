@@ -95,8 +95,8 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | G | wave (sitting by a campfire, or adrift in a rowboat: play the guitar, and again to put it away) |
 | T | in a bed or by a campfire: sleep (with others: once everyone sleeps); on the train or in the cable car: skip ahead; in a rowboat: let it drift, or take the oars again |
 | C | change your look |
-| M | world map: one sheet with height lines over valley and mountains alike (every 5 m, every fifth heavier), towns, roads, the railway, the peaks with their heights, and where you are |
-| O | minimap under the clock: near, far, off (remembered). Turned with the camera; traders' wagons, Nerissa's shack, sunken places and pets on it, those beyond its edge on its rim with how far |
+| M | world map: one sheet with height lines over valley and mountains alike (every 5 m, every fifth heavier), towns, roads, the railway, the peaks with their heights, where you are, and in a multiplayer game where the others are |
+| O | minimap under the clock: near, far, off (remembered). Turned with the camera; traders' wagons, Nerissa's shack, sunken places, pets and the other players on it, those beyond its edge on its rim with how far |
 | J | your journal |
 | Right-drag, Q / Z, wheel | camera |
 | Enter | chat (in a multiplayer game) |
@@ -445,7 +445,9 @@ game**, which lists the games on the local network (and the last address joined)
 in your world, and Enter opens the chat. **Close to network** ends it for everyone; a guest leaves from their menu.
 
 - **Shared:** the players (where they are, their look, riding, swimming, waving, chat), everything built on the lots,
-  the plots, the gates and the clock. One player builds on a lot at a time; its sign says who.
+  the plots, the gates and the clock. One player builds on a lot at a time; its sign says who. Everyone is on the
+  others' map and minimap: a little figure in the colour of their clothes, a tick the way they face, and their name (on
+  the minimap's rim, with how far off they are).
 - **The cable car** is where the shared clock says it is, so everyone sees the same cabins; a bell rung or a ride skipped
   moves everyone's clock on, and a rider sits on the bench in every game. Whoever runs it moves the cabins for everyone;
   a driver who leaves the game leaves them to run in to the next station by themselves.

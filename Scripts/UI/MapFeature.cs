@@ -1,6 +1,7 @@
 // The world map (M): the whole world painted from the heights (water, hills, roads, fields, the houses, and in the north
 // the mountains: snow on the ledges, rock on the cliffs), the railway with its stations, the names of the towns, the range
-// and its peaks, where the train is and where you are. Painted the first time it opens (again after a plot came or went).
+// and its peaks, where the train is and where you are, and the features' marks (IMapMarks: the other players in a game are
+// Net/NetFeature.Map.cs). Painted the first time it opens (again after a plot came or went).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -9,12 +10,14 @@ using Hearthwick.World;
 
 namespace Hearthwick.UI
 {
-    /// <summary>What a mark looks like: a pet's paw, a little house, a twinkle.</summary>
-    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint, Hold }
+    /// <summary>What a mark looks like: a pet's paw, a little house, a twinkle, another player.</summary>
+    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint, Hold, Player }
 
     /// <summary>Something a feature marks on the map (a pet: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.
-    /// Area: the mark only says it is somewhere within that many metres (the map draws a dashed ring of it).</summary>
-    public readonly record struct MapMark(Vector3 At, string Label, string Id, MapSign Sign = MapSign.Paw, float Area = 0f);
+    /// Area: the mark only says it is somewhere within that many metres (the map draws a dashed ring of it).
+    /// Yaw: the way it faces (a tick on the sign's rim), NaN for none. Tint: the sign's own colour (a player's clothes).</summary>
+    public readonly record struct MapMark(Vector3 At, string Label, string Id, MapSign Sign = MapSign.Paw, float Area = 0f,
+        float Yaw = float.NaN, Color? Tint = null);
 
     /// <summary>A feature with marks on the map, asked whenever the map is drawn.</summary>
     public interface IMapMarks
@@ -261,13 +264,38 @@ namespace Hearthwick.UI
     {
         public MapScreen Screen;
 
-        /// <summary>A mark's sign: a cream disc with the sign on it, 10 px across at k = 1 (the map; the minimap draws them smaller).</summary>
-        public static void DrawSign(CanvasItem ci, Vector2 m, MapSign sign, float k = 1f)
+        /// <summary>A mark's sign: a cream disc with the sign on it, 10 px across at k = 1 (the map; the minimap draws them smaller).
+        /// tint: its own colour (a player's clothes); facing: the way it faces on the screen, a tick out of the disc's rim.</summary>
+        public static void DrawSign(CanvasItem ci, Vector2 m, MapSign sign, float k = 1f, Color? tint = null, Vector2? facing = null)
         {
+            if (facing is Vector2 f && f.LengthSquared() > 1e-6f)
+            {
+                // (under the disc, so only its point shows past the rim)
+                f = f.Normalized();
+                var side = new Vector2(-f.Y, f.X);
+                ci.DrawColoredPolygon(new[] { m + f * 15f * k, m + f * 8f * k + side * 4.4f * k, m + f * 8f * k - side * 4.4f * k }, UiTheme.Brown);
+            }
             ci.DrawCircle(m, 10f * k, UiTheme.Cream);
             ci.DrawArc(m, 10f * k, 0, Mathf.Tau, 32, UiTheme.Brown, 2f * k, true);
             switch (sign)
             {
+                case MapSign.Player:
+                {
+                    // (a little figure in their clothes' colour: shoulders and a head)
+                    var cloth = tint ?? UiTheme.Accent;
+                    var body = new Vector2[14];
+                    for (int i = 0; i < 13; i++)
+                    {
+                        float a = Mathf.Pi + i * Mathf.Pi / 12f;
+                        body[i] = m + k * new Vector2(Mathf.Cos(a) * 5.4f, 6.4f + Mathf.Sin(a) * 6.6f);
+                    }
+                    body[13] = body[0];
+                    ci.DrawColoredPolygon(body[..13], cloth);
+                    ci.DrawPolyline(body, UiTheme.Brown, 1.2f * k, true);
+                    ci.DrawCircle(m + k * new Vector2(0f, -3.9f), 2.9f * k, cloth);
+                    ci.DrawArc(m + k * new Vector2(0f, -3.9f), 2.9f * k, 0, Mathf.Tau, 16, UiTheme.Brown, 1.2f * k, true);
+                    break;
+                }
                 case MapSign.House:
                     ci.DrawColoredPolygon(new[] { m + k * new Vector2(-6f, 0f), m + k * new Vector2(-3f, -4.5f), m + k * new Vector2(3f, -4.5f), m + k * new Vector2(6f, 0f) }, new Color("#3f8f95"));
                     ci.DrawRect(new Rect2(m + k * new Vector2(-4f, 0.5f), k * new Vector2(8f, 5f)), UiTheme.Brown);
@@ -445,8 +473,9 @@ namespace Hearthwick.UI
                 DrawCircle(m, 7f, new Color("#3b3330"));
                 DrawCircle(m, 5f, new Color("#d9553f"));
             }
-            // the features' marks (the pets' paws, Nerissa's shack), the one asked for ringed; marks of a kind that stand together share a sign and a label
-            var marks = new List<(Vector2 At, List<string> Names, bool Ringed, MapSign Sign)>();
+            // the features' marks (the pets' paws, Nerissa's shack, the other players), the one asked for ringed; marks of a
+            // kind that stand together share a sign and a label (but not players: each keeps their own colour and name)
+            var marks = new List<(Vector2 At, List<string> Names, bool Ringed, MapSign Sign, Color? Tint, Vector2? Facing)>();
             float perMetre = side / (2f * WorldLayout.HalfSize);
             foreach (var f in Screen.World.Features)
                 if (f is IMapMarks mm)
@@ -460,11 +489,12 @@ namespace Hearthwick.UI
                             for (int d = 0; d < 24; d += 2) DrawArc(m, r, Mathf.Tau * d / 24f, Mathf.Tau * (d + 1) / 24f, 4, new Color(UiTheme.Brown, 0.75f), 1.6f, true);
                         }
                         bool ringed = mk.Id != null && mk.Id == Screen.Highlight;
-                        int k = marks.FindIndex(x => x.Sign == mk.Sign && x.At.DistanceTo(m) < 16f);
-                        if (k < 0) marks.Add((m, new List<string> { mk.Label }, ringed, mk.Sign));
-                        else { if (!marks[k].Names.Contains(mk.Label)) marks[k].Names.Add(mk.Label); if (ringed) marks[k] = (marks[k].At, marks[k].Names, true, mk.Sign); }
+                        Vector2? facing = float.IsNaN(mk.Yaw) ? null : new Vector2(-Mathf.Sin(mk.Yaw), -Mathf.Cos(mk.Yaw));
+                        int k = mk.Sign == MapSign.Player ? -1 : marks.FindIndex(x => x.Sign == mk.Sign && x.At.DistanceTo(m) < 16f);
+                        if (k < 0) marks.Add((m, new List<string> { mk.Label }, ringed, mk.Sign, mk.Tint, facing));
+                        else { if (!marks[k].Names.Contains(mk.Label)) marks[k].Names.Add(mk.Label); if (ringed) marks[k] = marks[k] with { Ringed = true }; }
                     }
-            foreach (var (m, _, ringed, sign) in marks)
+            foreach (var (m, _, ringed, sign, tint, facing) in marks)
             {
                 taken.Add(new Rect2(m - new Vector2(11f, 11f), new Vector2(22f, 22f)));
                 if (ringed)
@@ -472,7 +502,7 @@ namespace Hearthwick.UI
                     float pulse = 15f + 3f * Mathf.Sin(Time.GetTicksMsec() * 0.006f);
                     DrawArc(m, pulse, 0, Mathf.Tau, 40, UiTheme.Accent, 3f, true);
                 }
-                DrawSign(this, m, sign);
+                DrawSign(this, m, sign, 1f, tint, facing);
             }
             var pl = Screen.World.Player;
             var pp = (pl.Riding ?? (Node3D)pl).GlobalPosition;
@@ -496,7 +526,7 @@ namespace Hearthwick.UI
                 if (edge is Color e) DrawStringOutline(font, foot, text, HorizontalAlignment.Left, -1, size, 6, e);
                 DrawString(font, foot, text, HorizontalAlignment.Left, -1, size, ink);
             }
-            foreach (var (m, names, ringed, _) in marks)
+            foreach (var (m, names, ringed, _, _, _) in marks)
             {
                 string label = string.Join(" · ", names.FindAll(n => !string.IsNullOrEmpty(n)));
                 if (label.Length == 0) continue;
@@ -521,7 +551,7 @@ namespace Hearthwick.UI
             // (under the sheet, as wide as the window has room for; only the signs there are)
             var lines = new List<string>();
             const string gap = "      ";
-            foreach (var item in new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), Any(MapSign.Paw) ? Loc.T("Your pets: paws") : null, Any(MapSign.Wagon) ? Loc.T("Traders: wagons") : null, Any(MapSign.Shop) ? Loc.T("Gift shops: parcels") : null, Any(MapSign.Sunken) ? Loc.T("Sunken places: anchors") : null, Any(MapSign.Twinkle) ? Loc.T("Something to find: stars") : null, Any(MapSign.Rune) ? Loc.T("Rune stones: standing stones") : null, Any(MapSign.RuneHint) ? Loc.T("A rune stone somewhere here: ?") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") })
+            foreach (var item in new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), Any(MapSign.Player) ? Loc.T("Other players: figures") : null, Any(MapSign.Paw) ? Loc.T("Your pets: paws") : null, Any(MapSign.Wagon) ? Loc.T("Traders: wagons") : null, Any(MapSign.Shop) ? Loc.T("Gift shops: parcels") : null, Any(MapSign.Sunken) ? Loc.T("Sunken places: anchors") : null, Any(MapSign.Twinkle) ? Loc.T("Something to find: stars") : null, Any(MapSign.Rune) ? Loc.T("Rune stones: standing stones") : null, Any(MapSign.RuneHint) ? Loc.T("A rune stone somewhere here: ?") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") })
             {
                 if (item == null) continue;
                 string longer = lines.Count == 0 ? item : lines[^1] + gap + item;

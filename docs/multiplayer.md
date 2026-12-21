@@ -46,7 +46,7 @@ How playing together works, and where to change it. For how to play it, see the 
 
 | state | owner | how |
 |---|---|---|
-| a player's movement, rig, riding | their own game | `Msg.State` 20 times a second (twice a second standing still), unreliable-sequenced; others draw it ~110 ms in the past and blend (`RemotePlayer.cs`) |
+| a player's movement, rig, riding | their own game | `Msg.State` 20 times a second (twice a second standing still), unreliable-sequenced; others draw it ~110 ms in the past and blend (`RemotePlayer.cs`); the map and the minimap mark them from it (`NetFeature.Map.cs`), those over 500 m off updated once a second |
 | what is built on a lot | server | a client sends the whole lot after each edit (`Msg.LotSet`, from `Events.LotChanged`); the server checks it parses as a `LotModel` and passes it on |
 | who builds where | server | `Msg.LotLock` when build mode opens or closes; a second builder gets `LockDenied` and the lot back |
 | gates | server | `Events.GateChanged` → `Msg.GateSet` |

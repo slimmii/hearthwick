@@ -1,8 +1,8 @@
 // The minimap (O: near, far, off): a round window on the map's painted sheet (UI/MapFeature.cs) under the clock, turned
 // with the camera so up is the way one looks, an N on its rim. On it the same marks as on the map (IMapMarks: the
-// traders' wagons, Nerissa's shack, the sunken places, the stars, one's pets); a mark beyond its edge sits on the rim in
-// its direction with how far it is, so a wagon or a star can be found by walking toward it. Nothing is sent or saved
-// but the choice of near, far or off (user://settings.cfg, as the language is).
+// traders' wagons, Nerissa's shack, the sunken places, the stars, one's pets, the other players with their names); a mark
+// beyond its edge sits on the rim in its direction with how far it is, so a wagon, a star or a friend can be found by
+// walking toward it. Nothing is sent or saved but the choice of near, far or off (user://settings.cfg, as the language is).
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
@@ -87,8 +87,8 @@ namespace Hearthwick.UI
         /// <summary>The minimap's radius on screen (px), and its middle's gap from the window's top right corner.</summary>
         const float R = 92f, Right = 22f, Top = 66f;
         public const float Reach = Top + 2 * R + 22f;
-        /// <summary>A mark, nearest first: where it is, its sign, its label, how far off.</summary>
-        public readonly record struct Pin(Vector3 At, MapSign Sign, string Label, float Metres);
+        /// <summary>A mark, nearest first: where it is, its sign, its label, how far off, the way it faces (NaN: none) and its colour.</summary>
+        public readonly record struct Pin(Vector3 At, MapSign Sign, string Label, float Metres, float Yaw = float.NaN, Color? Tint = null);
         public readonly List<Pin> Pins = new();
         /// <summary>How far down the window the minimap reaches while it shows (px), else 0: what goes in the top right
         /// corner keeps under it (the journal's slips).</summary>
@@ -116,7 +116,7 @@ namespace Hearthwick.UI
                         foreach (var mk in mm.MapMarks(World))
                         {
                             float dx = mk.At.X - here.X, dz = mk.At.Z - here.Z;
-                            Pins.Add(new Pin(mk.At, mk.Sign, mk.Label, MathF.Sqrt(dx * dx + dz * dz)));
+                            Pins.Add(new Pin(mk.At, mk.Sign, mk.Label, MathF.Sqrt(dx * dx + dz * dz), mk.Yaw, mk.Tint));
                         }
                 Pins.Sort((a, b) => a.Metres.CompareTo(b.Metres));
             }
@@ -165,35 +165,80 @@ namespace Hearthwick.UI
                 DrawString(UiTheme.Bold, c + n + new Vector2(-sz.X * 0.5f, 4.5f), "N", HorizontalAlignment.Left, -1, 13, UiTheme.Cream);
             }
 
-            // the marks: inside, where they are; beyond the rim, on it toward them with how far (the nearest of those that
-            // stand together on the rim)
-            var rim = new List<(Vector2 At, MapSign Sign, float Metres)>();
+            // the marks: inside, where they are (the other players last, below); beyond the rim, on it toward them with how
+            // far (the nearest of those that stand together on the rim)
+            var rim = new List<(Vector2 At, Pin Pin)>();
+            var players = new List<(Vector2 At, Pin Pin)>();
             for (int i = Pins.Count - 1; i >= 0; i--)
             {
                 var p = Pins[i];
                 var v = ToView(p.At.X, p.At.Z, range);
-                if (v.Length() <= R - 9f) { MapCanvas.DrawSign(this, c + v, p.Sign, Sign); continue; }
+                if (v.Length() <= R - 9f)
+                {
+                    if (p.Sign == MapSign.Player) players.Add((c + v, p));
+                    else MapCanvas.DrawSign(this, c + v, p.Sign, Sign);
+                    continue;
+                }
                 var at = v.Normalized() * R;
-                int k = rim.FindIndex(x => x.Sign == p.Sign && x.At.DistanceTo(at) < 15f);
-                if (k >= 0) rim[k] = (at, p.Sign, p.Metres);
-                else rim.Add((at, p.Sign, p.Metres));
+                int k = rim.FindIndex(x => x.Pin.Sign == p.Sign && x.At.DistanceTo(at) < 15f);
+                if (k >= 0) rim[k] = (at, p);
+                else rim.Add((at, p));
             }
-            foreach (var (at, sign, metres) in rim)
+            // (the farthest first, so the nearer are drawn over them, and the players' over the rest)
+            rim.Sort((a, b) => (a.Pin.Sign == MapSign.Player) != (b.Pin.Sign == MapSign.Player)
+                ? (a.Pin.Sign == MapSign.Player ? 1 : -1) : b.Pin.Metres.CompareTo(a.Pin.Metres));
+            foreach (var (at, pin) in rim)
             {
                 var dir = at.Normalized();
                 var tip = c + dir * (R + 15f);
                 var side = new Vector2(-dir.Y, dir.X);
                 DrawColoredPolygon(new[] { tip, c + dir * (R + 7f) + side * 5f, c + dir * (R + 7f) - side * 5f }, UiTheme.Brown);
-                MapCanvas.DrawSign(this, c + at, sign, Sign);
-                if (sign == MapSign.Paw) continue;
+                MapCanvas.DrawSign(this, c + at, pin.Sign, Sign, pin.Tint);
+            }
+            // how far, inside the rim next to each sign: the players' first (who, and how far), then the nearest; one that
+            // finds no room clear of those already written is moved up or down a line, or left out
+            var written = new List<Rect2>();
+            for (int i = rim.Count - 1; i >= 0; i--)
+            {
+                var (at, pin) = rim[i];
+                if (pin.Sign == MapSign.Paw) continue;
+                var dir = at.Normalized();
+                float metres = pin.Metres;
                 string d = metres >= 1000f ? $"{metres / 1000f:0.0} km" : $"{MathF.Round(metres / 10f) * 10f:0} m";
+                if (pin.Sign == MapSign.Player && !string.IsNullOrEmpty(pin.Label)) d = $"{pin.Label} {d}";
                 const int size = 11;
                 var sz = font.GetStringSize(d, HorizontalAlignment.Left, -1, size);
-                // (inside the rim, next to the sign: as far in as the text is wide or tall along the way in)
+                // (as far in as the text is wide or tall along the way in)
                 float inward = 13f + MathF.Abs(dir.X) * sz.X * 0.5f + MathF.Abs(dir.Y) * size * 0.5f;
                 var foot = c + at - dir * inward + new Vector2(-sz.X * 0.5f, size * 0.4f);
+                Rect2? place = null;
+                float line = (foot.Y < c.Y ? 1f : -1f) * (size + 2f);   // (toward the middle first)
+                foreach (float dy in new[] { 0f, line, 2f * line, -line })
+                {
+                    var r = new Rect2(foot + new Vector2(0f, dy - size), new Vector2(sz.X, size + 3f));
+                    if (!written.Exists(w => w.Intersects(r))) { place = r; break; }
+                }
+                if (place is not Rect2 spot) continue;
+                written.Add(spot);
+                foot = spot.Position + new Vector2(0f, size);
                 DrawStringOutline(font, foot, d, HorizontalAlignment.Left, -1, size, 4, UiTheme.Cream);
                 DrawString(font, foot, d, HorizontalAlignment.Left, -1, size, UiTheme.Ink);
+            }
+
+            // the other players, over every other sign, each with the way they face and their name under them
+            foreach (var (at, p) in players)
+            {
+                Vector2? facing = float.IsNaN(p.Yaw) ? null : ToView(here.X - Mathf.Sin(p.Yaw), here.Z - Mathf.Cos(p.Yaw), 1f);
+                MapCanvas.DrawSign(this, at, p.Sign, Sign, p.Tint, facing);
+            }
+            foreach (var (at, p) in players)
+            {
+                if (string.IsNullOrEmpty(p.Label)) continue;
+                const int ns = 11;
+                var sz = font.GetStringSize(p.Label, HorizontalAlignment.Left, -1, ns);
+                var foot = at + new Vector2(-sz.X * 0.5f, 10f * Sign + ns + 1f);
+                DrawStringOutline(font, foot, p.Label, HorizontalAlignment.Left, -1, ns, 4, UiTheme.Cream);
+                DrawString(font, foot, p.Label, HorizontalAlignment.Left, -1, ns, UiTheme.Ink);
             }
 
             // you, an arrow the way you face

@@ -175,6 +175,7 @@ namespace Hearthwick
             ("{0} (port)", "{0} (haven)"),
             ("M / Esc close", "M / Esc sluiten"),
             ("You: arrow", "Jij: pijl"),
+            ("Other players: figures", "Andere spelers: poppetjes"),
             ("Your pets: paws", "Je huisdieren: pootjes"),
             ("Train: red dot", "Trein: rode stip"),
             ("Stations: white squares", "Stations: witte vierkantjes"),
