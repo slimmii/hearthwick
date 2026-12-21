@@ -1,6 +1,7 @@
 // Tidecoil, the nagas' castle under the sea (Scripts/World/WorldLayout.Naga.cs, Scripts/Nagas/Model/NagaPlan.cs): `-- --naga`
 // lays it out on 30 seeds (`--seed=N` one, `--seeds=1-8` those) and says what is wrong with it; `--ground=file` writes the
-// ground round it, in its own frame (heights over the sea), for the Blender sketch (tools/blender_sketch/nagahold.py).
+// ground round it, in its own frame (heights over the sea), and `--plan=file` what stands where (NagaPlan, as JSON), for
+// the Blender sketch (tools/blender_sketch/nagahold.py).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -36,6 +37,21 @@ static partial class Program
             w.WriteLine($"{n} 2 0 {mid}");
             for (int j = -n; j <= n; j++)
                 w.WriteLine(string.Join(' ', Enumerable.Range(-n, 2 * n + 1).Select(i => { var q = h.ToWorld(i * 2f, mid + j * 2f); return WorldGen.BaseHeight(q.X, q.Z).ToString("0.00", CultureInfo.InvariantCulture); })));
+        }
+        if (args.FirstOrDefault(a => a.StartsWith("--plan=")) is string pfile && WorldLayout.Naga != null && NagaPlan.Current is NagaPlan plan)
+        {
+            string F(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+            string Row(params float[] v) => "[" + string.Join(", ", v.Select(F)) + "]";
+            using var w = new StreamWriter(pfile[7..]);
+            w.WriteLine("{");
+            w.WriteLine("\"towers\": [" + string.Join(", ", plan.Towers.Select(t => Row(t.X, t.Z, t.R, t.Foot, t.Base, t.Top, t.Tiers))) + "],");
+            w.WriteLine("\"walls\": [" + string.Join(", ", plan.Walls.Select(t => Row(t.X0, t.Z0, t.X1, t.Z1, t.Nx, t.Nz, t.Foot, t.Y, t.High))) + "],");
+            w.WriteLine("\"shrines\": [" + string.Join(", ", NagaPlan.Shrines.Select(t => Row(t.X, t.Z, t.HalfL, t.HalfD, t.Y, t.Wall, t.Roof))) + "],");
+            w.WriteLine("\"wards\": [" + string.Join(", ", NagaHold.Wards.Select(t => Row(t.X0, t.X1, t.Z0, t.Z1, t.Y))) + "],");
+            w.WriteLine("\"guards\": [" + string.Join(", ", plan.GuardFoot.Select(F)) + "],");
+            w.WriteLine("\"cobras\": [" + string.Join(", ", plan.Cobras.Select(t => Row(t.X, t.Y, t.Z))) + "],");
+            w.WriteLine("\"slabs\": [" + string.Join(", ", plan.Slabs.Select(t => Row(t.X, t.Z, t.HalfW, t.HalfD, t.Y, t.Turn))) + "]");
+            w.WriteLine("}");
         }
         Console.WriteLine(bad == 0 ? "every seed has its castle at sea" : $"{bad} seeds do not");
         return bad == 0 ? 0 : 1;
@@ -85,35 +101,86 @@ static partial class Program
         for (float z = NagaHold.StairFoot - 2f; z >= NagaHold.AvenueEnd; z -= 1f)
             for (float x = -NagaHold.AvenueHalf; x <= NagaHold.AvenueHalf; x += 1f) { float g = G(x, z); alo = MathF.Min(alo, g); ahi = MathF.Max(ahi, g); }
         if (alo < -NagaHold.ApronDepth - 0.3f || ahi > -NagaHold.ApronDepth + 0.3f) bad.Add($"the avenue lies {alo:0.0} to {ahi:0.0} m");
-        // the gatehouse is let into rock: over its back, and up either side of it
-        float back = float.MaxValue, sides = float.MaxValue;
-        // (a tower on its perch there counts as rock)
-        float Cover(float x, float z)
+        // the wards are level, each where no higher one comes over it (the heights are two metres apart)
+        float wardOff = 0f;
+        foreach (var w in NagaHold.Wards)
+            for (float z = w.Z0 + NagaHold.Skirt + 1f; z <= w.Z1 - NagaHold.Skirt - 1f; z += 1f)
+                for (float x = w.X0 + NagaHold.Skirt + 1f; x <= w.X1 - NagaHold.Skirt - 1f; x += 1f)
+                {
+                    if (NagaHold.Wards.Any(o => o.Y > w.Y && o.Inside(x, z) > -3f)) continue;
+                    wardOff = MathF.Max(wardOff, MathF.Abs(G(x, z) - w.Y));
+                }
+        if (wardOff > 0.05f) bad.Add($"a ward strays {wardOff:0.00} m from its level");
+        // the walls stand on the ground before them, and are high; the shrines on their ward's level, the great tower on the
+        // high ward's
+        int floating = 0;
+        foreach (var w in plan.Walls)
+            for (int j = 0; j <= 4; j++)
+            {
+                float t = j / 4f, x = w.X0 + (w.X1 - w.X0) * t + w.Nx * 0.4f, z = w.Z0 + (w.Z1 - w.Z0) * t + w.Nz * 0.4f;
+                if (G(x, z) < w.Foot) { floating++; break; }
+            }
+        if (floating > 0) bad.Add($"{floating} stretches of wall float over the ground before them");
+        int front = plan.Walls.Count(w => w.Nz < 0f && w.Y == NagaHold.LowWard);
+        if (front < 8) bad.Add($"only {front} stretches of wall before the low wards");
+        float tallest = plan.Walls.Count == 0 ? 0f : plan.Walls.Max(w => w.Y - w.Foot);
+        foreach (var a in NagaPlan.Shrines)
         {
-            float g = G(x, z);
-            foreach (var t in plan.Towers)
-                if ((x - t.X) * (x - t.X) + (z - t.Z) * (z - t.Z) < (t.R + NagaHold.PerchRim) * (t.R + NagaHold.PerchRim)) g = MathF.Max(g, t.Top);
-            return g;
+            float lo2 = float.MaxValue, hi2 = float.MinValue;
+            for (float z = a.Z - a.HalfD; z <= a.Z + a.HalfD; z += 1f)
+                for (float x = a.X - a.HalfL; x <= a.X + a.HalfL; x += 1f) { float g = G(x, z); lo2 = MathF.Min(lo2, g); hi2 = MathF.Max(hi2, g); }
+            if (lo2 < a.Y - 0.4f || hi2 > a.Y + 0.05f) bad.Add($"the shrine at ({a.X:0}, {a.Z:0}) stands on ground {lo2:0.0} to {hi2:0.0}, not {a.Y:0}");
         }
-        for (float x = -11f; x <= 11f; x += 2f) back = MathF.Min(back, Cover(x, NagaHold.HouseDeep + 7f));
-        foreach (float x in new[] { -NagaHold.CourtHalf - 8f, NagaHold.CourtHalf + 8f }) sides = MathF.Min(sides, G(x, -2f));
-        // (the gatehouse is 28 m tall with its crown: the cliff behind it stands taller)
-        if (back < NagaHold.Ground + 23f) bad.Add($"the rock behind the gatehouse is only {back:0} m high");
-        if (sides < NagaHold.Ground + 8f) bad.Add($"the rock beside the court is only {sides:0} m high");
-        // deep water round the apron (its moat)
+        float greatOff = 0f, gr = NagaPlan.Great.R;
+        for (float x = -gr; x <= gr; x += 1f)
+            for (float z = -gr; z <= gr; z += 1f)
+            {
+                // (the cliff may come up a little against its back)
+                if (x * x + z * z > gr * gr) continue;
+                float g = G(x, NagaPlan.Great.Z + z) - NagaHold.HighWard;
+                greatOff = MathF.Max(greatOff, z > gr * 0.5f ? MathF.Max(-g, g - 4f) : MathF.Abs(g));
+            }
+        if (greatOff > 0.05f) bad.Add($"the great tower stands on ground {greatOff:0.00} m off the high ward's level");
+        // the great serpent: every run of her goes down into the ground at its ends (the last one's into the necks), the tail,
+        // the hump, the arch and the coils stand out of the sea, one rows and swims under the arch, her neck comes up out of
+        // the rock and the hood stands clear of it
+        for (int i = 0; i < GreatSerpent.Runs.Length; i++)
+        {
+            var run = GreatSerpent.Runs[i];
+            string what = new[] { "tail", "hump", "arch", "coils" }[i];
+            foreach (var e in i == GreatSerpent.Tail ? new[] { run[^1] } : i == GreatSerpent.Coils ? new[] { run[0] } : new[] { run[0], run[^1] })
+                if (e.At.Y + e.R > G(e.At.X, e.At.Z)) bad.Add($"the serpent's {what} ends {e.At.Y + e.R - G(e.At.X, e.At.Z):0.0} m over the ground");
+            if (run.Max(s => s.At.Y + s.R) < 3f) bad.Add($"the serpent's {what} does not come out of the sea");
+        }
+        foreach (var s in GreatSerpent.Runs[GreatSerpent.Arch])
+            if (MathF.Abs(s.At.X) < 8f && s.At.Y - s.R < 5f) { bad.Add("one cannot row under the serpent's arch"); break; }
+        float overNeck = float.MinValue, underHood = float.MaxValue;
+        for (float x = -3f; x <= 3f; x += 1f) for (float z = 60f; z <= 66f; z += 1f) overNeck = MathF.Max(overNeck, G(x, z));
+        if (overNeck > GreatSerpent.HoodY + 1f) bad.Add($"the rock buries the serpent's neck ({overNeck:0} m)");
+        for (float a = -3.3f; a <= 3.3f; a += 0.3f)
+            for (float l = 14f; l <= 30f; l += 4f) { var q = GreatSerpent.Hood(a * GreatSerpent.Spread, l); underHood = MathF.Min(underHood, q.Y - G(q.X, q.Z)); }
+        if (underHood < -3f) bad.Add($"the rock stands {-underHood:0} m into the serpent's hood");
+        // the island stands out of the sea
+        float island = float.MinValue;
+        for (float z = 30f; z <= 90f; z += 2f)
+            for (float x = -40f; x <= 40f; x += 2f) island = MathF.Max(island, G(x, z));
+        if (island < 8f) bad.Add($"the island stands only {island:0.0} m out of the sea");
+        // deep water before the apron (its moat)
         float rim = float.MinValue;
         for (int k = 0; k < 48; k++)
         {
             float a = MathF.Tau * k / 48f;
             float x = MathF.Sin(a) * (NagaHold.ApronR + 30f), z = NagaHold.ApronMid + MathF.Cos(a) * (NagaHold.ApronR + 30f);
-            // (but where the reef runs on under the avenue)
-            if (MathF.Abs(x) < NagaHold.TongueHalf && z < NagaHold.ApronMid) continue;
+            // (before it: not where the reef runs on under the avenue, nor where the island and its arms rise out of the deep)
+            if (MathF.Abs(x) < NagaHold.TongueHalf || z > NagaHold.ApronMid - 30f) continue;
             rim = MathF.Max(rim, G(x, z));
         }
         if (rim > -NagaHold.ApronDepth - 6f) bad.Add($"the deep round the apron comes up to {rim:0} m");
-        // the towers stand in rock and out of it, and out of the sea; the pillars on the apron
-        foreach (var t in plan.Towers)
+        // the towers stand on the ground (not floating, not buried), the high ward's far out of the sea; the guardians'
+        // bastions on the reef; the cobras on it
+        for (int i = 0; i < plan.Towers.Count; i++)
         {
+            var t = plan.Towers[i];
             float top = float.MinValue, low = float.MaxValue;
             for (int k = 0; k < 24; k++)
             {
@@ -121,15 +188,16 @@ static partial class Program
                 top = MathF.Max(top, g); low = MathF.Min(low, g);
             }
             if (t.Foot > low) bad.Add($"the tower at ({t.X:0}, {t.Z:0}) floats {t.Foot - low:0.0} m");
-            if (top > t.Top - 2f) bad.Add($"the tower at ({t.X:0}, {t.Z:0}) is buried to {t.Top - top:0.0} m under its walk");
-            if (top < 3f) bad.Add($"the tower at ({t.X:0}, {t.Z:0}) does not stand on a crag out of the sea ({top:0.0})");
-            if (top - low > 1.5f) bad.Add($"the tower at ({t.X:0}, {t.Z:0}) stands on a slope ({top - low:0} m)");
+            if (top > t.Body + 1f) bad.Add($"the tower at ({t.X:0}, {t.Z:0}) is buried to its tiers");
         }
-        foreach (var p in plan.Pillars)
-            if (MathF.Abs(p.Y + NagaHold.ApronDepth) > 0.6f) bad.Add($"a pillar at ({p.X:0}, {p.Z:0}) stands {p.Y:0.0} m");
-        // lit windows in the rock, over the water and under it
-        int over = plan.Windows.Count(w => w.Y > 0f), under = plan.Windows.Count - over;
-        if (over < 2 || under < 6) bad.Add($"only {over} windows over the water and {under} under it");
+        if (plan.Towers.Count(t => t.Top > 15f) < 2) bad.Add("no two towers stand high out of the sea");
+        for (int i = 0; i < 2; i++)
+        {
+            float g = G(i == 0 ? -NagaPlan.GuardX : NagaPlan.GuardX, NagaPlan.GuardZ);
+            if (g > NagaPlan.GuardY - 0.5f || g < plan.GuardFoot[i]) bad.Add($"a guardian's bastion stands on ground {g:0.0} m up, its foot at {plan.GuardFoot[i]:0.0}");
+        }
+        foreach (var p in plan.Cobras)
+            if (MathF.Abs(p.Y + NagaHold.ApronDepth) > 0.6f) bad.Add($"a cobra at ({p.X:0}, {p.Z:0}) stands {p.Y:0.0} m");
         // nothing laid out along the coast comes near it
         foreach (var p in SeaPlaces.Get(hf)) if (h.Near(p.At.X, p.At.Z, p.Radius + 20f)) bad.Add($"{p.Id} lies in its grounds");
         var routes = SeaRoutes.Get(hf);
@@ -137,7 +205,7 @@ static partial class Program
         foreach (var r in routes.Homes) if (h.Near(r.X, r.Z, 10f)) bad.Add($"a {r.Kind} lives in its grounds");
         foreach (var st in RuneStones.Get(hf)) if (h.Near(st.At.X, st.At.Z)) bad.Add($"the rune stone {st.Rune.Id} stands in its grounds");
         foreach (var pod in Sea.Pods(hf)) if (h.Near(pod.At.X, pod.At.Z, pod.Radius)) bad.Add("dolphins live in its grounds");
-        report += $"; the court {-NagaHold.Ground:0.0} m down, rock {back:0} m behind, {sides:0} beside, the deep {rim:0} m round it, {plan.Towers.Count} towers {plan.Towers.Min(t => t.Top - t.Foot):0} to {plan.Towers.Max(t => t.Top - t.Foot):0} m, {plan.Pillars.Count} pillars, {over} + {under} windows";
+        report += $"; the court {-NagaHold.Ground:0.0} m down, the island {island:0} m up, the deep {rim:0} m round it, {plan.Walls.Count} stretches of wall up to {tallest:0} m, {plan.Towers.Count} towers {plan.Towers.Min(t => t.Top - t.Foot):0} to {plan.Towers.Max(t => t.Top - t.Foot):0} m, rock {overNeck:0} m up at the serpent's neck, {underHood:0} m under her hood, {plan.Cobras.Count} cobras";
         return bad;
     }
 }

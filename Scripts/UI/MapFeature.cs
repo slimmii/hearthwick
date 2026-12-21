@@ -216,11 +216,11 @@ namespace Hearthwick.UI
                             c = c.Lerp(new Color("#dfe7f0"), mnt * 0.7f * Mathf.SmoothStep(60f, 300f, h));
                             c = c.Lerp(new Color("#b4ada3"), mnt * 0.8f * Mathf.SmoothStep(38f, 56f, hf.Steepness(wx, wz)));
                         }
-                        // the naga castle's rock out at sea: bare rock, its court paved
+                        // the naga castle's island out at sea: bare rock, its court and its wards paved
                         if (WorldLayout.Naga is NagaHold naga && naga.Near(wx, wz))
                         {
                             var (lx, lz) = naga.Local(wx, wz);
-                            c = NagaHold.OffLevel(lx, lz) <= 0f && lz < 0f ? new Color("#d9d2c2") : c.Lerp(new Color("#b4ada3"), 0.8f);
+                            c = NagaHold.OffLevel(lx, lz) <= 0f && lz < 0f ? new Color("#d9d2c2") : NagaHold.InWard(lx, lz) ? new Color("#cfc8b6") : c.Lerp(new Color("#b4ada3"), 0.8f);
                         }
                         // the same light on all of it, soft enough that a cliff's shadow side stays paper
                         var n = hf.Normal(wx, wz);

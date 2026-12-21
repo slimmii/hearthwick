@@ -375,30 +375,52 @@ README.md has the overview, controls and the extension points.
   own ground: `--hold --ground=FILE`). `Tests/ModelTest -- --hold` (`--seeds=a-b`) puts it down on 30 seeds and says what is
   wrong; run it after touching the mountains, the side ranges or the hold. MCP `hold` (`go`: way, court, gate; `knock`),
   `game_state.hold`.
-- **Tidecoil** (`Nagas/`), the nagas' castle under the sea, in its south-east corner (Emberhold's opposite), some 500 m
-  off the coast. Its rock's crags stand out of the water with towers on them; the gate, the court and the avenue are far
-  down. Emberhold's sister: its gate is shut too (`NagaGate`, a hissing voice says they are not open yet), and nothing is
+- **Tidecoil** (`Nagas/`), the nagas' fortress under the sea, in its south-east corner (Emberhold's opposite), some 500 m
+  off the coast: one colossal stone serpent holds an island. Her seven heads stand before their spread hood on the
+  cliff, 70 m over the sea, behind a tiered tower with a pearl; she lies coiled round the tower's foot, runs down into
+  the reef and comes up out of the sea again as an arch one rows under, a hump and the tip of a tail. The rest is far
+  down: walled wards with towers and shrines stepping down the island, an avenue of cobras with pearls in their jaws,
+  steps between two colossal guardians with crossed tridents, the court, and the gate in a serpent's open jaws.
+  All of the serpents are statues, never beasts: blocks of the walls' own stone (`NagaMeshes`' `Scale`...), weathered,
+  cracked, horns broken off, no tongues, a lit slit for an eye; keep it so.
+  Emberhold's sister: its gate is shut too (`NagaGate`, a hissing voice says they are not open yet), and nothing is
   behind it. `World/WorldLayout.Naga.cs` (engine-free): `WorldLayout.Naga` (null with a straight rim; put down once the
   valley is laid out, as far into the south-east as its `Outline` keeps out of the storm along the world's edge, out past
-  where the shore's storm stood and off the trench's `Core`), a `NagaHold` with its own frame (`At` the gate's threshold,
-  `In` into the rock: `ToWorld`, `Local`; x across, z into the rock, heights over the sea), whose `Shape` is asked by
-  `WorldGen.BaseHeight`: a level court `Ground` (34.5 m) under the sea, steps down to a reef `ApronDepth` (40 m) down, a
-  tongue of reef under the avenue, a moat dug to `MoatDepth` (54 m) round the reef that comes back up to the deep floor at
-  the grounds' edge, and the crags (`Crags`, their heights over the sea) with level `Perches` cut for the towers. A diver
-  gets to the gate and back on one breath, if only just (sprinting); a mermaid easily. `Nagas/Model/NagaPlan.cs`
-  (engine-free): the towers on the perches (all out of the water), the avenue's pillars and flagstones, the lit windows in
-  the rock in rows at `WindowLevels` (one over the water, three under it); `Keeps` for what grows (plants, the sea garden),
-  `Built` for climbing. Put nothing down within its `Grounds`: ask `NagaHold.Near` (plots, rune stones, the storm, the
-  map's rock colour and the insects do). `NagaHoldFeature` (`naga`) draws it (`NagaMeshes.cs`: a clustered far stand-in
-  from 320 m, sea-green flames in the bowls, `CampfireMeshes.SeaFlames`; the lamps by the bowls and the pillars' pearls
-  are lit at night and whenever the camera is under water), stands its collision, names the region and writes it into the
-  journal once somebody is in the court, on the paving or swimming over it (a place `hold:tidecoil`, then a
-  `MapSign.Naga`). Nothing is sent or saved. The knock and the hiss are made in code (`Model/NagaSounds.cs`); a diver
-  floating at the door reaches the knocker. Sketched in `tools/blender_sketch/nagahold.py` (renders headless, on the
-  game's own ground: `--naga --ground=FILE`; views under the water in a murk, and from the surface). `Tests/ModelTest --
-  --naga` (`--seeds=a-b`) puts it down on 30 seeds and says what is wrong; run it after touching the coast, the seabed,
-  the storm or the castle. MCP `naga` (`go`: surface, avenue, steps, court, gate, window: all but surface dive the player
-  in; `knock`), `game_state.naga`.
+  where the shore's storm stood and off the trench's `Core`, the serpent's `Roots` in it), a `NagaHold` with its own
+  frame (`At` the gate's threshold, `In` into the rock: `ToWorld`, `Local`; x across, z into the rock, heights over the
+  sea), whose `Shape` is asked by `WorldGen.BaseHeight`: a level court `Ground` (34.5 m) under the sea, steps down to a
+  reef `ApronDepth` (40 m) down, a tongue of reef under the avenue, a moat dug to `MoatDepth` (54 m) round the reef that
+  comes back up to the deep floor at the grounds' edge, the island (`Crags`, heights over the sea: the massif, its
+  shoulders, the arms, a rock behind) and the `Wards`: walled terraces stepping up from the court (`LowWard`, `MidWard`,
+  `HighWard`), the rock cut down to each right to its edge and what is lower built up under its wall (a ward is level
+  `Skirt` in from its edge; where a lower one runs on under a higher one's wall, up to `WardStep` from its face). A diver
+  gets to the gate and back on one breath; a mermaid easily. `Nagas/Model/` (engine-free): `GreatSerpent.cs` is where
+  the serpent lies (her `Runs`, the hood, the necks, as `Section`s along splines), `NagaPlan.cs` the rest: the `Great`
+  tower and the wards' (`NagaTower`: tiers on a drum), the walls in stretches (`NagaWall`: only where the ground before a
+  ward lies lower), the `Shrines`, the guardians' bastions, the `Cobras`, the avenue's flagstones; `Keeps` for what grows
+  (plants, the sea garden), `Built` for climbing. Put nothing down within its `Grounds`: ask `NagaHold.Near` (plots,
+  rune stones, the storm, the map's rock colour and the insects do); `Black(x, z)` is where the ground is mossy and wet
+  (`Terrain.GroundColor`; the cliffs black, `terrain.gdshader`'s `drowned`). `NagaHoldFeature` (`naga`) draws it in
+  `Part`s (`NagaMeshes.cs`: the gatehouse, court, towers, walls, shrines; `NagaMeshes.Serpent.cs`: the serpents, the
+  guardians, the cobras; with `solid` their coarse shape for the collision, by faces), each with a clustered far
+  stand-in from 320 m. `NagaMoss.cs` is what the sea has done to it: `Weather` paints the stone (darker and greener the
+  deeper, a coat of moss on what faces up, algae in runs), `Grow` lays cushions on the rims and hangs weed under them,
+  over the triangles of whatever a part built, off the main thread after the start (`GrowMoss`; put in a part a frame,
+  no shadows, none without a screen). A new part needs no moss of its own: `Add` it with a `Growth`. The mood is the
+  feature's too: within the grounds the water is darker and greener but clearer (`DayNight.Gloom`, so what stands in it
+  looms; elsewhere a diver's water stays murky), shafts of daylight stand in it (`NagaShafts.cs`,
+  `Shaders/seashaft.gdshader`), above it a thin sea mist hangs round the island (`DayNight.Haze`). Sea-green flames in
+  the bowls (`CampfireMeshes.SeaFlames`); the eyes, slit windows, pearls and lamps are lit at night and whenever the
+  camera is under water. It names the region and writes it into the journal once somebody is in the court, on the paving
+  or swimming over it (a place `hold:tidecoil`, then a `MapSign.Naga`; the map paves the court and the wards). Nothing is
+  sent or saved. The knock and the hiss are made in code (`Model/NagaSounds.cs`); a diver floating at the door reaches the
+  knocker. Sketched in `tools/blender_sketch/nagahold.py` (renders headless, on the game's own ground and plan:
+  `--naga --ground=FILE --plan=FILE`; views under the water in a murk, and from the surface; `NAGA_MOSS=0` without the
+  moss). `Tests/ModelTest -- --naga` (`--seeds=a-b`) puts it down on 30 seeds and says what is wrong (the court, the
+  wards and the shrines level, the walls on the ground, the towers neither floating nor buried, the serpent's runs in the
+  reef and out of the sea, room for a boat under the arch, the island out of the sea, the moat); run it after touching the
+  coast, the seabed, the storm or the castle. MCP `naga` (`go`: surface, tower, avenue, steps, court, gate, ward: all but
+  surface and tower dive the player in; `knock`; its triangles and how long building it took), `game_state.naga`.
 - **Seats** (`World/Seats.cs`, places from `Building/Model/Seating.cs`): every chair, stool, bench and picnic table
   someone puts in the world registers its places (`Seats.AddProp`, a lot's with `Seats.AddLot`; `Seats.RemoveOf` takes
   them away). One sitter per place, claimed by whoever sits (player, resident, a remote copy), so nobody sits on anyone.
@@ -617,7 +639,7 @@ README.md has the overview, controls and the extension points.
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
   `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the dolphin in a scene of its own, "Dolphin", on sea-blue ground; the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
   `Snowmen/SnowmanMeshes.cs` (on white ground) and `paraglider.py` the glider of
-  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes.cs` and `nagahold.py` the castle of `Nagas/NagaMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
+  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes.cs` and `nagahold.py` the fortress of `Nagas/NagaMeshes.cs` and `NagaMoss.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
