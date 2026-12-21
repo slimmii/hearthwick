@@ -498,6 +498,8 @@ namespace Hearthwick.CableCar
             public Vector3 InteractPoint => f.DockedAt(st)?.DoorPoint ?? new Vector3(0, -1000, 0);
             public float InteractRadius => 2.6f;
             public string InteractPrompt => st == 0 ? Loc.F("Ride the cable car up to {0}", f.Line.Peak.Name) : Loc.T("Ride the cable car down to the valley");
+            public string InteractTitle => Loc.T("Cable car");
+            public string InteractVerb => st == 0 ? Loc.F("Ride up to {0}", f.Line.Peak.Name) : Loc.T("Ride down to the valley");
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && f.DockedAt(st) != null;
             public void Interact(PlayerCharacter p) => f.Board(f.DockedAt(st));
         }
@@ -510,6 +512,8 @@ namespace Hearthwick.CableCar
             public float InteractRadius => 2.2f;
             float Due => f.Due(st);
             public string InteractPrompt => Loc.F("Ring for the cable car (due in {0:0} s)", Due);
+            public string InteractTitle => Loc.T("Cable car");
+            public string InteractVerb => Loc.F("Ring for it (due in {0:0} s)", Due);
             // (ringing skips time: only for a player alone in the game)
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && !f.Driven && f.DockedAt(st) == null && Due > 8f && SharedWorld.MaySkipTime;
             public void Interact(PlayerCharacter p)

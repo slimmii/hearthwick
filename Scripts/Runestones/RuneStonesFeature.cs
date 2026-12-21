@@ -52,6 +52,8 @@ namespace Hearthwick.Runestones
         public float InteractRadius => 2.1f;
         public Vector3 MarkerPoint => ToGlobal(RuneMeshes.OnFace(Stone, 0f, -0.6f, 0.1f));
         public string InteractPrompt => Feature.Woken(Rune.Id) ? Loc.T("Touch the rune stone again") : Loc.T("Touch the rune stone");
+        public string InteractTitle => Feature.Woken(Rune.Id) ? Rune.Name : Loc.T("Rune stone");
+        public string InteractVerb => Feature.Woken(Rune.Id) ? Loc.T("Touch it again") : Loc.T("Touch it");
         public bool CanInteract(PlayerCharacter p) => Feature.Problem(this, p) == null;
         public void Interact(PlayerCharacter p) => Feature.Touch(this);
     }

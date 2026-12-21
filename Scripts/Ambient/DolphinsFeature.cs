@@ -59,6 +59,8 @@ namespace Hearthwick.Ambient
         public Vector3 InteractPoint => candidate?.Position ?? new Vector3(0, -1e6f, 0);
         public float InteractRadius => Reach + 0.5f;
         public string InteractPrompt => candidate == null ? "" : candidate.Calf ? Loc.T("Pet the dolphin calf") : Loc.T("Pet the dolphin");
+        public string InteractTitle => candidate == null ? null : candidate.Calf ? Loc.T("Dolphin calf") : Loc.T("Dolphin");
+        public string InteractVerb => Loc.T("Pet");
         public bool CanInteract(PlayerCharacter p) => candidate != null;
         /// <summary>From a rowboat too: one reaches over the side.</summary>
         public bool WhileRiding => world.Player.Riding is Boat;

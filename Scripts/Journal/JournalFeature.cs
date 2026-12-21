@@ -28,7 +28,7 @@ namespace Hearthwick.Journal
     {
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            yield return PlayerAction.Key(Action, Loc.T("Journal"), ActionSlot.Global, 11);
+            yield return PlayerAction.Page(Action, Loc.T("Journal"), "journal", 11);
         }
 
         public const string Action = "journal";

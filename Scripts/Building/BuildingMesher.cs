@@ -115,6 +115,26 @@ namespace Hearthwick.Building
             };
         }
 
+        /// <summary>A lot's meshes for a picture of it (BuildPictures), and nothing that is not seen on it: the walls (whole or
+        /// cut), the furniture and the roofs only when asked for; the doors come with whole walls, the gates with the
+        /// furniture.</summary>
+        public static List<(Mesh Mesh, Transform3D At)> Staged(LotModel m, bool walls, bool cut, bool props, bool roof, bool snow)
+        {
+            var list = new List<(Mesh, Transform3D)>();
+            var r = new BuildingMeshes();
+            PropMeshes.UnderSea = m.Sea;
+            for (int l = 0; l < LotModel.MaxLevels; l++)
+            {
+                if (!m.HasAnyRoom(l) && !m.Props.Any(p => p.Level == l) && (l > 0 || m.Fences.Count == 0)) continue;
+                foreach (var mesh in new[] { walls || cut ? Walls(m, l, cut, cut ? null : r) : null, Floors(m, l, r), props ? Props(m, l, r) : null, roof ? Roofs(m, l, snow) : null })
+                    if (mesh != null) list.Add((mesh, Transform3D.Identity));
+            }
+            PropMeshes.UnderSea = false;
+            foreach (var d in r.Doors) list.Add((d.Mesh, d.Hinge));
+            foreach (var g in r.Gates) list.Add((g.Mesh, g.Hinge));
+            return list;
+        }
+
         // ------------------------------------------------------------------ helpers
 
         static Color WallPaint(int i) => Palette.WallPaint[((i % Palette.WallPaint.Length) + Palette.WallPaint.Length) % Palette.WallPaint.Length];
@@ -573,10 +593,19 @@ namespace Hearthwick.Building
             return new Transform3D(new Basis(Vector3.Up, p.Rot * Mathf.Pi * 0.5f), pos);
         }
 
-        static ArrayMesh Props(LotModel m, int level, BuildingMeshes r)
+        /// <summary>A floor's furniture without one piece (build mode's hand has it: LotNode.HideProp).</summary>
+        public static ArrayMesh Furniture(LotModel m, int level, long without)
+        {
+            PropMeshes.UnderSea = m.Sea;
+            var mesh = Props(m, level, new BuildingMeshes(), without);
+            PropMeshes.UnderSea = false;
+            return mesh;
+        }
+
+        static ArrayMesh Props(LotModel m, int level, BuildingMeshes r, long without = -1)
         {
             var b = new MeshBuilder();
-            foreach (var p in m.Props.Where(p => p.Level == level))
+            foreach (var p in m.Props.Where(p => p.Level == level && p.Uid != without))
             {
                 var info = PropInfos.Get(p.Id);
                 if (info == null) continue;

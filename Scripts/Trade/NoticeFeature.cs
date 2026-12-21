@@ -40,6 +40,8 @@ namespace Hearthwick.Trade
         public float InteractRadius => 2f;
         public Vector3 MarkerPoint => GlobalPosition + Vector3.Up * 1.05f;
         public string InteractPrompt => Loc.T("Read the notice board");
+        public string InteractTitle => Loc.T("Notice board");
+        public string InteractVerb => Loc.T("Read");
         public bool CanInteract(PlayerCharacter p) => Here && thing != null;
         public void Interact(PlayerCharacter p) => Feature.Read();
 

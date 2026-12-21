@@ -16,8 +16,8 @@ namespace Hearthwick.Building
     public sealed partial class BuildController
     {
         MeshInstance3D wellPreview;
-        /// <summary>The stairs or ladder under the pointer, about to be placed (null: none).</summary>
-        Prop hoverStairs;
+        /// <summary>The stairs or ladder under the pointer, about to be placed or put down (null: none): set by the tool.</summary>
+        public Prop HoverStairs;
 
         static readonly Color WellOk = new(0.45f, 0.95f, 0.45f), WellLater = new(1f, 0.78f, 0.25f), WellBad = new(1f, 0.3f, 0.25f),
             LandingC = new(0.55f, 0.85f, 1f), WallC = new(0.92f, 0.88f, 0.78f);
@@ -49,9 +49,9 @@ namespace Hearthwick.Building
             }
             var m = Lot?.Model;
             if (m == null) { wellPreview.Visible = false; return; }
-            bool placingStairs = hoverStairs != null && PropInfos.Get(hoverStairs.Id) is { Ladder: false };
+            bool placingStairs = HoverStairs != null && PropInfos.Get(HoverStairs.Id) is { Ladder: false };
             var wells = new List<(Stairwell W, bool Full)>();
-            if (hoverStairs != null && m.StairwellOf(hoverStairs) is Stairwell hw) wells.Add((hw, true));
+            if (HoverStairs != null && m.StairwellOf(HoverStairs) is Stairwell hw) wells.Add((hw, true));
             foreach (var w in m.StairwellsFrom(Level))
                 if (w.Refused || placingStairs) wells.Add((w, false));
             if (Level > 0)
@@ -123,14 +123,8 @@ namespace Hearthwick.Building
             b.Box(center, e.Vertical ? new Vector3(0.16f, h, Tile) : new Vector3(Tile, h, 0.16f), c);
         }
 
-        string shownWarning;
-        /// <summary>Puts the hovered stairs' trouble in the panel's hint line (null: the tool's own hint).</summary>
-        void WarnStairs()
-        {
-            string warn = hoverStairs == null ? null : StairWarning(Lot.Model.StairwellOf(hoverStairs), PropInfos.Get(hoverStairs.Id)?.Ladder == true);
-            if (warn == shownWarning) return;
-            shownWarning = warn;
-            panel.Warn(warn);
-        }
+        /// <summary>The stairs' trouble under the pointer, for the bar (null: none; what cannot be at all the tool says itself).</summary>
+        public string StairTroubles() => Lot == null || HoverStairs == null ? null
+            : StairWarning(Lot.Model.StairwellOf(HoverStairs), PropInfos.Get(HoverStairs.Id)?.Ladder == true);
     }
 }

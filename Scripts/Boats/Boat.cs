@@ -111,6 +111,8 @@ namespace Hearthwick.Boats
         public Vector3 InteractPoint => GlobalPosition + Vector3.Up * 0.3f;
         public float InteractRadius => 2.9f;
         public string InteractPrompt => Loc.T("Get in the boat");
+        public string InteractTitle => Loc.T("Rowboat");
+        public string InteractVerb => Loc.T("Get in");
         public bool CanInteract(PlayerCharacter p) => Rider == null && p.Riding == null && !Puppet && !p.Fainted;
         public void Interact(PlayerCharacter p) => GameWorld.Current.Feature<BoatsFeature>()?.Board(this);
 

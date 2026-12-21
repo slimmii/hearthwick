@@ -8,11 +8,7 @@ namespace Hearthwick
         static readonly (string, string)[] NlInterface =
         {
             // the HUD (UI/Hud.cs, Core/PlayerActions.cs)
-            ("Day {0}   {1}", "Dag {0}   {1}"),
             ("{0} of {1}", "{0} van {1}"),
-            ("next", "volgende"),
-            ("Fewer keys", "Minder toetsen"),
-            ("More keys", "Meer toetsen"),
             ("Space", "Spatie"),
             // walking, swimming, a ladder, a cliff (Player/PlayerMoves.cs)
             ("Climb / turn back", "Klimmen / terug"),
@@ -226,6 +222,36 @@ namespace Hearthwick
             ("Welcome back, {0}!", "Welkom terug, {0}!"),
             ("Screenshot saved", "Schermafbeelding opgeslagen"),
             ("Others are playing too: time can only be skipped when you play alone.", "Er spelen anderen mee: je kunt alleen tijd overslaan als je alleen speelt."),
+            // the action bar, the wheel, the dock; names and verbs of what is in focus
+            ("Day {0}", "Dag {0}"),
+            ("Actions", "Acties"),
+            ("All keys", "Alle toetsen"),
+            ("Hide the keys", "Toetsen verbergen"),
+            ("click one, or press its key", "klik er een aan, of druk op de toets"),
+            ("point, and let go", "wijs aan en laat los"),
+            ("Double bed", "Tweepersoonsbed"),
+            ("Log bench", "Boomstambank"),
+            ("Log by the fire", "Boomstam bij het vuur"),
+            ("Picnic bench", "Picknickbank"),
+            ("School desk", "Schoolbank"),
+            ("Become", "Worden"),
+            ("Small", "Klein"),
+            ("Normal", "Normaal"),
+            ("Large", "Groot"),
+            ("Huge", "Heel groot"),
+            ("Talk", "Praten"),
+            ("Give a gift", "Een cadeau geven"),
+            ("Read", "Lezen"),
+            ("Sell", "Verkopen"),
+            ("Buy gifts", "Cadeaus kopen"),
+            ("Notice board", "Prikbord"),
+            ("Snowball", "Sneeuwbal"),
+            ("Rune stone", "Runensteen"),
+            ("Touch it", "Aanraken"),
+            ("Touch it again", "Nog eens aanraken"),
+            ("Knock", "Kloppen"),
+            ("Mirror", "Spiegel"),
+            ("Choose your tail", "Je staart kiezen"),
         };
     }
 }

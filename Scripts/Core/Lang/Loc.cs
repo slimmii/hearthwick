@@ -47,13 +47,6 @@ namespace Hearthwick
             Changed?.Invoke();
         }
 
-        /// <summary>The language after this one (for a button that goes round them).</summary>
-        public static string Next()
-        {
-            int i = Array.FindIndex(Languages, l => l.Code == Lang);
-            return Languages[(i + 1) % Languages.Length].Code;
-        }
-
         /// <summary>The text in the language now (the English text when it has no translation).</summary>
         public static string T(string english)
         {
