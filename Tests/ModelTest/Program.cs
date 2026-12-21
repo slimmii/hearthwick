@@ -35,6 +35,7 @@ using Hearthwick.Diving.Model;
 using Hearthwick.Shack.Model;
 using Hearthwick.SeaLife.Model;
 using Hearthwick.Trade.Model;
+using Hearthwick.Horses.Model;
 
 static partial class Program
 {
@@ -68,6 +69,22 @@ static partial class Program
             }
             foreach (var pk in WorldLayout.Peaks) Console.WriteLine($"peak {pk.Name} ({pk.At.X:0}, {pk.At.Z:0}) {pk.Height:0} m");
             return 0;
+        }
+        if (args.Contains("--ford"))
+        {
+            // the rivers are forded on horseback (Horses/Model/Wading.cs), the lake and the sea are not
+            bool one = args.Any(a => a.StartsWith("--seed="));
+            int bad = 0;
+            for (int sd = one ? seed : 1; sd <= (one ? seed : 30); sd++)
+            {
+                WorldLayout.Build(sd);
+                var hff = WorldGen.Generate();
+                var (wrong, deepest) = FordProblems(hff);
+                if (wrong.Count > 0) bad++;
+                Console.WriteLine($"seed {sd}: deepest fords " + string.Join(", ", deepest) + (wrong.Count > 0 ? " WRONG: " + string.Join("; ", wrong) : ""));
+            }
+            Console.WriteLine(bad == 0 ? "every river is forded" : $"{bad} seeds are not");
+            return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--hold")) return HoldMain(args);
         if (args.Contains("--layout-hash"))
@@ -2503,6 +2520,51 @@ static partial class Program
 
     /// <summary>What is wrong with the rivers' current (Rowing.Current): it must run from the north down to the sea
     /// in the south, along the channel, at Rowing.Stream in its middle.</summary>
+    /// <summary>What keeps a horse from fording the rivers: a stretch of a river's channel (away from its spring's pond
+    /// and from where it runs out into the lake or the sea) deeper somewhere across than a ridden horse wades, too many
+    /// stretches deeper than a whistled one plans through, or the lake and the sea let in as if they were a river.</summary>
+    static (List<string> Wrong, List<string> Deepest) FordProblems(Heightfield hf)
+    {
+        var wrong = new List<string>();
+        var deepest = new List<string>();
+        foreach (var r in WorldLayout.Rivers)
+        {
+            int n = 0, unplanned = 0, stopped = 0;
+            float worst = 0f; P2 stop = default;
+            for (float s = 0; s <= r.Length; s += 2f)
+            {
+                var c = WorldLayout.PolyAt(r.Points, s);
+                if (r.SpringRadius > 0f && (c - r.Spring).Length < r.SpringRadius + 25f) continue;
+                if ((c - WorldLayout.LakeCenter).Length < WorldLayout.LakeRadius * 1.3f || WorldLayout.CoastDist(c.X, c.Z) < 40f) continue;
+                var across = WorldLayout.PolyDir(r.Points, s).Right;
+                float hw = r.HalfWidthAt(s);
+                bool planned = true, ridden = true;
+                for (float o = -hw - Wading.BankReach; o <= hw + Wading.BankReach; o += 0.5f)
+                {
+                    var p = c + across * o;
+                    float wat = hf.WaterAt(p.X, p.Z);
+                    if (float.IsNaN(wat)) continue;
+                    float dep = wat - hf.Height(p.X, p.Z), lim = Wading.Limit(p.X, p.Z);
+                    worst = MathF.Max(worst, dep);
+                    if (dep > lim) planned = false;
+                    if (dep > lim + Wading.Spare && ridden) { ridden = false; stop = p; }
+                }
+                n++;
+                if (!planned) unplanned++;
+                if (!ridden) stopped++;
+            }
+            deepest.Add($"{r.Name} {worst:0.00} m");
+            if (n == 0) { wrong.Add($"{r.Name}: no channel to ford"); continue; }
+            if (stopped > 0) wrong.Add($"{r.Name}: a rider turns back in {stopped} of {n} stretches (at {stop.X:0}, {stop.Z:0})");
+            if (unplanned > n / 50) wrong.Add($"{r.Name}: a whistled horse plans no way across {unplanned} of {n} stretches");
+        }
+        var lake = WorldLayout.LakeCenter + new P2(30f, -20f);
+        if (Wading.Limit(lake.X, lake.Z) != Wading.Chest) wrong.Add("the lake is forded like a river");
+        float sx = 0f, sz = WorldLayout.CoastZ(sx) + 60f;
+        if (Wading.Limit(sx, sz) != Wading.Chest) wrong.Add("the sea is forded like a river");
+        return (wrong, deepest);
+    }
+
     static List<string> StreamProblems()
     {
         var wrong = new List<string>();

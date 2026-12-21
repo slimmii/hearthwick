@@ -257,7 +257,7 @@ namespace Hearthwick.Horses
                 for (int i = 0; i < 16; i++)
                 {
                     var p = at + back.Normalized().Rotated(Vector3.Up, (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * Mathf.Pi / 8f) * 40f;
-                    if (HorseWay.Measure(world, p.X, p.Z, world.Terrain.HeightAt(p.X, p.Z)).Cost >= 0f) { spot = p; break; }
+                    if (HorseWay.Measure(world, p.X, p.Z, world.Terrain.HeightAt(p.X, p.Z)).Cost is >= 0f and < HorseWay.Wet) { spot = p; break; }
                 }
                 h.GlobalPosition = world.Terrain.OnGround(spot.X, spot.Z) + Vector3.Up * 0.3f;
             }

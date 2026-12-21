@@ -1,7 +1,8 @@
 // How a horse finds its way to someone who whistled for it, instead of running straight at them into the first barrel
 // or fence in between: the long way on the agents' coarse map of the world (Agents/Model/CoarseMap.cs, off the main
-// thread; round deep water, horses do not swim, over the bridges), then some 32 m at a time on a fine grid of half-metre
-// cells that asks the physics what stands there for a body as wide as a horse (houses, fences, stalls, barrels, trees).
+// thread; round deep water, horses do not swim, through a river (Model/Wading.cs) or over its bridge), then some 32 m at
+// a time on a fine grid of half-metre cells that asks the physics what stands there for a body as wide as a horse
+// (houses, fences, stalls, barrels, trees).
 // A stretch is worked out a few milliseconds a frame (GridRoute.Search), the next one while the horse still walks this
 // one. Whatever it bumps into all the same (a stone too low for the probe, a gate shut since) is marked and planned
 // round; where it finds no way through it looks wider (the gate on the far side of a field), then the long way round
@@ -14,6 +15,7 @@ using Godot;
 using Hearthwick.Agents;
 using Hearthwick.Agents.Model;
 using Hearthwick.Core;
+using Hearthwick.Horses.Model;
 using Hearthwick.World;
 
 namespace Hearthwick.Horses
@@ -49,10 +51,10 @@ namespace Hearthwick.Horses
         const float Cell = 0.5f, Ahead = 32f;
         /// <summary>Planning time a frame, milliseconds.</summary>
         const double Budget = 2.5;
-        /// <summary>Deeper water than this is not waded (Horse turns back from 1.3 m).</summary>
-        const float Deep = 1.1f;
         /// <summary>Measure's cost for deep water (blocked, but for the way out of it).</summary>
         public const float DeepCost = -2f;
+        /// <summary>Measure's cost for standing in water (Wet + 2 in water over its knees).</summary>
+        public const float Wet = 3f;
         /// <summary>How far round the straight way a stretch's plan looks: wider each time it finds no way through.</summary>
         static readonly float[] Margins = { 8f, 24f, 40f };
         static readonly (float, float)[] Round = { (0f, 0f), (1.4f, 0f), (-1.4f, 0f), (0f, 1.4f), (0f, -1.4f) };
@@ -94,7 +96,7 @@ namespace Hearthwick.Horses
                 var m = await Navigator.Map(w);
                 // (the coarse map swims deep water: a horse goes round it, through it only when there is no other way; a
                 // river can be narrower than a cell, so it looks round the cell's middle too. A road crosses a river only
-                // on a bridge: WorldDressing.Bridges)
+                // on a bridge: WorldDressing.Bridges. A river itself is forded: Horses/Model/Wading.cs)
                 return m.Route(a, b, out _, (x, z) =>
                 {
                     float e = extra.TryGetValue(((long)x << 32) | (uint)z, out float d) ? d : 0f;
@@ -103,14 +105,14 @@ namespace Hearthwick.Horses
                     foreach (var (ox, oz) in Round)
                     {
                         float wat = hf.WaterAt(wx + ox, wz + oz);
-                        if (!float.IsNaN(wat) && wat - hf.Height(wx + ox, wz + oz) > Deep) return e + 60f;
+                        if (!float.IsNaN(wat) && wat - hf.Height(wx + ox, wz + oz) > Wading.Limit(wx + ox, wz + oz)) return e + 60f;
                     }
                     return e;
                 });
             });
         }
 
-        /// <summary>Deep water on the straight line from a to b (a river in between: go round by the bridge)?</summary>
+        /// <summary>Water too deep to wade on the straight line from a to b (the lake in between: go round it)?</summary>
         static bool WaterBetween(Heightfield hf, P2 a, P2 b)
         {
             float len = (b - a).Length;
@@ -118,7 +120,7 @@ namespace Hearthwick.Horses
             {
                 var p = a + (b - a) * (len > 0.01f ? t / len : 0f);
                 float wat = hf.WaterAt(p.X, p.Z);
-                if (!float.IsNaN(wat) && wat - hf.Height(p.X, p.Z) > Deep && WorldLayout.RoadEdgeDist(p) > 1f) return true;
+                if (!float.IsNaN(wat) && wat - hf.Height(p.X, p.Z) > Wading.Limit(p.X, p.Z) && WorldLayout.RoadEdgeDist(p) > 1f) return true;
             }
             return false;
         }
@@ -355,7 +357,7 @@ namespace Hearthwick.Horses
         }
 
         /// <summary>The floor at (x, z) and how dear it is for a horse to stand there (below 0: no room for one, or too
-        /// deep: DeepCost).</summary>
+        /// deep: DeepCost; Wet and more: in the water).</summary>
         public static (float Floor, float Cost) Measure(GameWorld world, float x, float z, float refY)
         {
             var t = world.Terrain;
@@ -368,14 +370,15 @@ namespace Hearthwick.Horses
             // (the water over what it would stand on: none on a bridge's deck)
             float water = t.WaterAt(x, z);
             float depth = float.IsNaN(water) ? 0f : water - floor;
-            if (depth > Deep) return (floor, DeepCost);
+            if (depth > Wading.Limit(x, z)) return (floor, DeepCost);
             var q = new PhysicsShapeQueryParameters3D
             {
                 Shape = body, CollisionMask = Solid,
                 Transform = new Transform3D(Basis.Identity, new Vector3(x, floor + 1.15f, z)),
             };
             if (space.IntersectShape(q, 1).Count > 0) return (floor, -1f);
-            return (floor, depth > 0.2f ? 3f : 1f);
+            // (wading is slow: a river is crossed, not walked along)
+            return (floor, depth > 0.6f ? Wet + 2f : depth > 0.2f ? Wet : 1f);
         }
 
         void MarkBlocked(Vector3 at, float r)

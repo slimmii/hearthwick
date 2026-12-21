@@ -103,7 +103,8 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | Esc | pause menu (camera mode, language, graphics, open to network, save, quit) |
 | F1 | more keys in the strip at the bottom left (F1 again: fewer) |
 
-**Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off.
+**Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off. A horse wades through
+any river (slowly, the deeper the slower), but not out into the lake or the sea.
 
 **Paragliding:** the paraglider is a medieval hang glider of canvas on rope-lashed poles. In the air with the ground at
 least 4 m below (jumped off a ledge, a roof, a cliff or a summit) Space opens it in place of the flip. It turns toward

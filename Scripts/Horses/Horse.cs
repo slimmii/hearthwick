@@ -8,6 +8,7 @@ using Godot;
 using Hearthwick.Art;
 using Hearthwick.Characters;
 using Hearthwick.Core;
+using Hearthwick.Horses.Model;
 using Hearthwick.Player;
 using Hearthwick.World;
 
@@ -384,6 +385,9 @@ namespace Hearthwick.Horses
                     break;
             }
             if (State != HorseState.Follow) way = null;
+            // wading: the deeper the water at its hooves, the slower, down to a walk with the water at its chest
+            float wading = WaterHere(w);
+            if (wading > 0.35f) want = Math.Sign(want) * Math.Min(Math.Abs(want), Mathf.Lerp(CanterSpeed, WalkSpeed, Mathf.Clamp((wading - 0.35f) / 0.8f, 0f, 1f)));
             wanted = want;
             float accel = want > speed ? (State == HorseState.Ridden ? 8f : 3f) : 8f;
             speed = Mathf.MoveToward(speed, want, accel * dt);
@@ -393,12 +397,12 @@ namespace Hearthwick.Horses
             v.X = forward.X * speed; v.Z = forward.Z * speed;
             if (IsOnFloor()) v.Y = Math.Max(v.Y, -1f);
             v.Y -= 18f * dt;
-            // horses avoid deep water and the lake
+            // horses keep out of deep water (the lake, the sea): a river they ford (Model/Wading.cs)
             if (w != null)
             {
                 var ahead = GlobalPosition + forward * 2.5f * Math.Sign(speed == 0 ? 1 : speed);
                 float wa = w.Terrain.WaterAt(ahead.X, ahead.Z);
-                if (!float.IsNaN(wa) && wa - w.Terrain.HeightAt(ahead) > 1.3f && !DeckAt(ahead, wa)) { v.X = 0; v.Z = 0; speed = 0; }
+                if (!float.IsNaN(wa) && wa - w.Terrain.HeightAt(ahead) > Wading.Limit(ahead.X, ahead.Z) + Wading.Spare && !DeckAt(ahead, wa)) { v.X = 0; v.Z = 0; speed = 0; }
             }
             Velocity = v;
             MoveAndSlide();
@@ -425,6 +429,15 @@ namespace Hearthwick.Horses
         }
 
         float wanted;
+
+        /// <summary>How deep the water is at its hooves (0 out of the water, or on a bridge over it).</summary>
+        float WaterHere(GameWorld w)
+        {
+            if (w == null) return 0f;
+            var p = GlobalPosition;
+            float water = w.Terrain.WaterAt(p.X, p.Z);
+            return float.IsNaN(water) ? 0f : Math.Max(0f, water - p.Y);
+        }
 
         /// <summary>Something to stand on over the water there (a bridge, a jetty)?</summary>
         bool DeckAt(Vector3 at, float water)
@@ -483,6 +496,39 @@ namespace Hearthwick.Horses
             float headDown = grazing ? 0.15f : 0.5f + Mathf.Sin(time * 0.9f) * 0.04f;
             head.Rotation = head.Rotation.Lerp(new Vector3(-headDown, 0, 0), 1f - Mathf.Exp(-dt * 4f));
             tail.Rotation = new Vector3(-(0.15f + gallop * 0.7f), Mathf.Sin(time * 2.3f) * 0.25f, Mathf.Sin(time * 1.7f) * 0.1f);
+            Splash(dt, s);
+        }
+
+        float ringIn;
+        bool ringFore;
+
+        /// <summary>In the water: rings round its legs, by turns the forelegs' and the hind legs', a slow pulse while it
+        /// stands, and spray where it trots through the shallows (Player/WaterFx draws them). From where it is and how fast
+        /// it goes, so every game shows them for every horse near its camera, ridden by anyone.</summary>
+        void Splash(float dt, float s)
+        {
+            ringIn -= dt;
+            if (ringIn > 0f) return;
+            ringIn = 0.5f;
+            var w = GameWorld.Current;
+            var cam = GetViewport()?.GetCamera3D();
+            if (w == null || cam == null || cam.GlobalPosition.DistanceSquaredTo(GlobalPosition) > 70f * 70f) return;
+            var p = GlobalPosition;
+            float water = w.Terrain.WaterAt(p.X, p.Z);
+            float deep = float.IsNaN(water) ? 0f : water - p.Y;
+            if (deep < 0.08f || deep > 2.5f) return;
+            var fx = w.Feature<WaterFx>();
+            if (fx == null) return;
+            var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
+            var at = new Vector3(p.X, water, p.Z);
+            // (deeper in, the barrel breaks the water: bigger rings)
+            float big = Mathf.Clamp(deep, 0f, 1.4f) * 0.4f;
+            if (s < 0.4f) { fx.Ripple(at, 0.4f, 1.3f + big, 1.9f, 0.35f); ringIn = 1.5f; return; }
+            ringFore = !ringFore;
+            var legs = at + fwd * (ringFore ? 0.62f : -0.55f);
+            fx.Ripple(legs, 0.25f, 0.9f + big + 0.08f * s, 1.1f, 0.5f);
+            ringIn = Mathf.Lerp(0.42f, 0.16f, Mathf.Clamp(s / 7f, 0f, 1f));
+            if (s > 2.5f && deep < 1f) fx.Flick(legs + fwd.Cross(Vector3.Up) * (rnd.NextDouble() < 0.5 ? 0.25f : -0.25f), 2 + (s > 6f ? 2 : 0), 0.5f + s * 0.05f);
         }
 
         public JsonObject ToJson() => new()

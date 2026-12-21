@@ -448,10 +448,16 @@ README.md has the overview, controls and the extension points.
   `IPetSource`. A pet's name is renamed through its own request (`Pet.Rename`): dogs `dog_name`, horses `horse_name`
   (`HorsesFeature.Names.cs`: any own horse, by the authority, sent to every game and a newcomer, saved with its look).
   MCP: `pets_list`, `pets_open`, `pet_do`, `horse_name`.
-- **Horses** find their way when whistled for (`Horses/HorseWay.cs`): the agents' `CoarseMap` for the long way (round
-  deep water, over the bridges: a road crosses a river only on one), then a stretch at a time on a half-metre grid probed
-  with the physics for a horse-sized body, worked out a few ms a frame (`GridRoute.Search`). What they bump into is
-  marked and planned round; with no way at all they stop as near as they get. Their collision box turns with them.
+- **Horses** ford every river and keep out of deeper water (`Horses/Model/Wading.cs`, engine-free: `Wading.Limit`, in a
+  river's channel as deep as it was dug, `Wading.Dug`, and a little more; in the lake, the sea and the ponds up to the
+  chest), slowing to a walk the deeper it is, with rings round their legs (`Horse.Splash`, through `WaterFx`). The
+  ridden one turns back only `Wading.Spare` deeper than a way is planned. `Tests/ModelTest -- --ford` checks on 30
+  seeds that every river is forded all along; run it after touching the rivers' depth or the coast.
+  They find their way when whistled for (`Horses/HorseWay.cs`): the agents' `CoarseMap` for the long way (round water
+  too deep to wade, through a river or over a bridge: a road crosses a river only on one), then a stretch at a time on
+  a half-metre grid probed with the physics for a horse-sized body, worked out a few ms a frame (`GridRoute.Search`).
+  What they bump into is marked and planned round; with no way at all they stop as near as they get. Their collision
+  box turns with them.
 - **Campfires** (`Campfire/`): K lights one in front of the player (`CampfireFeature.Problem` says where not). A fire is
   only where it is, whose and when it was lit on the shared clock (`Model/Campfires.cs`, engine-free): whether it
   burns, glows or lies as ash, how big the flames are, follows from the clock, so only the list is sent (event `fires`,

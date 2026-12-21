@@ -518,7 +518,7 @@ namespace Hearthwick.World
                     if (lot != null && ld < 16f)
                         h += (hf.LotHeight[lot.Id] - h) * Noise.Smooth(16f, 2f, ld);
 
-                    // the rivers: steep banks, the channel
+                    // the rivers: steep banks, the channel (as deep as Horses/Model/Wading.Dug says: horses ford it)
                     if (river != null)
                     {
                         float lvl = hf.RiverLevelAt(river, along);
