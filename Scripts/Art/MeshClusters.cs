@@ -7,6 +7,7 @@
 // Unlike Godot's own LOD generation (meshoptimizer, seconds for the whole valley) it needs no welded seams.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Hearthwick.Art
@@ -62,6 +63,25 @@ namespace Hearthwick.Art
             {
                 var d = byMat[mat];
                 res.Add(new Surface { Mat = mat == Fallback ? null : mat, V = d.V.ToArray(), N = d.N.ToArray(), C = d.C.ToArray(), UV = d.UV.ToArray(), I = d.I.ToArray() });
+            }
+            return res;
+        }
+
+        /// <summary>Surfaces with those of one material put together (any thread).</summary>
+        public static List<Surface> Join(IEnumerable<Surface> surfaces)
+        {
+            var res = new List<Surface>();
+            foreach (var of in surfaces.GroupBy(s => s.Mat))
+            {
+                var parts = of.ToList();
+                var r = new Surface
+                {
+                    Mat = of.Key, V = parts.SelectMany(s => s.V).ToArray(), N = parts.SelectMany(s => s.N).ToArray(), C = parts.SelectMany(s => s.C).ToArray(),
+                    UV = parts.SelectMany(s => s.UV).ToArray(), I = new int[parts.Sum(s => s.I.Length)],
+                };
+                int v = 0, k = 0;
+                foreach (var s in parts) { foreach (int i in s.I) r.I[k++] = v + i; v += s.V.Length; }
+                res.Add(r);
             }
             return res;
         }

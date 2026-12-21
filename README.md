@@ -58,14 +58,17 @@ round arch, and from the crags on both sides rise round towers with a crown of l
 The bronze gates are shut. You can knock (E), and somebody answers, but **they are not open yet**. Once you have stood in
 its court it is in your journal and on your map.
 
-Far out in the south-east corner of the open sea, some 500 m off the coast, crags rise out of the water with towers on
-them: **Tidecoil**, the castle of the nagas. Its gate is not up there. Row or swim out and dive, far down: on a reef
-40 m under the sea an avenue of flagstones runs between pillars that serpents coil up, a glowing pearl in their jaws;
-broad steps go up between two stone serpents to a paved court with sea-green fires and two stone nagas on guard, and
-the gatehouse is let into the cliff behind it, a fan of serpents' heads over its pointed arch. A diver gets there and
-back on one breath, if only just; a mermaid has all the time in the world. Round windows glow in the rock, under the
-water and over it after dark. The gate is shut: knock (E) and a hissing voice answers that **they are not open yet**.
-Once you have been in its court it is in your journal and on your map.
+Far out in the south-east corner of the open sea, some 500 m off the coast, a stone serpent stands out of the water:
+seven heads before a spread hood, 70 m over an island of black, mossy rock, behind a tiered tower with a pearl that
+shines after dark. This is **Tidecoil**, the fortress of the nagas, all of it carved out of one kind of old stone,
+cracked, its horns broken off, grown over with moss and weed. Her body lies coiled round the tower's foot, runs down
+into the reef and comes up out of the sea again and again, once as an arch you row under. Most of it is under the water.
+Dive, and in dark green water, where shafts of daylight come down, walled terraces with towers and shrines step down the
+island, and on a reef 40 m under the sea an avenue of flagstones runs between stone cobras with glowing pearls in their
+jaws. Two colossal nagas cross their tridents over the steps; behind them lies a court with sea-green fires, and the gate
+stands in a serpent's open jaws, under her burning eyes. A diver gets there and back on one breath; a mermaid has all the
+time in the world. The gate is shut: knock (E) and a hissing voice answers that **they are not open yet**. Once you have
+been in its court it is in your journal and on your map.
 
 The world has no edge to walk to. All round the world, behind the mountains and far out at sea, stands **a storm**: from the valley and from the peaks you see
 it as a wall of cloud. Walk, ride, climb or swim toward it and the mist closes in, snow drives across, and the wind

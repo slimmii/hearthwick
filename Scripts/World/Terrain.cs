@@ -44,6 +44,7 @@ namespace Hearthwick.World
             groundMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
             groundMat.SetShaderParameter("cobble_tex", ProcTex.Get("cobble"));
             groundMat.SetShaderParameter("grass_tex", ProcTex.Get("grass"));
+            if (WorldLayout.Naga is NagaHold naga) groundMat.SetShaderParameter("drowned", new Vector4(naga.Rock.X, naga.Rock.Z, NagaHold.BlackR, NagaHold.BlackR + 30f));
             if (Core.Args.Has("no-cloud-shadows")) groundMat.SetShaderParameter("cloud_shadow", 0f);
             int chunks = (hf.NX - 1) / ChunkCells, rows = (hf.NZ - 1) / ChunkCells;
             // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread
@@ -288,6 +289,7 @@ namespace Hearthwick.World
         // trees, trodden slush on the roads, ice at the water's edge
         // (not painted pure white: the noon sun would burn it out, and the drifts would not show)
         static readonly Color SnowA = C("#d9dbdc"), SnowB = C("#c9d2dc"), SnowHollow = C("#b3c3d6"), SnowWood = C("#b9c6d4");
+        static readonly Color DrownedMoss = C("#5b7a3c"), DrownedMossDark = C("#41603a"), Shingle = C("#4d5a55"), Silt = C("#7e8674");
         static readonly Color Slush = C("#aaa398"), Trampled = C("#c2c1bd"), Ice = C("#a9c8dc");
 
         /// <summary>The painted colour of the ground at a point; alpha &lt; 1 = cobbles.</summary>
@@ -449,6 +451,14 @@ namespace Hearthwick.World
             // what is steep is rock)
             if (h > 48f) { float w = Noise.Smooth(48f, 62f, h + n2 * 6f) * (1f - MathF.Max(cover, WorldLayout.Mountains(x, z)) * (1f - rock)); c = c.Lerp(Rock.Lerp(RockDark, n1), w); grass *= 1f - w; }
             if (h > 72f) c = c.Lerp(Snow, Noise.Smooth(72f, 80f, h + n1 * 8f) * (1f - rock * 0.6f));
+            // the nagas' island: moss on whatever is level, wet black shingle at the waterline, dark silt under the water
+            if (WorldLayout.Naga is NagaHold naga && naga.Black(x, z) is > 0f and float black)
+            {
+                var d = DrownedMoss.Lerp(DrownedMossDark, Noise.Smooth(0.35f, 0.65f, n3));
+                d = d.Lerp(Shingle, Noise.Smooth(1.8f, 0.7f, h));
+                d = d.Lerp(Silt.Lerp(DrownedMossDark, 0.5f * Noise.Smooth(0.5f, 0.75f, n3)), Noise.Smooth(-1f, -4f, h));
+                c = c.Lerp(d, 0.85f * black);
+            }
             snow = cover * open;
             c.A = alpha;
             return c;

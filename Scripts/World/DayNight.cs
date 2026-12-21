@@ -48,6 +48,15 @@ namespace Hearthwick.World
         /// it, and how deep (metres). The light comes down teal from the surface and dims with the depth, and the water
         /// closes in a few tens of metres off.</summary>
         public float Submerged, SubmergedDepth;
+        /// <summary>How far the camera is into dark, still water, 0..1 (the nagas' grounds): under water it is darker and greener
+        /// there, but one sees further, so what stands in it looms.</summary>
+        public float Gloom;
+        /// <summary>How far the camera is into the sea mist that hangs round the nagas' castle, 0..1.</summary>
+        public float Haze;
+        const float HazeMist = 0.115f;
+        static readonly Color HazeColor = new(0.42f, 0.56f, 0.56f);
+        /// <summary>How thick the water round the camera is (the fog's density).</summary>
+        public float Murk { get; private set; }
         /// <summary>How much of a mermaid's eyes the player has (Diving/MermaidFeature.cs sets it, 0..1): she sees about
         /// twice as far under water as a diver, the deep is a rich blue, and the nights stay light enough to swim by.</summary>
         public float SeaEyes;
@@ -67,7 +76,7 @@ namespace Hearthwick.World
         const float CaveLightEnergy = 0.32f, CaveFogDensity = 0.03f;
         /// <summary>The water's own colour near the surface and far down, and how thick it is (fog density) just under the
         /// surface; it thickens with the depth.</summary>
-        static readonly Color ShallowWater = new(0.13f, 0.45f, 0.52f), DeepWater = new(0.02f, 0.1f, 0.17f);
+        static readonly Color ShallowWater = new(0.13f, 0.45f, 0.52f), DeepWater = new(0.02f, 0.1f, 0.17f), GloomWater = new(0.04f, 0.225f, 0.235f);
         const float WaterFog = 0.044f, WaterFogDepth = 0.0009f;
         /// <summary>The same as a mermaid sees it (SeaEyes).</summary>
         static readonly Color ShallowEyes = new(0.14f, 0.52f, 0.63f), DeepEyes = new(0.025f, 0.15f, 0.33f);
@@ -262,16 +271,21 @@ namespace Hearthwick.World
             env.FogLightColor = hor.Lerp(top, 0.12f);
             env.FogLightEnergy = Mathf.Lerp(1f, 0.6f, Night);
             // the storm at the world's end (World/Storm.cs): the fog closes in, white, and takes the sky too
-            if (Mist > 0f || misty)
+            // (and the sea mist round the nagas' castle: thinner, a drowned green)
+            float mist = Mathf.Max(Mist, Haze * HazeMist);
+            if (mist > 0f || misty)
             {
-                misty = Mist > 0f;
+                misty = mist > 0f;
                 var white = new Color(0.9f, 0.93f, 0.97f).Lerp(new Color(0.2f, 0.24f, 0.36f), Night * 0.85f);
-                env.FogLightColor = env.FogLightColor.Lerp(white, Mathf.Min(1f, Mist * 2f));
-                env.FogDensity = Mathf.Lerp(ClearFog, StormFog, Mist * Mist);
-                MistDensity = env.FogDensity - ClearFog;
+                white = white.Lerp(HazeColor * Mathf.Lerp(1f, 0.28f, Night), Haze * (1f - Mathf.Min(1f, Mist * 3f)));
+                env.FogLightColor = env.FogLightColor.Lerp(white, Mathf.Min(1f, Mathf.Max(Mist * 2f, Haze * 0.8f)));
+                env.FogDensity = Mathf.Lerp(ClearFog, StormFog, mist * mist);
+                Sun.LightEnergy = energy * (1f - 0.22f * Haze);
+                // (the clouds are too far off for the sea mist: in it they would be flat)
+                MistDensity = (StormFog - ClearFog) * Mist * Mist;
                 MistColor = env.FogLightColor * env.FogLightEnergy;
-                env.FogAerialPerspective = Mathf.Lerp(0.6f, 0f, Mathf.Min(1f, Mist * 2.5f));
-                env.FogSkyAffect = Mathf.Min(1f, Mist * 1.5f);
+                env.FogAerialPerspective = Mathf.Lerp(0.6f, 0f, Mathf.Min(1f, mist * 2.5f));
+                env.FogSkyAffect = Mathf.Min(1f, Mathf.Max(Mist * 1.5f, 0.22f * Haze));
             }
             // a cave: the sun does not reach in, the light is the cave's own (dim, cold), the far end is dark
             if (Underground > 0f || wasUnder)
@@ -293,16 +307,18 @@ namespace Hearthwick.World
                 wasSubmerged = Submerged > 0f;
                 float sub = Submerged, eyes = SeaEyes, lit = Mathf.Exp(-SubmergedDepth / Mathf.Lerp(28f, 48f, eyes));
                 var water = DeepWater.Lerp(DeepEyes, eyes).Lerp(ShallowWater.Lerp(ShallowEyes, eyes), lit) * Mathf.Lerp(1f, Mathf.Lerp(0.3f, 0.5f, eyes), Night);
+                water = water.Lerp(GloomWater * Mathf.Lerp(0.55f, 1f, lit), Gloom * 0.8f);
                 WaterColor = water;
                 bool fresh = misty || Underground > 0f;
                 float fog = fresh ? env.FogDensity : ClearFog, aerial = fresh ? env.FogAerialPerspective : 0.6f, sky = misty ? env.FogSkyAffect : 0f;
-                Sun.LightEnergy *= Mathf.Lerp(1f, 0.3f + 0.7f * lit, sub);
+                Sun.LightEnergy *= Mathf.Lerp(1f, (0.3f + 0.7f * lit) * (1f - 0.25f * Gloom), sub);
                 env.AmbientLightColor = env.AmbientLightColor.Lerp(water.Lightened(0.35f), sub * 0.85f);
                 env.AmbientLightEnergy *= Mathf.Lerp(1f, Mathf.Lerp(0.55f + 0.45f * lit, 0.68f + 0.5f * lit, eyes), sub);
                 env.AmbientLightEnergy = Mathf.Max(env.AmbientLightEnergy, (0.34f + 0.2f * lit) * eyes * sub);
                 env.FogLightColor = env.FogLightColor.Lerp(water, sub);
                 env.FogLightEnergy = Mathf.Lerp(env.FogLightEnergy, 1f, sub);
-                env.FogDensity = Mathf.Lerp(fog, Mathf.Lerp(WaterFog + SubmergedDepth * WaterFogDepth, EyesFog + SubmergedDepth * EyesFogDepth, eyes) * (1f - 0.8f * SeaClear), sub);
+                env.FogDensity = Mathf.Lerp(fog, Mathf.Lerp(WaterFog + SubmergedDepth * WaterFogDepth, EyesFog + SubmergedDepth * EyesFogDepth, eyes) * (1f - 0.8f * SeaClear) * (1f - 0.55f * Gloom * (1f - eyes)), sub);
+                Murk = env.FogDensity;
                 env.FogAerialPerspective = Mathf.Lerp(aerial, 0f, sub);
                 env.FogSkyAffect = Mathf.Lerp(sky, 1f, sub);
             }

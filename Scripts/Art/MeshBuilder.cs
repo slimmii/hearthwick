@@ -52,6 +52,7 @@ namespace Hearthwick.Art
         int Less(int n, int min) => Coarse > 1 ? Math.Max(min, (n + Coarse - 1) / Coarse) : n;
 
         public int VertexCount { get { int n = 0; foreach (var s in surfs.Values) n += s.V.Count; return n; } }
+        public int TriangleCount { get { int n = 0; foreach (var s in surfs.Values) n += s.I.Count / 3; return n; } }
         public bool IsEmpty => VertexCount == 0;
 
         public MeshBuilder Use(Material m)
@@ -693,6 +694,45 @@ namespace Hearthwick.Art
             var mi = new MeshInstance3D { Mesh = ToMesh(), Name = name ?? "Mesh" };
             mi.CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             return mi;
+        }
+
+        /// <summary>Paints what is built so far over: every vertex's colour from its place, the way it faces and the one it has
+        /// (weathered stone, darker at the foot). What is on the material `but` keeps its own.</summary>
+        public void Recolour(Func<Vector3, Vector3, Color, Color> paint, Material but = null)
+        {
+            foreach (var m in order)
+            {
+                if (m == but) continue;
+                var s = surfs[m];
+                for (int i = 0; i < s.C.Count; i++) s.C[i] = paint(s.V[i], s.N[i], s.C[i]);
+            }
+        }
+
+        /// <summary>Every triangle built so far: its material, its corners, the way it faces times twice its area (what grows
+        /// on a shape is put there by it).</summary>
+        public IEnumerable<(Material Mat, Vector3 A, Vector3 B, Vector3 C, Vector3 Out)> Triangles()
+        {
+            foreach (var m in order)
+            {
+                var s = surfs[m];
+                for (int i = 0; i + 2 < s.I.Count; i += 3)
+                {
+                    Vector3 a = s.V[s.I[i]], b = s.V[s.I[i + 1]], c = s.V[s.I[i + 2]];
+                    yield return (m, a, b, c, (c - a).Cross(b - a));
+                }
+            }
+        }
+
+        /// <summary>What is built so far as MeshClusters takes it, without making a mesh of it (any thread).</summary>
+        public List<MeshClusters.Surface> Surfaces()
+        {
+            var res = new List<MeshClusters.Surface>();
+            foreach (var m in order)
+            {
+                var s = surfs[m];
+                if (s.I.Count > 0) res.Add(new MeshClusters.Surface { Mat = m, V = s.V.ToArray(), N = s.N.ToArray(), C = s.C.ToArray(), UV = s.UV.ToArray(), I = s.I.ToArray() });
+            }
+            return res;
         }
 
         /// <summary>All triangles as a flat face list (a ConcavePolygonShape3D's faces).</summary>
