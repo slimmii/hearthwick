@@ -15,8 +15,10 @@ namespace Hearthwick.Paragliding.Model
 {
     public static class Glider
     {
-        /// <summary>The ground (or the water) must lie this far below to open the wing; over a fire's heat, only this.</summary>
-        public const float MinClear = 4f, ThermalClear = 0.7f;
+        /// <summary>The ground (or the water) must lie this far below to open the wing: more than a double jump gets to off a
+        /// low eave (5 m) or running down a hillside. Over a fire's heat only this: more than one jump (1 m), so it takes the
+        /// second one (2 m).</summary>
+        public const float MinClear = 6f, ThermalClear = 1.5f;
         /// <summary>Lift (m/s) over which a fire's heat counts for opening low.</summary>
         public const float ThermalOpen = 0.6f;
         /// <summary>Seconds the canopy takes to fill and rise over the pilot, and to fold away again.</summary>

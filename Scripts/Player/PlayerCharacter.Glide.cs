@@ -1,5 +1,5 @@
 // The paraglider (Paragliding/: the numbers and the flight in Model/Glider.cs, the wing drawn by ParagliderFeature). In the
-// air with ground well below (Glider.MinClear; over a burning campfire's heat a jump is enough), Space opens the wing in
+// air with ground well below (Glider.MinClear; over a burning campfire's heat a double jump is enough), Space opens the wing in
 // place of the flip. Flying, the wing turns toward the stick (as a swimmer does), Shift flies faster and sinks more, Ctrl
 // brakes, Space folds it away again. It comes down by itself: on the ground (the pilot runs on), in the water (they swim),
 // or against a wall (it folds and they drop, and may take hold of the rock). The storm's wind holds a wing back too.
@@ -48,7 +48,7 @@ namespace Hearthwick.Player
             if (Caves.Caverns.Around(p.X, p.Y, p.Z) != null) return "not in a cave";
             var w = GameWorld.Current;
             if (w == null) return "no world";
-            // room below: over a fire's heat a jump will do, elsewhere the ground (or the water) well down
+            // room below: over a fire's heat a double jump will do, elsewhere the ground (or the water) well down
             float clear = ParagliderFeature.LiftAt(p.X, p.Y, p.Z) >= Glider.ThermalOpen ? Glider.ThermalClear : Glider.MinClear;
             float ground = w.Terrain.HeightAt(p), water = w.Terrain.WaterAt(p.X, p.Z);
             if (!float.IsNaN(water)) ground = Math.Max(ground, water);

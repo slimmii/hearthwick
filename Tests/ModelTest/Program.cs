@@ -1324,9 +1324,9 @@ static partial class Program
         {
             float yaw = MathF.Tau * k / 32f;
             float dx = -MathF.Sin(yaw), dz = -MathF.Cos(yaw), r = WorldLayout.SummitRadius + 0.5f;
-            // off the edge of the summit, the wing opening a jump's height over it
+            // off the edge of the summit, the wing open 4 m over it (lower than Glider.MinClear lets it: the hard case)
             var f = new Glider.Flight { X = pk.At.X + dx * r, Z = pk.At.Z + dz * r, Yaw = yaw, Speed = 4f, Vy = -2f };
-            f.Y = hf.Height(f.X, f.Z) + Glider.MinClear;
+            f.Y = hf.Height(f.X, f.Z) + 4f;
             float t = 0f, open = 0f, minInto = float.MaxValue;
             string end = null;
             while (end == null && t < 900f)

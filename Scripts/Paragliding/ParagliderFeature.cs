@@ -164,7 +164,7 @@ namespace Hearthwick.Paragliding
         public void RegisterMcp(McpRegistry r)
         {
             r.Add("glide", "The paraglider. In the air with the ground at least " + Glider.MinClear + " m below (over a burning campfire's heat, " +
-                "a jump will do), on=true opens the wing (as Space does then; jump first, input_tap jump). Flying: input_hold move_* steers " +
+                "a double jump will do), on=true opens the wing (as Space does then; jump first, input_tap jump). Flying: input_hold move_* steers " +
                 "toward that way (camera relative), sprint flies faster and sinks more, walk brakes, jump (or on=false) folds the wing. It " +
                 "lands by itself on the ground or in the water, and folds against a wall. go teleports the player off a summit's edge " +
                 "into the air, facing the valley, and opens the wing: 'summit' (the highest peak) or a peak's name (climb_state lists " +

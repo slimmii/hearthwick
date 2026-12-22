@@ -127,11 +127,11 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 any river (slowly, the deeper the slower), but not out into the lake or the sea.
 
 **Paragliding:** the paraglider is a medieval hang glider of canvas on rope-lashed poles. In the air with the ground at
-least 4 m below (jumped off a ledge, a roof, a cliff or a summit) Space opens it in place of the flip. It turns toward
+least 6 m below (jumped off a high roof, a cliff or a summit) Space opens it in place of the flip. It turns toward
 the way you steer, Shift flies faster and sinks more, Ctrl brakes, Space folds it again. It sets you down on the ground
 (you run on), in the water (you swim), or folds against a wall (you drop, and may take hold of the rock). From a summit it
-carries you far over the valley. The only rising air is over a burning campfire: a jump over one is enough to open the
-glider, and circling in the warm air (on the brakes is tightest) climbs.
+carries you far over the valley. The only rising air is over a burning campfire: a double jump over one is enough to
+open the glider, and circling in the warm air (on the brakes is tightest) climbs.
 
 **Ladders:** walk into a ladder to climb it, or toward its hatch from the floor above to climb down. The key that got
 you on keeps you going and the opposite one turns back; letting go hangs on, Shift climbs faster, Space drops off. The
