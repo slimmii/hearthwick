@@ -2,7 +2,8 @@
 // their piglets, living in the yards the world plan set out; the mountain goats on their ledges; the polar bears in the
 // dens of the caves, PolarBear.cs; the pods of dolphins off the coast, Dolphin.cs) and the small flying things (Flyers.cs: butterflies by day,
 // fireflies at night, bees at the hives, flocks of birds and little ground birds that fly up when you come close). Only
-// what is near the player is animated; the rest waits, hidden. Chickens go to roost at night; a player's new plot moves
+// what is near the player is animated; the rest waits, hidden. What is out of sight or far off takes fewer, longer steps
+// (Animal.Patience). Chickens go to roost at night; a player's new plot moves
 // the animals standing on it aside.
 using System;
 using System.Collections.Generic;
@@ -26,6 +27,8 @@ namespace Hearthwick.Ambient
         public readonly List<Animal> Animals = new();
         /// <summary>Animals cast shadows within this many metres of the player.</summary>
         const float ShadowRange = 40f;
+        /// <summary>Where the other players are this frame, and how much the animals shy from them (asked once, not for every animal).</summary>
+        readonly List<(Vector3 At, float Fright)> others = new();
 
         public void Init(GameWorld w)
         {
@@ -158,11 +161,14 @@ namespace Hearthwick.Ambient
             float dt = Mathf.Min((float)delta, 0.1f);
             // (where the player's eyes are: in an animal they hopped into, Hopping/)
             var player = world.Player.Here;
-            bool night = world.Time.Night > 0.6f, follower = SharedWorld.Follower, others = SharedWorld.Others.Count > 0;
+            bool night = world.Time.Night > 0.6f, follower = SharedWorld.Follower;
             float myFright = ((IAvatar)world.Player).Fright;
+            others.Clear();
+            foreach (var o in SharedWorld.Others) others.Add((o.Ground, o.Fright));
             foreach (var a in Animals)
             {
-                float d = new Vector2(a.Position.X - player.X, a.Position.Z - player.Z).Length();
+                var at = a.Position;
+                float d = new Vector2(at.X - player.X, at.Z - player.Z).Length();
                 // (a chicken someone is in stays up at night)
                 bool asleep = ((night && a is Chicken) || a.Away) && a.Hopper == null;
                 bool show = d < a.ShowRange && !asleep;
@@ -172,25 +178,33 @@ namespace Hearthwick.Ambient
                 if (follower)
                 {
                     // someone else's game runs it: ours follows
-                    if (show) { a.SetShadows(d < ShadowRange); a.FollowNet(dt); }
+                    if (!show) continue;
+                    a.SetShadows(d < ShadowRange);
+                    a.Waited += dt;
+                    if (a.Waited + dt < a.Patience(at)) continue;
+                    a.FollowNet(a.Waited);
+                    a.Waited = 0f;
                     continue;
                 }
                 // ours runs it: near any player (the others' too), shying from the nearest one (as much as what they are
                 // frightens it: a person, a dog, a bear, a fellow sheep)
-                if (!show && (!others || asleep)) { if (!show) a.Stray(); continue; }
                 var near = player;
-                float fright = myFright;
-                if (others)
+                float fright = myFright, nearest = SharedWorld.LocalAbsent ? float.MaxValue : d, theirs = float.MaxValue;
+                foreach (var o in others)
                 {
-                    var who = SharedWorld.Nearest(world.Player, a.Position, out float nd);
-                    if (nd >= a.ShowRange || asleep) { a.Stray(); continue; }
-                    near = who.Ground;
-                    fright = who.Fright;
+                    float od = new Vector2(o.At.X - at.X, o.At.Z - at.Z).Length();
+                    theirs = Mathf.Min(theirs, od);
+                    if (od < nearest) { nearest = od; near = o.At; fright = o.Fright; }
                 }
+                if (asleep || nearest >= a.ShowRange) { a.Stray(); continue; }
                 if (show) a.SetShadows(d < ShadowRange);
-                a.Step(dt, near, fright);
+                // (one another player sees too: every frame, their copy follows it)
+                a.Waited += dt;
+                if (a.Waited + dt < a.Patience(at) && theirs >= a.ShowRange) continue;
+                a.Step(a.Waited, near, fright);
+                a.Waited = 0f;
             }
-            flyers.Tick(dt, player);
+            if (!Sight.Blind) flyers.Tick(dt, player);
         }
 
         public void RegisterMcp(McpRegistry r)

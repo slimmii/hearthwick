@@ -103,6 +103,8 @@ namespace Hearthwick.Ambient
         /// roams where it was let go, and is saved so.</summary>
         internal bool freed;
         internal IAvatar petBy, treatBy;
+        /// <summary>How long it has not been animated (World/Sight.cs says how long that may be).</summary>
+        internal float waited;
         /// <summary>As it was born: a new game puts it back.</summary>
         internal (int Look, bool Pup, string Name, float Size, Vector3 At, float Yaw, Dog Leader) born;
 

@@ -102,13 +102,13 @@ namespace Hearthwick.Hopping
 
         static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 
-        /// <summary>Every animal there is to hop into.</summary>
-        public IEnumerable<IHoppable> All()
+        /// <summary>Every animal there is to hop into (free: now; most of the hundreds there are stand hidden, far away).</summary>
+        public IEnumerable<IHoppable> All(bool free = false)
         {
             foreach (var f in world.Features)
                 if (f is IHopSource src)
                     foreach (var h in src.Hoppables)
-                        if (Critter.Of(h.HopKind) != null) yield return h; // (a kind with no numbers yet, a dolphin: not one)
+                        if ((!free || h.HopFree) && Critter.Of(h.HopKind) != null) yield return h; // (a kind with no numbers yet, a dolphin: not one)
         }
 
         /// <summary>The animal of this id (IHoppable.HopId), or null.</summary>
@@ -135,13 +135,12 @@ namespace Hearthwick.Hopping
         /// <summary>The animal in reach the player faces most (and how well placed), or null.</summary>
         (IHoppable, float) Nearest(PlayerCharacter p, float reach)
         {
-            if (Problem(p) != null) return (null, float.MaxValue);
             var pp = p.GlobalPosition;
             IHoppable best = null;
             float bestScore = float.MaxValue;
-            foreach (var h in All())
+            foreach (var h in All(free: true))
             {
-                if (!h.HopFree || Critter.Of(h.HopKind) is not Critter c) continue;
+                if (Critter.Of(h.HopKind) is not Critter c) continue;
                 var q = h.HopNode.GlobalPosition;
                 float d = Flat(q, pp) - c.Radius * h.HopScale;
                 if (d > reach || Mathf.Abs(q.Y - pp.Y) > 2.2f) continue;
@@ -149,7 +148,8 @@ namespace Hearthwick.Hopping
                 float score = d - (to.LengthSquared() > 1e-4f ? to.Normalized().Dot(p.FacingDir) : 1f) * 0.8f;
                 if (score < bestScore) { bestScore = score; best = h; }
             }
-            return (best, bestScore);
+            // (asked last: there seldom is one in reach)
+            return best != null && Problem(p) == null ? (best, bestScore) : (null, float.MaxValue);
         }
 
         // ---- every frame

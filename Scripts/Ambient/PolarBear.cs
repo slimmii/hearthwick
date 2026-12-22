@@ -23,6 +23,7 @@ namespace Hearthwick.Ambient
         public bool Cub;
         public override string Kind => Cub ? "polar bear cub" : "polar bear";
         public override float ShowRange => 90f;
+        protected override float Room => 2.4f;
         public const float CubSize = 0.46f;
         /// <summary>How near a player may come before it rears up, and how soon it does so again.</summary>
         public const float NoticeRange = 6.5f, RearCooldown = 18f;

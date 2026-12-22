@@ -32,6 +32,7 @@ namespace Hearthwick.Ambient
         public int Slot;
         public override string Kind => Calf ? "dolphin calf" : "dolphin";
         public override float ShowRange => 160f;
+        protected override float Room => 3f;     // (it leaps)
         /// <summary>How near someone in the water comes before one swims over to look, and how many of a pod do.</summary>
         public const float CuriousRange = 32f, VisitGap = 1.4f;
         const int MaxVisitors = 2;

@@ -1,7 +1,9 @@
-// Small flying life, each kind one MultiMesh updated on the CPU every frame (a few dozen instances): butterflies
+// Small flying life, each kind one MultiMesh updated on the CPU (a few dozen instances): butterflies
 // fluttering over the meadows around the player by day, fireflies blinking at night, bees buzzing around the beehives,
 // flocks of birds circling over the village, the fields and the lake, and little birds hopping on the plaza and by the
 // fields that fly up when the player comes close and settle again elsewhere. Wings flap in Shaders/critter.gdshader.
+// What nobody looks at (World/Sight.cs) waits where it is, or takes longer steps. All of it is this game's own: nothing
+// is sent, and nothing in play goes by it.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -12,7 +14,7 @@ using Noise = Hearthwick.World.Noise;
 
 namespace Hearthwick.Ambient
 {
-    /// <summary>A MultiMesh of critters whose transforms, colours and custom data are rewritten every frame.</summary>
+    /// <summary>A MultiMesh of critters whose transforms, colours and custom data are rewritten whenever they move.</summary>
     public sealed class Swarm
     {
         public readonly MultiMeshInstance3D Node;
@@ -20,14 +22,16 @@ namespace Hearthwick.Ambient
         readonly float[] buf;
         readonly bool[] shown;
         readonly int count;
+        bool changed;            // (something was set or hidden since the last Commit)
         const int Stride = 20;   // transform 12 + colour 4 + custom 4
 
         public Swarm(string name, Mesh mesh, Material mat, int count, bool shadows = false)
         {
             this.count = count;
-            mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh, InstanceCount = count };
+            mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh, InstanceCount = count, VisibleInstanceCount = 0 };
             buf = new float[count * Stride];
             shown = new bool[count];
+            for (int i = 0; i < count; i++) PutAway(i);
             Node = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat, CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
             // instances move all over the place: never cull the node by its (stale) bounds. The box is the whole world,
             // the mountains in the north and their peaks too (the footprints in the snow, a campfire up there): a smaller
@@ -39,7 +43,7 @@ namespace Hearthwick.Ambient
 
         public void Set(int i, Transform3D t, Color c, Color custom)
         {
-            shown[i] = true;
+            shown[i] = changed = true;
             var b = t.Basis; int o = i * Stride;
             buf[o + 0] = b.Row0.X; buf[o + 1] = b.Row0.Y; buf[o + 2] = b.Row0.Z; buf[o + 3] = t.Origin.X;
             buf[o + 4] = b.Row1.X; buf[o + 5] = b.Row1.Y; buf[o + 6] = b.Row1.Z; buf[o + 7] = t.Origin.Y;
@@ -49,16 +53,20 @@ namespace Hearthwick.Ambient
         }
 
         /// <summary>Hides instance i (scaled to nothing).</summary>
-        public void Hide(int i)
+        public void Hide(int i) { if (shown[i]) PutAway(i); }
+
+        void PutAway(int i)
         {
             Set(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.0001f), new Vector3(0, -500, 0)), default, default);
             shown[i] = false;
         }
 
-        /// <summary>Hands the instances to the graphics card. Those after the last one shown are not drawn at all: a hidden
-        /// one costs as much as any other, and most of these are pools that are empty most of the time.</summary>
+        /// <summary>Hands the instances to the graphics card, if any of them changed. Those after the last one shown are not
+        /// drawn at all: a hidden one costs as much as any other, and most of these are pools that are empty most of the time.</summary>
         public void Commit()
         {
+            if (!changed) return;
+            changed = false;
             int n = count;
             while (n > 0 && !shown[n - 1]) n--;
             mm.VisibleInstanceCount = n;
@@ -74,7 +82,9 @@ namespace Hearthwick.Ambient
         float time, rain;
 
         // ---- butterflies
-        sealed class Fly { public Vector3 Anchor, Pos, Vel; public Color Col; public float Phase, Rest, Wander; public bool Alive; }
+        // (Search: how long till one without a home looks for one again; there may be none about, in the snow or out at sea)
+        sealed class Fly { public Vector3 Anchor, Pos, Vel; public Color Col; public float Phase, Rest, Wander, Search; public bool Alive; }
+        const float SearchAgain = 0.5f;
         readonly Swarm butterflySwarm;
         readonly Fly[] butterflies = new Fly[36];
         static readonly Color[] Wings = { Palette.Hex("#f6f2e6"), Palette.Hex("#f2c14e"), Palette.Hex("#e98a3a"), Palette.Hex("#7aa6e8"), Palette.Hex("#f3a6b8"), Palette.Hex("#b98ae0") };
@@ -95,7 +105,7 @@ namespace Hearthwick.Ambient
             public float Angle, Radius, Height, Speed, FlapT;
             public int Spot;                  // ground birds: their spot
             public Vector3 Pos, Vel, Target;
-            public float Yaw, HopT, PeckT, AwayT;
+            public float Yaw, HopT, PeckT, AwayT, Waited;
             public bool Flying;
             public Color Col;
         }
@@ -286,11 +296,12 @@ namespace Hearthwick.Ambient
             return new Vector3(c.X, world.HF.Height(c.X, c.Z), c.Z);
         }
 
-        void UpdateBirds(float dt, Vector3 player, bool day)
+        void UpdateBirds(float frame, Vector3 player, bool day)
         {
             for (int i = 0; i < birds.Count; i++)
             {
                 var b = birds[i];
+                float dt = frame;
                 if (!day) { birdSwarm.Hide(i); continue; }
                 if (b.Flock >= 0)
                 {
@@ -299,6 +310,8 @@ namespace Hearthwick.Ambient
                     b.FlapT += dt;
                     float wob = Mathf.Sin(time * 0.3f + b.Flock) * 4f;
                     var pos = new Vector3(c.X + Mathf.Cos(b.Angle) * (b.Radius + wob), c.Y + b.Height + Mathf.Sin(time * 0.7f + i) * 1.2f, c.Z + Mathf.Sin(b.Angle) * (b.Radius + wob));
+                    // (behind the player, and too far off for its shadow to cross the picture)
+                    if (!Sight.Sees(pos, 0.5f) && !Sight.Shades(pos)) continue;
                     var dir = new Vector3(-Mathf.Sin(b.Angle), 0, Mathf.Cos(b.Angle));
                     bool flapping = (b.FlapT % 5f) < 2.2f;
                     birdSwarm.Set(i, Facing(pos, dir, 1.6f, -0.25f), b.Col, new Color(flapping ? 1f : 0.08f, (i * 0.37f) % 1f, 0.5f, 1f));
@@ -307,6 +320,10 @@ namespace Hearthwick.Ambient
                 // ground birds: hop and peck; when the player comes close, fly up and away, then land somewhere else
                 float pd = new Vector2(player.X - b.Pos.X, player.Z - b.Pos.Z).Length();
                 if (pd > 140f) { birdSwarm.Hide(i); continue; }
+                b.Waited += dt;
+                if (!b.Flying && b.Waited + dt < Sight.Patience(b.Pos, 0.3f, 0.3f, 0.6f)) continue;
+                dt = b.Waited;
+                b.Waited = 0f;
                 if (!b.Flying && pd < 4.5f)
                 {
                     b.Flying = true;
@@ -395,6 +412,7 @@ namespace Hearthwick.Ambient
                 if (!on || rain > 0.03f + 0.3f * i / butterflies.Length) { f.Alive = false; butterflySwarm.Hide(i); continue; }
                 if (!f.Alive || new Vector2(f.Anchor.X - player.X, f.Anchor.Z - player.Z).Length() > 42f)
                 {
+                    if ((f.Search -= dt) > 0f) continue;
                     // a new home near the player, preferring meadows
                     Vector3 best = default; float bestScore = -1;
                     for (int k = 0; k < 6; k++)
@@ -404,13 +422,14 @@ namespace Hearthwick.Ambient
                         float score = Meadow(c.X, c.Z) + (float)rnd.NextDouble() * 0.5f;
                         if (score > bestScore) { bestScore = score; best = c; }
                     }
-                    if (bestScore < 0) { butterflySwarm.Hide(i); continue; }
+                    if (bestScore < 0) { f.Alive = false; f.Search = SearchAgain * (0.5f + (float)rnd.NextDouble()); butterflySwarm.Hide(i); continue; }
                     best.Y = world.HF.Height(best.X, best.Z);
                     f.Anchor = best;
                     f.Pos = best + new Vector3(0, 0.8f, 0);
                     f.Vel = Vector3.Zero;
                     f.Alive = true;
                 }
+                else if (!Sight.Sees(f.Pos, 0.3f)) continue;   // (it waits where it was last seen)
                 // flutter: a wandering steer around the anchor, bobbing, now and then a rest on a flower
                 if (f.Rest > 0)
                 {
@@ -442,12 +461,14 @@ namespace Hearthwick.Ambient
                 if (fade <= 0.01f) { f.Alive = false; fireflySwarm.Hide(i); continue; }
                 if (!f.Alive || new Vector2(f.Anchor.X - player.X, f.Anchor.Z - player.Z).Length() > 34f)
                 {
+                    if ((f.Search -= dt) > 0f) continue;
                     var c = Around(player, 3f, 28f);
-                    if (!Open(c.X, c.Z) || !Warm(c.X, c.Z)) { fireflySwarm.Hide(i); continue; }
+                    if (!Open(c.X, c.Z) || !Warm(c.X, c.Z)) { f.Alive = false; f.Search = SearchAgain * (0.5f + (float)rnd.NextDouble()); fireflySwarm.Hide(i); continue; }
                     c.Y = world.HF.Height(c.X, c.Z) + 0.4f + (float)rnd.NextDouble() * 1.8f;
                     f.Anchor = c; f.Pos = c; f.Alive = true;
                     f.Wander = (float)rnd.NextDouble() * Mathf.Tau;
                 }
+                else if (!Sight.Sees(f.Pos, 0.3f)) continue;
                 f.Wander += ((float)rnd.NextDouble() - 0.5f) * dt * 3f;
                 var drift = new Vector3(Mathf.Cos(f.Wander), Mathf.Sin(time * 0.7f + i) * 0.4f, Mathf.Sin(f.Wander)) * 0.35f;
                 var back = f.Anchor - f.Pos;
@@ -463,7 +484,7 @@ namespace Hearthwick.Ambient
             if (day)
                 foreach (var h in hives)
                 {
-                    if (new Vector2(h.X - player.X, h.Z - player.Z).Length() > 35f) continue;
+                    if (new Vector2(h.X - player.X, h.Z - player.Z).Length() > 35f || !Sight.Sees(h, 2f)) continue;
                     for (int k = 0; k < BeesPerHive && n < MaxBees; k++, n++)
                     {
                         float a = time * (1.6f + k * 0.35f) + k * 1.7f + h.X;

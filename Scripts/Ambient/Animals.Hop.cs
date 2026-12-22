@@ -14,7 +14,7 @@ namespace Hearthwick.Ambient
 
         public string HopId => "a" + Index;
         /// <summary>Its kind for hopping (Hopping/Model/Critter.cs).</summary>
-        public virtual string HopKind => GetType().Name.ToLowerInvariant();
+        public virtual string HopKind => Called;
         public string HopName => Kind switch
         {
             "chicken" => Loc.N("the chicken"), "duck" when this is Duck { Duckling: true } => Loc.N("the duckling"), "duck" => Loc.N("the duck"), "sheep" => Loc.N("the sheep"), "cow" => Loc.N("the cow"),
@@ -80,10 +80,10 @@ namespace Hearthwick.Ambient
         /// <summary>Left far from its yard (by a player who was in it), and nobody to see it: back home it goes.</summary>
         public virtual void Stray()
         {
-            var here = new P2(Position.X, Position.Z);
             if (!strayed) return;
-            if (Walkable != null || Away || (here - Home).Length < Radius * 2f + 12f) { strayed = false; return; }
             strayed = false;
+            var here = new P2(Position.X, Position.Z);
+            if (Walkable != null || Away || (here - Home).Length < Radius * 2f + 12f) return;
             P2? t = null;
             for (int i = 0; i < 6 && t == null; i++) t = PickTarget(Home, Radius);
             var to = t ?? Home;

@@ -643,7 +643,11 @@ namespace Hearthwick.Ambient
                     d.Watch = d.Person != null && d.Person.Present && !d.Waiting ? d.Person.Ground : nd < 12f ? near.Ground : null;
                 }
                 d.SetShadows(dist < ShadowRange);
-                d.Animate(dt);
+                // (as often as anybody could tell)
+                d.waited += dt;
+                if (d.waited + dt < Sight.Patience(p, 1.1f * d.Size, 0.8f * d.Size, d.Happy ? 1.5f : Mathf.Abs(d.Speed))) continue;
+                d.Animate(d.waited);
+                d.waited = 0f;
             }
             hearts?.Step(dt);
             Feeds(dt);

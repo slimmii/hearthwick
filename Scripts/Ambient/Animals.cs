@@ -19,6 +19,13 @@ namespace Hearthwick.Ambient
 
     public abstract partial class Animal : Node3D
     {
+        // Where it stands and whether it is shown, kept here as well: the feature asks all of the hundreds there are every
+        // frame, and an answer from the engine takes longer than all that is done with it.
+        Vector3 place;
+        bool shown = true;
+        public new Vector3 Position { get => place; set { place = value; base.Position = value; } }
+        public new bool Visible { get => shown; set { shown = value; base.Visible = value; } }
+
         public P2 Home;
         public float Radius = 5f;
         public float Yaw;
@@ -42,7 +49,10 @@ namespace Hearthwick.Ambient
         /// <summary>Can the player put a rope on it and lead it away?</summary>
         public virtual bool Leadable => false;
         /// <summary>What the prompts call it.</summary>
-        public virtual string Kind => GetType().Name.ToLowerInvariant();
+        public virtual string Kind => Called;
+        /// <summary>The name of its class in small letters ("chicken").</summary>
+        string Called => called ??= GetType().Name.ToLowerInvariant();
+        string called;
         /// <summary>Where a rope goes round its neck.</summary>
         public Vector3 NeckPoint => head.GlobalTransform * NeckLocal;
         protected virtual Vector3 NeckLocal => new(0, 0.02f, 0.06f);
@@ -71,6 +81,12 @@ namespace Hearthwick.Ambient
         protected bool Night => world.Time.Night > 0.6f;
         /// <summary>Hidden (and not animated) farther than this from the player.</summary>
         public virtual float ShowRange => 110f;
+        /// <summary>How long it has not been stepped (seconds).</summary>
+        public float Waited;
+        /// <summary>The room it takes at most, whatever it does (metres round, and high): for whether anybody sees it.</summary>
+        protected virtual float Room => 1.5f;
+        /// <summary>How long it may go without a step before anybody could tell (World/Sight.cs). On a rope it takes one every frame.</summary>
+        public float Patience(Vector3 at) => State == AnimalState.Led ? 0f : Sight.Patience(at, Room, Room, speed);
 
         /// <summary>What it was made from: a look may go by it without a throw of its dice (rnd), which what it does next goes by.</summary>
         protected int Seed;

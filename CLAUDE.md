@@ -746,6 +746,19 @@ README.md has the overview, controls and the extension points.
   20 ms every few seconds. MCP `hitches` (`clear`, `threshold`, `worst`) lists the long frames since: what each phase took,
   how much of it on the CPU (little means waiting, often on another program), the features' ticks, the garbage, the
   pipelines compiled; `--hitches[=ms]` writes them to the log as well.
+- **What nobody sees costs next to nothing** (`World/Sight.cs`): `Sight.Sees(at, radius, height)` says whether something is in
+  the main camera's view (widened by 20 degrees, so it is ready before it comes into the picture) or throws its shadow into
+  it, `Sight.Patience(..., speed)` how long it may go without a step before anybody could tell (till it has moved on by a
+  pixel, a tenth of a second at most and out of sight); it is then stepped by all of the time it waited. People out of sight
+  are not posed (`CharacterRig.Watched`): their time and their stride go on, so their footprints do, and come into sight they
+  stand at once as they should by now. The player's own (`Always`), one in a viewport of its own and the poses whose hands are
+  there for something (a rod, reins, oars, a guitar) always are: a new `RigPose` too, unless it is let into that list. Horses
+  are worked out four times a second there, dogs and animals by their patience, villagers far from every player walk a few
+  steps a second, butterflies and fireflies wait where they are. Only how it looks may wait: what another player's copy
+  follows goes on every frame near them (`AmbientFeature.Tick`). In a game without a window nobody sees anything
+  (`Sight.Blind`). Whatever is newly animated every frame should ask it.
+  In a loop over hundreds ask the engine for nothing: an animal keeps its `Position` and `Visible` itself (so move and show it
+  through those, never through the `Node3D`), and the cheap tests come first (`HopFeature.Nearest`).
 - **Loading** (`UI/LoadingScreen.cs`, `GameWorld.GenerateSteps`, `Core/LoadStep.cs`): the world is built behind a loading
   screen a step a frame (each feature's `Init` is one; the layout, the heights and the terrain's data run off the main
   thread), with the world's node `Disabled` till it is `Ready`. So a frame passes between one feature's `Init` and the
