@@ -19,11 +19,23 @@ namespace Hearthwick.SeaLife
         static readonly Color Ink = C("#2a2320"), White = C("#fbf7ee");
         static Color Shade(Color c, float s) => s >= 0f ? c.Lightened(s) : c.Darkened(-s);
 
-        static Mesh Make(Action<MeshBuilder> build, Material mat = null)
+        /// <summary>A mesh built when it is first asked for, or ahead off the main thread (All, Art/Baked.cs). The material is
+        /// made here, on the thread that asks.</summary>
+        static Baked Bake(Action<MeshBuilder> build, Material mat = null)
         {
-            var b = new MeshBuilder(mat ?? SeaMat.Still);
-            build(b);
-            return b.ToMesh();
+            mat ??= SeaMat.Still;
+            return new Baked(() => { var b = new MeshBuilder(mat); build(b); return b; });
+        }
+
+        /// <summary>Every creature's mesh, to build ahead (SeaCreaturesFeature starts them at load).</summary>
+        public static IEnumerable<Baked> All()
+        {
+            yield return TurtleB;
+            foreach (int s in new[] { -1, 1 }) foreach (bool front in new[] { true, false }) yield return FlipperB(s, front);
+            yield return RayB; yield return WhaleB; yield return WhaleFinB(-1); yield return WhaleFinB(1);
+            yield return JellyB; yield return OctopusHeadB;
+            for (int k = 0; k < 4; k++) yield return OctopusArmB(k);
+            yield return SeahorseB;
         }
 
         /// <summary>The plain shapes of the Lowest level: half the rounds, none of the little things.</summary>
@@ -52,7 +64,7 @@ namespace Hearthwick.SeaLife
         static readonly Color Skin = C("#7fae6a"), ShellC = C("#5f4226"), Plastron = C("#efe0b0"), Barnacle = C("#d9d2c0");
         /// <summary>The joints of a turtle's flippers: the front ones, the back ones (of the right side; x mirrored).</summary>
         public static readonly Vector3 FrontJoint = new(0.36f, 0.02f, -0.36f), BackJoint = new(0.3f, 0f, 0.42f);
-        static Mesh turtle; static readonly Mesh[] flippers = new Mesh[4];
+        static Baked turtle; static readonly Baked[] flippers = new Baked[4];
 
         /// <summary>The middles of its back's scutes, in the shell's outline (-1..1).</summary>
         static readonly Vector2[] Scutes = { new(0, -0.72f), new(0, -0.4f), new(0, -0.02f), new(0, 0.36f), new(0, 0.7f), new(0.5f, -0.56f), new(0.62f, -0.18f), new(0.6f, 0.22f), new(0.44f, 0.58f), new(-0.5f, -0.56f), new(-0.62f, -0.18f), new(-0.6f, 0.22f), new(-0.44f, 0.58f) };
@@ -64,7 +76,8 @@ namespace Hearthwick.SeaLife
             return Mix(C("#e4e6b4"), under ? Skin.Lerp(Plastron, 0.6f) : Skin, w * 2.2f);
         }
 
-        public static Mesh Turtle => turtle ??= Make(b =>
+        public static Mesh Turtle => TurtleB.Mesh;
+        static Baked TurtleB => turtle ??= Bake(b =>
         {
             int rows = N(20, 9), m = N(66, 22);
             var g = new Vector3[rows + 1, m]; var gap = new float[rows + 1, m]; var near = new float[rows + 1, m];
@@ -105,10 +118,11 @@ namespace Hearthwick.SeaLife
         });
 
         /// <summary>A flipper, from its joint out to its side (s -1 the left, +1 the right): a blade that sweeps back to a point.</summary>
-        public static Mesh Flipper(int s, bool front)
+        public static Mesh Flipper(int s, bool front) => FlipperB(s, front).Mesh;
+        static Baked FlipperB(int s, bool front)
         {
             int at = (front ? 0 : 2) + (s > 0 ? 1 : 0);
-            return flippers[at] ??= Make(b =>
+            return flippers[at] ??= Bake(b =>
             {
                 float L = front ? 0.68f : 0.32f, W = front ? 0.125f : 0.1f; int n = front ? N(10, 5) : N(6, 4);
                 var wide = new[] { 0.75f, 1f, 0.98f, 0.86f, 0.66f, 0.45f, 0.24f, 0f };
@@ -128,8 +142,9 @@ namespace Hearthwick.SeaLife
 
         // ---------------------------------------------------------------- ray (a manta, 2.5 m across)
 
-        static Mesh ray;
-        public static Mesh Ray => ray ??= Make(b =>
+        static Baked ray;
+        public static Mesh Ray => RayB.Mesh;
+        static Baked RayB => ray ??= Bake(b =>
         {
             Color back = C("#33507f"), belly = C("#eef2f4"), pale = C("#c4d6ea"), dark = C("#20345c");
             int n = N(13, 6), m = N(14, 5);
@@ -185,7 +200,7 @@ namespace Hearthwick.SeaLife
             new[] { 3.4f, 0.47f, 0.57f, 0.23f }, new[] { 4f, 0.32f, 0.4f, 0.25f }, new[] { 4.6f, 0.2f, 0.2f, 0.26f },
         };
         public static readonly Vector3 WhaleJoint = new(1.3f, -0.65f, -2f);
-        static Mesh whale; static readonly Mesh[] whaleFins = new Mesh[2];
+        static Baked whale; static readonly Baked[] whaleFins = new Baked[2];
 
         /// <summary>The skin at t (0 the nose .. 1 the tail) and an angle (0 under the belly, half a turn the back).</summary>
         static Vector3 WSkin(float t, float a, out float[] key)
@@ -197,7 +212,8 @@ namespace Hearthwick.SeaLife
             return new(Mathf.Sin(a) * key[1], key[3] - c * key[2] * (c > 0f ? 0.86f : 1f), key[0]);
         }
 
-        public static Mesh Whale => whale ??= Make(b =>
+        public static Mesh Whale => WhaleB.Mesh;
+        static Baked WhaleB => whale ??= Bake(b =>
         {
             int rows = N(30, 14), m = N(44, 16);
             var g = new Vector3[rows + 1, m]; var mid = new Vector3[rows + 1];
@@ -261,7 +277,8 @@ namespace Hearthwick.SeaLife
         }, SeaMat.Whale);
 
         /// <summary>Its long fin, scalloped in front, white beneath.</summary>
-        public static Mesh WhaleFin(int s) => whaleFins[s > 0 ? 1 : 0] ??= Make(b =>
+        public static Mesh WhaleFin(int s) => WhaleFinB(s).Mesh;
+        static Baked WhaleFinB(int s) => whaleFins[s > 0 ? 1 : 0] ??= Bake(b =>
         {
             int n = N(13, 6); var cut = new Vector2[] { new(-1f, 0f), new(-0.6f, 0.9f), new(0.1f, 0.8f), new(1f, 0f), new(0.1f, -0.7f), new(-0.6f, -0.9f) };
             var g = new Vector3[n + 1, 6]; var mid = new Vector3[n + 1];
@@ -276,8 +293,9 @@ namespace Hearthwick.SeaLife
 
         // ---------------------------------------------------------------- jellyfish (its bell half a metre; coloured per instance)
 
-        static Mesh jelly;
-        public static Mesh Jelly => jelly ??= Make(b =>
+        static Baked jelly;
+        public static Mesh Jelly => JellyB.Mesh;
+        static Baked JellyB => jelly ??= Bake(b =>
         {
             Color c = Colors.White, deep = new(0.8f, 0.8f, 0.8f), soft = new(0.9f, 0.9f, 0.9f);
             int m = N(24, 12);
@@ -313,9 +331,10 @@ namespace Hearthwick.SeaLife
         // ---------------------------------------------------------------- octopus (sitting, about 0.9 m high)
 
         static readonly Color OSkin = C("#e07a5a"), OPale = C("#f7c9b0");
-        static Mesh octoHead; static readonly Mesh[] octoArms = new Mesh[4];
+        static Baked octoHead; static readonly Baked[] octoArms = new Baked[4];
 
-        public static Mesh OctopusHead => octoHead ??= Make(b =>
+        public static Mesh OctopusHead => OctopusHeadB.Mesh;
+        static Baked OctopusHeadB => octoHead ??= Bake(b =>
         {
             // the mantle: a soft bag with warts, over a neck
             int rows = N(18, 9), m = N(26, 12);
@@ -350,7 +369,8 @@ namespace Hearthwick.SeaLife
         });
 
         /// <summary>An arm along +X from the octopus' middle, lying on the ground: two rows of suckers, its tip curled up (four kinds).</summary>
-        public static Mesh OctopusArm(int kind) => octoArms[kind & 3] ??= Make(b =>
+        public static Mesh OctopusArm(int kind) => OctopusArmB(kind).Mesh;
+        static Baked OctopusArmB(int kind) => octoArms[kind & 3] ??= Bake(b =>
         {
             int seed = 300 + (kind & 3) * 7, n = N(16, 9);
             float len = 0.7f + 0.4f * H(seed, 1), w = (H(seed, 2) - 0.5f) * 0.9f; const float curl = 0.72f;
@@ -373,8 +393,9 @@ namespace Hearthwick.SeaLife
 
         // ---------------------------------------------------------------- sea horse (0.43 m; coloured per instance)
 
-        static Mesh seahorse;
-        public static Mesh Seahorse => seahorse ??= Make(b =>
+        static Baked seahorse;
+        public static Mesh Seahorse => SeahorseB.Mesh;
+        static Baked SeahorseB => seahorse ??= Bake(b =>
         {
             Color c = Foliage(0f), pale = World.Foliage.Tint(Colors.White);
             // from its neck down to the curled tail, in rings of armour

@@ -1,7 +1,7 @@
 // The sunken places off the coast (where: Model/SeaPlaces.cs, from the seed; their meshes: SeaRuinMeshes.cs): two wrecks,
 // the drowned town of Underholm round its chapel, a lighthouse that stands up out of the deep, and the crystal grotto at
-// the bottom of the trench. A place is built when someone first comes near it, and drawn while the camera is under the
-// water. One swims in at the doors and out at the broken roofs. The chapel's bell still rings (E): the authority is
+// the bottom of the trench. A place is made off the main thread when someone first comes near it, put in a part a frame,
+// and drawn while the camera is under the water. One swims in at the doors and out at the broken roofs. The chapel's bell still rings (E): the authority is
 // asked, and every game hears it; and it tolls by itself every few hours by the shared clock, for whoever is looking for
 // the town. Nothing is saved.
 //
@@ -79,6 +79,9 @@ namespace Hearthwick.SeaLife
             public SeaPlace Place;
             public Node3D Node;
             public int Built;
+            /// <summary>The parts made off the main thread (Start), in order: null till each is there.</summary>
+            public Made[] Ready;
+            public System.Threading.Tasks.Task Making;
             public bool Done => Built >= Place.Parts.Count;
         }
 
@@ -124,11 +127,14 @@ namespace Hearthwick.SeaLife
             foreach (var s in sites)
             {
                 float far = MathF.Min(Off(s.Place, c), Off(s.Place, me));
-                // (a thing a frame: whoever swims this far has time)
-                if (!s.Done && far < (s.Place.Kind == SeaPlaceKind.Town ? BuildTown : Build) && !building) { building = true; BuildNext(s); }
+                // (made off the main thread, put in a thing a frame: whoever swims this far has time)
+                if (!s.Done && far < (s.Place.Kind == SeaPlaceKind.Town ? BuildTown : Build) && !building)
+                {
+                    if (s.Making == null && s.Ready == null) Start(s);
+                    building = BuildNext(s);
+                }
                 if (s.Node != null) { bool show = under && far < Sight; if (s.Node.Visible != show) s.Node.Visible = show; }
             }
-            if (growing.Count > 0) Grown();
             // (the same hour in every game, so nothing is sent; only under the water one hears it)
             int hour = (int)world.Time.Hour;
             if (hour != tolled) { if (tolled >= 0 && hour % TollHours == 0 && under && bell?.JustTolled == false) bell.Toll(); tolled = hour; }
@@ -182,10 +188,21 @@ namespace Hearthwick.SeaLife
 
         // ---------------------------------------------------------------- building
 
-        void BuildNext(Site s)
+        /// <summary>What a part is made of, worked out off the main thread (Make): its meshes, their creases shaded, the moss
+        /// grown on it and the faces one bumps into. Putting it in (Put) is all that is left for the main thread.</summary>
+        sealed class Made
         {
-            if (s.Node == null) { s.Node = new Node3D { Name = s.Place.Id, Visible = false }; AddChild(s.Node); }
-            var part = s.Place.Parts[s.Built++];
+            public SeaPart Part;
+            public Transform3D Xf;
+            public MeshBuilder Shown, Dress, Moss;
+            public Vector3[] Faces;
+        }
+
+        /// <summary>Makes part i of a place (any thread: what it reads of the engine is passed in). moss: grow it too (only
+        /// to look at: not without a screen).</summary>
+        static Made Make(SeaPlace place, int i, Heightfield hf, bool plain, bool grow)
+        {
+            var part = place.Parts[i];
             var b = new MeshBuilder(SeaMat.Ruin) { Coarse = 1, Bevel = 0.022f };   // (one bumps into these very faces: alike at every graphics level)
             var d = new MeshBuilder(SeaMat.Ruin);                                  // what it is dressed with: only to look at
             MeshBuilder look = null;                                               // what one sees of it, where that is finer than what one bumps into
@@ -206,23 +223,70 @@ namespace Hearthwick.SeaLife
                 case SeaPartKind.Fountain: SeaRuinMeshes.Fountain(b); SeaRuinMeshes.FountainDress(d); moss = 0.3f; cell = 0.45f; size = 0.32f; break;
                 case SeaPartKind.Column: SeaRuinMeshes.Column(b, part.Seed); SeaRuinMeshes.ColumnDress(d, part.Seed); moss = 0.6f; cell = 0.34f; size = 0.3f; break;
                 case SeaPartKind.Lighthouse: SeaRuinMeshes.Lighthouse(b); SeaRuinMeshes.LighthouseDress(d); moss = 0.55f; cell = 0.55f; size = 0.42f; break;
-                case SeaPartKind.Grotto: SeaRuinMeshes.Grotto(b); if (!GraphicsFeature.Started.PlainShapes) SeaRuinMeshes.Grotto(look = new MeshBuilder(SeaMat.Ruin), true); SeaRuinMeshes.GrottoDress(d); moss = 0.8f; cell = 0.8f; size = 0.55f; break;
+                case SeaPartKind.Grotto: SeaRuinMeshes.Grotto(b); if (!plain) SeaRuinMeshes.Grotto(look = new MeshBuilder(SeaMat.Ruin), true); SeaRuinMeshes.GrottoDress(d); moss = 0.8f; cell = 0.8f; size = 0.55f; break;
             }
-            var node = new Node3D { Name = part.Kind.ToString(), Transform = new Transform3D(turn, at) };
+            var xf = new Transform3D(turn, at);
             // (weathered and overgrown as Tidecoil is: the deeper the darker and greener)
-            float up = at.Y - s.Place.Surface;
+            float up = at.Y - place.Surface;
             foreach (var m in new[] { b, d, look })
             {
                 if (m == null) continue;
                 m.Split(SeaMat.Ruin, SeaMat.Still, c => c.A < 0.4f);
                 if (moss > 0f) Nagas.NagaMoss.Weather(m, SeaMat.Still, up, SeaRuinMeshes.Leaves);
             }
-            node.AddChild(new MeshInstance3D { Mesh = (look ?? b).ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-            if (!d.IsEmpty) node.AddChild(new MeshInstance3D { Name = "Dress", Mesh = d.ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-            if (moss > 0f && DisplayServer.GetName() != "headless") Grow(node, b, new Transform3D(turn, at), up, new Nagas.NagaMoss.Growth(moss, cell, false, size), part.Seed + s.Built * 13);
+            MeshBuilder green = null;
+            if (moss > 0f && grow)
+            {
+                bool Under(Vector3 p) { var q = xf * p; return q.Y < hf.Height(q.X, q.Z) - 0.15f; }
+                green = Nagas.NagaMoss.Grow(b, SeaMat.Still, SeaMat.Still, 700 + part.Seed + (i + 1) * 13, new Nagas.NagaMoss.Growth(moss, cell, false, size), plain, Under, up);
+                if (green.IsEmpty) green = null;
+            }
+            var made = new Made { Part = part, Xf = xf, Shown = look ?? b, Dress = d.IsEmpty ? null : d, Moss = green, Faces = b.Faces() };
+            made.Shown.Prepare(); made.Dress?.Prepare(); made.Moss?.Prepare();
+            return made;
+        }
+
+        /// <summary>Starts making a place's parts off the main thread, one after the other; Tick puts them in a frame each.</summary>
+        void Start(Site s)
+        {
+            // (the materials are made here, on the main thread, before anything off it asks for them)
+            _ = SeaMat.Ruin; _ = SeaMat.Still; _ = SeaRuinMeshes.Leaves;
+            var hf = world.HF; bool plain = GraphicsFeature.Started.PlainShapes, grow = DisplayServer.GetName() != "headless";
+            var place = s.Place; var ready = s.Ready = new Made[place.Parts.Count];
+            s.Making = System.Threading.Tasks.Task.Run(() =>
+            {
+                for (int i = 0; i < ready.Length; i++) System.Threading.Volatile.Write(ref ready[i], Make(place, i, hf, plain, grow));
+            });
+        }
+
+        /// <summary>Puts in the next part of a place: the one made off the main thread if it is there, else made now (the MCP
+        /// tools build a place at once). False: it is not ready yet.</summary>
+        bool BuildNext(Site s, bool wait = false)
+        {
+            var made = s.Ready == null ? null : System.Threading.Volatile.Read(ref s.Ready[s.Built]);
+            if (made == null)
+            {
+                if (s.Making is { IsFaulted: true } t) { GD.PushError($"the sunken place {s.Place.Id} was not made: {t.Exception}"); s.Making = null; s.Ready = null; }
+                if (s.Making != null && !wait) return false;
+                if (s.Making != null) s.Making.Wait();
+                made = s.Ready?[s.Built] ?? Make(s.Place, s.Built, world.HF, GraphicsFeature.Started.PlainShapes, DisplayServer.GetName() != "headless");
+            }
+            Put(s, made);
+            return true;
+        }
+
+        void Put(Site s, Made made)
+        {
+            if (s.Node == null) { s.Node = new Node3D { Name = s.Place.Id, Visible = false }; AddChild(s.Node); }
+            s.Built++;
+            var part = made.Part;
+            var node = new Node3D { Name = part.Kind.ToString(), Transform = made.Xf };
+            node.AddChild(new MeshInstance3D { Mesh = made.Shown.ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            if (made.Dress != null) node.AddChild(new MeshInstance3D { Name = "Dress", Mesh = made.Dress.ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            if (made.Moss != null) node.AddChild(new MeshInstance3D { Name = "Moss", Mesh = made.Moss.ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             // (what one sees is what one bumps into)
             var body = new StaticBody3D { CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
-            body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = b.Faces(), BackfaceCollision = true } });
+            body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = made.Faces, BackfaceCollision = true } });
             node.AddChild(body);
             void Light(Vector3 p, string hex, float energy, float range) => node.AddChild(new OmniLight3D
             {
@@ -253,32 +317,6 @@ namespace Hearthwick.SeaLife
                     break;
             }
             s.Node.AddChild(node);
-        }
-
-        /// <summary>The moss on a part, grown off the main thread and put in when it is there.</summary>
-        void Grow(Node3D node, MeshBuilder stone, Transform3D xf, float up, Nagas.NagaMoss.Growth how, int seed)
-        {
-            var hf = world.HF; bool plain = GraphicsFeature.Started.PlainShapes; Material still = SeaMat.Still;
-            growing.Add((node, System.Threading.Tasks.Task.Run(() =>
-            {
-                bool Under(Vector3 p) { var q = xf * p; return q.Y < hf.Height(q.X, q.Z) - 0.15f; }
-                return Nagas.NagaMoss.Grow(stone, still, still, 700 + seed, how, plain, Under, up);
-            })));
-        }
-
-        readonly List<(Node3D Node, System.Threading.Tasks.Task<MeshBuilder> Moss)> growing = new();
-
-        void Grown()
-        {
-            for (int i = 0; i < growing.Count; i++)
-            {
-                var (node, moss) = growing[i];
-                if (!moss.IsCompleted) continue;
-                growing.RemoveAt(i);
-                if (moss.IsFaulted) GD.PushError("the ruins' moss did not grow: " + moss.Exception);
-                else if (IsInstanceValid(node) && !moss.Result.IsEmpty) node.AddChild(new MeshInstance3D { Name = "Moss", Mesh = moss.Result.ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-                return;
-            }
         }
 
         // ---------------------------------------------------------------- MCP
@@ -318,7 +356,7 @@ namespace Hearthwick.SeaLife
                             at = new Vector3(q2.X, part.Y + y, q2.Z); yaw = part.Yaw + Mathf.Pi;
                         }
                         var site = sites.First(q => q.Place == pl);
-                        while (!site.Done) BuildNext(site);
+                        while (!site.Done) BuildNext(site, true);
                         await DiveTo(c, at, yaw);
                     }
                     if (a.Bool("ring", false))

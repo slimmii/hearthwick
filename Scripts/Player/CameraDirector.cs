@@ -107,7 +107,7 @@ namespace Hearthwick.Player
             bool typing = GameInput.Typing;
             if ((Mode == CamMode.Follow || Mode == CamMode.Orbit) && !typing)
             {
-                float turn = (Input.IsActionPressed(GameInput.CamRight) ? 1 : 0) - (Input.IsActionPressed(GameInput.CamLeft) ? 1 : 0);
+                float turn = (Input.IsActionPressed(Names.Of(GameInput.CamRight)) ? 1 : 0) - (Input.IsActionPressed(Names.Of(GameInput.CamLeft)) ? 1 : 0);
                 if (turn != 0) { Yaw -= turn * dt * 2.0f; lastManual = Time.GetTicksMsec() / 1000.0; }
             }
             switch (Mode)
@@ -187,10 +187,10 @@ namespace Hearthwick.Player
             if (Mode == CamMode.Orbit && OrbitPanLimit.X < 1e5f && !GameInput.Typing)
             {
                 var move = Vector2.Zero;
-                if (Input.IsActionPressed(GameInput.Forward)) move.Y -= 1;
-                if (Input.IsActionPressed(GameInput.Back)) move.Y += 1;
-                if (Input.IsActionPressed(GameInput.Left)) move.X -= 1;
-                if (Input.IsActionPressed(GameInput.Right)) move.X += 1;
+                if (Input.IsActionPressed(Names.Of(GameInput.Forward))) move.Y -= 1;
+                if (Input.IsActionPressed(Names.Of(GameInput.Back))) move.Y += 1;
+                if (Input.IsActionPressed(Names.Of(GameInput.Left))) move.X -= 1;
+                if (Input.IsActionPressed(Names.Of(GameInput.Right))) move.X += 1;
                 if (move != Vector2.Zero)
                 {
                     var m = (Forward * -move.Y + Right * move.X) * dt * Distance * 0.8f;

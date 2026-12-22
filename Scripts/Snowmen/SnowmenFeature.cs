@@ -916,7 +916,7 @@ namespace Hearthwick.Snowmen
                     GameInput.Hold(GameInput.Forward, secs);
                     ulong end = Godot.Time.GetTicksMsec() + (ulong)(secs * 1000);
                     while (Godot.Time.GetTicksMsec() < end && Rolling && HeldRadius < want) await c.Frames(1);
-                    Input.ActionRelease(GameInput.Forward);
+                    Input.ActionRelease(Names.Of(GameInput.Forward));
                     GameInput.ReleaseHeld();
                     await c.Frames(3);
                     if (!a.Bool("keep", false) && Held is SnowPile h && h.Rolling) { LetGo(Me, h, quiet: true); await c.WaitUntil(() => Held == null, 5, "letting go"); }

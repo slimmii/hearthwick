@@ -60,6 +60,11 @@ namespace Hearthwick.Core
         public bool Ready { get; private set; }
 
         public T Feature<T>() where T : class => Features.OfType<T>().FirstOrDefault();
+        /// <summary>How long each feature's Tick took in the last frame, in microseconds, in the order of Features
+        /// (World/Hitches.cs reads it to say what a long frame was spent on).</summary>
+        public long[] TickUs = Array.Empty<long>();
+        /// <summary>What each feature's Tick has allocated since the start, in bytes (the garbage collector's pauses come of it).</summary>
+        public long[] TickBytes = Array.Empty<long>();
 
         public override void _EnterTree() { Current = this; }
 
@@ -212,10 +217,17 @@ namespace Hearthwick.Core
             if (!Ready) return;
             float dt = (float)delta;
             InteractUsed = false;
-            foreach (var f in Features)
+            if (TickUs.Length != Features.Count) { TickUs = new long[Features.Count]; TickBytes = new long[Features.Count]; }
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), b0 = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < Features.Count; i++)
             {
+                var f = Features[i];
                 try { f.Tick(dt); }
                 catch (Exception ex) { GD.PrintErr($"[world] {f.GetType().Name}.Tick: {ex.Message}"); }
+                long t1 = System.Diagnostics.Stopwatch.GetTimestamp(), b1 = GC.GetAllocatedBytesForCurrentThread();
+                TickUs[i] = (t1 - t0) * 1_000_000 / System.Diagnostics.Stopwatch.Frequency;
+                TickBytes[i] += b1 - b0;
+                t0 = t1; b0 = b1;
             }
             UpdateFocus();
             if (Mode == GameMode.Play && Focus != null && !InteractUsed && GameInput.JustPressed(GameInput.Interact)) Interact(Focus);

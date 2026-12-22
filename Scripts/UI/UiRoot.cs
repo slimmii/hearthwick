@@ -47,14 +47,14 @@ namespace Hearthwick.UI
         {
             var w = GameWorld.Current;
             if (w == null) return;
-            if (e.IsActionPressed(GameInput.Cancel) && !e.IsEcho())
+            if (e.IsActionPressed(Names.Of(GameInput.Cancel)) && !e.IsEcho())
             {
                 if (Pause.Visible) { Pause.Close(); GetViewport().SetInputAsHandled(); }
                 else if (w.Mode == GameMode.Play) { Pause.Open(); GetViewport().SetInputAsHandled(); }
             }
             else if (GameInput.Typing && e is InputEventKey) return;   // (keys typed into a field are not shortcuts)
-            else if (e.IsActionPressed(GameInput.ToggleHud) && !e.IsEcho()) Hud.ToggleHelp();
-            else if (e.IsActionPressed(GameInput.Customize) && !e.IsEcho() && w.Mode == GameMode.Play && w.Player.Riding == null)
+            else if (e.IsActionPressed(Names.Of(GameInput.ToggleHud)) && !e.IsEcho()) Hud.ToggleHelp();
+            else if (e.IsActionPressed(Names.Of(GameInput.Customize)) && !e.IsEcho() && w.Mode == GameMode.Play && w.Player.Riding == null)
                 Main.Instance.OpenCreator(editing: true);
         }
     }

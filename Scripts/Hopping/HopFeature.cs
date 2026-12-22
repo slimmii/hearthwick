@@ -230,14 +230,14 @@ namespace Hearthwick.Hopping
             if (body == null || !IsInstanceValid(body) || phase == Phase.None) return;
             float dt = (float)delta;
             bool keysOn = phase == Phase.Away && world.Mode == GameMode.Play && !GameInput.Typing;
-            var input = keysOn ? Input.GetVector(GameInput.Left, GameInput.Right, GameInput.Forward, GameInput.Back) : Vector2.Zero;
+            var input = keysOn ? Input.GetVector(Names.Of(GameInput.Left), Names.Of(GameInput.Right), Names.Of(GameInput.Forward), Names.Of(GameInput.Back)) : Vector2.Zero;
             var cam = world.Cam;
             var wish = input == Vector2.Zero ? Vector3.Zero : cam.Forward * -input.Y + cam.Right * input.X;
             if (wish.LengthSquared() > 1f) wish = wish.Normalized();
             bool jump = keysOn && GameInput.JustPressedAnyway(GameInput.Jump);
-            bool held = keysOn && Input.IsActionPressed(GameInput.Jump);
-            bool sprint = keysOn && Input.IsActionPressed(GameInput.Sprint);
-            bool slow = keysOn && Input.IsActionPressed(GameInput.Walk);
+            bool held = keysOn && Input.IsActionPressed(Names.Of(GameInput.Jump));
+            bool sprint = keysOn && Input.IsActionPressed(Names.Of(GameInput.Sprint));
+            bool slow = keysOn && Input.IsActionPressed(Names.Of(GameInput.Walk));
             // getting up: moving or jumping ends lying down, sitting, grazing
             if (wish.LengthSquared() > 0.09f || jump) grazeKept = false;
             if (act != HopAct.None && (wish.LengthSquared() > 0.09f || jump) && !(act == HopAct.Graze && grazeHeld && wish.LengthSquared() <= 0.09f))
@@ -272,8 +272,8 @@ namespace Hearthwick.Hopping
             if (world.Mode != GameMode.Play || GameInput.Typing) return;
             if (GameInput.JustPressedAnyway(BecomeFeature.Action)) { Back(); return; }
             if (GameInput.JustPressedAnyway(GameInput.Interact)) Call();
-            if (Input.IsActionPressed(GameInput.Emote) || body.Speed > 0.6f || !body.Grounded) grazeKept = false;
-            grazeHeld = (Input.IsActionPressed(GameInput.Emote) || grazeKept) && body.Grounded;
+            if (Input.IsActionPressed(Names.Of(GameInput.Emote)) || body.Speed > 0.6f || !body.Grounded) grazeKept = false;
+            grazeHeld = (Input.IsActionPressed(Names.Of(GameInput.Emote)) || grazeKept) && body.Grounded;
             if (grazeHeld && act != HopAct.Graze && body.Speed < 0.6f) { act = HopAct.Graze; actT = 0f; }
             else if (!grazeHeld && act == HopAct.Graze) { act = HopAct.None; actT = 0f; }
             if (GameInput.JustPressedAnyway(GameInput.Skip) && (critter.Rests || critter.Sits))

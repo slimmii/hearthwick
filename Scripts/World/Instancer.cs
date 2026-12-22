@@ -251,13 +251,13 @@ namespace Hearthwick.World
             if (cache.TryGetValue(key, out var m)) return m;
             shader ??= GD.Load<Shader>("res://Shaders/foliage.gdshader");
             m = new ShaderMaterial { Shader = shader };
-            m.SetShaderParameter("sway", amount);
-            m.SetShaderParameter("sway_start", start);
-            m.SetShaderParameter("sway_height", height);
-            m.SetShaderParameter("sway_speed", speed);
-            m.SetShaderParameter("push", push);
-            m.SetShaderParameter("push_height", pushHeight);
-            m.SetShaderParameter("push_clumps", clumps);
+            m.SetShaderParameter(Names.Of("sway"), amount);
+            m.SetShaderParameter(Names.Of("sway_start"), start);
+            m.SetShaderParameter(Names.Of("sway_height"), height);
+            m.SetShaderParameter(Names.Of("sway_speed"), speed);
+            m.SetShaderParameter(Names.Of("push"), push);
+            m.SetShaderParameter(Names.Of("push_height"), pushHeight);
+            m.SetShaderParameter(Names.Of("push_clumps"), clumps);
             cache[key] = m;
             return m;
         }

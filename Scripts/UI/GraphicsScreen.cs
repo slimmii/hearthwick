@@ -206,7 +206,7 @@ namespace Hearthwick.UI
 
         public override void _Input(InputEvent e)
         {
-            if (Visible && e.IsActionPressed(GameInput.Cancel) && !e.IsEcho()) { Close(); GetViewport().SetInputAsHandled(); }
+            if (Visible && e.IsActionPressed(Names.Of(GameInput.Cancel)) && !e.IsEcho()) { Close(); GetViewport().SetInputAsHandled(); }
         }
     }
 }

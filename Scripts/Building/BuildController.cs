@@ -335,15 +335,15 @@ namespace Hearthwick.Building
                 return;
             }
             if (e.IsEcho()) return;
-            if (e.IsActionPressed(GameInput.Cancel)) StepBack();
+            if (e.IsActionPressed(Names.Of(GameInput.Cancel))) StepBack();
             else if (GameInput.Typing && e is InputEventKey) return;   // (keys typed into a name field are not shortcuts)
-            else if (e.IsActionPressed(GameInput.Undo)) Undo(Lot);
-            else if (e.IsActionPressed(GameInput.Redo)) Redo(Lot);
-            else if (e.IsActionPressed(GameInput.Rotate)) Tool.Rotate();
-            else if (e.IsActionPressed(GameInput.Delete)) Tool.Delete();
-            else if (e.IsActionPressed(GameInput.LevelUp)) SetLevel(Level + 1);
-            else if (e.IsActionPressed(GameInput.LevelDown)) SetLevel(Level - 1);
-            else if (e.IsActionPressed(GameInput.ToggleHud)) panel.ToggleKeys();
+            else if (e.IsActionPressed(Names.Of(GameInput.Undo))) Undo(Lot);
+            else if (e.IsActionPressed(Names.Of(GameInput.Redo))) Redo(Lot);
+            else if (e.IsActionPressed(Names.Of(GameInput.Rotate))) Tool.Rotate();
+            else if (e.IsActionPressed(Names.Of(GameInput.Delete))) Tool.Delete();
+            else if (e.IsActionPressed(Names.Of(GameInput.LevelUp))) SetLevel(Level + 1);
+            else if (e.IsActionPressed(Names.Of(GameInput.LevelDown))) SetLevel(Level - 1);
+            else if (e.IsActionPressed(Names.Of(GameInput.ToggleHud))) panel.ToggleKeys();
             else if (e is InputEventKey { Pressed: true } k && panel.GroupKey(k.PhysicalKeycode)) { }
             else return;
             if (IsInsideTree()) GetViewport().SetInputAsHandled();

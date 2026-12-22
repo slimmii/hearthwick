@@ -73,9 +73,9 @@ namespace Hearthwick.World
             if (groundMat == null)
             {
                 groundMat = new ShaderMaterial { Shader = Mat.Surface("res://Shaders/terrain.gdshader") };
-                groundMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
-                groundMat.SetShaderParameter("ground_tex", ProcTex.Ground);
-                if (WorldLayout.Naga is NagaHold naga) groundMat.SetShaderParameter("drowned", new Vector4(naga.Rock.X, naga.Rock.Z, NagaHold.BlackR, NagaHold.BlackR + 30f));
+                groundMat.SetShaderParameter(Names.Of("noise_tex"), ProcTex.Get("noise"));
+                groundMat.SetShaderParameter(Names.Of("ground_tex"), ProcTex.Ground);
+                if (WorldLayout.Naga is NagaHold naga) groundMat.SetShaderParameter(Names.Of("drowned"), new Vector4(naga.Rock.X, naga.Rock.Z, NagaHold.BlackR, NagaHold.BlackR + 30f));
             }
             for (int i = Math.Max(0, z0) * prepChunks; i < Math.Min(ChunkRows, z1 + 1) * prepChunks; i++)
             {
@@ -557,7 +557,7 @@ namespace Hearthwick.World
         }
 
         /// <summary>The colour the water's surface has seen from under it.</summary>
-        public void Underside(Color water) => waterMat?.SetShaderParameter("under", water);
+        public void Underside(Color water) => waterMat?.SetShaderParameter(Names.Of("under"), water);
 
         bool? detailedWater;
         static Shader simpleWater;
@@ -587,8 +587,8 @@ namespace Hearthwick.World
                     groundTex = ImageTexture.CreateFromImage(groundImg);
                 }
                 waterMat.Shader = simpleWater ??= new Shader { Code = "#define WATER_SIMPLE\n" + full.Code };
-                waterMat.SetShaderParameter("ground_tex", groundTex);
-                waterMat.SetShaderParameter("ground_map", new Vector4(Heightfield.WorldX(0), Heightfield.WorldZ(0), WorldLayout.Cell, HF.LakeLevel));
+                waterMat.SetShaderParameter(Names.Of("ground_tex"), groundTex);
+                waterMat.SetShaderParameter(Names.Of("ground_map"), new Vector4(Heightfield.WorldX(0), Heightfield.WorldZ(0), WorldLayout.Cell, HF.LakeLevel));
             }
         }
 
@@ -621,7 +621,7 @@ namespace Hearthwick.World
             // (before everything else that is see-through: it hides what is behind it and is hidden by nothing under it)
             waterMat = new ShaderMaterial { RenderPriority = -2 };
             DetailedWater = DisplayServer.GetName() == "headless" || GraphicsFeature.Preset.DetailedWater;
-            waterMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
+            waterMat.SetShaderParameter(Names.Of("noise_tex"), ProcTex.Get("noise"));
             // the sea / lake / low ground sheet: a subdivided plane over the valley's square at the water level (north of
             // it the mountains stand on the uplands, far above any water) and the open sea south of it, and a coarse one
             // far past the south edge so the sea runs on to the horizon. Only there: west, east and north of the land
@@ -637,9 +637,9 @@ namespace Hearthwick.World
                 bake[i * 3 + 1] = (byte)Mathf.Clamp(Mathf.RoundToInt(Waves.Depth[i] / Waves.DepthScale * 255f), 0, 255);
                 bake[i * 3 + 2] = (byte)Mathf.Clamp(Mathf.RoundToInt(Waves.Sea[i] * 255f), 0, 255);
             }
-            waterMat.SetShaderParameter("wave_tex", ImageTexture.CreateFromImage(Image.CreateFromData(Waves.NX, Waves.NZ, false, Image.Format.Rgb8, bake)));
-            waterMat.SetShaderParameter("bake_map", new Vector3(-Waves.Half, -Waves.Half, Waves.Step));
-            waterMat.SetShaderParameter("sheet_rect", new Vector4(-half, -half, half, south));
+            waterMat.SetShaderParameter(Names.Of("wave_tex"), ImageTexture.CreateFromImage(Image.CreateFromData(Waves.NX, Waves.NZ, false, Image.Format.Rgb8, bake)));
+            waterMat.SetShaderParameter(Names.Of("bake_map"), new Vector3(-Waves.Half, -Waves.Half, Waves.Step));
+            waterMat.SetShaderParameter(Names.Of("sheet_rect"), new Vector4(-half, -half, half, south));
             GD.Print($"[terrain] waves baked ({sw.ElapsedMilliseconds} ms)");
             // the sea / lake / low ground sheet at the water level over the valley's square and the open sea (north of it the
             // mountains stand on the uplands, far above any water): a grid that follows the camera, fine under it for the
@@ -761,7 +761,7 @@ namespace Hearthwick.World
         public override void _Process(double delta)
         {
             waveClock += delta;
-            RenderingServer.GlobalShaderParameterSet("hw_waves", (float)waveClock);
+            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_waves"), (float)waveClock);
             // the water sheet's fine middle stays under the camera
             if (seaSheet == null) return;
             var cam = GetViewport()?.GetCamera3D();

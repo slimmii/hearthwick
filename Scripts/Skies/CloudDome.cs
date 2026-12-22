@@ -90,12 +90,12 @@ namespace Hearthwick.Skies
                     GuiDisableInput = true, Msaa2D = Viewport.Msaa.Disabled,
                 };
                 var mat = new ShaderMaterial { Shader = shader };
-                mat.SetShaderParameter("map_tex", Map);
-                mat.SetShaderParameter("shape_tex", Shape);
-                mat.SetShaderParameter("detail_tex", Detail);
-                mat.SetShaderParameter("pano", new Vector2(fine.W, fine.H));
-                mat.SetShaderParameter("steps", fine.Steps);
-                mat.SetShaderParameter("light_steps", fine.Light);
+                mat.SetShaderParameter(Names.Of("map_tex"), Map);
+                mat.SetShaderParameter(Names.Of("shape_tex"), Shape);
+                mat.SetShaderParameter(Names.Of("detail_tex"), Detail);
+                mat.SetShaderParameter(Names.Of("pano"), new Vector2(fine.W, fine.H));
+                mat.SetShaderParameter(Names.Of("steps"), fine.Steps);
+                mat.SetShaderParameter(Names.Of("light_steps"), fine.Light);
                 var brush = new ColorRect { Material = mat, Size = new Vector2(fine.W, fine.H) };
                 view.AddChild(brush);
                 AddChild(view);
@@ -153,16 +153,16 @@ namespace Hearthwick.Skies
                 begun = true; done = 0f; turn = (turn + 1) % 64;
                 p.Drift = drift;
                 var last = panos[newer];
-                p.Mat.SetShaderParameter("last_tex", last.Tex);
-                p.Mat.SetShaderParameter("last_moved", drift - last.Drift);
-                p.Mat.SetShaderParameter("keep", whole ? 0f : 0.55f);
-                p.Mat.SetShaderParameter("turn", turn);
-                p.Mat.SetShaderParameter("drift", drift);
-                p.Mat.SetShaderParameter("light_dir", light);
-                p.Mat.SetShaderParameter("cover", Cover);
-                p.Mat.SetShaderParameter("deck", Deck);
-                p.Mat.SetShaderParameter("heavy", Heavy);
-                p.Mat.SetShaderParameter("wisps", Wisps);
+                p.Mat.SetShaderParameter(Names.Of("last_tex"), last.Tex);
+                p.Mat.SetShaderParameter(Names.Of("last_moved"), drift - last.Drift);
+                p.Mat.SetShaderParameter(Names.Of("keep"), whole ? 0f : 0.55f);
+                p.Mat.SetShaderParameter(Names.Of("turn"), turn);
+                p.Mat.SetShaderParameter(Names.Of("drift"), drift);
+                p.Mat.SetShaderParameter(Names.Of("light_dir"), light);
+                p.Mat.SetShaderParameter(Names.Of("cover"), Cover);
+                p.Mat.SetShaderParameter(Names.Of("deck"), Deck);
+                p.Mat.SetShaderParameter(Names.Of("heavy"), Heavy);
+                p.Mat.SetShaderParameter(Names.Of("wisps"), Wisps);
             }
             float from = done;
             done = whole ? 1f : MathF.Min(1f, done + Math.Clamp((float)delta, 0.002f, 0.1f) / fine.Period);
@@ -176,13 +176,13 @@ namespace Hearthwick.Skies
         /// <summary>Tells the sky which panoramas to show and how far the wind has moved them since they were painted.</summary>
         public void Show(ShaderMaterial sky, Vector2 drift)
         {
-            sky.SetShaderParameter("cloud_on", ready ? 1f : 0f);
+            sky.SetShaderParameter(Names.Of("cloud_on"), ready ? 1f : 0f);
             if (!ready) return;
-            sky.SetShaderParameter("pano_a", panos[older].Tex);
-            sky.SetShaderParameter("pano_b", panos[newer].Tex);
-            sky.SetShaderParameter("moved_a", drift - panos[older].Drift);
-            sky.SetShaderParameter("moved_b", drift - panos[newer].Drift);
-            sky.SetShaderParameter("pano_mix", begun && !whole ? done : 1f);
+            sky.SetShaderParameter(Names.Of("pano_a"), panos[older].Tex);
+            sky.SetShaderParameter(Names.Of("pano_b"), panos[newer].Tex);
+            sky.SetShaderParameter(Names.Of("moved_a"), drift - panos[older].Drift);
+            sky.SetShaderParameter(Names.Of("moved_b"), drift - panos[newer].Drift);
+            sky.SetShaderParameter(Names.Of("pano_mix"), begun && !whole ? done : 1f);
         }
 
         /// <summary>What painting costs (the sky_debug MCP tool): the viewports that measure themselves.</summary>

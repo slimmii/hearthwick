@@ -120,7 +120,7 @@ namespace Hearthwick.Diving
             if (pickup.Here) light.Position = LightAt;
             light.LightEnergy = Mathf.Lerp(0.12f, 0.75f, world.Time.Night) * (0.85f + 0.15f * Mathf.Sin(clock * 1.7f));
             float shine = (0.8f + 0.2f * Mathf.Sin(clock * 1.7f)) * Mathf.Lerp(1f, 1.5f, world.Time.Night);
-            SeaCrystalMeshes.Glow.SetShaderParameter("emission", new Color(0.05f, 0.3f, 0.36f) * shine);
+            SeaCrystalMeshes.Glow.SetShaderParameter(Names.Of("emission"), new Color(0.05f, 0.3f, 0.36f) * shine);
             if (burst >= 0f) { burst += dt / 1.6f; if (burst > 1f) burst = -1f; }
             if (lit) Motes(cam.GlobalPosition);
         }

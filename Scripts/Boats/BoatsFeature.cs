@@ -250,7 +250,7 @@ namespace Hearthwick.Boats
 
         public override void _ExitTree()
         {
-            foreach (var h in Holes) RenderingServer.GlobalShaderParameterSet(h, new Vector4());
+            foreach (var h in Holes) RenderingServer.GlobalShaderParameterSet(Names.Of(h), new Vector4());
         }
 
         /// <summary>The hulls' floors lie under the waterline: the water shader cuts the water away inside the four boats
@@ -263,9 +263,9 @@ namespace Hearthwick.Boats
             if (nearCam.Count > Holes.Length) nearCam.Sort((a, b) => a.GlobalPosition.DistanceSquaredTo(cam).CompareTo(b.GlobalPosition.DistanceSquaredTo(cam)));
             for (int i = 0; i < Holes.Length; i++)
             {
-                if (i >= nearCam.Count) { RenderingServer.GlobalShaderParameterSet(Holes[i], new Vector4()); continue; }
+                if (i >= nearCam.Count) { RenderingServer.GlobalShaderParameterSet(Names.Of(Holes[i]), new Vector4()); continue; }
                 var p = nearCam[i].GlobalPosition;
-                RenderingServer.GlobalShaderParameterSet(Holes[i], new Vector4(p.X, p.Z, nearCam[i].Yaw, 1f));
+                RenderingServer.GlobalShaderParameterSet(Names.Of(Holes[i]), new Vector4(p.X, p.Z, nearCam[i].Yaw, 1f));
             }
         }
 

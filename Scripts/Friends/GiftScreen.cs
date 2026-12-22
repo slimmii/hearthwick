@@ -230,7 +230,7 @@ namespace Hearthwick.Friends
 
         public override void _UnhandledInput(InputEvent e)
         {
-            if (!Visible || !e.IsPressed() || e.IsEcho() || !e.IsActionPressed(GameInput.Cancel)) return;
+            if (!Visible || !e.IsPressed() || e.IsEcho() || !e.IsActionPressed(Names.Of(GameInput.Cancel))) return;
             Feature.Close();
             GetViewport().SetInputAsHandled();
         }

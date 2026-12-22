@@ -252,7 +252,7 @@ namespace Hearthwick.Dwarves
             ShaderMaterial Burning(float speed)
             {
                 var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/flame.gdshader") };
-                m.SetShaderParameter("speed", speed);
+                m.SetShaderParameter(Names.Of("speed"), speed);
                 return m;
             }
             void Fire(Vector3 at, float scale, Material mat, float sight) =>

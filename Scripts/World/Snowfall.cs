@@ -66,7 +66,7 @@ namespace Hearthwick.World
                 VertexColorUseAsAlbedo = true, // (the shader fades each flake in, and out as it melts)
             };
             fall = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/snowflake.gdshader") };
-            fall.SetShaderParameter("box", new Vector3(Reach, (Above + Below) * 0.5f, Reach));
+            fall.SetShaderParameter(Names.Of("box"), new Vector3(Reach, (Above + Below) * 0.5f, Reach));
             flakes = new GpuParticles3D
             {
                 Name = "Flakes", Amount = Flakes, Lifetime = Life, Preprocess = Life, ProcessMaterial = fall,
@@ -98,7 +98,7 @@ namespace Hearthwick.World
             flakes.Emitting = Falling > 0.02f;
             if (flakes.Emitting) flakes.AmountRatio = Mathf.Clamp(Falling, 0.05f, 1f);
             var wind = Wind(world.Time.Day, world.Time.Hour);
-            fall.SetShaderParameter("wind", wind);
+            fall.SetShaderParameter(Names.Of("wind"), wind);
             // the slab the flakes start in: round the camera, pushed a little the way it looks (more of them in view) and
             // upwind by about how far they drift on the way down
             var ahead = -cam.GlobalTransform.Basis.Z; ahead.Y = 0;

@@ -125,10 +125,10 @@ namespace Hearthwick.Ambient
         static ShaderMaterial CritterMat(float bodyHalf, float flapSpeed, float flapAngle, float rest)
         {
             var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/critter.gdshader") };
-            m.SetShaderParameter("body_half", bodyHalf);
-            m.SetShaderParameter("flap_speed", flapSpeed);
-            m.SetShaderParameter("flap_angle", flapAngle);
-            m.SetShaderParameter("rest_angle", rest);
+            m.SetShaderParameter(Names.Of("body_half"), bodyHalf);
+            m.SetShaderParameter(Names.Of("flap_speed"), flapSpeed);
+            m.SetShaderParameter(Names.Of("flap_angle"), flapAngle);
+            m.SetShaderParameter(Names.Of("rest_angle"), rest);
             return m;
         }
 

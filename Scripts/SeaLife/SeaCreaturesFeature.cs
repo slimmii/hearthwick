@@ -72,17 +72,27 @@ namespace Hearthwick.SeaLife
             Visible = false;
             life = SeaRoutes.Get(w.HF);
             shoals = life.Routes.Where(r => r.Kind == SeaCreature.Shoal).ToList();
+            // (their meshes are built off the main thread from the start, made a frame each, and the creatures set up before
+            // the first dive: going under for the first time costs nothing. The materials are made here, on the main thread.)
+            _ = SeaMat.Still; _ = SeaMat.Fish; _ = SeaMat.Jelly; _ = SeaMat.Ray; _ = SeaMat.Whale; _ = Mat.Toon;
+            shoalFish = SeaCreatureMeshes.Shoals.Select(s => new Baked(() => FishMeshes.Builder(s.Look, true))).ToArray();
+            if (DisplayServer.GetName() != "headless")
+                foreach (var b in shoalFish.Concat(SeaCreatureMeshes.All())) waiting.Add(b.Start());
         }
+
+        Baked[] shoalFish;
+        /// <summary>Meshes built off the main thread and not made yet: one a frame.</summary>
+        readonly List<Baked> waiting = new();
 
         static Vector3 V((float X, float Y, float Z) p) => new(p.X, p.Y, p.Z);
         static float H(int a, int b) => Faceted.H(a, b);
 
-        // ---------------------------------------------------------------- made when one first goes under
+        // ---------------------------------------------------------------- made ahead (Tick), or when one first goes under
 
         void Make()
         {
             made = true;
-            fish = SeaCreatureMeshes.Shoals.Select(s => new Swarm("Shoal_" + s.Look.Id, FishMeshes.Fish(s.Look, true), SeaMat.Fish, PerShoal)).ToArray();
+            fish = shoalFish.Select((b, i) => new Swarm("Shoal_" + SeaCreatureMeshes.Shoals[i].Look.Id, b.Mesh, SeaMat.Fish, PerShoal)).ToArray();
             foreach (var f in fish) AddChild(f.Node);
             jelly = new Swarm("Jellyfish", SeaCreatureMeshes.Jelly, SeaMat.Jelly, Jellies);
             horses = new Swarm("Seahorses", SeaCreatureMeshes.Seahorse, SeaMat.Still, Seahorses);
@@ -153,7 +163,13 @@ namespace Hearthwick.SeaLife
                 Visible = under;
                 if (!under) song?.Stop();
             }
-            if (!under) return;
+            if (!under)
+            {
+                // (made ahead, a mesh a frame, then the creatures set up while nobody sees them)
+                if (waiting.Count > 0) { if (waiting[^1].Built) { _ = waiting[^1].Mesh; waiting.RemoveAt(waiting.Count - 1); } }
+                else if (!made && DisplayServer.GetName() != "headless") Make();
+                return;
+            }
             if (!made) Make();
             double now = Clock;
             var eye = cam.GlobalPosition; var me = world.Player.GlobalPosition + Vector3.Up * 0.6f;

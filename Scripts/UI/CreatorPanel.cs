@@ -354,7 +354,7 @@ namespace Hearthwick.UI
         public override void _Input(InputEvent e)
         {
             // dressing someone else, Esc is Cancel (before the dressing room's viewport or build mode see it)
-            if (Visible && Other && e.IsActionPressed(GameInput.Cancel) && !e.IsEcho()) { CancelOther(); GetViewport().SetInputAsHandled(); }
+            if (Visible && Other && e.IsActionPressed(Names.Of(GameInput.Cancel)) && !e.IsEcho()) { CancelOther(); GetViewport().SetInputAsHandled(); }
         }
 
         public override void _UnhandledInput(InputEvent e)
@@ -371,8 +371,8 @@ namespace Hearthwick.UI
             if (!Visible || Other) return;
             var p = GameWorld.Current?.Player;
             if (p == null) return;
-            if (Input.IsActionPressed(GameInput.Left)) p.Facing -= (float)delta * 2f;
-            if (Input.IsActionPressed(GameInput.Right)) p.Facing += (float)delta * 2f;
+            if (Input.IsActionPressed(Names.Of(GameInput.Left))) p.Facing -= (float)delta * 2f;
+            if (Input.IsActionPressed(Names.Of(GameInput.Right))) p.Facing += (float)delta * 2f;
         }
     }
 }

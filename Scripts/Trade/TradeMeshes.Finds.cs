@@ -366,8 +366,8 @@ namespace Hearthwick.Trade
             {
                 if (amberGlow != null) return amberGlow;
                 amberGlow = new ShaderMaterial { Shader = Mat.ToonShader };
-                amberGlow.SetShaderParameter("rim", 0.3f);
-                amberGlow.SetShaderParameter("emission", Amber * 0.75f);
+                amberGlow.SetShaderParameter(Names.Of("rim"), 0.3f);
+                amberGlow.SetShaderParameter(Names.Of("emission"), Amber * 0.75f);
                 return amberGlow;
             }
         }

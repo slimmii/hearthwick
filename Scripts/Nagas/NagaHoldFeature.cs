@@ -257,7 +257,7 @@ namespace Hearthwick.Nagas
         void Fires()
         {
             var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/flame.gdshader") };
-            mat.SetShaderParameter("speed", 0.6f);
+            mat.SetShaderParameter(Names.Of("speed"), 0.6f);
             foreach (var (at, size) in NagaMeshes.Bowls)
             {
                 var p = at + Vector3.Up * (NagaMeshes.FireUp * size);

@@ -117,14 +117,14 @@ namespace Hearthwick.Skies
         {
             var time = world.Time;
             var dome = time.Dome;
-            if (!mapped && dome?.Map != null) { mapped = true; RenderingServer.GlobalShaderParameterSet("hw_cloud_map", dome.Map); }
+            if (!mapped && dome?.Map != null) { mapped = true; RenderingServer.GlobalShaderParameterSet(Names.Of("hw_cloud_map"), dome.Map); }
             // the clouds' shadows: where the map says a cloud stands along the way to the light
             float dark = mapped && dome != null ? Mathf.Lerp(0.62f, 0.3f, time.Night) * (1f - time.Grey) : 0f;
             var to = time.ShadeDir;
             var off = new Vector2(to.X, to.Z) / Mathf.Max(to.Y, 0.2f) * CloudDome.ShadeHeight - time.Drift;
             off /= CloudDome.MapMetres;
-            RenderingServer.GlobalShaderParameterSet("hw_weather", new Vector4(Here.Wet, rain?.Falling ?? 0f, dark, Here.Cover));
-            RenderingServer.GlobalShaderParameterSet("hw_cloud", new Vector4(off.X - Mathf.Floor(off.X), off.Y - Mathf.Floor(off.Y), 1f / CloudDome.MapMetres, 0f));
+            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_weather"), new Vector4(Here.Wet, rain?.Falling ?? 0f, dark, Here.Cover));
+            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_cloud"), new Vector4(off.X - Mathf.Floor(off.X), off.Y - Mathf.Floor(off.Y), 1f / CloudDome.MapMetres, 0f));
         }
 
         /// <summary>A rainbow stands there, and the camera looks its way.</summary>

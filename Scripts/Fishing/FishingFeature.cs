@@ -106,6 +106,20 @@ namespace Hearthwick.Fishing
             return f;
         }
 
+        /// <summary>How many fish UpdateViews works out in a frame at most (each reads the ground round its home).</summary>
+        const int MakesPerFrame = 16;
+
+        /// <summary>StockAt, making at most budget new ones: false, it is left for a later frame.</summary>
+        bool Stocked(FishKey key, ref int budget, out SwimFish f)
+        {
+            f = null;
+            if (kept.Contains(key.Code) || stock.TryGetValue(key, out f)) return true;
+            if (budget <= 0) return false;
+            budget--;
+            f = StockAt(key);
+            return true;
+        }
+
         View NewView(FishKey key, SwimFish f)
         {
             // (bigger than the fish itself: it has to be seen from the bank, and a big one should look it)
@@ -116,8 +130,8 @@ namespace Hearthwick.Fishing
                 Scale = new Vector3(len * 0.6f * Mathf.Lerp(0.8f, 1.25f, Mathf.Clamp((f.Species.Wide - 0.1f) / 0.06f, 0f, 1f)), 1f, len),
             };
             AddChild(node);
-            node.SetInstanceShaderParameter("fade", 0f);
-            node.SetInstanceShaderParameter("glow", f.Species.Glows ? 1f : 0f);       // (the shader lights it by night)
+            node.SetInstanceShaderParameter(Names.Of("fade"), 0f);
+            node.SetInstanceShaderParameter(Names.Of("glow"), f.Species.Glows ? 1f : 0f);       // (the shader lights it by night)
             return new View { Key = key, Fish = f, Node = node, Length = len, WagPhase = Rnd(0f, 6f), RiseIn = Rnd(1f, 12f) };
         }
 
@@ -141,14 +155,22 @@ namespace Hearthwick.Fishing
             if (refreshIn <= 0f)
             {
                 refreshIn = 0.5f;
+                // (a new period, or new water, asks for a good many fish at once: a few a frame, the rest in the next ones)
+                int budget = MakesPerFrame; bool more = false;
                 foreach (var v in views.Values)
-                    if (new Vector2(v.Fish.HomeX - eye.X, v.Fish.HomeZ - eye.Z).Length() > ViewRange + 8f || StockAt(v.Key) != v.Fish) v.Gone = true;
+                {
+                    if (new Vector2(v.Fish.HomeX - eye.X, v.Fish.HomeZ - eye.Z).Length() > ViewRange + 8f) { v.Gone = true; continue; }
+                    if (!Stocked(v.Key, ref budget, out var f)) more = true;
+                    else if (f != v.Fish) v.Gone = true;
+                }
                 foreach (var key in FishSchool.Near(eye.X, eye.Z, ViewRange))
                 {
-                    var f = StockAt(key);
-                    if (f == null || views.ContainsKey(key) || new Vector2(f.HomeX - eye.X, f.HomeZ - eye.Z).Length() > ViewRange) continue;
+                    if (views.ContainsKey(key)) continue;
+                    if (!Stocked(key, ref budget, out var f)) { more = true; continue; }
+                    if (f == null || new Vector2(f.HomeX - eye.X, f.HomeZ - eye.Z).Length() > ViewRange) continue;
                     views[key] = NewView(key, f);
                 }
+                if (more) refreshIn = 0f;
             }
             double clock = SwimClock;
             var rings = world.Feature<WaterFx>();
@@ -201,9 +223,9 @@ namespace Hearthwick.Fishing
                         rings?.Ripple(new Vector3(want.X, surface, want.Y), 0.05f, 0.4f + v.Length * 0.3f, 1.5f, 0.45f);
                 }
                 v.Node.Rotation = new Vector3(0, v.Yaw, 0);
-                v.Node.SetInstanceShaderParameter("fade", v.Fade);
-                v.Node.SetInstanceShaderParameter("wag_phase", v.WagPhase);
-                v.Node.SetInstanceShaderParameter("wag", Mathf.Clamp(0.35f + speed * 0.6f, 0f, 1.6f));
+                v.Node.SetInstanceShaderParameter(Names.Of("fade"), v.Fade);
+                v.Node.SetInstanceShaderParameter(Names.Of("wag_phase"), v.WagPhase);
+                v.Node.SetInstanceShaderParameter(Names.Of("wag"), Mathf.Clamp(0.35f + speed * 0.6f, 0f, 1.6f));
             }
             if (dead.Count > 0)
             {

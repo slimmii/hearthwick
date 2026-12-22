@@ -245,7 +245,7 @@ namespace Hearthwick.CableCar
                 bool keys = world.Mode == GameMode.Play && p.ControlsEnabled && !GameInput.Typing;
                 // the lever as the driver sees it (+ the way they face), then in cabin 0's terms
                 int axis = toolTo >= 0 ? (CabinNow(c.Index).Dock == toolTo ? 0 : (toolTo == 1) == driverUp ? 1 : -1)
-                    : toolThrottle ?? (keys ? (Input.IsActionPressed(GameInput.Forward) ? 1 : 0) - (Input.IsActionPressed(GameInput.Back) ? 1 : 0) : 0);
+                    : toolThrottle ?? (keys ? (Input.IsActionPressed(Names.Of(GameInput.Forward)) ? 1 : 0) - (Input.IsActionPressed(Names.Of(GameInput.Back)) ? 1 : 0) : 0);
                 int th = axis * (driverUp ? 1 : -1) * (c.Index == 0 ? 1 : -1);
                 if (SharedWorld.Follower)
                 {

@@ -197,9 +197,9 @@ namespace Hearthwick.Horses
                 case HorseState.Ridden:
                 {
                     bool ctl = w != null && w.Mode == GameMode.Play && !GameInput.Typing;
-                    float fwd = ctl ? Input.GetActionStrength(GameInput.Forward) - Input.GetActionStrength(GameInput.Back) : 0f;
-                    float steer = ctl ? Input.GetActionStrength(GameInput.Right) - Input.GetActionStrength(GameInput.Left) : 0f;
-                    if (fwd > 0.1f) want = ctl && Input.IsActionPressed(GameInput.Sprint) ? GallopSpeed : ctl && Input.IsActionPressed(GameInput.Walk) ? WalkSpeed : CanterSpeed;
+                    float fwd = ctl ? Input.GetActionStrength(Names.Of(GameInput.Forward)) - Input.GetActionStrength(Names.Of(GameInput.Back)) : 0f;
+                    float steer = ctl ? Input.GetActionStrength(Names.Of(GameInput.Right)) - Input.GetActionStrength(Names.Of(GameInput.Left)) : 0f;
+                    if (fwd > 0.1f) want = ctl && Input.IsActionPressed(Names.Of(GameInput.Sprint)) ? GallopSpeed : ctl && Input.IsActionPressed(Names.Of(GameInput.Walk)) ? WalkSpeed : CanterSpeed;
                     else if (fwd < -0.1f) want = speed > 0.5f ? 0f : -1.6f;
                     float rate = Mathf.Lerp(2.4f, 1.4f, Mathf.Clamp(Mathf.Abs(speed) / GallopSpeed, 0f, 1f));
                     turn = -steer * rate * (Mathf.Abs(speed) > 0.3f || fwd != 0 ? 1f : 0.7f);

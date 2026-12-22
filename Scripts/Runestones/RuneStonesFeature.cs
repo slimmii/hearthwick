@@ -92,7 +92,7 @@ namespace Hearthwick.Runestones
             world = w;
             Name = "RuneStones";
             glowMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/rune_glow.gdshader"), RenderPriority = 3 };
-            glowMat.SetShaderParameter("color", RuneMeshes.Glow);
+            glowMat.SetShaderParameter(Names.Of("color"), RuneMeshes.Glow);
             bool caves = w.Feature<CavesFeature>() != null;
             foreach (var s in RuneStones.Get(w.HF))
             {
@@ -284,10 +284,10 @@ namespace Hearthwick.Runestones
                     sweep = -1f; shine = 0f;
                 }
                 n.Lit = lit; n.Glow = glow; n.Sweep = sweep; n.Shine = shine;
-                n.Light.SetInstanceShaderParameter("lit", lit);
-                n.Light.SetInstanceShaderParameter("glow", glow);
-                n.Light.SetInstanceShaderParameter("sweep", sweep);
-                n.Light.SetInstanceShaderParameter("shine", shine);
+                n.Light.SetInstanceShaderParameter(Names.Of("lit"), lit);
+                n.Light.SetInstanceShaderParameter(Names.Of("glow"), glow);
+                n.Light.SetInstanceShaderParameter(Names.Of("sweep"), sweep);
+                n.Light.SetInstanceShaderParameter(Names.Of("shine"), shine);
                 // (the lamp lights whoever stands at the stone: hardly by day, when it would only wash the rock out)
                 float energy = (lit * glow * 0.4f + shine * 0.12f) * (0.25f + 0.75f * dark);
                 n.Lamp.Visible = energy > 0.01f;

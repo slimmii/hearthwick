@@ -133,13 +133,13 @@ namespace Hearthwick.Core
         public static void Hold(string action, double seconds)
         {
             if (!InputMap.HasAction(action)) return;
-            Input.ActionPress(action);
+            Input.ActionPress(Names.Of(action));
             held[action] = seconds;
         }
 
         public static void ReleaseHeld()
         {
-            foreach (var a in held.Keys) Input.ActionRelease(a);
+            foreach (var a in held.Keys) Input.ActionRelease(Names.Of(a));
             held.Clear();
         }
 
@@ -174,22 +174,22 @@ namespace Hearthwick.Core
         {
             CycleTapped = false;
             bool heard = !Typing && (Only == null || Only.Contains(CycleFocus));
-            if (heard && Input.IsActionPressed(CycleFocus)) { CycleHeld += Math.Max(dt, 1e-4); return; }
-            CycleTapped = heard && (CycleHeld > 0 && CycleHeld < HoldTime || CycleHeld == 0 && Input.IsActionJustPressed(CycleFocus));
+            if (heard && Input.IsActionPressed(Names.Of(CycleFocus))) { CycleHeld += Math.Max(dt, 1e-4); return; }
+            CycleTapped = heard && (CycleHeld > 0 && CycleHeld < HoldTime || CycleHeld == 0 && Input.IsActionJustPressed(Names.Of(CycleFocus)));
             CycleHeld = 0;
         }
 
         /// <summary>The action was pressed this frame, and not by a key typed into a text field. Ask this instead of
         /// Input.IsActionJustPressed: since Godot 4.3 that stays true for the frame even once the action is let go, so
         /// letting go of the keys while typing does not stop it.</summary>
-        public static bool JustPressed(string action) => !Typing && (Only == null || Only.Contains(action)) && Input.IsActionJustPressed(action);
+        public static bool JustPressed(string action) => !Typing && (Only == null || Only.Contains(action)) && Input.IsActionJustPressed(Names.Of(action));
 
         /// <summary>Only these actions are pressed now (null: all of them): in an animal (Hopping/) a player cannot build,
         /// fish, light a fire or open the bag, so the keys that would are not heard.</summary>
         public static HashSet<string> Only;
 
         /// <summary>JustPressed for whoever set Only: their own keys, which Only keeps from everyone else.</summary>
-        public static bool JustPressedAnyway(string action) => !Typing && Input.IsActionJustPressed(action);
+        public static bool JustPressedAnyway(string action) => !Typing && Input.IsActionJustPressed(Names.Of(action));
 
         /// <summary>Whether `focus` is a text field the keys type into.</summary>
         internal static void Focused(Control focus) =>
@@ -198,7 +198,7 @@ namespace Hearthwick.Core
         /// <summary>Lets go of every game action (typing: the keys are the field's).</summary>
         internal static void LetGo()
         {
-            foreach (var a in gameActions) if (Input.IsActionPressed(a)) Input.ActionRelease(a);
+            foreach (var a in gameActions) if (Input.IsActionPressed(Names.Of(a))) Input.ActionRelease(Names.Of(a));
         }
 
         internal static void Tick(double dt)
@@ -214,7 +214,7 @@ namespace Hearthwick.Core
                 held[k] -= dt;
                 if (held[k] <= 0) done.Add(k);
             }
-            foreach (var k in done) { Input.ActionRelease(k); held.Remove(k); }
+            foreach (var k in done) { Input.ActionRelease(Names.Of(k)); held.Remove(k); }
         }
     }
 

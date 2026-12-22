@@ -90,7 +90,7 @@ namespace Hearthwick.Caves
         static ShaderMaterial Toon(float rim)
         {
             var m = new ShaderMaterial { Shader = Mat.ToonShader };
-            m.SetShaderParameter("rim", rim);
+            m.SetShaderParameter(Names.Of("rim"), rim);
             return m;
         }
 
@@ -98,7 +98,7 @@ namespace Hearthwick.Caves
         {
             if (glowMats.TryGetValue(k, out var m)) return m;
             m = Toon(0.3f);
-            m.SetShaderParameter("emission", Glows[k] * 0.85f);
+            m.SetShaderParameter(Names.Of("emission"), Glows[k] * 0.85f);
             return glowMats[k] = m;
         }
 

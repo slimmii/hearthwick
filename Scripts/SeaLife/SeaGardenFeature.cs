@@ -1,8 +1,8 @@
 // What grows on the sea floor (meshes: SeaGardenMeshes.cs): coral gardens on the reefs, forests of kelp, sea grass and
 // starfish on the sand, fans and sponges on the canyons' walls, and in the deep, where hardly any light comes, sea
 // lanterns and sea pens that glow. There is far too much of it to keep: the floor is planted in cells round the camera
-// while it is under the water (a few a frame, what stands in a cell is a function of the seed), and dug up again behind
-// it. Only to look at: one swims through it, and nothing of it is sent or saved.
+// while it is under the water, and ahead round a player swimming at the surface (a few a frame, what stands in a cell is
+// a function of the seed), and dug up again behind it. The plants' meshes are built off the main thread from the start. Only to look at: one swims through it, and nothing of it is sent or saved.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,11 +28,12 @@ namespace Hearthwick.SeaLife
         sealed class Plant
         {
             public string Id;
-            public Mesh Mesh;
+            public Baked Shape;
             public Material Mat;
             /// <summary>Seen from this far (small things less far).</summary>
             public float Sight = 60f;
-            public int Triangles;
+            public Mesh Mesh => Shape.Mesh;
+            public int Triangles => Shape.Triangles;
         }
 
         GameWorld world;
@@ -50,53 +51,64 @@ namespace Hearthwick.SeaLife
             Events.On(Events.GroundChanged, o => { if (o is GroundChange ch) Replant(ch); });
             if (CrystalSpot.Get(w.HF) is CrystalSpot c) crystal = new Vector3(c.At.X, c.Ground, c.At.Z);
             stones = Runestones.Model.RuneStones.Get(w.HF).Where(s => s.Look == Runestones.Model.StoneLook.Sea).ToList();
+            Grow();
         }
 
         /// <summary>The rune stone on the seabed (Runestones/): nothing grows on it or where one floats to touch it.</summary>
         List<Runestones.Model.RuneStone> stones = new();
         bool AtStone(float x, float z, float m) => stones.Any(s => s.Covers(x, z, m) || (s.Stand - new P2(x, z)).Length < m + 0.8f);
 
+        /// <summary>The plants: their materials made here, their meshes built off the main thread from the start (with a screen)
+        /// and made a frame each (Tick), so that going under the water for the first time costs nothing.</summary>
         void Grow()
         {
             plants = new();
-            void Add(string id, Mesh mesh, Material mat, float sight = 60f) =>
-                plants[id] = new Plant { Id = id, Mesh = mesh, Mat = mat, Sight = sight, Triangles = mesh.GetFaces().Length / 3 };
-            Add("coral0", SeaGardenMeshes.Branching(1), SeaMat.Still);
-            Add("coral1", SeaGardenMeshes.Branching(4), SeaMat.Still);
-            Add("fan", SeaGardenMeshes.Fan(), SeaMat.Sway(0.07f, 1f));
-            Add("brain", SeaGardenMeshes.Brain(), SeaMat.Still);
-            Add("table", SeaGardenMeshes.Table(), SeaMat.Still);
-            Add("plates0", SeaGardenMeshes.Plates(2), SeaMat.Still);
-            Add("plates1", SeaGardenMeshes.Plates(5), SeaMat.Still);
-            Add("soft", SeaGardenMeshes.SoftTree(2), SeaMat.Sway(0.06f, 0.7f, 0.15f));
-            Add("tubes", SeaGardenMeshes.Tubes(), SeaMat.Still);
-            Add("anemone", SeaGardenMeshes.Anemone(), SeaMat.Sway(0.05f, 0.35f), 36f);
-            Add("kelp0", SeaGardenMeshes.Kelp(70), SeaMat.Leaf(0.75f, 6f, 0.7f, 62f), 76f);
-            Add("kelp1", SeaGardenMeshes.Kelp(170), SeaMat.Leaf(0.75f, 6f, 0.7f, 62f), 76f);
-            Add("grass", SeaGardenMeshes.Grass(), SeaMat.Leaf(0.16f, 0.7f, 0.35f), 42f);
-            for (int i = 0; i < 3; i++) Add("rock" + i, SeaGardenMeshes.Rock(7 + i * 5), SeaMat.Leaf(0f, 1f, 0f, 58f), 72f);
-            for (int i = 0; i < 3; i++) Add("bommie" + i, SeaGardenMeshes.Bommie(3 + i * 4, i == 2), SeaMat.Leaf(0f, 1f, 0f, 68f), 82f);
-            Add("star", SeaGardenMeshes.Starfish(), SeaMat.Still, 26f);
-            Add("urchin", SeaGardenMeshes.Urchin(), SeaMat.Still, 24f);
-            Add("shell", SeaGardenMeshes.Shell(), SeaMat.Still, 22f);
-            Add("lantern0", SeaGardenMeshes.Lantern(120), SeaMat.Leaf(0.12f, 1f, 0.25f, 62f), 76f);
-            Add("lantern1", SeaGardenMeshes.Lantern(220), SeaMat.Leaf(0.12f, 1f, 0.25f, 62f), 76f);
-            Add("pen", SeaGardenMeshes.SeaPen(), SeaMat.Sway(0.1f, 1f, 0.2f), 60f);
+            void Add(string id, Func<Mesh> mesh, Material mat, float sight = 60f) =>
+                plants[id] = new Plant { Id = id, Shape = new Baked(() => SeaGardenMeshes.Builder(mesh)), Mat = mat, Sight = sight };
+            _ = SeaMat.Still;
+            Add("coral0", () => SeaGardenMeshes.Branching(1), SeaMat.Still);
+            Add("coral1", () => SeaGardenMeshes.Branching(4), SeaMat.Still);
+            Add("fan", SeaGardenMeshes.Fan, SeaMat.Sway(0.07f, 1f));
+            Add("brain", SeaGardenMeshes.Brain, SeaMat.Still);
+            Add("table", SeaGardenMeshes.Table, SeaMat.Still);
+            Add("plates0", () => SeaGardenMeshes.Plates(2), SeaMat.Still);
+            Add("plates1", () => SeaGardenMeshes.Plates(5), SeaMat.Still);
+            Add("soft", () => SeaGardenMeshes.SoftTree(2), SeaMat.Sway(0.06f, 0.7f, 0.15f));
+            Add("tubes", SeaGardenMeshes.Tubes, SeaMat.Still);
+            Add("anemone", SeaGardenMeshes.Anemone, SeaMat.Sway(0.05f, 0.35f), 36f);
+            Add("kelp0", () => SeaGardenMeshes.Kelp(70), SeaMat.Leaf(0.75f, 6f, 0.7f, 62f), 76f);
+            Add("kelp1", () => SeaGardenMeshes.Kelp(170), SeaMat.Leaf(0.75f, 6f, 0.7f, 62f), 76f);
+            Add("grass", SeaGardenMeshes.Grass, SeaMat.Leaf(0.16f, 0.7f, 0.35f), 42f);
+            for (int i = 0; i < 3; i++) { int k = i; Add("rock" + i, () => SeaGardenMeshes.Rock(7 + k * 5), SeaMat.Leaf(0f, 1f, 0f, 58f), 72f); }
+            for (int i = 0; i < 3; i++) { int k = i; Add("bommie" + i, () => SeaGardenMeshes.Bommie(3 + k * 4, k == 2), SeaMat.Leaf(0f, 1f, 0f, 68f), 82f); }
+            Add("star", SeaGardenMeshes.Starfish, SeaMat.Still, 26f);
+            Add("urchin", SeaGardenMeshes.Urchin, SeaMat.Still, 24f);
+            Add("shell", SeaGardenMeshes.Shell, SeaMat.Still, 22f);
+            Add("lantern0", () => SeaGardenMeshes.Lantern(120), SeaMat.Leaf(0.12f, 1f, 0.25f, 62f), 76f);
+            Add("lantern1", () => SeaGardenMeshes.Lantern(220), SeaMat.Leaf(0.12f, 1f, 0.25f, 62f), 76f);
+            Add("pen", SeaGardenMeshes.SeaPen, SeaMat.Sway(0.1f, 1f, 0.2f), 60f);
+            if (DisplayServer.GetName() != "headless") foreach (var p in plants.Values) { p.Shape.Start(); waiting.Add(p.Shape); }
         }
+
+        /// <summary>Plants built off the main thread and not made yet: one a frame.</summary>
+        readonly List<Baked> waiting = new();
 
         public void Tick(double delta)
         {
             var cam = world.Cam?.Camera;
             bool under = cam != null && world.Time.Submerged > 0f;
             if (Visible != under) Visible = under;
-            if (!under)
+            // (the plants built off the main thread are made a frame each, ahead of the first dive)
+            if (waiting.Count > 0 && (under || waiting[^1].Built)) { _ = waiting[^1].Mesh; waiting.RemoveAt(waiting.Count - 1); }
+            // (while the player swims, what is under them is planted ahead, unseen: diving costs nothing then)
+            bool ahead = !under && cam != null && world.Player is { Swimming: true, Fainted: false };
+            if (!under && !ahead)
             {
                 // (back on land for good: nothing of it stays)
                 if (cells.Count > 0 && cam != null && world.HF is Heightfield hf && float.IsNaN(hf.WaterAt(cam.GlobalPosition.X, cam.GlobalPosition.Z))) Clear();
                 return;
             }
-            if (plants == null) Grow();
-            var c = cam.GlobalPosition;
+            var c = under ? cam.GlobalPosition : world.Player.GlobalPosition;
             var here = ((int)MathF.Floor(c.X / Cell), (int)MathF.Floor(c.Z / Cell));
             if (here != at)
             {
@@ -114,8 +126,8 @@ namespace Hearthwick.SeaLife
                 // (the nearest last: they are taken from the end)
                 wanted.Sort((p, q) => Far(q, c).CompareTo(Far(p, c)));
             }
-            // a few a frame; everything close by at once, when one just went under
-            for (int i = 0; wanted.Count > 0 && (i < 2 || (i < 16 && Far(wanted[^1], c) < 22f)); i++)
+            // a few a frame; everything close by at once, when one just went under (and did not swim there first)
+            for (int i = 0; wanted.Count > 0 && (i < (under ? 2 : 1) || (under && i < 16 && Far(wanted[^1], c) < 22f)); i++)
             {
                 var k = wanted[^1];
                 wanted.RemoveAt(wanted.Count - 1);

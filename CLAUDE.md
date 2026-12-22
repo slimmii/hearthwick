@@ -732,6 +732,14 @@ README.md has the overview, controls and the extension points.
   is true whenever an editable text field has the focus (or a panel sets it); held keys are let go while it is.
 - **New systems** are features (`[GameFeature]`) and **new content** goes in registries. Don't grow GameWorld or Main
   for a feature.
+- **No stalls in play** (`World/Hitches.cs`): a mesh made while one plays is built off the main thread (`Art/Baked.cs`, or a
+  `Task` and `MeshBuilder.Prepare`, which shades the creases on that thread), only `ToMesh` and the nodes on it, a part a
+  frame (`SeaRuinsFeature`, `SeaGardenFeature`, `SeaCreaturesFeature`); what a place needs is ready before one gets there.
+  A string passed every frame where Godot wants a `StringName` (shader and instance parameters, input actions) goes
+  through `Names.Of`: each conversion leaves a native object to finalise, and they made the collector stop the game for
+  20 ms every few seconds. MCP `hitches` (`clear`, `threshold`, `worst`) lists the long frames since: what each phase took,
+  how much of it on the CPU (little means waiting, often on another program), the features' ticks, the garbage, the
+  pipelines compiled; `--hitches[=ms]` writes them to the log as well.
 - **Loading** (`UI/LoadingScreen.cs`, `GameWorld.GenerateSteps`, `Core/LoadStep.cs`): the world is built behind a loading
   screen a step a frame (each feature's `Init` is one; the layout, the heights and the terrain's data run off the main
   thread), with the world's node `Disabled` till it is `Ready`. So a frame passes between one feature's `Init` and the

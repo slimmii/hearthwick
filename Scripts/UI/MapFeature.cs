@@ -122,7 +122,7 @@ namespace Hearthwick.UI
 
         public override void _UnhandledInput(InputEvent e)
         {
-            if (Visible && e.IsActionPressed(GameInput.Cancel) && !e.IsEcho()) { Visible = false; GetViewport().SetInputAsHandled(); }
+            if (Visible && e.IsActionPressed(Names.Of(GameInput.Cancel)) && !e.IsEcho()) { Visible = false; GetViewport().SetInputAsHandled(); }
         }
 
         public override void _Process(double delta)

@@ -149,12 +149,12 @@ namespace Hearthwick.Journal
         {
             if (!Visible || e.IsEcho()) return;
             bool used = true;
-            if (e.IsActionPressed(GameInput.Cancel)) Feature.Toggle(false);
-            else if (e.IsActionPressed(GameInput.Left)) Turn(-1);
-            else if (e.IsActionPressed(GameInput.Right)) Turn(1);
-            else if (e.IsActionPressed(GameInput.Forward)) Go(Sections[Math.Max(0, Array.IndexOf(Sections, Section) - 1)]);
-            else if (e.IsActionPressed(GameInput.Back)) Go(Sections[Math.Min(Sections.Length - 1, Array.IndexOf(Sections, Section) + 1)]);
-            else if (e.IsActionPressed(GameInput.Jump) || e.IsActionPressed(GameInput.Accept)) { skip = true; QueueRedraw(); }   // (hurries the pencil)
+            if (e.IsActionPressed(Names.Of(GameInput.Cancel))) Feature.Toggle(false);
+            else if (e.IsActionPressed(Names.Of(GameInput.Left))) Turn(-1);
+            else if (e.IsActionPressed(Names.Of(GameInput.Right))) Turn(1);
+            else if (e.IsActionPressed(Names.Of(GameInput.Forward))) Go(Sections[Math.Max(0, Array.IndexOf(Sections, Section) - 1)]);
+            else if (e.IsActionPressed(Names.Of(GameInput.Back))) Go(Sections[Math.Min(Sections.Length - 1, Array.IndexOf(Sections, Section) + 1)]);
+            else if (e.IsActionPressed(Names.Of(GameInput.Jump)) || e.IsActionPressed(Names.Of(GameInput.Accept))) { skip = true; QueueRedraw(); }   // (hurries the pencil)
             else used = false;
             if (used) GetViewport().SetInputAsHandled();
         }

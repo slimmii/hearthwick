@@ -68,8 +68,8 @@ namespace Hearthwick.Nagas
             if (!Visible) return;
             // (a new lean only where one would see it: it is a mesh of its own)
             if (leant == default || leant.AngleTo(sun) > 0.05f) Lean(sun);
-            mat.SetShaderParameter("strength", day * 0.5f);
-            mat.SetShaderParameter("murk", murk);
+            mat.SetShaderParameter(Names.Of("strength"), day * 0.5f);
+            mat.SetShaderParameter(Names.Of("murk"), murk);
         }
     }
 }

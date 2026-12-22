@@ -56,10 +56,10 @@ namespace Hearthwick.Skies
             strength *= (1f - time.Night) * (1f - time.Submerged) * (1f - time.Underground);
             Visible = strength > 0.01f;
             if (!Visible) return;
-            mat.SetShaderParameter("middle", Middle(time.SunDir));
-            mat.SetShaderParameter("strength", strength);
+            mat.SetShaderParameter(Names.Of("middle"), Middle(time.SunDir));
+            mat.SetShaderParameter(Names.Of("strength"), strength);
             var c = time.SkyHorizon.Lerp(Colors.White, 0.5f);
-            mat.SetShaderParameter("light", c);
+            mat.SetShaderParameter(Names.Of("light"), c);
         }
     }
 }

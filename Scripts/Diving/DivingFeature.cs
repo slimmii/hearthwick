@@ -145,7 +145,7 @@ namespace Hearthwick.Diving
             // (in and out at once: the surface is a hard line)
             world.Time.Submerged = under ? 1f : 0f;
             world.Time.SubmergedDepth = depth;
-            RenderingServer.GlobalShaderParameterSet("hw_sea", new Vector4(under ? water : -1000f, building ? 0.4f : under ? 1f : 0f, building ? 1f : world.Time.SeaEyes,
+            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_sea"), new Vector4(under ? water : -1000f, building ? 0.4f : under ? 1f : 0f, building ? 1f : world.Time.SeaEyes,
                 building ? 0f : Mathf.SmoothStep(0.6f, 0.95f, world.Time.Weather.Cover)));
             if (under) world.Terrain.Underside(world.Time.WaterColor);
 

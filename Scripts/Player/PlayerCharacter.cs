@@ -139,15 +139,15 @@ namespace Hearthwick.Player
             if (climbT >= 0f) { ClimbStep(dt); return; }
             var cam = w?.Cam;
             bool controls = ControlsEnabled && !GameInput.Typing;
-            Vector2 input = controls ? Input.GetVector(GameInput.Left, GameInput.Right, GameInput.Forward, GameInput.Back) : Vector2.Zero;
+            Vector2 input = controls ? Input.GetVector(Names.Of(GameInput.Left), Names.Of(GameInput.Right), Names.Of(GameInput.Forward), Names.Of(GameInput.Back)) : Vector2.Zero;
             Vector3 wish = Vector3.Zero;
             if (cam != null && input != Vector2.Zero)
                 wish = (cam.Forward * -input.Y + cam.Right * input.X);
             if (wish.LengthSquared() > 1f) wish = wish.Normalized();
             bool jump = controls && GameInput.JustPressed(GameInput.Jump);
-            bool sprint = controls && Input.IsActionPressed(GameInput.Sprint);
-            bool slow = controls && Input.IsActionPressed(GameInput.Walk);
-            bool rise = controls && Input.IsActionPressed(GameInput.Jump);
+            bool sprint = controls && Input.IsActionPressed(Names.Of(GameInput.Sprint));
+            bool slow = controls && Input.IsActionPressed(Names.Of(GameInput.Walk));
+            bool rise = controls && Input.IsActionPressed(Names.Of(GameInput.Jump));
             if (OnLadder != null) { LadderStep(dt, wish, jump, sprint); return; }
             if (Seated != null) { SitStep(dt, wish, jump); return; }
             if (OnCliff) { CliffStep(dt, input, jump, slow); return; }

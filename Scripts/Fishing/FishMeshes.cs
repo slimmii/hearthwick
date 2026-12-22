@@ -137,9 +137,15 @@ namespace Hearthwick.Fishing
         {
             string key = ofShoal ? s.Id + "*" : s.Id;
             if (fish.TryGetValue(key, out var have)) return have;
+            return fish[key] = Builder(s, ofShoal).ToMesh();
+        }
+
+        /// <summary>A fish's mesh as a builder (any thread: the sea's shoals are built ahead, off the main one).</summary>
+        public static MeshBuilder Builder(FishSpecies s, bool ofShoal = false)
+        {
             var b = new MeshBuilder();
             using (b.Of(Finish.Wet)) Build(b, s, !ofShoal && Fittings.Rich);
-            return fish[key] = b.ToMesh();
+            return b;
         }
 
         /// <summary>A triangle seen from both sides, a colour to a corner.</summary>

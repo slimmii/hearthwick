@@ -38,8 +38,8 @@ namespace Hearthwick.Art
             if (k is not ShaderMaterial s || s.Shader is not { } sh) return new Traits(false, false, Finish.Auto, false);
             string file = FileOf(sh);
             bool isToon = file == "res://Shaders/toon.gdshader";
-            float Num(string name) => s.GetShaderParameter(name) is var v && v.VariantType == Variant.Type.Float ? (float)v : 0f;
-            bool shines = isToon && (Num("night_emission") > 0f || (s.GetShaderParameter("emission") is var e && e.VariantType == Variant.Type.Color));
+            float Num(string name) => s.GetShaderParameter(Names.Of(name)) is var v && v.VariantType == Variant.Type.Float ? (float)v : 0f;
+            bool shines = isToon && (Num("night_emission") > 0f || (s.GetShaderParameter(Names.Of("emission")) is var e && e.VariantType == Variant.Type.Color));
             string pattern = null;
             lock (patterns) patterns.TryGetValue(k, out pattern);
             var finish = pattern switch
@@ -62,8 +62,8 @@ namespace Hearthwick.Art
         public static ShaderMaterial Pattern(string pattern, float mix = 1f) => Get("pat:" + pattern + mix, () =>
         {
             var m = New();
-            m.SetShaderParameter("pattern", ProcTex.Get(pattern));
-            m.SetShaderParameter("pattern_mix", mix);
+            m.SetShaderParameter(Names.Of("pattern"), ProcTex.Get(pattern));
+            m.SetShaderParameter(Names.Of("pattern_mix"), mix);
             lock (patterns) patterns[m] = pattern;
             return m;
         });
@@ -73,9 +73,9 @@ namespace Hearthwick.Art
         public static ShaderMaterial Fishy(bool scales) => Get("fishy:" + scales, () =>
         {
             var m = New();
-            if (scales) { m.SetShaderParameter("pattern", ProcTex.Get("scales")); m.SetShaderParameter("pattern_mix", 0.85f); lock (patterns) patterns[m] = "scales"; }
-            m.SetShaderParameter("rim", scales ? 0.75f : 0.5f);
-            m.SetShaderParameter("sea_glow", scales ? 0.35f : 0.28f);
+            if (scales) { m.SetShaderParameter(Names.Of("pattern"), ProcTex.Get("scales")); m.SetShaderParameter(Names.Of("pattern_mix"), 0.85f); lock (patterns) patterns[m] = "scales"; }
+            m.SetShaderParameter(Names.Of("rim"), scales ? 0.75f : 0.5f);
+            m.SetShaderParameter(Names.Of("sea_glow"), scales ? 0.35f : 0.28f);
             return m;
         });
 
@@ -83,8 +83,8 @@ namespace Hearthwick.Art
         public static ShaderMaterial NightGlow => Get("glow", () =>
         {
             var m = New();
-            m.SetShaderParameter("night_emission", 1.6f);
-            m.SetShaderParameter("rim", 0.0f);
+            m.SetShaderParameter(Names.Of("night_emission"), 1.6f);
+            m.SetShaderParameter(Names.Of("rim"), 0.0f);
             return m;
         });
 
@@ -92,8 +92,8 @@ namespace Hearthwick.Art
         public static ShaderMaterial Emissive => Get("emissive", () =>
         {
             var m = New();
-            m.SetShaderParameter("emission", new Color(0.9f, 0.5f, 0.15f));
-            m.SetShaderParameter("rim", 0.0f);
+            m.SetShaderParameter(Names.Of("emission"), new Color(0.9f, 0.5f, 0.15f));
+            m.SetShaderParameter(Names.Of("rim"), 0.0f);
             return m;
         });
 
@@ -138,7 +138,7 @@ namespace Hearthwick.Art
         static ShaderMaterial New()
         {
             var m = new ShaderMaterial { Shader = ToonShader };
-            m.SetShaderParameter("detail_tex", ProcTex.Detail);
+            m.SetShaderParameter(Names.Of("detail_tex"), ProcTex.Detail);
             return m;
         }
 

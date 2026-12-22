@@ -116,7 +116,7 @@ namespace Hearthwick.Bags
 
         public override void _UnhandledInput(InputEvent e)
         {
-            if (!Visible || !e.IsPressed() || e.IsEcho() || !e.IsActionPressed(GameInput.Cancel)) return;
+            if (!Visible || !e.IsPressed() || e.IsEcho() || !e.IsActionPressed(Names.Of(GameInput.Cancel))) return;
             Feature.Toggle(false);
             GetViewport().SetInputAsHandled();
         }

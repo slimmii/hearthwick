@@ -872,6 +872,10 @@ namespace Hearthwick.Art
             Occlusion.Shade(parts, Shade, Ground);
         }
 
+        /// <summary>Does what ToMesh does before it makes the mesh (shading the creases), on any thread: what is made off the
+        /// main thread leaves only the upload to it.</summary>
+        public MeshBuilder Prepare() { ShadeCreases(); return this; }
+
         public ArrayMesh ToMesh(ArrayMesh into = null)
         {
             ShadeCreases();

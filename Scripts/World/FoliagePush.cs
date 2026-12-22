@@ -18,7 +18,7 @@ namespace Hearthwick.World
 
         public override void _ExitTree()
         {
-            foreach (var s in Slots) RenderingServer.GlobalShaderParameterSet(s, new Vector4());
+            foreach (var s in Slots) RenderingServer.GlobalShaderParameterSet(Names.Of(s), new Vector4());
         }
 
         public override void _Process(double delta)
@@ -49,7 +49,7 @@ namespace Hearthwick.World
             for (; slot < Slots.Length; slot++) Clear(slot);
         }
 
-        static void Set(int i, Vector3 p, float r) => RenderingServer.GlobalShaderParameterSet(Slots[i], new Vector4(p.X, p.Y, p.Z, r));
-        static void Clear(int i) => RenderingServer.GlobalShaderParameterSet(Slots[i], new Vector4());
+        static void Set(int i, Vector3 p, float r) => RenderingServer.GlobalShaderParameterSet(Names.Of(Slots[i]), new Vector4(p.X, p.Y, p.Z, r));
+        static void Clear(int i) => RenderingServer.GlobalShaderParameterSet(Names.Of(Slots[i]), new Vector4());
     }
 }

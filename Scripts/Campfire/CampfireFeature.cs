@@ -365,7 +365,7 @@ namespace Hearthwick.Campfire
             n.Logs = Part(CampfireMeshes.Logs, "Logs", true);
             n.Burnt = Part(CampfireMeshes.Burnt, "Burnt", true);
             n.EmberMat = (ShaderMaterial)Mat.Toon.Duplicate();
-            n.EmberMat.SetShaderParameter("rim", 0f);
+            n.EmberMat.SetShaderParameter(Names.Of("rim"), 0f);
             n.Embers = Part(CampfireMeshes.Embers, "Embers", false, n.EmberMat);
             n.Flames = Part(CampfireMeshes.Flames, "Flames", false, FlameMat);
             n.Light = new OmniLight3D
@@ -440,7 +440,7 @@ namespace Hearthwick.Campfire
             n.Flames.Visible = flame > 0.02f;
             if (n.Flames.Visible) n.Flames.Scale = new Vector3(0.55f + 0.45f * flame, flame * (0.95f + 0.05f * flicker), 0.55f + 0.45f * flame);
             n.Embers.Visible = glow > 0.01f;
-            n.EmberMat.SetShaderParameter("emission", new Color(1f, 0.38f, 0.1f) * (0.4f + 1.6f * glow * flicker));
+            n.EmberMat.SetShaderParameter(Names.Of("emission"), new Color(1f, 0.38f, 0.1f) * (0.4f + 1.6f * glow * flicker));
             float night = world.Time.Night;
             n.Light.Visible = glow > 0.01f;
             n.Light.LightEnergy = glow * flicker * Mathf.Lerp(0.9f, 2.6f, night);
@@ -467,7 +467,7 @@ namespace Hearthwick.Campfire
             pb.Lump(Vector3.Zero, 1f, Colors.White, 5, 1, 0.12f);
             // (see-through wisps, not lumps: unshaded and faded by the instance colour's alpha, dimmed at night)
             var smokeMat = new ShaderMaterial { Shader = mat.Shader, RenderPriority = 1 };
-            smokeMat.SetShaderParameter("glow", 1.0f);
+            smokeMat.SetShaderParameter(Names.Of("glow"), 1.0f);
             smokeSwarm = new Swarm("FireSmoke", pb.ToMesh(), smokeMat, MaxSmoke);
             AddChild(sparkSwarm.Node);
             AddChild(smokeSwarm.Node);

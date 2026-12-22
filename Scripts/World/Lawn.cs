@@ -52,7 +52,7 @@ namespace Hearthwick.World
             if (DisplayServer.GetName() == "headless") { SetProcess(false); return; }
             tuft = Tuft();
             mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/lawn.gdshader") };
-            mat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
+            mat.SetShaderParameter(Names.Of("noise_tex"), ProcTex.Get("noise"));
             tuft.SurfaceSetMaterial(0, mat);
             ray = new PhysicsRayQueryParameters3D { CollisionMask = Solid, HitFromInside = true };
             boxShape = new BoxShape3D();
@@ -82,7 +82,7 @@ namespace Hearthwick.World
             if (p.Lawn != density || p.Reach != reach / FarthestReach)
             {
                 density = p.Lawn; reach = FarthestReach * p.Reach;
-                mat.SetShaderParameter("reach", reach);
+                mat.SetShaderParameter(Names.Of("reach"), reach);
                 Clear();
             }
             var at = cam.GlobalPosition;

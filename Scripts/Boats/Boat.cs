@@ -181,10 +181,10 @@ namespace Hearthwick.Boats
             float fwd = 0f, steer = 0f; bool fast = false, slow = false;
             if (Rider != null && w != null && w.Mode == GameMode.Play && !GameInput.Typing && Rider.ControlsEnabled && !Rider.Fainted)
             {
-                fwd = Input.GetActionStrength(GameInput.Forward) - Input.GetActionStrength(GameInput.Back);
-                steer = Input.GetActionStrength(GameInput.Right) - Input.GetActionStrength(GameInput.Left);
-                fast = Input.IsActionPressed(GameInput.Sprint);
-                slow = Input.IsActionPressed(GameInput.Walk);
+                fwd = Input.GetActionStrength(Names.Of(GameInput.Forward)) - Input.GetActionStrength(Names.Of(GameInput.Back));
+                steer = Input.GetActionStrength(Names.Of(GameInput.Right)) - Input.GetActionStrength(Names.Of(GameInput.Left));
+                fast = Input.IsActionPressed(Names.Of(GameInput.Sprint));
+                slow = Input.IsActionPressed(Names.Of(GameInput.Walk));
                 // (an MCP tool rowing for a while: boat_row)
                 if (Now < AutoUntil) { fwd = AutoForward; steer = AutoSteer; fast = AutoFast; slow = false; }
                 // taking the oars again ends the drift (and the tune)

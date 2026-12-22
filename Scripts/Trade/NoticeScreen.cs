@@ -147,7 +147,7 @@ namespace Hearthwick.Trade
         public override void _UnhandledInput(InputEvent e)
         {
             if (!Visible || !e.IsPressed() || e.IsEcho()) return;
-            if (!e.IsActionPressed(GameInput.Cancel)) return;
+            if (!e.IsActionPressed(Names.Of(GameInput.Cancel))) return;
             Feature.Close();
             GetViewport().SetInputAsHandled();
         }

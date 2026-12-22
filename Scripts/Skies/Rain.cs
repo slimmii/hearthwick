@@ -36,8 +36,8 @@ namespace Hearthwick.Skies
         public override void _Ready()
         {
             fall = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/raindrop.gdshader") };
-            fall.SetShaderParameter("box", new Vector3(Reach, (Above + Below) * 0.5f, Reach));
-            fall.SetShaderParameter("speed", Speed);
+            fall.SetShaderParameter(Names.Of("box"), new Vector3(Reach, (Above + Below) * 0.5f, Reach));
+            fall.SetShaderParameter(Names.Of("speed"), Speed);
             look = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/rain.gdshader") };
         }
 
@@ -85,7 +85,7 @@ namespace Hearthwick.Skies
             drops.AmountRatio = Mathf.Clamp(0.15f + 0.85f * Falling, 0.05f, 1f);
             var w = time.Wind.Normalized() * (0.7f + 1.3f * time.Weather.Wind);
             var wind = new Vector3(w.X, 0f, w.Y);
-            fall.SetShaderParameter("wind", wind);
+            fall.SetShaderParameter(Names.Of("wind"), wind);
             // the slab they start in: round the camera, more of it where one looks, upwind by half of how far they drift
             var ahead = -cam.GlobalTransform.Basis.Z; ahead.Y = 0;
             if (ahead.LengthSquared() > 1e-4f) ahead = ahead.Normalized();
@@ -94,10 +94,10 @@ namespace Hearthwick.Skies
             var c = time.SkyHorizon.Lightened(0.35f);
             // (whoever builds looks through it at their work, so there it is only a hint)
             float seen = World.Mode is GameMode.Build or GameMode.Plot ? 0.4f : 1f;
-            look.SetShaderParameter("tint", new Color(c.R, c.G, c.B, Mathf.Lerp(0.55f, 0.3f, time.Night) * Mathf.Lerp(0.75f, 1f, Falling) * seen));
+            look.SetShaderParameter(Names.Of("tint"), new Color(c.R, c.G, c.B, Mathf.Lerp(0.55f, 0.3f, time.Night) * Mathf.Lerp(0.75f, 1f, Falling) * seen));
             // (a drizzle's are fine and short)
-            look.SetShaderParameter("streak", Mathf.Lerp(0.22f, 0.78f, Falling));
-            look.SetShaderParameter("width", Mathf.Lerp(0.0036f, 0.0075f, Falling));
+            look.SetShaderParameter(Names.Of("streak"), Mathf.Lerp(0.22f, 0.78f, Falling));
+            look.SetShaderParameter(Names.Of("width"), Mathf.Lerp(0.0036f, 0.0075f, Falling));
         }
 
         bool InRoom()

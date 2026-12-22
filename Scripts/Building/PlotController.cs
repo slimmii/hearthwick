@@ -269,7 +269,7 @@ namespace Hearthwick.Building
         {
             if (!Active || W.Mode != GameMode.Plot) return;
             bool typing = GetViewport().GuiGetFocusOwner() is LineEdit;
-            if (e.IsActionPressed(GameInput.Cancel) && !e.IsEcho())
+            if (e.IsActionPressed(Names.Of(GameInput.Cancel)) && !e.IsEcho())
             {
                 if (typing) GetViewport().GuiReleaseFocus();
                 else if (Dragging || Candidate != null || Selected != null || Claimed != null) ResetSelection();
@@ -278,8 +278,8 @@ namespace Hearthwick.Building
                 return;
             }
             if (typing) return;
-            if (e.IsActionPressed(GameInput.Rotate) && !e.IsEcho()) { Turn(); GetViewport().SetInputAsHandled(); return; }
-            if (e.IsActionPressed(GameInput.Accept) && !e.IsEcho())
+            if (e.IsActionPressed(Names.Of(GameInput.Rotate)) && !e.IsEcho()) { Turn(); GetViewport().SetInputAsHandled(); return; }
+            if (e.IsActionPressed(Names.Of(GameInput.Accept)) && !e.IsEcho())
             {
                 if (Claimed != null) BuildOn(Claimed);
                 else if (Selected != null) { if (W.Feature<LotsFeature>()?.Find(Selected.Id) is LotNode on) BuildOn(on); }
@@ -287,9 +287,9 @@ namespace Hearthwick.Building
                 if (IsInsideTree()) GetViewport().SetInputAsHandled();
                 return;
             }
-            if (e.IsActionPressed(GameInput.Delete) && !e.IsEcho()) { RemoveSelected(); GetViewport().SetInputAsHandled(); return; }
-            if (e.IsActionPressed(GameInput.ToggleHud) && !e.IsEcho()) { panel.ToggleKeys(); GetViewport().SetInputAsHandled(); return; }
-            if (e.IsActionPressed(GameInput.Plot) && !e.IsEcho() && !Dragging) { Exit(); GetViewport().SetInputAsHandled(); return; }
+            if (e.IsActionPressed(Names.Of(GameInput.Delete)) && !e.IsEcho()) { RemoveSelected(); GetViewport().SetInputAsHandled(); return; }
+            if (e.IsActionPressed(Names.Of(GameInput.ToggleHud)) && !e.IsEcho()) { panel.ToggleKeys(); GetViewport().SetInputAsHandled(); return; }
+            if (e.IsActionPressed(Names.Of(GameInput.Plot)) && !e.IsEcho() && !Dragging) { Exit(); GetViewport().SetInputAsHandled(); return; }
             if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
             {
                 if (panel.PointerOverUi()) return;

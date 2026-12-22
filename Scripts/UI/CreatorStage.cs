@@ -149,8 +149,8 @@ namespace Hearthwick.UI
             if (!Visible || rig == null) return;
             if (!Core.GameInput.Typing)
             {
-                if (Input.IsActionPressed(Core.GameInput.Left)) Facing -= (float)delta * 2f;
-                if (Input.IsActionPressed(Core.GameInput.Right)) Facing += (float)delta * 2f;
+                if (Input.IsActionPressed(Names.Of(Core.GameInput.Left))) Facing -= (float)delta * 2f;
+                if (Input.IsActionPressed(Names.Of(Core.GameInput.Right))) Facing += (float)delta * 2f;
             }
             clock += (float)delta;
             if (sea) rig.Position = new Vector3(0, 0.95f + 0.03f * Mathf.Sin(clock * 1.1f), 0);

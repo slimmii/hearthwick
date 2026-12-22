@@ -34,9 +34,9 @@ namespace Hearthwick.Diving
             {
                 if (glow != null) return glow;
                 glow = new ShaderMaterial { Shader = Mat.ToonShader };
-                glow.SetShaderParameter("rim", 0.7f);
-                glow.SetShaderParameter("emission", new Color(0.05f, 0.3f, 0.36f));
-                glow.SetShaderParameter("night_emission", 0.4f);
+                glow.SetShaderParameter(Names.Of("rim"), 0.7f);
+                glow.SetShaderParameter(Names.Of("emission"), new Color(0.05f, 0.3f, 0.36f));
+                glow.SetShaderParameter(Names.Of("night_emission"), 0.4f);
                 return glow;
             }
         }

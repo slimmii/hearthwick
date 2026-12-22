@@ -38,16 +38,16 @@ namespace Hearthwick.SeaLife
 
         static void Swaying(ShaderMaterial m, float amount, float height, float push, float sight)
         {
-            m.SetShaderParameter("sway", amount); m.SetShaderParameter("sway_height", height); m.SetShaderParameter("push", push); m.SetShaderParameter("sight", sight);
+            m.SetShaderParameter(Names.Of("sway"), amount); m.SetShaderParameter(Names.Of("sway_height"), height); m.SetShaderParameter(Names.Of("push"), push); m.SetShaderParameter(Names.Of("sight"), sight);
         }
         /// <summary>What stands drowned: stone laid in courses where its colour says so (Masonry), wood with a grain (Grain).</summary>
         public static ShaderMaterial Ruin => Get("ruin", _ => { }, false, true);
         public static Color Masonry(Color c) => new(c.R, c.G, c.B, 0.88f);
         public static Color Grain(Color c) => new(c.R, c.G, c.B, 0.6f);
-        public static ShaderMaterial Fish => Get("fish", m => { m.SetShaderParameter("swim", 0.13f); m.SetShaderParameter("rim", 0.4f); });
+        public static ShaderMaterial Fish => Get("fish", m => { m.SetShaderParameter(Names.Of("swim"), 0.13f); m.SetShaderParameter(Names.Of("rim"), 0.4f); });
 
-        public static ShaderMaterial Ray => Get("ray", m => m.SetShaderParameter("flap", 0.3f));
-        public static ShaderMaterial Whale => Get("whale", m => { m.SetShaderParameter("wave", 0.75f); m.SetShaderParameter("wave_len", 5f); });
+        public static ShaderMaterial Ray => Get("ray", m => m.SetShaderParameter(Names.Of("flap"), 0.3f));
+        public static ShaderMaterial Whale => Get("whale", m => { m.SetShaderParameter(Names.Of("wave"), 0.75f); m.SetShaderParameter(Names.Of("wave_len"), 5f); });
         public static ShaderMaterial Jelly => jelly ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/jelly.gdshader"), RenderPriority = 2 };   // (over the water's surface, seen from below)
         static ShaderMaterial jelly;
 
@@ -79,6 +79,17 @@ namespace Hearthwick.SeaLife
             into = b; paint = tint;
             try { plant(); }
             finally { into = null; paint = null; }
+        }
+
+        /// <summary>A plant's mesh as a builder, the creases not yet shaded nor the mesh made (any thread: SeaGardenFeature
+        /// builds them off the main one, Art/Baked.cs). Its materials must exist already.</summary>
+        public static MeshBuilder Builder(Func<Mesh> plant)
+        {
+            var b = new MeshBuilder(SeaMat.Still);
+            into = b; paint = null;
+            try { plant(); }
+            finally { into = null; }
+            return b;
         }
 
         public static readonly Color[] CoralTints = { C("#f2806b"), C("#f5a25a"), C("#e85f86"), C("#c86fd0"), C("#6f8fe8"), C("#f2c65a") };

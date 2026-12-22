@@ -69,14 +69,14 @@ namespace Hearthwick.Diving
             halos.Node.Visible = specks.Node.Visible = false;
             wakeImage = Image.CreateEmpty(Span, Span, false, Image.Format.R8);
             wakeMap = ImageTexture.CreateFromImage(wakeImage);
-            RenderingServer.GlobalShaderParameterSet("hw_wake", wakeMap);
+            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_wake"), wakeMap);
         }
 
         static ShaderMaterial Shine(float back, float fade, float core)
         {
             // (over the water's surface seen from below, as the jellyfish)
             var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/plankton.gdshader"), RenderPriority = 3 };
-            m.SetShaderParameter("back", back); m.SetShaderParameter("fade", fade); m.SetShaderParameter("core", core);
+            m.SetShaderParameter(Names.Of("back"), back); m.SetShaderParameter(Names.Of("fade"), fade); m.SetShaderParameter(Names.Of("core"), core);
             return m;
         }
 

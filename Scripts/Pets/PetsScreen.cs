@@ -119,7 +119,7 @@ namespace Hearthwick.Pets
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            if (e.IsActionPressed(GameInput.Cancel))
+            if (e.IsActionPressed(Names.Of(GameInput.Cancel)))
             {
                 if (nameEdit != null && nameEdit.HasFocus()) nameEdit.ReleaseFocus();
                 else Feature.Toggle(false);

@@ -60,9 +60,9 @@ namespace Hearthwick.World
             if (dome.Map != null && !dressed)
             {
                 dressed = true;
-                mat.SetShaderParameter("map_tex", dome.Map);
-                mat.SetShaderParameter("shape_tex", dome.Shape);
-                mat.SetShaderParameter("detail_tex", dome.Detail);
+                mat.SetShaderParameter(Names.Of("map_tex"), dome.Map);
+                mat.SetShaderParameter(Names.Of("shape_tex"), dome.Shape);
+                mat.SetShaderParameter(Names.Of("detail_tex"), dome.Detail);
             }
             wall.Visible = dressed && time.Submerged <= 0f;
             Light();
@@ -71,23 +71,23 @@ namespace Hearthwick.World
         void Light()
         {
             var time = world.Time;
-            mat.SetShaderParameter("lit_color", time.CloudLit);
-            mat.SetShaderParameter("shade_color", time.CloudShade);
-            mat.SetShaderParameter("rim_color", time.CloudRim);
-            mat.SetShaderParameter("sky_top", time.SkyTop);
-            mat.SetShaderParameter("sky_horizon", time.SkyHorizon);
-            mat.SetShaderParameter("sky_ground", time.SkyGround);
-            mat.SetShaderParameter("glow_color", time.SkyGlow);
-            mat.SetShaderParameter("glow_amount", time.SkyGlowAmount);
-            mat.SetShaderParameter("sun_dir", time.SunDir);
-            mat.SetShaderParameter("light_dir", time.LightDir);
-            mat.SetShaderParameter("flash", new Vector4(time.FlashDir.X, time.FlashDir.Y, time.FlashDir.Z, time.Flash));
+            mat.SetShaderParameter(Names.Of("lit_color"), time.CloudLit);
+            mat.SetShaderParameter(Names.Of("shade_color"), time.CloudShade);
+            mat.SetShaderParameter(Names.Of("rim_color"), time.CloudRim);
+            mat.SetShaderParameter(Names.Of("sky_top"), time.SkyTop);
+            mat.SetShaderParameter(Names.Of("sky_horizon"), time.SkyHorizon);
+            mat.SetShaderParameter(Names.Of("sky_ground"), time.SkyGround);
+            mat.SetShaderParameter(Names.Of("glow_color"), time.SkyGlow);
+            mat.SetShaderParameter(Names.Of("glow_amount"), time.SkyGlowAmount);
+            mat.SetShaderParameter(Names.Of("sun_dir"), time.SunDir);
+            mat.SetShaderParameter(Names.Of("light_dir"), time.LightDir);
+            mat.SetShaderParameter(Names.Of("flash"), new Vector4(time.FlashDir.X, time.FlashDir.Y, time.FlashDir.Z, time.Flash));
             // (in the storm at the world's end the clouds go into the mist like everything else)
-            mat.SetShaderParameter("drift", time.Drift);
-            mat.SetShaderParameter("steps", dome.Fine.Steps > 40 ? 20 : 10);
-            mat.SetShaderParameter("light_steps", dome.Fine.Steps > 40 ? 3 : 2);
-            mat.SetShaderParameter("mist_density", time.MistDensity);
-            mat.SetShaderParameter("mist_color", time.MistColor);
+            mat.SetShaderParameter(Names.Of("drift"), time.Drift);
+            mat.SetShaderParameter(Names.Of("steps"), dome.Fine.Steps > 40 ? 20 : 10);
+            mat.SetShaderParameter(Names.Of("light_steps"), dome.Fine.Steps > 40 ? 3 : 2);
+            mat.SetShaderParameter(Names.Of("mist_density"), time.MistDensity);
+            mat.SetShaderParameter(Names.Of("mist_color"), time.MistColor);
         }
 
         public void RegisterMcp(McpRegistry r)

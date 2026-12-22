@@ -139,14 +139,14 @@ namespace Hearthwick.Agents
         void Release()
         {
             foreach (var act in new[] { GameInput.Forward, GameInput.Back, GameInput.Left, GameInput.Right, GameInput.Sprint, GameInput.Walk, GameInput.Jump })
-                if (Input.IsActionPressed(act) && !GameInput.Held.ContainsKey(act)) Input.ActionRelease(act);
+                if (Input.IsActionPressed(Names.Of(act)) && !GameInput.Held.ContainsKey(act)) Input.ActionRelease(Names.Of(act));
             jumpHeld = false;
         }
 
         /// <summary>Every frame (AgentFeature.Tick).</summary>
         public void Tick(float dt)
         {
-            if (jumpHeld) { Input.ActionRelease(GameInput.Jump); jumpHeld = false; }
+            if (jumpHeld) { Input.ActionRelease(Names.Of(GameInput.Jump)); jumpHeld = false; }
             if (faceTo is float fy && !Busy)
             {
                 // turning on the spot: as a player taps a key the way they want to face
@@ -197,8 +197,8 @@ namespace Hearthwick.Agents
             if (P.OnCliff)
             {
                 // walked into rock: let go (the walk key) and find another way
-                Input.ActionPress(GameInput.Walk);
-                Input.ActionRelease(GameInput.Forward);
+                Input.ActionPress(Names.Of(GameInput.Walk));
+                Input.ActionRelease(Names.Of(GameInput.Forward));
                 fine.Clear();
                 return;
             }
@@ -250,20 +250,20 @@ namespace Hearthwick.Agents
                 // a horse is steered: left / right, and forward
                 float diff = Mathf.AngleDifference(horse.Yaw, yaw);
                 float steer = Mathf.Clamp(diff * 1.6f, -1f, 1f);
-                if (steer > 0.05f) { Input.ActionPress(GameInput.Left, steer); Input.ActionRelease(GameInput.Right); }
-                else if (steer < -0.05f) { Input.ActionPress(GameInput.Right, -steer); Input.ActionRelease(GameInput.Left); }
-                else { Input.ActionRelease(GameInput.Left); Input.ActionRelease(GameInput.Right); }
-                Input.ActionPress(GameInput.Forward, Mathf.Abs(diff) > 1.3f ? 0.4f : 1f);
+                if (steer > 0.05f) { Input.ActionPress(Names.Of(GameInput.Left), steer); Input.ActionRelease(Names.Of(GameInput.Right)); }
+                else if (steer < -0.05f) { Input.ActionPress(Names.Of(GameInput.Right), -steer); Input.ActionRelease(Names.Of(GameInput.Left)); }
+                else { Input.ActionRelease(Names.Of(GameInput.Left)); Input.ActionRelease(Names.Of(GameInput.Right)); }
+                Input.ActionPress(Names.Of(GameInput.Forward), Mathf.Abs(diff) > 1.3f ? 0.4f : 1f);
             }
             else
             {
                 // on foot: the camera looks the way to go, forward is held (the body turns toward it at its own pace)
                 world.Cam.Yaw = yaw;
-                Input.ActionPress(GameInput.Forward);
+                Input.ActionPress(Names.Of(GameInput.Forward));
             }
             bool sprint = pace == Pace.Sprint && !slowNear, walk = pace == Pace.Walk || slowNear;
-            if (sprint) Input.ActionPress(GameInput.Sprint); else if (!GameInput.Held.ContainsKey(GameInput.Sprint)) Input.ActionRelease(GameInput.Sprint);
-            if (walk) Input.ActionPress(GameInput.Walk); else if (!GameInput.Held.ContainsKey(GameInput.Walk)) Input.ActionRelease(GameInput.Walk);
+            if (sprint) Input.ActionPress(Names.Of(GameInput.Sprint)); else if (!GameInput.Held.ContainsKey(GameInput.Sprint)) Input.ActionRelease(Names.Of(GameInput.Sprint));
+            if (walk) Input.ActionPress(Names.Of(GameInput.Walk)); else if (!GameInput.Held.ContainsKey(GameInput.Walk)) Input.ActionRelease(Names.Of(GameInput.Walk));
         }
 
         void Unstick(Vector3 me, float dt)
@@ -277,7 +277,7 @@ namespace Hearthwick.Agents
             if (stuck == 1 || stuck == 3)
             {
                 // caught on a step or a root: hop
-                Input.ActionPress(GameInput.Jump);
+                Input.ActionPress(Names.Of(GameInput.Jump));
                 jumpHeld = true;
             }
             else if (stuck == 2 || stuck == 4)

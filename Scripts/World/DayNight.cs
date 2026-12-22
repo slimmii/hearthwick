@@ -372,8 +372,8 @@ namespace Hearthwick.World
             if (Flash > 0f || flashed) { flashed = Flash > 0f; sinceSkyPush = double.MaxValue; }
             if (sinceSkyPush >= SkyPushInterval) { sinceSkyPush = 0; PushSky(top, hor, light.Lightened(0.3f)); }
             PushShade(hor, light, energy);
-            RenderingServer.GlobalShaderParameterSet("hw_night", Night);
-            RenderingServer.GlobalShaderParameterSet("hw_time", (float)Time.GetTicksMsec() / 1000f);
+            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_night"), Night);
+            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_time"), (float)Time.GetTicksMsec() / 1000f);
 
             int hr = (int)Hour;
             if (hr != lastHour) { lastHour = hr; Core.Events.Emit(Core.Events.HourChanged, hr); }
@@ -404,32 +404,32 @@ namespace Hearthwick.World
                 ground = ground.Lerp(water * 0.5f, Submerged);
             }
             Vector4 s = new(sky.R, sky.G, sky.B, 1f), b = new(ground.R, ground.G, ground.B, dry);
-            if ((s - skyWas).LengthSquared() > 1e-7f) { skyWas = s; RenderingServer.GlobalShaderParameterSet("hw_sky", s); }
-            if ((b - bounceWas).LengthSquared() > 1e-7f) { bounceWas = b; RenderingServer.GlobalShaderParameterSet("hw_bounce", b); }
+            if ((s - skyWas).LengthSquared() > 1e-7f) { skyWas = s; RenderingServer.GlobalShaderParameterSet(Names.Of("hw_sky"), s); }
+            if ((b - bounceWas).LengthSquared() > 1e-7f) { bounceWas = b; RenderingServer.GlobalShaderParameterSet(Names.Of("hw_bounce"), b); }
         }
 
         void PushSky(Color top, Color hor, Color sunColor)
         {
-            skyMat.SetShaderParameter("top_color", top);
-            skyMat.SetShaderParameter("horizon_color", hor);
-            skyMat.SetShaderParameter("ground_color", SkyGround);
-            skyMat.SetShaderParameter("sun_color", sunColor);
-            skyMat.SetShaderParameter("glow_color", SkyGlow);
-            skyMat.SetShaderParameter("glow_amount", SkyGlowAmount);
-            skyMat.SetShaderParameter("cloud_lit", CloudLit);
-            skyMat.SetShaderParameter("cloud_shade", CloudShade);
-            skyMat.SetShaderParameter("cloud_rim", CloudRim);
-            skyMat.SetShaderParameter("night", Night);
-            skyMat.SetShaderParameter("sun_dir", SunDir);
-            skyMat.SetShaderParameter("moon_dir", MoonDir);
-            skyMat.SetShaderParameter("light_dir", LightDir);
+            skyMat.SetShaderParameter(Names.Of("top_color"), top);
+            skyMat.SetShaderParameter(Names.Of("horizon_color"), hor);
+            skyMat.SetShaderParameter(Names.Of("ground_color"), SkyGround);
+            skyMat.SetShaderParameter(Names.Of("sun_color"), sunColor);
+            skyMat.SetShaderParameter(Names.Of("glow_color"), SkyGlow);
+            skyMat.SetShaderParameter(Names.Of("glow_amount"), SkyGlowAmount);
+            skyMat.SetShaderParameter(Names.Of("cloud_lit"), CloudLit);
+            skyMat.SetShaderParameter(Names.Of("cloud_shade"), CloudShade);
+            skyMat.SetShaderParameter(Names.Of("cloud_rim"), CloudRim);
+            skyMat.SetShaderParameter(Names.Of("night"), Night);
+            skyMat.SetShaderParameter(Names.Of("sun_dir"), SunDir);
+            skyMat.SetShaderParameter(Names.Of("moon_dir"), MoonDir);
+            skyMat.SetShaderParameter(Names.Of("light_dir"), LightDir);
             Dome?.Show(skyMat, Drift);
-            skyMat.SetShaderParameter("sky_clock", (float)skyClock);
-            skyMat.SetShaderParameter("aurora", Aurora);
-            skyMat.SetShaderParameter("grey", Grey);
-            skyMat.SetShaderParameter("veil", fogVeil);
-            skyMat.SetShaderParameter("veil_color", fogColor);
-            skyMat.SetShaderParameter("flash", new Vector4(FlashDir.X, FlashDir.Y, FlashDir.Z, Flash));
+            skyMat.SetShaderParameter(Names.Of("sky_clock"), (float)skyClock);
+            skyMat.SetShaderParameter(Names.Of("aurora"), Aurora);
+            skyMat.SetShaderParameter(Names.Of("grey"), Grey);
+            skyMat.SetShaderParameter(Names.Of("veil"), fogVeil);
+            skyMat.SetShaderParameter(Names.Of("veil_color"), fogColor);
+            skyMat.SetShaderParameter(Names.Of("flash"), new Vector4(FlashDir.X, FlashDir.Y, FlashDir.Z, Flash));
         }
 
         /// <summary>The sky is told of everything again this frame (another panorama of clouds is shown from now on).</summary>
