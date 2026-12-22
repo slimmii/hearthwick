@@ -9,7 +9,7 @@ namespace Hearthwick.UI
     /// under it.</summary>
     public interface IPage { }
 
-    public static class UiTheme
+    public static partial class UiTheme
     {
         public static readonly Color Cream = Color.FromHtml("#fbf3e0");
         public static readonly Color CreamDark = Color.FromHtml("#f1e2c2");

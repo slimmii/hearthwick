@@ -24,7 +24,7 @@ namespace Hearthwick.Building
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             if (w.Player.Riding == null && w.Player.Seated == null && (!w.Player.Swimming || w.Player.Mermaid) && !w.Player.OnCliff)
-                yield return PlayerAction.Key(GameInput.Plot, Loc.T("Plot"), ActionSlot.Global, 14);
+                yield return PlayerAction.Page(GameInput.Plot, Loc.T("Plots"), "hammer", 14);
         }
 
         /// <summary>The player's plots, in the order they were made.</summary>

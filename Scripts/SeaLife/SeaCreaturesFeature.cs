@@ -82,7 +82,7 @@ namespace Hearthwick.SeaLife
         void Make()
         {
             made = true;
-            fish = SeaCreatureMeshes.Shoals.Select(s => new Swarm("Shoal_" + s.Look.Id, FishMeshes.Fish(s.Look), SeaMat.Fish, PerShoal)).ToArray();
+            fish = SeaCreatureMeshes.Shoals.Select(s => new Swarm("Shoal_" + s.Look.Id, FishMeshes.Fish(s.Look, true), SeaMat.Fish, PerShoal)).ToArray();
             foreach (var f in fish) AddChild(f.Node);
             jelly = new Swarm("Jellyfish", SeaCreatureMeshes.Jelly, SeaMat.Jelly, Jellies);
             horses = new Swarm("Seahorses", SeaCreatureMeshes.Seahorse, SeaMat.Still, Seahorses);

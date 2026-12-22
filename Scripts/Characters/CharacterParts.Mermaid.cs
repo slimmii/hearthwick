@@ -360,7 +360,7 @@ namespace Hearthwick.Characters
                 for (int k = 0; k < 10; k += 2)
                     for (int q = 1; q < 4; q++) b.Sphere(top.Lerp(rim[k], q * 0.24f) + o * 0.002f, 0.0065f - 0.001f * q, c.Lightened(0.5f), 4, 8);
                 b.Sphere(top, 0.008f, c.Lightened(0.5f), 4, 8);
-            }) { Covers = 0.16f });
+            }) { Covers = 0.16f, Circlet = true });
             MerHeads.Add(new Part("pearls", Loc.N("Pearls"), (b, a) =>
             {
                 for (int k = 0; k < 30; k++)
@@ -370,7 +370,7 @@ namespace Hearthwick.Characters
                 }
                 b.Sphere(HeadShape.Ring(0.112f, 0f, HatClear - 0.002f), 0.023f, a.MerHeadC, 8, 12);
                 b.Sphere(HeadShape.Ring(0.12f, 0f, HatClear + 0.018f), 0.006f, White, 4, 8);
-            }) { Covers = 0.14f });
+            }) { Covers = 0.14f, Circlet = true });
             MerHeads.Add(new Part("coral", Loc.N("Coral crown"), (b, a) =>
             {
                 var c = a.MerHeadC; var tip = c.Lightened(0.4f);
@@ -397,7 +397,7 @@ namespace Hearthwick.Characters
                     Twig(new[] { m, m + sd * 0.018f + Vector3.Up * 0.008f, m + sd * 0.03f + Vector3.Up * 0.025f, m + sd * 0.034f + Vector3.Up * 0.05f }, 0.011f, 0.007f);
                     if (k % 2 == 0) b.Sphere(HeadShape.Ring(0.155f, an, HatClear + 0.014f), 0.0145f, Pearl, 6, 10);
                 }
-            }) { Covers = 0.14f });
+            }) { Covers = 0.14f, Circlet = true });
             MerHeads.Add(new Part("own", Loc.N("My own hat"), (b, a) => { }));
         }
 

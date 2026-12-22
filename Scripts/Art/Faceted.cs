@@ -24,7 +24,7 @@ namespace Hearthwick.Art
 
         /// <summary>A unit icosphere. Subdividing appends vertices, so the first 12 are the same at every detail. Below 0: the eight
         /// faces of an octahedron, a little bigger to fill as much.</summary>
-        static (Vector3[] V, int[] T) Ico(int detail)
+        internal static (Vector3[] V, int[] T) Ico(int detail)
         {
             lock (icos)
             {

@@ -111,7 +111,7 @@ namespace Hearthwick.UI
             OnOff("fps", Loc.T("Show fps"), Loc.T("Show the frames drawn each second at the top of the screen."), FpsFeature.On, on => { FpsFeature.Turn(on); Rebuild(); });
 
             Hint(null);
-            var b = UiTheme.Button(Loc.T("Back"), Close, 21, new Vector2(220, 46));
+            var b = UiTheme.Button("left", Loc.T("Back"), Close, UiTheme.ButtonLook.Main, 19, new Vector2(220, 46));
             b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
             foot.AddChild(b);
 
@@ -174,13 +174,8 @@ namespace Hearthwick.UI
                 string why = idle?[i];
                 var b = UiTheme.Button(text, on && !again ? null : pick, 16, Choice);
                 b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                if (on)
-                {
-                    var s = UiTheme.Box(UiTheme.Brown, UiTheme.Ink, 2, 10, 10, 1);
-                    foreach (var state in new[] { "normal", "hover", "pressed" }) b.AddThemeStyleboxOverride(state, s);
-                    foreach (var c in FontColors) b.AddThemeColorOverride(c, why == null ? UiTheme.Cream : UiTheme.CreamDark.Darkened(0.15f));
-                }
-                else if (why != null) foreach (var c in FontColors) b.AddThemeColorOverride(c, UiTheme.Mute);
+                UiTheme.Look(b, on ? UiTheme.ButtonLook.On : UiTheme.ButtonLook.Plain, 9, 9);
+                if (why != null) foreach (var c in FontColors) b.AddThemeColorOverride(c, UiTheme.Mute);
                 Hover(b, why);
                 row.AddChild(b);
             }
@@ -189,13 +184,11 @@ namespace Hearthwick.UI
 
         static readonly string[] FontColors = { "font_color", "font_hover_color", "font_pressed_color" };
 
-        static ColorRect Rule() => new ColorRect { Color = Color.FromHtml("#e2cfa9"), CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Ignore };
+        static ColorRect Rule() => UiTheme.Rule();
 
         void Heading(string text)
         {
-            var l = UiTheme.Label(text, 15, UiTheme.Brown);
-            l.AddThemeFontOverride("font", UiTheme.Bold);
-            rows.AddChild(l);
+            rows.AddChild(UiTheme.Section(text));
         }
 
         public void Close()

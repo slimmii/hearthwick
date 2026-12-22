@@ -2,7 +2,8 @@
 // different looks) stand still in a row near (40, 38), facing the camera; the dogs in front, one of every coat, some
 // sitting, lying down, sniffing or mid stride, the tame ones with their collar, and a puppy. Best with
 // --disable=vegetation,decor,ambient,dogs. --animal-gallery=dogs looks at the dogs only, from close by, =bears at the
-// polar bears (standing, walking, up on their hind legs, asleep; the cubs), =dolphins at a row of dolphins out at sea by
+// polar bears (standing, walking, up on their hind legs, asleep; the cubs), =cows, pigs, sheep, birds, goats or horses at a row of
+// those alone, =dolphins at a row of dolphins out at sea by
 // the nearest pod (bobbing, swimming, petted and happy, mid leap; a calf).
 using System;
 using Godot;
@@ -25,12 +26,15 @@ namespace Hearthwick.Ambient
             var plan = WorldPlan.Get(world.HF);
             if (Args.Get("animal-gallery", "") == "dolphins") { Dolphins(plan); return; }
             var origin = new Vector2(40f, 38f);
-            var rows = new (Func<int, Animal> Make, int Count, float Step)[]
+            string only = Args.Get("animal-gallery", "");
+            Func<int, Animal> cow = i => new Cow(), pig = i => new Pig { Look = i % 4 }, sheep = i => new Sheep { Look = i % AnimalMeshes.SheepLooks }, bird = i => i < 5 ? new Chicken() : new Duck { Duckling = i == 8, PondLevel = world.Terrain.HeightAt(origin.X, origin.Y) + 0.02f },
+                goat = i => new Goat { Kid = i >= 4 }, bear = i => new PolarBear { Cub = i >= 4 };
+            // (=cows, pigs, sheep, birds, goats: that row only, from close by; =horses a row of horses)
+            var one = only switch { "cows" => (cow, 5, 2.4f), "pigs" => (pig, 5, 1.5f), "sheep" => (sheep, 6, 1.4f), "birds" => (bird, 9, 0.75f), "goats" => (goat, 6, 1.6f), _ => (null, 0, 0f) };
+            if (only == "horses") { Stable(origin); return; }
+            var rows = one.Item1 != null ? new[] { one } : new (Func<int, Animal> Make, int Count, float Step)[]
             {
-                (i => new Cow(), 5, 2.0f), (i => i < 4 ? new Pig { Look = i } : new Sheep(), 7, 1.5f),
-                (i => i < 5 ? new Chicken() : new Duck { Duckling = i == 8, PondLevel = world.Terrain.HeightAt(origin.X, origin.Y) + 0.02f }, 9, 0.8f),
-                (i => new Goat { Kid = i >= 4 }, 6, 1.5f),
-                (i => new PolarBear { Cub = i >= 4 }, 6, 2.3f),
+                (cow, 5, 2.0f), (i => i < 4 ? pig(i) : sheep(i), 7, 1.5f), (bird, 9, 0.8f), (goat, 6, 1.5f), (bear, 6, 2.3f),
             };
             float z = origin.Y + 2.4f;
             for (int r = 0; r < rows.Length; r++)
@@ -58,6 +62,7 @@ namespace Hearthwick.Ambient
                 }
                 z -= r == 0 ? 2.2f : r == rows.Length - 2 ? 2.4f : 1.5f;
             }
+            if (one.Item1 != null) { Look(new Vector2(origin.X, origin.Y + 2.4f), one.Item2 * one.Item3 * 0.5f + 0.4f); return; }
             // the dogs: every coat (Dog.cs), in their poses
             var dogs = new (int Look, bool Pup, DogPose Pose, float Walk, bool Tame)[]
             {
@@ -94,6 +99,28 @@ namespace Hearthwick.Ambient
                 camFrom = camTo + new Vector3(0, 2.2f, -7.5f) / zoom;
             }
             active = true;
+        }
+
+        /// <summary>The camera on a row about at, half its width in view (--animal-gallery-zoom nearer, --animal-gallery-pan along it).</summary>
+        void Look(Vector2 at, float half)
+        {
+            float zoom = Mathf.Max(0.3f, Args.GetFloat("animal-gallery-zoom", 1f)), x = at.X - Args.GetFloat("animal-gallery-pan", 0f), d = half * 1.35f / zoom;
+            camTo = new Vector3(x, world.Terrain.HeightAt(at.X, at.Y) + Args.GetFloat("animal-gallery-focus", 0.45f), at.Y);
+            camFrom = camTo + new Vector3(0, d * 0.36f, -d);
+            active = true;
+        }
+
+        void Stable(Vector2 origin)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                float x = origin.X + 2.6f * 2.5f - 2.6f * i;
+                var h = new Horses.Horse { Id = "gallery" + i, Yaw = -0.6f, Position = new Vector3(x, world.Terrain.HeightAt(x, origin.Y), origin.Y), Home = new Vector3(x, 0, origin.Y) };
+                h.SetLook(new Horses.HorseLook { Name = "Horse" + i, Coat = i, Mane = i % 6, Pattern = Horses.HorseLook.Patterns[i % 5], Saddle = i * 3, Tack = i % 2 == 0 });
+                AddChild(h);
+                h.ProcessMode = ProcessModeEnum.Disabled;
+            }
+            Look(origin, 7.4f);
         }
 
         /// <summary>A row of dolphins out at sea by the pod nearest the spawn, in their poses, seen from a little above the water.</summary>

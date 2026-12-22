@@ -60,13 +60,29 @@ namespace Hearthwick.Building
                         UseToon(b);
                         continue;
                     }
+                    int cs = vx * 31 + vz * 17 + level * 7;
+                    bool snowWall = room.WallStyle == Styles.SnowWall;
+                    if (Rich && !snowWall && !(Styles.WallTimber(room.WallStyle) && !(stone && level == 0)))
+                    {
+                        // stones up the corner, from the ground
+                        var at = new Vector3(v.X + outward.X * WallT * 0.5f, 0, v.Z + outward.Z * WallT * 0.5f);
+                        UseToon(b);
+                        Quoins(b, at, outward.X, outward.Z, level == 0 ? PlinthFoot : y0, y1, cs);
+                        if (level == 0) Quoins(b, at + outward * 0.06f, outward.X, outward.Z, PlinthFoot, PlinthTop + 0.08f, cs + 3);
+                        continue;
+                    }
                     if (Styles.WallTimber(room.WallStyle) && !(stone && level == 0)) { UseToon(b); b.Cylinder(v + outward * 0.08f + Vector3.Up * y0, v + outward * 0.08f + Vector3.Up * y1, CornerR, CornerR, Beam, 14); }
                     else
                     {
                         UsePattern(b, Styles.WallPattern(room.WallStyle));
                         b.Cylinder(v + outward * 0.08f + Vector3.Up * y0, v + outward * 0.08f + Vector3.Up * y1, CornerR, CornerR, WallPaint(room.WallColor), 14);
                     }
-                    if (level == 0)
+                    if (level == 0 && Rich && !snowWall)
+                    {
+                        UseToon(b);
+                        Quoins(b, new Vector3(v.X + outward.X * (WallT * 0.5f + 0.07f), 0, v.Z + outward.Z * (WallT * 0.5f + 0.07f)), outward.X, outward.Z, PlinthFoot, PlinthTop + 0.08f, cs);
+                    }
+                    else if (level == 0)
                     {
                         // the plinth's corner: a quarter round where the two runs along the walls leave a square open
                         var c = v + outward * (WallT * 0.5f);
@@ -124,6 +140,17 @@ namespace Hearthwick.Building
                         UsePattern(b, "stone");
                         continue;
                     }
+                    if (Rich)
+                    {
+                        // field stones in three courses before a core of mortar
+                        UseToon(b);
+                        using (b.Of(Finish.Stone)) EdgeBox(b, pe, s0, s1, PlinthFoot, PlinthTop - 0.02f, side > 0 ? -h + 0.02f : -h - 0.06f, side > 0 ? h + 0.06f : h - 0.02f, StoneMortar);
+                        var (pp, pu, pn) = Frame(pe);
+                        var outN = pn * side;
+                        StoneRun(b, s => (pp + pu * s + outN * (h + 0.05f), pu, outN), s0, s1, [PlinthFoot, 0.14f, 0.34f, PlinthTop + 0.03f], line * 31 + (int)(s0 * 7) + (vert ? 5 : 0));
+                        UsePattern(b, "stone");
+                        continue;
+                    }
                     EdgeBox(b, pe, s0, s1, PlinthFoot, PlinthTop, n0, n1, FoundationC, round: PlinthR);
                 }
             }
@@ -136,6 +163,7 @@ namespace Hearthwick.Building
         /// (snow: a cushion of snow on that).</summary>
         public static void Chimney(MeshBuilder b, Vector3 foot, float height, bool snow = false)
         {
+            if (Rich) { StoneChimney(b, foot, height, snow); return; }
             UsePattern(b, "stone");
             b.RoundBox(foot + Vector3.Up * (height * 0.35f), new Vector3(0.95f, height * 0.7f, 0.95f), 0.2f, Palette.Stone, 3);
             b.RoundBox(foot + Vector3.Up * (height * 0.72f), new Vector3(0.82f, height * 0.56f, 0.82f), 0.18f, Palette.Stone, 3);
@@ -149,7 +177,7 @@ namespace Hearthwick.Building
         /// <summary>One roof slope. at(u, t) is the flat underside (t 0 at the eave .. 1 at the ridge, u along the eave); the top
         /// is lifted along the slope's normal by the thickness plus the puff, a smooth grid in rows from the ridge down (so
         /// the tile pattern runs as on the old flat slopes). Returns the slope's normal.</summary>
-        static Vector3 PuffSlope(MeshBuilder b, Func<float, float, Vector3> at, int nu, int nt, Color col, string mat)
+        static Vector3 PuffSlope(MeshBuilder b, Func<float, float, Vector3> at, int nu, int nt, Color col, string mat, int seed = 0, bool snow = false)
         {
             var n = (at(1, 0) - at(0, 0)).Cross(at(0, 1) - at(0, 0)).Normalized();
             if (n.Y < 0) n = -n;
@@ -159,10 +187,12 @@ namespace Hearthwick.Building
                 float t = 1f - i / (float)nt;
                 for (int j = 0; j <= nu; j++) g[i, j] = at(j / (float)nu, t) + n * (RoofTh + Bump(t));
             }
-            bool shells = mat == Styles.Shells;
-            UsePattern(b, mat);
-            b.Grid(g, shells ? col.Darkened(0.25f) : col, inside: (i, j) => g[i, j] - n);
+            bool shells = mat == Styles.Shells, tiled = Tiled(mat);
+            if (tiled) UseToon(b); else UsePattern(b, mat);
+            b.Grid(g, shells ? col.Darkened(0.25f) : tiled ? col.Darkened(0.4f) : col, inside: (i, j) => g[i, j] - n);
             UseToon(b);
+            // (under snow only the courses at the eave show)
+            if (tiled) Tiles(b, at, _ => n, t => RoofTh + Bump(t), mat, col, seed, !snow, snow ? 0.34f : 1f);
             if (shells) Scallops(b, at, _ => n, t => RoofTh + Bump(t), col, Mathf.RoundToInt(n.X * 7f + n.Z * 13f) + nu * 3);
             var under = Palette.Wood.Darkened(0.1f);
             Vector3 p0 = at(0, 0), p1 = at(1, 0), p2 = at(1, 1), p3 = at(0, 1);
@@ -244,6 +274,7 @@ namespace Hearthwick.Building
             float L = len * 0.5f + o, S = half + o;
             var edge = col.Darkened(0.12f);
             const int nt = 8;
+            bool tiled = Tiled(mat), straw = mat == "thatch", shells = mat == Styles.Shells;
             using (b.PushXf(new Transform3D(basis, center)))
             {
                 float hipIn = hip ? Math.Min(S, L) : 0f;
@@ -256,10 +287,25 @@ namespace Hearthwick.Building
                 {
                     var e0 = new Vector3(-L, eaveY, side * S);
                     var e1 = new Vector3(L, eaveY, side * S);
-                    var n = PuffSlope(b, (u, t) => e0.Lerp(e1, u).Lerp(r0.Lerp(r1, u), t), nu, nt, col, mat);
+                    var n = PuffSlope(b, (u, t) => e0.Lerp(e1, u).Lerp(r0.Lerp(r1, u), t), nu, nt, col, mat, seed + side * 3, snow);
                     if (snow) SnowSheet(b, (u, t) => e0.Lerp(e1, u).Lerp(r0.Lerp(r1, u), t), n, nu, seed + 11 + side);
                     float mid = RoofTh * 0.5f;
-                    b.Sweep(new[] { e0 + n * mid, e1 + n * mid }, new[] { mid + 0.05f, mid + 0.05f }, new[] { mid + 0.05f, mid + 0.05f }, edge, 12);
+                    if (tiled)
+                    {
+                        Eave(b, (u, t) => e0.Lerp(e1, u).Lerp(r0.Lerp(r1, u), t), n, o / S, straw ? col.Darkened(0.25f) : Palette.Wood, seed + side);
+                        if (!snow) for (int i = 0; i < (int)(len * 1.1f); i++)
+                        {
+                            float mu = 0.03f + 0.94f * H(seed + side, 300 + i), mt = Mathf.Pow(H(seed + side, 330 + i), 1.6f) * 0.8f;
+                            var q = e0.Lerp(e1, mu).Lerp(r0.Lerp(r1, mu), mt);
+                            if (Patch(q.X / 1.7f, q.Z / 1.7f, seed + 5) > 0.5f) MossTuft(b, q + n * (RoofTh + Bump(mt) + 0.05f), n, 0.1f + 0.13f * H(seed, 360 + i), seed + i);
+                        }
+                    }
+                    else b.Sweep(new[] { e0 + n * mid, e1 + n * mid }, new[] { mid + 0.05f, mid + 0.05f }, new[] { mid + 0.05f, mid + 0.05f }, edge, 12);
+                    if (shells && !snow)
+                    {
+                        PearlSwags(b, e0 + new Vector3(0.1f, -0.1f, 0), e1 + new Vector3(-0.1f, -0.1f, 0), new Vector3(0, 0, side));
+                        ReefOnRoof(b, (u, t) => e0.Lerp(e1, u).Lerp(r0.Lerp(r1, u), t), n, len, seed + side * 3);
+                    }
                 }
                 if (hip)
                 {
@@ -268,17 +314,22 @@ namespace Hearthwick.Building
                         var a = new Vector3(side * L, eaveY, -S);
                         var d = new Vector3(side * L, eaveY, S);
                         var rp = side < 0 ? r0 : r1;
-                        var n = PuffSlope(b, (u, t) => a.Lerp(d, u).Lerp(rp, t), Math.Max(2, Mathf.CeilToInt(span / T)), nt, col, mat);
+                        var n = PuffSlope(b, (u, t) => a.Lerp(d, u).Lerp(rp, t), Math.Max(2, Mathf.CeilToInt(span / T)), nt, col, mat, seed + 20 + side * 3, snow);
                         if (snow) SnowSheet(b, (u, t) => a.Lerp(d, u).Lerp(rp, t), n, Math.Max(2, Mathf.CeilToInt(span / T)), seed + 15 + side);
                         float mid = RoofTh * 0.5f;
-                        b.Sweep(new[] { a + n * mid, d + n * mid }, new[] { mid + 0.05f, mid + 0.05f }, new[] { mid + 0.05f, mid + 0.05f }, edge, 12);
+                        if (tiled) Eave(b, (u, t) => a.Lerp(d, u).Lerp(rp, t), n, o / S, straw ? col.Darkened(0.25f) : Palette.Wood, seed + 7 + side);
+                        else b.Sweep(new[] { a + n * mid, d + n * mid }, new[] { mid + 0.05f, mid + 0.05f }, new[] { mid + 0.05f, mid + 0.05f }, edge, 12);
+                        if (shells && !snow) PearlSwags(b, a + new Vector3(0, -0.1f, 0.1f), d + new Vector3(0, -0.1f, -0.1f), new Vector3(side, 0, 0));
                         // the hip lines: rolls from each corner up to the ridge's end, over the seam between the slopes
                         foreach (int cz in new[] { -1, 1 })
                         {
                             var c0 = new Vector3(side * L, eaveY, cz * S);
                             var n1 = new Vector3(0, S, cz * (rh - eaveY)).Normalized();
                             var nn = (n1 + n).Normalized();
-                            EdgeRoll(b, c0, rp, nn, edge, nt, 0.04f);
+                            if (!tiled || straw || snow) { EdgeRoll(b, c0, rp, nn, edge, nt, 0.04f); continue; }
+                            var path = new Vector3[nt + 1];
+                            for (int j = 0; j <= nt; j++) path[j] = c0.Lerp(rp, j / (float)nt) + nn * (RoofTh + Bump(j / (float)nt) + 0.02f);
+                            RidgeCaps(b, path, nn, edge, seed + side * 5 + cz, 0.17f, TileKinds[mat].Of);
                         }
                     }
                 }
@@ -322,20 +373,42 @@ namespace Hearthwick.Building
                         foreach (int cz in new[] { -1, 1 })
                         {
                             var n = new Vector3(0, S, cz * (rh - eaveY)).Normalized();
-                            EdgeRoll(b, new Vector3(xo, eaveY, cz * S), new Vector3(xo, rh, 0), n, edge, nt, 0.03f);
+                            if (tiled && !straw) Barge(b, new Vector3(xo, eaveY, cz * S), new Vector3(xo, rh, 0), n, new Vector3(side, 0, 0), col, room != null && Styles.WallTimber(room.WallStyle) ? Beam : Palette.Wood, nt);
+                            else EdgeRoll(b, new Vector3(xo, eaveY, cz * S), new Vector3(xo, rh, 0), n, edge, nt, 0.03f);
                         }
+                        if (tiled && !straw) Finial(b, new Vector3(side * (L + 0.06f), rh + 0.42f, 0), Palette.WoodDark);
                     }
                 }
                 // a fat ridge roll (where the two slopes' tops meet), a ball on a hipped point; under snow white, and fatter
                 var top = Vector3.Up * (RoofTh * Mathf.Sqrt(1f + RoofPitch * RoofPitch) * 0.85f);
                 float rr = snow ? 0.32f : 0.26f;
                 var ridge = snow ? RoofSnow : edge;
-                if ((r1 - r0).Length() > 0.05f)
+                float along = (r1 - r0).Length();
+                if (tiled && !snow && along > 0.6f)
+                {
+                    if (straw) StrawRidge(b, r0, r1, S, rh - eaveY, col, seed);
+                    else RidgeCaps(b, new[] { r0 + top * 0.97f, r1 + top * 0.97f }, Vector3.Up, edge, seed, 0.2f, TileKinds[mat].Of);
+                }
+                else if (along > 0.05f)
                 {
                     var ext = new Vector3(hip ? 0 : 0.08f, 0, 0);
                     b.Sweep(new[] { r0 + top - ext, r1 + top + ext }, new[] { rr, rr }, new[] { rr, rr }, ridge, 12);
                 }
                 else b.Sphere(r0 + top, rr + 0.04f, ridge, 8, 12);
+                if (shells && !snow) ShellCrest(b, r0 + top, r1 + top, rr, col, !hip, seed);
+                if (tiled && roofOf.Cock && !hip) Weathercock(b, r0.Lerp(r1, 0.22f) + top, Vector3.Right);
+                // windows of their own in the slope that looks to the lot's front
+                if (tiled && !hip && alongX && roofOf.Dormers && len > 4.4f && half > 2.1f)
+                {
+                    int cnt = Math.Clamp((int)((len - 1.4f) / 2.9f), 1, 4);
+                    var n = new Vector3(0, S, -(rh - eaveY)).Normalized();
+                    for (int i = 0; i < cnt; i++)
+                    {
+                        float x = ((i + 0.5f) / cnt - 0.5f) * (len - 0.6f);
+                        if (roofOf.Off != null && Array.Exists(roofOf.Off, q => Mathf.Abs(q - center.X - x) < 1.2f)) continue;
+                        Dormer(b, new Vector3(x, rh * 0.38f, -half * 0.62f) + n * (RoofTh + Bump(0.45f)), Vector3.Forward, col, mat, WallPaint(room?.WallColor ?? 0), seed + i * 7, snow);
+                    }
+                }
                 // a little finial on hipped roofs
                 if (hip)
                 {

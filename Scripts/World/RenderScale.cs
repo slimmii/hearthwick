@@ -44,6 +44,7 @@ namespace Hearthwick.World
             float scale = forced > 0f ? Mathf.Clamp(forced, 0.25f, 1f) : For(window.Size) * Pace.Scale;
             if (Mathf.IsEqualApprox(window.Scaling3DScale, scale)) return;
             window.Scaling3DScale = scale;
+            Art.PlainMeshes.SetThreshold(window);
             GD.Print($"[render] window {window.Size.X} x {window.Size.Y}: the world drawn at {scale * 100f:0}% ({Mathf.RoundToInt(window.Size.X * scale)} x {Mathf.RoundToInt(window.Size.Y * scale)})");
         }
     }

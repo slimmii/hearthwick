@@ -344,7 +344,7 @@ namespace Hearthwick.Friends
 
         // ------------------------------------------------------------------ the shop
 
-        const float HL = 1.4f, FZ = -0.75f, BZ = 0.75f;
+        internal const float HL = 1.4f, FZ = -0.75f, BZ = 0.75f;
         /// <summary>The awning's colours, by town (Model/ShopSpot.Index).</summary>
         static readonly Color[] Awnings = { C("#e46f8a"), C("#3fa7b8"), C("#f2b640"), C("#8a6fd0"), C("#6fae5a"), C("#e0784a") };
         public static Color AwningOf(int town) => Awnings[((town % Awnings.Length) + Awnings.Length) % Awnings.Length];
@@ -358,69 +358,7 @@ namespace Hearthwick.Friends
         public const float WareScale = 1.7f;
 
         /// <summary>A town's stall without its wares (they are the gifts' own nodes: the ship's bottle is glass).</summary>
-        public static Mesh Stall(int town, bool snow) => Made($"stall_{AwningOf(town).ToHtml()}_{snow}", b => BuildStall(b, AwningOf(town), C("#fff3e0"), snow));
-
-        static void BuildStall(MeshBuilder b, Color c1, Color c2, bool snow)
-        {
-            foreach (int sx in new[] { -1, 1 })
-            {
-                float x = sx * (HL - 0.08f);
-                b.RoundBox(V(x, 1.1f, FZ + 0.12f), V(0.11f, 2.2f, 0.11f), 0.03f, WoodD, 2);                       // the posts, the back ones higher
-                b.RoundBox(V(x, 1.25f, BZ - 0.08f), V(0.11f, 2.5f, 0.11f), 0.03f, WoodD, 2);
-                b.Beam(V(x, 0.2f, FZ + 0.12f), V(x, 0.2f, BZ - 0.08f), 0.05f, 0.07f, WoodD);
-                b.RoundBox(V(x, 0.55f, -0.1f), V(0.04f, 0.7f, 1.3f), 0.01f, WoodL.Darkened(0.06f), 1);                // side boards
-            }
-            b.RoundBox(V(0, 0.48f, FZ + 0.34f), V(2 * HL - 0.1f, 0.06f, 0.4f), 0.015f, Wood, 1);                    // the counter's shelf below
-            for (int i = 0; i < 7; i++)                                                                              // its front, painted boards
-            {
-                float x = -HL + 0.06f + (2 * HL - 0.12f) * (i + 0.5f) / 7f;
-                b.RoundBox(V(x, 0.47f, FZ), V((2 * HL - 0.12f) / 7f - 0.012f, 0.86f, 0.05f), 0.015f, i % 2 == 0 ? c1 : c1.Lightened(0.25f), 2);
-            }
-            b.RoundBox(V(0, 0.93f, FZ + 0.16f), V(2 * HL + 0.06f, 0.06f, 0.46f), 0.02f, WoodL, 2);                  // the counter top
-            foreach (float y in new[] { 1.15f, 1.55f }) b.RoundBox(V(0, y, BZ - 0.16f), V(2 * HL - 0.12f, 0.045f, 0.3f), 0.012f, Wood, 1);   // shelves at the back
-            for (int i = 0; i < 9; i++)
-                b.RoundBox(V(-HL + 0.08f + (2 * HL - 0.16f) * (i + 0.5f) / 9f, 1.2f, BZ - 0.02f), V((2 * HL - 0.16f) / 9f - 0.006f, 2.1f, 0.04f), 0.012f, Shade(Wood, (H(901, i) - 0.5f) * 0.14f), 1);
-            // the awning: from the back's top down to the front, over the posts and a little out
-            const float zb = BZ + 0.05f, yb = 2.5f, zf = FZ - 0.35f, yf = 2.12f;
-            const int n = 8;
-            const float sw = (2 * HL + 0.3f) / n;
-            var slope = (V(0, yb, zb) - V(0, yf, zf)).Cross(Vector3.Right).Normalized();
-            if (slope.Y < 0f) slope = -slope;
-            for (int i = 0; i < n; i++)
-            {
-                float xa = -HL - 0.15f + i * sw, xb = xa + sw;
-                var col = i % 2 == 0 ? c1 : c2;
-                b.Quad(V(xa, yb, zb), V(xb, yb, zb), V(xb, yf, zf), V(xa, yf, zf), col, slope);
-                b.Quad(V(xa, yb - 0.03f, zb), V(xa, yf - 0.03f, zf), V(xb, yf - 0.03f, zf), V(xb, yb - 0.03f, zb), col.Darkened(0.12f), -slope);
-                using (b.PushXf(Turn(V((xa + xb) / 2f, yf - 0.01f, zf), Vector3.Back, 180f))) b.Ellipsoid(Vector3.Zero, V(sw / 2f, 0.13f, 0.025f), col, 4, 12, 0f);   // the scallops
-            }
-            b.Beam(V(-HL - 0.15f, yf, zf), V(HL + 0.15f, yf, zf), 0.05f, 0.05f, WoodL);
-            b.Beam(V(-HL - 0.15f, yb, zb), V(HL + 0.15f, yb, zb), 0.05f, 0.05f, WoodL);
-            foreach (int sx in new[] { -1, 1 }) b.Beam(V(sx * (HL - 0.08f), 2.2f, FZ + 0.12f), V(sx * (HL - 0.08f), yf, zf), 0.04f, 0.04f, WoodD);
-            if (snow)
-                for (int i = 0; i < 9; i++)
-                    b.Lump(V(-1.25f + i * 0.31f, (yb + yf) / 2f + 0.05f, (zb + zf) / 2f + (H(911, i) - 0.5f) * 0.2f), V(0.24f, 0.07f, 0.62f), C("#f4f8fc"), 912 + i, 1, 0.12f);
-            // bunting along the front, under the awning
-            var flags = new[] { C("#f2b640"), c1, C("#5fae4b"), C("#4aa3c8") };
-            for (int i = 0; i < 11; i++)
-            {
-                float x = -HL + 0.05f + i * (2 * HL - 0.1f) / 10f, sag = 0.06f * Mathf.Sin(Mathf.Pi * i / 10f);
-                Sheet(b, V(x - 0.1f, 2.0f - sag, FZ - 0.12f), V(x + 0.1f, 2.0f - sag, FZ - 0.12f), V(x, 1.82f - sag, FZ - 0.12f), V(x, 1.82f - sag, FZ - 0.12f), flags[i % 4]);
-            }
-            // the sign: a board standing on the awning's front edge, a parcel painted on it
-            const float sy = yf + 0.27f, sz = zf + 0.02f;
-            foreach (float dx in new[] { -0.36f, 0.36f }) b.Beam(V(dx, yf, sz + 0.02f), V(dx, sy + 0.05f, sz + 0.02f), 0.04f, 0.04f, WoodD);
-            b.RoundBox(V(0, sy, sz), V(0.95f, 0.42f, 0.05f), 0.04f, WoodD, 2);
-            b.RoundBox(V(0, sy, sz - 0.015f), V(0.86f, 0.34f, 0.03f), 0.03f, Cream, 1);
-            using (b.PushXf(Scale(V(0, sy - 0.135f, sz - 0.035f), V(1.6f, 1.6f, 0.15f)))) Parcel(b, 1f, c1, Gold);
-            foreach (int sx in new[] { -1, 1 }) using (b.PushXf(Scale(V(sx * 0.3f, sy - 0.02f, sz - 0.035f), V(1f, 1f, 0.3f)))) b.Sphere(Vector3.Zero, 0.035f, C("#f25f84"), 4, 8);
-            // parcels on a crate beside it
-            const float cx = 1.95f;
-            b.RoundBox(V(cx, 0.22f, 0f), V(0.6f, 0.44f, 0.5f), 0.03f, WoodL, 2);
-            using (b.PushXf(V(cx - 0.13f, 0.44f, -0.06f), 15f)) Parcel(b, 1.2f, c1, Ribbon);
-            using (b.PushXf(V(cx + 0.14f, 0.44f, 0.08f), -20f)) Parcel(b, 1f, C("#8fd0b8"), Gold);
-            using (b.PushXf(V(cx, 0.44f + 0.18f, 0f), 40f)) Parcel(b, 0.8f, Gold, C("#c8453a"));
-        }
+        public static Mesh Stall(int town, bool snow) => Made($"stall_{AwningOf(town).ToHtml()}_{snow}", b => GiftStall.Build(b, AwningOf(town), C("#fff3e0"), snow));
 
         static Color Shade(Color c, float s) => s >= 0f ? c.Lightened(s) : c.Darkened(-s);
 

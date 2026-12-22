@@ -1,149 +1,156 @@
-// Plot mode's UI: a header with what to do (and Done), and a bar along the bottom for the plot at hand: naming and
-// claiming the one just drawn (or why it cannot go there), building on or removing one of yours, and what next after
-// claiming one.
+// Plot mode's screen (a ModeFrame, as build mode's is): the page on the left says what to do and lists the plots one has,
+// then names and claims the one just drawn, or offers to build on or take away the one clicked; the same as buttons over the
+// plot itself, and as keys on the bar at the bottom, which says too why a plot cannot go where it is drawn.
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearthwick.Core;
 using Hearthwick.UI;
+using Hearthwick.World;
 
 namespace Hearthwick.Building
 {
-    public sealed partial class PlotPanel : Control
+    public sealed partial class PlotPanel : ModeFrame
     {
         readonly PlotController c;
         readonly PlotsFeature plots;
-        Label hint;
-        PanelContainer header, bar;
-        HBoxContainer barRow;
         string plotName = "";
+        object shown;
 
         public PlotPanel(PlotController controller, PlotsFeature owner) { c = controller; plots = owner; }
 
         /// <summary>The name in the name field (the plot is called that when claimed).</summary>
         public string PlotName => plotName;
 
-        Label titleL, keysL;
-        Godot.Button doneB;
-
-        public override void _Ready()
-        {
-            MouseFilter = MouseFilterEnum.Ignore;
-            var hb = UiTheme.HBox(14);
-            var col = UiTheme.VBox(2);
-            col.AddChild(titleL = UiTheme.Label(Loc.T("Mark out a plot"), 24));
-            hint = UiTheme.Label("", 16, UiTheme.Brown);
-            col.AddChild(hint);
-            col.AddChild(keysL = UiTheme.Label(Loc.T("WASD move    Right-drag turn    Wheel zoom    Esc back"), 14, new Color(UiTheme.Brown, 0.8f)));
-            hb.AddChild(col);
-            var done = doneB = UiTheme.Button(Loc.T("Done"), () => c.Exit(), 19, new Vector2(100, 40));
-            done.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            hb.AddChild(done);
-            header = UiTheme.Panel(hb, UiTheme.Box(new Color(UiTheme.Cream, 0.96f), UiTheme.Brown, 3, 16, 14, 5));
-            AddChild(UiTheme.CenterStrip(header, top: true, 12));
-
-            barRow = UiTheme.HBox(10);
-            barRow.Alignment = BoxContainer.AlignmentMode.Center;
-            bar = UiTheme.Panel(barRow, UiTheme.Box(new Color(UiTheme.Cream, 0.96f), UiTheme.Brown, 3, 16, 14, 5));
-            bar.Visible = false;
-            AddChild(UiTheme.CenterStrip(bar, top: false, 16));
-        }
+        protected override void Leave() => c.Exit();
 
         public void Open()
         {
-            // the world (and this) is made before the UI layer: join it the first time
-            if (GetParent() == null) UiRoot.Instance?.AddScreen(this);
-            plotName = plots.NewName();
-            // (the language may have changed since the panel was made)
-            titleL.Text = Loc.T("Mark out a plot");
-            keysL.Text = Loc.T("WASD move    Right-drag turn    Wheel zoom    Esc back");
-            doneB.Text = Loc.T("Done");
-            Visible = true;
+            OpenFrame();
+            TitleL.Text = Loc.T("Plots");
+            NewName();
             Refresh();
         }
 
-        public void Close() { Visible = false; }
+        public void NewName() => plotName = plots.NewName();
 
-        public bool PointerOverUi()
-        {
-            if (!Visible) return false;
-            var p = GameInput.Pointer;
-            foreach (var ctrl in new Control[] { header, bar })
-                if (ctrl != null && ctrl.IsVisibleInTree() && ctrl.GetGlobalRect().HasPoint(p)) return true;
-            return false;
-        }
-
-        Label Text(string t, int size = 19, Color? col = null)
-        {
-            var l = UiTheme.Label(t, size, col);
-            l.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            return l;
-        }
-
-        void Add(Control ctl) => barRow.AddChild(ctl);
-        void Button(string text, System.Action press, bool enabled = true)
-        {
-            var b = UiTheme.Button(text, press, 18, new Vector2(0, 40));
-            b.Disabled = !enabled;
-            b.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            Add(b);
-        }
-
+        /// <summary>What is at hand changed.</summary>
         public void Refresh()
         {
-            if (barRow == null) return;
-            UiTheme.Clear(barRow);
-            bar.Visible = true;
-            var lots = GameWorld.Current?.Feature<LotsFeature>();
+            // (the same plot, larger or turned: the page stays where it was scrolled to)
+            object now = c.Claimed ?? (object)c.Selected ?? (c.Candidate != null ? "new" : null);
+            if (Equals(now, shown)) RefreshPage();
+            else { shown = now; NewPage(); }
+        }
+
+        static string Size(LotSite s) => $"{s.Width} × {s.Depth}";
+
+        static string Side(int turns) => (turns & 3) switch { 0 => Loc.T("north"), 1 => Loc.T("west"), 2 => Loc.T("south"), _ => Loc.T("east") };
+
+        static LotNode Lot(LotSite s) => GameWorld.Current?.Feature<LotsFeature>()?.Find(s.Id);
+
+        protected override bool Fill(ModePage p)
+        {
             if (c.Claimed is LotNode claimed)
             {
-                hint.Text = Loc.T("Your new plot is ready");
-                Add(Text(Loc.F("{0} is yours!", claimed.Site.Name), 21));
-                Button(Loc.T("Build on it"), () => c.BuildOn(claimed));
-                Button(Loc.T("Mark out another"), () => { plotName = plots.NewName(); c.ResetSelection(); });
-                Button(Loc.T("Done"), () => c.Exit());
+                p.Title(Loc.F("{0} is yours!", claimed.Site.Name), Loc.T(claimed.Sea ? "Its sign stands on the seabed. Swim up to it and press E to build, whenever you like."
+                    : "Its sign stands at the front. Walk up to it and press E to build, whenever you like."));
+                p.Foot();
+                p.Button("hammer", Loc.T("Build on it"), () => c.BuildOn(claimed), look: UiTheme.ButtonLook.Main);
+                p.Button("plot", Loc.T("Mark out another"), Another);
+                return true;
             }
-            else if (c.Selected is World.LotSite sel)
+            if (c.Selected is LotSite sel)
             {
-                hint.Text = Loc.T("One of your plots");
-                var lot = lots?.Find(sel.Id);
+                var lot = Lot(sel);
                 bool empty = lot == null || lot.Model.IsEmpty;
-                Add(Text(Loc.F("{0}   {1} × {2} tiles", sel.Name, sel.Width, sel.Depth), 20));
-                if (lot != null) Button(Loc.T("Build on it"), () => c.BuildOn(lot));
-                if (empty) Button(Loc.T("Remove plot"), () => c.RemoveSelected());
-                else Add(Text(Loc.T("(empty it in build mode to remove it)"), 15, UiTheme.Brown));
-                Button(Loc.T("Close"), () => c.ResetSelection());
+                p.Title(sel.Name, Loc.T("One of your plots."));
+                p.Fact("size", Loc.T("Tiles"), Size(sel));
+                p.Fact("rotate", Loc.T("Its front faces"), Side(sel.Turns));
+                p.Fact("house", Loc.T("Built on it"), empty ? Loc.T("nothing yet") : Loc.F("{0} rooms", lot.Model.Rooms.Count));
+                p.Foot();
+                if (lot != null) p.Button("hammer", Loc.T("Build on it"), () => c.BuildOn(lot), look: UiTheme.ButtonLook.Main);
+                p.Button("trash", Loc.T("Give the land back"), c.RemoveSelected, look: UiTheme.ButtonLook.Danger, enabled: empty);
+                if (!empty) p.Note(Loc.T("Only an empty plot goes back: empty it in build mode first (Houses)."));
+                return true;
             }
-            else if (c.Candidate is World.LotSite cand && !c.Dragging)
+            if (c.Candidate is LotSite cand)
             {
-                if (c.Problem == null)
-                {
-                    hint.Text = Loc.T("Name it and claim it    R turns the front    Esc starts over");
-                    var edit = new LineEdit { Text = plotName, CustomMinimumSize = new Vector2(240, 40), MaxLength = 28, SelectAllOnFocus = true };
-                    edit.AddThemeFontSizeOverride("font_size", 19);
-                    edit.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-                    edit.TextChanged += t => plotName = t;
-                    edit.TextSubmitted += t => { plotName = t; GetViewport().GuiReleaseFocus(); c.Claim(plotName); };
-                    Add(edit);
-                    var dice = UiTheme.Button(Loc.T("New name"), () => { plotName = plots.NewName(); Refresh(); }, 16, new Vector2(0, 40));
-                    dice.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-                    Add(dice);
-                    Add(Text(Loc.F("{0} × {1} tiles", cand.Width, cand.Depth), 19, UiTheme.Brown));
-                    Button(Loc.T("Turn front (R)"), () => c.Turn());
-                    Button(Loc.T("Claim plot"), () => c.Claim(plotName));
-                }
-                else
-                {
-                    hint.Text = Loc.T("Try somewhere else    Esc starts over");
-                    Add(Text(c.ProblemShown, 19, UiTheme.Accent));
-                }
-                Button(Loc.T("Cancel"), () => c.ResetSelection());
+                p.Title(Loc.T("A new plot"));
+                if (!c.Dragging)
+                    p.Field(plotName, t => plotName = t, () => c.Claim(plotName), 28, p.Side("dice", Loc.T("New name"), NewName));
+                p.Fact("size", Loc.T("Tiles"), Size(cand));
+                p.Fact("rotate", Loc.T("Its front faces"), Side(cand.Turns));
+                if (c.Dragging) { Limits(p); return true; }
+                p.Button("rotate", Loc.T("Turn the front"), c.Turn);
+                if (c.Problem != null) p.Check(false, c.ProblemShown + ". " + Loc.T("Drag out another one."));
+                p.Foot();
+                p.Button("check", Loc.T("Claim this plot"), () => c.Claim(plotName), look: UiTheme.ButtonLook.Main, enabled: c.Problem == null);
+                p.Button("undo", Loc.T("Start over"), c.ResetSelection);
+                return true;
             }
-            else
+            p.Title(Loc.T("Mark out a plot"), Loc.T("Drag over open ground: that becomes your land, to build on as you like. Everything on it is levelled and cleared."));
+            Limits(p);
+            p.Section(Loc.T("Your plots"));
+            if (plots.Sites.Count == 0) p.Note(Loc.T("None yet."));
+            // (those further off than one can look from here: only where they are)
+            foreach (var s in plots.Sites.OrderBy(c.Metres))
+                if (c.InSight(s)) p.Row("plot", s.Name, Size(s), false, () => c.Show(s));
+                else p.Fact("plot", s.Name, Loc.F("{0} m away", Mathf.RoundToInt(c.Metres(s) / 10f) * 10));
+            return true;
+        }
+
+        static void Limits(ModePage p) => p.Note(Loc.F("A plot is {0} to {1} tiles a side, clear of roads, water and what others built.", Plots.MinTiles, Plots.MaxTiles));
+
+        void Another() { NewName(); c.ResetSelection(); }
+
+        IEnumerable<QuickButton> Quick()
+        {
+            if (c.Selected is LotSite sel)
             {
-                bar.Visible = false;
-                hint.Text = c.Dragging
-                    ? Loc.F("Let go to finish    a plot is {0} to {1} tiles a side", World.Plots.MinTiles, World.Plots.MaxTiles)
-                    : Loc.T("Drag over open ground to mark out a new plot    Click one of your plots to change it");
+                var lot = Lot(sel);
+                if (lot != null) yield return new QuickButton("hammer", Loc.T("Build on it"), () => c.BuildOn(lot));
+                if (lot == null || lot.Model.IsEmpty) yield return new QuickButton("trash", Loc.T("Give the land back"), c.RemoveSelected, Danger: true);
+                yield break;
             }
+            yield return new QuickButton("rotate", Loc.T("Turn the front"), c.Turn);
+            if (c.Problem == null) yield return new QuickButton("check", Loc.T("Claim this plot"), () => c.Claim(plotName));
+            yield return new QuickButton("close", Loc.T("Start over"), c.ResetSelection);
+        }
+
+        (string Title, List<PlayerAction> Acts) Keys()
+        {
+            static PlayerAction Esc(string what) => PlayerAction.Key(GameInput.Cancel, Loc.T(what));
+            if (c.Claimed is LotNode cl) return (cl.Site.Name, new() { PlayerAction.Key(GameInput.Accept, Loc.T("Build on it")), PlayerAction.Key("=" + Loc.T("Drag"), Loc.T("Mark out another")), Esc("Let go of it") });
+            if (c.Selected is LotSite s)
+            {
+                var acts = new List<PlayerAction> { PlayerAction.Key(GameInput.Accept, Loc.T("Build on it")) };
+                if (Lot(s)?.Model.IsEmpty != false) acts.Add(PlayerAction.Key(GameInput.Delete, Loc.T("Give the land back")));
+                acts.Add(Esc("Let go of it"));
+                return (s.Name, acts);
+            }
+            if (c.Dragging && c.Candidate is LotSite d)
+                return (Loc.T("A new plot"), new() { PlayerAction.Key("=" + Loc.T("Let go"), Loc.F("That is it: {0} × {1}", d.Width, d.Depth)), Esc("Never mind") });
+            if (c.Candidate != null)
+            {
+                var acts = new List<PlayerAction> { PlayerAction.Key(GameInput.Rotate, Loc.T("Turn the front")) };
+                if (c.Problem == null) acts.Add(PlayerAction.Key(GameInput.Accept, Loc.T("Claim this plot")));
+                acts.Add(Esc("Start over"));
+                return (Loc.T("A new plot"), acts);
+            }
+            if (c.Over is LotSite o) return (o.Name, new() { PlayerAction.Key("=" + Loc.T("Click"), Loc.T("Choose this plot")), Esc("Done") });
+            return (Loc.T("Mark out a plot"), new() { PlayerAction.Key("=" + Loc.T("Drag"), Loc.T("Draw a plot")), Esc("Done") });
+        }
+
+        public override void _Process(double delta)
+        {
+            if (!Visible || !c.Active) return;
+            ShowPage();
+            var vs = GetViewportRect().Size;
+            var (title, acts) = Keys();
+            DrawBar(title, acts, c.ProblemShown, delta, PageRight + 8, vs.X - Hud.Margin);
+            bool over = !c.Dragging && (c.Selected != null || c.Candidate != null);
+            ShowQuick(over ? c.QuickAt : null, Quick, c.Selected?.Id, vs.X - Hud.Margin);
         }
     }
 }

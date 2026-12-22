@@ -103,6 +103,13 @@ namespace Hearthwick.Ambient
         public float InteractRadius => Reach;
         public bool CanInteract(PlayerCharacter p) => candidate != null && (candidate.LedBy == Me || mine < MaxRopes);
         public string InteractPrompt => candidate == null ? "" : candidate.LedBy == Me ? Loc.F("Take the rope off {0}", Loc.T(The(candidate.Kind))) : Loc.F("Put a rope on {0}", Loc.T(The(candidate.Kind)));
+        public string InteractTitle => candidate == null ? null : Called(candidate.Kind);
+        public string InteractVerb => candidate?.LedBy == Me ? Loc.T("Take the rope off") : Loc.T("Put a rope on");
+
+        static string Called(string kind) => kind switch
+        {
+            "sheep" => Loc.T("Sheep"), "cow" => Loc.T("Cow"), "pig" => Loc.T("Pig"), "piglet" => Loc.T("Piglet"), _ => null,
+        };
 
         /// <summary>"the sheep": an animal that can be led, in a sentence (translated where it is shown).</summary>
         static string The(string kind) => kind switch

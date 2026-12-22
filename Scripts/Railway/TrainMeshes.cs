@@ -1,7 +1,8 @@
-// The railway's procedural meshes: a little green steam locomotive with brass bands, its coal tender, open-sided
-// excursion carriages with bench rows (you can see yourself riding), the timber-framed station house with its canopy and
-// clock, the name boards, and the crossbuck signs at level crossings. Every vehicle faces -Z (its front) with its origin
-// on the rails, halfway between its axles; wheels are built separately so they can turn.
+// The railway's procedural meshes (sketched in tools/blender_sketch/trainlook.py): a green steam locomotive with brass
+// bands, a crowned chimney, a bell, pipes and rivets, whose cab is a small cottage under clay tiles; its coal tender. The
+// carriages are in TrainMeshes.Carriage.cs, the station and the signs in TrainMeshes.Station.cs. Every vehicle faces -Z (its
+// front) with its origin on the rails, halfway between its axles; wheels and the rods between them are built separately so
+// they can turn (Train.Place).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -10,10 +11,13 @@ using Hearthwick.Building;
 
 namespace Hearthwick.Trains
 {
-    public static class TrainMeshes
+    public static partial class TrainMeshes
     {
-        public static readonly Color LocoGreen = Palette.Hex("#3b7d4f"), LocoDark = Palette.Hex("#2b2f38"), WheelRed = Palette.Hex("#b8432f");
+        public static readonly Color LocoGreen = Palette.Hex("#2f6f4a"), LocoDark = Palette.Hex("#2b2f38"), WheelRed = Palette.Hex("#b8432f");
         public static readonly Color Brass = Palette.Hex("#e3b54e"), Cream = Palette.Hex("#f2e5c4"), Roof = Palette.Hex("#4a4f5c");
+        static readonly Color Steel = Fittings.Steel, Copper = Fittings.Copper;
+        static readonly float[] Sides = { -1f, 1f };
+        static bool Rich => Fittings.Rich;
         public static readonly Color[] CarTrim = { Palette.Hex("#b8432f"), Palette.Hex("#3f74b0"), Palette.Hex("#d98b2b") };
 
         /// <summary>The height of a carriage's floor and its bench seats above the top of the rails.</summary>
@@ -34,343 +38,464 @@ namespace Hearthwick.Trains
             /// <summary>Axles: local z and wheel radius (each built as its own turning mesh).</summary>
             public readonly List<(float Z, float R)> Axles = new();
             public float Length;
+            /// <summary>What the driving wheels move, on both sides at once: the coupling rod (its origin at the middle wheel's crank), the
+            /// main rod (from that crank forward, -z) and the crosshead with its piston rod (locomotive only).</summary>
+            public Mesh Coupling, Main, Crosshead;
             /// <summary>Where the chimney's smoke comes out (locomotive only).</summary>
             public Vector3 Chimney;
             /// <summary>Where the head lamp shines from.</summary>
             public Vector3 Lamp;
         }
 
+        /// <summary>How far a crank is from its axle, which axle the main rod turns (z), how long it is, how high the cylinders lie.</summary>
+        public const float Crank = 0.3f, DriveR = 0.55f, DriveZ = -0.3f, MainLen = 1.15f, CylinderY = 0.66f;
+
+        /// <summary>Where the crosshead is (z) when the crank stands at (y, z) from its axle.</summary>
+        public static float CrossheadZ(float y, float z)
+        {
+            float h = DriveR + y - CylinderY;
+            return DriveZ + z - Mathf.Sqrt(MainLen * MainLen - h * h);
+        }
+
+        static MeshBuilder Shop() => new()
+        {
+            Finishes = new() { (LocoGreen, Finish.Gloss), (LocoDark, Finish.Metal), (WheelRed, Finish.Gloss), (Steel, Finish.Metal), (Copper, Finish.Metal), (Cream, Finish.Gloss),
+                (CarTrim[1], Finish.Gloss), (CarTrim[2], Finish.Gloss) },
+        };
+
+        static Vector2[] P2s(params float[] v) { var p = new Vector2[v.Length / 2]; for (int i = 0; i < p.Length; i++) p[i] = new Vector2(v[2 * i], v[2 * i + 1]); return p; }
+
+        /// <summary>The frame between the wheels, buffer beams with their buffers, hooks and rivets.</summary>
         static void Chassis(MeshBuilder b, float len, float y0 = 0.55f, float y1 = 0.9f)
         {
-            b.Box(new Vector3(0, (y0 + y1) * 0.5f, 0), new Vector3(1.75f, y1 - y0, len - 0.2f), LocoDark);
-            // buffer beams and buffers at both ends
-            foreach (float sz in new[] { -1f, 1f })
+            foreach (float sx in Sides) b.Box(new Vector3(sx * 0.84f, (y0 + y1) * 0.5f, 0), new Vector3(0.07f, y1 - y0, len - 0.2f), LocoDark);
+            b.Box(new Vector3(0, y1 - 0.06f, 0), new Vector3(1.62f, 0.1f, len - 0.2f), LocoDark);
+            foreach (float sz in Sides)
             {
-                float z = sz * (len * 0.5f - 0.12f);
-                b.Box(new Vector3(0, 0.78f, z), new Vector3(2.0f, 0.34f, 0.2f), WheelRed);
+                float z = sz * (len * 0.5f - 0.12f), f = z + sz * 0.1f;
+                var way = new Vector3(0, 0, sz);
+                b.RoundBox(new Vector3(0, 0.78f, z), new Vector3(2.05f, 0.36f, 0.2f), 0.03f, WheelRed, 2);
+                b.Border(new Vector3(0, 0.78f, f), Vector3.Right, way, 1.92f, 0.25f, 0.018f, 0.006f, Cream);
                 foreach (float sx in new[] { -0.62f, 0.62f })
                 {
-                    b.Cylinder(new Vector3(sx, 0.8f, z), new Vector3(sx, 0.8f, z + sz * 0.28f), 0.08f, 0.08f, LocoDark, 8);
-                    b.Cylinder(new Vector3(sx, 0.8f, z + sz * 0.28f), new Vector3(sx, 0.8f, z + sz * 0.32f), 0.14f, 0.14f, LocoDark, 10);
+                    b.TurnedZ(new Vector3(sx, 0.8f, f), P2s(0.15f, 0, 0.15f, sz * 0.03f, 0.095f, sz * 0.05f, 0.085f, sz * 0.14f), LocoDark, 12);
+                    b.TurnedZ(new Vector3(sx, 0.8f, f + sz * 0.1f), P2s(0.055f, 0, 0.055f, sz * 0.09f, 0.15f, sz * 0.105f, 0.165f, sz * 0.125f, 0.14f, sz * 0.15f, 0, sz * 0.17f), Steel, 14);
+                    for (int k = 0; k < 4; k++) { float a = Mathf.Tau * (k + 0.5f) / 4f; b.Rivet(new Vector3(sx + 0.122f * Mathf.Cos(a), 0.8f + 0.122f * Mathf.Sin(a), f + sz * 0.03f), way, 0.016f, Steel); }
                 }
-                b.Box(new Vector3(0, 0.78f, z + sz * 0.2f), new Vector3(0.14f, 0.12f, 0.2f), Palette.Iron);
+                foreach (float x in new[] { -0.94f, -0.36f, -0.25f, 0.25f, 0.36f, 0.94f })
+                    foreach (float y in new[] { 0.67f, 0.89f }) b.Rivet(new Vector3(x, y, f), way, 0.018f, Brass);
+                b.RoundBox(new Vector3(0, 0.78f, f + sz * 0.02f), new Vector3(0.2f, 0.2f, 0.05f), 0.02f, Palette.Iron, 1);
+                b.Pipe(new[] { new Vector3(0, 0.8f, f + sz * 0.03f), new Vector3(0, 0.79f, f + sz * 0.14f), new Vector3(0, 0.7f, f + sz * 0.2f), new Vector3(0, 0.68f, f + sz * 0.12f), new Vector3(0, 0.74f, f + sz * 0.1f) }, 0.026f, Palette.Iron, 8, 6);
             }
+        }
+
+        /// <summary>An axle's boxes on both sides, each under a leaf spring.</summary>
+        static void Springs(MeshBuilder b, float z, float r)
+        {
+            foreach (float sx in Sides)
+            {
+                b.RoundBox(new Vector3(sx * 0.9f, r, z), new Vector3(0.12f, 0.2f, 0.22f), 0.03f, Palette.Iron, 1);
+                b.Sphere(new Vector3(sx * 0.965f, r, z), 0.055f, Brass, 4, 8);
+                var leaf = Steel.Darkened(0.25f);
+                if (Rich) for (int k = 0; k < 4; k++) b.Slab(new Vector3(sx * 0.92f, r + 0.13f + 0.022f * k, z), Vector3.Right, Vector3.Back, new Vector3(0.07f, 0.018f, 0.72f - 0.15f * k), leaf, true);
+                else b.Box(new Vector3(sx * 0.92f, r + 0.16f, z), new Vector3(0.07f, 0.07f, 0.6f), leaf);
+                foreach (float s in Sides) b.Beam(new Vector3(sx * 0.92f, r + 0.13f, z + s * 0.33f), new Vector3(sx * 0.9f, 0.62f, z + s * 0.36f), 0.03f, 0.03f, Palette.Iron);
+            }
+        }
+
+        /// <summary>A painted line round a panel on a drum lying along z: from angle a0 to a1 (0 up, + to the right), z0 to z1.</summary>
+        static void ArcLine(MeshBuilder b, float cy, float r, float z0, float z1, float a0, float a1, float w, Color c)
+        {
+            if (!Rich) return;
+            const int n = 8;
+            Vector3 P(float a, float z) => new(Mathf.Sin(a) * (r + 0.006f), cy + Mathf.Cos(a) * (r + 0.006f), z);
+            Vector3 N(float a) => new(Mathf.Sin(a), Mathf.Cos(a), 0);
+            float da = w / r;
+            for (int i = 0; i < n; i++)
+            {
+                float x0 = Mathf.Lerp(a0, a1, i / (float)n), x1 = Mathf.Lerp(a0, a1, (i + 1f) / n);
+                foreach (float z in new[] { z0, z1 - w }) b.Quad(P(x0, z), P(x1, z), P(x1, z + w), P(x0, z + w), c, N((x0 + x1) * 0.5f));
+            }
+            foreach (float a in new[] { a0, a1 - da }) b.Quad(P(a, z0), P(a + da, z0), P(a + da, z1), P(a, z1), c, N(a));
         }
 
         public static Vehicle Locomotive()
         {
-            var b = new MeshBuilder();
+            var b = Shop();
             var v = new Vehicle { Length = 7.4f };
             Chassis(b, v.Length);
-            float by = 1.78f, br = 0.74f;
-            // the boiler and its brass bands, the smokebox and its door
-            b.Cylinder(new Vector3(0, by, -3.1f), new Vector3(0, by, 0.7f), br, br, LocoGreen, 20);
-            for (float z = -2.6f; z <= 0.4f; z += 0.95f) b.Cylinder(new Vector3(0, by, z - 0.04f), new Vector3(0, by, z + 0.04f), br + 0.025f, br + 0.025f, Brass, 20);
-            b.Cylinder(new Vector3(0, by, -3.65f), new Vector3(0, by, -3.05f), br + 0.04f, br + 0.04f, LocoDark, 20);
-            using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(0, by, -3.66f))))
+            const float by = 1.78f, br = 0.74f;
+            // the boiler: a drum with brass bands, painted panels between them
+            b.TurnedZ(new Vector3(0, by, 0), P2s(br, -3.1f, br, -0.45f, br + 0.05f, 0.1f, br + 0.06f, 0.76f), LocoGreen, 28);
+            foreach (var (z, r) in new[] { (-2.72f, br), (-1.92f, br), (-1.12f, br), (-0.42f, br + 0.003f), (0.34f, br + 0.055f) })
+                b.TurnedZ(new Vector3(0, by, z), P2s(r - 0.01f, -0.05f, r + 0.022f, -0.036f, r + 0.03f, 0, r + 0.022f, 0.036f, r - 0.01f, 0.05f), Brass, 28);
+            foreach (var (z0, z1) in new[] { (-2.62f, -2.02f), (-1.82f, -1.22f), (-1.02f, -0.52f) })
+                foreach (float a0 in new[] { 0.62f, -1.95f }) ArcLine(b, by, br, z0, z1, a0, a0 + 1.33f, 0.022f, Cream);
+            Smokebox(b, by, br);
+            Chimney(b, by);
+            v.Chimney = new Vector3(0, by + 1.62f, -3.3f);
+            v.Lamp = new Vector3(0, by + 0.98f, -3.95f);
+            Domes(b, by);
+            foreach (float sx in Sides) Flank(b, sx, by, br);
+            // the cowcatcher: ribs down from the beam to a pointed shoe
+            var tip = new Vector3[9];
+            for (int i = -4; i <= 4; i++)
             {
-                b.Ellipsoid(Vector3.Zero, new Vector3(0.6f, 0.6f, 0.14f), Palette.Iron, 6, 18);
-                b.Box(new Vector3(0, -0.36f, -0.1f), new Vector3(0.5f, 0.16f, 0.06f), Brass);
+                float x = i * 0.21f, t = Mathf.Abs(i) / 4f;
+                b.Beam(new Vector3(x, 0.66f, -3.86f), new Vector3(x * 0.92f, 0.16f, -4.42f + 0.3f * t), 0.055f, 0.05f, WheelRed);
+                tip[i + 4] = new Vector3(x * 0.94f, 0.15f, -4.44f + 0.3f * t);
             }
-            // the chimney, the steam dome, the sand dome, a whistle
-            b.Cylinder(new Vector3(0, by + 0.5f, -2.95f), new Vector3(0, by + 1.25f, -2.95f), 0.2f, 0.24f, LocoDark, 12);
-            b.Cylinder(new Vector3(0, by + 1.25f, -2.95f), new Vector3(0, by + 1.5f, -2.95f), 0.34f, 0.3f, LocoDark, 12);
-            b.Cylinder(new Vector3(0, by + 1.43f, -2.95f), new Vector3(0, by + 1.5f, -2.95f), 0.36f, 0.36f, Brass, 12);
-            v.Chimney = new Vector3(0, by + 1.55f, -2.95f);
-            b.Ellipsoid(new Vector3(0, by + 0.7f, -1.2f), new Vector3(0.36f, 0.4f, 0.36f), Brass, 8, 14, 0f);
-            b.Cylinder(new Vector3(0, by + 0.55f, -1.2f), new Vector3(0, by + 0.72f, -1.2f), 0.36f, 0.36f, Brass, 14);
-            b.Ellipsoid(new Vector3(0, by + 0.64f, 0.05f), new Vector3(0.26f, 0.3f, 0.26f), LocoGreen, 8, 12, 0f);
-            b.Cylinder(new Vector3(0, by + 0.62f, 0.05f), new Vector3(0, by + 0.72f, 0.05f), 0.27f, 0.27f, Brass, 12);
-            b.Cylinder(new Vector3(0.18f, by + 0.7f, 0.5f), new Vector3(0.18f, by + 1.0f, 0.5f), 0.04f, 0.05f, Brass, 8);
-            // running boards with a red edge, the cylinders and the motion
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                b.Box(new Vector3(sx * 0.95f, 1.0f, -1.1f), new Vector3(0.36f, 0.06f, 4.4f), LocoDark);
-                b.Box(new Vector3(sx * 1.13f, 0.95f, -1.1f), new Vector3(0.04f, 0.14f, 4.4f), WheelRed);
-                b.Cylinder(new Vector3(sx * 0.92f, 0.72f, -3.0f), new Vector3(sx * 0.92f, 0.72f, -2.05f), 0.27f, 0.27f, LocoGreen, 14);
-                b.Cylinder(new Vector3(sx * 0.92f, 0.72f, -3.04f), new Vector3(sx * 0.92f, 0.72f, -2.96f), 0.29f, 0.29f, Brass, 14);
-                b.Beam(new Vector3(sx * 1.02f, 0.62f, -2.0f), new Vector3(sx * 1.02f, 0.58f, 1.05f), 0.06f, 0.12f, Palette.Metal[0]);
-            }
-            // the cab: walls with windows, an arched roof that overhangs
-            float cz0 = 0.75f, cz1 = 2.75f, cy0 = 0.95f, cy1 = 2.75f;
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                b.Box(new Vector3(sx * 0.97f, (cy0 + 1.85f) * 0.5f, (cz0 + cz1) * 0.5f), new Vector3(0.08f, 1.85f - cy0, cz1 - cz0), LocoGreen);
-                b.Box(new Vector3(sx * 0.97f, (2.45f + cy1) * 0.5f, (cz0 + cz1) * 0.5f), new Vector3(0.08f, cy1 - 2.45f, cz1 - cz0), LocoGreen);
-                b.Box(new Vector3(sx * 0.97f, 2.15f, cz0 + 0.12f), new Vector3(0.08f, 0.6f, 0.24f), LocoGreen);
-                b.Box(new Vector3(sx * 0.97f, 2.15f, cz1 - 0.35f), new Vector3(0.08f, 0.6f, 0.7f), LocoGreen);
-                b.Box(new Vector3(sx * 1.0f, 1.86f, (cz0 + cz1) * 0.5f), new Vector3(0.05f, 0.05f, cz1 - cz0), Brass);
-            }
-            b.Box(new Vector3(0, (cy0 + cy1) * 0.5f, cz0), new Vector3(2.0f, cy1 - cy0, 0.08f), LocoGreen);
-            foreach (float sx in new[] { -0.55f, 0.55f })
-            {
-                b.Use(Mat.NightGlow);
-                b.Box(new Vector3(sx, 2.25f, cz0 - 0.03f), new Vector3(0.42f, 0.42f, 0.04f), Palette.Glass);
-                b.Use(Mat.Toon);
-                b.Cylinder(new Vector3(sx, 2.25f, cz0 - 0.05f), new Vector3(sx, 2.25f, cz0 - 0.07f), 0.26f, 0.26f, Brass, 14);
-            }
-            using (b.PushXf(new Transform3D(Basis.Identity.Scaled(new Vector3(1f, 0.32f, 1f)), new Vector3(0, cy1, (cz0 + cz1) * 0.5f))))
-                b.Cylinder(new Vector3(0, 0, -(cz1 - cz0) * 0.5f - 0.15f), new Vector3(0, 0, (cz1 - cz0) * 0.5f + 0.15f), 1.15f, 1.15f, Roof, 18);
-            b.Box(new Vector3(0, 1.3f, (cz0 + cz1) * 0.5f), new Vector3(1.85f, 0.1f, cz1 - cz0), Palette.Wood);
-            // the cowcatcher, a head lamp, a number plate
-            for (int i = -3; i <= 3; i++)
-                b.Beam(new Vector3(i * 0.24f, 0.72f, -3.82f), new Vector3(i * 0.15f, 0.2f, -4.25f), 0.06f, 0.05f, WheelRed);
-            b.Box(new Vector3(0, 0.72f, -3.82f), new Vector3(1.8f, 0.12f, 0.1f), WheelRed);
-            b.Box(new Vector3(0, by + 0.72f, -3.55f), new Vector3(0.36f, 0.36f, 0.3f), LocoDark);
-            b.Use(Mat.NightGlow);
-            b.Cylinder(new Vector3(0, by + 0.72f, -3.7f), new Vector3(0, by + 0.72f, -3.74f), 0.13f, 0.13f, Palette.Glass, 12);
-            b.Use(Mat.Toon);
-            b.Box(new Vector3(0, by + 0.94f, -3.55f), new Vector3(0.4f, 0.06f, 0.34f), LocoDark);
-            v.Lamp = new Vector3(0, by + 0.72f, -3.9f);
+            for (int i = 0; i < 8; i++) b.Beam(tip[i], tip[i + 1], 0.06f, 0.06f, WheelRed);
+            b.Box(new Vector3(0, 0.67f, -3.87f), new Vector3(1.78f, 0.1f, 0.09f), WheelRed);
+            Cab(b);
             v.Body = b.ToMesh();
-            v.Axles.Add((-3.0f, 0.32f)); v.Axles.Add((-1.6f, 0.55f)); v.Axles.Add((-0.3f, 0.55f)); v.Axles.Add((1.0f, 0.55f)); v.Axles.Add((2.5f, 0.36f));
+            v.Axles.Add((-3.0f, 0.32f)); v.Axles.Add((-1.6f, DriveR)); v.Axles.Add((DriveZ, DriveR)); v.Axles.Add((1.0f, DriveR)); v.Axles.Add((2.5f, 0.36f));
+            Motion(v);
             return v;
+        }
+
+        /// <summary>The smokebox: rolled rims, rivets, a domed door on strap hinges with a ring of clamps and a hand wheel.</summary>
+        static void Smokebox(MeshBuilder b, float by, float br)
+        {
+            b.TurnedZ(new Vector3(0, by, 0), P2s(br + 0.03f, -3.05f, br + 0.055f, -3.08f, br + 0.045f, -3.14f, br + 0.045f, -3.56f, br + 0.07f, -3.58f, br + 0.07f, -3.66f, br + 0.03f, -3.7f, 0.62f, -3.7f), LocoDark, 28);
+            foreach (float z in new[] { -3.2f, -3.5f })
+                for (int k = 0; k < 24; k++)
+                {
+                    float a = Mathf.Tau * (k + 0.5f) / 24f;
+                    var d = new Vector3(Mathf.Sin(a), Mathf.Cos(a), 0);
+                    b.Rivet(new Vector3(0, by, z) + d * (br + 0.045f), d, 0.018f, LocoDark.Lightened(0.12f));
+                }
+            var face = new Vector3(0, by, -3.7f);
+            b.TurnedZ(face, P2s(0.62f, 0.02f, 0.62f, -0.03f, 0.56f, -0.06f, 0.4f, -0.11f, 0.2f, -0.145f, 0, -0.15f), LocoDark.Lightened(0.07f), 28);
+            for (int k = 0; k < 10; k++)
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Back, Mathf.Tau * (k + 0.5f) / 10f), face)))
+                {
+                    b.RoundBox(new Vector3(0, 0.6f, -0.055f), new Vector3(0.07f, 0.13f, 0.05f), 0.018f, Palette.Iron, 1);
+                    b.Rivet(new Vector3(0, 0.6f, -0.08f), Vector3.Forward, 0.022f, Brass);
+                }
+            foreach (float y in new[] { 0.24f, -0.24f })
+            {
+                b.Sweep(new Vector3[] { new(0.68f, by + y, -3.72f), new(0.52f, by + y, -3.79f), new(0.3f, by + y * 0.96f, -3.845f), new(0.06f, by + y * 0.9f, -3.86f) }, new[] { 0.045f, 0.045f, 0.036f, 0.02f }, new[] { 0.016f, 0.016f, 0.016f, 0.016f }, Palette.Iron, 8,
+                    up: new[] { Vector3.Forward }, roundCaps: false);
+                b.Cylinder(new Vector3(0.7f, by + y - 0.08f, -3.73f), new Vector3(0.7f, by + y + 0.08f, -3.73f), 0.03f, 0.03f, Brass, 8);
+            }
+            var hub = new Vector3(0, by, -3.93f);
+            Vector3 Rim(float a) => hub + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * 0.17f;
+            var ring = new Vector3[21]; var rr = new float[21];
+            for (int k = 0; k <= 20; k++) { ring[k] = Rim(Mathf.Tau * k / 20f); rr[k] = 0.017f; }
+            b.Sweep(ring, rr, rr, Brass, 6, up: new[] { Vector3.Forward }, roundCaps: false);
+            for (int k = 0; k < 3; k++) b.Beam(hub, Rim(Mathf.Tau * k / 3f + 0.5f), 0.026f, 0.026f, Brass);
+            b.Cylinder(new Vector3(0, by, -3.84f), new Vector3(0, by, -3.97f), 0.04f, 0.03f, Brass, 8);
+        }
+
+        /// <summary>The chimney (a skirt on the smokebox, a tapering stack, a copper lip and a crown) and the head lamp before it.</summary>
+        static void Chimney(MeshBuilder b, float by)
+        {
+            var c = new Vector3(0, by, -3.3f);
+            b.Lathe(c, P2s(0.42f, 0.62f, 0.33f, 0.7f, 0.235f, 0.84f, 0.2f, 0.98f, 0.215f, 1.16f, 0.24f, 1.3f), LocoDark, 20);
+            b.Lathe(c, P2s(0.23f, 0.9f, 0.25f, 0.915f, 0.25f, 0.945f, 0.215f, 0.965f), Brass, 20);
+            b.Lathe(c, P2s(0.235f, 1.26f, 0.27f, 1.29f, 0.33f, 1.38f, 0.355f, 1.46f, 0.34f, 1.5f, 0.28f, 1.5f), Copper, 20);
+            b.Lathe(c, P2s(0.34f, 1.44f, 0.375f, 1.46f, 0.375f, 1.5f, 0.34f, 1.52f), Brass, 20);
+            b.Cylinder(c + Vector3.Up * 1.44f, c + Vector3.Up * 1.445f, 0.3f, 0.3f, Palette.Ink, 14);
+            for (int k = 0; k < 8; k++)
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, Mathf.Tau * k / 8f), c + Vector3.Up * 1.5f)))
+                {
+                    b.Fan(Brass, Vector3.Forward, [new(-0.075f, 0, -0.365f), new(0.075f, 0, -0.365f), new(0.045f, 0.06f, -0.372f), new(0, 0.15f, -0.385f), new(-0.045f, 0.06f, -0.372f)]);
+                    b.Fan(Brass.Darkened(0.15f), Vector3.Back, [new(-0.075f, 0, -0.35f), new(0.075f, 0, -0.35f), new(0.045f, 0.06f, -0.358f), new(0, 0.15f, -0.375f), new(-0.045f, 0.06f, -0.358f)]);
+                    b.Sphere(new Vector3(0, 0.16f, -0.378f), 0.026f, Brass, 4, 7);
+                }
+            var l = new Vector3(0, by + 0.98f, -3.72f);
+            b.RoundBox(new Vector3(0, by + 0.76f, -3.62f), new Vector3(0.3f, 0.05f, 0.3f), 0.015f, Palette.Iron, 1);
+            b.TurnedZ(l, P2s(0, 0.2f, 0.12f, 0.19f, 0.17f, 0.12f, 0.17f, -0.1f), LocoDark, 16);
+            b.TurnedZ(l, P2s(0.165f, -0.06f, 0.205f, -0.08f, 0.21f, -0.13f, 0.18f, -0.15f, 0.155f, -0.12f), Brass, 16);
+            b.Lathe(l + new Vector3(0, 0, 0.02f), P2s(0.07f, 0.15f, 0.07f, 0.21f, 0.11f, 0.23f, 0.05f, 0.29f, 0.02f, 0.3f, 0.028f, 0.33f, 0, 0.35f), Brass, 10);
+            b.Use(Mat.NightGlow);
+            b.TurnedZ(l, P2s(0.16f, -0.11f, 0.1f, -0.14f, 0, -0.15f), Palette.Glass, 16);
+            b.Use(Mat.Toon);
+        }
+
+        /// <summary>What stands on the boiler: a bell in its yoke, the steam dome, the sand dome with its pipes, the safety valves, the
+        /// whistle.</summary>
+        static void Domes(MeshBuilder b, float by)
+        {
+            var bell = new Vector3(0, by + 0.72f, -2.32f);
+            foreach (float sx in Sides)
+                b.Pipe(new[] { bell + new Vector3(sx * 0.2f, -0.02f, 0), bell + new Vector3(sx * 0.22f, 0.16f, 0), bell + new Vector3(sx * 0.17f, 0.33f, 0), bell + new Vector3(0, 0.42f, 0) }, 0.026f, Palette.Iron, 6, 7);
+            b.Lathe(bell, P2s(0, 0.36f, 0.05f, 0.355f, 0.075f, 0.3f, 0.085f, 0.2f, 0.115f, 0.11f, 0.15f, 0.06f, 0.135f, 0.05f, 0.09f, 0.1f, 0, 0.2f), Brass, 16);
+            b.Sphere(bell + new Vector3(0, 0.05f, 0), 0.032f, Palette.Iron, 5, 8);
+            b.Lathe(new Vector3(0, by, -1.52f), P2s(0.43f, 0.6f, 0.36f, 0.68f, 0.3f, 0.78f, 0.3f, 0.9f, 0.27f, 1.02f, 0.19f, 1.11f, 0.08f, 1.15f, 0.045f, 1.17f, 0.06f, 1.2f, 0.03f, 1.245f, 0, 1.25f), Brass, 22);
+            var sand = new Vector3(0, by, -0.75f);
+            b.Lathe(sand, P2s(0.34f, 0.63f, 0.28f, 0.7f, 0.24f, 0.78f, 0.24f, 0.9f), LocoGreen, 18);
+            b.Lathe(sand, P2s(0.25f, 0.88f, 0.265f, 0.9f, 0.265f, 0.94f, 0.24f, 0.96f, 0.2f, 1.02f, 0.1f, 1.06f, 0, 1.07f), Brass, 18);
+            b.Lathe(sand, P2s(0.29f, 0.7f, 0.3f, 0.71f, 0.27f, 0.74f), Brass, 18);
+            foreach (float sx in Sides)
+            {
+                b.Pipe(new Vector3[] { new(sx * 0.18f, by + 0.78f, -0.75f), new(sx * 0.4f, by + 0.72f, -0.76f), new(sx * 0.76f, by + 0.32f, -0.82f), new(sx * 0.83f, by - 0.3f, -0.88f), new(sx * 0.84f, 1.05f, -0.95f) }, 0.024f, Copper, 14, 7);
+                b.Lathe(new Vector3(sx * 0.13f, by, 0.05f), P2s(0.09f, 0.74f, 0.065f, 0.78f, 0.06f, 0.92f, 0.08f, 0.94f, 0.05f, 0.97f, 0.05f, 1.03f, 0, 1.04f), Brass, 10);
+            }
+            b.Lathe(new Vector3(0.36f, by - 0.02f, 0.42f), P2s(0.04f, 0.7f, 0.028f, 0.74f, 0.028f, 0.86f, 0.06f, 0.88f, 0.06f, 1.02f, 0.045f, 1.06f, 0.015f, 1.08f, 0.015f, 1.12f, 0, 1.13f), Brass, 10);
+        }
+
+        /// <summary>One side of the engine: the handrail, the feed pipe, the running board and its wheel covers, the cylinder, the steps.</summary>
+        static void Flank(MeshBuilder b, float sx, float by, float br)
+        {
+            const float a = 1.02f;
+            var way = new Vector3(sx, 0, 0); var along = new Vector3(0, 0, -sx);
+            Vector3 P(float z, float o = 0.09f) => new(sx * Mathf.Sin(a) * (br + o), by + Mathf.Cos(a) * (br + o), z);
+            b.Cylinder(P(-3.5f), P(0.72f), 0.02f, 0.02f, Brass, 7);
+            foreach (float z in new[] { -3.45f, -2.32f, -1.17f, 0f }) { b.Cylinder(P(z, 0f), P(z), 0.016f, 0.016f, Brass, 6); b.Sphere(P(z), 0.036f, Brass, 5, 8); }
+            b.Pipe(new Vector3[] { new(sx * 0.86f, 1.3f, 0.72f), new(sx * 0.87f, 1.3f, -0.4f), new(sx * 0.87f, 1.3f, -1.5f), new(sx * 0.87f, 1.32f, -2.25f), new(sx * 0.84f, 1.5f, -2.42f), new(sx * 0.72f, 1.72f, -2.42f) }, 0.034f, Copper, 18, 8);
+            b.TurnedX(new Vector3(sx * 0.73f, 1.74f, -2.42f), sx, P2s(0, 0.05f, 0.075f, 0.04f, 0.09f, 0, 0.075f, -0.05f), Brass, 10);
+            // the running board with its red edge; covers over two wheels, a brass bead round each
+            b.Box(new Vector3(sx * 0.98f, 1.0f, -1.35f), new Vector3(0.4f, 0.05f, 4.2f), LocoDark);
+            b.Box(new Vector3(sx * 1.175f, 0.96f, -1.35f), new Vector3(0.03f, 0.15f, 4.2f), WheelRed);
+            b.Box(new Vector3(sx * 1.192f, 0.95f, -1.35f), new Vector3(0.006f, 0.02f, 4.1f), Cream);
+            for (int k = 0; k < 12; k++) b.Rivet(new Vector3(sx * 1.19f, 1.012f, -3.3f + 0.355f * k), way, 0.013f, Brass);
+            foreach (float z in new[] { -1.6f, DriveZ })
+            {
+                const int n = 8;
+                Vector3 A(float x, float t, float r = 0.66f) => new(sx * x, 0.55f + Mathf.Cos(t) * r, z + Mathf.Sin(t) * r);
+                var bead = new Vector3[n + 1]; var br_ = new float[n + 1];
+                for (int k = 0; k <= n; k++)
+                {
+                    float t0 = Mathf.Lerp(-0.78f, 0.78f, k / (float)n), t1 = Mathf.Lerp(-0.78f, 0.78f, (k + 1f) / n);
+                    bead[k] = A(1.095f, t0); br_[k] = 0.018f;
+                    if (k == n) break;
+                    Vector3 p0 = A(1.09f, t0), p1 = A(1.09f, t1), up = new(0, Mathf.Cos((t0 + t1) * 0.5f), Mathf.Sin((t0 + t1) * 0.5f));
+                    b.Quad(A(0.76f, t0), p0, p1, A(0.76f, t1), LocoGreen, up);
+                    b.Quad(p0, p1, new Vector3(p1.X, 1.02f, p1.Z), new Vector3(p0.X, 1.02f, p0.Z), LocoGreen, way);
+                }
+                b.Sweep(bead, br_, br_, Brass, 6, up: new[] { way });
+                if (Rich) b.Arms(new Vector3(sx * 1.09f, 1.105f, z), along, way, 0.13f, Cream);
+            }
+            // the cylinder: lagged and banded, its covers bolted on; the steam pipe down to it; the slide bars
+            float X = sx * 0.95f; const float cy = CylinderY;
+            b.TurnedZ(new Vector3(X, cy, 0), P2s(0, -3.13f, 0.2f, -3.12f, 0.26f, -3.08f, 0.3f, -3.06f, 0.3f, -2.98f, 0.265f, -2.97f), Brass, 18);
+            b.TurnedZ(new Vector3(X, cy, 0), P2s(0.265f, -2.98f, 0.265f, -2.2f), LocoGreen, 18);
+            b.TurnedZ(new Vector3(X, cy, 0), P2s(0.265f, -2.21f, 0.3f, -2.2f, 0.3f, -2.12f, 0.12f, -2.08f, 0.07f, -2.0f, 0, -2.0f), LocoDark, 18);
+            foreach (float z in new[] { -2.8f, -2.4f }) b.TurnedZ(new Vector3(X, cy, z), P2s(0.262f, -0.025f, 0.28f, -0.012f, 0.28f, 0.012f, 0.262f, 0.025f), Brass, 18);
+            for (int k = 0; k < 8; k++) { float t = Mathf.Tau * (k + 0.5f) / 8f; b.Rivet(new Vector3(X + 0.265f * Mathf.Cos(t), cy + 0.265f * Mathf.Sin(t), -3.075f), Vector3.Forward, 0.02f, Steel); }
+            b.Pipe(new Vector3[] { new(sx * 0.66f, by - 0.4f, -3.32f), new(sx * 0.86f, by - 0.55f, -3.24f), new(sx * 0.95f, by - 0.76f, -3.0f), new(sx * 0.95f, 0.88f, -2.8f) }, 0.095f, LocoDark, 8, 10);
+            foreach (float y in new[] { cy - 0.115f, cy + 0.115f }) b.Box(new Vector3(sx * 1.0f, y, -1.6f), new Vector3(0.07f, 0.03f, 1.1f), Steel);
+            b.Box(new Vector3(sx * 1.0f, 0.78f, -1.04f), new Vector3(0.06f, 0.4f, 0.07f), LocoDark);
+            // brakes, the steps up to the cab
+            foreach (float z in new[] { -0.95f, 0.35f }) b.Beam(new Vector3(sx * 0.8f, 0.9f, z), new Vector3(sx * 0.8f, 0.42f, z + 0.04f), 0.05f, 0.08f, Palette.Iron);
+            foreach (float y in new[] { 0.42f, 0.72f }) b.Box(new Vector3(sx * 1.08f, y, 2.3f), new Vector3(0.3f, 0.035f, 0.5f), LocoDark);
+            foreach (float z in new[] { 2.08f, 2.52f }) b.Beam(new Vector3(sx * 0.95f, 0.92f, z), new Vector3(sx * 1.0f, 0.4f, z), 0.03f, 0.05f, Palette.Iron);
+        }
+
+        /// <summary>The cab, a small cottage: green panels with the valley's arms, timber posts and arches over them, a flower box on
+        /// each side, plaster and round windows in front, the boiler's back with its fire and gauges, a roof of clay tiles.</summary>
+        static void Cab(MeshBuilder b)
+        {
+            const float z0 = 0.75f, z1 = 2.78f, y0 = 0.95f, eave = 2.72f, apex = 3.5f, m = (z0 + z1) * 0.5f, L = z1 - z0;
+            Color oak = Palette.Wood, plaster = Palette.Hex("#efe2c2");
+            b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
+            b.Box(new Vector3(0, 1.3f, m), new Vector3(1.86f, 0.1f, L), Palette.Wood);
+            b.Use(Mat.Toon); b.UvScale = 1f;
+            foreach (float sx in Sides)
+            {
+                float X = sx * 0.97f;
+                var way = new Vector3(sx, 0, 0); var along = new Vector3(0, 0, -sx);
+                b.Box(new Vector3(X, (y0 + 1.82f) * 0.5f, m), new Vector3(0.08f, 1.82f - y0, L), LocoGreen);
+                b.Border(new Vector3(X + sx * 0.04f, 1.4f, m), along, way, 1.72f, 0.62f, 0.022f, 0.006f, Cream);
+                b.Border(new Vector3(X + sx * 0.04f, 1.385f, m), along, way, L, 0.87f, 0.035f, 0.016f, Brass);
+                b.Arms(new Vector3(X + sx * 0.045f, 1.42f, m), along, way, 0.4f, Cream);
+                b.RoundBox(new Vector3(X + sx * 0.02f, 1.86f, m), new Vector3(0.17f, 0.11f, L + 0.12f), 0.03f, oak, 2);
+                b.RoundBox(new Vector3(X, eave - 0.05f, m), new Vector3(0.15f, 0.14f, L + 0.12f), 0.03f, oak, 2);
+                foreach (float z in new[] { z0 + 0.07f, m + 0.05f, z1 - 0.07f }) b.RoundBox(new Vector3(X, 2.28f, z), new Vector3(0.14f, 0.86f, 0.14f), 0.03f, oak, 2);
+                foreach (var (a, c) in new[] { (z0 + 0.13f, m - 0.01f), (m + 0.11f, z1 - 0.13f) })
+                {
+                    b.Arch(new Vector3(X, 2.24f, a), Vector3.Back, 0.4f, 0.4f, 0.05f, 0.05f, oak.Lightened(0.08f));
+                    b.Arch(new Vector3(X, 2.24f, c), Vector3.Forward, 0.4f, 0.4f, 0.05f, 0.05f, oak.Lightened(0.08f));
+                }
+                if (Rich) BuildingMesher.FlowerBox(b, new Vector3(X + sx * 0.2f, 1.96f, z0 + 0.52f), along, way, 0.72f, 5 + (int)sx, false);
+            }
+            // a plank deck behind it, on toward the tender
+            b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
+            b.Box(new Vector3(0, 0.93f, z1 + 0.4f), new Vector3(1.8f, 0.06f, 0.82f), Palette.Wood);
+            b.Use(Mat.Toon); b.UvScale = 1f;
+            // the front wall
+            b.Box(new Vector3(0, (y0 + 2.0f) * 0.5f, z0), new Vector3(1.94f, 2.0f - y0, 0.08f), LocoGreen);
+            b.Box(new Vector3(0, 2.36f, z0), new Vector3(1.94f, 0.74f, 0.07f), plaster);
+            foreach (float s in Sides) b.Fan(plaster, new Vector3(0, 0, s), [new(-1f, eave, z0 + s * 0.035f), new(1f, eave, z0 + s * 0.035f), new(0, apex - 0.05f, z0 + s * 0.035f)]);
+            b.RoundBox(new Vector3(0, eave - 0.04f, z0 - 0.02f), new Vector3(2.06f, 0.13f, 0.15f), 0.03f, oak, 2);
+            b.RoundBox(new Vector3(0, eave - 0.04f, z1 - 0.02f), new Vector3(2.06f, 0.13f, 0.13f), 0.03f, oak, 2);
+            b.RoundBeam(new Vector3(0, eave, z0 - 0.02f), new Vector3(0, apex - 0.1f, z0 - 0.02f), 0.13f, 0.13f, oak, 0.03f);
+            foreach (float sx in Sides)
+            {
+                b.Beam(new Vector3(sx * 0.62f, eave, z0 - 0.02f), new Vector3(sx * 0.08f, apex - 0.35f, z0 - 0.02f), 0.1f, 0.1f, oak);
+                var w = new Vector3(sx * 0.66f, 2.4f, z0 - 0.04f);
+                b.Use(Mat.NightGlow);
+                b.TurnedZ(w, P2s(0.19f, 0, 0.19f, -0.012f, 0, -0.016f), Palette.Glass, 16);
+                b.Use(Mat.Toon);
+                b.TurnedZ(w, P2s(0.19f, 0, 0.18f, -0.035f, 0.215f, -0.05f, 0.24f, -0.03f, 0.235f, 0), Brass, 16);
+                b.Slab(w + new Vector3(0, 0, -0.025f), Vector3.Right, Vector3.Forward, new Vector3(0.38f, 0.018f, 0.014f), LocoDark, true);
+                b.Slab(w + new Vector3(0, 0, -0.025f), Vector3.Right, Vector3.Forward, new Vector3(0.018f, 0.38f, 0.014f), LocoDark, true);
+            }
+            // the back of the boiler: the fire door ajar, three gauges, the regulator
+            b.TurnedZ(new Vector3(0, 1.95f, z0 + 0.04f), P2s(0.6f, 0, 0.6f, 0.05f, 0.54f, 0.08f, 0, 0.081f), LocoDark, 20);
+            b.RoundBox(new Vector3(0, 1.68f, z0 + 0.14f), new Vector3(0.36f, 0.26f, 0.05f), 0.02f, Palette.Iron, 1);
+            b.Use(Mat.Emissive);
+            b.Box(new Vector3(0, 1.675f, z0 + 0.165f), new Vector3(0.26f, 0.12f, 0.012f), Palette.Hex("#ff9a3c"));
+            b.Use(Mat.Toon);
+            foreach (var (x, y, r) in new[] { (-0.28f, 2.2f, 0.1f), (0f, 2.3f, 0.12f), (0.3f, 2.18f, 0.09f) })
+            {
+                var g = new Vector3(x, y, z0 + 0.12f);
+                b.TurnedZ(g, P2s(r, 0, r, 0.05f, r * 0.8f, 0.06f, r * 0.78f, 0.045f), Brass, 12);
+                b.Cylinder(g, g + new Vector3(0, 0, 0.048f), r * 0.8f, r * 0.8f, Palette.White, 12);
+                b.Beam(g + new Vector3(0, 0, 0.054f), g + new Vector3(r * 0.4f, r * 0.4f, 0.054f), 0.012f, 0.012f, WheelRed);
+            }
+            b.Pipe(new Vector3[] { new(-0.34f, 2.0f, z0 + 0.2f), new(-0.1f, 1.98f, z0 + 0.24f), new(0.3f, 2.02f, z0 + 0.24f) }, 0.025f, WheelRed, 5, 8);
+            // the roof: tiles over boards, belled out at the eaves, boards along its gables, brass finials
+            const float W = 1.24f, zf = z0 - 0.28f, zb = z1 + 0.22f, H = apex - eave;
+            var clay = Palette.Hex("#c9583a");
+            foreach (float sx in Sides)
+            {
+                Vector3 At(float u, float t) => new(sx * W * (1f - t), eave - 0.06f + H * (1f - Mathf.Pow(Mathf.Max(0f, 1f - t), 0.86f)), Mathf.Lerp(zf, zb, sx > 0 ? u : 1f - u));
+                var n = new Vector3(sx * H, W, 0).Normalized();
+                const int rows = 5;
+                for (int k = 0; k < rows; k++)
+                {
+                    float t0 = k / (float)rows, t1 = (k + 1f) / rows;
+                    b.Quad(At(0, t0), At(1, t0), At(1, t1), At(0, t1), oak.Lightened(0.08f), -n);
+                    if (!Rich) b.Quad(At(0, t0) + n * 0.08f, At(1, t0) + n * 0.08f, At(1, t1) + n * 0.08f, At(0, t1) + n * 0.08f, clay, n);
+                    foreach (float u in new[] { 0f, 1f }) b.Beam(At(u, t0) + n * 0.02f, At(u, t1 + 0.01f) + n * 0.02f, 0.07f, 0.17f, oak);
+                }
+                if (Rich) BuildingMesher.Tiles(b, At, _ => n, _ => 0.06f, "rooftiles", clay, 11 + (int)sx, false);
+            }
+            BuildingMesher.RidgeCaps(b, new[] { new Vector3(0, apex + 0.02f, zf + 0.04f), new Vector3(0, apex + 0.02f, zb - 0.04f) }, Vector3.Up, clay.Darkened(0.12f), 4, 0.13f);
+            foreach (float z in new[] { zf, zb })
+                b.Lathe(new Vector3(0, apex, z), P2s(0, -0.3f, 0.05f, -0.22f, 0.035f, -0.1f, 0.05f, 0.12f, 0.035f, 0.18f, 0.075f, 0.25f, 0.06f, 0.31f, 0.02f, 0.36f, 0, 0.46f), Brass, 10);
+        }
+
+        /// <summary>The rods the wheels turn (Train.Place moves them with the cranks).</summary>
+        static void Motion(Vehicle v)
+        {
+            MeshBuilder c = Shop(), r = Shop(), h = Shop();
+            foreach (float sx in Sides)
+            {
+                float x = sx * 0.88f;
+                foreach (float z in new[] { -1.6f, DriveZ, 1.0f })
+                    c.TurnedX(new Vector3(x, 0, z - DriveZ), sx, P2s(0, -0.05f, 0.1f, -0.045f, 0.1f, 0.045f, 0.06f, 0.06f, 0, 0.065f), Steel, 10);
+                foreach (var (z0, z1) in new[] { (-1.6f, DriveZ), (DriveZ, 1.0f) })
+                {
+                    float zm = (z0 + z1) * 0.5f - DriveZ;
+                    c.Box(new Vector3(x, 0, zm), new Vector3(0.04f, 0.11f, z1 - z0 - 0.1f), Steel);
+                    c.Box(new Vector3(x + sx * 0.022f, 0, zm), new Vector3(0.006f, 0.05f, z1 - z0 - 0.35f), WheelRed);
+                }
+                r.TurnedX(new Vector3(sx * 0.98f, 0, 0), sx, P2s(0, -0.05f, 0.12f, -0.04f, 0.12f, 0.04f, 0.07f, 0.055f, 0, 0.06f), Steel, 12);
+                r.Beam(new Vector3(sx * 0.99f, 0, 0), new Vector3(sx * 1.0f, 0, -MainLen), 0.045f, 0.12f, Steel);
+                h.RoundBox(new Vector3(sx * 1.0f, 0, 0), new Vector3(0.1f, 0.2f, 0.24f), 0.02f, Palette.Iron, 1);
+                h.Cylinder(new Vector3(sx * 0.95f, 0, 0), new Vector3(sx * 0.95f, 0, -0.8f), 0.035f, 0.035f, Steel, 8);
+            }
+            v.Coupling = c.ToMesh(); v.Main = r.ToMesh(); v.Crosshead = h.ToMesh();
         }
 
         public static Vehicle Tender()
         {
-            var b = new MeshBuilder();
+            var b = Shop();
             var v = new Vehicle { Length = 4.2f };
             Chassis(b, v.Length);
-            b.RoundBox(new Vector3(0, 1.55f, 0), new Vector3(1.95f, 1.3f, 3.7f), 0.08f, LocoGreen, 2);
-            b.Box(new Vector3(0, 2.22f, 0), new Vector3(2.02f, 0.06f, 3.78f), Brass);
-            b.Box(new Vector3(0, 1.0f, 0), new Vector3(2.0f, 0.06f, 3.76f), Brass);
-            // the coal heap
-            var rnd = new Random(3);
-            for (int i = 0; i < 22; i++)
+            const float len = 3.75f, W = 1.0f;
+            foreach (float z in new[] { -1.2f, 1.2f }) Springs(b, z, 0.4f);
+            b.Box(new Vector3(0, 0.97f, 0), new Vector3(2.1f, 0.07f, len + 0.06f), LocoDark);
+            b.Box(new Vector3(0, 0.97f, 0), new Vector3(2.12f, 0.02f, len + 0.08f), Brass);
+            // a tank with rounded corners that flares out at its top under a brass coping
+            const int per = 6, N = per * 4;
+            Vector3 Out(int j, float o, float y)
             {
-                var p = new Vector3(((float)rnd.NextDouble() - 0.5f) * 1.5f, 2.25f + (float)rnd.NextDouble() * 0.2f, ((float)rnd.NextDouble() - 0.5f) * 3.0f);
-                p.Y += 0.25f * (1f - Mathf.Abs(p.X) / 0.8f) * (1f - Mathf.Abs(p.Z) / 1.6f);
-                b.Ellipsoid(p, new Vector3(0.24f, 0.16f, 0.22f), Palette.Hex("#30323a").Lightened((float)rnd.NextDouble() * 0.08f), 4, 6);
+                const float R = 0.22f;
+                int q = j / per % 4;
+                float a = Mathf.Pi * 0.5f * (q + j % per / (per - 1f)), cx = q is 0 or 3 ? W - R : R - W, cz = q < 2 ? len * 0.5f - R : R - len * 0.5f;
+                return new Vector3(cx + Mathf.Cos(a) * (R + o), y, cz + Mathf.Sin(a) * (R + o));
             }
-            // a water filler on the back and a little ladder
-            b.Cylinder(new Vector3(0.5f, 2.2f, 1.5f), new Vector3(0.5f, 2.42f, 1.5f), 0.18f, 0.18f, LocoDark, 10);
-            foreach (float sx in new[] { -1f, 1f })
-                b.Beam(new Vector3(sx * 0.4f, 0.95f, 1.98f), new Vector3(sx * 0.4f, 2.2f, 1.98f), 0.04f, 0.04f, Palette.Iron);
-            for (float y = 1.15f; y < 2.2f; y += 0.28f) b.Beam(new Vector3(-0.4f, y, 1.98f), new Vector3(0.4f, y, 1.98f), 0.035f, 0.035f, Palette.Iron);
+            var prof = new Vector2[] { new(0, 1.0f), new(0, 1.86f), new(0.03f, 1.98f), new(0.1f, 2.1f), new(0.115f, 2.16f) };
+            var g = new Vector3[prof.Length, N]; var top = new Vector3[N + 1]; var inn = new Vector3[N]; var rim = new float[N + 1];
+            for (int j = 0; j < N; j++)
+            {
+                for (int i = 0; i < prof.Length; i++) g[i, j] = Out(j, prof[i].X, prof[i].Y);
+                top[j] = g[prof.Length - 1, j]; inn[j] = Out(j, -0.06f, 2.1f); rim[j] = 0.026f;
+            }
+            top[N] = top[0]; rim[N] = 0.026f;
+            b.Grid(g, LocoGreen, wrapU: true, inside: (i, j) => new Vector3(0, prof[i].Y, 0));
+            b.Fan(LocoDark, Vector3.Up, inn);
+            for (int j = 0; j < N; j++) b.Quad(top[j], top[(j + 1) % N], inn[(j + 1) % N], inn[j], LocoGreen.Darkened(0.25f), Vector3.Up);
+            b.Sweep(top, rim, rim, Brass, 6, up: new[] { Vector3.Up }, roundCaps: false);
+            foreach (float sx in Sides)
+            {
+                var way = new Vector3(sx, 0, 0); var along = new Vector3(0, 0, -sx);
+                foreach (float z in new[] { -0.92f, 0.92f }) b.Border(new Vector3(sx * W, 1.45f, z), along, way, 1.35f, 0.68f, 0.022f, 0.006f, Cream);
+                foreach (float z in new[] { -1.72f, 0f, 1.72f })
+                    for (int k = 0; k < 6; k++) b.Rivet(new Vector3(sx * W, 1.08f + 0.15f * k, z), way, 0.016f, LocoGreen.Lightened(0.12f));
+                b.Arms(new Vector3(sx * W, 1.47f, -0.92f), along, way, 0.42f, Cream);
+                WheelEmblem(b, new Vector3(sx * W, 1.46f, 0.92f), sx);
+                foreach (float z in new[] { -1.3f, -0.45f, 0.45f, 1.3f }) { b.Cylinder(new Vector3(sx * 1.05f, 2.14f, z), new Vector3(sx * 1.05f, 2.36f, z), 0.016f, 0.016f, Brass, 6); b.Sphere(new Vector3(sx * 1.05f, 2.37f, z), 0.032f, Brass, 5, 7); }
+                b.Cylinder(new Vector3(sx * 1.05f, 2.37f, -1.35f), new Vector3(sx * 1.05f, 2.37f, 1.35f), 0.018f, 0.018f, Brass, 7);
+            }
+            // the coal heap, a filler and a tool box behind it, a ladder up the back
+            using (b.Of(Finish.Gloss))
+                for (int i = 0; i < (Rich ? 46 : 20); i++)
+                {
+                    float x = (Faceted.H(3, i) - 0.5f) * 2f, z = (Faceted.H(4, i) - 0.5f) * 2f, h = 0.34f * (1f - x * x) * (1f - z * z * 0.8f), s = (Rich ? 0.12f : 0.18f) + 0.08f * Faceted.H(5, i);
+                    b.Lump(new Vector3(x * 0.72f, 2.12f + h, z * 1.2f - 0.35f), new Vector3(s * 1.2f, s, s * 1.1f), Palette.Hex("#2c2e36").Lightened(0.1f * Faceted.H(6, i)), 3 + i, 0, 0.25f);
+                }
+            b.RoundBox(new Vector3(0, 2.2f, 1.35f), new Vector3(1.7f, 0.22f, 0.66f), 0.04f, LocoGreen.Darkened(0.25f), 2);
+            b.Lathe(new Vector3(0.45f, 2.3f, 1.35f), P2s(0.2f, 0, 0.2f, 0.07f, 0.23f, 0.08f, 0.23f, 0.12f, 0.12f, 0.17f, 0.03f, 0.18f, 0.045f, 0.22f, 0, 0.24f), Brass, 14);
+            b.RoundBox(new Vector3(-0.42f, 2.38f, 1.35f), new Vector3(0.62f, 0.2f, 0.4f), 0.03f, Palette.Wood, 2);
+            foreach (float x in new[] { -0.62f, -0.22f }) b.Box(new Vector3(x, 2.385f, 1.35f), new Vector3(0.05f, 0.215f, 0.42f), Palette.Iron);
+            foreach (float sx in Sides) b.Beam(new Vector3(sx * 0.3f, 0.9f, 1.95f), new Vector3(sx * 0.3f, 2.35f, 2.0f), 0.04f, 0.05f, Palette.Iron);
+            for (int k = 0; k < 5; k++) b.Cylinder(new Vector3(-0.3f, 1.1f + 0.26f * k, 1.965f), new Vector3(0.3f, 1.1f + 0.26f * k, 1.965f), 0.018f, 0.018f, Palette.Iron, 6);
             v.Body = b.ToMesh();
             v.Axles.Add((-1.2f, 0.4f)); v.Axles.Add((1.2f, 0.4f));
             return v;
         }
 
-        /// <summary>An open-sided excursion carriage: low painted sides, a roof on posts, four rows of benches facing forward.</summary>
-        public static Vehicle Carriage(int style)
+        /// <summary>A winged wheel without the wings: a brass one on the tender's side.</summary>
+        static void WheelEmblem(MeshBuilder b, Vector3 c, float sx)
         {
-            var b = new MeshBuilder();
-            var v = new Vehicle { Length = 7.6f };
-            var trim = CarTrim[style % CarTrim.Length];
-            Chassis(b, v.Length);
-            float len = v.Length - 0.3f, w = 2.15f;
-            // the floor
-            b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
-            b.Box(new Vector3(0, FloorY - 0.05f, 0), new Vector3(w, 0.1f, len), Palette.WoodLight);
-            b.Use(Mat.Toon); b.UvScale = 1f;
-            // low sides with a gap for the doors in the middle, and the ends
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                foreach (float sz in new[] { -1f, 1f })
-                {
-                    float z0 = sz * 0.75f, z1 = sz * (len * 0.5f);
-                    float zc = (z0 + z1) * 0.5f, zl = Mathf.Abs(z1 - z0);
-                    b.Box(new Vector3(sx * (w * 0.5f - 0.04f), FloorY + 0.3f, zc), new Vector3(0.08f, 0.6f, zl), Cream);
-                    b.Box(new Vector3(sx * (w * 0.5f - 0.02f), FloorY + 0.62f, zc), new Vector3(0.1f, 0.07f, zl), trim);
-                    b.Box(new Vector3(sx * (w * 0.5f - 0.02f), FloorY + 0.06f, zc), new Vector3(0.1f, 0.12f, zl), trim);
-                }
-                // posts holding the roof: the corners, beside the doors
-                foreach (float pz in new[] { -len * 0.5f + 0.06f, -0.75f, 0.75f, len * 0.5f - 0.06f })
-                    b.Cylinder(new Vector3(sx * (w * 0.5f - 0.05f), FloorY, pz), new Vector3(sx * (w * 0.5f - 0.05f), 2.85f, pz), 0.05f, 0.05f, trim, 8);
-                // a step under the door
-                b.Box(new Vector3(sx * (w * 0.5f + 0.12f), 0.78f, 0), new Vector3(0.3f, 0.06f, 1.2f), LocoDark);
-            }
-            foreach (float sz in new[] { -1f, 1f })
-                b.Box(new Vector3(0, FloorY + 0.5f, sz * (len * 0.5f - 0.04f)), new Vector3(w, 1.0f, 0.08f), Cream);
-            // the roof: a shallow arch with a painted rim
-            using (b.PushXf(new Transform3D(Basis.Identity.Scaled(new Vector3(1f, 0.22f, 1f)), new Vector3(0, 2.86f, 0))))
-                b.Cylinder(new Vector3(0, 0, -len * 0.5f - 0.15f), new Vector3(0, 0, len * 0.5f + 0.15f), w * 0.5f + 0.18f, w * 0.5f + 0.18f, Roof, 18);
-            b.Box(new Vector3(0, 2.86f, 0), new Vector3(w + 0.36f, 0.08f, len + 0.3f), trim);
-            // benches facing forward (a seat and a back), lanterns under the roof
-            foreach (float rz in SeatRows)
-            {
-                b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks") * 0.5f;
-                b.Box(new Vector3(0, SeatY - 0.04f, rz), new Vector3(w - 0.25f, 0.08f, 0.5f), Palette.Wood);
-                b.Box(new Vector3(0, SeatY + 0.32f, rz + 0.3f), new Vector3(w - 0.25f, 0.5f, 0.07f), Palette.Wood);
-                b.Use(Mat.Toon); b.UvScale = 1f;
-                foreach (float sx in new[] { -1f, 1f })
-                    b.Box(new Vector3(sx * (w * 0.5f - 0.2f), (FloorY + SeatY) * 0.5f, rz), new Vector3(0.06f, SeatY - FloorY, 0.42f), Palette.WoodDark);
-            }
-            foreach (float lz in new[] { -1.7f, 1.7f })
-            {
-                b.Cylinder(new Vector3(0, 2.62f, lz), new Vector3(0, 2.8f, lz), 0.015f, 0.015f, Palette.Iron, 5);
-                b.Box(new Vector3(0, 2.6f, lz), new Vector3(0.2f, 0.04f, 0.2f), Palette.Iron);
-                b.Use(Mat.NightGlow);
-                b.Box(new Vector3(0, 2.46f, lz), new Vector3(0.15f, 0.24f, 0.15f), Palette.Glass);
-                b.Use(Mat.Toon);
-                b.Box(new Vector3(0, 2.33f, lz), new Vector3(0.19f, 0.04f, 0.19f), Palette.Iron);
-            }
-            v.Body = b.ToMesh();
-            v.Axles.Add((-2.7f, 0.4f)); v.Axles.Add((-2.0f, 0.4f)); v.Axles.Add((2.0f, 0.4f)); v.Axles.Add((2.7f, 0.4f));
-            return v;
+            Vector3 P(float a, float r, float o) => c + new Vector3(sx * o, Mathf.Sin(a) * r, Mathf.Cos(a) * r);
+            var ring = new Vector3[17]; var rr = new float[17];
+            for (int k = 0; k <= 16; k++) { ring[k] = P(Mathf.Tau * k / 16f, 0.2f, 0.012f); rr[k] = 0.016f; }
+            b.Sweep(ring, rr, rr, Brass, 6, up: new[] { new Vector3(sx, 0, 0) }, roundCaps: false);
+            for (int k = 0; k < 8; k++) b.Beam(P(0, 0, 0.01f), P(Mathf.Tau * k / 8f, 0.19f, 0.01f), 0.018f, 0.02f, Brass);
+            b.Sphere(c, 0.05f, Brass, 5, 8);
         }
 
-        /// <summary>One axle: two wheels with spokes and a hub, turning about local x.</summary>
+        /// <summary>One axle: two wheels with a tyre of steel, spokes and a hub, turning about local x; driving ones are red, with a
+        /// balance weight and a crank (straight up at rest).</summary>
         public static Mesh Axle(float r, bool driving)
         {
-            var b = new MeshBuilder();
-            float x = 0.68f;
+            var b = Shop();
+            const float x = 0.68f;
+            var col = driving ? WheelRed : LocoDark.Lightened(0.05f);
+            int n = driving ? 12 : 8, seg = 24;
             b.Cylinder(new Vector3(-x, 0, 0), new Vector3(x, 0, 0), 0.06f, 0.06f, Palette.Iron, 8);
-            foreach (float sx in new[] { -1f, 1f })
+            foreach (float sx in Sides)
             {
-                float o = sx * x;
-                var basisX = new Basis(Vector3.Forward, Mathf.Pi * 0.5f);
-                b.Cylinder(new Vector3(o - sx * 0.07f, 0, 0), new Vector3(o + sx * 0.07f, 0, 0), r, r, driving ? WheelRed : LocoDark, 18);
-                b.Cylinder(new Vector3(o - sx * 0.06f, 0, 0), new Vector3(o + sx * 0.075f, 0, 0), r * 0.82f, r * 0.82f, driving ? WheelRed.Darkened(0.1f) : LocoDark.Lightened(0.08f), 18);
-                b.Cylinder(new Vector3(o - sx * 0.07f, 0, 0), new Vector3(o - sx * 0.1f, 0, 0), r + 0.04f, r + 0.04f, LocoDark, 18);
-                // spokes and a hub so the turning shows
-                for (int i = 0; i < (driving ? 8 : 6); i++)
+                var o = new Vector3(sx * x, 0, 0); var way = new Vector3(sx, 0, 0);
+                // the rim is a closed ring, so the wheel is open between its spokes
+                b.TurnedX(o, sx, P2s(r * 0.93f, -0.06f, r * 0.8f, -0.05f, r * 0.8f, 0.05f, r * 0.86f, 0.06f, r * 0.93f, 0.06f), col, seg);
+                b.TurnedX(o, sx, P2s(r * 0.92f, 0.07f, r, 0.065f, r, -0.05f, r + 0.045f, -0.06f, r + 0.045f, -0.1f, r * 0.9f, -0.1f, r * 0.9f, -0.05f), Palette.Iron.Lightened(0.22f), seg);
+                b.TurnedX(o, sx, P2s(0, 0.13f, r * 0.12f, 0.125f, r * 0.16f, 0.09f, r * 0.24f, 0.07f, r * 0.24f, -0.06f, 0, -0.065f), driving ? Brass : Palette.Iron, 12);
+                for (int k = 0; k < n; k++)
                 {
-                    float a = i * Mathf.Tau / (driving ? 8 : 6);
-                    var end = new Vector3(o + sx * 0.08f, Mathf.Sin(a) * r * 0.8f, Mathf.Cos(a) * r * 0.8f);
-                    b.Beam(new Vector3(o + sx * 0.08f, 0, 0), end, 0.05f, 0.05f, driving ? Brass : Palette.Metal[1]);
+                    float a = Mathf.Tau * (k + 0.5f) / n;
+                    var d = new Vector3(0, Mathf.Cos(a), Mathf.Sin(a));
+                    b.Sweep(new[] { o + d * (r * 0.18f), o + d * (r * 0.5f), o + d * (r * 0.83f) }, new[] { r * 0.055f, r * 0.045f, r * 0.06f }, new[] { 0.034f, 0.026f, 0.034f }, col, Rich ? 6 : 4, up: new[] { way }, roundCaps: false);
                 }
-                b.Cylinder(new Vector3(o + sx * 0.07f, 0, 0), new Vector3(o + sx * 0.12f, 0, 0), r * 0.25f, r * 0.25f, Brass, 10);
-                if (driving) b.Cylinder(new Vector3(o + sx * 0.1f, r * 0.55f, 0), new Vector3(o + sx * 0.16f, r * 0.55f, 0), 0.07f, 0.07f, Palette.Metal[0], 8);
+                if (!driving) continue;
+                Span<Vector3> w = stackalloc Vector3[7];
+                foreach (float f in Sides)
+                {
+                    for (int k = 0; k < 7; k++) { float t = Mathf.Lerp(-0.62f, 0.62f, k / 6f); w[k] = o + way * (0.045f * f) + new Vector3(0, -Mathf.Cos(t) * r * 0.82f, Mathf.Sin(t) * r * 0.82f); }
+                    b.Fan(col, way * f, w);
+                }
+                b.Quad(w[0], w[6], w[6] + way * 0.09f, w[0] + way * 0.09f, col, Vector3.Up);
+                b.Sweep(new[] { o + way * 0.05f, o + way * 0.05f + Vector3.Up * Crank }, new[] { 0.1f, 0.08f }, new[] { 0.035f, 0.03f }, col, 10, up: new[] { way });
+                b.Cylinder(o + way * 0.06f + Vector3.Up * Crank, o + way * 0.32f + Vector3.Up * Crank, 0.045f, 0.045f, Steel, 8);
             }
             return b.ToMesh();
-        }
-
-        // ------------------------------------------------------------------ the station
-
-        /// <summary>The station house, its front (local -Z) toward the platform, in the houses' pudgy look (BuildingMesher.Pudgy.cs):
-        /// plaster and chunky rounded timbers, fat round corner posts, a stone plinth, the puffed hip roof with rolled edges, a
-        /// door between windows, a clock over the door, a chubby chimney; with a canopy reaching out over the platform.</summary>
-        public static Mesh StationHouse(float canopyDepth, int seed, bool snow = false)
-        {
-            var b = new MeshBuilder();
-            var rnd = new Random(seed);
-            float w = 8.4f, d = 5.0f, h = 3.4f, y0 = 0.4f, ry = y0 + h;
-            var wall = Palette.WallPaint[rnd.Next(Palette.LandWallPaints)].Lerp(Palette.Plaster, 0.5f);
-            var roofCol = Palette.RoofPaint[rnd.Next(Palette.LandRoofPaints)];
-            var paint = Palette.Fabric[rnd.Next(Palette.Fabric.Length)];
-            const float bw = BuildingMesher.BeamW, bo = BuildingMesher.BeamOut, br = BuildingMesher.BeamR;
-            // a stone plinth bulging out at the foot, the walls
-            b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");
-            float po = BuildingMesher.PlinthOut, pt = y0 + 0.25f;
-            b.RoundBox(new Vector3(0, (pt - 0.25f) * 0.5f, d * 0.5f), new Vector3(w + po * 2, pt + 0.25f, d + po * 2), BuildingMesher.PlinthR, Palette.Stone, 3);
-            b.Use(Mat.Pattern("plaster")); b.UvScale = ProcTex.Metres("plaster");
-            b.Box(new Vector3(0, y0 + h * 0.5f, d * 0.5f), new Vector3(w, h, d), wall);
-            b.Use(Mat.Toon); b.UvScale = 1f;
-            var beam = Palette.WoodDark;
-            // the timber frame: rails and posts a little proud of the walls, braces on the ends
-            float yMid = y0 + h * 0.62f;
-            foreach (float z in new[] { -bo * 0.5f, d + bo * 0.5f })
-            {
-                foreach (float x in new[] { -w * 0.25f, 0f, w * 0.25f })
-                    b.RoundBox(new Vector3(x, y0 + h * 0.5f, z), new Vector3(bw, h, bo), br, beam, 2);
-                foreach (float y in new[] { y0 + 0.2f, yMid, ry - bw * 0.5f })
-                    b.RoundBox(new Vector3(0, y, z), new Vector3(w, bw, bo), br, beam, 2);
-            }
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                float x = sx * (w * 0.5f + bo * 0.5f);
-                b.RoundBox(new Vector3(x, y0 + h * 0.5f, d * 0.5f), new Vector3(bo, h, bw), br, beam, 2);
-                foreach (float y in new[] { y0 + 0.2f, yMid, ry - bw * 0.5f })
-                    b.RoundBox(new Vector3(x, y, d * 0.5f), new Vector3(bo, bw, d), br, beam, 2);
-                b.RoundBeam(new Vector3(x, y0 + 0.3f, 0.25f), new Vector3(x, yMid - 0.1f, d * 0.5f - 0.15f), bo, bw * 0.85f, beam, br * 0.8f);
-                b.RoundBeam(new Vector3(x, y0 + 0.3f, d - 0.25f), new Vector3(x, yMid - 0.1f, d * 0.5f + 0.15f), bo, bw * 0.85f, beam, br * 0.8f);
-                // fat round posts on the corners, a little outward so they stay out of the walls' faces
-                foreach (float z in new[] { 0f, d })
-                {
-                    var c = new Vector3(sx * (w * 0.5f + 0.08f), 0, z + (z > 0 ? 0.08f : -0.08f));
-                    b.Cylinder(c + Vector3.Up * (pt - 0.05f), c + Vector3.Up * ry, BuildingMesher.CornerR, BuildingMesher.CornerR, beam, 14);
-                }
-            }
-            // the door in a chunky frame under a fat lintel, windows with rounded shutters, sills and flower boxes (front and back)
-            b.RoundBox(new Vector3(0, y0 + 1.1f, -0.08f), new Vector3(1.4f, 2.2f, 0.16f), 0.06f, Palette.Wood, 2);
-            b.RoundBox(new Vector3(0, y0 + 2.25f, -0.12f), new Vector3(1.7f, 0.26f, 0.26f), 0.08f, Palette.Wood, 2);
-            b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
-            b.RoundBox(new Vector3(0, y0 + 1.0f, -0.17f), new Vector3(1.05f, 1.95f, 0.06f), 0.03f, paint, 2);
-            b.Use(Mat.Toon); b.UvScale = 1f;
-            b.Sphere(new Vector3(0.36f, y0 + 0.95f, -0.22f), 0.06f, Brass, 5, 8);
-            foreach (float zf in new[] { -0.05f, d + 0.05f })
-                foreach (float wx in new[] { -2.75f, -1.35f, 1.35f, 2.75f })
-                {
-                    if (zf > 0 && Mathf.Abs(wx) < 2f) continue;
-                    float sz = zf < 0 ? -1f : 1f;
-                    b.RoundBox(new Vector3(wx, 2.0f, zf + sz * 0.02f), new Vector3(1.05f, 1.25f, 0.14f), 0.05f, Palette.Wood, 2);
-                    b.Use(Mat.NightGlow);
-                    b.Box(new Vector3(wx, 2.0f, zf + sz * 0.1f), new Vector3(0.8f, 1.0f, 0.04f), Palette.Glass);
-                    b.Use(Mat.Toon);
-                    b.RoundBox(new Vector3(wx, 2.0f, zf + sz * 0.12f), new Vector3(0.08f, 1.0f, 0.05f), 0.02f, Palette.Wood, 2);
-                    foreach (float side in new[] { -1f, 1f })
-                        b.RoundBox(new Vector3(wx + side * 0.74f, 2.0f, zf + sz * 0.1f), new Vector3(0.38f, 1.12f, 0.07f), 0.03f, paint, 2);
-                    b.RoundBox(new Vector3(wx, 1.33f, zf + sz * 0.14f), new Vector3(1.25f, 0.15f, 0.3f), 0.06f, Palette.Wood, 2);
-                    b.RoundBox(new Vector3(wx, 1.12f, zf + sz * 0.2f), new Vector3(1.0f, 0.26f, 0.32f), 0.07f, Palette.WoodLight, 2);
-                    for (int k = 0; k < 4; k++)
-                    {
-                        var pos = new Vector3(wx - 0.36f + k * 0.24f, 1.3f, zf + sz * 0.2f);
-                        b.Sphere(pos, 0.13f, Palette.Leaf, 5, 8);
-                        b.Sphere(pos + new Vector3(0, 0.1f, sz * 0.04f), 0.08f, Palette.Fabric[(k * 3 + seed) % Palette.Fabric.Length], 5, 8);
-                    }
-                }
-            // the houses' puffed hip roof, a chubby chimney, and the clock over the door
-            BuildingMesher.PuffyRoof(b, new Vector3(0, ry, d * 0.5f), w, d, roofCol, "rooftiles", hip: true, snow);
-            b.Use(Mat.Toon); b.UvScale = 1f;
-            float rise = d * 0.5f * BuildingDims.RoofPitch;
-            BuildingMesher.Chimney(b, new Vector3(w * 0.28f, ry - 0.4f, d * 0.7f), rise + BuildingMesher.RoofTh + 1.0f, snow);
-            b.Use(Mat.Toon); b.UvScale = 1f;
-            var clock = new Vector3(0, y0 + 2.95f, -bo - 0.08f);
-            b.Cylinder(clock + new Vector3(0, 0, 0.06f), clock, 0.36f, 0.36f, beam, 18);
-            b.Cylinder(clock, clock - new Vector3(0, 0, 0.05f), 0.29f, 0.29f, Palette.White, 18);
-            b.Beam(clock - new Vector3(0, 0, 0.07f), clock + new Vector3(0, 0.21f, -0.07f), 0.04f, 0.02f, Palette.Ink);
-            b.Beam(clock - new Vector3(0, 0, 0.07f), clock + new Vector3(0.14f, -0.07f, -0.07f), 0.04f, 0.02f, Palette.Ink);
-            // the canopy over the platform, pudgy like the roof: fat green posts with round feet and caps, rounded brackets, a
-            // thick rounded slab in the roof's tiles with a rolled front edge and a row of round scallops under it
-            if (canopyDepth > 0)
-            {
-                float cl = 15f, top0 = y0 + 2.45f, top1 = top0 - 0.4f;   // (under the clock, and under the roof's eave roll)
-                float th = 0.24f, pz = -canopyDepth + 0.35f;
-                for (float x = -cl * 0.5f + 0.3f; x <= cl * 0.5f; x += 3.6f)
-                {
-                    b.Cylinder(new Vector3(x, 0, pz), new Vector3(x, top1 - 0.1f, pz), 0.11f, 0.09f, LocoGreen, 10);
-                    b.Ellipsoid(new Vector3(x, 0.02f, pz), new Vector3(0.2f, 0.14f, 0.2f), LocoGreen, 5, 10, 0f);
-                    b.RoundBeam(new Vector3(x, top1 - 0.6f, pz), new Vector3(x, top1 - 0.12f, pz + 0.65f), 0.09f, 0.09f, LocoGreen, 0.035f);
-                    b.RoundBeam(new Vector3(x, top1 - 0.1f, pz), new Vector3(x, top0 - 0.1f, -0.1f), 0.12f, 0.1f, LocoGreen, 0.04f);
-                }
-                var a0 = new Vector3(0, top0, 0.05f); var a1 = new Vector3(0, top1, -canopyDepth);
-                var dir = a1 - a0; float len = dir.Length(); var zf = dir / len;
-                var yv = zf.Cross(Vector3.Right).Normalized(); if (yv.Y < 0) yv = -yv;
-                var basis = new Basis(Vector3.Right, yv, zf);
-                b.Use(Mat.Pattern("rooftiles")); b.UvScale = ProcTex.Metres("rooftiles");
-                using (b.PushXf(new Transform3D(basis, (a0 + a1) * 0.5f + yv * (th * 0.5f))))
-                    b.RoundBox(Vector3.Zero, new Vector3(cl, th, len), 0.08f, roofCol, 2);
-                b.Use(Mat.Toon); b.UvScale = 1f;
-                var edgeAt = a1 + yv * (th * 0.5f);
-                b.Sweep(new[] { edgeAt - Vector3.Right * cl * 0.5f, edgeAt + Vector3.Right * cl * 0.5f }, new[] { 0.17f, 0.17f }, new[] { 0.17f, 0.17f }, roofCol.Darkened(0.12f), 12);
-                for (float x = -cl * 0.5f + 0.25f; x < cl * 0.5f - 0.1f; x += 0.5f)
-                    b.Ellipsoid(new Vector3(x, top1 - 0.08f, -canopyDepth + 0.02f), new Vector3(0.2f, 0.17f, 0.08f), Palette.White, 6, 10);
-            }
-            return b.ToMesh();
-        }
-
-        /// <summary>A station name board on two posts (the label is a Label3D the caller adds at y = 2.15).</summary>
-        public static void NameBoard(MeshBuilder b)
-        {
-            foreach (float sx in new[] { -1.15f, 1.15f })
-                b.Cylinder(new Vector3(sx, 0, 0), new Vector3(sx, 2.5f, 0), 0.06f, 0.06f, LocoGreen, 8);
-            b.RoundBox(new Vector3(0, 2.15f, 0), new Vector3(2.7f, 0.62f, 0.08f), 0.03f, LocoGreen, 2);
-            b.Box(new Vector3(0, 2.15f, 0), new Vector3(2.5f, 0.46f, 0.1f), Cream);
-        }
-
-        /// <summary>A level crossing's warning sign: a white St Andrew's cross with red edges on a post.</summary>
-        public static void Crossbuck(MeshBuilder b)
-        {
-            b.Cylinder(new Vector3(0, 0, 0), new Vector3(0, 2.2f, 0), 0.06f, 0.06f, Palette.White, 8);
-            foreach (float a in new[] { 0.6f, -0.6f })
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Back, a), new Vector3(0, 2.05f, -0.06f))))
-                {
-                    b.Box(Vector3.Zero, new Vector3(1.15f, 0.2f, 0.04f), WheelRed);
-                    b.Box(new Vector3(0, 0, -0.01f), new Vector3(1.05f, 0.12f, 0.04f), Palette.White);
-                }
         }
     }
 }

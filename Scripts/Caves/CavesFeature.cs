@@ -192,7 +192,7 @@ namespace Hearthwick.Caves
             arrays[(int)Mesh.ArrayType.Color] = c;
             if (uv != null) arrays[(int)Mesh.ArrayType.TexUV] = uv;
             var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            PlainMeshes.AddSurface(mesh, arrays);
             mesh.SurfaceSetMaterial(0, mat);
             return mesh;
         }

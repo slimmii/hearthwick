@@ -74,6 +74,7 @@ namespace Hearthwick.World
                         ["draw_calls"] = Math.Round(sumDc / cnt),
                         ["objects"] = Math.Round(sumObj / cnt),
                         ["primitives"] = Math.Round(sumPrim / cnt),
+                        ["creases_ms"] = Math.Round(Hearthwick.Art.Occlusion.Spent.Ms), ["versions_ms"] = Math.Round(Hearthwick.Art.PlainMeshes.Ms), ["versions"] = Hearthwick.Art.PlainMeshes.Given, ["creases_vertices"] = Hearthwick.Art.Occlusion.Spent.Vertices,
                         ["nodes_touched"] = touched,
                     });
                 });

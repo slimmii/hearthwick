@@ -75,6 +75,8 @@ namespace Hearthwick.Villagers
         public Vector3 InteractPoint => GlobalPosition + Vector3.Up;
         public virtual float InteractRadius => 2.5f;
         public virtual string InteractPrompt => Loc.F("Talk to {0}", Called);
+        public string InteractTitle => Called;
+        public virtual string InteractVerb => Loc.T("Talk");
         public Vector3 MarkerPoint => GlobalPosition + Vector3.Up * 2.02f;
         public bool CanInteract(PlayerCharacter p) => p.Riding == null;
         public abstract void Interact(PlayerCharacter p);

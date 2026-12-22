@@ -1,5 +1,6 @@
-// The ground: painted vertex colours, a soft world-space variation, stamped grass marks where UV.x says grass, the blue
-// hollows of wind-blown drifts where UV.y says snow (the north), cobbles where the vertex alpha says so (plaza),
+// The ground: painted vertex colours, a soft world-space variation, turf where UV.x says grass, the blue hollows of
+// wind-blown drifts where UV.y says snow (the north), roads and cobbled plazas by how far off their edges are (UV2,
+// Terrain.GroundLook: sharp edges with the grass hanging over them), paving where the vertex alpha says so (platforms),
 // drifting cloud shadows, and the same soft toon light as everything else. Ground too steep to walk on is bare rock, in
 // layers: what looks like rock is what one climbs (Player/PlayerCharacter.Cliff.cs). Under water, seen by a diver,
 // the light ripples over it (caustics.gdshaderinc).
@@ -9,12 +10,13 @@ render_mode specular_disabled;
 global uniform float hw_night;
 global uniform float hw_time;
 #include "res://Shaders/caustics.gdshaderinc"
+#include "res://Shaders/shade.gdshaderinc"
 
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform sampler2D cobble_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-// grass marks around 0.9 (darker blades, paler dots): ProcTex "grass"
-uniform sampler2D grass_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float grass_marks = 1.0;
+// ProcTex.Ground: turf, gravel, cobbles, their joints
+uniform sampler2D ground_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+// Terrain.EdgeReach
+const float EDGE = 6.0;
 uniform float cloud_shadow = 0.1;
 uniform float wrap = 0.3;
 uniform float softness = 0.6;
@@ -24,6 +26,9 @@ uniform float rock_from = 0.26;
 uniform float rock_to = 0.36;
 uniform vec3 rock_dark : source_color = vec3(0.37, 0.38, 0.42);
 uniform vec3 rock_light : source_color = vec3(0.60, 0.58, 0.56);
+// the nagas' island (WorldLayout.Naga): x, z of its middle, up to how far from it its rock is black and overgrown, and how
+// far beyond that it is plain again (0: there is none)
+uniform vec4 drowned = vec4(0.0);
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -33,24 +38,34 @@ void vertex() {
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
 
-vec3 srgb_to_linear(vec3 c) {
-	return mix(c / 12.92, pow((c + vec3(0.055)) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
-}
-
 void fragment() {
 	vec3 c = srgb_to_linear(COLOR.rgb);
 	float n1 = texture(noise_tex, world_pos.xz / 23.0).r;
 	float n2 = texture(noise_tex, world_pos.xz / 5.0 + vec2(0.37, 0.11)).r;
 	c *= 0.86 + 0.2 * n1 + 0.1 * (n2 - 0.85);
-	// grass: the stamped marks near the camera, and a broader mottling that carries further
-	float grass = UV.x * grass_marks;
+	float dist = length(VERTEX);
+	float near = 1.0 - smoothstep(30.0, 85.0, dist);
+	vec4 turf = texture(ground_tex, world_pos.xz / 3.4);
+	// loose stones and grains on everything that is not green or white
+#ifdef SURFACE_SIMPLE
+	float blade = mix(0.5, turf.r, near) + (n1 - 0.85) * 1.1;
+	float stones = turf.g;
+#else
+	// (a second reading, larger and turned: from afar no pattern repeats)
+	float turf2 = texture(ground_tex, vec2(world_pos.x * 0.8 + world_pos.z * 0.6, world_pos.z * 0.8 - world_pos.x * 0.6) / 11.7).r;
+	float blade = mix(0.5, turf.r, near) + (turf2 - 0.5) * 0.45;
+	float stones = texture(ground_tex, world_pos.zx / 2.7).g;
+#endif
+	float grass = UV.x;
 	if (grass > 0.01) {
-		float dist = length(VERTEX);
-		float fine = texture(grass_tex, world_pos.xz / 4.0).r / 0.9;
-		float m = mix(1.0, fine, 1.0 - smoothstep(35.0, 80.0, dist));
-		m *= 1.0 + 0.3 * (texture(noise_tex, world_pos.zx / 9.0 + vec2(0.63, 0.21)).r - 0.85);
-		c *= mix(1.0, m, grass);
+		// cool at the root, warm at the tip
+		vec3 m = mix(vec3(0.52, 0.7, 0.72), vec3(1.42, 1.28, 1.08), smoothstep(0.12, 0.88, blade));
+#ifndef SURFACE_SIMPLE
+		m *= 1.0 + 0.5 * (texture(noise_tex, world_pos.zx / 9.0 + vec2(0.63, 0.21)).r - 0.85);
+#endif
+		c *= mix(vec3(1.0), m, grass);
 	}
+	c *= mix(1.0, 0.76 + 0.48 * stones, near * (1.0 - grass) * (1.0 - UV.y));
 	// snow: long drifts lying east to west, their hollows a shade bluer (the noise is 0.7..1)
 	float snow = UV.y;
 	if (snow > 0.01) {
@@ -72,12 +87,49 @@ void fragment() {
 		float crack = texture(noise_tex, vec2(along / 3.1, world_pos.y / 37.0)).r;
 		vec3 rc = mix(rock_dark, rock_light, smoothstep(0.76, 0.93, layer * 0.7 + fine * 0.3));
 		rc *= 0.88 + 0.3 * (crack - 0.7);
+		float black = drowned.w > 0.0 ? 1.0 - smoothstep(drowned.z, drowned.w, length(world_pos.xz - drowned.xy)) : 0.0;
+		if (black > 0.001) {
+			// moss running down it from its ledges
+			float run = texture(noise_tex, vec2(along / 9.0, world_pos.y / 70.0)).r * 0.65 + layer * 0.35;
+			vec3 moss = mix(vec3(0.045, 0.1, 0.03), vec3(0.09, 0.16, 0.035), smoothstep(0.75, 0.95, fine));
+			rc = mix(rc, mix(rc * vec3(0.22, 0.3, 0.31), moss, 0.8 * smoothstep(0.86, 0.93, run)), black);
+		}
 		c = mix(c, rc, rock);
 	}
+	// a dirt road: its edge wanders and the grass hangs over it, a dark lip of bare earth, two tracks worn into it and
+	// something green down the middle where it is wide
+	float wander = (n2 - 0.85) * 3.0;
+	if (UV2.x > 0.0) {
+		float d = EDGE - UV2.x + wander - 0.2;
+		float fringe = d + (0.5 - blade) * 0.55 * grass;
+		float aa = max(0.04, fwidth(d));
+		float on = 1.0 - smoothstep(-aa, aa, fringe);
+		if (on > 0.0) {
+			float cover = UV.y;
+			vec3 earth = mix(vec3(0.624, 0.392, 0.153), vec3(0.40, 0.368, 0.314), cover * 0.8);
+			earth *= mix(1.0, 0.7 + 0.6 * stones, 0.35 + 0.65 * near) * (0.84 + 1.0 * (n1 - 0.7) * 0.6);
+			earth *= mix(vec3(0.66, 0.6, 0.55), vec3(1.0), smoothstep(0.0, -0.5, fringe));
+			earth *= 1.0 - 0.16 * smoothstep(0.42, 0.1, abs(d + 1.15));
+			float middle = smoothstep(-1.75, -2.5, d) * smoothstep(0.8, 0.9, n2) * smoothstep(0.42, 0.62, blade) * (1.0 - cover);
+			earth = mix(earth, c * 0.9, middle * 0.75);
+			c = mix(c, earth, on * (1.0 - rock));
+		}
+	}
+	// cobbles: whole stones up to the edge, moss in the joints there
 	float cob = 1.0 - COLOR.a;
-	if (cob > 0.01) {
-		float p = texture(cobble_tex, world_pos.xz / 2.6).r;
-		c = mix(c, c * p * 1.08, cob);
+	float reach = UV2.y > 0.0 ? EDGE - UV2.y + wander * 0.35 : 9.0;
+	if (cob > 0.01 || reach < 0.8) {
+		vec4 st = texture(ground_tex, world_pos.xz / 3.0);
+		float fade = 1.0 - smoothstep(45.0, 110.0, dist);
+		float stone = mix(0.68, st.b, fade), joint = mix(0.06, st.a, fade);
+		float aa = max(0.03, fwidth(reach));
+		float on = max(cob, 1.0 - smoothstep(-aa, aa, reach - 0.3 + 0.5 * joint));
+		vec3 pave = cob > 0.01 ? c : mix(vec3(0.6, 0.52, 0.4), vec3(0.58, 0.64, 0.72), UV.y * 0.55);
+		pave *= stone * 1.42 * (0.9 + 0.7 * (n1 - 0.85));
+		pave = mix(pave, pave * vec3(1.06, 0.98, 0.9), smoothstep(0.8, 0.92, n2));
+		vec3 gap = mix(pave * vec3(0.46, 0.42, 0.4), c * 0.62, smoothstep(-2.6, -0.3, reach) * (1.0 - cob));
+		pave = mix(pave, gap, joint);
+		c = mix(c, pave, on);
 	}
 	// cloud shadows drifting east (none at night)
 	float cl = texture(noise_tex, world_pos.xz / 310.0 + vec2(hw_time * 0.004, hw_time * 0.0015)).r;
@@ -91,6 +143,5 @@ void fragment() {
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	float lit = smoothstep(-wrap, -wrap + softness, ndl);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * lit;
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * sun_light(ndl, wrap, softness, 0.3);
 }

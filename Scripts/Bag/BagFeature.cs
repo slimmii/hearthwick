@@ -142,7 +142,7 @@ namespace Hearthwick.Bags
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             if (w.Player.Fainted) yield break;
-            yield return PlayerAction.Key(Action, Loc.T("Bag"), ActionSlot.Global, 13);
+            yield return PlayerAction.Page(Action, Loc.T("Bag"), "bag", 12, news: Bag.Known.Count(e => !e.Seen));
         }
 
         // ---------------------------------------------------------------- MCP

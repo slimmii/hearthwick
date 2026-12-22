@@ -105,6 +105,17 @@ namespace Hearthwick
             ("Step ashore", "Aan wal stappen"),
             ("Jump in the water", "In het water springen"),
             ("Your boat drifted back to its mooring by {0}.", "Je boot is teruggedreven naar zijn ligplaats bij {0}."),
+            // the action bar: names and verbs
+            ("Board", "Instappen"),
+            ("Train to {0}", "Trein naar {0}"),
+            ("Drive", "Besturen"),
+            ("Locomotive", "Locomotief"),
+            ("Cable car", "Kabelbaan"),
+            ("Take the controls", "Zelf besturen"),
+            ("Ride up to {0}", "Omhoog naar {0}"),
+            ("Ride down to the valley", "Omlaag naar het dal"),
+            ("Ring for it (due in {0:0} s)", "Bel ervoor (komt over {0:0} s)"),
+            ("Get in", "Instappen"),
         };
     }
 }

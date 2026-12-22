@@ -51,21 +51,26 @@ a jumper gets to. Every jump is a running jump (the double jump gives you some r
 into the dark, and come to lying outside the cave's mouth, stiff and sore: something big and furry must have carried
 you out. The bears never go near the chasm.
 
-Up in the north-west corner, where no town lies and the northern wall meets the western range, a castle of the dwarves is
-built into the mountain: **Emberhold**. A flagged way between lantern posts leads up to a court with fire bowls and two
-stone dwarves on guard; behind it stands the gatehouse, let into the rock, with an anvil and its flame carved over a great
-round arch, and from the crags on both sides rise round towers with a crown of lit windows, seen from far off after dark.
-The bronze gates are shut. You can knock (E), and somebody answers, but **they are not open yet**. Once you have stood in
-its court it is in your journal and on your map.
+Up in the north-west corner, where no town lies and the northern wall meets the western range, a king of stone sits
+enthroned against the mountain, 140 m tall: **Emberhold**, the castle of the dwarves. The throne is the fortress. Its back
+is a wall of lit windows between two great pillars, its wings are terraces with halls and towers, and on his helmet the
+king carries a citadel with a beacon that is seen from far off after dark. One hand rests on a hammer as big as a house,
+the other holds up a bowl of fire. A causeway climbs to him over a gorge, between six stone wardens; on both sides molten
+metal runs out of the forges into the depths. The court lies at his feet, a ring of runes in its paving, and between his
+boots, under the plaits of his beard, stand the bronze gates. They are shut. You can knock (E), and somebody answers, but
+**they are not open yet**. Once you have stood in his court it is in your journal and on your map.
 
-Far out in the south-east corner of the open sea, some 500 m off the coast, crags rise out of the water with towers on
-them: **Tidecoil**, the castle of the nagas. Its gate is not up there. Row or swim out and dive, far down: on a reef
-40 m under the sea an avenue of flagstones runs between pillars that serpents coil up, a glowing pearl in their jaws;
-broad steps go up between two stone serpents to a paved court with sea-green fires and two stone nagas on guard, and
-the gatehouse is let into the cliff behind it, a fan of serpents' heads over its pointed arch. A diver gets there and
-back on one breath, if only just; a mermaid has all the time in the world. Round windows glow in the rock, under the
-water and over it after dark. The gate is shut: knock (E) and a hissing voice answers that **they are not open yet**.
-Once you have been in its court it is in your journal and on your map.
+Far out in the south-east corner of the open sea, some 500 m off the coast, a stone serpent stands out of the water:
+seven heads before a spread hood, 70 m over an island of black, mossy rock, behind a tiered tower with a pearl that
+shines after dark. This is **Tidecoil**, the fortress of the nagas, all of it carved out of one kind of old stone,
+cracked, its horns broken off, grown over with moss and weed. Her body lies coiled round the tower's foot, runs down
+into the reef and comes up out of the sea again and again, once as an arch you row under. Most of it is under the water.
+Dive, and in dark green water, where shafts of daylight come down, walled terraces with towers and shrines step down the
+island, and on a reef 40 m under the sea an avenue of flagstones runs between stone cobras with glowing pearls in their
+jaws. Two colossal nagas cross their tridents over the steps; behind them lies a court with sea-green fires, and the gate
+stands in a serpent's open jaws, under her burning eyes. A diver gets there and back on one breath; a mermaid has all the
+time in the world. The gate is shut: knock (E) and a hissing voice answers that **they are not open yet**. Once you have
+been in its court it is in your journal and on your map.
 
 The world has no edge to walk to. All round the world, behind the mountains and far out at sea, stands **a storm**: from the valley and from the peaks you see
 it as a wall of cloud. Walk, ride, climb or swim toward it and the mist closes in, snow drives across, and the wind
@@ -90,7 +95,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip, or with the ground well below, the paraglider (in the water: climb out onto a dock or bank, or hop) |
 | E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone, knock on the dwarves' gate, trade with another player |
-| Tab | more than one thing in reach: E goes to the next one (the marker over it moves) |
+| Tab | more than one thing in reach: E goes to the next one (the marker over it moves). Held (or tapped when there is nothing to choose between): the wheel with everything you can do anywhere |
 | X | give the tame dog in front of you a treat |
 | V | tell your dog in front of you to stay (V again: come along) |
 | B | become the villager (or resident) in front of you: you swap bodies; in front of an animal: hop into it (B again: back) |
@@ -109,8 +114,8 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | J | your journal |
 | Right-drag, Q / Z, wheel | camera |
 | Enter | chat (in a multiplayer game) |
-| Esc | pause menu (camera mode, language, graphics, open to network, save, quit) |
-| F1 | more keys in the strip at the bottom left (F1 again: fewer) |
+| Esc | the menu: your things, settings (language, size of the interface, camera, minimap, graphics), playing together, the controls, save, quit |
+| F1 | all the keys at the bottom left (F1 again: hide them) |
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off. A horse wades through
 any river (slowly, the deeper the slower), but not out into the lake or the sea.
@@ -325,14 +330,14 @@ penned again.
 **Dogs:** packs of wild dogs (one to three together, huskies in the Frostlands, a puppy now and then) roam the whole
 world; there is one at the edge of every town. They are friendly: a wild dog trots up to whoever comes near, sits down
 and wags. Press E in front of it to tame it, and you are asked what to call it (keep its name or type another; the
-pause menu lets you rename your dogs later, and the journal follows). A tame dog wears a collar, shows its name and follows you everywhere: it
+Pets page, L, lets you rename your dogs later, and the journal follows). A tame dog wears a collar, shows its name and follows you everywhere: it
 runs to keep up (also with a horse), swims, leaps over fences, finds its way round what it cannot cross, and turns up
 behind you again after a train ride. It never goes into a building: when you go into a house (or the windmill) it sits
 down outside the door you went in and waits, and it comes along again when you come out, by whichever door. E facing a
 tame dog pets it, and X gives it a treat: you crouch down with a biscuit held out, it comes up, snaps it up and munches
 it, and hearts rise from it. V tells your dog to stay where it is (it waits there, even through a reload) and V again
 calls it along. When you stand still with several dogs they sit round you in an arc, each in its own place, so you can
-turn to any of them. The pause menu has a card for each of your dogs (those told to stay first): rename it, tell it to
+turn to any of them. The Pets page (L) has each of your dogs: rename it, tell it to
 stay or call it from wherever it is, or let it go back into the wild: it keeps the name you gave it and roams round
 where you let it go (saved so), so you can find it there and tame it again. You can have as many as you like; they are
 saved with the game.
@@ -394,13 +399,25 @@ shimmer running along its strokes. Collect them all: one, half of them, every ru
 places for everybody, but which runes you woke is yours (your journal). Others see you touch one, and the rune lights up
 for them too.
 
-**Marking out a plot** (P, or *Mark out a new plot* in the pause menu): the camera looks down over the land around you
+**On the screen:** at the bottom in the middle, what you can do here and now: the name of what is in front of you and its
+keys (grey, with the reason, when something cannot be done yet). At the bottom right the pages (map, journal, bag, pets,
+plots, menu), top right the hour, the place and the minimap. The keys of moving about show for a moment when the way you
+move changes (on a horse, on a cliff, in the water); F1 shows them all. Everything can be clicked as well.
+
+**Building** (E at a lot's sign): the lot from above, its groups of tools down the left (keys 1 to 6): *Houses* (ready
+made, or a random one), *Rooms* (draw them, doors, windows, stairs), *Furniture*, *Paint* (outside, inside, floors, the
+roof; point at a room to see it painted first), *Garden* (things, fences, gates), *Residents*, and *Remove*. With no
+tool in hand you have the **hand**: click anything that stands there to change it (a chair's colour, a window into a door,
+what kind of room it is), drag furniture to move it, R turns it, X takes it away. What does not fit says why. Page Up and
+Page Down go a floor up and down, Ctrl+Z takes back, Esc puts the tool away and then ends building.
+
+**Marking out a plot** (P): the camera looks down over the land around you
 (WASD moves it, right-drag turns, the wheel zooms). Drag over open ground to mark out a rectangle of tiles (6 to 24 a
 side): it shows green where a plot can go and red, with the reason, where it can't (water, roads, the railway, plazas,
 fields, set pieces, other lots, steep ground). Its front faces the nearest road (R turns it). Name it and press Enter
-or *Claim plot*: the ground is levelled, what grew there is cleared, and the plot gets its sign and corner stakes like
-any other lot. *Build on it* takes you straight to build mode; clicking one of your plots later lets you build on it
-or remove it (once it is empty) and the land goes back as it was.
+or *Claim this plot*: the ground is levelled, what grew there is cleared, and the plot gets its sign and corner stakes like
+any other lot. *Build on it* takes you straight to build mode. Your plots are listed there: click one (or its ground) to
+build on it or, once it is empty, to give the land back: it goes back as it was.
 
 The game autosaves every two minutes and when you leave build mode (`user://save.json`).
 
@@ -448,7 +465,7 @@ hearthwick-releases only.
 
 ## Multiplayer
 
-Anyone's game can be opened to others: **Esc > Open to network**. The others find it in the title screen's **Join a
+Anyone's game can be opened to others: **Esc > Play together > Open to network**. The others find it in the title screen's **Join a
 game**, which lists the games on the local network (and the last address joined), or type the address the menu shows
 (this machine's LAN address and UDP port 7777). They walk, ride, swim, wave and build
 in your world, and Enter opens the chat. **Close to network** ends it for everyone; a guest leaves from their menu.
@@ -494,7 +511,7 @@ simulated by one game (`Core/SharedWorld.cs`) that sends their states ten times 
 
 ## AI agents playing along
 
-AI agents can join a game as players of their own: **Esc > Let AI agents join** (or start with `--host --agents`, or the
+AI agents can join a game as players of their own: **Esc > Play together > Let AI agents join** (or start with `--host --agents`, or the
 server with `--agents`), then in Claude Code `claude mcp add --transport http hearthwick-agents http://127.0.0.1:8780/mcp`
 and ask it to play. The agent calls `join` with a name and gets a body: a headless copy of the game that joins yours.
 It walks, climbs, rides, takes the train and the cable car, fishes, talks and builds the way a player does: its route
@@ -584,6 +601,10 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the rune stones: the runes, where their stones stand, waking one | `Scripts/Runestones/Model/Runes.cs` (engine-free: a new rune is one entry, its strokes in the order they light; its meaning, where and saying are English through `Loc`), `RuneStones.cs` (engine-free: where each kind of place's stone stands, from the seed; `Tests/ModelTest -- --runes` checks 30 seeds), `RuneSounds.cs` (the hum and the chimes, made in code); `Scripts/Runestones/RuneStonesFeature.cs` (`runestones`: the stones, the touch, the glow, the map, the journal), `RuneMeshes.cs`, `Shaders/rune_glow.gdshader`; the rubbings in the journal are `Scripts/Journal/Doodles.Runes.cs`; sketched in `tools/blender_sketch/runestones.py` |
 | a new deed for the journal (an achievement) | one entry in `Deeds.All` (`Scripts/Journal/Model/JournalBook.cs`); say when it is done with `world.Feature<JournalFeature>()?.Deed("id")`, or with a line in `Deeds.Due` (when it follows from what the book holds) or in `JournalFeature.Poll`; its little drawing is a case in `Doodles.Icon` |
 | something else to write in the journal; its pages, drawings and handwriting | `JournalFeature.Note(kind, id, name)` (`Scripts/Journal/JournalFeature.cs`); the pages in `JournalScreen.cs`, the drawings in `Doodles.cs`, the pencil and its letters in `Scribble.cs` |
+| something a key does | a `PlayerAction` from the feature or the thing itself (`IActionSource`, `Scripts/Core/PlayerActions.cs`): `Key` for the action bar, `Page` for a page of its own (dock and menu), `Deed` for the wheel; with an icon from `Scripts/UI/Icons.cs` |
+| a build tool, a group of them, a shelf of furniture | `Scripts/Building/BuildTools.cs` (the lists) + a class in `Scripts/Building/Tools/` |
+| a setting, a tab of the menu, a line of the controls | `Scripts/UI/GameSettings.cs`, `MenuTabs` in `PauseMenu.cs`, `KeyHelp.cs` (one entry each) |
+| the looks of buttons, cards, icons | `Scripts/UI/UiKit.cs`, `UiTheme.cs`, `Icons.cs` (`--ui-gallery` shows them); a mode seen from above is a `ModeFrame.cs` with a `ModePage.cs` |
 | MCP tools | a feature's `RegisterMcp`, or `Scripts/Mcp/CoreTools.cs` |
 
 ## Layout
@@ -599,12 +620,12 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, mountain goats, polar bears, dolphins (petted with E), butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
 | `Scripts/Characters` | appearance data, the part registries, the rig and its procedural animation |
 | `Scripts/Player` | player controller (walking, wading, swimming, climbing out, ladders, climbing rock and the ring that shows one's breath), camera, ripples and splashes |
-| `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode, the player's plots and plot mode, props |
+| `Scripts/Building` | the lot model (engine-free, `Model/`), mesher, lots, build mode and its tools (`Tools/`), the player's plots and plot mode, props |
 | `Scripts/Horses`, `Scripts/Villagers` | creatures |
 | `Scripts/Fishing` | the fish (engine-free, `Model/`: the species, and which fish swims where), fishing, the rod, float and fish meshes |
 | `Scripts/Journal` | the journal: the book (engine-free, `Model/`: entries and deeds), what gets written in it, and the book on screen drawn in pencil |
 | `Scripts/Runestones` | the rune stones: the runes, where their stones stand and their sound (engine-free, `Model/`), the feature (the stones, waking a rune, the glow, the map), their meshes |
-| `Scripts/UI` | theme, HUD, title, creator, pause, the world map |
+| `Scripts/UI` | the kit (theme, buttons, icons, scale), HUD (action bar, dock, wheel), the frame of build and plot mode, title, menu and settings, creator, the world map |
 | `Scripts/Mcp`, `Scripts/Stream` | the MCP server and the browser stream |
 | `Scripts/Net` | multiplayer: the feature (`NetFeature.cs`), other players (`RemotePlayer.cs`), join panel and chat; `Shared/` is the engine-free protocol, transports and server |
 | `Server` | the dedicated server (a console program around `Scripts/Net/Shared`) |

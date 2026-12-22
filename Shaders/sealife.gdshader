@@ -17,6 +17,7 @@ global uniform vec4 hw_push0;
 // 128 m; what grows there has lit up and fades again
 global uniform sampler2D hw_wake : filter_linear, repeat_enable;
 #include "res://Shaders/caustics.gdshaderinc"
+#include "res://Shaders/shade.gdshaderinc"
 
 uniform float sway = 0.0;
 uniform float sway_height = 1.0;
@@ -38,15 +39,56 @@ varying vec3 world_normal;
 varying float lit_part;
 varying float alive;
 
-vec3 srgb_to_linear(vec3 c) {
-	return mix(c / 12.92, pow((c + vec3(0.055)) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+#ifdef RUIN
+// Drowned stone and wood (SeaMat.Ruin): alpha 0.88 stone laid in courses, 0.6 wood with a grain, 1 carved.
+varying vec3 local_pos;
+varying vec3 local_normal;
+varying float made_of;
+
+float ruin_hash(vec2 p) {
+	p = fract(p * vec2(0.1031, 0.1030));
+	p += dot(p, p.yx + 33.33);
+	return fract((p.x + p.y) * p.y);
 }
 
+float ruin_noise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(ruin_hash(i), ruin_hash(i + vec2(1.0, 0.0)), f.x), mix(ruin_hash(i + vec2(0.0, 1.0)), ruin_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+vec3 worn(vec3 c) {
+	vec3 n = abs(local_normal);
+	vec2 p = (n.y > 0.62 ? local_pos.xz : n.x > n.z ? local_pos.zy : local_pos.xy) + 40.0;
+	float blur = fwidth(p.x) + fwidth(p.y);
+	if (made_of < 0.75) {
+		float g = ruin_noise(p * vec2(2.1, 24.0)) * 0.6 + ruin_noise(p * vec2(5.0, 61.0)) * 0.4;
+		return c * mix(1.0, 0.74 + 0.5 * g, 1.0 - smoothstep(0.03, 0.12, blur));
+	}
+	float pits = ruin_noise(p * 4.3) * 0.6 + ruin_noise(p * 13.0) * 0.4;
+	c *= mix(1.0, 0.86 + 0.28 * pits, 1.0 - smoothstep(0.06, 0.25, blur));
+	if (made_of > 0.95) return c;
+	const float high = 0.44;
+	float row = floor(p.y / high), len = 0.62 + 0.5 * ruin_hash(vec2(row, 7.0)), x = p.x / len + ruin_hash(vec2(row, 3.0)) * 5.0;
+	vec2 f = vec2(fract(x) * len, fract(p.y / high) * high);
+	float edge = min(min(f.x, len - f.x), min(f.y, high - f.y)) + (pits - 0.5) * 0.045;
+	float joint = 1.0 - smoothstep(0.008, 0.034, edge);
+	float bevel = smoothstep(0.1, 0.03, high - f.y) - smoothstep(0.1, 0.03, f.y);
+	float seen = 1.0 - smoothstep(0.05, 0.2, blur);
+	return c * (1.0 + (ruin_hash(vec2(floor(x), row)) - 0.5) * 0.26 + seen * (0.1 * bevel - 0.42 * joint));
+}
+#endif
+
 void vertex() {
+#ifdef RUIN
+	local_pos = VERTEX;
+	local_normal = NORMAL;
+	made_of = COLOR.a;
+#endif
 	lit_part = COLOR.a < 0.4 ? 1.0 : 0.0;
 	alive = INSTANCE_CUSTOM.a > 0.5 && swim <= 0.0 && COLOR.a < 0.75 ? 1.0 : 0.0;
 	if (swim <= 0.0 && COLOR.a < 0.75 && INSTANCE_CUSTOM.a > 0.5) COLOR.rgb *= INSTANCE_CUSTOM.rgb;
-	COLOR.a = 1.0;
+	COLOR = vec4(srgb_to_linear(COLOR.rgb), 1.0);
 	if (swim > 0.0) {
 		// (the nose at z = -0.5, the tail's tips at +0.5)
 		float k = clamp(VERTEX.z + 0.5, 0.0, 1.0);
@@ -91,13 +133,18 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 c = srgb_to_linear(COLOR.rgb);
-	vec3 a = c * (1.0 + 1.3 * caustic_light(world_pos, normalize(world_normal).y, hw_time, hw_night)) * sea_tint(world_pos);
+	vec3 c = COLOR.rgb;
+#ifdef RUIN
+	if (lit_part < 0.5) c = worn(c);
+#endif
+	float share = sky_share(normalize(world_normal).y);
+	vec3 a = c * (1.0 + 1.3 * caustic_light(world_pos, share * 2.0 - 1.0, hw_time, hw_night)) * sea_tint(world_pos);
 	ALBEDO = a;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	EMISSION = a * pow(f, 3.0) * rim + c * lit_part * glow * (0.75 + 0.35 * f);
+	AO = sky_light(share);
+	EMISSION = edge_light(a, share, f, rim) + c * lit_part * glow * (0.75 + 0.35 * f);
 	if (alive > 0.5 && hw_sea.y > 0.0) {
 		float w = texture(hw_wake, world_pos.xz / 128.0).r * (1.0 - smoothstep(44.0, 56.0, distance(world_pos.xz, CAMERA_POSITION_WORLD.xz)));
 		if (w > 0.004) {
@@ -110,6 +157,5 @@ void fragment() {
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	float lit = smoothstep(-wrap, -wrap + softness, ndl);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * lit;
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * sun_light(ndl, wrap, softness, 0.35);
 }

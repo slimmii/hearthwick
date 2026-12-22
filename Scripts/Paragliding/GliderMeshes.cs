@@ -1,12 +1,14 @@
-// The glider (sketched in tools/blender_sketch/paraglider.py): a medieval hang glider. A canvas sail, billowing up and
-// tattered at its trailing edge, on wooden poles lashed together with rope (a keel, two leading edges, a crossbar), a
-// triangle of poles under it with the bar the pilot holds and two little wooden wheels to land on, thin cords bracing it,
+// The glider (sketched in tools/blender_sketch/paraglider.py, dressed in shorelook.py): a medieval hang glider made to
+// look like a bird. A canvas sail, billowing between its battens, rows of painted canvas feathers sewn on it that hang past
+// its trailing edge, a carved bird's head at the nose, streamers at the tips; on wooden poles lashed together with rope (a keel, two leading edges, a crossbar), a
+// triangle of poles under it with the bar the pilot holds, bound in leather, and two little spoked wheels to land on, thin cords bracing it,
 // and the leather straps the pilot hangs in (Harness: its own mesh, it goes with the pilot's hips). Its own frame: x to
 // the right, y up, -z the way one flies; the origin is at the pilot's chest (ChestY over the rig's feet). The sail comes
 // in a few dyes (Palettes), one per pilot by their name, so every game paints a player's glider the same.
 using System;
 using Godot;
 using Hearthwick.Art;
+using static Hearthwick.Building.PropMeshes;
 
 namespace Hearthwick.Paragliding
 {
@@ -32,7 +34,7 @@ namespace Hearthwick.Paragliding
         };
         static readonly Color Wood = Palette.Hex("#b5653b"), WoodDark = Palette.Hex("#8a4526"), Rope = Palette.Hex("#dccfa6"), RopeDark = Palette.Hex("#9c8a62");
         static readonly Color Cord = Palette.Hex("#8e8a86"), WheelC = Palette.Hex("#d9a46a"), WheelDark = Palette.Hex("#a8703f");
-        static readonly Color Leather = Palette.Hex("#6e4529"), LeatherDark = Palette.Hex("#4f3020"), Brass = Palette.Hex("#e2b33c");
+        static readonly Color Leather = Palette.Hex("#6e4529"), LeatherDark = Palette.Hex("#4f3020"), Brass = Palette.Hex("#e2b33c"), Gilt = Palette.Hex("#e3b54e");
 
         static readonly Mesh[] wings = new Mesh[Palettes.Length];
         static Mesh harness;
@@ -49,7 +51,6 @@ namespace Hearthwick.Paragliding
             return (int)(h % (uint)Palettes.Length);
         }
 
-        static float H(int a, int b) => Faceted.H(a, b);
         static Color Shade(Color c, float s) => s >= 0 ? c.Lightened(s) : c.Darkened(-s);
         static Vector3 Mirror(Vector3 p) => new(-p.X, p.Y, p.Z);
 
@@ -68,51 +69,105 @@ namespace Hearthwick.Paragliding
             return p;
         }
 
-        /// <summary>Both sides of a triangle of canvas: the top facing up, the underside (darker) facing down.</summary>
-        static void Cloth(MeshBuilder b, Vector3 p0, Vector3 p1, Vector3 p2, Color top, Color under)
+        /// <summary>Both sides of a sheet of canvas: the top as given, the underside darker, a hair apart.</summary>
+        static void Sheet(MeshBuilder b, Vector3[,] g, Color col, Func<int, int, Color> colorAt = null)
         {
-            var n = (p1 - p0).Cross(p2 - p0);
-            if (n.LengthSquared() < 1e-12f) return;
-            n = n.Normalized();
-            if (n.Y < 0) n = -n;
-            var off = new Vector3(0, 0.003f, 0);
-            b.Triangle(p0 + off, p1 + off, p2 + off, top, n);
-            b.Triangle(p0 - off, p2 - off, p1 - off, under, -n);
+            Color C(int i, int j) => colorAt?.Invoke(i, j) ?? col;
+            b.Grid(g, col, colorAt: colorAt, inside: (i, j) => g[i, j] - Vector3.Up, doubleSided: true, backColorAt: (i, j) => C(i, j).Darkened(0.16f));
         }
 
         static void Sail(MeshBuilder b, Color[] pal)
         {
-            const int NS = 16, NU = 6;
-            for (int i = 0; i < NS; i++)
+            using var _ = b.Of(Finish.Cloth);
+            int ns = N(32, 14); Color cream = pal[0], dye = pal[1];
+            // the canvas, a little taut over its battens: a gilt hem, a dyed band along the leading edges, the plain rest
+            Vector3 At(int i, float u) { float s = -1f + 2f * i / ns; return SailPoint(s, u) + Vector3.Up * (Rich ? 0.018f * Mathf.Abs(Mathf.Sin(Mathf.Pi * i / 4f)) * Mathf.Sin(Mathf.Pi * u) : 0f); }
+            foreach (var (u0, u1, nu, col) in new[] { (0f, 0.045f, 1, Gilt), (0.045f, 0.26f, N(2, 1), dye), (0.26f, 1f, N(5, 2), cream) })
             {
-                float s0 = -1 + 2f * i / NS, s1 = -1 + 2f * (i + 1) / NS;
-                for (int j = 0; j < NU; j++)
+                var g = new Vector3[nu + 1, ns + 1];
+                for (int j = 0; j <= nu; j++) for (int i = 0; i <= ns; i++) g[j, i] = At(i, Mathf.Lerp(u0, u1, j / (float)nu));
+                Sheet(b, g, col, (j, i) => Shade(col, (H(i / 4 * 7, 31) - 0.5f) * 0.07f));
+            }
+            // the feathers, row over row from the back
+            if (Rich)
+            {
+                Row(b, 0.8f, 0.36f, 25, 0.030f, cream, dye);
+                Row(b, 0.6f, 0.32f, 22, 0.042f, cream.Lightened(0.15f), cream.Lerp(dye, 0.55f));
+                Row(b, 0.41f, 0.3f, 19, 0.054f, cream, Gilt);
+                Row(b, 0.22f, 0.28f, 16, 0.066f, dye, dye.Lightened(0.25f));
+            }
+            else Row(b, 0.86f, 0.3f, 15, 0.02f, cream, dye);
+            // the tips: four long feathers and a streamer each
+            foreach (int s in Sides)
+            {
+                var tip = SailPoint(s * 0.985f, 0.4f) + Vector3.Up * 0.02f;
+                for (int k = 0; k < N(4, 2); k++)
                 {
-                    float u0 = (float)j / NU, u1 = (float)(j + 1) / NU;
-                    // the band dyed along the leading edges, the canvas a little uneven
-                    var c = Shade(j == 1 ? pal[1] : pal[0], (H(i * 7 + j, 31) - 0.5f) * 0.08f);
-                    var under = c.Darkened(0.18f);
-                    Vector3 p00 = SailPoint(s0, u0), p10 = SailPoint(s1, u0), p01 = SailPoint(s0, u1), p11 = SailPoint(s1, u1);
-                    Cloth(b, p00, p01, p11, c, under); Cloth(b, p00, p11, p10, c, under);
+                    var d = new Vector3(s * (0.9f - 0.2f * k), 0.02f * k, 0.3f + 0.28f * k).Normalized(); var q = tip - d * 0.06f; float ln = 0.5f - 0.04f * k;
+                    b.Sweep(new[] { q, q + d * ln * 0.36f, q + d * ln * 0.72f, q + d * ln }, new[] { 0.03f, 0.055f, 0.046f, 0.004f }, Same(0.005f, 4), k switch { 0 => dye, 1 => cream, 2 => dye, _ => Gilt }, 4, new[] { Vector3.Up }, roundCaps: false);
+                }
+                if (!Rich) continue;
+                for (int l = 0; l < 2; l++)
+                {
+                    var g = new Vector3[2, 10];
+                    for (int i = 0; i < 10; i++)
+                    {
+                        var p = tip + new Vector3(s * (0.03f - 0.07f * l + 0.02f * Mathf.Sin(i * 1.1f + l)), -0.03f - 0.022f * i + 0.035f * Mathf.Sin(i * 1.3f + l * 2f), 0.1f + (0.13f - 0.03f * l) * i);
+                        float w = 0.026f * (1f - 0.5f * i / 9f); g[0, i] = p - Vector3.Right * w; g[1, i] = p + Vector3.Right * w;
+                    }
+                    Sheet(b, g, l == 0 ? dye : Gilt);
                 }
             }
-            // patches sewn on, darker
-            foreach (var (s, u) in new[] { (0.42f, 0.45f), (-0.62f, 0.35f) })
+        }
+
+        /// <summary>A row of n canvas feathers sewn on along the sail at u, `len` long, lift over it, their ends dipped in dye.</summary>
+        static void Row(MeshBuilder b, float u, float len, int n, float lift, Color col, Color dip)
+        {
+            float[] ws = { 0.7f, 0.92f, 1f, 0.96f, 0.72f, 0.1f };
+            const int m = 5;
+            for (int i = 0; i < n; i++)
             {
-                var lift = new Vector3(0, 0.006f, 0);
-                Vector3 q0 = SailPoint(s - 0.07f, u - 0.12f) + lift, q1 = SailPoint(s + 0.07f, u - 0.12f) + lift;
-                Vector3 q2 = SailPoint(s + 0.07f, u + 0.12f) + lift, q3 = SailPoint(s - 0.07f, u + 0.12f) + lift;
-                var c = pal[0].Darkened(0.16f);
-                b.Triangle(q0, q1, q2, c, Vector3.Up); b.Triangle(q0, q2, q3, c, Vector3.Up);
+                float s = -0.94f + 1.88f * i / (n - 1), a = Mathf.Abs(s), ln = len * (1f - 0.45f * a * a * a), w = 4.4f / n * 0.62f;
+                var p = SailPoint(s, u) + Vector3.Up * (lift + 0.005f * (i & 1));
+                var back = SailPoint(s, Mathf.Min(1f, u + 0.12f)) - SailPoint(s, u);
+                back = new Vector3(s * 0.18f, back.Y / Mathf.Max(0.02f, back.Z) * 0.8f, 1f).Normalized();
+                var sd = back.Cross(Vector3.Up).Normalized();
+                var g = new Vector3[m + 1, 3];
+                for (int k = 0; k <= m; k++)
+                {
+                    float t = k / (float)m; var q = p + back * (ln * t) - Vector3.Up * (0.045f * t * t);
+                    g[k, 0] = q - sd * (w * ws[k]); g[k, 1] = q + Vector3.Up * 0.016f * (1f - t); g[k, 2] = q + sd * (w * ws[k]);
+                }
+                var c = Shade(col, (H(i, (int)(u * 100f)) - 0.5f) * 0.1f);
+                Sheet(b, g, c, (k, _) => c.Lerp(dip, Mathf.Clamp((k / (float)m - 0.35f) * 2.4f, 0f, 1f)));
+                // (its quill)
+                b.Fan(dip.Darkened(0.2f), Vector3.Up, [g[0, 1] - sd * 0.007f + Vector3.Up * 0.003f, g[0, 1] + sd * 0.007f + Vector3.Up * 0.003f, g[3, 1] + Vector3.Up * 0.003f]);
             }
-            // tatters along the trailing edge: ragged teeth hanging back
-            const int n = 30;
-            for (int k = 0; k < n; k++)
+        }
+
+        /// <summary>The bird's head carved on the nose: a hooked beak, eyes ringed with gilt, a crest blown back.</summary>
+        static void Head(MeshBuilder b, Color[] pal)
+        {
+            var o = Nose + new Vector3(0, 0.02f, -0.02f); Color dye = pal[1];
+            Vector3 P(float x, float y, float z) => o + new Vector3(x, y, z);
+            using (b.Of(Finish.Wood))
             {
-                Vector3 a = SailPoint(-1 + 2f * k / n, 1f), d = SailPoint(-1 + 2f * (k + 1) / n, 1f);
-                var tip = (a + d) * 0.5f + new Vector3(0, -0.02f, 0.04f + 0.09f * H(k, 77));
-                var c = pal[0].Darkened(0.06f + 0.1f * H(k, 78));
-                Cloth(b, a, tip, d, c, c.Darkened(0.15f));
+                b.Sweep(new[] { P(0, 0, 0.26f), P(0, 0.03f, 0.08f), P(0, 0.08f, -0.08f), P(0, 0.1f, -0.2f), P(0, 0.075f, -0.29f) }, new[] { 0.045f, 0.075f, 0.086f, 0.08f, 0.045f }, new[] { 0.045f, 0.085f, 0.1f, 0.086f, 0.045f }, dye, N(11, 6));
+                b.Sweep(new[] { P(0, 0.095f, -0.26f), P(0, 0.095f, -0.36f), P(0, 0.045f, -0.44f), P(0, -0.03f, -0.45f) }, new[] { 0.046f, 0.04f, 0.026f, 0.004f }, new[] { 0.05f, 0.046f, 0.03f, 0.004f }, Gilt, N(9, 5));
+                if (Rich) b.Sweep(new[] { P(0, 0.045f, -0.26f), P(0, 0.03f, -0.35f), P(0, 0.0f, -0.39f) }, new[] { 0.036f, 0.026f, 0.006f }, new[] { 0.02f, 0.016f, 0.005f }, Gilt.Darkened(0.2f), 7);
+                foreach (int s in Sides)
+                {
+                    b.Sphere(P(s * 0.07f, 0.12f, -0.2f), 0.028f, Gilt, N(6, 4), N(10, 6)); b.Sphere(P(s * 0.083f, 0.122f, -0.204f), 0.021f, Palette.Ink, N(6, 4), N(10, 6));
+                    if (!Rich) continue;
+                    b.Sphere(P(s * 0.1f, 0.131f, -0.213f), 0.006f, Colors.White, 4, 6);
+                    b.Scroll(P(s * 0.088f, 0.07f, -0.03f), Vector3.Back, Vector3.Up, 0.042f, 0.008f, 2.6f, 1.2f, 0.008f, Gilt, 14, 4);
+                    b.Rivet(P(s * 0.03f, 0.115f, -0.345f), new Vector3(s, 0.4f, 0), 0.008f, Palette.Ink);
+                }
+                for (int k = 0; k < N(4, 2); k++)
+                {
+                    var q = P(0, 0.17f - 0.012f * k, -0.17f + 0.085f * k);
+                    b.Sweep(new[] { q - Vector3.Up * 0.03f, q + new Vector3(0, 0.09f, 0.07f), q + new Vector3(0, 0.13f - 0.02f * k, 0.21f) }, new[] { 0.014f, 0.016f, 0.004f }, new[] { 0.02f, 0.034f, 0.004f }, k switch { 0 => Gilt, 1 => dye.Lightened(0.15f), 2 => pal[0], _ => dye }, 5, new[] { Vector3.Up });
+                }
             }
         }
 
@@ -150,11 +205,19 @@ namespace Hearthwick.Paragliding
             Vector3 midR = new(0.1f, BarY - 0.06f, BarZ), midL = new(-0.1f, BarY - 0.06f, BarZ);
             foreach (var c in new[] { br, bl }) PoleTo(b, apex, c, Thin, new[] { 0.06f, 0.94f });
             PoleTo(b, bl, midL, Thin, col: WoodDark); PoleTo(b, midL, midR, Thin, col: WoodDark); PoleTo(b, midR, br, Thin, col: WoodDark);
+            // (leather wound round the bar where the hands go)
+            if (Rich) using (b.Of(Finish.Leather)) foreach (int s in Sides) b.Cylinder(new Vector3(s * 0.13f, BarY - 0.051f, BarZ), new Vector3(s * 0.25f, BarY - 0.015f, BarZ), Thin + 0.005f, Thin + 0.005f, Leather, 9);
             foreach (var c in new[] { br, bl })
             {
-                var w = c + new Vector3(Mathf.Sign(c.X) * 0.045f, 0, 0);
-                b.Cylinder(w - new Vector3(0.02f, 0, 0), w + new Vector3(0.02f, 0, 0), WheelR, WheelR, WheelC, 10);
-                b.Cylinder(w - new Vector3(0.024f, 0, 0), w + new Vector3(0.024f, 0, 0), WheelR * 0.45f, WheelR * 0.45f, WheelDark, 8);
+                float s = Mathf.Sign(c.X); var w = c + new Vector3(s * 0.045f, 0, 0);
+                if (!Rich) { b.Cylinder(w - new Vector3(0.02f, 0, 0), w + new Vector3(0.02f, 0, 0), WheelR, WheelR, WheelC, 8); continue; }
+                using (b.Of(Finish.Wood))
+                {
+                    b.TurnedX(w, s, new Vector2[] { new(WheelR - 0.024f, -0.018f), new(WheelR, -0.018f), new(WheelR, 0.018f), new(WheelR - 0.024f, 0.018f), new(WheelR - 0.024f, -0.018f) }, WheelC, 18);
+                    for (int k = 0; k < 6; k++) { float a = Mathf.Tau * k / 6f; b.Limb(w, w + new Vector3(0, Mathf.Cos(a), Mathf.Sin(a)) * (WheelR - 0.012f), 0.013f, 0.009f, WheelDark, 5); }
+                }
+                using (b.Of(Finish.Metal)) b.TurnedX(w, s, new Vector2[] { new(WheelR, -0.016f), new(WheelR + 0.007f, -0.013f), new(WheelR + 0.007f, 0.013f), new(WheelR, 0.016f) }, Cord.Darkened(0.4f), 18);
+                b.Sphere(w, 0.026f, Gilt, 6, 9);
             }
             // the cords: from the bar's corners to the nose, the tail and the leading edges; the hang strap down to the pilot
             foreach (var c in new[] { br, bl })
@@ -167,6 +230,7 @@ namespace Hearthwick.Paragliding
         {
             var b = new MeshBuilder(Mat.Toon);
             Sail(b, pal);
+            Head(b, pal);
             Frame(b);
             return b.ToMesh();
         }

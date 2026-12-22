@@ -20,6 +20,8 @@ namespace Hearthwick.Characters
         /// <summary>Hats: the head height (head-centre space) of the hat's lower rim. Hair above it is kept within
         /// Shell.HatFit of the head so the hat fits over it, and tall hair pieces are left out. NaN: covers no hair.</summary>
         public float Covers { get; init; } = float.NaN;
+        /// <summary>Hats that are a band round the head, open on top: the hair over them shows.</summary>
+        public bool Circlet { get; init; }
         /// <summary>Hats that enclose the head (hoods): long hair and hair pieces are left out too.</summary>
         public bool Encloses { get; init; }
         /// <summary>Hair: covers the ears (none are built).</summary>

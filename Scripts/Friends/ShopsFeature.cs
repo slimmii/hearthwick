@@ -32,6 +32,7 @@ namespace Hearthwick.Friends
         protected override string Over => Loc.F("{0}, gifts", Spot.Name);
         public override float InteractRadius => 3f;
         public override string InteractPrompt => Loc.F("Buy gifts from {0}", Spot.Name);
+        public override string InteractVerb => Loc.T("Buy gifts");
         public override void Interact(PlayerCharacter p) => Feature.Open(this);
 
         protected override Appearance Looks

@@ -1,10 +1,13 @@
-// Tidecoil, the nagas' castle, under the sea in the south-east of it, where the eastern range comes down to the water
-// (Emberhold, the dwarves' castle, stands in the opposite corner of the world). A rock rises out of a deep of its own
-// there: a reef forty metres down all round it (the apron), over a moat dug deeper still, crags standing up out of that and
-// out of the sea, the castle's towers on them; and on the side that looks to the shore, far down under the water, a paved
-// court cut into the rock with the gatehouse let into the cliff at its back (its gate is shut). Steps go down from the
-// court to the reef, and an avenue of flagstones runs out over it between serpent pillars. What is built there is Nagas/ (NagaHoldFeature, NagaMeshes); this is the part the world is generated from: the
-// site (PlaceNaga) and the shape of the rock (NagaHold.Shape, asked by WorldGen.BaseHeight).
+// Tidecoil, the nagas' fortress, under the sea in the south-east of it, where the eastern range comes down to the water
+// (Emberhold, the dwarves' castle, stands in the opposite corner of the world). An island rises out of a deep of its own
+// there: a reef forty metres down all round it (the apron), over a moat dug deeper still, a massif standing up out of that
+// and out of the sea, two shoulders on it either side of where the great serpent's neck rises, rock spurs at its flanks.
+// The fortress is cut into the island's front, far down under the water: a paved court with the gate in a serpent's jaws
+// at its back (it is shut), and over it the wards (Wards), level terraces stepping up the island, each walled where the
+// ground falls away before it, the high one, awash, under the great tower. Steps go down from the court to the reef, and an
+// avenue of flagstones runs out over it between stone cobras. What is built there is Nagas/ (NagaHoldFeature, NagaPlan,
+// GreatSerpent, NagaMeshes); this is the part the world is generated from: the site (PlaceNaga) and the shape of the island
+// (NagaHold.Shape, asked by WorldGen.BaseHeight).
 //
 // Like the winding rim it is put down only once the seed has laid out the valley, and only in the open sea, out past
 // where the storm stood before the sea was made larger: the coast, the shelf and the deep near it, and everything the
@@ -30,7 +33,7 @@ namespace Hearthwick.World
         public const float StairHalf = 7.5f, StairSlope = 0.45f;
         /// <summary>The foot of the steps, on the apron.</summary>
         public const float StairFoot = -CourtDeep - 1.5f - (Ground + ApronDepth) / StairSlope;
-        /// <summary>The avenue over the apron: half its width (the pillars stand on its edges), and where it ends.</summary>
+        /// <summary>The avenue over the apron: half its width (the cobras stand along its edges), and where it ends.</summary>
         public const float AvenueHalf = 6.5f, AvenueEnd = -78f;
         /// <summary>The rock's middle, this far in behind the gate.</summary>
         public const float RockBack = 34f;
@@ -42,6 +45,54 @@ namespace Hearthwick.World
         public const float Grounds = ApronR + 46f, TongueHalf = 52f, TongueEnd = AvenueEnd - 8f, MoatRise = 20f;
         /// <summary>The sea's storm keeps this far off the grounds (and is as thick as elsewhere only StormWidth further out).</summary>
         public const float StormKeep = 20f;
+
+        /// <summary>A ward of the fortress: its footprint in the frame (where its walls' faces stand) and its level over the
+        /// sea. It is level Skirt in from the edges of the wards' footprints; in that band its walls stand where the ground
+        /// before it is lower (as deep as the band), or the rock it is cut into rises where that is higher.</summary>
+        public readonly record struct Ward(float X0, float X1, float Z0, float Z1, float Y)
+        {
+            /// <summary>How far a point of the frame lies inside the footprint (negative: outside).</summary>
+            public float Inside(float x, float z) => MathF.Min(MathF.Min(x - X0, X1 - x), MathF.Min(z - Z0, Z1 - z));
+        }
+        public const float Skirt = 6.4f;
+        /// <summary>Where two wards overlap (the lower one runs on under the higher one's wall), the ground is the higher's
+        /// from this far in from its edge, under its wall. (The heights are two metres apart, so the lower one stays level up
+        /// to the wall's face, and the higher one is level from Skirt in. What is lower is built up from as far in, so the
+        /// ground before a wall stays as it was.)</summary>
+        public const float WardStep = 2.9f;
+        /// <summary>The wards' levels: either side of the court and the gatehouse, behind them, and under the great tower.</summary>
+        public const float LowWard = -28f, MidWard = -17f, HighWard = -6f;
+        /// <summary>The wards, low to high. (A lower ward runs on under the wall of a higher one, further than WardStep, so
+        /// nothing is left between.)</summary>
+        public static readonly Ward[] Wards =
+        {
+            new(-46f, -13f, -16f, 14f, LowWard), new(13f, 46f, -16f, 14f, LowWard),
+            new(-42f, 42f, 10.5f, 33.5f, MidWard),
+            new(-33f, 33f, 30f, 56f, HighWard),
+        };
+
+        /// <summary>The edges of the wards' footprints that are not inside another ward (from, to).</summary>
+        static readonly List<(float X0, float Z0, float X1, float Z1)> WardRim = new();
+
+        /// <summary>How far a point of the frame within the wards is from the edge of all of them.</summary>
+        static float InWards(float lx, float lz)
+        {
+            float best = float.MaxValue;
+            foreach (var (x0, z0, x1, z1) in WardRim)
+            {
+                float dx = x1 - x0, dz = z1 - z0, t = Math.Clamp(((lx - x0) * dx + (lz - z0) * dz) / (dx * dx + dz * dz), 0f, 1f);
+                float ex = lx - x0 - dx * t, ez = lz - z0 - dz * t;
+                best = MathF.Min(best, ex * ex + ez * ez);
+            }
+            return MathF.Sqrt(best);
+        }
+
+        /// <summary>Is a point of the frame within r of a ward's footprint (its walls included)?</summary>
+        public static bool InWard(float lx, float lz, float r = 0f)
+        {
+            foreach (var w in Wards) if (w.Inside(lx, lz) > -r) return true;
+            return false;
+        }
 
         /// <summary>The middle of the gate's threshold, and the way into the rock (a unit vector, away from the shore).</summary>
         public P2 At, In;
@@ -73,6 +124,11 @@ namespace Hearthwick.World
         /// <summary>Is (x, z) within r of the castle's grounds (the rock, its apron, the avenue)?</summary>
         public bool Near(float x, float z, float r = 0f) => Outside(x, z) < r;
 
+        /// <summary>Up to how far from the rock's middle its cliffs are black and overgrown (the ground's shader).</summary>
+        public const float BlackR = 85f;
+        /// <summary>How much of the ground's look here is the nagas', 0..1: dark, wet and mossy, from where the reef begins.</summary>
+        public float Black(float x, float z) => Noise.Smooth(-18f, -44f, Outside(x, z));
+
         /// <summary>How far a point of the castle's frame is from the level ground (the court, and under the gatehouse).</summary>
         public static float OffLevel(float lx, float lz)
         {
@@ -95,38 +151,26 @@ namespace Hearthwick.World
             return MathF.Min(MathF.Sqrt(lx * lx + dz * dz) - rim, MathF.Sqrt(tx * tx + tz * tz) - 4f);
         }
 
-        // the crags: the middle, the height over the sea, how far they reach across and in, how pointed they are, how much
-        // the noise bends them. They rise out of the apron, and all of them out of the sea.
-        // (+x is on the left hand of whoever stands before the gate. The massif over the gatehouse with its spire, the cliff the gate is let into, its
-        // shoulders, two crags framing the court, the rock behind, and sea stacks standing apart on the apron)
+        // the rock: the middle, the height over the sea, how far it reaches across and in, how pointed it is (under 1: a
+        // broad top), how much the noise bends it. It rises out of the apron.
+        // (+x is on the left hand of whoever stands before the gate. The island's massif, its two shoulders either side of the
+        // great serpent's neck; its arms either side of the wards, so the fortress lies in a cove of it; a rock behind it)
         static readonly (float X, float Z, float H, float RX, float RZ, float Pow, float Bend)[] Crags =
         {
-            (0f, 36f, 70f, 34f, 32f, 0.82f, 1f),     // the massif, a spire on it
-            (-5f, 44f, 92f, 14f, 14f, 1.25f, 1f),    // the spire
-            (0f, 23f, 56f, 28f, 16f, 0.5f, 0.3f),    // the cliff over the gate
-            (-35f, 22f, 36f, 22f, 22f, 0.8f, 1f),    // the right shoulder
-            (35f, 26f, 42f, 24f, 22f, 0.8f, 1f),     // the left shoulder
-            (-26f, -3f, 13f, 12f, 13f, 0.7f, 0.6f),  // beside the court, right
-            (26f, -1f, 16f, 13f, 13f, 0.7f, 0.6f),   // beside the court, left
-            (8f, 66f, 40f, 26f, 20f, 0.75f, 1f),     // the rock behind
-            (-46f, -22f, 15f, 8f, 9f, 0.7f, 0.5f),   // sea stacks
-            (48f, -12f, 13f, 8f, 8f, 0.7f, 0.5f),
-            (54f, 50f, 22f, 10f, 9f, 0.75f, 0.5f),
+            (0f, 66f, 25f, 80f, 50f, 0.4f, 1f),      // the massif, the island over the sea
+            (-28f, 77f, 33f, 24f, 18f, 0.7f, 1f),    // its shoulders
+            (30f, 80f, 28f, 22f, 17f, 0.7f, 1f),
+            (-60f, 26f, 16f, 17f, 50f, 0.5f, 1f),    // the island's arms, either side of the wards
+            (62f, 30f, 12f, 16f, 48f, 0.5f, 1f),
+            (28f, 108f, 6f, 26f, 16f, 0.7f, 1f),     // the rock behind
         };
 
-        /// <summary>Where the towers stand (NagaPlan): the middle and the radius of a level perch cut into the rock for each, at
-        /// the height of the crag there, over the sea. (The spire's first. On the crags' tops, but for two over the
-        /// gatehouse, on the massif's flank.)</summary>
-        public static readonly (float X, float Z, float R)[] Perches =
-        {
-            (-5f, 44f, 4.4f), (14f, 18f, 3.4f), (-15f, 17f, 3.2f), (-35f, 22f, 3.8f), (35f, 26f, 4f),
-            (-26f, -3f, 3f), (26f, -1f, 3.2f), (8f, 66f, 3.6f), (-46f, -22f, 2.6f), (48f, -12f, 2.4f), (54f, 50f, 2.8f),
-        };
-        /// <summary>A perch is level this far out past its tower, and meets the rock round it this much further out.</summary>
-        public const float PerchRim = 2.2f, PerchEase = 6f;
+        /// <summary>Where the great serpent goes down into the reef and comes up out of it (Nagas/Model/GreatSerpent.cs): the
+        /// trench keeps off that too.</summary>
+        static readonly (float X, float Z)[] Roots = { (-41f, -30f), (-46f, -41f), (-34f, -61f), (-26.5f, -57f), (26.5f, -43f), (35f, -24f) };
 
-        /// <summary>Points of the frame the trench must not come to (the crags, the court, the steps and the avenue: it may cut
-        /// through the reef round them), and points round the edge of the grounds.</summary>
+        /// <summary>Points of the frame the trench must not come to (the rock, the wards, the court, the steps, the avenue, the serpent's roots:
+        /// it may cut through the reef round them), and points round the edge of the grounds.</summary>
         internal static readonly List<(float X, float Z)> Core = new(), Outline = new();
 
         static NagaHold()
@@ -136,24 +180,41 @@ namespace Hearthwick.World
                 Core.Add((c.X, c.Z));
                 for (int k = 0; k < 12; k++) { float a = MathF.Tau * k / 12f; Core.Add((c.X + MathF.Cos(a) * (c.RX + 8f), c.Z + MathF.Sin(a) * (c.RZ + 8f))); }
             }
+            foreach (var (x, z) in Roots) for (int k = 0; k < 4; k++) Core.Add((x + (k == 0 ? 5f : k == 1 ? -5f : 0f), z + (k == 2 ? 5f : k == 3 ? -5f : 0f)));
+            foreach (var w in Wards)
+                for (float x = w.X0; x <= w.X1 + 0.1f; x += 6f)
+                    for (float z = w.Z0; z <= w.Z1 + 0.1f; z += 6f) Core.Add((x, z));
+            for (int i = 0; i < Wards.Length; i++)
+            {
+                var w = Wards[i];
+                foreach (var (x0, z0, x1, z1) in new[] { (w.X0, w.Z0, w.X1, w.Z0), (w.X0, w.Z1, w.X1, w.Z1), (w.X0, w.Z0, w.X0, w.Z1), (w.X1, w.Z0, w.X1, w.Z1) })
+                {
+                    // (the parts of the edge, from 0 to 1 along it, that no other ward has inside it)
+                    var parts = new List<(float A, float B)> { (0f, 1f) };
+                    for (int j = 0; j < Wards.Length; j++)
+                    {
+                        var o = Wards[j];
+                        if (j == i) continue;
+                        float a, b;
+                        if (z0 == z1) { if (z0 <= o.Z0 || z0 >= o.Z1) continue; a = (o.X0 - x0) / (x1 - x0); b = (o.X1 - x0) / (x1 - x0); }
+                        else { if (x0 <= o.X0 || x0 >= o.X1) continue; a = (o.Z0 - z0) / (z1 - z0); b = (o.Z1 - z0) / (z1 - z0); }
+                        var left = new List<(float A, float B)>();
+                        foreach (var (pa, pb) in parts)
+                        {
+                            if (MathF.Min(pb, a) > pa) left.Add((pa, MathF.Min(pb, a)));
+                            if (pb > MathF.Max(pa, b)) left.Add((MathF.Max(pa, b), pb));
+                        }
+                        parts = left;
+                    }
+                    foreach (var (pa, pb) in parts) WardRim.Add((x0 + (x1 - x0) * pa, z0 + (z1 - z0) * pa, x0 + (x1 - x0) * pb, z0 + (z1 - z0) * pb));
+                }
+            }
             for (float z = HouseDeep; z >= TongueEnd; z -= 6f)
                 foreach (float x in new[] { -CourtHalf - 3f, -AvenueHalf - 3f, 0f, AvenueHalf + 3f, CourtHalf + 3f })
                     if (z >= StairFoot || MathF.Abs(x) <= AvenueHalf + 3f) Core.Add((x, z));
             for (int k = 0; k < 32; k++) { float a = MathF.Tau * k / 32f; Outline.Add((MathF.Sin(a) * Grounds, ApronMid + MathF.Cos(a) * Grounds)); }
             for (float z = ApronMid; z >= TongueEnd; z -= 12f) { Outline.Add((-TongueHalf, z)); Outline.Add((TongueHalf, z)); }
             for (int k = 0; k <= 6; k++) { float a = MathF.PI * k / 6f; Outline.Add((MathF.Cos(a) * TongueHalf, TongueEnd - MathF.Sin(a) * TongueHalf)); }
-        }
-
-        float[] perchAt;
-        int perchSeed;
-        /// <summary>The height of each perch (the crag's at its middle).</summary>
-        float[] PerchLevels(int seed)
-        {
-            if (perchAt is float[] p && perchSeed == seed) return p;
-            var a = new float[Perches.Length];
-            for (int i = 0; i < a.Length; i++) a[i] = Crag(Perches[i].X, Perches[i].Z, seed);
-            perchSeed = seed; perchAt = a;
-            return a;
         }
 
         /// <summary>How high the crags stand over the sea at a point of the frame (below -ApronDepth: none there).</summary>
@@ -210,23 +271,31 @@ namespace Hearthwick.World
                 float down = Math.Clamp(Ground - StairSlope * (-CourtDeep - 1.5f - lz), -ApronDepth, Ground);
                 o = MathF.Max(o, down - (down + ApronDepth) * Noise.Smooth(StairHalf + 0.6f, StairHalf + 3f, MathF.Abs(lx)));
             }
-            // the crags: up out of the apron, cut down to the court beside it and behind the gatehouse; none in front of it
+            // the rock: up out of the apron, cut down to the court beside it; none in front of it
             float c = Crag(lx, lz, seed);
-            // (the towers' perches)
-            for (int i = 0; i < Perches.Length; i++)
-            {
-                var p = Perches[i];
-                float px = lx - p.X, pz = lz - p.Z, e = p.R + PerchEase, dd = px * px + pz * pz;
-                if (dd >= e * e) continue;
-                float lv = PerchLevels(seed)[i];
-                c = lv + (MathF.Max(c, -ApronDepth) - lv) * Noise.Smooth(p.R + PerchRim, e, MathF.Sqrt(dd));
-            }
             if (c > -ApronDepth)
             {
                 float front = Noise.Smooth(-CourtDeep - 8f, -CourtDeep + 2f, lz) + Noise.Smooth(CourtHalf + 6f, CourtHalf + 16f, MathF.Abs(lx));
                 c = -ApronDepth + (c + ApronDepth) * MathF.Min(1f, front);
                 if (c > Ground) c = Ground + (c - Ground) * Noise.Smooth(0f, 5f, d);
                 o = MathF.Max(o, c);
+            }
+            // the wards: the rock cut down to their level right to their edges, and what is lower built up to it in under their
+            // walls. A lower ward runs on under the wall of a higher one, up to WardStep from its face
+            float lv = float.MinValue, lv0 = float.MaxValue;
+            foreach (var w in Wards)
+            {
+                float din = w.Inside(lx, lz);
+                if (din <= 0f) continue;
+                lv0 = MathF.Min(lv0, w.Y);
+                if (din > WardStep) lv = MathF.Max(lv, w.Y);
+            }
+            if (lv0 < float.MaxValue)
+            {
+                if (lv == float.MinValue) lv = lv0;
+                float u = InWards(lx, lz);
+                o = MathF.Min(o, lv + 60f * (1f - Noise.Smooth(0f, 1.6f, u)));
+                o = MathF.Max(o, lv - 60f * (1f - Noise.Smooth(WardStep, WardStep + 0.6f, u)));
             }
             return world + (o - world) * Noise.Smooth(0f, 8f, -outside);
         }

@@ -62,10 +62,12 @@ namespace Hearthwick.Characters
             {
                 // a short sleeve with a hem, bare (or other) arm below
                 float yh = -UpperArmLen * 0.55f;
-                Taper(b, Vector3.Zero, new Vector3(0, yh, 0), ArmR + 0.004f, ArmR + 0.002f, sleeve);
+                if (Rich) Cloth(b, 0f, yh, ArmR + 0.004f, ArmR + 0.004f, sleeve, yh * 0.5f, side);
+                else Taper(b, Vector3.Zero, new Vector3(0, yh, 0), ArmR + 0.004f, ArmR + 0.002f, sleeve);
                 b.Tube(Ring(new Vector3(0, yh, 0), ArmR + 0.003f, Vector3.Up), 0.009f, (o.Cuff?.Invoke(a) ?? sleeve.Darkened(0.1f)), 6, false);
                 Taper(b, new Vector3(0, yh + 0.01f, 0), new Vector3(0, -UpperArmLen, 0), ArmR - 0.004f, ElbowR - 0.003f, fore.Value);
             }
+            else if (Rich && o.SleevePattern == null && sleeve != a.SkinC) Cloth(b, 0f, -UpperArmLen, ArmR + 0.002f, ElbowR, sleeve, -UpperArmLen, side);
             else Patterned(b, o.SleevePattern, () => Taper(b, Vector3.Zero, new Vector3(0, -UpperArmLen, 0), ArmR, ElbowR - 0.002f, sleeve));
         }
 
@@ -78,7 +80,8 @@ namespace Hearthwick.Characters
             Patterned(b, o.Forearm == null ? o.SleevePattern : null, () =>
             {
                 b.Sphere(Vector3.Zero, ElbowR, fore, 10, 16);
-                Taper(b, Vector3.Zero, wrist, ElbowR, WristR, fore);
+                if (Rich && o.Forearm == null && o.SleevePattern == null && !o.WideSleeves && fore != a.SkinC) Cloth(b, 0f, -ForearmLen, ElbowR, WristR + 0.003f, fore, 0f, side + 3);
+                else Taper(b, Vector3.Zero, wrist, ElbowR, WristR, fore);
             });
             if (o.WideSleeves)
             {
@@ -94,6 +97,12 @@ namespace Hearthwick.Characters
                 var cuff = o.Cuff(a);
                 var prof = new List<Vector2> { new(WristR + 0.002f, -ForearmLen + 0.04f), new(WristR + 0.012f, -ForearmLen + 0.03f), new(WristR + 0.014f, -ForearmLen + 0.004f), new(WristR + 0.003f, -ForearmLen - 0.004f) };
                 b.Lathe(Vector3.Zero, prof, cuff, 16);
+                if (Rich)
+                {
+                    // sewn along its edge and buttoned at the outside
+                    b.Tube(Ring(new Vector3(0, -ForearmLen + 0.026f, 0), WristR + 0.0138f, Vector3.Up), 0.0016f, cuff.Luminance > 0.55f ? cuff.Darkened(0.28f) : cuff.Lightened(0.35f), 4, false);
+                    b.Ellipsoid(new Vector3(side * (WristR + 0.013f), -ForearmLen + 0.014f, 0), new Vector3(0.0035f, 0.0062f, 0.0062f), Brass, 5, 8);
+                }
             }
             using (b.PushXf(wrist)) BuildHand(b, o.Hand(a), side);
         }
@@ -101,6 +110,8 @@ namespace Hearthwick.Characters
         /// <summary>A mitten hand under the wrist: a soft paddle (palm toward the body) and a thumb pointing forward.</summary>
         public static void BuildHand(MeshBuilder b, Color c, int side)
         {
+            using var _ = b.Of(Finish.Leather);        // (gloves; a bare hand is skin by its colour)
+            if (Rich) { Fingers(b, c, side); return; }
             b.SuperEllipsoid(new Vector3(0, -0.05f, -0.004f), new Vector3(0.037f, 0.058f, 0.05f), 2.5f, 2.3f, c, 12, 18);
             var root = new Vector3(-side * 0.014f, -0.026f, -0.024f);
             var pts = MeshBuilder.Bezier(root, root + new Vector3(-side * 0.01f, -0.002f, -0.026f), root + new Vector3(-side * 0.014f, -0.018f, -0.044f), root + new Vector3(-side * 0.01f, -0.034f, -0.05f), 8);
@@ -116,7 +127,8 @@ namespace Hearthwick.Characters
             Patterned(b, o.LegPattern, () =>
             {
                 b.Sphere(Vector3.Zero, ThighR, c, 10, 16);
-                Taper(b, Vector3.Zero, new Vector3(0, -ThighLen, 0), ThighR, KneeR - 0.002f, c);
+                if (Rich && o.LegPattern == null && c != a.SkinC) Cloth(b, 0f, -ThighLen, ThighR, KneeR, c, -ThighLen, side + 5);
+                else Taper(b, Vector3.Zero, new Vector3(0, -ThighLen, 0), ThighR, KneeR - 0.002f, c);
             });
         }
 
@@ -129,11 +141,35 @@ namespace Hearthwick.Characters
             Patterned(b, o.Shin == null ? o.LegPattern : null, () =>
             {
                 b.Sphere(Vector3.Zero, KneeR, c, 10, 16);
-                Taper(b, Vector3.Zero, ankle, KneeR, AnkleR, c);
+                if (Rich && o.Shin == null && o.LegPattern == null && c != a.SkinC) Cloth(b, 0f, -ShinLen, KneeR, AnkleR + 0.004f, c, -ShinLen * 0.7f, side + 7);
+                else Taper(b, Vector3.Zero, ankle, KneeR, AnkleR, c);
             });
             var shoe = a.ShoeC;
             switch (o.Shoes)
             {
+                case "boots" when Rich:
+                {
+                    using var _ = b.Of(Finish.Leather);
+                    // the shaft in soft creases, a strap with a buckle round it, a cuff turned down with a scalloped edge
+                    float y0 = -ShinLen;
+                    var shaft = new List<Vector2> { new(AnkleR + 0.003f, y0 - 0.03f), new(AnkleR + 0.013f, y0 - 0.008f), new(AnkleR + 0.0095f, y0 + 0.006f), new(AnkleR + 0.0145f, y0 + 0.022f), new(AnkleR + 0.012f, y0 + 0.036f), new(AnkleR + 0.0155f, y0 + 0.056f), new(AnkleR + 0.014f, y0 + 0.07f) };
+                    b.Lathe(Vector3.Zero, shaft, shoe, 18, colorAt: (i, j) => i % 2 == 0 ? shoe.Darkened(0.08f) : shoe);
+                    var strap = new List<Vector2> { new(AnkleR + 0.011f, y0 + 0.003f), new(AnkleR + 0.02f, y0 + 0.006f), new(AnkleR + 0.02f, y0 + 0.021f), new(AnkleR + 0.011f, y0 + 0.024f) };
+                    b.Lathe(Vector3.Zero, strap, shoe.Darkened(0.28f), 18);
+                    using (b.PushXf(new Transform3D(new Basis(Vector3.Up, side * -Mathf.Pi * 0.5f), new Vector3(side * (AnkleR + 0.021f), y0 + 0.0135f, 0))))
+                        b.Tube(RoundRect(0.024f, 0.027f, 0.005f, -0.002f, 2), 0.0036f, Brass, 5, false);
+                    var turned = new List<Vector2> { new(AnkleR + 0.012f, y0 + 0.071f), new(AnkleR + 0.021f, y0 + 0.077f), new(AnkleR + 0.027f, y0 + 0.068f), new(AnkleR + 0.029f, y0 + 0.054f), new(AnkleR + 0.0275f, y0 + 0.044f), new(AnkleR + 0.016f, y0 + 0.046f) };
+                    const int seg = 40;
+                    var g = new Vector3[turned.Count, seg];
+                    for (int i = 0; i < turned.Count; i++)
+                        for (int j = 0; j < seg; j++)
+                        {
+                            float t = Mathf.Tau * j / seg, dip = i is >= 3 and <= 5 ? 0.008f * Mathf.Abs(Mathf.Sin(t * 5f)) : 0f;
+                            g[i, j] = new Vector3(Mathf.Sin(t) * turned[i].X, turned[i].Y - dip, -Mathf.Cos(t) * turned[i].X);
+                        }
+                    b.Grid(g, shoe.Lightened(0.16f), wrapU: true, colorAt: (i, j) => shoe.Lightened(i < 3 ? 0.18f : 0.06f), inside: (i, j) => new Vector3(0, g[i, j].Y, 0));
+                    break;
+                }
                 case "boots":
                 {
                     // a soft boot shaft over the ankle with a turned-down cuff
@@ -177,6 +213,7 @@ namespace Hearthwick.Characters
             Color sole = style == "sabatons" ? Palette.Metal[1].Darkened(0.2f) : IsDark(shoe) ? Sole.Darkened(0.35f) : Sole;
             float toe = style == "slippers" ? -0.16f : -0.15f, heel = 0.07f;
             float hw = style == "shoes" ? 0.064f : 0.069f;
+            bool rich = Rich && style != "sabatons";
             // the sole: a flat rounded slab, a touch wider than the upper
             ShoeLoft(b, sole, heel + 0.006f, toe - 0.008f, z => hw + 0.006f, z => sy, z => sy + (style == "slippers" ? 0.014f : 0.024f), 4f);
             // the upper: a low toe box rising to the ankle
@@ -186,10 +223,43 @@ namespace Hearthwick.Characters
                 float h = style == "shoes" || style == "slippers" ? 0.062f : 0.072f;
                 return sy + Mathf.Lerp(h, 0.118f, Mathf.Clamp((t - 0.25f) / 0.45f, 0f, 1f));
             }
-            ShoeLoft(b, upper, heel, toe, z => hw * (z > 0.0f ? Mathf.Lerp(1f, 0.88f, z / heel) : 1f), z => sy + 0.012f, TopY, 2.4f,
-                (z, v) => upper.Darkened(0.06f * (1f - v)));
+            // (rich: creased where the foot bends)
+            float Crease(float z) => rich && z > -0.085f && z < 0f ? 0.0045f * Mathf.Max(0f, Mathf.Sin((z + 0.03f) * 190f)) : 0f;
+            ShoeLoft(b, upper, heel, toe, z => hw * (z > 0.0f ? Mathf.Lerp(1f, 0.88f, z / heel) : 1f), z => sy + 0.012f, z => TopY(z) - Crease(z), 2.4f,
+                (z, v) => upper.Darkened(0.06f * (1f - v) + 14f * Crease(z)));
+            if (rich)
+            {
+                var cap = upper.Darkened(0.2f);
+                if (style != "slippers")
+                {
+                    // a heel under it, a cap over the toes and one round the heel, a welt sewn on round the sole
+                    ShoeLoft(b, sole.Darkened(0.25f), heel + 0.007f, 0.012f, z => hw + 0.0085f, z => sy, z => sy + 0.015f, 4f, rows: 7);
+                    ShoeLoft(b, cap, -0.098f, toe - 0.003f, z => hw + 0.0035f, z => sy + 0.012f, z => TopY(z) + 0.0035f, 2.4f, rows: 9);
+                    ShoeLoft(b, cap, heel + 0.004f, 0.026f, z => hw * 0.955f, z => sy + 0.012f, z => sy + 0.075f, 2.6f, rows: 7);
+                }
+                else
+                    // an embroidered star on the toe
+                    Star(b, new Vector3(0, TopY(-0.1f) + 0.001f, -0.1f), Vector3.Up, Vector3.Forward, Vector3.Right, 0.022f, 0.009f, 5, Palette.Gold);
+                Welt(b, hw + 0.0075f, heel + 0.006f, toe - 0.008f, sy + (style == "slippers" ? 0.013f : 0.0225f), Color.Color8(232, 208, 160));
+            }
             switch (style)
             {
+                case "boots" when rich:
+                {
+                    // laces crossed through brass eyelets and tied in a bow
+                    var lace = shoe.Lightened(0.55f);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float z = -0.022f - i * 0.021f, y = TopY(z);
+                        foreach (float s in Sides)
+                        {
+                            b.Tube(new[] { new Vector3(s * 0.027f, y - 0.003f, z), new Vector3(0, y + 0.005f, z - 0.0105f), new Vector3(-s * 0.027f, TopY(z - 0.021f) - 0.004f, z - 0.021f) }, 0.0034f, lace, 5, false);
+                            b.Sphere(new Vector3(s * 0.029f, y - 0.005f, z), 0.0055f, Brass, 4, 7);
+                        }
+                    }
+                    LaceBow(b, new Vector3(0, TopY(-0.016f) + 0.007f, -0.014f), lace);
+                    break;
+                }
                 case "boots":
                     // laces across the instep
                     for (int i = 0; i < 3; i++)
@@ -226,9 +296,9 @@ namespace Hearthwick.Characters
         /// <summary>A loft along z (heel z0 to toe z1) of superellipse sections: half width w(z), bottom y0(z), top y1(z);
         /// the ends close round.</summary>
         static void ShoeLoft(MeshBuilder b, Color c, float z0, float z1, Func<float, float> w, Func<float, float> y0, Func<float, float> y1, float n,
-            Func<float, float, Color> colorAt = null)
+            Func<float, float, Color> colorAt = null, int rows = 18)
         {
-            const int rows = 18, cols = 20;
+            const int cols = 20;
             var g = new Vector3[rows + 1, cols];
             var vs = new float[rows + 1, cols];
             for (int i = 0; i <= rows; i++)

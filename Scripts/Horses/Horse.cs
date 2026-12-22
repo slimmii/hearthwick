@@ -5,6 +5,7 @@
 using System;
 using System.Text.Json.Nodes;
 using Godot;
+using Hearthwick.Ambient;
 using Hearthwick.Art;
 using Hearthwick.Characters;
 using Hearthwick.Core;
@@ -139,142 +140,36 @@ namespace Hearthwick.Horses
             if (IsInsideTree()) BuildRig();
         }
 
+        /// <summary>The nodes that move and what hangs on them (Ambient/AnimalMeshes.Horse.cs has the shapes).</summary>
         void BuildRig()
         {
             rig?.QueueFree();
             rig = new Node3D { Name = "Rig" };
             AddChild(rig);
-            var coat = Look.CoatC;
-            var light = coat.Lightened(0.25f);
-            var dark = coat.Darkened(0.35f);
-            var mane = Look.ManeC;
-            var white = Palette.White;
-            var hoof = dark.Darkened(0.3f);
-            var rr = new Random(Look.Name.GetHashCode());
-            static Vector3 P(float x, float y, float z) => new(x, y, z);
-
-            // the body: a barrel swept from chest to rump (a deep chest, a slight dip behind the withers, a round croup),
-            // paler under the belly
+            var m = AnimalMeshes.Horse(Look);
+            static MeshInstance3D Part(Mesh mesh, string name) => new() { Mesh = mesh, Name = name, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
             body = new Node3D { Name = "Body", Position = new Vector3(0, 1.05f, 0) };
             rig.AddChild(body);
-            var bb = MeshBuilder.Sculpt();
-            bb.Sweep(new[] { P(0, 0.0f, -0.6f), P(0, -0.02f, -0.36f), P(0, -0.035f, -0.08f), P(0, -0.02f, 0.22f), P(0, 0.02f, 0.5f), P(0, 0.0f, 0.68f) },
-                new[] { 0.3f, 0.375f, 0.39f, 0.385f, 0.4f, 0.33f }, new[] { 0.34f, 0.4f, 0.385f, 0.375f, 0.4f, 0.33f }, coat, 16, null, 2.3f, true,
-                (i, j) => j >= 10 && j <= 14 ? coat.Lightened(0.1f) : coat);
-            if (Look.Pattern == "pinto")
-                for (int i = 0; i < 5; i++)
-                {
-                    var p = new Vector3((float)(rr.NextDouble() - 0.5) * 0.7f, (float)(rr.NextDouble() - 0.3) * 0.4f, (float)(rr.NextDouble() - 0.5) * 1.1f);
-                    p.X = Mathf.Sign(p.X == 0 ? 1 : p.X) * 0.345f;
-                    bb.Ellipsoid(p, new Vector3(0.06f, 0.18f + (float)rr.NextDouble() * 0.1f, 0.24f), white, 6, 10);
-                }
-            if (Look.Pattern == "dapple")
-                for (int i = 0; i < 18; i++)
-                {
-                    var p = new Vector3((rr.NextDouble() < 0.5 ? -1 : 1) * 0.375f, (float)(rr.NextDouble() - 0.5) * 0.3f, (float)(rr.NextDouble() - 0.5) * 1.1f);
-                    bb.Ellipsoid(p, new Vector3(0.02f, 0.06f, 0.06f), light, 4, 6);
-                }
-            if (Look.Tack)
-            {
-                var sc = Look.SaddleC;
-                var leather = Palette.WoodDark;
-                bb.RoundBox(new Vector3(0, 0.36f, -0.08f), new Vector3(0.8f, 0.07f, 0.74f), 0.035f, sc);                         // blanket
-                foreach (float s in new[] { -1f, 1f })
-                    bb.RoundBox(new Vector3(s * 0.385f, 0.24f, -0.08f), new Vector3(0.05f, 0.3f, 0.74f), 0.025f, sc, 2);       // its flaps down the sides
-                bb.RoundBox(new Vector3(0, 0.44f, -0.08f), new Vector3(0.5f, 0.12f, 0.52f), 0.06f, leather);                    // saddle
-                bb.RoundBox(new Vector3(0, 0.51f, -0.31f), new Vector3(0.3f, 0.14f, 0.11f), 0.05f, leather);                    // pommel
-                bb.RoundBox(new Vector3(0, 0.51f, 0.16f), new Vector3(0.46f, 0.13f, 0.1f), 0.05f, leather.Lightened(0.06f));    // cantle
-                foreach (float s in new[] { -1f, 1f })
-                {
-                    bb.Beam(new Vector3(s * 0.415f, 0.38f, -0.08f), new Vector3(s * 0.44f, -0.08f, -0.08f), 0.05f, 0.02f, leather);
-                    bb.RoundBox(new Vector3(s * 0.45f, -0.14f, -0.08f), new Vector3(0.06f, 0.1f, 0.14f), 0.025f, Palette.Iron);
-                }
-            }
-            body.AddChild(bb.ToInstance("BodyMesh"));
-
-            // the neck: thick at the shoulder, arching up to the poll; the mane a ridge of overlapping locks down its crest
+            body.AddChild(Part(m.Body, "BodyMesh"));
             neck = new Node3D { Name = "Neck", Position = new Vector3(0, 0.2f, -0.62f) };
             body.AddChild(neck);
-            var nb = MeshBuilder.Sculpt();
-            nb.Sweep(new[] { P(0, -0.12f, 0.12f), P(0, 0.12f, -0.02f), P(0, 0.38f, -0.2f), P(0, 0.6f, -0.34f) },
-                new[] { 0.25f, 0.23f, 0.185f, 0.16f }, new[] { 0.33f, 0.28f, 0.215f, 0.18f }, coat, 14, null, 2.2f);
-            for (int i = 0; i < 7; i++)
-            {
-                float t = i / 6f;
-                var a = new Vector3(0, 0.02f + t * 0.66f, 0.2f - t * 0.44f);
-                nb.Sweep(new[] { a + P(0, 0.07f, 0.03f), a + P(0.02f * (i % 2 * 2 - 1), 0f, 0.1f), a + P(0.05f * (i % 2 * 2 - 1), -0.13f, 0.11f) },
-                    new[] { 0.06f, 0.085f, 0.03f }, new[] { 0.07f, 0.09f, 0.03f }, i % 2 == 0 ? mane : mane.Lightened(0.06f), 8);
-            }
-            neck.AddChild(nb.ToInstance("NeckMesh"));
-
-            // the head: a broad forehead and round cheeks tapering to a soft, paler muzzle; big eyes, leaf ears, a forelock
+            neck.AddChild(Part(m.Neck, "NeckMesh"));
             head = new Node3D { Name = "Head", Position = new Vector3(0, 0.62f, -0.36f), Rotation = new Vector3(-0.5f, 0, 0) };
             neck.AddChild(head);
-            var hb = MeshBuilder.Sculpt();
-            var muzzle = Look.Pattern == "blaze" ? white : light;
-            hb.Sweep(new[] { P(0, 0.04f, 0.04f), P(0, 0.05f, -0.12f), P(0, 0.01f, -0.3f), P(0, -0.035f, -0.43f), P(0, -0.04f, -0.52f) },
-                new[] { 0.17f, 0.2f, 0.165f, 0.15f, 0.155f }, new[] { 0.18f, 0.215f, 0.17f, 0.14f, 0.135f }, coat, 14, null, 2.4f, true,
-                (i, j) => i >= 3 ? muzzle : coat);
-            foreach (float s in new[] { -1f, 1f })
-                hb.Ellipsoid(new Vector3(s * 0.1f, -0.05f, -0.07f), new Vector3(0.115f, 0.15f, 0.15f), coat, 7, 10);                             // cheeks
-            if (Look.Pattern == "blaze") hb.Beam(new Vector3(0, 0.245f, -0.08f), new Vector3(0, 0.1f, -0.42f), 0.085f, 0.05f, white);
-            foreach (float s in new[] { -1f, 1f })
-            {
-                hb.Ellipsoid(new Vector3(s * 0.07f, 0.0f, -0.652f), new Vector3(0.03f, 0.024f, 0.014f), Palette.Ink, 4, 8);                      // nostrils
-                hb.Ellipsoid(new Vector3(s * 0.178f, 0.085f, -0.2f), new Vector3(0.02f, 0.068f, 0.056f), Palette.Ink, 6, 10);                    // eyes
-                hb.Sphere(new Vector3(s * 0.193f, 0.11f, -0.222f), 0.018f, white, 4, 6);
-                // ears: a rounded leaf with a pink inside, turned a little outward
-                using (hb.PushXf(new Transform3D(new Basis(Vector3.Back, -s * 0.35f) * new Basis(Vector3.Right, 0.15f), new Vector3(s * 0.105f, 0.2f, 0.0f))))
-                {
-                    hb.Ellipsoid(new Vector3(0, 0.1f, 0), new Vector3(0.062f, 0.13f, 0.04f), coat, 6, 8);
-                    hb.Ellipsoid(new Vector3(0, 0.1f, -0.022f), new Vector3(0.036f, 0.095f, 0.025f), Palette.Hex("#f3b2b2"), 5, 8);
-                }
-            }
-            hb.Sweep(new[] { P(0, 0.2f, 0.05f), P(0, 0.25f, -0.08f), P(0.02f, 0.2f, -0.2f), P(0.03f, 0.13f, -0.25f) },
-                new[] { 0.07f, 0.1f, 0.08f, 0.025f }, new[] { 0.05f, 0.06f, 0.05f, 0.02f }, mane, 8);                                           // forelock
-            if (Look.Tack)
-            {
-                hb.RoundBox(new Vector3(0, -0.02f, -0.39f), new Vector3(0.345f, 0.31f, 0.045f), 0.02f, Palette.WoodDark, 1);                     // noseband
-                hb.RoundBox(new Vector3(0, 0.04f, -0.13f), new Vector3(0.43f, 0.045f, 0.045f), 0.015f, Palette.WoodDark, 1);                     // browband
-                foreach (float s in new[] { -1f, 1f })
-                {
-                    hb.Beam(new Vector3(s * 0.175f, -0.02f, -0.39f), new Vector3(s * 0.21f, 0.04f, -0.13f), 0.02f, 0.04f, Palette.WoodDark);     // cheek straps
-                    hb.Sphere(new Vector3(s * 0.178f, -0.06f, -0.39f), 0.03f, Palette.Gold, 4, 8);                                               // bit rings
-                }
-            }
-            head.AddChild(hb.ToInstance("HeadMesh"));
-
-            // the tail: a full plume from the dock, swelling and then tapering to a point
+            head.AddChild(Part(m.Head, "HeadMesh"));
             tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.25f, 0.82f) };
             body.AddChild(tail);
-            var tb = MeshBuilder.Sculpt();
-            tb.Sweep(new[] { P(0, 0.02f, -0.12f), P(0, 0.0f, 0.1f), P(0, -0.2f, 0.24f), P(0, -0.5f, 0.27f), P(0, -0.76f, 0.22f), P(0, -0.9f, 0.16f) },
-                new[] { 0.06f, 0.1f, 0.14f, 0.15f, 0.11f, 0f }, new[] { 0.06f, 0.09f, 0.12f, 0.13f, 0.1f, 0f }, mane, 10);
-            tb.Sweep(new[] { P(0.06f, -0.1f, 0.2f), P(0.09f, -0.4f, 0.26f), P(0.07f, -0.68f, 0.24f) }, new[] { 0.05f, 0.07f, 0f }, new[] { 0.05f, 0.07f, 0f }, mane.Lightened(0.06f), 8);
-            tail.AddChild(tb.ToInstance("TailMesh"));
-
-            // legs: LF, RF, LH, RH: a muscled forearm / thigh (fuller behind) narrowing to the knee, a slim cannon widening
-            // at the fetlock, a broad dark hoof
+            tail.AddChild(Part(m.Tail, "TailMesh"));
+            // legs: LF, RF, LH, RH
             var hips = new[] { new Vector3(-0.22f, -0.18f, -0.5f), new Vector3(0.22f, -0.18f, -0.5f), new Vector3(-0.22f, -0.18f, 0.5f), new Vector3(0.22f, -0.18f, 0.5f) };
             for (int i = 0; i < 4; i++)
             {
-                bool sock = Look.Pattern == "socks" || (Look.Pattern == "pinto" && i % 2 == 0);
-                bool hind = i >= 2;
-                float m = hind ? 1.15f : 1f;
                 upper[i] = new Node3D { Name = "Leg" + i, Position = hips[i] };
                 body.AddChild(upper[i]);
-                var ub = MeshBuilder.Sculpt();
-                ub.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0.16f), new Vector2(0.13f * m, 0.12f), new Vector2(0.165f * m, 0.0f), new Vector2(0.155f * m, -0.14f),
-                    new Vector2(0.12f, -0.3f), new Vector2(0.105f, -0.4f), new Vector2(0.11f, -0.45f), new Vector2(0f, -0.47f) }, coat, 12, hind ? 1.25f : 1.1f);
-                upper[i].AddChild(ub.ToInstance("Upper"));
+                upper[i].AddChild(Part(i < 2 ? m.Fore : m.Thigh, "Upper"));
                 lower[i] = new Node3D { Name = "Lower", Position = new Vector3(0, -0.42f, 0) };
                 upper[i].AddChild(lower[i]);
-                var lb = MeshBuilder.Sculpt();
-                var shin = sock ? white : coat;
-                lb.Lathe(Vector3.Zero, new[] { new Vector2(0f, 0.05f), new Vector2(0.1f, 0.03f), new Vector2(0.105f, -0.03f), new Vector2(0.085f, -0.14f), new Vector2(0.085f, -0.24f),
-                    new Vector2(0.11f, -0.31f), new Vector2(0.105f, -0.35f) }, shin, 12);
-                lb.Lathe(Vector3.Zero, new[] { new Vector2(0.1f, -0.33f), new Vector2(0.125f, -0.345f), new Vector2(0.145f, -0.44f), new Vector2(0.14f, -0.455f), new Vector2(0f, -0.455f) }, hoof, 12);
-                lower[i].AddChild(lb.ToInstance("LowerMesh"));
+                lower[i].AddChild(Part(i % 2 == 0 ? m.LeftShin : m.RightShin, "LowerMesh"));
             }
         }
 
@@ -283,6 +178,8 @@ namespace Hearthwick.Horses
         public Vector3 InteractPoint => GlobalPosition + Vector3.Up * 1f;
         public float InteractRadius => 2.6f;
         public string InteractPrompt => Loc.F("Ride {0}", Look.Name);
+        public string InteractTitle => Look.Name;
+        public string InteractVerb => Loc.T("Ride");
         public bool CanInteract(PlayerCharacter p) => Rider == null && p.Riding == null && !Puppet;
         public void Interact(PlayerCharacter p) => GameWorld.Current.Feature<HorsesFeature>()?.Mount(this);
 

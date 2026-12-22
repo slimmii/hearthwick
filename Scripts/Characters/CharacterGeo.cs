@@ -262,12 +262,45 @@ namespace Hearthwick.Characters
         public float CrownBack = 0.3f, CrownSide;
         /// <summary>A hat's lower rim (head height): above it the shell is kept within HatFit so the hat fits.</summary>
         public float Cap = 99f;
+        /// <summary>What is worn is a band with its foot at Cap, open on top.</summary>
+        public bool Circlet;
         public float TopHole;
         public Func<float, float, float> Bump;
         public int Seed = 1;
         public float Light = 0.07f, Dark = 0.1f, Inner = 0.22f;
 
         public const float HatFit = 0.034f;
+
+        /// <summary>The locks laid over it (CharacterParts.Detail.cs): a row round the edge and one over that, from the crown. 0: none.</summary>
+        public int Under = 22, Over = 12;
+        public float LockW = 0.05f, LockD = 0.018f, Sweep = 0.35f, Flick = 0.014f, OverReach = 0.92f;
+
+        Vector3[,] outer;
+        int outerCols;
+
+        /// <summary>The shell's outside at azimuth phi, t of the way from the crown to its edge (past 1: on in the same direction),
+        /// and the way it looks there. After Build.</summary>
+        public (Vector3 P, Vector3 N) On(float phi, float t)
+        {
+            float f = Mathf.PosMod(phi / Mathf.Tau, 1f) * outerCols, r = Mathf.Min(t, 1f) * (NA - 1);
+            int j0 = (int)f % outerCols, j1 = (j0 + 1) % outerCols, i0 = Mathf.Clamp((int)r, 0, NA - 2);
+            float u = f - Mathf.Floor(f), v = r - i0;
+            Vector3 a = outer[i0, j0], b = outer[i0, j1], c = outer[i0 + 1, j0], d = outer[i0 + 1, j1];
+            var p = a.Lerp(b, u).Lerp(c.Lerp(d, u), v);
+            var down = c.Lerp(d, u) - a.Lerp(b, u); var along = outer[i0 + 1, j1] - outer[i0 + 1, j0];
+            var n = along.Cross(down);
+            var o = new Vector3(p.X, p.Y * 0.4f, p.Z);
+            if (n.LengthSquared() < 1e-14f) n = o;
+            if (n.Dot(o) < 0) n = -n;
+            if (t > 1f)
+            {
+                var way = (outer[NA - 1, j0] - outer[NA - 4, j0]).Normalized();
+                p += way * (t - 1f) * outer[0, 0].DistanceTo(outer[NA - 1, j0]) * 1.3f;
+            }
+            return (p, n.Normalized());
+        }
+
+        const int NA = 24;
 
         static float Hash(int i, int seed)
         {
@@ -359,8 +392,9 @@ namespace Hearthwick.Characters
 
         public void Build(MeshBuilder b, Color c, int cols = 128)
         {
-            const int NA = 24, NB = 6, NC = 6, NL = 5;
+            const int NB = 6, NC = 6, NL = 5;
             edgeKeys = EdgeKeys();
+            outer = new Vector3[NA, cols]; outerCols = cols;
             bool lip = TopHole > 0.01f;
             int rows = (lip ? NL : 0) + NA + NB + NC;
             int outer0 = lip ? NL : 0;
@@ -422,12 +456,12 @@ namespace Hearthwick.Characters
                     th *= 1f - Groove * notch * Smooth(0.08f, 0.55f, s);
                     if (Bump != null) th += Bump(s, phi);
                     float y = hp[i].Y;
-                    if (y > Cap - 0.03f) th = Mathf.Lerp(th, Mathf.Min(th, HatFit), Smooth(Cap - 0.03f, Cap + 0.01f, y));
+                    if (y > Cap - 0.05f) th = Mathf.Lerp(th, Mathf.Min(th, HatFit), Smooth(Cap - 0.05f, Cap - 0.005f, y));
                     if (toEdge) th = Mathf.Lerp(EdgeT, th, Smooth(0f, 0.06f, total - hl[i]));
                     return th;
                 }
-                var outer = new List<Vector3>();
-                for (int i = 0; i < hp.Count; i++) outer.Add(hp[i] + hn[i] * Thick(i, !hanging));
+                var skin = new List<Vector3>();
+                for (int i = 0; i < hp.Count; i++) skin.Add(hp[i] + hn[i] * Thick(i, !hanging));
 
                 Vector3 qe, te; float tau; var innerPath = new List<Vector3>();
                 if (!hanging)
@@ -436,7 +470,7 @@ namespace Hearthwick.Characters
                     qe = -ne;
                     te = (hp[^1] - hp[Math.Max(0, hp.Count - 3)]).Normalized();
                     te = (te - ne * te.Dot(ne)).Normalized();
-                    tau = outer[^1].DistanceTo(he) + 0.004f;
+                    tau = skin[^1].DistanceTo(he) + 0.004f;
                     var ie = he - ne * 0.004f;
                     innerPath.Add(ie);
                     innerPath.Add(ie - ne * 0.012f - te * 0.012f);
@@ -445,7 +479,7 @@ namespace Hearthwick.Characters
                 else
                 {
                     // below the widest point: hang straight down (or keep hugging the head), curling in at the tips
-                    var ow = outer[^1];
+                    var ow = skin[^1];
                     var hw = new Vector3(hn[^1].X, 0, hn[^1].Z);
                     hw = hw.LengthSquared() > 1e-6f ? hw.Normalized() : new Vector3(ow.X, 0, ow.Z).Normalized();
                     float yw = ow.Y;
@@ -474,7 +508,7 @@ namespace Hearthwick.Characters
                         }
                         lower.Add(pt); lowerQ.Add(q);
                     }
-                    outer.AddRange(lower);
+                    skin.AddRange(lower);
                     qe = lowerQ[^1];
                     te = (lower[^1] - lower[Math.Max(0, lower.Count - 3)]).Normalized();
                     te = (te - qe * te.Dot(qe)).Normalized();
@@ -483,14 +517,14 @@ namespace Hearthwick.Characters
                     innerPath.Add(hp[^1] - hn[^1] * 0.01f);
                     innerPath.Add(hp[^1] * 0.8f);
                 }
-                var oe = outer[^1];
-                var ra = Resample(outer, NA);
+                var oe = skin[^1];
+                var ra = Resample(skin, NA);
                 var ri = Resample(innerPath, NC + 1);
                 var ie2 = ri[0];
                 int r = 0;
                 if (lip)
                 {
-                    var o0 = outer[0]; var h0 = hp[0]; var n0 = hn[0];
+                    var o0 = skin[0]; var h0 = hp[0]; var n0 = hn[0];
                     var t0 = (hp[1] - hp[0]).Normalized();
                     var i0 = h0 - n0 * 0.004f;
                     var mid = (o0 + i0) * 0.5f; float rad = o0.DistanceTo(i0) * 0.5f;
@@ -500,7 +534,7 @@ namespace Hearthwick.Characters
                         g[r++, j] = mid + (i0 - mid) * Mathf.Cos(a) - t0 * rad * Mathf.Sin(a);
                     }
                 }
-                for (int s = 0; s < NA; s++) g[r++, j] = ra[s];
+                for (int s = 0; s < NA; s++) { outer[s, j] = ra[s]; g[r++, j] = ra[s]; }
                 {
                     var mid = (oe + ie2) * 0.5f; float rad = oe.DistanceTo(ie2) * 0.5f;
                     for (int s = 1; s <= NB; s++)
@@ -568,10 +602,22 @@ namespace Hearthwick.Characters
             return (CR(k[i0].rx, k[i].rx, k[i + 1].rx, k[i3].rx), CR(k[i0].rz, k[i].rz, k[i + 1].rz, k[i3].rz), Mathf.Lerp(k[i].n, k[i + 1].n, t));
         }
 
+        /// <summary>How deep the cloth's folds are (0: none): gathered over the belt, drawn from the armpits to the waist.</summary>
+        public float Folds;
+
+        float Fold(float y, float a)
+        {
+            float s = Mathf.Abs(Mathf.Sin(a));
+            float belt = Mathf.Max(0f, 1f - Mathf.Abs(y - 0.118f) / 0.055f) * (0.5f + 0.5f * Mathf.Sin(a * 11f + 2f * Mathf.Sin(a * 3f))) * 0.0065f;
+            float drag = Mathf.Max(0f, 1f - Mathf.Abs(y - 0.27f - (s - 0.6f) * 0.16f) / 0.03f) * 0.0045f * s * s * s + Mathf.Max(0f, 1f - Mathf.Abs(y - 0.215f - (s - 0.7f) * 0.2f) / 0.026f) * 0.004f * s * s;
+            return (belt + drag) * Folds;
+        }
+
         /// <summary>The surface at height y and angle a (0 = front / -z, positive toward +x), pushed out by off.</summary>
         public Vector3 Point(float y, float a, float off = 0f)
         {
             var (rx, rz, n) = At(y);
+            if (Folds > 0f) { float f = Fold(y, a); rx += f; rz += f; }
             var p = new Vector3(rx * SPow(Mathf.Sin(a), 2f / n), y, -rz * SPow(Mathf.Cos(a), 2f / n));
             return off == 0f ? p : p + Normal(y, a) * off;
         }
@@ -609,8 +655,18 @@ namespace Hearthwick.Characters
                     float a = Mathf.Tau * j / cols;
                     g[i, j] = i == 0 || i == rows + 1 ? new Vector3(0, ys[i], 0) : Point(ys[i], a);
                 }
-            b.Grid(g, colorAt(0.2f, 0f), wrapU: true, colorAt: (i, j) => colorAt(ys[i], Mathf.Tau * j / cols), inside: (i, j) => new Vector3(0, ys[i], 0));
+            b.Grid(g, colorAt(0.2f, 0f), wrapU: true, inside: (i, j) => new Vector3(0, ys[i], 0), colorAt: (i, j) =>
+            {
+                var c = colorAt(ys[i], Mathf.Tau * j / cols);
+                if (Folds <= 0f) return c;
+                float k = 13f * Fold(ys[i], Mathf.Tau * j / cols) - 0.03f;
+                return k > 0 ? c.Lightened(Mathf.Min(k, 0.12f)) : c.Darkened(-k);
+            });
         }
+
+        /// <summary>The skirt hung last, its rows from the waist down, and whether it goes all round.</summary>
+        public Vector3[,] LastSkirt;
+        public bool LastRing;
 
         /// <summary>A flat strip (strap, sash, trim) along the surface through (y, angle) points, w wide, lifted off.</summary>
         public void Strip(MeshBuilder b, IList<(float y, float a)> pts, float w, float thick, Color c, float off = 0.004f, int sub = 4)
@@ -690,6 +746,9 @@ namespace Hearthwick.Characters
             return new Transform3D(new Basis(xa, ya, z), p + n * lift);
         }
 
+        /// <summary>The pleats round a skirt, -1 .. 1: even ones, or (with folds) of cloth that falls as it likes.</summary>
+        float Pleat(float a, int pleats) => Folds <= 0f ? Mathf.Cos(pleats * a) : 0.7f * Mathf.Cos(pleats * a + 0.8f * Mathf.Sin(a * 2f + 1f)) + 0.3f * Mathf.Cos(pleats * 2 * a + 1.3f * Mathf.Sin(3f * a));
+
         /// <summary>A skirt hanging from height top to bottom: starts on the body, flares by `flare` at the hem with soft
         /// pleats (count, depth), double sided (the inside darker). Returns the hem's points (for trims).</summary>
         public List<Vector3> Skirt(MeshBuilder b, float top, float bottom, float flare, Color c, int pleats = 10, float pleatDepth = 0.06f,
@@ -713,14 +772,20 @@ namespace Hearthwick.Characters
                 for (int j = 0; j < C; j++)
                 {
                     float a = Mathf.Lerp(a0, a1, j / (float)cols);
-                    float pl = 1f + pleatDepth * Mathf.Pow(t, 1.2f) * Mathf.Cos(pleats * a);
+                    float pl = 1f + pleatDepth * (Folds > 0f ? 0.2f + 0.8f * Mathf.Pow(t, 1.2f) : Mathf.Pow(t, 1.2f)) * Pleat(a, pleats);
                     float yy = y + frontLift * t * Mathf.Max(0f, Mathf.Cos(a));
                     float o = off * Mathf.Min(1f, t * 4f + 0.3f);
                     g[i, j] = new Vector3((rx + o) * pl * SPow(Mathf.Sin(a), 2f / n), yy, -(rz + o) * pl * SPow(Mathf.Cos(a), 2f / n));
                 }
             }
+            LastSkirt = g; LastRing = ring;
+            // (the folds are painted too: lighter on their backs, darker between them)
             b.Grid(g, c, wrapU: ring, inside: (i, j) => new Vector3(0, g[i, j].Y, 0), doubleSided: true,
-                colorAt: colorAt == null ? null : (i, j) => colorAt(i / (float)rows, j / (float)cols),
+                colorAt: colorAt != null ? (i, j) => colorAt(i / (float)rows, j / (float)cols) : Folds <= 0f ? null : (i, j) =>
+                {
+                    float k = Pleat(Mathf.Lerp(a0, a1, j / (float)cols), pleats) * Mathf.Min(1f, 1.5f * pleatDepth / 0.06f) * 0.09f - 0.03f;
+                    return k > 0 ? c.Lightened(k) : c.Darkened(-k);
+                },
                 backColorAt: (i, j) => (inner ?? (colorAt?.Invoke(i / (float)rows, j / (float)cols) ?? c).Darkened(0.3f)));
             var hem = new List<Vector3>();
             for (int j = 0; j <= cols; j++) hem.Add(g[rows, ring ? j % cols : Math.Min(j, cols)]);

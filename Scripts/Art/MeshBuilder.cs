@@ -11,7 +11,7 @@ using Godot;
 
 namespace Hearthwick.Art
 {
-    public sealed class MeshBuilder
+    public sealed partial class MeshBuilder
     {
         sealed class Surf
         {
@@ -47,17 +47,35 @@ namespace Hearthwick.Art
         /// <summary>A builder for a part of a character or a horse: chunky and faceted when FacetedCharacters.</summary>
         public static MeshBuilder Sculpt() => FacetedCharacters ? new MeshBuilder { Coarse = 3, Facet = 0.3f } : new MeshBuilder();
 
+        /// <summary>What the parts to come are made of (Art/Finish.cs); Auto: what their colour is of in the palette. Only the toon
+        /// materials show it.</summary>
+        public Finish Finish = Finish.Auto;
+        /// <summary>How coarse the grain of a toon material is: this many times the usual (what is as large as a hill shows the
+        /// repeats of a grain made for a house).</summary>
+        public float Grain = 1f;
+        /// <summary>Colours that are of something here, whatever they are elsewhere, with their shades (a character's skin).</summary>
+        public List<(Color C, Finish F)> Finishes;
+        /// <summary>How wide (metres, at most) the edges of boxes and the rims of cylinders are bevelled, so they catch the light; 0
+        /// leaves them sharp. The corners are the same ones: it costs triangles, no vertices.</summary>
+        public float Bevel = World.GraphicsFeature.Started.PlainShapes ? 0f : Edge;
+        public const float Edge = 0.022f;
+        /// <summary>How strongly the creases are shaded when the mesh is made (Art/Occlusion.cs), and the height of the ground it
+        /// stands on, if it does.</summary>
+        public float Shade = 1f, Ground = float.NaN;
+
         public MeshBuilder(Material m = null) { Use(m ?? Mat.Toon); }
 
         int Less(int n, int min) => Coarse > 1 ? Math.Max(min, (n + Coarse - 1) / Coarse) : n;
 
         public int VertexCount { get { int n = 0; foreach (var s in surfs.Values) n += s.V.Count; return n; } }
+        public int TriangleCount { get { int n = 0; foreach (var s in surfs.Values) n += s.I.Count / 3; return n; } }
         public bool IsEmpty => VertexCount == 0;
 
         public MeshBuilder Use(Material m)
         {
             m ??= Mat.Toon;
             curMat = m;
+            (toon, plain) = Mat.Kind(m);
             if (!surfs.TryGetValue(m, out cur)) { cur = new Surf(); surfs[m] = cur; order.Add(m); }
             return this;
         }
@@ -82,9 +100,62 @@ namespace Hearthwick.Art
         {
             cur.V.Add(Xf * p);
             cur.N.Add((normalBasis * n).Normalized());
-            cur.C.Add(c);
-            cur.UV.Add(UvOverride ?? uv);
+            cur.C.Add(toon ? Finished(c) : c);
+            cur.UV.Add(UvOverride ?? (toon ? uv / Grain : uv));
+            shaded = false;
             return cur.V.Count - 1;
+        }
+
+        /// <summary>The current material is a toon one; it has no pattern (its UVs are metres, for the grain).</summary>
+        bool toon, plain;
+        Color lastC, lastF;
+        Finish lastFor;
+        bool anyLast;
+
+        /// <summary>The colour with its finish in the alpha.</summary>
+        Color Finished(Color c)
+        {
+            if (anyLast && c == lastC && Finish == lastFor) return lastF;
+            lastC = c; lastFor = Finish; anyLast = true;
+            return lastF = new Color(c.R, c.G, c.B, Art.Finishes.Alpha(FinishOf(c)));
+        }
+
+        Finish FinishOf(Color c)
+        {
+            if (Finishes != null) foreach (var (fc, f) in Finishes) if (Art.Finishes.ShadeOf(c, fc)) return f;
+            if (Finish != Finish.Auto) return Finish;
+            if (!plain && Mat.FinishOf(curMat) is var m && m != Finish.Auto) return m;
+            return Art.Finishes.Of(c);
+        }
+
+        sealed class FinishScope : IDisposable
+        {
+            readonly MeshBuilder b; readonly Finish saved;
+            public FinishScope(MeshBuilder b, Finish f) { this.b = b; saved = b.Finish; b.Finish = f; }
+            public void Dispose() => b.Finish = saved;
+        }
+
+        /// <summary>What is built until the returned scope is disposed is made of f.</summary>
+        public IDisposable Of(Finish f) => new FinishScope(this, f);
+
+        /// <summary>A plain box's or beam's UVs: metres over the face, the grain along its longest side, from a place of its own.</summary>
+        static Vector2 GrainUv(Vector3 p, int face, int along, Vector2 off)
+        {
+            int a = (face + 1) % 3, w = (face + 2) % 3;
+            return (a == along ? new Vector2(p[w], p[a]) : new Vector2(p[a], p[w])) + off;
+        }
+
+        static int Longest(Vector3 s) => s.X >= s.Y && s.X >= s.Z ? 0 : s.Y >= s.Z ? 1 : 2;
+
+        /// <summary>Planks and beams are not all of one tree: a wooden part's own shade of its colour, by where it is.</summary>
+        Color Board(Color c, Vector3 at, out Vector2 off)
+        {
+            var q = Xf * at;
+            float h = Faceted.H((int)MathF.Round(q.X * 61f) + (int)MathF.Round(q.Y * 87f) * 31, (int)MathF.Round(q.Z * 73f));
+            off = new Vector2(h * 7.3f, h * 3.1f);
+            if (!toon || FinishOf(c) != Finish.Wood) return c;
+            float k = 0.94f + 0.1f * h;
+            return new Color(Mathf.Min(1f, c.R * k), Mathf.Min(1f, c.G * k), Mathf.Min(1f, c.B * k), c.A);
         }
 
         /// <summary>A triangle of vertices already added; the winding is fixed so the face points along the vertex normals.</summary>
@@ -122,6 +193,41 @@ namespace Hearthwick.Art
             Tri(a, b, d);
         }
 
+        /// <summary>A flat convex polygon, its corners in order, that faces `way` (roughly: its own normal, whichever side of it looks
+        /// there). uv: in metres (the grain runs along v); without it, projected as Quad does.</summary>
+        public void Fan(Color c, Vector3 way, ReadOnlySpan<Vector3> p, ReadOnlySpan<Vector2> uv = default)
+        {
+            var n = Vector3.Zero;
+            for (int i = 1; i + 1 < p.Length; i++) n += (p[i] - p[0]).Cross(p[i + 1] - p[0]);
+            float l = n.Length();
+            if (l < 1e-10f) return;
+            n *= n.Dot(way) < 0f ? -1f / l : 1f / l;
+            float ax = Mathf.Abs(n.X), ay = Mathf.Abs(n.Y), az = Mathf.Abs(n.Z);
+            int first = -1;
+            for (int i = 0; i < p.Length; i++)
+            {
+                Vector2 t;
+                if (uv.Length > 0) t = uv[i];
+                else { var q = Xf * p[i]; t = (ay >= ax && ay >= az ? new Vector2(q.X, q.Z) : ax >= az ? new Vector2(q.Z, -q.Y) : new Vector2(q.X, -q.Y)) / UvScale; }
+                int v = Vert(p[i], n, c, t);
+                if (first < 0) first = v;
+                else if (i > 1) Tri(first, v - 1, v);
+            }
+        }
+
+        /// <summary>A box turned to stand on a face: its middle c, u along the face, n out of it, up across both; sharp: without bevelled
+        /// edges (a dozen triangles).</summary>
+        public void Slab(Vector3 c, Vector3 u, Vector3 n, Vector3 size, Color col, bool sharp = false)
+        {
+            float was = Bevel;
+            if (sharp) Bevel = 0f;
+            var saved = Xf;
+            Xf = saved * new Transform3D(new Basis(u, n.Cross(u).Normalized() is var up && up.Dot(Vector3.Up) < 0f ? -up : up, n), c);
+            Box(Vector3.Zero, size, col);
+            Xf = saved;
+            Bevel = was;
+        }
+
         Vector2[] PlanarUv(Vector3 n, params Vector3[] ps)
         {
             // project on the plane most facing the normal; world-ish metres (local to Xf) / UvScale
@@ -140,21 +246,52 @@ namespace Hearthwick.Art
 
         static readonly Vector3[] FaceN = { Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Down, Vector3.Back, Vector3.Forward };
 
-        /// <summary>An axis-aligned box (in the current transform), flat shaded.</summary>
+        /// <summary>An axis-aligned box (in the current transform), flat shaded, its edges bevelled (Bevel).</summary>
         public void Box(Vector3 center, Vector3 size, Color c, bool bottom = true, bool top = true)
         {
-            var h = size * 0.5f;
-            foreach (var n in FaceN)
+            var h = (size * 0.5f).Abs();
+            c = Board(c, center, out var off);
+            int along = Longest(h);
+            float least = Mathf.Min(h.X, Mathf.Min(h.Y, h.Z));
+            float r = bottom && top ? Mathf.Min(Bevel, least * 0.42f) : 0f;
+            if (r < 0.0025f) r = 0f;
+            // each corner once per face: where the face ends, short of the box's edge by the bevel
+            Span<int> id = stackalloc int[24];
+            for (int f = 0; f < 6; f++)
             {
-                if (!bottom && n == Vector3.Down) continue;
-                if (!top && n == Vector3.Up) continue;
-                // two in-plane axes
-                Vector3 u = Mathf.Abs(n.Y) > 0.5f ? Vector3.Right : Vector3.Up;
-                Vector3 w = n.Cross(u);
-                Vector3 fc = center + n * h.Abs().Dot(n.Abs());
-                Vector3 hu = u * h.Abs().Dot(u.Abs()), hw = w * h.Abs().Dot(w.Abs());
-                Quad(fc - hu - hw, fc + hu - hw, fc + hu + hw, fc - hu + hw, c, n);
+                int k = f / 2;
+                float sg = f % 2 == 0 ? 1f : -1f;
+                if (k == 1 && (sg > 0 ? !top : !bottom)) continue;
+                var n = Vector3.Zero;
+                n[k] = sg;
+                for (int q = 0; q < 4; q++)
+                {
+                    int u = (k + 1) % 3, w = (k + 2) % 3, su = q is 1 or 2 ? 1 : 0, sw = q >= 2 ? 1 : 0;
+                    var p = Vector3.Zero;
+                    p[k] = sg * h[k]; p[u] = (su * 2 - 1) * (h[u] - r); p[w] = (sw * 2 - 1) * (h[w] - r);
+                    int corner = ((f % 2 == 0 ? 1 : 0) << k) | (su << u) | (sw << w);
+                    id[corner * 3 + k] = Vert(center + p, n, c, plain ? GrainUv(p, k, along, off) : PlanarUv(n, center + p)[0]);
+                    if (q == 3)
+                    {
+                        int c0 = ((f % 2 == 0 ? 1 : 0) << k), i0 = id[c0 * 3 + k], i1 = id[(c0 | 1 << u) * 3 + k], i2 = id[(c0 | 1 << u | 1 << w) * 3 + k], i3 = id[(c0 | 1 << w) * 3 + k];
+                        Tri(i0, i1, i2); Tri(i0, i2, i3);
+                    }
+                }
             }
+            if (r <= 0f) return;
+            // the bevels: a strip between two faces' corners along each edge, a triangle at each corner (their light runs from the
+            // one face's to the other's)
+            for (int k = 0; k < 3; k++)
+            {
+                int a = (k + 1) % 3, b = (k + 2) % 3;
+                for (int s = 0; s < 4; s++)
+                {
+                    int c0 = ((s & 1) << a) | ((s >> 1) << b), c1 = c0 | 1 << k;
+                    int p0 = id[c0 * 3 + a], p1 = id[c1 * 3 + a], p2 = id[c1 * 3 + b], p3 = id[c0 * 3 + b];
+                    Tri(p0, p1, p2); Tri(p0, p2, p3);
+                }
+            }
+            for (int q = 0; q < 8; q++) Tri(id[q * 3], id[q * 3 + 1], id[q * 3 + 2]);
         }
 
         /// <summary>A box between two points (a beam): its length along a->b, thickness w (x) and h (y-ish).</summary>
@@ -192,7 +329,20 @@ namespace Hearthwick.Art
             var h = size * 0.5f;
             radius = Mathf.Min(radius, Mathf.Min(h.X, Mathf.Min(h.Y, h.Z)) * 0.999f);
             if (radius < 0.002f) { Box(center, size, c); return; }
-            if (Coarse > 1) seg = 1;
+            // (a small radius needs no more: the corners' own normals round it)
+            seg = Coarse > 1 || radius < 0.014f ? 1 : radius < 0.045f ? Math.Min(seg, 2) : seg;
+            if (seg == 1)
+            {
+                // one step round an edge is a bevelled box: 44 triangles instead of 108, and it looks the same (plain ones do without
+                // where the bevel is a few centimetres)
+                float was = Bevel;
+                Bevel = Coarse > 1 && radius < 0.03f ? 0f : radius;
+                Box(center, size, c);
+                Bevel = was;
+                return;
+            }
+            c = Board(c, center, out var off);
+            int along = Longest(h);
             var inner = h - Vector3.One * radius;
             // samples along an axis of half extent e: the rounded part, then the flat part
             float[] Axis(float e, float ie)
@@ -219,7 +369,7 @@ namespace Hearthwick.Art
                         var d = qv - cl;
                         var n = d.LengthSquared() > 1e-10f ? d.Normalized() : FaceN[f];
                         var p = cl + n * radius;
-                        int vi = Vert(center + p, n, c, PlanarUv(n, center + p)[0]);
+                        int vi = Vert(center + p, n, c, plain ? GrainUv(p, k, along, off) : PlanarUv(n, center + p)[0]);
                         if (baseIdx < 0) baseIdx = vi;
                     }
                 int nb = B.Length;
@@ -238,6 +388,9 @@ namespace Hearthwick.Art
         {
             if (Coarse > 1 && Mathf.Max(radii.X, Mathf.Max(radii.Y, radii.Z)) > 0.035f) { lat = Less(lat, 3); lon = Less(lon, 5); }
             float thetaMax = Mathf.Acos(Mathf.Clamp(cut, -1f, 1f)); // from the top: 0..pi
+            // (plain: about metres, a whole number of the grain's repeats round it)
+            float mean = (radii.X + radii.Y + radii.Z) / 3f;
+            var uvBy = plain ? new Vector2(Mathf.Max(1f, MathF.Round(Mathf.Tau * mean)), Mathf.Pi * mean) : Vector2.One;
             int baseIdx = cur.V.Count;
             for (int i = 0; i <= lat; i++)
             {
@@ -249,7 +402,7 @@ namespace Hearthwick.Art
                     var unit = new Vector3(r * Mathf.Cos(p), y, r * Mathf.Sin(p));
                     var pos = center + unit * radii;
                     var n = new Vector3(unit.X / radii.X, unit.Y / radii.Y, unit.Z / radii.Z).Normalized();
-                    Vert(pos, n, c, new Vector2((float)j / lon, (float)i / lat));
+                    Vert(pos, n, c, new Vector2((float)j / lon, (float)i / lat) * uvBy);
                 }
             }
             for (int i = 0; i < lat; i++)
@@ -288,21 +441,30 @@ namespace Hearthwick.Art
             var x = (Mathf.Abs(z.Y) > 0.95f ? Vector3.Right : Vector3.Up).Cross(z).Normalized();
             var y = z.Cross(x);
             float slope = (ra - rb) / len;
+            // (plain: metres round it and along it)
+            var uvBy = plain ? new Vector2(Mathf.Tau * Mathf.Max(ra, rb), len) : Vector2.One;
+            var off = Vector2.Zero;
+            if (plain) c = Board(c, (a + b) * 0.5f, out off);
+            // the rims, bevelled where there is a flat end
+            float bevA = smooth && capA ? Mathf.Min(Bevel, Mathf.Min(ra, len) * 0.3f) : 0f, bevB = smooth && capB ? Mathf.Min(Bevel, Mathf.Min(rb, len) * 0.3f) : 0f;
+            if (bevA < 0.004f) bevA = 0f;
+            if (bevB < 0.004f) bevB = 0f;
+            int side = -1;
             if (smooth)
             {
-                int baseIdx = cur.V.Count;
+                side = cur.V.Count;
                 for (int j = 0; j <= seg; j++)
                 {
                     float p = Mathf.Tau * j / seg;
                     var dir = x * Mathf.Cos(p) + y * Mathf.Sin(p);
                     var n = (dir + z * slope).Normalized();
-                    Vert(a + dir * ra, n, c, new Vector2((float)j / seg, 0));
-                    Vert(b + dir * rb, n, c, new Vector2((float)j / seg, 1));
+                    Vert(a + z * bevA + dir * (ra - slope * bevA), n, c, new Vector2((float)j / seg, bevA / len) * uvBy + off);
+                    Vert(b - z * bevB + dir * (rb + slope * bevB), n, c, new Vector2((float)j / seg, 1f - bevB / len) * uvBy + off);
                 }
                 for (int j = 0; j < seg; j++)
                 {
                     // (a zero radius makes one of the two triangles degenerate: harmless)
-                    int v0 = baseIdx + j * 2, v1 = v0 + 1, v2 = v0 + 2, v3 = v0 + 3;
+                    int v0 = side + j * 2, v1 = v0 + 1, v2 = v0 + 2, v3 = v0 + 3;
                     Tri(v0, v2, v3);
                     Tri(v0, v3, v1);
                 }
@@ -320,20 +482,28 @@ namespace Hearthwick.Art
                     else Triangle(a + d0 * ra, a + d1 * ra, b + d1 * rb, c, n);
                 }
             }
-            if (capA && ra > 0) Disc(a, -z, x, y, ra, c, seg);
-            if (capB && rb > 0) Disc(b, z, x, y, rb, c, seg);
+            if (capA && ra > 0) Rim(Disc(a, -z, x, y, ra - bevA, c, seg), side, bevA);
+            if (capB && rb > 0) Rim(Disc(b, z, x, y, rb - bevB, c, seg), side + 1, bevB);
+            void Rim(int ring, int from, float bev)
+            {
+                if (bev <= 0f) return;
+                for (int j = 0; j < seg; j++) { Tri(from + j * 2, from + j * 2 + 2, ring + j + 1); Tri(from + j * 2, ring + j + 1, ring + j); }
+            }
         }
 
-        void Disc(Vector3 center, Vector3 n, Vector3 x, Vector3 y, float r, Color c, int seg)
+        /// <summary>A flat disc; gives the first vertex of its rim.</summary>
+        int Disc(Vector3 center, Vector3 n, Vector3 x, Vector3 y, float r, Color c, int seg)
         {
-            int ci = Vert(center, n, c, new Vector2(0.5f, 0.5f));
+            float by = plain ? r * 2f : 1f;
+            int ci = Vert(center, n, c, new Vector2(0.5f, 0.5f) * by);
             int ring = cur.V.Count;
             for (int j = 0; j <= seg; j++)
             {
                 float p = Mathf.Tau * j / seg;
-                Vert(center + (x * Mathf.Cos(p) + y * Mathf.Sin(p)) * r, n, c, new Vector2(0.5f + 0.5f * Mathf.Cos(p), 0.5f + 0.5f * Mathf.Sin(p)));
+                Vert(center + (x * Mathf.Cos(p) + y * Mathf.Sin(p)) * r, n, c, new Vector2(0.5f + 0.5f * Mathf.Cos(p), 0.5f + 0.5f * Mathf.Sin(p)) * by);
             }
             for (int j = 0; j < seg; j++) Tri(ci, ring + j, ring + j + 1);
+            return ring;
         }
 
         /// <summary>A capsule from a to b with radius r (a cylinder with two spheres).</summary>
@@ -350,8 +520,10 @@ namespace Hearthwick.Art
             if (path.Count < 2) return;
             if (r > 0.015f) seg = Less(seg, 4);
             int baseIdx = cur.V.Count;
+            float gone = 0f;
             for (int i = 0; i < path.Count; i++)
             {
+                if (i > 0) gone += path[i].DistanceTo(path[i - 1]);
                 var t = (i == 0 ? path[1] - path[0] : i == path.Count - 1 ? path[i] - path[i - 1] : path[i + 1] - path[i - 1]).Normalized();
                 var x = (Mathf.Abs(t.Y) > 0.95f ? Vector3.Right : Vector3.Up).Cross(t).Normalized();
                 var y = t.Cross(x);
@@ -359,7 +531,7 @@ namespace Hearthwick.Art
                 {
                     float p = Mathf.Tau * j / seg;
                     var d = x * Mathf.Cos(p) + y * Mathf.Sin(p);
-                    Vert(path[i] + d * r, d, c, new Vector2((float)j / seg, (float)i / (path.Count - 1)));
+                    Vert(path[i] + d * r, d, c, plain ? new Vector2((float)j / seg * Mathf.Tau * r, gone) : new Vector2((float)j / seg, (float)i / (path.Count - 1)));
                 }
             }
             for (int i = 0; i < path.Count - 1; i++)
@@ -637,10 +809,26 @@ namespace Hearthwick.Art
             arrays[(int)Mesh.ArrayType.Weights] = weights;
         }
 
+        bool shaded;
+        static readonly bool seen = DisplayServer.GetName() != "headless";
+
+        /// <summary>Paints the shade of the creases into what is built so far, once (nobody sees it without a screen).</summary>
+        void ShadeCreases()
+        {
+            if (shaded || !seen || Shade <= 0f) return;
+            shaded = true;
+            var parts = new List<Occlusion.Part>(order.Count);
+            foreach (var m in order) { var s = surfs[m]; parts.Add(new(s.V, s.N, s.C, s.I, Mat.TakesShade(m))); }
+            Occlusion.Shade(parts, Shade, Ground);
+        }
+
         public ArrayMesh ToMesh(ArrayMesh into = null)
         {
+            ShadeCreases();
             var mesh = into ?? new ArrayMesh();
             if (into != null) mesh.ClearSurfaces();
+            // (what is bent by bones or made again and again gets no simpler versions)
+            var parts = Bind == null && into == null ? new List<PlainMeshes.Part>() : null;
             foreach (var m in order)
             {
                 var s = surfs[m];
@@ -669,7 +857,8 @@ namespace Hearthwick.Art
                     arrays[(int)Mesh.ArrayType.Vertex] = fv; arrays[(int)Mesh.ArrayType.Normal] = fn; arrays[(int)Mesh.ArrayType.Color] = fc;
                     arrays[(int)Mesh.ArrayType.TexUV] = fu; arrays[(int)Mesh.ArrayType.Index] = fi;
                     AddBones(arrays, fv);
-                    PlainMeshes.AddSurface(mesh, arrays, Bind == null && into == null ? PlainMeshes.Lods(arrays, fv, fn, fc, fu, fi) : null);
+                    PlainMeshes.AddSurface(mesh, arrays, null);
+                    parts?.Add(new() { S = new() { V = fv, N = fn, C = fc, UV = fu, I = fi } });
                     mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
                     continue;
                 }
@@ -681,10 +870,11 @@ namespace Hearthwick.Art
                 arrays[(int)Mesh.ArrayType.TexUV] = su;
                 arrays[(int)Mesh.ArrayType.Index] = si;
                 AddBones(arrays, sv);
-                // (not for one that is bent by bones or made again and again)
-                PlainMeshes.AddSurface(mesh, arrays, Bind == null && into == null ? PlainMeshes.Lods(arrays, sv, sn, sc, su, si) : null);
+                PlainMeshes.AddSurface(mesh, arrays, null);
+                parts?.Add(new() { S = new() { V = sv, N = sn, C = sc, UV = su, I = si } });
                 mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
             }
+            if (parts != null) PlainMeshes.Later(mesh, parts);
             return mesh;
         }
 
@@ -693,6 +883,61 @@ namespace Hearthwick.Art
             var mi = new MeshInstance3D { Mesh = ToMesh(), Name = name ?? "Mesh" };
             mi.CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             return mi;
+        }
+
+        /// <summary>Paints what is built so far over: every vertex's colour from its place, the way it faces and the one it has
+        /// (weathered stone, darker at the foot). What is on the materials `but` keeps its own.</summary>
+        public void Recolour(Func<Vector3, Vector3, Color, Color> paint, params Material[] but)
+        {
+            foreach (var m in order)
+            {
+                if (Array.IndexOf(but, m) >= 0) continue;
+                var s = surfs[m];
+                for (int i = 0; i < s.C.Count; i++) s.C[i] = paint(s.V[i], s.N[i], s.C[i]);
+            }
+        }
+
+        /// <summary>The triangles of a material whose first corner's colour is `pick`ed go over to another one (so that what shines
+        /// is a part of its own: what grows on a shape keeps off it).</summary>
+        public void Split(Material from, Material to, Func<Color, bool> pick)
+        {
+            if (!surfs.TryGetValue(from, out var s)) return;
+            var keep = new List<int>(s.I.Count); var gone = new List<int>();
+            for (int i = 0; i + 2 < s.I.Count; i += 3) { var l = pick(s.C[s.I[i]]) ? gone : keep; l.Add(s.I[i]); l.Add(s.I[i + 1]); l.Add(s.I[i + 2]); }
+            if (gone.Count == 0) return;
+            var was = curMat;
+            Use(to);
+            foreach (int i in gone) { cur.I.Add(cur.V.Count); cur.V.Add(s.V[i]); cur.N.Add(s.N[i]); cur.C.Add(s.C[i]); cur.UV.Add(s.UV[i]); }
+            s.I.Clear(); s.I.AddRange(keep);
+            Use(was);
+        }
+
+        /// <summary>Every triangle built so far: its material, its corners, the way it faces times twice its area (what grows
+        /// on a shape is put there by it).</summary>
+        public IEnumerable<(Material Mat, Vector3 A, Vector3 B, Vector3 C, Vector3 Out)> Triangles()
+        {
+            foreach (var m in order)
+            {
+                var s = surfs[m];
+                for (int i = 0; i + 2 < s.I.Count; i += 3)
+                {
+                    Vector3 a = s.V[s.I[i]], b = s.V[s.I[i + 1]], c = s.V[s.I[i + 2]];
+                    yield return (m, a, b, c, (c - a).Cross(b - a));
+                }
+            }
+        }
+
+        /// <summary>What is built so far as MeshClusters takes it, without making a mesh of it (any thread).</summary>
+        public List<MeshClusters.Surface> Surfaces()
+        {
+            ShadeCreases();
+            var res = new List<MeshClusters.Surface>();
+            foreach (var m in order)
+            {
+                var s = surfs[m];
+                if (s.I.Count > 0) res.Add(new MeshClusters.Surface { Mat = m, V = s.V.ToArray(), N = s.N.ToArray(), C = s.C.ToArray(), UV = s.UV.ToArray(), I = s.I.ToArray() });
+            }
+            return res;
         }
 
         /// <summary>All triangles as a flat face list (a ConcavePolygonShape3D's faces).</summary>

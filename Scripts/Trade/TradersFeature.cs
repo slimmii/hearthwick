@@ -34,6 +34,7 @@ namespace Hearthwick.Trade
         protected override string Over => $"{Trader.Name}, {Loc.T(Trader.Trade)}";
         public override float InteractRadius => 3f;
         public override string InteractPrompt => Loc.F("Sell to {0}", Trader.Name);
+        public override string InteractVerb => Loc.T("Sell");
         public override void Interact(PlayerCharacter p) => Feature.Open(this);
 
         protected override Appearance Looks => TraderFolk.Of(Trader.Id).Looks;
@@ -178,7 +179,7 @@ namespace Hearthwick.Trade
 
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            if (Aside(w.Focus) is Buyer b) yield return PlayerAction.Key(SideKey, Loc.F("Sell to {0}", b.Trader.Name), ActionSlot.Focus, -90);
+            if (Aside(w.Focus) is Buyer b) yield return PlayerAction.Key(SideKey, Loc.F("Sell to {0}", b.Trader.Name), ActionSlot.Focus, -90) with { Short = Loc.T("Sell") };
         }
 
         public void Open(Keeper k) => Open(buyers.First(b => b.Who == k));

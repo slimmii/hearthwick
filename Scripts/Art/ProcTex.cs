@@ -66,6 +66,204 @@ namespace Hearthwick.Art
             return t;
         }
 
+        static Texture2D detail;
+
+        /// <summary>The grain the toon shader lays over plain surfaces close by, four in one (Shaders/toon.gdshader, GRAIN): soft
+        /// blotches as of a brush in red, wood in green (its grain along v), a weave in blue, strands of fur or straw along v
+        /// in alpha. Each is even around a half, so from afar, in the small mipmaps, there is nothing left of it.</summary>
+        public static Texture2D Detail
+        {
+            get
+            {
+                if (detail != null) return detail;
+                var ch = new float[4][];
+                for (int k = 0; k < 4; k++) ch[k] = new float[Size * Size];
+                System.Threading.Tasks.Parallel.For(0, Size, y =>
+                {
+                    float v = (float)y / Size;
+                    for (int x = 0; x < Size; x++)
+                    {
+                        float u = (float)x / Size;
+                        int i = y * Size + x;
+                        ch[0][i] = Fbm(u, v, 11, 4, 4);
+                        // wood: rings drawn out along the board, wavering, with finer pores between them
+                        float bend = Fbm(u, v, 31, 3, 2) * 0.55f;
+                        float rings = Mathf.Abs(Mathf.PosMod(u * 4f + bend * 2f + VNoise(u, v, 2, 37) * 0.8f, 1f) * 2f - 1f);
+                        float pores = Stretched(u, v, 64, 5, 41);
+                        ch[1][i] = 0.55f * Mathf.SmoothStep(0.05f, 0.95f, rings) + 0.45f * pores;
+                        // weave: threads over and under, sixteen a repeat
+                        float tu = u * 16f, tv = v * 16f;
+                        bool over = (((int)tu + (int)tv) & 1) == 0;
+                        float a = Mathf.Sin((tu - Mathf.Floor(tu)) * Mathf.Pi), b = Mathf.Sin((tv - Mathf.Floor(tv)) * Mathf.Pi);
+                        ch[2][i] = (over ? a : b) * 0.7f + VNoise(u, v, 32, 51) * 0.3f;
+                        ch[3][i] = 0.6f * Stretched(u + (VNoise(u, v, 6, 61) - 0.5f) * 0.06f, v, 48, 7, 63) + 0.4f * Stretched(u, v, 96, 14, 67);
+                    }
+                });
+                // the same share of light and dark in each
+                var px = new byte[Size * Size * 4];
+                for (int k = 0; k < 4; k++)
+                {
+                    float sum = 0, lo = 1f, hi = 0f;
+                    foreach (float f in ch[k]) { sum += f; lo = Mathf.Min(lo, f); hi = Mathf.Max(hi, f); }
+                    float mean = sum / ch[k].Length, half = Mathf.Max(0.001f, Mathf.Max(hi - mean, mean - lo));
+                    for (int i = 0; i < ch[k].Length; i++) px[i * 4 + k] = (byte)Mathf.Clamp(MathF.Round((0.5f + (ch[k][i] - mean) / half * 0.5f) * 255f), 0f, 255f);
+                }
+                var img = Image.CreateFromData(Size, Size, false, Image.Format.Rgba8, px);
+                img.GenerateMipmaps();
+                return detail = ImageTexture.CreateFromImage(img);
+            }
+        }
+
+        static Texture2D ground;
+
+        /// <summary>What the ground is painted with close by, four in one (Shaders/terrain.gdshader): turf in red (blades in
+        /// tufts, dark at the root and light at the tip), loose gravel in green, cobbles in blue (each a lit dome in a dark
+        /// joint) and how much of a joint it is in alpha. The first two are even around a half.</summary>
+        public static Texture2D Ground
+        {
+            get
+            {
+                if (ground != null) return ground;
+                const int N = 512;
+                var px = new byte[N * N * 4];
+                var chans = new float[4][];
+                System.Threading.Tasks.Parallel.Invoke(() => chans[0] = Turf(N, 5), () => chans[1] = Gravel(N, 9), () => (chans[2], chans[3]) = Cobbles(N, 13));
+                for (int k = 0; k < 4; k++)
+                {
+                    float add = 0f;
+                    if (k < 2) { double sum = 0; foreach (float f in chans[k]) sum += f; add = 0.5f - (float)(sum / chans[k].Length); }
+                    for (int i = 0; i < N * N; i++) px[i * 4 + k] = (byte)Mathf.Clamp(MathF.Round((chans[k][i] + add) * 255f), 0f, 255f);
+                }
+                var img = Image.CreateFromData(N, N, false, Image.Format.Rgba8, px);
+                img.GenerateMipmaps();
+                return ground = ImageTexture.CreateFromImage(img);
+            }
+        }
+
+        static int Wrap(int a, int n) => ((a % n) + n) % n;
+
+        /// <summary>Tufts of grass seen from above, painted one over the other: later ones are lighter.</summary>
+        static float[] Turf(int n, int seed)
+        {
+            var rnd = new Random(seed);
+            var px = new float[n * n];
+            for (int i = 0; i < px.Length; i++) px[i] = 0.3f + 0.12f * Fbm((float)(i % n) / n, (float)(i / n) / n, seed, 8, 3);
+            float R() => (float)rnd.NextDouble();
+            const int tufts = 520;
+            for (int t = 0; t < tufts; t++)
+            {
+                float late = (float)t / tufts, cx = R() * n, cy = R() * n, turn = R() * Mathf.Tau;
+                int blades = 6 + rnd.Next(5);
+                for (int k = 0; k < blades; k++)
+                {
+                    float a = turn + (k - blades * 0.5f) * 0.42f + (R() - 0.5f) * 0.4f, len = (0.034f + 0.034f * R()) * n, w = (0.0032f + 0.0028f * R()) * n;
+                    var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    var side = new Vector2(-d.Y, d.X);
+                    float bend = (R() - 0.5f) * 0.5f * len, tone = 0.4f + 0.26f * late + 0.14f * R();
+                    int r = Mathf.CeilToInt(len + w + Mathf.Abs(bend));
+                    for (int y = (int)cy - r; y <= (int)cy + r; y++)
+                        for (int x = (int)cx - r; x <= (int)cx + r; x++)
+                        {
+                            var q = new Vector2(x + 0.5f - cx, y + 0.5f - cy);
+                            float s = q.Dot(d) / len;
+                            if (s < 0f || s > 1f) continue;
+                            float o = Mathf.Abs(q.Dot(side) - bend * s * s), half = w * (1f - s * s * 0.95f);
+                            if (o > half + 0.5f) continue;
+                            float cover = Mathf.Clamp(half + 0.5f - o, 0f, 1f), v = tone - 0.24f * (1f - s) + 0.05f * (1f - o / (half + 0.5f));
+                            int i = Wrap(y, n) * n + Wrap(x, n);
+                            px[i] = Mathf.Lerp(px[i], v, cover);
+                        }
+                }
+            }
+            return px;
+        }
+
+        /// <summary>Trodden earth with loose stones of all sizes lying in it, lit from the top left.</summary>
+        static float[] Gravel(int n, int seed)
+        {
+            var rnd = new Random(seed);
+            var px = new float[n * n];
+            for (int i = 0; i < px.Length; i++) px[i] = 0.36f + 0.3f * Fbm((float)(i % n) / n, (float)(i / n) / n, seed, 6, 5);
+            float R() => (float)rnd.NextDouble();
+            for (int k = 0; k < 430; k++)
+            {
+                float big = k > 330 ? 1f : 0.3f, cx = R() * n, cy = R() * n, r = (0.0045f + (0.004f + 0.011f * big) * R()) * n, turn = R() * Mathf.Pi, flat = 0.6f + 0.35f * R(), tone = 0.5f + 0.24f * R();
+                float ca = Mathf.Cos(turn), sa = Mathf.Sin(turn), lump = R() * Mathf.Tau;
+                int m = Mathf.CeilToInt(r * 1.7f);
+                for (int y = (int)cy - m; y <= (int)cy + m; y++)
+                    for (int x = (int)cx - m; x <= (int)cx + m; x++)
+                    {
+                        float qx = x + 0.5f - cx, qy = y + 0.5f - cy;
+                        float Dist(float ax, float ay)
+                        {
+                            float u = (ax * ca + ay * sa) / r, v = (-ax * sa + ay * ca) / (r * flat);
+                            return Mathf.Sqrt(u * u + v * v) * (1f + 0.12f * Mathf.Sin(3f * Mathf.Atan2(v, u) + lump));
+                        }
+                        int i = Wrap(y, n) * n + Wrap(x, n);
+                        // its shadow, down to the right
+                        float sh = Dist(qx - r * 0.35f, qy - r * 0.35f);
+                        if (sh < 1.1f) px[i] = Mathf.Min(px[i], Mathf.Lerp(0.2f, px[i], Mathf.SmoothStep(0.7f, 1.1f, sh)));
+                        float d = Dist(qx, qy);
+                        if (d >= 1.05f) continue;
+                        float lit = tone - 0.2f * (qx + qy) / r * 0.7f + 0.1f * (1f - d);
+                        px[i] = Mathf.Lerp(px[i], lit, Mathf.Clamp((1.05f - d) * r * 0.8f, 0f, 1f));
+                    }
+            }
+            return px;
+        }
+
+        /// <summary>Rounded paving stones, each a little dome with a tone of its own, and the joints between them.</summary>
+        static (float[] Stone, float[] Joint) Cobbles(int n, int seed)
+        {
+            const int m = 8;
+            var rnd = new Random(seed);
+            var pts = new Vector2[m * m]; var tones = new float[m * m]; var tilt = new Vector2[m * m];
+            for (int i = 0; i < m * m; i++)
+            {
+                pts[i] = new Vector2(i % m + 0.5f + (i / m % 2) * 0.35f + ((float)rnd.NextDouble() - 0.5f) * 0.55f, i / m + 0.5f + ((float)rnd.NextDouble() - 0.5f) * 0.5f);
+                tones[i] = 0.62f + 0.24f * (float)rnd.NextDouble();
+                tilt[i] = new Vector2((float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble() - 0.5f) * 0.12f;
+            }
+            float[] stone = new float[n * n], joint = new float[n * n];
+            System.Threading.Tasks.Parallel.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float u = (float)x / n, v = (float)y / n;
+                    var p = new Vector2(u * m + (Fbm(u, v, seed, 8, 2) - 0.5f) * 0.3f, v * m + (Fbm(u, v, seed + 5, 8, 2) - 0.5f) * 0.3f);
+                    float d1 = 99f, d2 = 99f; int best = 0; var at = Vector2.Zero;
+                    int gx = Mathf.FloorToInt(p.X), gy = Mathf.FloorToInt(p.Y);
+                    for (int oy = -2; oy <= 2; oy++)
+                        for (int ox = -2; ox <= 2; ox++)
+                        {
+                            int i = Wrap(gy + oy, m) * m + Wrap(gx + ox, m);
+                            var q = pts[i] + new Vector2(gx + ox - Wrap(gx + ox, m), gy + oy - Wrap(gy + oy, m));
+                            float d = p.DistanceTo(q);
+                            if (d < d1) { d2 = d1; d1 = d; best = i; at = p - q; } else if (d < d2) d2 = d;
+                        }
+                    float gap = d2 - d1;
+                    float dome = Mathf.SmoothStep(0.07f, 0.36f, gap);
+                    // the rim toward the light catches it, the one away from it lies in shade
+                    float rim = 1f - Mathf.SmoothStep(0.1f, 0.42f, gap);
+                    float lit = tones[best] + at.Dot(tilt[best]) - (at.X + at.Y) * 0.16f * rim + (Fbm(u, v, seed + 9, 16, 3) - 0.5f) * 0.12f;
+                    joint[y * n + x] = 1f - Mathf.SmoothStep(0.05f, 0.12f, gap);
+                    stone[y * n + x] = lit * (0.72f + 0.28f * dome);
+                }
+            });
+            return (stone, joint);
+        }
+
+        /// <summary>Tileable noise of cu cells across and cv along.</summary>
+        static float Stretched(float u, float v, int cu, int cv, int seed)
+        {
+            float x = u * cu, y = v * cv;
+            int x0 = (int)Mathf.Floor(x), y0 = (int)Mathf.Floor(y);
+            float fx = x - x0, fy = y - y0;
+            fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+            float At(int a, int b) => Hash(((a % cu) + cu) % cu, ((b % cv) + cv) % cv, seed);
+            return Mathf.Lerp(Mathf.Lerp(At(x0, y0), At(x0 + 1, y0), fx), Mathf.Lerp(At(x0, y0 + 1), At(x0 + 1, y0 + 1), fx), fy);
+        }
+
         // ---- value noise (tileable)
 
         static float Hash(int x, int y, int seed)

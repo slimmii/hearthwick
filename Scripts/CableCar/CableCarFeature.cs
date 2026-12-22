@@ -190,7 +190,7 @@ namespace Hearthwick.CableCar
             float floor = xf.Origin.Y;
             float Ground(float x, float z) { var p = xf * new Vector3(x, 0, z); return hf.Height(p.X, p.Z) - floor; }
             var b = new MeshBuilder();
-            using (b.PushXf(xf)) CableCarMeshes.Station(b, st == 1, Ground);
+            using (b.PushXf(xf)) CableCarMeshes.Station(b, st == 1, Ground, WorldLayout.Snow(xf.Origin.X, xf.Origin.Z) > 0.5f);
             // a bench on the platform, facing across it (World/Seats.cs)
             var bench = xf * new Transform3D(new Basis(Vector3.Up, -Mathf.Pi * 0.5f), new Vector3(-1.25f, 0, 0.6f));
             using (b.PushXf(bench)) PropMeshes.Build(b, "bench", -1, 17 + st);
@@ -271,7 +271,7 @@ namespace Hearthwick.CableCar
                 var xf = new Transform3D(basis, new Vector3(t.At.X, t.Ground, t.At.Z));
                 float Ground(float x, float z) { var p = xf * new Vector3(x, 0, z); return hf.Height(p.X, p.Z) - t.Ground; }
                 var b = new MeshBuilder();
-                using (b.PushXf(xf)) CableCarMeshes.Tower(b, t.Height, Ground);
+                using (b.PushXf(xf)) CableCarMeshes.Tower(b, t.Height, Ground, WorldLayout.Snow(t.At.X, t.At.Z) > 0.5f);
                 var mi = b.ToInstance("Tower" + t.Index);
                 mi.VisibilityRangeEnd = 1400f;
                 AddChild(mi);
@@ -498,6 +498,8 @@ namespace Hearthwick.CableCar
             public Vector3 InteractPoint => f.DockedAt(st)?.DoorPoint ?? new Vector3(0, -1000, 0);
             public float InteractRadius => 2.6f;
             public string InteractPrompt => st == 0 ? Loc.F("Ride the cable car up to {0}", f.Line.Peak.Name) : Loc.T("Ride the cable car down to the valley");
+            public string InteractTitle => Loc.T("Cable car");
+            public string InteractVerb => st == 0 ? Loc.F("Ride up to {0}", f.Line.Peak.Name) : Loc.T("Ride down to the valley");
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && f.DockedAt(st) != null;
             public void Interact(PlayerCharacter p) => f.Board(f.DockedAt(st));
         }
@@ -510,6 +512,8 @@ namespace Hearthwick.CableCar
             public float InteractRadius => 2.2f;
             float Due => f.Due(st);
             public string InteractPrompt => Loc.F("Ring for the cable car (due in {0:0} s)", Due);
+            public string InteractTitle => Loc.T("Cable car");
+            public string InteractVerb => Loc.F("Ring for it (due in {0:0} s)", Due);
             // (ringing skips time: only for a player alone in the game)
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && !f.Driven && f.DockedAt(st) == null && Due > 8f && SharedWorld.MaySkipTime;
             public void Interact(PlayerCharacter p)

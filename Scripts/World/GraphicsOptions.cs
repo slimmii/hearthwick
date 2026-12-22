@@ -117,10 +117,20 @@ namespace Hearthwick.World
                 Loc.N("Simple: round things have fewer sides, and hedges, crops and the trees far off fewer faces."),
                 new[] { ("round", Loc.N("Round")), ("plain", Loc.N("Simple")) }, p => p.PlainShapes ? "plain" : "round", (p, v) => p with { PlainShapes = v == "plain" })
                 { Group = World, AtStart = true },
+            new GraphicsOption("surfaces", Loc.N("Surfaces"),
+                Loc.N("Detailed: from close by wood, cloth, fur and stone show their grain, and the ground never repeats. Simple is faster."),
+                new[] { ("simple", Loc.N("Simple")), ("detailed", Loc.N("Detailed")) }, p => p.PlainSurfaces ? "simple" : "detailed", (p, v) => p with { PlainSurfaces = v == "simple" })
+                { Group = World, AtStart = true },
             new GraphicsOption("grass", Loc.N("Grass"),
                 Loc.N("How many tufts of grass and clover grow."),
                 new[] { ("full", Loc.N("Full")), ("half", Loc.N("Half")) }, p => p.HalfGrass ? "half" : "full", (p, v) => p with { HalfGrass = v == "half" })
                 { Group = World, AtStart = true },
+            new GraphicsOption("lawn", Loc.N("Lawns"),
+                Loc.N("How thick the short grass round you grows."),
+                new[] { ("none", Loc.N("Bare")), ("thin", Loc.N("Thin")), ("medium", Loc.N("Medium")), ("full", Loc.N("Full")) },
+                p => p.Lawn <= 0f ? "none" : p.Lawn <= GraphicsFeature.Low.Lawn ? "thin" : p.Lawn <= GraphicsFeature.Medium.Lawn ? "medium" : "full",
+                (p, v) => p with { Lawn = v switch { "none" => 0f, "thin" => GraphicsFeature.Low.Lawn, "medium" => GraphicsFeature.Medium.Lawn, _ => 1f } })
+                { Group = World },
             new GraphicsOption("framerate", Loc.N("Frames a second"),
                 Loc.N("The most that are drawn. Fewer keep a laptop cool, and a cool one does not slow down."),
                 new[] { ("30", "30"), ("60", "60"), ("free", Loc.N("No limit")) },

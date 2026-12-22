@@ -54,6 +54,7 @@ namespace Hearthwick.Core
             World = new GameWorld { Name = "World" };
             AddChild(World);
             World.Generate();
+            UiScale.Init(GetTree().Root);
             Ui = new UiRoot { Name = "UI" };
             AddChild(Ui);
 

@@ -284,8 +284,8 @@ namespace Hearthwick.Trade
             about.CustomMinimumSize = new Vector2(320, 48);
             detail.AddChild(about);
             detail.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
-            detail.AddChild(UiTheme.Button(Loc.F("Sell one: {0} coins", Market.Price(item, kind)), () => Sell(1), 18));
-            detail.AddChild(UiTheme.Button(Loc.F("Sell all {0}: {1} coins", e.Count, Feature.Total(t, item, e.Count)), () => Sell(99), 18));
+            detail.AddChild(UiTheme.Button("", Loc.F("Sell one: {0} coins", Market.Price(item, kind)), () => Sell(1)));
+            detail.AddChild(UiTheme.Button("", Loc.F("Sell all {0}: {1} coins", e.Count, Feature.Total(t, item, e.Count)), () => Sell(99), UiTheme.ButtonLook.Main));
         }
     }
 }

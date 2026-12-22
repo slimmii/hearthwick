@@ -361,6 +361,8 @@ namespace Hearthwick.CableCar
                 : new Vector3(0, -1000, 0);
             public float InteractRadius => 1.8f;
             public string InteractPrompt => Loc.T("Take the cable car's controls");
+            public string InteractTitle => Loc.T("Cable car");
+            public string InteractVerb => Loc.T("Take the controls");
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && !f.Driven && f.DockedAt(st) != null;
             public void Interact(PlayerCharacter p) => f.TakeControls(f.DockedAt(st));
         }

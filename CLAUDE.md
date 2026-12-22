@@ -221,21 +221,21 @@ README.md has the overview, controls and the extension points.
   mermaid marks one out (`PlotController.Recheck`) or builds there (`LotNode.NeedsTail`). `LotNode.Sea` sets
   `LotModel.Sea` on every model it is given (in no save): every room there is a sea room (`Model/SeaStyle.cs`: `NewRoom`,
   and `Dress` for templates and rolls, which refurnishes them; a roll stays under the surface, `Under`). Its materials
-  are offered only at sea, the land's only on land (`Styles.ForSea`, `Offered`; `BuildPanel.Suit` / `Fits`): walls of
+  are offered only at sea, the land's only on land (`Styles.ForSea`, `Offered`; each tool's `Suit`): walls of
   sea stones (`seastone`: `BuildingMesher.SeaWalls.cs`, pebbles in courses, a frieze of scallops, barnacles and
   starfish, twisted shell columns at the corners, rocks at the foot, portholes for windows, a door that is an arch
   under a scallop fan with a kelp curtain and no leaf), mother-of-pearl inside (`nacre`), a floor of shell sand
   (`shellsand`), a roof of shells (scallops, a snail shell for a tower's cone, a sponge for the chimney:
   `BuildingMesher.Sea.cs`; `Trim` is what the unpainted parts are made of). Its furniture is `PropInfo.Sea` and
-  `PropMeshes.Sea.cs` (a clam bed, a pearl lamp, a coral shelf, a clam chest, a rock table, a barrel sponge, a
-  sand-dollar rug, a shell mirror, a jellyfish lantern, and the sea garden's plants), with stairs and ladders the only
+  `PropMeshes.SeaRoom.cs` (a clam bed, a pearl lamp, a coral shelf, a clam chest, a rock table, a barrel sponge, a
+  sand-dollar rug, a shell mirror, a jellyfish lantern; `PropMeshes.Sea.cs`: the sea garden's plants), with stairs and ladders the only
   land props let in. Ready-made buildings at sea are the templates with a `SeaName`. Random buildings and the stations
   never pick sea materials (`Styles.LandWalls`, `LandRoofs`, `Palette.LandWallPaints`), so seeds stay what they were.
   Fires burn sea-green, no seats, no residents, lamps by day below `DarkBelow`. Roofs are solid there
   (`BuildingMesher.SolidRoofs`: one swims in by the door, not up through the roof). While building the surface is taken
   away and the water is clear (`DivingFeature.SeabedView`, `DayNight.SeaClear`). Plants keep off plots, what swims rises
   over roofs (`SeaCreaturesFeature.Over`). Sketched in `tools/blender_sketch/searoom.py` (the room outside, inside and
-  its furniture) and `seahouse.py` (the roof of shells); both render by themselves, headless.
+  its furniture), `seahouse.py` (the roof of shells) and `searoomlook.py` (what they look like now); all render headless.
 - **What lives and lies in the sea** (`SeaLife/`; all of it from the seed, the generated ground and the shared clock, so
   nothing is sent or saved; everything is drawn only while the camera is under water, `DayNight.Submerged`). The sunken
   places (`Model/SeaPlaces.cs`, engine-free: two wrecks, the town of Underholm, the lighthouse, the grotto in the trench,
@@ -280,9 +280,22 @@ README.md has the overview, controls and the extension points.
   A yaw of y faces `(-sin y, 0, -cos y)`.
 - **Building grid:** a tile is 1.5 m. Lot-local tiles have z = 0 at the lot's front edge, toward the road. Edge ids
   look like `H0:3,3` / `V0:3,4` (`Building/Model/LotModel.cs`). The model is engine-free: no Godot types in `Model/`.
-- **Painting rooms** (build mode's Outside walls, Inside walls and Floors: `BuildController.Paint`): a room's outside
+- **Build mode** (`Building/`; the screen is `UI/ModeFrame.cs`, below) is made of lists, `BuildTools.cs`: the groups down the
+  left (`BuildGroup`: hand, houses, rooms, furniture, paint, garden, residents, remove), the tools in them (a page's tabs)
+  and the shelves furniture stands on (`PropShelf`, a `PropInfo.Category`; a category without one gets a shelf by itself).
+  A tool is a `BuildTool` (`Tools/`): what pointing shows (`Hover`), what a click or drag does (`Press`, `Release`), why it
+  cannot (`Wrong`, in the bar), what its page has to pick from (`Page`), its keys (`Actions`), buttons over what is chosen
+  (`Quick`). A new tool is a class and one `Add`; the panel (`BuildPanel.cs`), the number keys, the MCP's `build_tool` and
+  the help follow. `BuildController` holds the lot, the level, what is picked, undo and the pointer, and knows no tool by
+  name; `BuildController.Pick.cs` finds the `BuildThing` under the pointer (furniture, a door, a fence, a room). The hand
+  (`HandTool`) chooses and changes what stands there through `Model/LotModel.Edit.cs` (`MoveProp`, `TurnProp`,
+  `ColorProp`, `ChangeOpening`): each says false and changes nothing where it does not fit; what is dragged is hidden
+  (`LotNode.HideProp`) and shown where it would go, the model is the lot's own until it is put down. Pictures on the cards
+  are rendered once from the real meshes (`BuildPictures.cs`). A tool's `Suit` swaps what it holds for what the lot takes
+  (sea or land, snow). Plot mode (`PlotController.cs`, `PlotPanel.cs`) has the same frame.
+- **Painting rooms** (the paint tools, `Building/Tools/PaintTools.cs`): a room's outside
   walls (`WallStyle`, `WallColor`), its inside walls (`InteriorStyle`, a finish of `Styles.Interiors`; `InteriorColor`)
-  and its floor are separate. The room pointed at is shown painted before the click (`TryOn`: a copy of the model,
+  and its floor are separate. The room pointed at is shown painted before the click (`BuildController.TryOn`: a copy of the model,
   `LotNode.ShowLook` swaps in that floor's walls, floor and roofs from `BuildingMesher.Painted`; the lot's model,
   collision and save stay its own until the click, and a `Rebuild` ends the look). The plain finish is written into
   no save (no `interior` key), so lots saved before finishes read and write as they were.
@@ -299,7 +312,8 @@ README.md has the overview, controls and the extension points.
   courses up to above the doors are the walls, the rest the roof (hidden when the player is inside). Props must clear
   the shell (`UnderDome`, in `PropFits`). Nothing new is saved: painting it timber gives a tower back. Snow blocks and
   the template `igloo` (`Template.NeedsSnow`) are offered and accepted only on a lot in the snow (`LotNode.Snowy`;
-  MCP `build_template`, `room_set`, `lot_get` `snowy`). Sketched in `tools/blender_sketch/igloo.py`.
+  MCP `build_template`, `room_set`, `lot_get` `snowy`). Its look (blocks, the ice arch, what stands at the mouth) is
+  `BuildingMesher.IglooLook.cs`. Sketched in `tools/blender_sketch/igloo.py` (the shape) and `igloolook.py`.
 - **Ladders** (`World/Ladders.cs`): whoever stands a ladder in the world registers a `Ladder` (the climber's feet at
   its foot and top, the yaw they face, where they step off) and takes it away again (`Ladders.RemoveOf`). The player gets
   on by walking into it or toward its hatch (`Player/PlayerCharacter.Ladder.cs`, `RigPose.Ladder`). In a lot a ladder is
@@ -369,47 +383,91 @@ README.md has the overview, controls and the extension points.
   every route, the chasms (every jump's gap and rise, a floor and head room on every pillar, the ledges, the pit), the den
   and the meshes' closure (`--no-mesh` skips that); run it after touching the mountains' shape.
 - **Emberhold** (`Dwarves/`), the dwarves' castle in the north-west, where the northern wall and the western range meet and no
-  town stands. Its gates are shut: knocking (E, `HoldGate`) gets a voice from behind them that says they are not open yet,
-  and there is nothing behind them so far. The site and the rock are the world's: `World/WorldLayout.Hold.cs` (engine-free):
-  `WorldLayout.Hold` (null with a straight rim: like the winding rim it is put down once the valley is laid out, `HoldClear`
-  off everything laid out, so `--layout-hash` stays equal), a `DwarfHold` with its own frame (`ToWorld`, `Local`: the
-  gate's threshold is the origin, x across, z into the mountain, its front looks along -z, heights over the court), whose
-  `Shape` is asked last by `WorldGen.BaseHeight`: a level court, an even way up to it, the crags. `Dwarves/Model/HoldPlan.cs`
-  (engine-free) says what stands where: the towers on the crags (feet and tops from the generated ground), lantern posts,
+  town stands: a colossal king of stone, enthroned against the mountain, 140 m to the beacon on his crown. The gate stands
+  shut between his boots under his plaited beard; his helmet carries a citadel; the throne is the fortress (its back a wall
+  of windows between two pillars, its arms ramparts with a bastion at their ends, where his hands rest, one round the haft of
+  a hammer, one under a bowl of fire, its wings terraces with a hall and a tower behind battlements). The court lies high
+  over a gorge, a causeway climbs to it between six stone wardens, and molten metal runs out of the forges in the
+  bastions into basins in the depths. He is a statue, never a giant: blocks and joints, cracks, runes and slits with the
+  forge's light in them; keep it so. Its gates are shut: knocking (E, `HoldGate`) gets a voice from behind them that says
+  they are not open yet, and there is nothing behind them so far. The site and the rock are the world's:
+  `World/WorldLayout.Hold.cs` (engine-free): `WorldLayout.Hold` (null with a straight rim: like the winding rim it is put
+  down once the valley is laid out, `HoldClear` off everything laid out, so `--layout-hash` stays equal), a `DwarfHold` with
+  its own frame (`ToWorld`, `Local`: the gate's threshold is the origin, x across, on the left hand of whoever faces the
+  gate, z into the mountain, its front looks along -z, heights over the court), whose `Shape` is asked last by
+  `WorldGen.BaseHeight`: the level court (`Raise`d over where it was put down), the `Gorge` round it with the pits for the
+  basins, the way up, the `Wards` of the wings (the rock cut down to their level, what is lower built up under their walls;
+  before them the mountain stands back, so they are seen), the crags. What is dug only once it has its place (`placed`)
+  does not move it. `Dwarves/Model/HoldPlan.cs` (engine-free) says what stands where, its feet from the generated ground:
+  the causeway (`Way`: from the court's edge down to the ground at its foot, with a `Ramp`), the wardens, the wings' walls,
+  towers and halls, the basins (`Pours`: not where something laid out keeps the ground as it was), lantern posts,
   flagstones. Put nothing down within its `Grounds`: ask `DwarfHold.Near` (the world plan, plots, caves, goats, the cable
   car, rune stones do), `HoldPlan.Keeps` for what grows, `HoldPlan.Built` for climbing. What finds its places by scanning
   the mountains and was there before the hold scans `Heightfield.WithoutHold()` and then keeps off it, or the dice fall
-  differently and a seed's caves move. `DwarfHoldFeature` (`hold`) draws it (a clustered far stand-in from 320 m, the
-  campfire's flames in the bowls, lamps after dark), stands its collision, and writes it into the journal once somebody is
-  at the court (a place `hold:emberhold`, from then on a `MapSign.Hold` on the map). Nothing is sent or saved. The knock
-  is made in code (`Model/HoldSounds.cs`). Sketched in `tools/blender_sketch/dwarfhold.py` (renders headless, on the game's
-  own ground: `--hold --ground=FILE`). `Tests/ModelTest -- --hold` (`--seeds=a-b`) puts it down on 30 seeds and says what is
-  wrong; run it after touching the mountains, the side ranges or the hold. MCP `hold` (`go`: way, court, gate; `knock`),
-  `game_state.hold`.
-- **Tidecoil** (`Nagas/`), the nagas' castle under the sea, in its south-east corner (Emberhold's opposite), some 500 m
-  off the coast. Its rock's crags stand out of the water with towers on them; the gate, the court and the avenue are far
-  down. Emberhold's sister: its gate is shut too (`NagaGate`, a hissing voice says they are not open yet), and nothing is
+  differently and a seed's caves move. `DwarfHoldFeature` (`hold`) draws it in parts (`HoldMeshes.cs`: masonry, the gate,
+  the court, the causeway; `.King.cs`: the king; `.Throne.cs`: the fortress, the wardens, the metal, drawn by
+  `Shaders/molten.gdshader`), each with a clustered far stand-in, flames in the bowls and on the crown, lamps after dark.
+  `HoldSnow.cs` lays snow on whatever faces the open sky and hangs icicles under the ledges, over the triangles of the
+  parts, off the main thread after the start (`Art/Crust.cs` is what it shares with the nagas' moss). It writes itself into
+  the journal once somebody is at the court (a place `hold:emberhold`, from then on a `MapSign.Hold` on the map). Nothing is
+  sent or saved. The knock is made in code (`Model/HoldSounds.cs`). Sketched in `tools/blender_sketch/dwarfhold.py` (renders
+  headless, on the game's own ground: `--hold --ground=FILE`). `Tests/ModelTest -- --hold` (`--seeds=a-b`) puts it down on 30
+  seeds and says what is wrong (the court level, the way walked, the causeway over the ground, the gorge, the basins, the
+  terraces, the walls seen, the king not buried); run it after touching the mountains, the side ranges or the hold. MCP
+  `hold` (`go`: way, causeway, court, gate; `knock`; `check`), `game_state.hold`.
+- **What one sees is what one bumps into**, at both castles: their collision is built from the same code as their meshes,
+  without what lies on them (`HoldMeshes.Solid`; for the nagas a `Part`'s own faces), always at `Coarse = 1`, and the gates
+  are boxes as well as faces, thick enough that nobody gets through (they were once left out, and one swam in). After
+  changing a mesh of theirs, or adding a part, run `check` of the MCP tools `hold` and `naga` (`World/WallsCheck.cs`: so many
+  rays, against what is drawn and against what is solid; it lists the holes and the invisible walls in the castle's own
+  frame; the lids over the fire and the metal are the few walls it finds at Emberhold). `tools/mcp_smoke.py` runs it and
+  runs at both gates.
+- **Tidecoil** (`Nagas/`), the nagas' fortress under the sea, in its south-east corner (Emberhold's opposite), some 500 m
+  off the coast: one colossal stone serpent holds an island. Her seven heads stand before their spread hood on the
+  cliff, 70 m over the sea, behind a tiered tower with a pearl; she lies coiled round the tower's foot, runs down into
+  the reef and comes up out of the sea again as an arch one rows under, a hump and the tip of a tail. The rest is far
+  down: walled wards with towers and shrines stepping down the island, an avenue of cobras with pearls in their jaws,
+  steps between two colossal guardians with crossed tridents, the court, and the gate in a serpent's open jaws.
+  All of the serpents are statues, never beasts: blocks of the walls' own stone (`NagaMeshes`' `Scale`...), weathered,
+  cracked, horns broken off, no tongues, a lit slit for an eye; keep it so.
+  Emberhold's sister: its gate is shut too (`NagaGate`, a hissing voice says they are not open yet), and nothing is
   behind it. `World/WorldLayout.Naga.cs` (engine-free): `WorldLayout.Naga` (null with a straight rim; put down once the
   valley is laid out, as far into the south-east as its `Outline` keeps out of the storm along the world's edge, out past
-  where the shore's storm stood and off the trench's `Core`), a `NagaHold` with its own frame (`At` the gate's threshold,
-  `In` into the rock: `ToWorld`, `Local`; x across, z into the rock, heights over the sea), whose `Shape` is asked by
-  `WorldGen.BaseHeight`: a level court `Ground` (34.5 m) under the sea, steps down to a reef `ApronDepth` (40 m) down, a
-  tongue of reef under the avenue, a moat dug to `MoatDepth` (54 m) round the reef that comes back up to the deep floor at
-  the grounds' edge, and the crags (`Crags`, their heights over the sea) with level `Perches` cut for the towers. A diver
-  gets to the gate and back on one breath, if only just (sprinting); a mermaid easily. `Nagas/Model/NagaPlan.cs`
-  (engine-free): the towers on the perches (all out of the water), the avenue's pillars and flagstones, the lit windows in
-  the rock in rows at `WindowLevels` (one over the water, three under it); `Keeps` for what grows (plants, the sea garden),
-  `Built` for climbing. Put nothing down within its `Grounds`: ask `NagaHold.Near` (plots, rune stones, the storm, the
-  map's rock colour and the insects do). `NagaHoldFeature` (`naga`) draws it (`NagaMeshes.cs`: a clustered far stand-in
-  from 320 m, sea-green flames in the bowls, `CampfireMeshes.SeaFlames`; the lamps by the bowls and the pillars' pearls
-  are lit at night and whenever the camera is under water), stands its collision, names the region and writes it into the
-  journal once somebody is in the court, on the paving or swimming over it (a place `hold:tidecoil`, then a
-  `MapSign.Naga`). Nothing is sent or saved. The knock and the hiss are made in code (`Model/NagaSounds.cs`); a diver
-  floating at the door reaches the knocker. Sketched in `tools/blender_sketch/nagahold.py` (renders headless, on the
-  game's own ground: `--naga --ground=FILE`; views under the water in a murk, and from the surface). `Tests/ModelTest --
-  --naga` (`--seeds=a-b`) puts it down on 30 seeds and says what is wrong; run it after touching the coast, the seabed,
-  the storm or the castle. MCP `naga` (`go`: surface, avenue, steps, court, gate, window: all but surface dive the player
-  in; `knock`), `game_state.naga`.
+  where the shore's storm stood and off the trench's `Core`, the serpent's `Roots` in it), a `NagaHold` with its own
+  frame (`At` the gate's threshold, `In` into the rock: `ToWorld`, `Local`; x across, z into the rock, heights over the
+  sea), whose `Shape` is asked by `WorldGen.BaseHeight`: a level court `Ground` (34.5 m) under the sea, steps down to a
+  reef `ApronDepth` (40 m) down, a tongue of reef under the avenue, a moat dug to `MoatDepth` (54 m) round the reef that
+  comes back up to the deep floor at the grounds' edge, the island (`Crags`, heights over the sea: the massif, its
+  shoulders, the arms, a rock behind) and the `Wards`: walled terraces stepping up from the court (`LowWard`, `MidWard`,
+  `HighWard`), the rock cut down to each right to its edge and what is lower built up under its wall (a ward is level
+  `Skirt` in from its edge; where a lower one runs on under a higher one's wall, up to `WardStep` from its face). A diver
+  gets to the gate and back on one breath; a mermaid easily. `Nagas/Model/` (engine-free): `GreatSerpent.cs` is where
+  the serpent lies (her `Runs`, the hood, the necks, as `Section`s along splines), `NagaPlan.cs` the rest: the `Great`
+  tower and the wards' (`NagaTower`: tiers on a drum), the walls in stretches (`NagaWall`: only where the ground before a
+  ward lies lower), the `Shrines`, the guardians' bastions, the `Cobras`, the avenue's flagstones; `Keeps` for what grows
+  (plants, the sea garden), `Built` for climbing. Put nothing down within its `Grounds`: ask `NagaHold.Near` (plots,
+  rune stones, the storm, the map's rock colour and the insects do); `Black(x, z)` is where the ground is mossy and wet
+  (`Terrain.GroundColor`; the cliffs black, `terrain.gdshader`'s `drowned`). `NagaHoldFeature` (`naga`) draws it in
+  `Part`s (`NagaMeshes.cs`: the gatehouse, court, towers, walls, shrines; `NagaMeshes.Serpent.cs`: the serpents, the
+  guardians, the cobras; the collision is their own faces, the gate, the court and the steps boxes), each with a clustered far
+  stand-in from 320 m. `NagaMoss.cs` is what the sea has done to it: `Weather` paints the stone (darker and greener the
+  deeper, a coat of moss on what faces up, algae in runs), `Grow` lays cushions on the rims and hangs weed under them,
+  over the triangles of whatever a part built, off the main thread after the start (`GrowMoss`; put in a part a frame,
+  no shadows, none without a screen). A new part needs no moss of its own: `Add` it with a `Growth`. The mood is the
+  feature's too: within the grounds the water is darker and greener but clearer (`DayNight.Gloom`, so what stands in it
+  looms; elsewhere a diver's water stays murky), shafts of daylight stand in it (`NagaShafts.cs`,
+  `Shaders/seashaft.gdshader`), above it a thin sea mist hangs round the island (`DayNight.Haze`). Sea-green flames in
+  the bowls (`CampfireMeshes.SeaFlames`); the eyes, slit windows, pearls and lamps are lit at night and whenever the
+  camera is under water. It names the region and writes it into the journal once somebody is in the court, on the paving
+  or swimming over it (a place `hold:tidecoil`, then a `MapSign.Naga`; the map paves the court and the wards). Nothing is
+  sent or saved. The knock and the hiss are made in code (`Model/NagaSounds.cs`); a diver floating at the door reaches the
+  knocker. Sketched in `tools/blender_sketch/nagahold.py` (renders headless, on the game's own ground and plan:
+  `--naga --ground=FILE --plan=FILE`; views under the water in a murk, and from the surface; `NAGA_MOSS=0` without the
+  moss). `Tests/ModelTest -- --naga` (`--seeds=a-b`) puts it down on 30 seeds and says what is wrong (the court, the
+  wards and the shrines level, the walls on the ground, the towers neither floating nor buried, the serpent's runs in the
+  reef and out of the sea, room for a boat under the arch, the island out of the sea, the moat); run it after touching the
+  coast, the seabed, the storm or the castle. MCP `naga` (`go`: surface, tower, avenue, steps, court, gate, ward: all but
+  surface and tower dive the player in; `knock`; `check`; its triangles and how long building it took), `game_state.naga`.
 - **Seats** (`World/Seats.cs`, places from `Building/Model/Seating.cs`): every chair, stool, bench and picnic table
   someone puts in the world registers its places (`Seats.AddProp`, a lot's with `Seats.AddLot`; `Seats.RemoveOf` takes
   them away). One sitter per place, claimed by whoever sits (player, resident, a remote copy), so nobody sits on anyone.
@@ -540,21 +598,84 @@ README.md has the overview, controls and the extension points.
   `Pencil` (`Scribble.cs`: wobbly strokes, hatching, its own single-stroke letters): what is drawn is counted in
   lead, and a limit on the lead is what scribbles a new entry in, so draw new page content through the pen, in the
   order it should appear.
+- **How things are made to look made** (the art kit; the measure is Tidecoil: carved detail, growth, wear, a silhouette of its
+  own, never a bare box):
+  - *Finishes* (`Art/Finish.cs`): a toon mesh says in each vertex's alpha what it is made of (wood, metal, cloth, fur, stone,
+    straw...), and `Shaders/toon.gdshader` gives it its highlight, grain and share of the sky, all in one material and one draw
+    call. The palette's colours know what they are of (their shades too); `using (b.Of(Finish.Cloth))` says it where a colour
+    cannot, and must wherever the colours are mixed as one goes (mother-of-pearl): a shade that happens to be a palette colour's
+    would show as a patch. What is as large as a hill (both castles: `HoldMeshes.Stone()`, `NagaMeshes.Masonry()`) takes a coarser
+    grain (`MeshBuilder.Grain`), or its repeats show as a grid; whoever paints a mesh over (`Recolour`) keeps each colour's
+    alpha. Low and Lowest (`PlainSurfaces`) get the shader with
+    `SURFACE_SIMPLE` defined (`Mat.Surface`): no grain, no faint highlights. `Shaders/shade.gdshaderinc` is the light all models share (toon, foliage, sealife, terrain): arithmetic only, no
+    texture and nothing of the screen, so it costs little. `DayNight` sets its `hw_sky` and `hw_bounce`.
+  - *Creases* (`Art/Occlusion.cs`) are shaded into the vertex colours as a mesh is made (`MeshBuilder.Shade`, `Ground`), so every
+    level has them for free; light colours with nothing warm in them (snow, ice) are shaded blue (`Cold`). Boxes and rims are bevelled (`Bevel`; a `RoundBox` of one segment is a bevelled `Box`):
+    0 for what nobody comes near, and a fixed one, never the level's, for a mesh one collides with.
+    `Slab` is a box on a face, `Fan` a flat convex shape, `Split` sends triangles over to another material.
+  - A mesh's surface is added with `PlainMeshes.AddSurface`, never `AddSurfaceFromArrays`: a Godot collection handed over in a
+    call's last use may be freed by the collector while Godot reads it, only in an exported game (hold on to it: `GC.KeepAlive`).
+  - *Versions*: every mesh gets simpler versions of itself inside (`Art/PlainMeshes.cs`), whatever the level, so detail costs its
+    triangles only from close by. What stands in its hundreds still stays at a few hundred triangles.
+  - *Rich or plain*: fine work is built only where `Fittings.Rich` (`Rich`; `N(rich, plain)`), so not on Lowest (`PlainShapes`). What
+    is plain there must still stand, be the same size and be bumped into the same: collision, footprints, seats' heights and light
+    offsets never depend on it.
+  - *Stock to build from*: `Art/Fittings.cs` (rivets, turned parts, arms, lanterns, ropes, valances), `Building/PropMeshes.Kit.cs`
+    (carved flowers, panels, cushions, barrels, wheels, courses of stone, logs, blooms; `using static ...PropMeshes`),
+    `BuildingMesher.Dress.cs` / `.Growth.cs` / `.Tiles.cs` / `.Small.cs` (field stones, windows, doors, climbing roses, tiles one
+    by one, small roofs, icicles), `NatureMeshes.Leaves.cs` (trees of single leaves). A prop in the snow asks `InSnow` / `SnowC`.
+  - *Where it is*: people `CharacterParts.Detail.cs`; animals `AnimalMeshes.Coat.cs` (fur, feathers, horns, hooves), `.Horse.cs`; the
+    train `TrainMeshes.*.cs`, its bridges `RailBridgeMeshes.cs` (a viaduct where it is over 7 m high, else cast iron; the
+    namespace is `Hearthwick.Trains`); the cable car's stations `CableCarMeshes.Station.cs`; what stands in the valley
+    `DecorMeshes*.cs`, `WorldDecor.MillLook.cs`; fields `CropMeshes.cs`; the wild `WildMeshes.cs`; wagons `Vardo.cs`, stalls
+    `GiftStall.cs`; the shack `ShackDress.cs`; stones `RuneCarving.cs`; the reef `SeaGardenMeshes.Reef.cs`; the sunken places
+    `SeaRuinMeshes.Dress.cs` (to look at only: one bumps into `SeaRuinMeshes.cs`), overgrown by `NagaMoss` as Tidecoil is; the sea
+    room's furniture `PropMeshes.SeaRoom.cs`, its roof's crest and pearls `BuildingMesher.Sea.cs`; igloos `BuildingMesher.IglooLook.cs`.
+  - *The lawn* (`World/Lawn.cs`, `Shaders/lawn.gdshader`): short grass round the camera in the ground's own colour
+    (`Terrain.GroundLook`), its density `GraphicsPreset.Lawn` (0 on Lowest), a row of its own on the graphics screen.
+  - Sketches of this look are `tools/blender_sketch/*look.py` and `seafolk.py` (`blender -b --factory-startup --python <file> --
+    OUT.png VIEW SAMPLES W H`; the views are in each file's head): `houselook`, `treelook`, `charlook`, `animallook`, `trainlook`,
+    `cablelook`, `sealook`, `ruinlook`, `proplook`, `yardlook`, `decorlook`, `marketlook`, `shorelook`, `fieldlook`, `catchlook` (fish, the
+    clam), `searoomlook`, `igloolook`. They run each other's heads (`marketlook` has all the helpers), and they, not the older sketches, are what the meshes
+    look like now.
+  - *Growth and weather* over the triangles of whatever was built (`Art/Crust.cs`): moss (`NagaMoss`), snow and icicles (`HoldSnow`).
+  - A prop or a part of a house that changes shape changes its picture in build mode too (`BuildPictures`: what each is framed on).
+  - Look at it: `--prop-gallery[=ids]` (`--prop-gallery-color=n`, `--prop-gallery-snow`), `--nature-gallery[=prefixes]` (`crop_` lists the
+    fields' plants), `--animal-gallery`, `--character-gallery`; then at `--graphics=lowest`, and `world_perf` (`creases_ms`,
+    `versions_ms` are what making the meshes cost).
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
-- **The minimap** (`UI/Minimap.cs`, O: near, far, off, kept in `user://settings.cfg`): a round cut of the map's sheet
-  under the clock, turned with the camera, with every `IMapMarks` mark (beyond its edge: on the rim with the distance),
+- **The minimap** (`UI/Minimap.cs`, O or the menu's settings: near, far, off, kept in `user://settings.cfg`): a round cut of the map's sheet
+  under the plaque with the hour and the place, turned with the camera, with every `IMapMarks` mark (beyond its edge: on the rim with the distance),
   so a new kind of mark shows on both. A mark may face a way (`MapMark.Yaw`) and have a colour (`Tint`): the other
   players are `MapSign.Player` marks (`Net/NetFeature.Map.cs`), never merged with others standing by. It takes the sheet through `MapFeature.Glance`, which paints a new one off the
   main thread after `GroundChanged` and shows the old one till then. What else goes in the top right corner keeps
   under `MinimapView.Bottom`. MCP `game_state.minimap`.
-- **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud.cs`): every key's meaning here and now is a
+- **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud*.cs`): every key's meaning here and now is a
   `PlayerAction` yielded by whoever owns it (`IActionSource`: a feature, the thing in focus, the thing ridden;
   `Player/PlayerMoves.cs` for walking, swimming, ladders, cliffs). The slot says where it shows: `Focus` / `Context` in the
-  action bar (greyed with `Blocked`, the reason), `Move` / `Global` in the strip at the bottom left (`More`: only with F1),
-  `Note` as a line over the bar. The interact key's own line is the focus's `InteractPrompt`; the marker floats at its
-  `MarkerPoint`, and Tab picks another of `GameWorld.InReach`. A new key gets an action there, never a line in the HUD.
-  MCP `game_state.actions` lists them.
+  action bar at the bottom centre (greyed with `Blocked`, the reason), `Page` (`PlayerAction.Page`, with an icon and `News`,
+  a count of new things) as a button in the dock at the bottom right and a tile in the menu, `Deed` (`PlayerAction.Deed`:
+  anywhere, about nothing in particular) on the wheel (`UI/ActionWheel.cs`: Tab held, or tapped with one thing in reach) and in the menu,
+  `Move` as keys at the bottom left for some seconds when the way one moves changes, `Global` only with F1, `Note` as
+  words on the bar's ribbon. The interact key's own line is the focus's `InteractPrompt` ("Talk to Maple": the MCP and agents
+  read it); give the thing an `InteractTitle` ("Maple", the ribbon) and an `InteractVerb` ("Talk"), and an action about it a
+  `Short` and `About`, so the bar need not say the name on every key. The marker floats at its `MarkerPoint`, and Tab picks
+  another of `GameWorld.InReach`. A new key gets an action there, never a line in the HUD. `Collect` runs every frame: keep
+  a source cheap. MCP `game_state.actions` lists them.
+- **Screens** are put together from one kit (`UI/UiTheme.cs`, `UI/UiKit.cs`: buttons with a look, cards, tiles, key caps, sections;
+  `UI/Icons.cs`: every icon an svg drawing of a few strokes, a new one is one entry; `--ui-gallery` shows them all). What means the same looks
+  the same: honey is chosen, green (`ButtonLook.Main`, one to a screen) the way on, red takes away, grey cannot be done now
+  and says why. A screen makes no style boxes of its own. An icon button gets a name (`Called`) for `ui_click`.
+  `ModeFrame` is the screen of a mode that looks down on the world (build, plots; a new one derives from it): the plaque
+  with its way out, a page on the left filled through a `ModePage` (`Title`, `Section`, `Cards`, `Choices`, `Swatches`,
+  `Field`, `Fact`, `Button`...), the action bar, `ShowQuick` buttons over a point of the world, the camera's keys;
+  `CameraDirector.Aside` keeps what one works on in the middle of what the page leaves free. The menu (Esc,
+  `UI/PauseMenu.cs`) is lists: `MenuTabs.All`, `GameSettings.All` (a setting is one entry, there and on the title screen;
+  how pictures are drawn stays in `GraphicsOption.All`), `KeyHelp.Add` (keys that always mean the same; pages and deeds
+  list themselves). It is all laid out for 1600 x 900 units and scaled to the window and the player's choice
+  (`UI/UiScale.cs`, `--ui-scale=1.4`): the interface's units are not window pixels, so whoever injects a pointer goes
+  through `UiScale.ToWindow`. Look at a change at `--resolution 1280x720`, at `--ui-scale=1.4` and with `--lang=nl`.
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
   shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,
@@ -615,7 +736,7 @@ README.md has the overview, controls and the extension points.
   `--animal-gallery` stands a few of each farm animal, the mountain goats and the dogs in a row (`=dogs`: the dogs only, from close by). `--aurora[=0..1]` makes the northern lights play every
   night wherever you stand, `--snowfall[=0..1]` makes it snow there (the north starts around z = -450: try
   `--pos=-150,-640`, the snowy town Crowcross is at `--pos=75,-560`). `--storm[=0..1]` shows the storm of the world's
-  end wherever you stand (its look only: the wind holds nobody back, and one faints only where the real one is), `--map-png=<file>` saves the map's sheet when it is painted. The world is drawn at the window's resolution up to the graphics level's budget of pixels and scaled up beyond (`World/RenderScale.cs`; `--render-scale=1` draws it at full size whatever the window). The graphics level (`World/Graphics.cs`: Auto, Lowest, Low, Medium, High; the graphics screen, `UI/GraphicsScreen.cs`, from the pause menu and the title screen, kept in `settings.cfg`, `--graphics=low` for one run) sets that budget, anti-aliasing, SSAO, glow, the sun's shadows, the water and how far small things are drawn (every visibility range ending within 500 m is brought in by `Reach`, a far stand-in's start with it); High is the game as it was, Auto is Low on integrated graphics or OpenGL, and Lowest on Intel's of 2012 to 2016 (`GraphicsFeature.OldIntel`). Lowest is for 30 frames a second on an Iris Pro 5200, where the triangles are what is slow and the card slows down to half when the laptop is hot. Each of these is a field of `GraphicsPreset` and a row of its own over the level (`World/GraphicsOptions.cs`: a new setting is one entry in `GraphicsOption.All`, its row under its `Group`, its key in the file and the MCP tool follow; choosing a level clears them), and nothing a level does may be without a row: never ask for `Level == Lowest`, ask for the field. What only Lowest has otherwise than High: `Mobile` (Godot's Mobile renderer, `World/Renderer.cs`: `user://renderer.cfg`, read at the start by `application/config/project_settings_override` and there only while Mobile is wanted; the first start on such graphics starts the game once more, with the same arguments), `PlainShapes` and `SimpleAfar` (`Art/PlainMeshes.cs`: fewer faces; simpler versions inside the meshes, nearer hand-overs and the far ground in blocks), `HalfGrass`, `SmallShadows` off, `CoarseWaves`, no `DepthPrepass`, `MaxFps` 30, `Exclusive` full screen and `Pace` (`World/Pace.cs`: the resolution, and with `SimpleAfar` the simpler versions, down in steps while the card cannot keep up with the frame limit, 60 at most; `pace_step` in MCP `graphics`). Those that are baked into meshes, and the renderer, are only read when the game starts (`GraphicsOption.AtStart`): what is made asks `GraphicsFeature.Started` (without a screen always High's), never `Preset`, and the screen says "at the next start" (`Waiting`). A mesh one collides with by its faces sets `MeshBuilder.Coarse = 1`: physics never depends on a row. What the renderer at work cannot do (`GraphicsOption.Idle`: ambient occlusion and FSR on Mobile, FXAA, FSR and debanding on OpenGL, the prepass on either) is grey and says so. The water's *Simple* is `water.gdshader` with `WATER_SIMPLE` defined (`Terrain.DetailedWater`): it reads neither the screen nor the depth but the ground's heights, so anything new in that shader that reads `screen_tex` or `depth_tex` needs an `#ifdef`. `UI/FpsCounter.cs` shows the fps. MCP `graphics` (`level`; `option` and `value`; `waiting`, `no_effect`; `census` counts the triangles in range by kind of node). A lot is drawn from afar (`LotNode.FarFrom`, 180 m on High) as one simpler mesh of its walls and roofs (`Art/MeshClusters.cs`: vertex clustering on a 0.35 m grid, off the main thread, not while building), the visibility parent of its near meshes; `--no-far-lots` leaves it out, `lot_get` gives `far_triangles`. `--faceted-characters` is a trial: characters and
+  end wherever you stand (its look only: the wind holds nobody back, and one faints only where the real one is), `--map-png=<file>` saves the map's sheet when it is painted. The world is drawn at the window's resolution up to the graphics level's budget of pixels and scaled up beyond (`World/RenderScale.cs`; `--render-scale=1` draws it at full size whatever the window). The graphics level (`World/Graphics.cs`: Auto, Lowest, Low, Medium, High; the graphics screen, `UI/GraphicsScreen.cs`, from the pause menu and the title screen, kept in `settings.cfg`, `--graphics=low` for one run) sets that budget, anti-aliasing, SSAO, glow, the sun's shadows, the water and how far small things are drawn (every visibility range ending within 500 m is brought in by `Reach`, a far stand-in's start with it); High is the game as it was, Auto is Low on integrated graphics or OpenGL, and Lowest on Intel's of 2012 to 2016 (`GraphicsFeature.OldIntel`). Lowest is for 30 frames a second on an Iris Pro 5200, where the triangles are what is slow and the card slows down to half when the laptop is hot. Each of these is a field of `GraphicsPreset` and a row of its own over the level (`World/GraphicsOptions.cs`: a new setting is one entry in `GraphicsOption.All`, its row under its `Group`, its key in the file and the MCP tool follow; choosing a level clears them), and nothing a level does may be without a row: never ask for `Level == Lowest`, ask for the field. What only Lowest has otherwise than High: `Mobile` (Godot's Mobile renderer, `World/Renderer.cs`: `user://renderer.cfg`, read at the start by `application/config/project_settings_override` and there only while Mobile is wanted; the first start on such graphics starts the game once more, with the same arguments), `PlainShapes` and `SimpleAfar` (`Art/PlainMeshes.cs`: fewer faces; simpler versions inside the meshes, nearer hand-overs and the far ground in blocks), `HalfGrass`, `SmallShadows` off, `CoarseWaves`, no `DepthPrepass`, `MaxFps` 30, `Exclusive` full screen and `Pace` (`World/Pace.cs`: the resolution, and with `SimpleAfar` the simpler versions, down in steps while the card cannot keep up with the frame limit, 60 at most; `pace_step` in MCP `graphics`). Those that are baked into meshes, and the renderer, are only read when the game starts (`GraphicsOption.AtStart`): what is made asks `GraphicsFeature.Started` (without a screen always High's), never `Preset`, and the screen says "at the next start" (`Waiting`). A mesh one collides with by its faces sets `MeshBuilder.Coarse = 1`: physics never depends on a row. What the renderer at work cannot do (`GraphicsOption.Idle`: ambient occlusion and FSR on Mobile, FXAA, FSR and debanding on OpenGL, the prepass on either) is grey and says so. The water's *Simple* is `water.gdshader` with `WATER_SIMPLE` defined (`Terrain.DetailedWater`): it reads neither the screen nor the depth but the ground's heights, so anything new in that shader that reads `screen_tex` or `depth_tex` needs an `#ifdef`. `UI/FpsCounter.cs` shows the fps. MCP `graphics` (`level`; `option` and `value`; `waiting`, `no_effect`; `census` counts the triangles in range by kind of node). A lot is drawn from afar (`LotNode.FarFrom`, 180 m on High) as one simpler mesh of its walls and roofs (`Art/MeshClusters.cs`: vertex clustering on a 0.45 m grid, 0.55 with `SimpleAfar`, off the main thread, not while building), the visibility parent of its near meshes; `--no-far-lots` leaves it out, `lot_get` gives `far_triangles`. `--faceted-characters` is a trial: characters and
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Wild trees and bushes have simpler versions from afar (`Vegetation.MakeKinds`). The far one lies inside the near one and
   is drawn from up close; past `FarTo` (480 m) a tree's distant one (`NatureMeshes.TreeDistant`, 25 to 42 triangles)
@@ -628,7 +749,7 @@ README.md has the overview, controls and the extension points.
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
   `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the dolphin in a scene of its own, "Dolphin", on sea-blue ground; the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
   `Snowmen/SnowmanMeshes.cs` (on white ground) and `paraglider.py` the glider of
-  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes.cs` and `nagahold.py` the castle of `Nagas/NagaMeshes.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
+  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes*.cs` and `nagahold.py` the fortress of `Nagas/NagaMeshes.cs` and `NagaMoss.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
@@ -646,14 +767,15 @@ README.md has the overview, controls and the extension points.
   player is indoors), `dog_tame` (`fetch: true` brings a wild dog to the player first; `name` renames it, and the tool skips
   the naming card a player gets), `dog_pet`, `dog_treat` (X: the player crouches, `RigPose.Offer`, the dog snaps up a
   biscuit and munches, `munching`, under a burst of hearts), `dog_stay` (V: `stay` true / false; `staying`), `dog_release`
-  (back into the wild; the pause menu's dog card, `DogNameCard`, does both), `dog_name` (one's own dog: `name`, or `ask: true` opens the naming card).
+  (back into the wild; the Pets page does both), `dog_name` (one's own dog: `name`, or `ask: true` opens the naming card).
   Residents: `resident_edit` (`name`, `set` appearance fields, `random`; `ui: true` opens the character creator on them,
   in build mode on their lot: `CreatorPanel.OpenFor`, the dressing room is `UI/CreatorStage.cs`).
   Ladders: `ladder_list` (every climbable ladder with its foot, top and yaw, and where the player is on one); to climb,
   teleport in front of the foot, `camera_set` the yaw to the ladder's and `input_hold` move_forward. In build mode,
-  `build_tool` `Ladder` (or `build_prop` id `ladder`).
+  `build_tool` `Ladder` (or `build_prop` id `ladder`; `build_tool` picks any tool and what it holds, `build_pointer` clicks
+  and drags with it in tiles, `Hand` chooses: `input_tap` rotate / delete then does what R and X do).
   Towers: `build_room` with `shape: round`; `build_opening` with `slot` (x, z = the tower's centre, from `lot_get`).
-  Random buildings (`Building/Model/RandomBuilding.cs`, the build menu's *Roll a random building*): `build_template` with
+  Random buildings (`Building/Model/RandomBuilding.cs`, the Houses page's *Roll a random building*): `build_template` with
   `template: random` and a `seed` (the same seed on the same lot is the same building). `Tests/ModelTest` rolls hundreds
   on every lot size and walks them with `HomeNav`.
   Becoming someone (`Player/BecomeFeature.cs`, B in front of a villager or resident; anything `IBecomable` in the

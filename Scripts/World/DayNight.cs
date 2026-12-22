@@ -48,6 +48,15 @@ namespace Hearthwick.World
         /// it, and how deep (metres). The light comes down teal from the surface and dims with the depth, and the water
         /// closes in a few tens of metres off.</summary>
         public float Submerged, SubmergedDepth;
+        /// <summary>How far the camera is into dark, still water, 0..1 (the nagas' grounds): under water it is darker and greener
+        /// there, but one sees further, so what stands in it looms.</summary>
+        public float Gloom;
+        /// <summary>How far the camera is into the sea mist that hangs round the nagas' castle, 0..1.</summary>
+        public float Haze;
+        const float HazeMist = 0.115f;
+        static readonly Color HazeColor = new(0.42f, 0.56f, 0.56f);
+        /// <summary>How thick the water round the camera is (the fog's density).</summary>
+        public float Murk { get; private set; }
         /// <summary>How much of a mermaid's eyes the player has (Diving/MermaidFeature.cs sets it, 0..1): she sees about
         /// twice as far under water as a diver, the deep is a rich blue, and the nights stay light enough to swim by.</summary>
         public float SeaEyes;
@@ -67,7 +76,7 @@ namespace Hearthwick.World
         const float CaveLightEnergy = 0.32f, CaveFogDensity = 0.03f;
         /// <summary>The water's own colour near the surface and far down, and how thick it is (fog density) just under the
         /// surface; it thickens with the depth.</summary>
-        static readonly Color ShallowWater = new(0.13f, 0.45f, 0.52f), DeepWater = new(0.02f, 0.1f, 0.17f);
+        static readonly Color ShallowWater = new(0.13f, 0.45f, 0.52f), DeepWater = new(0.02f, 0.1f, 0.17f), GloomWater = new(0.04f, 0.225f, 0.235f);
         const float WaterFog = 0.044f, WaterFogDepth = 0.0009f;
         /// <summary>The same as a mermaid sees it (SeaEyes).</summary>
         static readonly Color ShallowEyes = new(0.14f, 0.52f, 0.63f), DeepEyes = new(0.025f, 0.15f, 0.33f);
@@ -94,11 +103,11 @@ namespace Hearthwick.World
         {
             K(0f,    "#141b42", "#2f3b72", "#3a4580", 0f,    "#8fa6e8", 0.28f, "#5d6fb0", 0.42f, "#56628f", "#252c55"),
             K(5f,    "#1c2655", "#4b4f88", "#6a5a90", 0.1f,  "#9aa8e0", 0.25f, "#6672b0", 0.42f, "#646a9a", "#2e3463"),
-            K(6.5f,  "#7090d0", "#ffbf94", "#ff9a62", 0.95f, "#ffb27a", 0.6f,  "#c9a4a8", 0.5f,  "#ffdcc0", "#a88db8"),
-            K(8f,    "#5a9ae2", "#d2e9f7", "#fff1d6", 0.35f, "#ffe8c4", 0.9f,  "#bcd2e8", 0.55f, "#fffaf0", "#b6c3e0"),
-            K(12f,   "#4a8fe6", "#c9e5fa", "#fffbea", 0.25f, "#fff6e6", 0.92f, "#c6dcf0", 0.58f, "#ffffff", "#b7c8e6"),
-            K(16f,   "#5394de", "#d3e7f4", "#fff0d2", 0.35f, "#ffeccc", 0.95f, "#c6d6e8", 0.56f, "#fffaf0", "#b9c4e0"),
-            K(18.5f, "#6680c6", "#ffb27e", "#ff8c52", 1f,    "#ffa060", 0.7f,  "#d0a0a0", 0.5f,  "#ffd2a6", "#9a80b2"),
+            K(6.5f,  "#7090d0", "#ffbf94", "#ff9a62", 0.95f, "#ffa866", 0.74f, "#a894bc", 0.44f,  "#ffdcc0", "#a88db8"),
+            K(8f,    "#5a9ae2", "#d2e9f7", "#fff1d6", 0.35f, "#ffdfae", 1.0f,  "#a3bce4", 0.44f, "#fffaf0", "#b6c3e0"),
+            K(12f,   "#4a8fe6", "#c9e5fa", "#fffbea", 0.25f, "#ffeed0", 1.02f, "#a8c2ea", 0.45f, "#ffffff", "#b7c8e6"),
+            K(16f,   "#5394de", "#d3e7f4", "#fff0d2", 0.35f, "#ffdfb0", 1.04f, "#a8bce2", 0.44f, "#fffaf0", "#b9c4e0"),
+            K(18.5f, "#6680c6", "#ffb27e", "#ff8c52", 1f,    "#ff9650", 0.84f, "#a88cb4", 0.44f,  "#ffd2a6", "#9a80b2"),
             K(20f,   "#343f80", "#b07a92", "#e8806e", 0.6f,  "#c08ab0", 0.32f, "#7a74b0", 0.4f,  "#c690a8", "#5a5890"),
             K(21.5f, "#151d44", "#2f3d72", "#3a4580", 0f,    "#8fa6e8", 0.28f, "#5d6fb0", 0.42f, "#56628f", "#252c55"),
             K(24f,   "#141b42", "#2f3b72", "#3a4580", 0f,    "#8fa6e8", 0.28f, "#5d6fb0", 0.42f, "#56628f", "#252c55"),
@@ -136,8 +145,8 @@ namespace Hearthwick.World
                 // the far terrain takes the colour of the sky behind it, so the mountains melt into the horizon
                 FogAerialPerspective = 0.6f,
                 AdjustmentEnabled = true,
-                AdjustmentSaturation = 1.04f,
-                AdjustmentContrast = 1.03f,
+                AdjustmentSaturation = 1.1f,
+                AdjustmentContrast = 1.08f,
             };
             Env = new WorldEnvironment { Environment = env, Name = "Environment" };
             AddChild(Env);
@@ -152,7 +161,8 @@ namespace Hearthwick.World
                 ShadowBias = 0.04f,
                 ShadowNormalBias = 2.0f,
                 ShadowBlur = 1.5f,
-                LightAngularDistance = 1.5f,
+                // (wider, the few samples of a soft shadow show as speckles)
+                LightAngularDistance = 0.5f,
             };
             AddChild(Sun);
             Apply();
@@ -226,7 +236,7 @@ namespace Hearthwick.World
             Sun.LookAtFromPosition(Vector3.Zero, -ld, Mathf.Abs(ld.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
             Sun.LightColor = light;
             Sun.LightEnergy = energy;
-            Sun.ShadowOpacity = Mathf.Lerp(0.75f, 0.45f, Night);
+            Sun.ShadowOpacity = Mathf.Lerp(0.86f, 0.5f, Night);
 
             SkyTop = top;
             SkyHorizon = hor;
@@ -262,16 +272,21 @@ namespace Hearthwick.World
             env.FogLightColor = hor.Lerp(top, 0.12f);
             env.FogLightEnergy = Mathf.Lerp(1f, 0.6f, Night);
             // the storm at the world's end (World/Storm.cs): the fog closes in, white, and takes the sky too
-            if (Mist > 0f || misty)
+            // (and the sea mist round the nagas' castle: thinner, a drowned green)
+            float mist = Mathf.Max(Mist, Haze * HazeMist);
+            if (mist > 0f || misty)
             {
-                misty = Mist > 0f;
+                misty = mist > 0f;
                 var white = new Color(0.9f, 0.93f, 0.97f).Lerp(new Color(0.2f, 0.24f, 0.36f), Night * 0.85f);
-                env.FogLightColor = env.FogLightColor.Lerp(white, Mathf.Min(1f, Mist * 2f));
-                env.FogDensity = Mathf.Lerp(ClearFog, StormFog, Mist * Mist);
-                MistDensity = env.FogDensity - ClearFog;
+                white = white.Lerp(HazeColor * Mathf.Lerp(1f, 0.28f, Night), Haze * (1f - Mathf.Min(1f, Mist * 3f)));
+                env.FogLightColor = env.FogLightColor.Lerp(white, Mathf.Min(1f, Mathf.Max(Mist * 2f, Haze * 0.8f)));
+                env.FogDensity = Mathf.Lerp(ClearFog, StormFog, mist * mist);
+                Sun.LightEnergy = energy * (1f - 0.22f * Haze);
+                // (the clouds are too far off for the sea mist: in it they would be flat)
+                MistDensity = (StormFog - ClearFog) * Mist * Mist;
                 MistColor = env.FogLightColor * env.FogLightEnergy;
-                env.FogAerialPerspective = Mathf.Lerp(0.6f, 0f, Mathf.Min(1f, Mist * 2.5f));
-                env.FogSkyAffect = Mathf.Min(1f, Mist * 1.5f);
+                env.FogAerialPerspective = Mathf.Lerp(0.6f, 0f, Mathf.Min(1f, mist * 2.5f));
+                env.FogSkyAffect = Mathf.Min(1f, Mathf.Max(Mist * 1.5f, 0.22f * Haze));
             }
             // a cave: the sun does not reach in, the light is the cave's own (dim, cold), the far end is dark
             if (Underground > 0f || wasUnder)
@@ -293,25 +308,51 @@ namespace Hearthwick.World
                 wasSubmerged = Submerged > 0f;
                 float sub = Submerged, eyes = SeaEyes, lit = Mathf.Exp(-SubmergedDepth / Mathf.Lerp(28f, 48f, eyes));
                 var water = DeepWater.Lerp(DeepEyes, eyes).Lerp(ShallowWater.Lerp(ShallowEyes, eyes), lit) * Mathf.Lerp(1f, Mathf.Lerp(0.3f, 0.5f, eyes), Night);
+                water = water.Lerp(GloomWater * Mathf.Lerp(0.55f, 1f, lit), Gloom * 0.8f);
                 WaterColor = water;
                 bool fresh = misty || Underground > 0f;
                 float fog = fresh ? env.FogDensity : ClearFog, aerial = fresh ? env.FogAerialPerspective : 0.6f, sky = misty ? env.FogSkyAffect : 0f;
-                Sun.LightEnergy *= Mathf.Lerp(1f, 0.3f + 0.7f * lit, sub);
+                Sun.LightEnergy *= Mathf.Lerp(1f, (0.3f + 0.7f * lit) * (1f - 0.25f * Gloom), sub);
                 env.AmbientLightColor = env.AmbientLightColor.Lerp(water.Lightened(0.35f), sub * 0.85f);
                 env.AmbientLightEnergy *= Mathf.Lerp(1f, Mathf.Lerp(0.55f + 0.45f * lit, 0.68f + 0.5f * lit, eyes), sub);
                 env.AmbientLightEnergy = Mathf.Max(env.AmbientLightEnergy, (0.34f + 0.2f * lit) * eyes * sub);
                 env.FogLightColor = env.FogLightColor.Lerp(water, sub);
                 env.FogLightEnergy = Mathf.Lerp(env.FogLightEnergy, 1f, sub);
-                env.FogDensity = Mathf.Lerp(fog, Mathf.Lerp(WaterFog + SubmergedDepth * WaterFogDepth, EyesFog + SubmergedDepth * EyesFogDepth, eyes) * (1f - 0.8f * SeaClear), sub);
+                env.FogDensity = Mathf.Lerp(fog, Mathf.Lerp(WaterFog + SubmergedDepth * WaterFogDepth, EyesFog + SubmergedDepth * EyesFogDepth, eyes) * (1f - 0.8f * SeaClear) * (1f - 0.55f * Gloom * (1f - eyes)), sub);
+                Murk = env.FogDensity;
                 env.FogAerialPerspective = Mathf.Lerp(aerial, 0f, sub);
                 env.FogSkyAffect = Mathf.Lerp(sky, 1f, sub);
             }
             if (sinceSkyPush >= SkyPushInterval) { sinceSkyPush = 0; PushSky(top, hor, light.Lightened(0.3f)); }
+            PushShade(hor, light, energy);
             RenderingServer.GlobalShaderParameterSet("hw_night", Night);
             RenderingServer.GlobalShaderParameterSet("hw_time", (float)Time.GetTicksMsec() / 1000f);
 
             int hr = (int)Hour;
             if (hr != lastHour) { lastHour = hr; Core.Events.Emit(Core.Events.HourChanged, hr); }
+        }
+
+        static readonly Color Turf = new(0.5f, 0.52f, 0.3f), SnowLit = new(0.86f, 0.9f, 1f);
+        Vector4 skyWas, bounceWas;
+
+        /// <summary>What the models' shaders take from the sky besides the lights themselves (Shaders/shade.gdshaderinc): its colour
+        /// for what shines, and the sun thrown back up by the ground, green in the valley, white over the snow.</summary>
+        void PushShade(Color hor, Color light, float energy)
+        {
+            var at = IsInsideTree() ? GetViewport()?.GetCamera3D()?.GlobalPosition : null;
+            float snow = at is { } p ? WorldLayout.North(p.X, p.Z) : 0f;
+            float open = 1f - Underground, dry = 1f - Submerged;
+            var sky = hor.Lerp(new Color(1f, 1f, 1f), 0.12f).SrgbToLinear() * (0.95f * (0.15f + 0.85f * open));
+            var ground = (Turf.Lerp(SnowLit, snow) * light).SrgbToLinear() * (energy * 0.62f * open);
+            if (Submerged > 0f)
+            {
+                var water = WaterColor.Lightened(0.25f).SrgbToLinear();
+                sky = sky.Lerp(water * 1.4f, Submerged);
+                ground = ground.Lerp(water * 0.5f, Submerged);
+            }
+            Vector4 s = new(sky.R, sky.G, sky.B, 1f), b = new(ground.R, ground.G, ground.B, dry);
+            if ((s - skyWas).LengthSquared() > 1e-7f) { skyWas = s; RenderingServer.GlobalShaderParameterSet("hw_sky", s); }
+            if ((b - bounceWas).LengthSquared() > 1e-7f) { bounceWas = b; RenderingServer.GlobalShaderParameterSet("hw_bounce", b); }
         }
 
         void PushSky(Color top, Color hor, Color sunColor)

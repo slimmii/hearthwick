@@ -1,7 +1,7 @@
 // The sunken places' meshes, sketched in tools/blender_sketch/searuins.py: a cog's wreck, the drowned town (a chapel with
 // its glass still whole, roofless houses, the fountain with the mermaid queen, columns), the lighthouse and the crystal
-// grotto. Metres, y up, the floor at y = 0 and footings down to y = -3, fronts at -Z. One builder per thing: what is
-// solid first, then (Extra) what one swims through without a bump (glass splinters, coins, crystals are solid enough).
+// grotto. Metres, y up, the floor at y = 0 and footings down to y = -3, fronts at -Z. What is built here is solid; what it is
+// dressed with (carving, gear, what has grown on it: one swims through that) is in SeaRuinMeshes.Dress.cs.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,13 +11,13 @@ using static Hearthwick.SeaLife.Stonework;
 
 namespace Hearthwick.SeaLife
 {
-    public static class SeaRuinMeshes
+    public static partial class SeaRuinMeshes
     {
         static Color C(string h) => Palette.Hex(h);
         static Vector3 D(float a) => new(Mathf.Cos(a), 0f, Mathf.Sin(a));
         static float H(int a, int b) => Faceted.H(a, b);
         static readonly Vector3 Up = Vector3.Up;
-        static readonly Color Wood = C("#7a5f45"), WoodL = C("#97795a"), Slate = C("#5d7186"), Bronze = C("#b98a44"), Floor = C("#9aa79a");
+        static readonly Color Wood = SeaMat.Grain(C("#7a5f45")), WoodL = SeaMat.Grain(C("#97795a")), Slate = C("#5d7186"), Bronze = C("#b98a44"), Floor = C("#9aa79a");
         static Transform3D Turned(Vector3 at, float yaw, float roll = 0f) => new(new Basis(Up, yaw) * new Basis(Vector3.Back, roll), at);
         static void Limb(MeshBuilder b, Color c, int sides, int seed, Color? a, Color? e, float[] r, params Vector3[] p) => b.Limb(p, r, c, sides, 0.35f, seed, a, e);
         static void Beam(MeshBuilder b, float r, Vector3 p, Vector3 q, int seed, int sides = 4) => b.Limb(new[] { p, q }, new[] { r, r }, Wood, sides, 0.25f, seed, WoodL, WoodL);
@@ -157,52 +157,6 @@ namespace Hearthwick.SeaLife
             }
         }
 
-        // ---------------------------------------------------------------- the fountain with the mermaid queen
-
-        public static void Fountain(MeshBuilder b)
-        {
-            var m = C("#d5ddd2");
-            b.Turned(Vector3.Zero, new Vector2[] { new(3f, -3f), new(3f, 0.5f), new(3.15f, 0.62f) }, Stone, 12, 0.15f, 700, i => i == 2 ? Trim : Stone, null, 0f, null, 0.02f);
-            b.Turned(Vector3.Zero, new Vector2[] { new(3.15f, 0.62f), new(2.75f, 0.62f), new(2.65f, 0.1f), new(0f, 0.1f) }, Stone, 12, 0f, 701, i => i < 2 ? Trim : i == 3 ? Moss : Stone, null, 0f, new Vector3(0, -3f, 0), 0.02f);
-            b.Turned(Vector3.Zero, new Vector2[] { new(0.95f, 0f), new(0.75f, 0.5f), new(0.6f, 1.3f), new(0.85f, 1.55f), new(0f, 1.6f) }, Trim, 8, 0.3f, 702, null, null, 0f, null, 0.03f);
-            b.Lump(new(0, 1.75f, 0.1f), new Vector3(0.75f, 0.38f, 0.6f), Stone, 702, 1, 0.2f);                      // the rock she sits on
-            Limb(b, m, 8, 703, null, null, new[] { 0.24f, 0.26f, 0.22f, 0.16f, 0.1f, 0.055f }, new(0, 2.1f, 0.1f), new(0.05f, 2.12f, -0.35f), new(0.3f, 1.95f, -0.68f), new(0.55f, 1.55f, -0.6f), new(0.72f, 1.25f, -0.2f), new(0.85f, 1.3f, 0.12f));
-            foreach (int s in new[] { -1, 1 }) b.Blade(new(0.83f, 1.28f, 0.06f), new(0.95f + s * 0.28f, 1.62f, 0.3f + s * 0.12f), 0.22f, m.Lightened(0.05f), 0.15f, 2);
-            Limb(b, m, 8, 704, null, null, new[] { 0.23f, 0.18f, 0.21f, 0.09f }, new(0, 2.05f, 0.1f), new(0, 2.35f, 0.1f), new(0, 2.6f, 0.06f), new(0, 2.75f, 0.05f));
-            b.Lump(new(0, 2.98f, 0.03f), new Vector3(0.17f, 0.2f, 0.18f), m, 705, 2, 0.02f);
-            Limb(b, m.Darkened(0.06f), 7, 706, m, null, new[] { 0.15f, 0.2f, 0.17f, 0f }, new(0, 3.1f, 0.12f), new(0.05f, 2.85f, 0.24f), new(0.12f, 2.5f, 0.3f), new(0.2f, 2.1f, 0.32f));
-            for (int k = 0; k < 9; k++)
-            {
-                float a = Mathf.Tau * k / 9f - Mathf.Pi / 2f; var p = new Vector3(Mathf.Cos(a) * 0.16f, 3.1f, 0.03f + Mathf.Sin(a) * 0.17f);
-                b.Limb(new[] { p, p + Up * (k == 0 ? 0.3f : 0.2f) + D(a) * 0.05f }, new[] { 0.04f, 0f }, Bronze, 4, 0.4f, 707 + k);
-            }
-            Limb(b, m, 6, 715, null, m, new[] { 0.075f, 0.06f, 0.045f }, new(-0.2f, 2.62f, 0.06f), new(-0.4f, 2.42f, -0.1f), new(-0.3f, 2.22f, -0.36f));
-            Limb(b, m, 6, 716, null, m, new[] { 0.075f, 0.06f, 0.045f }, new(0.2f, 2.62f, 0.06f), new(0.44f, 2.75f, -0.12f), new(0.5f, 3.1f, -0.25f));
-            // what she holds up
-            b.Turned(new(0.5f, 3.12f, -0.25f), new Vector2[] { new(0f, 0f), new(0.1f, 0.12f), new(0.08f, 0.28f), new(0f, 0.42f) }, SeaMat.Lit(C("#8ff6ee")), 5, 0.2f, 717);
-        }
-
-        public static void Column(MeshBuilder b, int seed)
-        {
-            Block(b, new(0, -1.4f, 0), new(1.15f, 3.2f, 1.15f), Trim, seed, 0.04f);
-            int n = 2 + (int)(H(seed, 41) * 3.4f);
-            float y = 0.2f;
-            for (int k = 0; k < n; k++, y += 0.9f)
-            {
-                float r = 0.42f - 0.015f * k;
-                b.Turned(new(0.05f * (H(seed, k) - 0.5f), y, 0.05f * (H(seed, k + 9) - 0.5f)), new Vector2[] { new(0f, 0f), new(r, 0f), new(r * 0.97f, 0.88f), new(0f, 0.88f) },
-                    Shade(Stone, (H(seed, k + 20) - 0.5f) * 0.12f), 10, 0.25f, seed + k, null, j => 1f - 0.07f * (j % 2));
-            }
-            if (H(seed, 40) > 0.4f) Block(b, new(0, y + 0.15f, 0), new(1.1f, 0.3f, 1.1f), Trim, seed + 30, 0.04f);
-            // a sea lantern has made its home on top: it lights the square
-            float top = LampAt(seed).Y;
-            for (int k = 0; k < 5; k++) b.Limb(new[] { new Vector3(0f, top - 0.35f, 0f), D(k * 1.26f) * 0.34f + Up * (top - 0.1f), D(k * 1.26f) * 0.16f + Up * (top + 0.34f) }, new[] { 0.06f, 0.045f, 0f }, C("#4f8f86"), 4, 0.3f, seed + 50 + k);
-            b.Lump(new(0f, top, 0f), new Vector3(0.2f, 0.24f, 0.2f), SeaMat.Lit(C((seed & 1) == 0 ? "#8ff6ee" : "#ffe0a0")), seed + 60, 1, 0.06f);
-        }
-
-        /// <summary>Where a column's lantern shines.</summary>
-        public static Vector3 LampAt(int seed) => new(0f, 0.2f + 0.9f * (2 + (int)(H(seed, 41) * 3.4f)) + (H(seed, 40) > 0.4f ? 0.3f : 0f) + 0.35f, 0f);
-
         // ---------------------------------------------------------------- the lighthouse: 20 m, hollow, a stair winding up the inside
 
         public const float TowerR = 4f;
@@ -236,27 +190,30 @@ namespace Hearthwick.SeaLife
 
         // ---------------------------------------------------------------- the wreck: a cog of 17 m, on her keel (the feature heels her over)
 
+        /// <summary>A point of a wreck's hull: t 0 the stem .. 1 the stern, u 0 the keel .. 1 the rail, `inn` inside its skin.</summary>
+        static Vector3 Hull(float t, float u, int s, float inn = 0f)
+        {
+            float w = 2.7f * Mathf.Pow(Mathf.Max(0.02f, 1f - Mathf.Pow(Mathf.Abs(2f * t - 1.06f), 3.2f) * (t < 0.5f ? 1f : 0.42f)), 0.8f);
+            float prof = Mathf.Pow(Mathf.Sin(Mathf.Min(1f, u * 1.25f) * Mathf.Pi / 2f), 0.75f), x = (w * (0.06f + 0.94f * prof) - inn) * (1f + 0.04f * u);
+            float q = 2f * t - 1f, sheer = 3.5f + 2f * q * q * (t < 0.5f ? 1f : 1.15f), y = 2.16f * Mathf.Max(0f, 0.22f - t) + sheer * Mathf.Pow(u, 1.15f);
+            return new(s * Mathf.Max(0.06f, x), y, -8.2f + 16.4f * t - (t < 0.08f ? 0.9f * u : 0f));
+        }
+
+        /// <summary>Whether a plank of it is gone.</summary>
+        static bool Gone(int sd, int i, int k, int s) => (s > 0 && i is >= 5 and <= 8 && k is >= 2 and <= 5 && (i, k) != (5, 5)) || (s < 0 && i is >= 10 and <= 12 && k >= 4) || (s < 0 && i is 2 or 3 && k is 1 or 2 && s < 0)
+            || H(sd + 820 + s, i * 9 + k) > 0.94f;
+
         public static void Wreck(MeshBuilder b, int which)
         {
-            const int N = 16, K = 7;
+            const int NS = 16, K = 7;
             int sd = which * 37;
-            static Vector3 Hull(float t, float u, int s, float inn = 0f)
-            {
-                // t 0 the stem .. 1 the stern, u 0 the keel .. 1 the rail
-                float w = 2.7f * Mathf.Pow(Mathf.Max(0.02f, 1f - Mathf.Pow(Mathf.Abs(2f * t - 1.06f), 3.2f) * (t < 0.5f ? 1f : 0.42f)), 0.8f);
-                float prof = Mathf.Pow(Mathf.Sin(Mathf.Min(1f, u * 1.25f) * Mathf.Pi / 2f), 0.75f), x = (w * (0.06f + 0.94f * prof) - inn) * (1f + 0.04f * u);
-                float q = 2f * t - 1f, sheer = 3.5f + 2f * q * q * (t < 0.5f ? 1f : 1.15f), y = 2.16f * Mathf.Max(0f, 0.22f - t) + sheer * Mathf.Pow(u, 1.15f);
-                return new(s * Mathf.Max(0.06f, x), y, -8.2f + 16.4f * t - (t < 0.08f ? 0.9f * u : 0f));
-            }
-            bool Gone(int i, int k, int s) => (s > 0 && i is >= 5 and <= 8 && k is >= 2 and <= 5 && (i, k) != (5, 5)) || (s < 0 && i is >= 10 and <= 12 && k >= 4) || (s < 0 && i is 2 or 3 && k is 1 or 2 && s < 0)
-                || H(sd + 820 + s, i * 9 + k) > 0.94f;
             foreach (int s in new[] { -1, 1 })
             {
-                for (int i = 0; i < N; i++)
+                for (int i = 0; i < NS; i++)
                     for (int k = 0; k < K; k++)
                     {
-                        if (Gone(i, k, s)) continue;
-                        float a = i / (float)N, c = (i + 1f) / N, u0 = k / (float)K, u1 = (k + 1f) / K + 0.012f;
+                        if (Gone(sd, i, k, s)) continue;
+                        float a = i / (float)NS, c = (i + 1f) / NS, u0 = k / (float)K, u1 = (k + 1f) / K + 0.012f;
                         var col = Shade(Wood.Lerp(WoodL, H(830 + s, i / 3 * 9 + k)), (H(831, i * 9 + k) - 0.5f) * 0.12f);
                         if (H(832 + s, i * 9 + k) > 0.8f) col = col.Lerp(Moss, 0.28f);
                         var o = new[] { Hull(a, u0, s, -0.05f), Hull(c, u0, s, -0.05f), Hull(c, u1, s), Hull(a, u1, s) };
@@ -268,12 +225,12 @@ namespace Hearthwick.SeaLife
                         foreach (var (gi, gk) in new[] { (i, k - 1), (i + 1, k), (i, k + 1), (i - 1, k) })
                         {
                             int f = (e + 1) % 4;
-                            if (gk == K || gi < 0 || gi >= N || (gk >= 0 && Gone(gi, gk, s))) Quad(b, o[e], o[f], q[f], q[e], col.Lightened(0.1f), (o[e] + q[f]) / 2f - mid);
+                            if (gk == K || gi < 0 || gi >= NS || (gk >= 0 && Gone(sd, gi, gk, s))) Quad(b, o[e], o[f], q[f], q[e], col.Lightened(0.1f), (o[e] + q[f]) / 2f - mid);
                             e++;
                         }
                     }
-                for (int i = 1; i < N; i++)
-                    b.Limb(new[] { 0f, 0.2f, 0.45f, 0.7f, 1.03f }.Select(u => Hull(i / (float)N, u, s, 0.16f)).ToArray(), new[] { 0.1f, 0.1f, 0.09f, 0.085f, 0.07f }, Wood.Darkened(0.12f), 4, 0.25f, 840 + i, WoodL, WoodL);
+                for (int i = 1; i < NS; i++)
+                    b.Limb(new[] { 0f, 0.2f, 0.45f, 0.7f, 1.03f }.Select(u => Hull(i / (float)NS, u, s, 0.16f)).ToArray(), new[] { 0.1f, 0.1f, 0.09f, 0.085f, 0.07f }, Wood.Darkened(0.12f), 4, 0.25f, 840 + i, WoodL, WoodL);
                 int rail = s < 0 ? 5 : 9;
                 b.Limb(Enumerable.Range(0, rail).Select(i => Hull(i / 8f, 1.02f, s)).ToArray(), Enumerable.Repeat(0.11f, rail).ToArray(), WoodL, 4, 0.25f, 860, WoodL, WoodL);
             }
@@ -344,9 +301,58 @@ namespace Hearthwick.SeaLife
             b.Limb(new[] { at, at + axis * l * 0.72f, at + axis * l }, new[] { r, r * 0.92f, 0f }, SeaMat.Lit(c), 6, 0.1f, seed, null, null, null, 0f);
         }
 
-        public static void Grotto(MeshBuilder b)
+        /// <summary>One of the grotto's rocks. What one bumps into is a plain lump; to look at (look), every face of it is four, its
+        /// beds stand out and fall back, and it is crusted pink and lilac as the reef is. What lies inside another rock is left out.</summary>
+        static void Crag(MeshBuilder b, Vector3 c, Vector3 q, Color rock, int seed, bool look, List<(Vector3 C, Vector3 Q)> all)
+        {
+            if (!look) { b.Lump(c, q, rock, seed, 2, 0.2f, 0.3f, 0.12f, null, 0.25f); return; }
+            var (V, T) = Faceted.Ico(2);
+            var rot = new Basis(Vector3.Up, H(seed, 9001) * Mathf.Tau) * new Basis(Vector3.Right, (H(seed, 9002) - 0.5f) * 0.6f);   // (as Lump turns and dents it)
+            var p = new Vector3[V.Length];
+            for (int i = 0; i < V.Length; i++)
+            {
+                float d = i < 12 ? (H(seed, i) * 2f - 1f) * 0.2f : Mathf.Lerp(-0.06f, 0.2f, H(seed, i));
+                var w = rot * V[i]; w /= Mathf.Pow(Mathf.Max(Mathf.Abs(w.X), Mathf.Max(Mathf.Abs(w.Y), Mathf.Abs(w.Z))), 0.25f);
+                p[i] = c + w * q * (1f + d);
+            }
+            bool Buried(Vector3 x)
+            {
+                if (x.Y < -1.2f) return true;
+                foreach (var (oc, oq) in all) if (oc != c && ((x - oc) / oq).LengthSquared() < 0.72f) return true;
+                return false;
+            }
+            float Saw(Vector3 x) => Mathf.PosMod(x.Y * 0.95f + 0.22f * Mathf.Sin(x.X * 0.9f + 0.4f * x.Z) + 0.18f * Mathf.Sin(x.Z * 1.3f) + H(seed, 77), 1f);
+            Vector3 Bed(Vector3 x) { var o = (x - c) / q; o = new Vector3(o.X, o.Y * 0.25f, o.Z).Normalized(); return x + o * ((Saw(x) - 0.55f) * 0.34f + 0.07f * Mathf.Sin(x.X * 3.1f + x.Y * 2.3f) * Mathf.Sin(x.Z * 3.7f - x.Y)); }
+            Color crust = C("#b56a92"), lilac = C("#8f7fc0"), weed = C("#5f8a3e");
+            Color At(Vector3 x, Vector3 n)
+            {
+                float w = Mathf.Sin(x.X * 0.83f + seed * 0.3f) * Mathf.Sin(x.Z * 0.97f + x.Y * 0.6f) + 0.5f * Mathf.Sin(x.X * 1.9f + x.Y * 1.6f) * Mathf.Sin(x.Z * 2.2f - seed), dark = (Saw(x) - 0.62f) * 0.55f;
+                var cc = dark >= 0f ? rock.Lightened(dark) : rock.Darkened(-dark);
+                cc = cc.Lerp(crust, Mathf.Clamp((w - 0.15f) * 2f, 0f, 1f) * 0.7f).Lerp(lilac, Mathf.Clamp((-w - 0.4f) * 2f, 0f, 1f) * 0.65f);
+                return cc.Lerp(weed, Mathf.Clamp((n.Y - 0.6f) * 3.4f, 0f, 1f) * 0.85f);
+            }
+            void Put(Vector3 a0, Vector3 a1, Vector3 a2)
+            {
+                Vector3 b0 = Bed(a0), b1 = Bed(a1), b2 = Bed(a2), n = (b1 - b0).Cross(b2 - b0);
+                if (n.LengthSquared() < 1e-10f) return;
+                n = n.Normalized(); if (n.Dot((b0 + b1 + b2) / 3f - c) < 0f) n = -n;
+                Vector3 N(Vector3 x) => (n * 0.55f + ((x - c) / q).Normalized() * 0.45f).Normalized();
+                Vector3 n0 = N(b0), n1 = N(b1), n2 = N(b2);
+                b.Tri(b.Vert(b0, n0, At(b0, n), Vector2.Zero), b.Vert(b1, n1, At(b1, n), Vector2.Zero), b.Vert(b2, n2, At(b2, n), Vector2.Zero));
+            }
+            for (int k = 0; k < T.Length; k += 3)
+            {
+                Vector3 p0 = p[T[k]], p1 = p[T[k + 1]], p2 = p[T[k + 2]];
+                if (Buried(p0) && Buried(p1) && Buried(p2)) continue;
+                Vector3 a = (p0 + p1) * 0.5f, d = (p1 + p2) * 0.5f, e = (p2 + p0) * 0.5f;
+                Put(p0, a, e); Put(a, p1, d); Put(e, d, p2); Put(a, d, e);
+            }
+        }
+
+        public static void Grotto(MeshBuilder b, bool look = false)
         {
             var rock = C("#5f7688");
+            var rocks = new List<(Vector3 C, Vector3 Q)>(); var how = new List<(Color Col, int Seed)>();
             int ring = 0;
             foreach (var (y, rad, n, sz) in new[] { (0.5f, 1f, 17, 2.7f), (4.4f, 0.93f, 15, 2.7f), (8.1f, 0.64f, 10, 3.1f), (10.4f, 0.2f, 4, 3.2f) })
             {
@@ -357,10 +363,11 @@ namespace Hearthwick.SeaLife
                     var q = new Vector3(sz, sz * 0.95f, sz) * (0.85f + 0.3f * f);
                     // (the lowest ones reach well into the ground)
                     if (ring == 0) q.Y *= 1.5f;
-                    b.Lump(D(a) * rad * GrottoR + Up * y, q, Shade(rock, (f - 0.5f) * 0.16f), 951 + ring * 20 + k, 1, 0.22f, 0.12f, 0.12f, null, 0.25f);
+                    rocks.Add((D(a) * rad * GrottoR + Up * y, q)); how.Add((Shade(rock, (f - 0.5f) * 0.16f), 951 + ring * 20 + k));
                 }
                 ring++;
             }
+            for (int k = 0; k < rocks.Count; k++) Crag(b, rocks[k].C, rocks[k].Q, how[k].Col, how[k].Seed, look, rocks);
             for (int k = 0; k < 26; k++)
             {
                 float a = k * 2.4f + 0.3f, r = GrottoR * (0.42f + 0.2f * H(990, k)), tall = 1.1f + 2.2f * H(991, k);

@@ -25,6 +25,9 @@ namespace Hearthwick.Player
         /// <summary>Metres the follow camera stands further back than Distance (eased in and out by whoever sets it: the
         /// paraglider, to get its wing in the picture).</summary>
         public float Pull;
+        /// <summary>How far right of the window's middle the orbit camera has what it looks at (interface units): build and plot
+        /// mode have a page down the left, and the lot stands in the middle of what it leaves free (UI/ModeFrame.cs).</summary>
+        public float Aside;
         public Vector3 OrbitCenter;
         public float OrbitSpin;          // rad/s for the title screen
         public bool MouseLook;           // captured-pointer mouse look (else right-drag)
@@ -46,6 +49,20 @@ namespace Hearthwick.Player
         {
             Camera = new Camera3D { Name = "Camera", Fov = 60f, Far = 3200f, Near = 0.08f, Current = true };   // (far: the mountains show from the valley)
             AddChild(Camera);
+            var cfg = new ConfigFile();
+            if (DisplayServer.GetName() != "headless" && cfg.Load(SettingsFile) == Error.Ok) MouseLook = (bool)cfg.GetValue("game", "mouse_look", false);
+        }
+
+        const string SettingsFile = "user://settings.cfg";
+
+        /// <summary>The player's choice of how the mouse turns the view, kept (the pause menu's Settings).</summary>
+        public void ChooseMouseLook(bool on)
+        {
+            MouseLook = on;
+            var cfg = new ConfigFile();
+            cfg.Load(SettingsFile);
+            cfg.SetValue("game", "mouse_look", on);
+            cfg.Save(SettingsFile);
         }
 
         public void Snap() => snap = true;
@@ -99,6 +116,8 @@ namespace Hearthwick.Player
                 case CamMode.Orbit: Orbit(dt); break;
                 case CamMode.Creator: CreatorView(dt); break;
             }
+            Camera.HOffset = Mode == CamMode.Orbit && Aside != 0f
+                ? -Aside * 2f * smoothDist * Mathf.Tan(Mathf.DegToRad(Camera.Fov) * 0.5f) / Mathf.Max(1f, GetViewport().GetVisibleRect().Size.Y) : 0f;
             snap = false;
             // in a tight spot (a drowned tower, a narrow cave) it comes so close that it would be inside the player's head:
             // then one looks out of their eyes, and they are not drawn

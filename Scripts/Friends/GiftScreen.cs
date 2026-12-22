@@ -335,7 +335,7 @@ namespace Hearthwick.Friends
             about.CustomMinimumSize = new Vector2(330, 48);
             detail.AddChild(about);
             detail.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
-            var give = UiTheme.Button(Loc.F("Give it to {0}", name), Give, 18);
+            var give = UiTheme.Button("gift", Loc.F("Give it to {0}", name), Give, UiTheme.ButtonLook.Main);
             give.Disabled = GaveToday;
             detail.AddChild(give);
         }

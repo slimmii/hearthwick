@@ -17,7 +17,7 @@ namespace Hearthwick.Building
     {
         readonly PlotsFeature plots;
         PlotPanel panel;
-        MeshInstance3D area, ghost, cursor;
+        MeshInstance3D area, ghost, cursor, mine;
         Label3D info;
 
         public bool Active { get; private set; }
@@ -32,6 +32,15 @@ namespace Hearthwick.Building
         /// <summary>The plot just made (the panel offers to build on it).</summary>
         public LotNode Claimed { get; private set; }
         public bool Dragging => dragStart != null;
+        /// <summary>One of the player's plots, under the pointer.</summary>
+        public LotSite Over { get; private set; }
+        /// <summary>Over the plot at hand: where its buttons float.</summary>
+        public Vector3 QuickAt => info.Position + Vector3.Up * 1.4f;
+
+        /// <summary>How far from the player's place one can look (the camera's reach), and choose a plot.</summary>
+        const float Reach = 180f;
+        public float Metres(LotSite s) { var c = W.Cam.OrbitCenter; return new Vector2(s.Center.X - c.X, s.Center.Z - c.Z).Length(); }
+        public bool InSight(LotSite s) => Metres(s) <= Reach;
 
         (int X, int Z)? dragStart;
         (int X0, int Z0, int X1, int Z1) rect;
@@ -50,13 +59,14 @@ namespace Hearthwick.Building
             area = new MeshInstance3D { Name = "PlotArea", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
             ghost = new MeshInstance3D { Name = "PlotGhost", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
             cursor = new MeshInstance3D { Name = "PlotCursor", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+            mine = new MeshInstance3D { Name = "PlotsMine", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
             info = new Label3D
             {
                 Name = "PlotInfo", Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.0009f, FontSize = 36,
                 OutlineSize = 12, NoDepthTest = true, RenderPriority = 20, OutlineRenderPriority = 19, Visible = false,
                 OutlineModulate = new Color(0.16f, 0.1f, 0.05f, 0.9f), HorizontalAlignment = HorizontalAlignment.Center,
             };
-            AddChild(area); AddChild(ghost); AddChild(cursor); AddChild(info);
+            AddChild(mine); AddChild(area); AddChild(ghost); AddChild(cursor); AddChild(info);
         }
 
         public override void _EnterTree()
@@ -79,11 +89,12 @@ namespace Hearthwick.Building
             var p = w.Player.GlobalPosition;
             cam.OrbitCenter = new Vector3(p.X, w.HF.Height(p.X, p.Z), p.Z);
             cam.OrbitPan = Vector2.Zero;
-            cam.OrbitPanLimit = new Vector2(180f, 180f);
+            cam.OrbitPanLimit = new Vector2(Reach, Reach);
             cam.Pitch = 0.95f;
             cam.Distance = 46f;
             cam.MinDistance = 12f; cam.MaxDistance = 120f;
             cam.Snap();
+            ShowMine();
             panel.Open();
         }
 
@@ -94,6 +105,7 @@ namespace Hearthwick.Building
             Active = false;
             ResetSelection();
             HidePreview();
+            mine.Visible = false;
             panel.Close();
             w.Cam.MinDistance = 2.2f; w.Cam.MaxDistance = 16f;
             w.Cam.OrbitPanLimit = new Vector2(1e6f, 1e6f);
@@ -132,8 +144,10 @@ namespace Hearthwick.Building
             if (lot == null) { reason = why; RebuildPreview(); panel.Refresh(); return; }
             ResetSelection();
             Claimed = lot;
+            ShowMine();
+            ShowSelected(lot.Site);
+            panel.NewName();
             panel.Refresh();
-            W.Toast(lot.Sea ? Loc.F("{0} is yours! Swim up to its sign and press E to build.", lot.Site.Name) : Loc.F("{0} is yours! Walk up to its sign and press E to build.", lot.Site.Name));
             SaveSystem.Save(W);
         }
 
@@ -157,8 +171,20 @@ namespace Hearthwick.Building
             if (lot != null && !lot.Model.IsEmpty) return;
             plots.Remove(s);
             ResetSelection();
+            ShowMine();
             W.Toast(Loc.F("{0} is open land again", s.Name));
             SaveSystem.Save(W);
+        }
+
+        /// <summary>Chooses one of the player's plots, as a click on it does, and looks at it.</summary>
+        public void Show(LotSite s)
+        {
+            ResetSelection();
+            Selected = s;
+            ShowSelected(s);
+            var c = W.Cam.OrbitCenter;
+            W.Cam.OrbitPan = new Vector2(s.Center.X - c.X, s.Center.Z - c.Z);
+            panel.Refresh();
         }
 
         void SetRect((int X, int Z) a, (int X, int Z) b)
@@ -233,9 +259,9 @@ namespace Hearthwick.Building
             {
                 var tile = Plots.TileAt(gp.X, gp.Z);
                 if (dragStart is (int, int) ds) SetRect(ds, tile);
-                if (tile != hover) { hover = tile; ShowCursor(gp); }
+                if (tile != hover) { hover = tile; Over = OwnPlotAt(gp); ShowCursor(gp); }
             }
-            else cursor.Visible = false;
+            else { cursor.Visible = false; Over = null; hover = (int.MinValue, 0); }
             if (Candidate != null || Selected != null) cursor.Visible = false;
         }
 
@@ -253,7 +279,16 @@ namespace Hearthwick.Building
             }
             if (typing) return;
             if (e.IsActionPressed(GameInput.Rotate) && !e.IsEcho()) { Turn(); GetViewport().SetInputAsHandled(); return; }
-            if (e.IsActionPressed(GameInput.Accept) && !e.IsEcho()) { Claim(panel.PlotName); GetViewport().SetInputAsHandled(); return; }
+            if (e.IsActionPressed(GameInput.Accept) && !e.IsEcho())
+            {
+                if (Claimed != null) BuildOn(Claimed);
+                else if (Selected != null) { if (W.Feature<LotsFeature>()?.Find(Selected.Id) is LotNode on) BuildOn(on); }
+                else Claim(panel.PlotName);
+                if (IsInsideTree()) GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (e.IsActionPressed(GameInput.Delete) && !e.IsEcho()) { RemoveSelected(); GetViewport().SetInputAsHandled(); return; }
+            if (e.IsActionPressed(GameInput.ToggleHud) && !e.IsEcho()) { panel.ToggleKeys(); GetViewport().SetInputAsHandled(); return; }
             if (e.IsActionPressed(GameInput.Plot) && !e.IsEcho() && !Dragging) { Exit(); GetViewport().SetInputAsHandled(); return; }
             if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
             {
@@ -393,13 +428,30 @@ namespace Hearthwick.Building
             ghost.Visible = true;
         }
 
+        void Outline(MeshBuilder line, LotSite s, float width)
+        {
+            var (x0, z0, x1, z1) = Plots.Bounds(s);
+            var c00 = new Vector2(x0, z0); var c10 = new Vector2(x1, z0); var c11 = new Vector2(x1, z1); var c01 = new Vector2(x0, z1);
+            foreach (var (a, c) in new[] { (c00, c10), (c10, c11), (c11, c01), (c01, c00) }) Strip(line, a, c, width, 0.15f, Mine);
+        }
+
+        /// <summary>The player's plots, outlined thinly while the mode is open: those there are to click.</summary>
+        void ShowMine()
+        {
+            var near = plots.Sites.FindAll(InSight);
+            mine.Visible = near.Count > 0;
+            if (near.Count == 0) return;
+            var line = new MeshBuilder(Overlay(0.5f, noDepth: true));
+            foreach (var s in near) Outline(line, s, 0.16f);
+            mine.Mesh = line.ToMesh();
+        }
+
         /// <summary>One of the player's plots, picked: outlined in blue with its name over it.</summary>
         void ShowSelected(LotSite s)
         {
             var (x0, z0, x1, z1) = Plots.Bounds(s);
             var line = new MeshBuilder(Overlay(0.92f, noDepth: true));
-            var c00 = new Vector2(x0, z0); var c10 = new Vector2(x1, z0); var c11 = new Vector2(x1, z1); var c01 = new Vector2(x0, z1);
-            foreach (var (a, c) in new[] { (c00, c10), (c10, c11), (c11, c01), (c01, c00) }) Strip(line, a, c, 0.3f, 0.15f, Mine);
+            Outline(line, s, 0.3f);
             area.Mesh = line.ToMesh();
             area.Visible = true;
             float cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;

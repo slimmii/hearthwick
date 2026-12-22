@@ -2,8 +2,10 @@
 // plants: vertices bend with their height above sway_start (quadratically, so stems stay rooted), in world space so a
 // whole meadow leans the same way, with slow gusts. The phase comes from the instance's world position (MultiMeshes).
 shader_type spatial;
-render_mode specular_disabled;
+// (leaves are single faces, seen from both sides)
+render_mode specular_disabled, cull_disabled;
 
+#include "res://Shaders/shade.gdshaderinc"
 global uniform float hw_night;
 // bodies passing through (World/FoliagePush.cs): xyz = the feet in world space, w = the radius (0: unused)
 global uniform vec4 hw_push0;
@@ -28,9 +30,7 @@ uniform float push_height = 0.8;
 // a bush of clumps: each leans aside as one piece (its centre is in UV), where thin plants bend vertex by vertex
 uniform bool push_clumps = false;
 
-vec3 srgb_to_linear(vec3 c) {
-	return mix(c / 12.92, pow((c + vec3(0.055)) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
-}
+varying vec3 world_normal;
 
 // How a body at p (w: radius) moves a vertex at world position wp, y above the plant's foot: away from it and a
 // little down, most at its centre, nothing at its radius or far above / below it (thin plants: grass blades).
@@ -68,7 +68,9 @@ void vertex() {
 	// MultiMeshes with custom data (alpha 1) tint the parts built with a vertex alpha below 0.75 by INSTANCE_CUSTOM.rgb
 	// (Instancer.cs, Foliage.Tint); everything else keeps its colour.
 	if (COLOR.a < 0.75 && INSTANCE_CUSTOM.a > 0.5) COLOR.rgb *= INSTANCE_CUSTOM.rgb;
-	COLOR.a = 1.0;
+	// (to linear here and not for every pixel)
+	COLOR = vec4(srgb_to_linear(COLOR.rgb), 1.0);
+	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float h = max(VERTEX.y - sway_start, 0.0) / sway_height;
 	float k = h * h * sway;
@@ -98,16 +100,23 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 c = albedo * vec4(srgb_to_linear(COLOR.rgb), COLOR.a);
-	ALBEDO = c.rgb;
+	// a thin plant's blades are lit alike from both sides, by the normals they were made with (the engine turns a back's round,
+	// which leaves half of every tuft of grass in the dark)
+	if (!FRONT_FACING && push > 0.0 && !push_clumps) NORMAL = -NORMAL;
+	vec3 c = albedo.rgb * COLOR.rgb;
+	float share = sky_share(normalize(world_normal).y);
+	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	// the sun comes through leaves from behind them: a leaf between the eye and the light glows a little
+	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	EMISSION = ALBEDO * pow(f, 3.0) * rim + ALBEDO * night_emission * hw_night;
+	AO = sky_light(share);
+	EMISSION = edge_light(c, share, f, rim) + c * night_emission * hw_night;
 }
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	float lit = smoothstep(-wrap, -wrap + softness, ndl);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * lit;
+	vec3 lit = sun_light(ndl, wrap, softness, 0.3);
+	float through = pow(max(dot(-LIGHT, VIEW), 0.0), 4.0) * (1.0 - clamp(ndl, 0.0, 1.0)) * 0.55;
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * (lit + through * vec3(1.1, 1.0, 0.5));
 }

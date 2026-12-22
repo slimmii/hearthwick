@@ -134,17 +134,36 @@ namespace Hearthwick.Ambient
 
         // ------------------------------------------------------------------ meshes (wings: |x| beyond the body)
 
+        static readonly float[] Sides = { -1f, 1f };
+
+        /// <summary>A flat wing of outline (x outward, z), its rim dark and the inside c, drawn on both of its faces.</summary>
+        static void Wing(MeshBuilder b, float sx, Vector2[] outline, Color rim, Color c, float inside, float y = 0f)
+        {
+            var mid = Vector2.Zero;
+            foreach (var p in outline) mid += p / outline.Length;
+            var pts = new Vector3[outline.Length];
+            for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3(sx * outline[i].X, y, outline[i].Y);
+            b.Fan(rim, Vector3.Up, pts);
+            foreach (float s in Sides)
+            {
+                for (int i = 0; i < pts.Length; i++) { var q = mid.Lerp(outline[i], inside); pts[i] = new Vector3(sx * q.X, y + s * 0.0015f, q.Y); }
+                b.Fan(c, Vector3.Up * s, pts);
+            }
+        }
+
         static Mesh ButterflyMesh()
         {
             var b = new MeshBuilder();
-            var white = Palette.White;
-            b.Ellipsoid(Vector3.Zero, new Vector3(0.011f, 0.011f, 0.06f), Palette.Hex("#3a3236"), 3, 6);
-            foreach (float sx in new[] { -1f, 1f })
+            Color white = Palette.White, dark = Palette.Hex("#3a3236");
+            b.Sweep(new[] { new Vector3(0, 0.004f, -0.055f), new Vector3(0, 0.005f, -0.03f), new Vector3(0, 0, 0f), new Vector3(0, -0.003f, 0.06f) }, new[] { 0.008f, 0.011f, 0.009f, 0.003f }, new[] { 0.008f, 0.011f, 0.009f, 0.003f }, dark, 6);
+            foreach (float sx in Sides)
             {
-                b.Ellipsoid(new Vector3(sx * 0.062f, 0, -0.022f), new Vector3(0.05f, 0.004f, 0.042f), white, 2, 8);
-                b.Ellipsoid(new Vector3(sx * 0.048f, 0, 0.03f), new Vector3(0.036f, 0.004f, 0.03f), white.Darkened(0.12f), 2, 8);
-                b.Sphere(new Vector3(sx * 0.07f, 0.005f, -0.03f), 0.012f, Palette.Hex("#3a3236"), 2, 4);
-                b.Cylinder(new Vector3(sx * 0.004f, 0.005f, -0.055f), new Vector3(sx * 0.012f, 0.02f, -0.085f), 0.002f, 0.002f, Palette.Ink, 3, false, false);
+                Wing(b, sx, new Vector2[] { new(0.021f, -0.012f), new(0.048f, -0.056f), new(0.086f, -0.078f), new(0.112f, -0.066f), new(0.106f, -0.036f), new(0.078f, -0.004f), new(0.021f, 0.006f) }, dark, white, 0.74f);
+                Wing(b, sx, new Vector2[] { new(0.021f, 0f), new(0.066f, 0.004f), new(0.086f, 0.026f), new(0.078f, 0.052f), new(0.056f, 0.066f), new(0.036f, 0.058f), new(0.021f, 0.03f) }, dark, white.Darkened(0.1f), 0.76f, -0.002f);
+                for (int k = 0; k < 3; k++) b.Sphere(new Vector3(sx * (0.103f - 0.006f * k), 0.002f, -0.063f + 0.017f * k), 0.0035f, white, 2, 4);
+                b.Sphere(new Vector3(sx * 0.064f, 0.002f, 0.034f), 0.008f, dark, 2, 5);
+                b.Cylinder(new Vector3(sx * 0.004f, 0.007f, -0.058f), new Vector3(sx * 0.016f, 0.024f, -0.09f), 0.0016f, 0.0016f, dark, 3, false, false);
+                b.Sphere(new Vector3(sx * 0.016f, 0.024f, -0.09f), 0.0032f, dark, 2, 4);
             }
             return b.ToMesh();
         }
@@ -152,10 +171,16 @@ namespace Hearthwick.Ambient
         static Mesh BeeMesh()
         {
             var b = new MeshBuilder();
-            b.Ellipsoid(Vector3.Zero, new Vector3(0.018f, 0.018f, 0.03f), Palette.Gold, 3, 6);
-            b.Cylinder(new Vector3(0, 0, -0.004f), new Vector3(0, 0, 0.006f), 0.0185f, 0.0185f, Palette.Ink, 6);
-            foreach (float sx in new[] { -1f, 1f })
-                b.Ellipsoid(new Vector3(sx * 0.035f, 0.012f, 0), new Vector3(0.016f, 0.003f, 0.01f), Palette.White, 2, 5);
+            Color gold = Palette.Gold, ink = Palette.Ink;
+            // a fuzzy round thing in stripes
+            b.Sweep(new[] { new Vector3(0, 0, -0.016f), new Vector3(0, 0.002f, -0.006f), new Vector3(0, 0.001f, 0.004f), new Vector3(0, 0, 0.014f), new Vector3(0, -0.002f, 0.024f), new Vector3(0, -0.004f, 0.033f) }, new[] { 0.015f, 0.0185f, 0.0195f, 0.0175f, 0.012f, 0f },
+                new[] { 0.015f, 0.0185f, 0.0195f, 0.0175f, 0.012f, 0f }, gold, 8, colorAt: (i, j) => i % 2 == 0 ? gold : ink);
+            b.Sphere(new Vector3(0, 0.001f, -0.025f), 0.0125f, ink, 4, 6);
+            foreach (float sx in Sides)
+            {
+                b.Ellipsoid(new Vector3(sx * 0.036f, 0.013f, -0.004f), new Vector3(0.017f, 0.0025f, 0.011f), Palette.White, 2, 7);
+                b.Cylinder(new Vector3(sx * 0.004f, 0.008f, -0.034f), new Vector3(sx * 0.01f, 0.014f, -0.045f), 0.001f, 0.001f, ink, 3, false, false);
+            }
             return b.ToMesh();
         }
 
@@ -163,14 +188,19 @@ namespace Hearthwick.Ambient
         {
             var b = new MeshBuilder();
             var c = Palette.White;   // tinted by the instance colour
-            b.Ellipsoid(Vector3.Zero, new Vector3(0.07f, 0.065f, 0.12f), c, 5, 8);
-            b.Sphere(new Vector3(0, 0.055f, -0.1f), 0.05f, c, 5, 8);
-            b.Cylinder(new Vector3(0, 0.05f, -0.145f), new Vector3(0, 0.045f, -0.19f), 0.016f, 0.0f, Palette.Hex("#f2a23a"), 5);
-            foreach (float sx in new[] { -1f, 1f }) b.Sphere(new Vector3(sx * 0.032f, 0.07f, -0.13f), 0.009f, Palette.Ink, 2, 4);
-            using (b.PushXf(new Transform3D(new Basis(Vector3.Right, 0.25f), new Vector3(0, 0.01f, 0.13f))))
-                b.Box(Vector3.Zero, new Vector3(0.07f, 0.012f, 0.1f), c.Darkened(0.15f));
-            foreach (float sx in new[] { -1f, 1f })
-                b.Ellipsoid(new Vector3(sx * 0.17f, 0.01f, 0.01f), new Vector3(0.095f, 0.008f, 0.055f), c.Darkened(0.12f), 2, 7);
+            // a plump body running out into the tail, a round head, a paler breast
+            b.Sweep(new[] { new Vector3(0, 0.052f, -0.118f), new Vector3(0, 0.05f, -0.085f), new Vector3(0, 0.015f, -0.045f), new Vector3(0, 0f, 0.015f), new Vector3(0, 0.008f, 0.075f), new Vector3(0, 0.016f, 0.125f) }, new[] { 0.036f, 0.048f, 0.062f, 0.066f, 0.042f, 0.018f },
+                new[] { 0.036f, 0.046f, 0.062f, 0.062f, 0.038f, 0.012f }, c.Darkened(0.06f), 10, colorAt: (i, j) => j is >= 6 and <= 9 && i >= 2 ? c : c.Darkened(0.1f));
+            b.Cylinder(new Vector3(0, 0.05f, -0.148f), new Vector3(0, 0.043f, -0.19f), 0.014f, 0.0f, Palette.Hex("#f2a23a"), 6);
+            foreach (float sx in Sides)
+            {
+                b.Sphere(new Vector3(sx * 0.034f, 0.063f, -0.128f), 0.0095f, Palette.Ink, 3, 5);
+                // the wing: an arm and four fingers of long feathers, two rows deep
+                Wing(b, sx, new Vector2[] { new(0.076f, -0.045f), new(0.15f, -0.066f), new(0.215f, -0.056f), new(0.272f, -0.02f), new(0.236f, -0.012f), new(0.25f, 0.012f), new(0.208f, 0.014f), new(0.214f, 0.038f), new(0.168f, 0.034f), new(0.166f, 0.056f), new(0.122f, 0.046f), new(0.076f, 0.056f) }, c.Darkened(0.34f), c.Darkened(0.14f), 0.72f, 0.01f);
+            }
+            for (int k = 0; k < 5; k++)          // the tail, a fan
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, (k - 2) * -0.17f) * new Basis(Vector3.Right, 0.12f), new Vector3(0, 0.014f - 0.001f * Mathf.Abs(k - 2), 0.1f))))
+                    b.Box(new Vector3(0, 0, 0.055f), new Vector3(0.022f, 0.005f, 0.11f - 0.008f * Mathf.Abs(k - 2)), c.Darkened(k is 0 or 4 ? 0.32f : 0.2f));
             return b.ToMesh();
         }
 

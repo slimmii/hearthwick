@@ -54,6 +54,7 @@ namespace Hearthwick.Building
         {
             if (s1 - s0 < 0.001f || yb - ya < 0.001f) return;
             UseToon(b);
+            using var _ = b.Of(Finish.Gloss);   // (its colours come near to all sorts of things')
             int nu = Math.Max(1, Mathf.CeilToInt((s1 - s0) / 0.4f)), nv = Math.Max(1, Mathf.CeilToInt((yb - ya) / 0.4f));
             var idx = new int[nu + 1, nv + 1];
             for (int i = 0; i <= nu; i++)
@@ -76,6 +77,23 @@ namespace Hearthwick.Building
             NacreFace(b, (s, y) => p0 + u * s + n * off + Vector3.Up * y, _ => nn, s0, s1, ya, yb, paint, s => g0 + s + k);
         }
 
+        /// <summary>Along the top of a wall of mother-of-pearl inside: a rope of coral with little shells and pearls hung from it.</summary>
+        static void NacreFrieze(MeshBuilder b, Edge e, int side, float s0, float s1, float y1)
+        {
+            if (!Rich || s1 - s0 < 0.3f) return;
+            var (p0, u, n) = Frame(e);
+            var nn = n * side;
+            Vector3 P(float s, float y, float o) => p0 + u * s + nn * (WallT * 0.5f + o) + Vector3.Up * y;
+            b.Rope(new[] { P(s0, y1 - 0.07f, 0.03f), P((s0 + s1) * 0.5f, y1 - 0.07f, 0.03f), P(s1, y1 - 0.07f, 0.03f) }, 0.035f, SeaCoralPale);
+            int k = Math.Max(1, Mathf.RoundToInt((s1 - s0) / 0.36f));
+            for (int i = 0; i < k; i++)
+            {
+                float s = s0 + (s1 - s0) * (i + 0.5f) / k;
+                Scallop(b, P(s, y1 - 0.08f, 0.03f), Vector3.Down, nn, 0.13f, ShellCols[i % 3], 5, nv: 2, back: false);
+                if (i > 0) PropMeshes.Pearl(b, P(s0 + (s1 - s0) * i / k, y1 - 0.13f, 0.04f), 0.03f);
+            }
+        }
+
         // ------------------------------------------------------------------ the stones
 
         /// <summary>Sea stones on a wall face: along(s) is where the face is at s (y 0), with the way along it and its
@@ -85,6 +103,7 @@ namespace Hearthwick.Building
             Func<float, (float Lo, float Hi)> clip = null)
         {
             UseToon(b);
+            using var _ = b.Of(Finish.Wet);
             int k = 0; float y = 0f;
             while (y < yb)
             {
@@ -139,71 +158,51 @@ namespace Hearthwick.Building
         // ------------------------------------------------------------------ shells and what has settled on the walls
 
         /// <summary>A scallop shell standing up: its hinge at `hinge`, fanning out along `up`, its outside bulging toward
-        /// `outward`. Ribbed, with growth lines; mother-of-pearl behind.</summary>
+        /// `outward`. Every rib is a ridge, growth lines run across them, two little ears at the hinge; mother-of-pearl behind (back: false
+        /// where nobody sees it). beads: a pearl of that size on the end of every rib.</summary>
         internal static void Scallop(MeshBuilder b, Vector3 hinge, Vector3 up, Vector3 outward, float r, Color col, int ribs = 9, float spread = 2.4f, float cup = 0.2f,
-            float th = 0.025f, int nu = 16, int nv = 4)
+            float th = 0.025f, int nu = 0, int nv = 4, float beads = 0f, bool back = true)
         {
             UseToon(b);
+            using var _ = b.Of(Finish.Gloss);
+            nu = Rich ? ribs * 2 : ribs;
+            if (!Rich) nv = Math.Max(1, nv / 2);
             var side = up.Cross(outward).Normalized();
-            Vector3 F(float u, float v)
-            {
-                float a = (u - 0.5f) * spread, w = Mathf.Cos(u * ribs * Mathf.Tau), rr = r * (0.1f + 0.9f * v) * (1f + 0.035f * w * v * v * v);
-                return hinge + side * (Mathf.Sin(a) * rr) + up * (Mathf.Cos(a) * rr)
-                    + outward * (cup * r * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, v * 0.9f)) * Mathf.Cos(a * 0.6f) + 0.05f * r * w * v);
-            }
-            Color C(float u, float v)
-            {
-                float w = 0.5f + 0.5f * Mathf.Cos(u * ribs * Mathf.Tau);
-                var c = col.Lerp(col.Lightened(0.45f), w * 0.7f);
-                return (v * 5f) % 1f < 0.12f && v > 0.2f ? c.Darkened(0.12f) : c;
-            }
-            var P = new Vector3[nu + 1, nv + 1]; var N = new Vector3[nu + 1, nv + 1];
-            for (int i = 0; i <= nu; i++) for (int j = 0; j <= nv; j++) P[i, j] = F(i / (float)nu, j / (float)nv);
-            for (int i = 0; i <= nu; i++)
-                for (int j = 0; j <= nv; j++)
+            var g = new Vector3[nv + 1, nu + 1];
+            for (int j = 0; j <= nv; j++)
+                for (int i = 0; i <= nu; i++)
                 {
-                    var du = P[Math.Min(nu, i + 1), j] - P[Math.Max(0, i - 1), j];
-                    var dv = P[i, Math.Min(nv, j + 1)] - P[i, Math.Max(0, j - 1)];
-                    var nn = du.Cross(dv);
-                    if (nn.LengthSquared() < 1e-10f) nn = outward;
-                    nn = nn.Normalized();
-                    if (nn.Dot(outward) < 0) nn = -nn;
-                    N[i, j] = nn;
+                    float u = i / (float)nu, v = j / (float)nv, a = (u - 0.5f) * spread, rib = (i & 1) == 1 ? 1f : -1f, rr = r * (0.1f + 0.9f * v) * (1f + 0.045f * rib * v * v);
+                    g[j, i] = hinge + side * (Mathf.Sin(a) * rr) + up * (Mathf.Cos(a) * rr)
+                        + outward * (cup * r * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, v * 0.9f)) * Mathf.Cos(a * 0.6f) + 0.035f * r * rib * v);
                 }
-            var front = new int[nu + 1, nv + 1]; var back = new int[nu + 1, nv + 1];
-            for (int i = 0; i <= nu; i++)
-                for (int j = 0; j <= nv; j++)
+            Color pale = col.Lightened(0.55f);
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nu; i++)
                 {
-                    front[i, j] = b.Vert(P[i, j], N[i, j], C(i / (float)nu, j / (float)nv), Vector2.Zero);
-                    back[i, j] = b.Vert(P[i, j] - N[i, j] * th, -N[i, j], Nacre(j * 0.5f, i * 0.3f, col), Vector2.Zero);
+                    float o = (j + 1f) / nv;
+                    var c = col.Lerp(pale, 0.12f + 0.2f * (i & 1) + 0.3f * o * o);
+                    if (nv > 3 && j is 1 or 3) c = c.Darkened(0.09f);
+                    b.Fan(c, outward, [g[j, i], g[j, i + 1], g[j + 1, i + 1], g[j + 1, i]]);
+                    if (back) b.Fan(Nacre(j * 0.5f, i * 0.3f, col), -outward, [g[j, i] - outward * th, g[j, i + 1] - outward * th, g[j + 1, i + 1] - outward * th, g[j + 1, i] - outward * th]);
                 }
-            for (int i = 0; i < nu; i++)
-                for (int j = 0; j < nv; j++)
-                {
-                    b.Tri(front[i, j], front[i + 1, j], front[i + 1, j + 1]); b.Tri(front[i, j], front[i + 1, j + 1], front[i, j + 1]);
-                    b.Tri(back[i, j], back[i + 1, j + 1], back[i + 1, j]); b.Tri(back[i, j], back[i, j + 1], back[i + 1, j + 1]);
-                }
-            // the rim, closing front and back
-            var rimC = col.Darkened(0.08f);
-            void Strip(Vector3 a0, Vector3 a1, Vector3 n0, Vector3 n1, float t)
-            {
-                b.Quad(a0, a1, a1 - n1 * t, a0 - n0 * t, rimC);
-            }
-            for (int i = 0; i < nu; i++) Strip(P[i, nv], P[i + 1, nv], N[i, nv], N[i + 1, nv], th);
-            for (int j = 0; j < nv; j++) { Strip(P[0, j], P[0, j + 1], N[0, j], N[0, j + 1], th); Strip(P[nu, j], P[nu, j + 1], N[nu, j], N[nu, j + 1], th); }
-            b.Ellipsoid(hinge + outward * (r * 0.02f), new Vector3(r * 0.18f, r * 0.1f, r * 0.18f), col.Darkened(0.1f), 4, 8);
+            for (int i = 0; i < nu; i++) b.Quad(g[nv, i], g[nv, i + 1], g[nv, i + 1] - outward * th, g[nv, i] - outward * th, pale, (g[nv, i] - hinge).Normalized());
+            foreach (int e in new[] { 0, nu })
+                b.Quad(g[0, e], g[nv, e], g[nv, e] - outward * th, g[0, e] - outward * th, pale, side * (e == 0 ? -1f : 1f));
+            if (r > 0.1f) foreach (int e in new[] { -1, 1 }) b.Lump(hinge + side * (e * r * 0.1f) + up * (r * 0.07f), new Vector3(r * 0.13f, r * 0.09f, r * 0.08f), col.Darkened(0.1f), 3 + e, Rich ? 1 : 0, 0.05f);
+            if (beads > 0f) for (int i = Rich ? 1 : 0; i < nu; i += Rich ? 2 : 1) PropMeshes.Pearl(b, g[nv, i] + outward * 0.01f, beads);
         }
 
-        static void Barnacles(MeshBuilder b, Vector3 p, Vector3 n, int seed)
+        internal static void Barnacles(MeshBuilder b, Vector3 p, Vector3 n, int seed)
         {
             UseToon(b);
-            var side = Vector3.Up.Cross(n).Normalized();
+            var side = (Mathf.Abs(n.Y) < 0.95f ? Vector3.Up : Vector3.Forward).Cross(n).Normalized(); var rise = n.Cross(side);
             var shell = Palette.Hex("#e9e4d8"); var hole = Palette.Hex("#8a8073");
             for (int k = 0; k < 5; k++)
             {
                 float a = k * 2.4f + seed;
-                var q = p + (side * Mathf.Cos(a) + Vector3.Up * Mathf.Sin(a)) * (k > 0 ? 0.1f + 0.02f * k : 0f);
-                float r = 0.05f + 0.025f * H(seed, k);
+                var q = p + (side * Mathf.Cos(a) + rise * Mathf.Sin(a)) * (k > 0 ? 0.075f + 0.015f * k : 0f);
+                float r = 0.035f + 0.025f * H(seed, k);
                 b.Cylinder(q, q + n * 0.05f, r, r * 0.5f, shell, 7, capB: false);
                 b.Cylinder(q + n * 0.05f, q + n * 0.03f, r * 0.48f, 0f, hole, 7, capA: false);
             }
@@ -212,14 +211,22 @@ namespace Hearthwick.Building
         internal static void Starfish(MeshBuilder b, Vector3 p, Vector3 n, Color col, float s = 0.2f)
         {
             UseToon(b);
-            var x = Vector3.Up.Cross(n).Normalized();
+            // (on a wall one of its arms points about up)
+            var x = (Mathf.Abs(n.Y) < 0.95f ? Vector3.Up : Vector3.Forward).Cross(n).Normalized(); var y = n.Cross(x);
             for (int k = 0; k < 5; k++)
             {
                 float a = Mathf.Tau * k / 5f + 0.3f;
-                var d = x * Mathf.Cos(a) + Vector3.Up * Mathf.Sin(a);
+                var d = x * Mathf.Cos(a) + y * Mathf.Sin(a);
                 b.Limb(new[] { p, p + d * (s * 0.55f) + n * 0.02f, p + d * s }, new[] { 0.35f * s, 0.18f * s, 0.01f }, col, 5, 0.45f, k);
             }
             b.Sphere(p + n * 0.01f, s * 0.22f, col.Lightened(0.1f), 4, 8);
+            if (!Rich) return;
+            for (int k = 0; k < 5; k++)
+            {
+                float a = Mathf.Tau * k / 5f + 0.3f;
+                var d = x * Mathf.Cos(a) + y * Mathf.Sin(a);
+                foreach (float q in new[] { 0.32f, 0.52f, 0.7f }) b.Lump(p + d * (s * q) + n * (s * (0.27f - 0.24f * q) + 0.012f), s * 0.05f, col.Lightened(0.45f), k, 0, 0f);
+            }
         }
 
         /// <summary>The band where the land has its top beam, a scallop on it in the middle of the stretch, and on a plain
@@ -229,7 +236,15 @@ namespace Hearthwick.Building
         {
             UseToon(b);
             var (mp, mu, mn) = at((s0 + s1) * 0.5f);
-            Scallop(b, mp + mn * 0.07f + Vector3.Up * (y1 - 0.24f), Vector3.Up, mn, 0.3f, ShellCols[(seed & 0x7fffffff) % 3]);
+            Scallop(b, mp + mn * 0.07f + Vector3.Up * (y1 - 0.24f), Vector3.Up, mn, 0.3f, ShellCols[(seed & 0x7fffffff) % 3], back: false);
+            // (two small ones and pearls between it and the next)
+            if (Rich)
+                foreach (float f in new[] { 0.02f, 0.2f, 0.8f, 0.98f })
+                {
+                    var (q, _, qn) = at(Mathf.Lerp(s0, s1, f));
+                    if (f is 0.2f or 0.8f) PropMeshes.Pearl(b, q + qn * 0.09f + Vector3.Up * (y1 - 0.1f), 0.045f);
+                    else if (f < 0.5f) Scallop(b, q + qn * 0.07f + Vector3.Up * (y1 - 0.18f), Vector3.Up, qn, 0.17f, ShellCols[((seed + 1) & 0x7fffffff) % 3], 5, nv: 2, back: false);
+                }
             if (!plain) return;
             float len = s1 - s0;
             if (H(seed, 1) < 0.5f) { var (p, _, n) = at(s0 + len * (0.2f + 0.6f * H(seed, 2))); Barnacles(b, p + n * 0.035f + Vector3.Up * (y0 + 0.4f + 1.2f * H(seed, 3)), n, seed); }
@@ -239,7 +254,7 @@ namespace Hearthwick.Building
                 var (p, u, n) = at(s0 + len * (0.2f + 0.6f * H(seed, 9)));
                 float tilt = H(seed, 11) * 2f - 1f;
                 Scallop(b, p + n * 0.05f + Vector3.Up * (y0 + 0.5f + 1.6f * H(seed, 10)), (Vector3.Up * Mathf.Cos(tilt) + u * Mathf.Sin(tilt)).Normalized(), n,
-                    0.16f, ShellCols[(seed + 1 & 0x7fffffff) % 3], nu: 12, nv: 3);
+                    0.16f, ShellCols[(seed + 1 & 0x7fffffff) % 3], 7, nv: 3, back: false);
             }
         }
 
@@ -294,8 +309,12 @@ namespace Hearthwick.Building
                     for (int k = 0; k < 8; k++)
                     {
                         float a = Mathf.Tau * k / 8 + 0.4f;
-                        b.Sphere(q + (u * Mathf.Cos(a) + Vector3.Up * Mathf.Sin(a)) * (PortR + 0.13f) + n * (sg * 0.03f), 0.045f, SeaPearl, 3, 6);
+                        PropMeshes.Pearl(b, q + (u * Mathf.Cos(a) + Vector3.Up * Mathf.Sin(a)) * (PortR + 0.13f) + n * (sg * 0.03f), 0.045f);
                     }
+                // inside a ring of petals over the corners of the square hole; outside a scallop for a shutter on each side and a bowl of
+                // anemones under it
+                if (sg != side) PortPetals(b, c + n * (sg * (h + 0.012f)), u, n * sg);
+                else if (!cut && Rich) PortDress(b, c + n * (sg * (h + 0.05f)), u, n * sg);
             }
             b.Use(Mat.NightGlow);
             var disc = new Vector3[24];
@@ -305,6 +324,40 @@ namespace Hearthwick.Building
             UseToon(b);
             b.Cylinder(c - u * PortR, c + u * PortR, 0.025f, 0.025f, SeaCoralPale, 6);
             b.Cylinder(c - Vector3.Up * PortR, c + Vector3.Up * PortR, 0.025f, 0.025f, SeaCoralPale, 6);
+        }
+
+        /// <summary>Round a porthole on the inside: twelve petals of shell, as wide as the square hole's corners.</summary>
+        static void PortPetals(MeshBuilder b, Vector3 c, Vector3 u, Vector3 n)
+        {
+            using var _ = b.Of(Finish.Gloss);
+            const int K = 12;
+            Vector3 Q(float a, float r, float o) => c + (u * Mathf.Cos(a) + Vector3.Up * Mathf.Sin(a)) * r + n * o;
+            for (int k = 0; k < K; k++)
+            {
+                float a = Mathf.Tau * (k + 0.5f) / K, w = Mathf.Pi / K;
+                var col = ShellCols[k % 2 == 0 ? 1 : 2];
+                foreach (int s in new[] { -1, 1 })
+                    b.Fan(s < 0 ? col : col.Lightened(0.35f), n + (u * -Mathf.Sin(a) + Vector3.Up * Mathf.Cos(a)) * (s * 0.4f),
+                        [Q(a, PortR, 0.05f), Q(a + s * w, PortR, 0.01f), Q(a + s * w * 1.02f, PortR + 0.2f, 0.004f), Q(a + s * w * 0.5f, PortR + 0.285f, 0.008f), Q(a, PortR + 0.31f, 0.02f)]);
+            }
+        }
+
+        /// <summary>Beside and under a porthole on the outside.</summary>
+        static void PortDress(MeshBuilder b, Vector3 c, Vector3 u, Vector3 n)
+        {
+            int seed = Mathf.RoundToInt(c.X * 7f + c.Z * 13f + c.Y * 3f);
+            var col = ShellCols[(seed & 0x7fffffff) % 3];
+            foreach (int s in new[] { -1, 1 }) Scallop(b, c + u * (s * (PortR + 0.06f)), u * s, n, 0.27f, col, 7, 2.3f, 0.25f, nv: 3);
+            var bowl = c + Vector3.Down * (PortR + 0.3f) + n * 0.12f;
+            Scallop(b, bowl + Vector3.Down * 0.1f + n * 0.06f, Vector3.Up, n, 0.26f, ShellCols[((seed + 1) & 0x7fffffff) % 3], 9, 2.6f, 0.2f, nv: 3);
+            for (int k = 0; k < 7; k++)
+            {
+                float x = (k - 3) * 0.075f;
+                var p = bowl + u * x + Vector3.Up * (0.02f - Mathf.Abs(x) * 0.2f) - n * (0.03f * (k & 1));
+                var tint = StarCols[(k + seed & 0x7fffffff) % 3];
+                if ((k & 1) == 0) { b.Limb(new[] { p, p + Vector3.Up * 0.09f + u * x * 0.2f, p + Vector3.Up * 0.16f + u * x * 0.5f }, new[] { 0.028f, 0.024f, 0.036f }, tint, 6, 0.45f, k, null, tint.Darkened(0.45f)); continue; }
+                foreach (int e in new[] { -1, 1 }) b.Blade(p, p + Vector3.Up * (0.26f + 0.06f * H(seed, k)) + u * (x * 0.6f + e * 0.05f) + n * 0.04f, 0.05f, SeaKelp, 0.1f * e, 3, SeaKelpTip);
+            }
         }
 
         /// <summary>A doorway as an arch: foot the middle of its sill (y0), u along the wall, n across, outward = n * side.
@@ -331,7 +384,18 @@ namespace Hearthwick.Building
             }
             if (cut) return;
             var outward = side != 0 ? n * side : n;
-            Scallop(b, c + outward * (h + 0.1f) + Vector3.Up * (ArchR - 0.12f), Vector3.Up, outward, 0.62f, ShellCols[1], ribs: 13, spread: 2.2f, th: 0.04f, nu: 30, nv: 6);
+            Scallop(b, c + outward * (h + 0.1f) + Vector3.Up * (ArchR - 0.12f), Vector3.Up, outward, 0.62f, ShellCols[1], ribs: 13, spread: 2.2f, th: 0.04f, nv: 5, beads: side != 0 ? 0.034f : 0f);
+            // outside, on each side a sprig of coral that holds a lit pearl
+            if (side != 0)
+                foreach (int e in new[] { -1, 1 })
+                {
+                    Vector3 At(float x, float y, float z) => foot + u * (e * x) + Vector3.Up * y + outward * (h + z);
+                    PropMeshes.Twig(b, new[] { At(ArchR + 0.12f, 1.05f, 0f), At(ArchR + 0.15f, 1.25f, 0.13f), At(ArchR + 0.13f, 1.5f, 0.17f) }, new[] { 0.045f, 0.036f, 0.028f }, SeaBand, e + 5, 4);
+                    b.Use(Mat.NightGlow);
+                    b.Sphere(At(ArchR + 0.13f, 1.6f, 0.17f), 0.085f, SeaGlass, 6, 10);
+                    UseToon(b);
+                    if (Rich) Starfish(b, At(ArchR + 0.1f, 2.0f, 0.03f), outward, StarCols[e > 0 ? 0 : 2], 0.11f);
+                }
             for (int k = 0; k < 12; k++)
             {
                 float s = -ArchR + 0.04f + (2f * ArchR - 0.08f) * k / 11f, t = s / ArchR;
@@ -381,7 +445,7 @@ namespace Hearthwick.Building
                 }
                 else
                 {
-                    b.Use(SeaMat.Sway(0.16f, 0.7f));
+                    b.Use(SeaMat.Leaf(0.16f, 0.7f));
                     using (b.PushXf(new Transform3D(new Basis(Vector3.Up, j * 2f).Scaled(Vector3.One * 0.8f), pos)))
                         SeaGardenMeshes.Into(b, Palette.Hex("#62b060"), SeaGardenMeshes.Grass);
                 }

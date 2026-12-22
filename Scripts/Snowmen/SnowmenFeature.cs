@@ -521,6 +521,8 @@ namespace Hearthwick.Snowmen
 
             public string InteractPrompt => F.Held != null ? Loc.T("Put it on top")
                 : Pile.Count == 1 ? Loc.T("Pick up the snowball") : Loc.T("Take the top ball off");
+            public string InteractTitle => Pile.Decor != 0 ? Loc.T("Snowman") : Loc.T("Snowball");
+            public string InteractVerb => F.Held != null ? Loc.T("Put it on top") : Pile.Count == 1 ? Loc.T("Pick it up") : Loc.T("Take the top ball off");
 
             public void Interact(PlayerCharacter p) => F.Use(this, p);
         }
@@ -780,7 +782,7 @@ namespace Hearthwick.Snowmen
             var g = p.GlobalPosition;
             if (WorldLayout.Snow(g.X, g.Z) < 0.5f) yield break;
             Cached(() => RollProblem(out _, out _));
-            yield return PlayerAction.Key(Action, Loc.T("Roll a snowball"), ActionSlot.Global, 14, Loc.T(whyNot));
+            yield return PlayerAction.Deed(Action, Loc.T("Roll a snowball"), "snowman", 14, Loc.T(whyNot));
         }
 
         /// <summary>(where a ball would go costs a few physics queries: asked a few times a second)</summary>

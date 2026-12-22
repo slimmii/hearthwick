@@ -40,7 +40,7 @@ namespace Hearthwick.Stream
                     if (down) buttons.Add(b); else buttons.Remove(b);
                     Input.ParseInputEvent(new InputEventMouseButton
                     {
-                        Position = pos, GlobalPosition = pos, ButtonIndex = b, Pressed = down, ButtonMask = Mask(),
+                        Position = Px(pos), GlobalPosition = Px(pos), ButtonIndex = b, Pressed = down, ButtonMask = Mask(),
                         DoubleClick = down && ((bool?)m["dbl"] ?? false), Factor = 1f,
                     });
                     break;
@@ -59,7 +59,7 @@ namespace Hearthwick.Stream
                 case "rel":
                 {
                     var d = new Vector2((float?)m["dx"] ?? 0f, (float?)m["dy"] ?? 0f);
-                    if (d != Vector2.Zero) Input.ParseInputEvent(new InputEventMouseMotion { Position = last, GlobalPosition = last, Relative = d, ScreenRelative = d, ButtonMask = Mask() });
+                    if (d != Vector2.Zero) Input.ParseInputEvent(new InputEventMouseMotion { Position = Px(last), GlobalPosition = Px(last), Relative = d, ScreenRelative = d, ButtonMask = Mask() });
                     break;
                 }
             }
@@ -69,7 +69,7 @@ namespace Hearthwick.Stream
         public void ReleaseAll()
         {
             foreach (var b in new List<MouseButton>(buttons))
-                Input.ParseInputEvent(new InputEventMouseButton { Position = last, GlobalPosition = last, ButtonIndex = b, Pressed = false });
+                Input.ParseInputEvent(new InputEventMouseButton { Position = Px(last), GlobalPosition = Px(last), ButtonIndex = b, Pressed = false });
             buttons.Clear();
             foreach (var (logical, physical) in keys.Values)
                 Input.ParseInputEvent(new InputEventKey { Keycode = logical, PhysicalKeycode = physical, Pressed = false });
@@ -89,19 +89,22 @@ namespace Hearthwick.Stream
             return new Vector2(x * size.X, y * size.Y);
         }
 
+        /// <summary>The interface's units to the window's pixels, which an input event counts in (UI/UiScale.cs).</summary>
+        static Vector2 Px(Vector2 at) => Hearthwick.UI.UiScale.ToWindow(at);
+
         void Move(Vector2 pos)
         {
             Hearthwick.Core.GameInput.Pointer = pos;
             forced = true;
             if (pos == last) return;
-            Input.ParseInputEvent(new InputEventMouseMotion { Position = pos, GlobalPosition = pos, Relative = pos - last, ButtonMask = Mask() });
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = Px(pos), GlobalPosition = Px(pos), Relative = Px(pos) - Px(last), ButtonMask = Mask() });
             last = pos;
         }
 
         void Wheel(Vector2 pos, MouseButton b, float factor)
         {
-            Input.ParseInputEvent(new InputEventMouseButton { Position = pos, GlobalPosition = pos, ButtonIndex = b, Pressed = true, Factor = factor, ButtonMask = Mask() });
-            Input.ParseInputEvent(new InputEventMouseButton { Position = pos, GlobalPosition = pos, ButtonIndex = b, Pressed = false, Factor = factor, ButtonMask = Mask() });
+            Input.ParseInputEvent(new InputEventMouseButton { Position = Px(pos), GlobalPosition = Px(pos), ButtonIndex = b, Pressed = true, Factor = factor, ButtonMask = Mask() });
+            Input.ParseInputEvent(new InputEventMouseButton { Position = Px(pos), GlobalPosition = Px(pos), ButtonIndex = b, Pressed = false, Factor = factor, ButtonMask = Mask() });
         }
 
         MouseButtonMask Mask()

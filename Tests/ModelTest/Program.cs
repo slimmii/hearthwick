@@ -358,6 +358,7 @@ static partial class Program
         Props();
         Roofs();
         RoundRooms();
+        Editing();
         Fences();
         Furnishing();
         Residents();
@@ -581,6 +582,49 @@ static partial class Program
         m.AddRoom(1, new Rect(2, 2, 6, 4), "bedroom");
         Check(m.RoofRects(0).Sum(r => r.Area) == 21, "tiles under an upper floor get no roof");
         Check(m.RoofRects(1).Sum(r => r.Area) == 24, "the upper floor has its own roof");
+    }
+
+    /// <summary>What the build mode's hand does with what already stands there (LotModel.Edit.cs).</summary>
+    static void Editing()
+    {
+        var m = new LotModel(16, 14);
+        m.AddRoom(0, new Rect(3, 3, 5, 4), "living", autoOpenings: false);
+        var bed = m.AddProp("bed", 0, 4, 4, 0);
+        var stool = m.AddProp("stool", 0, 7, 3, 0);
+        Check(m.PropById(bed.Uid) == bed && m.PropById(-5) == null, "a prop is found by its uid");
+        Check(m.MoveProp(bed.Uid, 0, 5, 4, 0) && (bed.X, bed.Z) == (5, 4), "a bed is moved a tile on, over its own old place");
+        Check(!m.MoveProp(bed.Uid, 0, 5, 4, 0), "moving it to where it stands is no change");
+        Check(!m.MoveProp(bed.Uid, 0, 7, 3, 0) && !m.MoveProp(bed.Uid, 0, 0, 0, 0) && (bed.X, bed.Z) == (5, 4), "not onto the stool nor outside, and then it stays where it was");
+        Check(!m.MoveProp(-5, 0, 4, 4, 0) && !m.TurnProp(-5) && !m.ColorProp(-5, 1), "nothing to move, turn or paint");
+        for (int i = 0; i < 4; i++)
+        {
+            int was = bed.Rot;
+            Check(m.TurnProp(bed.Uid) && bed.Rot != was && m.FootprintTiles(bed).All(t => m.RoomAt(0, t.X, t.Z) != 0), "a bed turns on the spot and stays in the room");
+        }
+        Check(m.Props.Count == 2 && m.Props.Contains(stool), "turning adds and takes nothing");
+        Check(m.ColorProp(bed.Uid, 3) && bed.Color == 3 && !m.ColorProp(bed.Uid, 3), "a prop is painted once");
+
+        // a bed along a corridor a tile wide: only half a turn fits
+        var n = new LotModel(16, 14);
+        n.AddRoom(0, new Rect(3, 3, 1, 4), "storage", autoOpenings: false);
+        var b = n.AddProp("bed", 0, 3, 4, 0);
+        Check(b != null && n.TurnProp(b.Uid) && b.Rot == 2 && n.FootprintTiles(b).All(t => t.X == 3), "in a corridor a bed turns right round");
+
+        var e = new Edge(0, 5, 3, false);
+        Check(!m.ChangeOpening(e, "door", 2), "no opening there to change");
+        m.SetOpening(e, "window");
+        Check(m.ChangeOpening(e, "window", 4) && m.Openings[e].Color == 4 && !m.ChangeOpening(e, "window", 4), "a window is painted once");
+        Check(m.ChangeOpening(e, "door", 4) && m.Openings[e] is { Kind: "door", Color: 4 }, "a window is made a door and keeps its colour");
+        var inner = new Edge(0, 8, 4, true);
+        m.AddRoom(0, new Rect(8, 3, 4, 4), "kitchen", autoOpenings: false);
+        m.SetOpening(inner, "door");
+        Check(!m.ChangeOpening(inner, "window", 1) && m.Openings[inner].Kind == "door", "a door between two rooms is no window");
+
+        var r = new LotModel(16, 14);
+        r.AddRoundRoom(0, new Rect(2, 2, 4, 4), "living");
+        var s = r.ArcOpenings.First(o => o.Value.Kind == "door").Key;
+        Check(r.ChangeArcOpening(s, "door", 5) && r.ArcOpenings[s].Color == 5, "a tower's door is painted");
+        Check(r.ChangeArcOpening(s, "window", 5) && r.ArcOpenings[s].Kind == "window" && !r.ChangeArcOpening(new ArcSlot(0, 9, 9, 0), "door", 1), "and made a window; where there is none, nothing");
     }
 
     static void RoundRooms()

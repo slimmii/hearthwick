@@ -52,6 +52,8 @@ namespace Hearthwick.Runestones
         public float InteractRadius => 2.1f;
         public Vector3 MarkerPoint => ToGlobal(RuneMeshes.OnFace(Stone, 0f, -0.6f, 0.1f));
         public string InteractPrompt => Feature.Woken(Rune.Id) ? Loc.T("Touch the rune stone again") : Loc.T("Touch the rune stone");
+        public string InteractTitle => Feature.Woken(Rune.Id) ? Rune.Name : Loc.T("Rune stone");
+        public string InteractVerb => Feature.Woken(Rune.Id) ? Loc.T("Touch it again") : Loc.T("Touch it");
         public bool CanInteract(PlayerCharacter p) => Feature.Problem(this, p) == null;
         public void Interact(PlayerCharacter p) => Feature.Touch(this);
     }
@@ -97,6 +99,7 @@ namespace Hearthwick.Runestones
                 if (s.Cave >= 0 && !caves) continue;
                 var n = new StoneNode { Name = "Rune_" + s.Rune.Id, Feature = this, Stone = s };
                 n.Transform = new Transform3D(new Basis(Vector3.Up, s.Yaw), new Vector3(s.At.X, s.Ground - 0.02f, s.At.Z));
+                if (s.Look == StoneLook.Green) { World.Lawn.KeepOff(s.ToWorld(-0.1f, -s.Thick - 0.6f), 0.62f); World.Lawn.KeepOff(s.ToWorld(0.1f, -s.Thick - 1.12f), 0.5f); }
                 n.Rock = new MeshInstance3D { Name = "Stone", Mesh = RuneMeshes.Stone(s), VisibilityRangeEnd = s.Cave >= 0 ? 70f : Sight };
                 n.AddChild(n.Rock);
                 n.Light = new MeshInstance3D { Name = "Light", Mesh = RuneMeshes.Light(s), MaterialOverride = glowMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = LightSight };

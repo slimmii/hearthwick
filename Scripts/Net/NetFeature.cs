@@ -37,7 +37,7 @@ namespace Hearthwick.Net
     {
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            if (Online) yield return PlayerAction.Key(GameInput.Accept, Loc.T("Chat"), ActionSlot.Global, 16);
+            if (Online) yield return PlayerAction.Page(GameInput.Accept, Loc.T("Chat"), "chat", 16);
         }
 
         public static NetFeature Instance { get; private set; }

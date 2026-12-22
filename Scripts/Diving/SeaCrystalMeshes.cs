@@ -14,8 +14,8 @@ namespace Hearthwick.Diving
     {
         static readonly Color Deep = Palette.Hex("#1f8fb5"), Sea = Palette.Hex("#45c8d8"), Pale = Palette.Hex("#c9fbf2");
         static readonly Color Coral = Palette.Hex("#f2806b"), CoralTip = Palette.Hex("#ffc2a8"), Pearl = Palette.Hex("#fdf3ea");
-        static readonly Color Shell = Palette.Hex("#b9a48e"), ShellDark = Palette.Hex("#8f7a6a"), Nacre = Palette.Hex("#f6e6ea"), NacreDeep = Palette.Hex("#cdb9dc");
-        static readonly Color Mantle = Palette.Hex("#6a4fb0"), MantleTip = Palette.Hex("#3fb6c9");
+        static readonly Color Shell = Palette.Hex("#cbb79e"), ShellDark = Palette.Hex("#8d7564"), Nacre = Palette.Hex("#f8eaee"), NacreDeep = Palette.Hex("#c9b4dc");
+        static readonly Color Mantle = Palette.Hex("#7650c4"), MantleTip = Palette.Hex("#38c0cc"), MantleBand = Palette.Hex("#3b7fd0"), MantleEye = Palette.Hex("#7ff2e0");
 
         /// <summary>Where the shells hinge, how far the upper one gapes (radians), and where the crystal stands, in the
         /// clam's own frame.</summary>
@@ -93,19 +93,21 @@ namespace Hearthwick.Diving
             return b.ToMesh();
         }
 
-        // ---- the clam
+        // ---- the clam (tools/blender_sketch/catchlook.py)
 
-        const float R = 0.72f, Bowl = 0.26f, Ribs = 4.5f, Fan = 1.48f, Thick = 0.035f;
+        const float R = 0.72f, Bowl = 0.27f, Fan = 1.5f, Folds = 4.5f, Thick = 0.055f;
+        static readonly bool Rich = Fittings.Rich;
         /// <summary>A point inside the shells, between the valves: the outside faces away from it, the inside toward it.</summary>
         static readonly Vector3 Middle = new(0f, 0.12f, -0.36f);
 
         /// <summary>A point of the lower shell (the hinge at the origin): u across the fan (-1..1), v from the hinge (0) to
-        /// the lip (1).</summary>
+        /// the lip (1). Five deep folds run out in a zigzag lip.</summary>
         static Vector3 Valve(float u, float v, bool inner)
         {
-            float a = u * Fan, rad = R * v * (1f - 0.14f * u * u), rib = Mathf.Cos(u * Ribs * Mathf.Pi);
-            float y = -Bowl * Mathf.Sin(Mathf.Pi * Mathf.Pow(v, 0.75f)) * (1f - 0.35f * u * u) + rib * 0.055f * v * v;
-            return new Vector3(Mathf.Sin(a) * rad * 1.12f, y + (inner ? Thick * (1f - 0.7f * v) : 0f), -Mathf.Cos(a) * rad + 0.06f * v * rib);
+            float a = u * Fan, f = Mathf.Cos(u * Folds * Mathf.Pi), fold = Mathf.Sign(f) * Mathf.Pow(Mathf.Abs(f), 0.75f), back = Mathf.Max(0f, 1f - v);
+            float rad = R * v * (1f - 0.16f * u * u) * (1f + 0.075f * fold * v * v);
+            float y = -Bowl * Mathf.Sin(Mathf.Pi * Mathf.Pow(Mathf.Min(v, 1.02f), 0.72f)) * (1f - 0.35f * u * u) + fold * 0.075f * Mathf.Pow(v, 1.6f);
+            return new Vector3(Mathf.Sin(a) * rad * 1.12f + u * 0.3f * Mathf.Pow(back, 1.5f), y + (inner ? Thick * (1f - 0.25f * v) : 0f), -Mathf.Cos(a) * rad + 0.05f * back * back * (1f - u * u));
         }
 
         static void Face(MeshBuilder b, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 toward, Color c0, Color c1, Color c2)
@@ -117,50 +119,91 @@ namespace Hearthwick.Diving
             b.Tri(b.Vert(p0, n, c0, Vector2.Zero), b.Vert(p1, n, c1, Vector2.Zero), b.Vert(p2, n, c2, Vector2.Zero));
         }
 
+        static float Crest(float u) => 0.5f + 0.5f * Mathf.Cos(u * Folds * Mathf.Pi);
+
         static void AddShell(MeshBuilder b, int seed)
         {
-            const int U = 18, V = 6;
+            int U = Rich ? 45 : 18, W = Rich ? 9 : 5;
             foreach (bool inner in new[] { false, true })
-                for (int j = 0; j < V; j++)
-                    for (int i = 0; i < U; i++)
-                    {
-                        float u = (i + 0.5f) / U * 2f - 1f, v = (j + 0.5f) / V, crest = 0.5f + 0.5f * Mathf.Cos(u * Ribs * Mathf.Pi);
-                        var col = inner ? NacreDeep.Lerp(Nacre, v) : ShellDark.Lerp(Shell, 0.25f + 0.75f * crest);
-                        if (!inner && j % 2 == 1) col = col.Darkened(0.07f);   // (growth bands)
-                        float s = (H(seed, j * 41 + i + (inner ? 900 : 0)) - 0.5f) * 0.07f;
-                        col = s >= 0f ? col.Lightened(s) : col.Darkened(-s);
-                        Vector3 P(int di, int dj) => Valve((i + di) / (float)U * 2f - 1f, (j + dj) / (float)V, inner);
-                        Vector3 p00 = P(0, 0), p10 = P(1, 0), p11 = P(1, 1), p01 = P(0, 1);
-                        var to = inner ? Middle - (p00 + p11) * 0.5f : (p00 + p11) * 0.5f - Middle;
-                        Face(b, p00, p10, p11, to, col, col, col);
-                        Face(b, p00, p11, p01, to, col, col, col);
-                    }
+                using (b.Of(inner ? Finish.Gloss : Finish.Stone))
+                    for (int j = 0; j < W; j++)
+                        for (int i = 0; i < U; i++)
+                        {
+                            float u = (i + 0.5f) / U * 2f - 1f, v = (j + 0.5f) / W, crest = Crest(u);
+                            var col = inner ? NacreDeep.Lerp(Nacre, Mathf.Min(1f, v * 0.8f + 0.3f * crest)) : ShellDark.Lerp(Shell, 0.15f + 0.85f * crest);
+                            float s = inner ? 0f : (j % 2 == 1 ? 0.07f : -0.05f) + 0.05f * (H(seed + j, i) - 0.5f);   // (growth bands)
+                            col = s >= 0f ? col.Lightened(s) : col.Darkened(-s);
+                            Vector3 P(int di, int dj) => Valve((i + di) / (float)U * 2f - 1f, Mathf.Pow((j + dj) / (float)W, 0.85f), inner);
+                            Vector3 p00 = P(0, 0), p10 = P(1, 0), p11 = P(1, 1), p01 = P(0, 1);
+                            var to = inner ? Middle - (p00 + p11) * 0.5f : (p00 + p11) * 0.5f - Middle;
+                            Face(b, p00, p10, p11, to, col, col, col);
+                            Face(b, p00, p11, p01, to, col, col, col);
+                        }
+            var lip = Nacre.Lightened(0.2f);
             for (int i = 0; i < U; i++)   // the lip between outside and inside
             {
                 float u0 = i / (float)U * 2f - 1f, u1 = (i + 1) / (float)U * 2f - 1f;
                 Vector3 a = Valve(u0, 1f, false), c = Valve(u1, 1f, false), d = Valve(u1, 1f, true), e = Valve(u0, 1f, true);
                 var to = new Vector3(a.X, 0.2f, a.Z);
-                Face(b, a, c, d, to, Nacre, Nacre, Nacre);
-                Face(b, a, d, e, to, Nacre, Nacre, Nacre);
+                Face(b, a, c, d, to, lip, lip, lip);
+                Face(b, a, d, e, to, lip, lip, lip);
             }
+            if (!Rich) return;
+            // rows of frilled scales stand up along each rib
+            var across = new[] { -1f, -0.6f, -0.2f, 0.2f, 0.6f, 1f };
+            using (b.Of(Finish.Stone))
+                for (int k = 0; k < 5; k++)
+                    for (int j = 0; j < 6; j++)
+                    {
+                        float u = (k - 2) * 2f / Folds, v = 0.4f + 0.108f * j, w = 0.018f + 0.05f * v;
+                        var c = Valve(u, v, false);
+                        var du = (Valve(u + 0.02f, v, false) - Valve(u - 0.02f, v, false)).Normalized();
+                        var dv = (Valve(u, v + 0.02f, false) - Valve(u, v - 0.02f, false)).Normalized();
+                        var n = du.Cross(dv); if (n.Y > 0f) n = -n;
+                        var col = Shell.Lightened(j % 2 == 1 ? 0.27f : 0.2f); var foot = Shell.Darkened(0.08f);
+                        for (int i = 0; i + 1 < across.Length; i++)
+                        {
+                            Vector3 A(float q) => c + du * w * q + n * (0.004f - 0.012f * q * q);
+                            Vector3 T(float q) => c + du * w * 1.12f * q + n * ((0.036f + 0.01f * Mathf.Cos(q * 9f)) * (0.5f + 0.7f * v)) + dv * (0.045f - 0.02f * q * q);
+                            Vector3 a0 = A(across[i]), a1 = A(across[i + 1]), t0 = T(across[i]), t1 = T(across[i + 1]);
+                            foreach (var to in new[] { (n - dv * 0.3f).Normalized(), (dv + n * 0.6f).Normalized() })   // (lit as the shell is, not as two sides of a leaf)
+                                foreach (var (p0, p1, p2, up) in new[] { (a0, a1, t1, false), (a0, t1, t0, true) })
+                                    b.Tri(b.Vert(p0, to, foot, Vector2.Zero), b.Vert(p1, to, up ? col : foot, Vector2.Zero), b.Vert(p2, to, col, Vector2.Zero));
+                        }
+                    }
         }
 
-        /// <summary>The soft ruffled edge of the animal, just inside the lip.</summary>
+        /// <summary>The soft ruffled edge of the animal, just inside the lip: striped, spotted with eyes, its rim another colour.</summary>
         static void AddMantle(MeshBuilder b)
         {
-            const int N = 36;
-            Vector3 Out(int i) => Valve((i / (float)N * 2f - 1f) * 0.94f, 0.84f, true) + Vector3.Up * (0.05f + 0.02f * Mathf.Sin(i * 2.3f));
-            Vector3 In(int i) => Valve((i / (float)N * 2f - 1f) * 0.94f, 0.64f, true) + Vector3.Up * 0.03f;
-            for (int i = 0; i < N; i++)
+            int N = Rich ? 63 : 30;
+            var cols = new[] { Mantle.Darkened(0.25f), Mantle, Mantle.Lightened(0.1f), MantleTip };
+            float Ruff(int i) => 0.5f + 0.5f * Mathf.Sin(i * 1.05f);
+            Vector3 At(int i, float v, float up) => Valve((i / (float)N * 2f - 1f) * 0.95f, v, true) + Vector3.Up * up;
+            Vector3 P(int j, int i) => j switch
             {
-                var c = i % 2 == 1 ? Mantle : Mantle.Lightened(0.1f);
-                foreach (float side in new[] { 1f, -1f })   // (a flap: seen from both sides)
+                0 => At(i, 0.55f, 0.012f), 1 => At(i, 0.7f, 0.05f + 0.01f * Ruff(i)), 2 => At(i, 0.84f, 0.062f + 0.02f * Ruff(i)),
+                3 => At(i, 0.95f + 0.03f * Ruff(i), 0.05f + 0.035f * Ruff(i + 2)), _ => At(i, 0.985f + 0.05f * Ruff(i), 0.02f + 0.03f * Ruff(i + 2)),
+            };
+            using (b.Of(Finish.Wet))
+                for (int i = 0; i < N; i++)
                 {
-                    var to = (Middle - In(i)) * side;
-                    Face(b, In(i), In(i + 1), Out(i + 1), to, c, c, MantleTip);
-                    Face(b, In(i), Out(i + 1), Out(i), to, c, MantleTip, MantleTip);
+                    for (int j = 0; j < 4; j++)
+                    {
+                        var c = j < 3 && i % 5 is 1 or 2 ? cols[j].Lerp(MantleBand, 0.55f) : cols[j];
+                        c = i % 2 == 1 ? c.Lightened(0.06f) : c.Darkened(0.04f);
+                        Vector3 p00 = P(j, i), p01 = P(j, i + 1), p11 = P(j + 1, i + 1), p10 = P(j + 1, i);
+                        foreach (float side in new[] { 1f, -1f })   // (a flap: seen from both sides)
+                        {
+                            var to = (Middle - p00) * side;
+                            Face(b, p00, p01, p11, to, c, c, c);
+                            Face(b, p00, p11, p10, to, c, c, c);
+                        }
+                    }
+                    if (!Rich || i % 3 != 2) continue;
+                    b.Lump((P(1, i) + P(2, i)) * 0.5f + Vector3.Up * 0.012f, new Vector3(0.012f, 0.006f, 0.012f), MantleEye, i, 0, 0f);
+                    b.Lump(P(3, i) + Vector3.Up * 0.006f, new Vector3(0.009f, 0.006f, 0.009f), MantleTip.Lightened(0.4f), i, 0, 0f);
                 }
-            }
         }
 
         static ArrayMesh BuildLower()
@@ -170,8 +213,21 @@ namespace Hearthwick.Diving
             {
                 AddShell(b, 871);
                 AddMantle(b);
-                b.Lump(Seat + Vector3.Down * 0.02f, new Vector3(0.16f, 0.045f, 0.105f), Mantle.Lightened(0.22f), 873, 1, 0.06f);
-                b.Limb(new Vector3[] { new(-0.16f, 0f, 0f), new(0f, 0.01f, 0.03f), new(0.16f, 0f, 0f) }, new[] { 0.035f, 0.05f, 0.035f }, ShellDark, 6, 0.45f, 883, ShellDark, ShellDark);
+                using (b.Of(Finish.Wet))
+                {
+                    b.Lump(Seat + Vector3.Down * 0.022f, new Vector3(0.2f, 0.05f, 0.15f), Mantle.Lightened(0.2f), 873, 1, 0.06f);
+                    if (Rich)
+                        for (int k = 0; k < 11; k++)
+                        {
+                            float a = Mathf.Tau * k / 11f;
+                            b.Lump(Seat + new Vector3(Mathf.Sin(a) * 0.17f, 0.005f + 0.01f * (k % 2), -Mathf.Cos(a) * 0.125f), new Vector3(0.045f, 0.03f, 0.045f), Mantle.Lightened(0.28f + 0.06f * (k % 2)), k, 1, 0.05f);
+                        }
+                }
+                // pearls that lie where they rolled
+                using (b.Of(Finish.Gloss))
+                    foreach (var (x, z, r) in new[] { (0.27f, -0.36f, 0.034f), (0.32f, -0.29f, 0.022f), (-0.29f, -0.33f, 0.028f) })
+                        b.Sphere(new Vector3(x, Valve(Mathf.Atan2(x / 1.12f, -z) / Fan, Mathf.Sqrt(x * x + z * z) / R, true).Y + r * 0.8f, z), r, Pearl, 8, 12);
+                b.Limb(new Vector3[] { new(-0.2f, 0f, 0.01f), new(-0.08f, 0.015f, 0.045f), new(0.08f, 0.015f, 0.045f), new(0.2f, 0f, 0.01f) }, new[] { 0.03f, 0.055f, 0.055f, 0.03f }, ShellDark, 7, 0.45f, 883, ShellDark, ShellDark);
             }
             return b.ToMesh();
         }

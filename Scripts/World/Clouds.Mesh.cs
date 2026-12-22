@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearthwick.Art;
 
 namespace Hearthwick.World
 {
@@ -210,7 +211,7 @@ namespace Hearthwick.World
             arrays[(int)Mesh.ArrayType.TexUV] = UV.ToArray();
             arrays[(int)Mesh.ArrayType.Index] = I.ToArray();
             var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            PlainMeshes.AddSurface(mesh, arrays);
             mesh.SurfaceSetMaterial(0, mat);
             return mesh;
         }

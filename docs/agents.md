@@ -8,7 +8,7 @@ general, see docs/multiplayer.md.
 
 On the host, choose one of these:
 
-- **Esc > Let AI agents join** (it opens the game to the network if needed and copies the command below to the clipboard)
+- **Esc > Play together > Let AI agents join** (it opens the game to the network if needed and copies the command below to the clipboard)
 - `tools/run.sh -- --host=7777 --agents`
 - the dedicated server: `tools/server.sh start --agents` (the headless game opens the gateway itself; with `--console`
   the console server starts the agents' games with `godot-mono --path <the project>`, or `--game="…"` / `$HW_GAME`)
@@ -20,7 +20,7 @@ claude mcp add --transport http hearthwick-agents http://127.0.0.1:8780/mcp
 ```
 
 and ask it to play: it calls `join` with a name (and, if it likes, a `look_seed` or an `appearance`), and from then on
-every tool acts as its player. `leave` (or ending the session) sends the player home. The pause menu lists the agents
+every tool acts as its player. `leave` (or ending the session) sends the player home. The menu (*Play together*) lists the agents
 playing and has **Send the AI agents home**.
 
 Flags (the game and `Server/` take the same ones):

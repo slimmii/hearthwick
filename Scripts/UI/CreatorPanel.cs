@@ -54,7 +54,7 @@ namespace Hearthwick.UI
             panel.CustomMinimumSize = new Vector2(510, 780);
             AddChild(panel);
 
-            heading = UiTheme.Label(Loc.T("Create your villager"), 30);
+            heading = UiTheme.Title(Loc.T("Create your villager"), 28);
             heading.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(heading);
             nameRow = UiTheme.HBox(10);
@@ -100,9 +100,9 @@ namespace Hearthwick.UI
             Relabel();
             heading.Text = editing ? Loc.T("Change your look") : Loc.T("Create your villager");
             UiTheme.Clear(bottom);
-            bottom.AddChild(UiTheme.Button(Loc.T("Randomize"), Randomize, 20, new Vector2(140, 46)));
-            if (editing) bottom.AddChild(UiTheme.Button(Loc.T("Cancel"), () => { a = original.Clone(); Apply(); Main.Instance.CloseCreator(a, editing); }, 20, new Vector2(120, 46)));
-            bottom.AddChild(UiTheme.Button(editing ? Loc.T("Done") : Loc.T("Start!"), () => Main.Instance.CloseCreator(a, editing), 22, new Vector2(150, 46)));
+            bottom.AddChild(UiTheme.Button("dice", Loc.T("Randomize"), Randomize, UiTheme.ButtonLook.Plain, 18, new Vector2(0, 46)));
+            if (editing) bottom.AddChild(UiTheme.Button("close", Loc.T("Cancel"), () => { a = original.Clone(); Apply(); Main.Instance.CloseCreator(a, editing); }, UiTheme.ButtonLook.Plain, 18, new Vector2(0, 46)));
+            bottom.AddChild(UiTheme.Button("check", editing ? Loc.T("Done") : Loc.T("Start!"), () => Main.Instance.CloseCreator(a, editing), UiTheme.ButtonLook.Main, 20, new Vector2(140, 46)));
             Visible = true;
             ShowTab(tail ? tailTab : tab);
         }
@@ -140,9 +140,9 @@ namespace Hearthwick.UI
             Relabel();
             heading.Text = title;
             UiTheme.Clear(bottom);
-            bottom.AddChild(UiTheme.Button(Loc.T("Randomize"), Randomize, 20, new Vector2(140, 46)));
-            bottom.AddChild(UiTheme.Button(Loc.T("Cancel"), CancelOther, 20, new Vector2(120, 46)));
-            bottom.AddChild(UiTheme.Button(Loc.T("Done"), FinishOther, 22, new Vector2(150, 46)));
+            bottom.AddChild(UiTheme.Button("dice", Loc.T("Randomize"), Randomize, UiTheme.ButtonLook.Plain, 18, new Vector2(0, 46)));
+            bottom.AddChild(UiTheme.Button("close", Loc.T("Cancel"), CancelOther, UiTheme.ButtonLook.Plain, 18, new Vector2(0, 46)));
+            bottom.AddChild(UiTheme.Button("check", Loc.T("Done"), FinishOther, UiTheme.ButtonLook.Main, 20, new Vector2(140, 46)));
             stage.Reset();
             stage.Visible = true;
             Visible = true;
@@ -225,7 +225,7 @@ namespace Hearthwick.UI
                 var n = name;
                 var b = UiTheme.Button(Loc.T(n), () => ShowTab(n), 17);
                 b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                if (n == t) b.AddThemeStyleboxOverride("normal", UiTheme.Box(UiTheme.Cream, UiTheme.Accent, 3, 10, 8, 0));
+                UiTheme.Look(b, n == t ? UiTheme.ButtonLook.On : UiTheme.ButtonLook.Quiet, 10, 6);
                 tabs.AddChild(b);
             }
             UiTheme.Clear(rows);
@@ -283,7 +283,7 @@ namespace Hearthwick.UI
         void StyleRow(string label, string[] ids, Func<string, string> nameOf, Func<string> get, Action<string> set)
         {
             var box = UiTheme.VBox(4);
-            box.AddChild(UiTheme.Label(label, 17, UiTheme.Brown));
+            box.AddChild(UiTheme.Section(label));
             var h = UiTheme.HBox(8);
             var value = UiTheme.Label(Loc.T(nameOf(get()) ?? get()), 20);
             value.HorizontalAlignment = HorizontalAlignment.Center;
@@ -296,17 +296,24 @@ namespace Hearthwick.UI
                 value.Text = Loc.T(nameOf(ids[i]) ?? ids[i]);
                 Apply();
             }
-            h.AddChild(UiTheme.Button("  <  ", () => Step(-1), 20, new Vector2(56, 40)));
+            h.AddChild(Arrow("left", "<", () => Step(-1)));
             h.AddChild(value);
-            h.AddChild(UiTheme.Button("  >  ", () => Step(1), 20, new Vector2(56, 40)));
+            h.AddChild(Arrow("right", ">", () => Step(1)));
             box.AddChild(h);
             rows.AddChild(box);
+        }
+
+        static Button Arrow(string icon, string name, Action press)
+        {
+            var b = UiTheme.IconButton(icon, name, press, 40);
+            b.TooltipText = "";
+            return b;
         }
 
         void ColorRow(string label, Color[] palette, Func<int> get, Action<int> set)
         {
             var box = UiTheme.VBox(4);
-            box.AddChild(UiTheme.Label(label, 17, UiTheme.Brown));
+            box.AddChild(UiTheme.Section(label));
             var grid = new GridContainer { Columns = 10 };
             grid.AddThemeConstantOverride("h_separation", 6);
             grid.AddThemeConstantOverride("v_separation", 6);
@@ -327,7 +334,7 @@ namespace Hearthwick.UI
         void SliderRow(string label, float min, float max, Func<float> get, Action<float> set)
         {
             var box = UiTheme.VBox(4);
-            box.AddChild(UiTheme.Label(label, 17, UiTheme.Brown));
+            box.AddChild(UiTheme.Section(label));
             var s = new HSlider { MinValue = min, MaxValue = max, Step = 0.01, Value = get(), CustomMinimumSize = new Vector2(0, 30), FocusMode = FocusModeEnum.None };
             s.ValueChanged += v => { set((float)v); Apply(); };
             box.AddChild(s);

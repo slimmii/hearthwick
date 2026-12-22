@@ -177,7 +177,7 @@ namespace Hearthwick.Trade
 
         // ------------------------------------------------------------------ the wagons
 
-        const float L = 2.5f, BedY = 0.66f, BackZ = 0.56f, FrontZ = -0.5f, Lo = BedY + 0.35f, Hi = BedY + 0.67f;
+        internal const float L = 2.5f, BedY = 0.66f, BackZ = 0.56f, FrontZ = -0.5f, Lo = BedY + 0.35f, Hi = BedY + 0.67f;
         /// <summary>Where the lantern hangs.</summary>
         public static readonly Vector3 LanternAt = new(1.0f, 1.66f, FrontZ - 0.1f);
 
@@ -187,93 +187,9 @@ namespace Hearthwick.Trade
             Market.Grocer => Grocer, Market.Jeweller => Jeweller, Market.Innkeeper => Innkeeper, Market.Merchant => Merchant, _ => Apothecary,
         });
 
-        static void Wheel(MeshBuilder b, float x, float z)
-        {
-            const float r = 0.44f, ri = r - 0.095f, hz = 0.0425f;
-            const int n = 16;
-            using var _ = b.PushXf(V(x, r, z));
-            Vector3 Q(int k, float rr, float zz) => V(Mathf.Cos(Mathf.Tau * k / n) * rr, Mathf.Sin(Mathf.Tau * k / n) * rr, zz);
-            for (int i = 0; i < n; i++)   // the rim, mitred felloes
-            {
-                var c = i % 2 == 1 ? Wood : Wood.Darkened(0.07f);
-                foreach (float s in new[] { -hz, hz }) Face4(b, Q(i, ri, s), Q(i + 1, ri, s), Q(i + 1, r, s), Q(i, r, s), V(0, 0, s), c);
-                Face4(b, Q(i, r, -hz), Q(i + 1, r, -hz), Q(i + 1, r, hz), Q(i, r, hz), Q(i, 1f, 0), Iron.Darkened(0.1f));
-                Face4(b, Q(i, ri, -hz), Q(i + 1, ri, -hz), Q(i + 1, ri, hz), Q(i, ri, hz), -Q(i, 1f, 0), c.Darkened(0.15f));
-            }
-            for (int i = 0; i < 7; i++) { float a = Mathf.Tau * i / 7f + 0.2f; b.Beam(Vector3.Zero, V(Mathf.Cos(a) * (r - 0.06f), Mathf.Sin(a) * (r - 0.06f), 0), 0.05f, 0.045f, WoodL); }
-            b.Cylinder(V(0, 0, -0.08f), V(0, 0, 0.08f), 0.085f, 0.085f, WoodD, 10);
-            b.Cylinder(V(0, 0, -0.105f), V(0, 0, -0.08f), 0.04f, 0.05f, Iron, 8);
-        }
-
-        static void Cart(MeshBuilder b, Color c1, Color c2, Color trim, bool snow)
-        {
-            const float x1 = L / 2f;
-            foreach (int s in new[] { -1, 1 })
-            {
-                foreach (float z in new[] { FrontZ - 0.06f, BackZ + 0.1f }) Wheel(b, s * 0.82f, z);
-                b.Beam(V(s * 0.82f, 0.44f, FrontZ), V(s * 0.82f, 0.44f, BackZ + 0.1f), 0.08f, 0.08f, WoodD);
-                b.RoundBox(V(s * 0.82f, 0.55f, 0.03f), V(0.14f, 0.16f, 0.9f), 0.02f, WoodD, 2);
-            }
-            b.RoundBox(V(0, BedY, 0.03f), V(L, 0.12f, 1.16f), 0.035f, Wood, 2);                                    // the bed
-            for (int i = 0; i < 6; i++)                                                                            // its front, painted boards
-                b.RoundBox(V(-x1 + L / 12f + i * L / 6f, BedY + 0.17f, FrontZ - 0.035f), V(L / 6f - 0.012f, 0.27f, 0.05f), 0.015f, i % 2 == 1 ? trim : trim.Lightened(0.12f), 2);
-            b.RoundBox(V(0, BedY + 0.33f, FrontZ - 0.04f), V(L + 0.12f, 0.06f, 0.14f), 0.025f, WoodL, 2);          // the counter's lip
-            for (int i = 0; i < 8; i++)                                                                            // the back wall
-                b.RoundBox(V(-x1 + L / 16f + i * L / 8f, 1.37f, BackZ), V(L / 8f - 0.008f, 1.35f, 0.05f), 0.015f, Shade(Wood, (H(51, i) - 0.5f) * 0.14f), 1);
-            b.RoundBox(V(0, BedY + 0.2f, -0.22f), V(L - 0.06f, 0.3f, 0.52f), 0.02f, Wood, 2);                      // the stepped shelf
-            b.RoundBox(V(0, BedY + 0.36f, 0.28f), V(L - 0.06f, 0.62f, 0.5f), 0.02f, Wood.Darkened(0.08f), 2);
-            foreach (int s in new[] { -1, 1 })                                                                     // the posts
-            {
-                float x = s * (x1 - 0.02f);
-                b.RoundBox(V(x, 1.38f, FrontZ + 0.02f), V(0.1f, 1.4f, 0.1f), 0.03f, WoodD, 2);
-                b.RoundBox(V(x, 1.38f, BackZ), V(0.1f, 1.4f, 0.1f), 0.03f, WoodD, 2);
-                b.Beam(V(x, 1.05f, FrontZ), V(x, 1.05f, BackZ), 0.05f, 0.09f, WoodD);
-            }
-            // the canvas: an arch over z, striped along x, its edges low and scalloped
-            const float z0 = FrontZ - 0.32f, z1 = BackZ + 0.16f, top = 0.5f, ey = 1.95f, half = (z1 - z0) / 2f, zc = (z0 + z1) / 2f;
-            const int n = 8, arc = 8;
-            const float sw = (L + 0.3f) / n;
-            Vector3 Cv(float x, int k, float o) { float a = Mathf.Pi * k / arc; return V(x, ey + Mathf.Sin(a) * (top + o), zc - Mathf.Cos(a) * (half + o)); }
-            for (int i = 0; i < n; i++)
-            {
-                float xa = -(L + 0.3f) / 2f + i * sw, xb = xa + sw;
-                var col = i % 2 == 0 ? c1 : c2;
-                for (int k = 0; k < arc; k++)
-                {
-                    var cc = Shade(col, (H(61, i * 9 + k) - 0.5f) * 0.04f);
-                    var outward = (Cv(0, k, 0f) + Cv(0, k + 1, 0f)) * 0.5f - V(0, ey, zc);
-                    Face4(b, Cv(xa, k, 0.02f), Cv(xb, k, 0.02f), Cv(xb, k + 1, 0.02f), Cv(xa, k + 1, 0.02f), outward, cc);
-                    Face4(b, Cv(xa, k, -0.03f), Cv(xb, k, -0.03f), Cv(xb, k + 1, -0.03f), Cv(xa, k + 1, -0.03f), -outward, cc.Darkened(0.12f));
-                }
-                foreach (float zz in new[] { z0, z1 })
-                    using (b.PushXf(new Transform3D(new Basis(Vector3.Back, Mathf.Pi), V((xa + xb) / 2f, ey + 0.01f, zz)))) b.Ellipsoid(Vector3.Zero, V(sw / 2f, 0.15f, 0.028f), col, 4, 12, 0f);
-            }
-            foreach (int s in new[] { -1, 1 })
-                for (int k = 0; k < arc; k++) b.Beam(Cv(s * (L + 0.3f) / 2f, k, 0.035f), Cv(s * (L + 0.3f) / 2f, k + 1, 0.035f), 0.06f, 0.06f, WoodL);
-            if (snow) for (int i = 0; i < 9; i++) b.Lump(V(-1.2f + i * 0.3f, ey + top, zc + (H(71, i) - 0.5f) * 0.15f), V(0.25f, 0.1f + 0.04f * H(72, i), 0.40f), Snow, 73 + i, 1, 0.14f);
-            foreach (float z in new[] { -0.22f, 0.28f })                                                           // the shafts to pull it by
-                b.Limb(new[] { V(x1 - 0.1f, BedY, z), V(x1 + 0.45f, BedY - 0.18f, z * 0.9f), V(x1 + 1.0f, 0.05f, z * 0.8f) }, new[] { 0.045f, 0.042f, 0.036f }, WoodL, 6, 0.45f, 81, null, WoodL);
-            b.Beam(V(x1 + 0.72f, 0.33f, -0.2f), V(x1 + 0.72f, 0.33f, 0.25f), 0.05f, 0.05f, WoodD);
-            // the lantern
-            float lx = LanternAt.X, ly = LanternAt.Y - 0.1f, lz = LanternAt.Z;
-            b.Beam(V(lx, ly + 0.34f, lz), V(lx, ly + 0.2f, lz), 0.014f, 0.014f, Iron);
-            b.Cylinder(V(lx, ly, lz), V(lx, ly + 0.03f, lz), 0.08f, 0.08f, Iron, 8);
-            b.Cylinder(V(lx, ly + 0.17f, lz), V(lx, ly + 0.23f, lz), 0.09f, 0.02f, Iron, 8);
-            b.Cylinder(V(lx, ly + 0.03f, lz), V(lx, ly + 0.17f, lz), 0.06f, 0.06f, Palette.Glass, 8);
-        }
-
-        /// <summary>The round sign on its bracket, at the front's corner: the same on both sides.</summary>
-        static void Sign(MeshBuilder b, Action emblem)
-        {
-            const float x = -L / 2f, z = FrontZ - 0.03f;
-            b.Beam(V(x, 1.78f, z), V(x - 0.62f, 1.78f, z), 0.035f, 0.035f, Iron);
-            b.Beam(V(x, 1.5f, z), V(x - 0.3f, 1.77f, z), 0.025f, 0.025f, Iron);
-            foreach (float dx in new[] { -0.22f, -0.5f }) b.Beam(V(x + dx, 1.77f, z), V(x + dx, 1.65f, z), 0.014f, 0.014f, Iron);
-            using var _ = b.PushXf(V(x - 0.36f, 1.42f, z));
-            b.Cylinder(V(0, 0, -0.03f), V(0, 0, 0.03f), 0.27f, 0.27f, WoodD, 18);
-            b.Cylinder(V(0, 0, -0.04f), V(0, 0, 0.04f), 0.23f, 0.23f, C("#fbf3e0"), 18);
-            foreach (float yaw in new[] { 0f, 180f }) using (b.PushXf(Vector3.Zero, yaw)) emblem();
-        }
+        // (the wagon itself and its sign: Vardo.cs)
+        static void Cart(MeshBuilder b, Color c1, Color c2, Color trim, bool snow) => Vardo.Cart(b, c1, c2, trim, snow);
+        static void Sign(MeshBuilder b, Action emblem) => Vardo.Sign(b, emblem);
 
         static void Crate(MeshBuilder b, float x, float y, float z, float w = 0.62f, float d = 0.4f)
         {

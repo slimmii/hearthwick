@@ -59,7 +59,7 @@ namespace Hearthwick.Player
         /// <summary>The HUD's line (Core/PlayerActions.cs): who B would make you.</summary>
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            if (Focus?.BecomeLook is Appearance look) yield return PlayerAction.Key(Action, Loc.F("Become {0}", look.Name), ActionSlot.Focus, 20);
+            if (Focus?.BecomeLook is Appearance look) yield return PlayerAction.Key(Action, Loc.F("Become {0}", look.Name), ActionSlot.Focus, 20) with { Short = Loc.T("Become"), About = look.Name };
         }
         public bool Swapping => t >= 0f;
 

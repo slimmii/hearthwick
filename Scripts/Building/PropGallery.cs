@@ -14,7 +14,7 @@ namespace Hearthwick.Building
     public sealed partial class PropGallery : Node3D, IGameFeature
     {
         GameWorld world;
-        bool active;
+        bool active, few;
         Vector3 camFrom, camTo;
 
         public void Init(GameWorld world)
@@ -29,14 +29,16 @@ namespace Hearthwick.Building
             if (props.Count == 0) { GD.PrintErr($"[prop_gallery] no prop matches '{filter}'"); return; }
 
             const float T = BuildingDims.Tile;
-            float spacing = 4.5f;
-            int cols = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(props.Count * 0.9f)));
+            few = props.Count <= 20;
+            float spacing = few ? 1.4f : 4.5f, gap = few ? 0.55f : 1.5f;
+            int cols = Mathf.Max(1, few ? (props.Count + (props.Count > 6 ? 1 : 0)) / (props.Count > 6 ? 2 : 1) : Mathf.CeilToInt(Mathf.Sqrt(props.Count * 0.9f)));
+            int color = Args.Has("prop-gallery-color") && int.TryParse(Args.Get("prop-gallery-color", "-1"), out int cc) ? cc : -1;
             var rows = new List<List<Model.PropInfo>>();
             for (int i = 0; i < props.Count; i += cols) rows.Add(props.Skip(i).Take(cols).ToList());
 
             // footprint-aware cells: a row is as deep as its deepest prop, a cell as wide as its prop
-            float CellW(Model.PropInfo p) => Mathf.Max(spacing, p.W * T + 1.5f);
-            float RowD(List<Model.PropInfo> r) => r.Max(p => Mathf.Max(spacing, p.D * T + 1.5f));
+            float CellW(Model.PropInfo p) => Mathf.Max(spacing, p.W * T + gap);
+            float RowD(List<Model.PropInfo> r) => r.Max(p => Mathf.Max(spacing, p.D * T + gap));
             float totalD = rows.Sum(RowD);
             float maxW = rows.Max(r => r.Sum(CellW));
             // (a close-up of a few stands south of the wheat field that has grown over the full grid's spot)
@@ -56,8 +58,11 @@ namespace Hearthwick.Building
                     float cw = CellW(p);
                     float cx = x - cw * 0.5f;
                     var b = new MeshBuilder();
-                    PropMeshes.Build(b, p.Id, -1, 1);
+                    PropMeshes.InSnow = Args.Has("prop-gallery-snow");
+                    PropMeshes.Build(b, p.Id, color, 1);
+                    PropMeshes.InSnow = false;
                     vtx += b.VertexCount;
+                    if (few) GD.Print($"[prop_gallery] {p.Id}: {b.TriangleCount} triangles");
                     var mi = b.ToInstance(p.Id);
                     AddChild(mi);
                     float y = world.Terrain.HeightAt(cx, z);
@@ -66,7 +71,7 @@ namespace Hearthwick.Building
                     {
                         Text = p.Id,
                         Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-                        FontSize = 48,
+                        FontSize = few ? 24 : 48,
                         PixelSize = 0.006f,
                         OutlineSize = 12,
                         Modulate = Colors.White,
@@ -74,7 +79,7 @@ namespace Hearthwick.Building
                         NoDepthTest = true,
                     };
                     AddChild(label);
-                    label.GlobalPosition = new Vector3(cx, y + 0.2f, z - p.D * T * 0.5f - 0.35f);
+                    label.GlobalPosition = new Vector3(cx, y + (few ? 0.03f : 0.2f), z - p.D * T * 0.5f - (few ? 0.15f : 0.35f));
                     var l = PropMeshes.Light(p.Id);
                     if (lights && l != null)
                     {
@@ -92,8 +97,9 @@ namespace Hearthwick.Building
             float extent = Mathf.Max(maxW / 1.7f, totalD) * 0.5f;
             float dist = props.Count == 1 ? 5.5f : extent * (props.Count > 20 ? 1.5f : 1.05f) + 2f;
             var centre = new Vector3(origin.X, world.Terrain.HeightAt(origin.X, origin.Y) + 0.6f, origin.Y - extent * (props.Count > 20 ? 0.22f : 0.12f));
+            if (few) { dist = Mathf.Max(maxW * 0.42f, totalD * 0.75f) + 1.1f; centre.Y += 0.2f; centre.Z = origin.Y; }
             camTo = centre;
-            camFrom = centre + (props.Count > 20 ? new Vector3(0, dist * 0.8f, -dist * 0.6f) : new Vector3(0, dist * 0.72f, -dist * 0.72f));
+            camFrom = centre + (props.Count > 20 ? new Vector3(0, dist * 0.8f, -dist * 0.6f) : new Vector3(0, dist * 0.5f, -dist * 0.87f));
             active = true;
             var timer = new Timer { WaitTime = 0.5, OneShot = true, Autostart = true };
             timer.Timeout += Apply;
@@ -105,6 +111,7 @@ namespace Hearthwick.Building
         {
             if (world?.Cam == null) return;
             world.Cam.Shot(camFrom, camTo);
+            if (few) foreach (var h in GetTree().Root.FindChildren("*", "Control", true, false)) if (h is UI.Hud hud) hud.ShowHud = false;
         }
 
         public override void _Process(double delta)

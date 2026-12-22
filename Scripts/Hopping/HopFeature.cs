@@ -449,7 +449,7 @@ namespace Hearthwick.Hopping
         {
             if (!Hopping)
             {
-                if (Focus != null) yield return A.Key(BecomeFeature.Action, Loc.F("Become {0}", Loc.T(Focus.HopName)), Slot.Focus, 21);
+                if (Focus != null) yield return A.Key(BecomeFeature.Action, Loc.F("Become {0}", Loc.T(Focus.HopName)), Slot.Focus, 21) with { Short = Loc.T("Become"), About = Loc.T(Focus.HopName) };
                 yield break;
             }
             yield return A.Note(Loc.F("You are {0}", Loc.T(it?.HopName ?? "")));
@@ -464,7 +464,7 @@ namespace Hearthwick.Hopping
             yield return A.Key(GameInput.Walk, Loc.T("Walk"), Slot.Move, 2, more: true);
             yield return A.Key(GameInput.Jump, critter.Flutter > 0f ? Loc.T("Jump, hold: flutter") : Loc.T("Jump"), Slot.Move, 3);
             yield return A.Key("=" + Loc.T("Right-drag"), Loc.T("Camera"), Slot.Global, 90, more: true);
-            yield return A.Key(GameInput.Cancel, Loc.T("Menu"), Slot.Global, 91, more: true);
+            yield return A.Page(GameInput.Cancel, Loc.T("Menu"), "menu", 99);
         }
 
         // ---- MCP

@@ -1,7 +1,7 @@
 # Translations
 
-The game speaks English and Dutch (Nederlands). The language is picked on the title screen or in the pause menu
-(*Language* / *Taal*), saved in `user://settings.cfg`, and `--lang=nl` / `--lang=en` overrides it. A headless game
+The game speaks English and Dutch (Nederlands). The language is picked on the title screen or in the menu's
+settings (*Language* / *Taal*), saved in `user://settings.cfg`, and `--lang=nl` / `--lang=en` overrides it. A headless game
 (a dedicated host, an AI agent's body) speaks English unless given `--lang`, so what agents and MCP tools read stays
 the same.
 
