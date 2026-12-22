@@ -3,7 +3,8 @@
 // passes that on. The living world (the train, the horses, the farm animals, the villagers) is simulated by one of the
 // games, the authority: the host's, or on a dedicated server the player who has been here longest. It sends their states
 // (Msg.Entities); the server keeps the latest of each and passes them on to the players near them. What the others do
-// to them (skip the train, put a rope on a sheep) goes to the authority as a request. Engine-free: it runs inside the host's game (on its own thread, the host connected through a
+// to them (skip the train, put a rope on a sheep) goes to the authority as a request. It also keeps the trades between
+// two players (GameServer.Trades.cs). Engine-free: it runs inside the host's game (on its own thread, the host connected through a
 // LoopbackLink) and, unchanged, as the dedicated server (Server/), and in the tests (Tests/NetTest, Pump by hand).
 //
 // Everything below runs on the server's thread: messages from UDP peers arrive in Poll, the host's through the work queue.
@@ -37,7 +38,7 @@ namespace Hearthwick.Net
 
     public readonly record struct PeerInfo(int Id, string Name, bool Admin, string Address, int Ping, float X, float Z, bool Authority);
 
-    public sealed class GameServer
+    public sealed partial class GameServer
     {
         readonly ServerOptions opt;
         readonly ConcurrentQueue<Action> work = new();
@@ -190,6 +191,7 @@ namespace Hearthwick.Net
                 SendStates(all);
             }
             if (clockAcc >= 1.0) { clockAcc = 0; SendClock(reliable: false); }
+            StepTrades(dt);
             if (entityAcc >= 1.0 / NetInfo.EntityRate)
             {
                 entityAcc = 0;
@@ -225,6 +227,7 @@ namespace Hearthwick.Net
             Log($"{p.Name} left ({why})");
             if (p.Hidden) { PickAuthority(); UpdateRoster(); return; }
             if (Remember(p)) SaveGuests();
+            if (trades.TryGetValue(p.Conn.Id, out var trade)) EndTrade(trade, p, "left");
             bool lockChanged = ReleaseLocks(p.Conn.Id, keep: null);
             Broadcast(w.Begin(Msg.Left).Int(c.Id).Bytes(), true);
             Broadcast(w.Begin(Msg.PeerChat).Int(0).Str($"{p.Name} left").Bytes(), true);
@@ -393,6 +396,10 @@ namespace Hearthwick.Net
                     else if (players.TryGetValue(to, out var t) && t.Joined) t.Conn.Send(m, true);
                     break;
                 }
+                case Msg.TradeOpen: TradeOpen(p, r.Int()); break;
+                case Msg.TradeOffer: { int trade = r.Int(); TradeOffer(p, trade, r.Str()); break; }
+                case Msg.TradeAgree: { int trade = r.Int(), version = r.Int(); TradeAgree(p, trade, version, r.Bool()); break; }
+                case Msg.TradeClose: { int trade = r.Int(); TradeClose(p, trade, r.Str()); break; }
             }
         }
 

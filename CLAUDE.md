@@ -145,6 +145,18 @@ README.md has the overview, controls and the extension points.
   -- --friends` lays out the shops on 30 seeds. MCP: `friend_list`, `gift_give` (`to`, `item`, `go`, `open`), `friend_note`
   (`points`, `forget`, `clear`), `shop_list`, `shop_buy` (`item`, `count`), `shop_open` (`shop`, `go`, `open`, `select`),
   `game_state.friends`, `game_state.shop`.
+- **Trading with players** (`PlayerTrade/`): E in front of another player (`PlayerTradeFeature`'s `TradeTarget`s in
+  `Interactables`, "Trade with ...") opens a trade window for both (`TradeWindow.cs`: the bag on the left, a click puts
+  one in, Shift+click all, a right-click takes one out; coins; what the other gives lights up when it changes; Agree,
+  Space; Esc closes). The server keeps the trade (`Net/Shared/GameServer.Trades.cs`; docs/multiplayer.md): an id, a
+  version that every change bumps and that takes both agreements back, and once both agree to the same version it sends
+  both `TradeDone` and each game swaps its own bag (`Model/TradeOffer.cs`, engine-free: `Pack` / `Unpack` the offer's
+  text, `Lacks`, `NoRoom`, `Swap`; six kinds at most). Nobody trades while busy (`BusyWith`: riding, swimming,
+  climbing, fishing, a page open...) or out of `NetInfo.TradeReach`; walking `TradeKeep` apart ends it. A thing that
+  stays with its finder is `BagItem.Bound` (the Crystal of the Sea). Deed `swap`. `Tests/NetTest` and `ModelTest`
+  (`Swaps.cs`) check it. MCP `player_trade` (`with`, `go`), `player_trade_offer` (`item`, `count` more, `take`,
+  `coins` in all), `player_trade_agree` (`yes`, `wait`), `player_trade_close`, `game_state.player_trade`.
+  An AI agent hears of a trade as it hears the chat (`AgentFeature.HearTrade`), stops walking and turns to them.
 - **Rune stones** (`Runestones/`): twenty-four menhirs, each with a rune of its own (`Model/Runes.cs`, engine-free: `Runes.All`,
   strokes in the rune's units in the order they were cut and light; the name is the rune's own in every language, the
   meaning, `Where` and saying are English through `Loc`; the blender sketch's `RUNES` mirrors it). One per `RuneSetting`
@@ -717,7 +729,7 @@ README.md has the overview, controls and the extension points.
   waiting when a person (or another agent naming it: the gateway tells bodies their peers, `agent_peers`) speaks to it
   (`SpokenTo`). Claude Code shows the model only `structuredContent` when a result has one, so anything added to an
   answer after it belongs in the structured object too (`McpToolResult.AddNote`), not only in a text block.
-  `tools/agents.py start [n]` runs a crew of Claude Code players (Sonnet, on the subscription) against the gateway
+  `tools/agents.py start [n]` runs a crew of Claude Code players (Sonnet, or `--model=opus`, `--names=Teasel:opus`; on the subscription) against the gateway
   until `tools/agents.py stop`; `status`, `log -f`.
 - **Godot winding:** front faces are clockwise. `MeshBuilder.Tri` fixes the winding from the normals.
 

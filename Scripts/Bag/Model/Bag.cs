@@ -36,6 +36,8 @@ namespace Hearthwick.Bags
         /// <summary>The kind of fish it is (Fishing/Model/FishSpecies.cs), or null: it is none. A fish is caught, anything else
         /// with a price is found (Trade/Model/Harvest.cs).</summary>
         public FishSpecies Fish { get; init; }
+        /// <summary>It stays with whoever found it: no trading it to another player (PlayerTrade/Model/TradeOffer.cs).</summary>
+        public bool Bound { get; init; }
     }
 
     /// <summary>The parts of the world things come from and traders stand in.</summary>
@@ -55,7 +57,7 @@ namespace Hearthwick.Bags
         {
             All.Add(new BagItem
             {
-                Id = SeaCrystal, Name = Loc.N("Crystal of the Sea"), Max = 1,
+                Id = SeaCrystal, Name = Loc.N("Crystal of the Sea"), Max = 1, Bound = true,
                 About = Loc.N("It is cool to the touch and never quite dry. Hold it to your ear and you hear waves. Hold it under water and it hums, as if it is waiting for something."),
                 Use = Loc.N("In the sea, out of your depth: press {0} to become a mermaid, and again to turn back."), UseKey = "mermaid",
             });

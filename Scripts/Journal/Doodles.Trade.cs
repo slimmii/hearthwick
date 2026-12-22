@@ -299,6 +299,20 @@ namespace Hearthwick.Journal
                     k.Fill(Timber, 10f, false, 0.12f, 0.64f, 0.88f, 0.64f, 0.88f, 0.75f, 0.12f, 0.75f);
                     foreach (var (x, c) in new[] { (0.3f, "#f08a2c"), (0.5f, "#8e4a94"), (0.68f, "#e0453a") }) { k.E(x, 0.58f, 0.05f, 0.05f); k.FillE(Palette.Hex(c), -40f, x, 0.58f, 0.05f, 0.05f); }
                     return true;
+                case "swap":
+                    // two parcels changing hands: one goes over, the other comes back under
+                    k.L(0.02f, 0.33f, 0.37f, 0.29f, 0.4f, 0.63f, 0.05f, 0.66f, 0.02f, 0.33f);
+                    k.L(0.6f, 0.39f, 0.95f, 0.365f, 0.975f, 0.69f, 0.63f, 0.715f, 0.6f, 0.39f);
+                    k.C(0.2f, 0.22f, 0.48f, 0.05f, 0.76f, 0.29f);
+                    k.L(0.66f, 0.27f, 0.77f, 0.31f, 0.78f, 0.19f);
+                    k.C(0.8f, 0.79f, 0.52f, 0.97f, 0.22f, 0.73f);
+                    k.L(0.32f, 0.75f, 0.21f, 0.72f, 0.22f, 0.84f);
+                    if (!done) return true;
+                    k.L(0.2f, 0.31f, 0.22f, 0.64f); k.L(0.035f, 0.49f, 0.385f, 0.46f);
+                    k.L(0.78f, 0.38f, 0.8f, 0.7f); k.L(0.615f, 0.55f, 0.965f, 0.53f);
+                    k.Fill(Clay, -40f, false, 0.02f, 0.33f, 0.37f, 0.29f, 0.4f, 0.63f, 0.05f, 0.66f);
+                    k.Fill(Straw, 40f, false, 0.6f, 0.39f, 0.95f, 0.365f, 0.975f, 0.69f, 0.63f, 0.715f);
+                    return true;
                 case "basket":
                     k.C(0.1f, 0.5f, 0.5f, 0.57f, 0.9f, 0.5f); k.C(0.1f, 0.5f, 0.2f, 0.88f, 0.5f, 0.94f, 0.8f, 0.88f, 0.9f, 0.5f); k.C(0.14f, 0.5f, 0.2f, 0.14f, 0.5f, 0.05f, 0.8f, 0.14f, 0.86f, 0.5f);
                     k.C(0.2f, 0.51f, 0.22f, 0.36f, 0.36f, 0.34f, 0.42f, 0.46f, 0.42f, 0.54f); k.C(0.42f, 0.46f, 0.48f, 0.32f, 0.6f, 0.34f, 0.63f, 0.44f, 0.62f, 0.54f); k.C(0.62f, 0.44f, 0.72f, 0.36f, 0.8f, 0.43f, 0.8f, 0.51f);

@@ -581,6 +581,25 @@ namespace Hearthwick.Net
                     SharedWorld.HandleEvent(verb, data);
                     break;
                 }
+                // a trade with another player (PlayerTrade/): the server keeps it
+                case Msg.TradeState:
+                {
+                    int trade = r.Int(), with = r.Int(), version = r.Int(); string ours = r.Str(), theirs = r.Str(); bool we = r.Bool(), they = r.Bool();
+                    world.Feature<PlayerTrade.PlayerTradeFeature>()?.Heard(trade, with, version, ours, theirs, we, they);
+                    break;
+                }
+                case Msg.TradeDone:
+                {
+                    int trade = r.Int(), with = r.Int(); string ours = r.Str(), theirs = r.Str();
+                    world.Feature<PlayerTrade.PlayerTradeFeature>()?.Done(trade, with, ours, theirs);
+                    break;
+                }
+                case Msg.TradeClosed:
+                {
+                    int trade = r.Int(), with = r.Int(); string why = r.Str();
+                    world.Feature<PlayerTrade.PlayerTradeFeature>()?.Ended(trade, with, why);
+                    break;
+                }
             }
         }
 
@@ -685,6 +704,19 @@ namespace Hearthwick.Net
             if (!Online || !locks.TryGetValue(lot.Site.Id, out int holder) || holder == myId) return null;
             return remotes.TryGetValue(holder, out var rp) ? rp.PlayerName : "Someone";
         }
+
+        // ---- trades with another player (PlayerTrade/PlayerTradeFeature.cs; the server keeps them: GameServer.Trades.cs)
+
+        /// <summary>Opens a trade window with another player (the server answers with the trade, or why not).</summary>
+        public void TradeOpen(int with) => Send(w.Begin(Msg.TradeOpen).Int(with), true);
+        /// <summary>All we put in that trade now.</summary>
+        public void TradeOffer(int trade, string offer) => Send(w.Begin(Msg.TradeOffer).Int(trade).Str(offer ?? ""), true);
+        /// <summary>We agree (or no longer) to that trade as it stood at that version.</summary>
+        public void TradeAgree(int trade, int version, bool yes) => Send(w.Begin(Msg.TradeAgree).Int(trade).Int(version).Bool(yes), true);
+        /// <summary>We close that trade's window without a trade (why: closed, busy).</summary>
+        public void TradeClose(int trade, string why) => Send(w.Begin(Msg.TradeClose).Int(trade).Str(why ?? "closed"), true);
+        /// <summary>Another player by their id (null: not in the game).</summary>
+        public RemotePlayer Remote(int id) => remotes.TryGetValue(id, out var rp) && rp.Present ? rp : null;
 
         /// <summary>Says something to everyone.</summary>
         public void Say(string text)

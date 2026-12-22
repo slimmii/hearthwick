@@ -68,6 +68,7 @@ namespace Hearthwick.Agents
             ["hop"] = new[] { ("teleport", "walk up to the animal yourself (hop_list gives where it is)") },
             ["hop_back"] = new[] { ("now", "the spirit flies home in its own time") },
             ["gift_give"] = new[] { ("go", "walk up to them yourself (villager_list, resident_list)"), ("open", "the page is for the eye") },
+            ["player_trade"] = new[] { ("go", "walk up to them yourself (walk_to their name)") },
             ["rune_touch"] = new[] { ("go", "walk up to the stone's face yourself (rune_list gives where the ones you know of stand)") },
             ["rune_list"] = new[] { ("all", "the stones you were not told of are for finding: rune_list says where to look") },
         };
@@ -93,6 +94,7 @@ namespace Hearthwick.Agents
             "snowman_list", "snowball_roll", "snowball_carry", "snowball_put", "snowman_decorate",
             "hop_list", "hop_act",
             "friend_list", "shop_list", "shop_buy",
+            "player_trade_offer", "player_trade_agree", "player_trade_close",
         };
 
         public static bool Visible(string tool) => !Fair || !Hidden.Contains(tool);

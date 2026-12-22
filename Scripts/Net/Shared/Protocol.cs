@@ -18,7 +18,7 @@ namespace Hearthwick.Net
     public static class NetInfo
     {
         /// <summary>Bumped whenever a message changes shape; the server refuses another version.</summary>
-        public const int ProtocolVersion = 9;
+        public const int ProtocolVersion = 10;
         /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;
@@ -33,6 +33,11 @@ namespace Hearthwick.Net
         /// <summary>Records are packed into messages up to this size (unreliable messages must fit one UDP packet, which
         /// LiteNetLib keeps under about 1000 bytes until it has measured the path).</summary>
         public const int EntityPacket = 900;
+        /// <summary>Two players open a trade (PlayerTrade/) within this many metres of each other (the game asks for
+        /// less: face to face), and it closes once they are farther apart than TradeKeep.</summary>
+        public const float TradeReach = 6f, TradeKeep = 12f;
+        /// <summary>The longest offer a trade passes on (PlayerTrade/Model/TradeOffer.cs: coins and six kinds of things).</summary>
+        public const int OfferMax = 600;
 
         /// <summary>Every player hears about it, however far off: the train and the cable car, and whatever the authority
         /// marks so (a tame dog: it goes wherever its person goes, and a copy left where it was last heard of would sit
@@ -93,6 +98,10 @@ namespace Hearthwick.Net
         Entities = 13,    // int n, n x EntityRecord (the authority only: the shared creatures and the train)
         Request = 14,     // string verb, string arg: something only the authority may do (skip the train, put a rope on a sheep...)
         Event = 15,       // int to (0: everyone), string verb, string data (the authority only: a villager speaks, a note for one player)
+        TradeOpen = 16,   // int with: opens a trade window with that player, near us (GameServer.Trades.cs)
+        TradeOffer = 17,  // int trade, string offer: all we put in that trade now (TradeOffer.Pack; the server passes it on unread)
+        TradeAgree = 18,  // int trade, int version, bool yes: we agree (or no longer) to the trade as it stands at that version
+        TradeClose = 19,  // int trade, string why: we close the trade window without a trade (closed, busy)
 
         // server -> client
         Welcome = 101,    // int your id, bool is admin, bool has world, string server name, string your name, bytes world json, int n, n x (int id, string name, string look)
@@ -113,6 +122,9 @@ namespace Hearthwick.Net
         PeerEntities = 116, // int n, n x EntityRecord
         PeerRequest = 117,  // int from id, string verb, string arg (to the authority)
         PeerEvent = 118,    // string verb, string data
+        TradeState = 119,   // int trade, int with, int version, string our offer, string theirs, bool we agree, bool they agree (a new trade's first opens the window)
+        TradeDone = 120,    // int trade, int with, string our offer, string theirs: both agreed to the same version: ours goes, theirs comes
+        TradeClosed = 121,  // int trade (0: it never opened), int with, string why: it ended without a trade (closed, busy, far, left, gone)
     }
 
     [Flags]

@@ -102,6 +102,9 @@ static class Program
         Check(noToken.Start() != null, "the gateway refuses the network without a token");
 
         string dir = Path.Combine(Path.GetTempPath(), "hw-agenttest-" + Environment.ProcessId);
+        // (what a build before this one kept: its tools must not be what a session is told now)
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "tools.json"), "[{\"name\":\"long_gone\",\"description\":\"\",\"inputSchema\":{\"type\":\"object\"}}]");
         int port = FreePort();
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var gw = new AgentGateway(new GatewayOptions
@@ -119,6 +122,7 @@ static class Program
             await a.Initialize();
             var tools = await a.ListTools();
             Check(tools.Any(t => t.Name == "join") && tools.Any(t => t.Name == "look"), $"tools/list has join and the agents' own tools ({string.Join(", ", tools.Select(t => t.Name))})");
+            Check(!tools.Any(t => t.Name == "long_gone"), "tools kept by another build are not handed out");
             Check(!tools.Any(t => t.Name.StartsWith("agent_")), "the gateway's own use of agent_join / agent_leave is hidden");
             Check(File.Exists(Path.Combine(dir, "tools.json")), "the agents' tools are kept for the next start");
 

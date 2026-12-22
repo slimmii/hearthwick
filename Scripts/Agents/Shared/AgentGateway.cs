@@ -9,7 +9,7 @@
 //                                             (a spare, started ahead, waits)         ┘
 //
 // A spare body is started ahead (generating the world takes ~15 s), so a join is quick, and its tools/list is what every
-// session sees (kept in Dir/tools.json for the next start). A body leaves the game and quits when its session ends
+// session sees (kept in Dir/tools.json for the next start of the same build). A body leaves the game and quits when its session ends
 // (DELETE), when it has not been used for IdleMinutes, and when the gateway goes (each game watches its parent).
 // Who a player is (their look, their journal) is kept in Dir/players, so an agent that joins again as the same name
 // comes back as itself. Each body is told who the other agents are (agent_peers), so their chat does not keep breaking
@@ -70,7 +70,11 @@ namespace Hearthwick.Agents
             "build_enter, then build_template / build_room / build_opening / build_prop / build_roof, build_exit. Climbing: cliff_find " +
             "go=true walks you to the rock, then climb (dir up, down, left or right; climb_state: your breath). The train: train_board at " +
             "a station (walks onto the platform, waits, boards), train_skip to the next stop, train_alight. Fishing: fish_list, fish_cast " +
-            "with auto=true. Be kind in chat: other players may be children.";
+            "with auto=true. Trading with another player: stand by them, player_trade with their name opens a window for you both; " +
+            "player_trade_offer puts things from your bag (bag_list) and coins in, player_trade_agree agrees (any change takes both " +
+            "agreements back; once both agree the bags swap), player_trade_close ends it. Someone may open one with you: you " +
+            "hear it as you hear the chat, and again when they change something or agree (game_state's player_trade has it all). " +
+            "Look at both sides before you agree, answer them while it is open, and close it rather than walk off. Be kind in chat: other players may be children.";
 
         public const string Instructions =
             "Hearthwick: join the game first: join with a name (and a look_seed or appearance if you like). You then have a body in " +
@@ -101,6 +105,9 @@ namespace Hearthwick.Agents
         readonly object gate = new();
         readonly SemaphoreSlim joining = new(1, 1);
         List<McpToolInfo> agentTools;
+        /// <summary>The tools kept from the last start are another build's (till a body of this one says its own).</summary>
+        bool toolsOld;
+        static readonly string Build = typeof(AgentGateway).Module.ModuleVersionId.ToString();
         Timer reaper;
         bool stopping;
 
@@ -175,9 +182,9 @@ namespace Hearthwick.Agents
 
         async Task<IReadOnlyList<McpToolInfo>> ToolsFor(string sid)
         {
-            if (agentTools == null)
+            if (agentTools == null || toolsOld)
             {
-                // the first start ever: wait for a spare to say what an agent can do
+                // the first start ever, or the first of a new build (its tools may be others): wait for a spare to say what an agent can do
                 Body spare;
                 lock (gate) spare = spares.FirstOrDefault();
                 if (spare != null) await Task.WhenAny(spare.Ready, Task.Delay(TimeSpan.FromSeconds(90)));
@@ -434,7 +441,7 @@ namespace Hearthwick.Agents
                 var info = await b.Client.Call("agent_info", new JsonObject());
                 if (info.IsError) return "agent_info: " + info.Content.FirstOrDefault()?["text"];
                 var tools = await b.Client.ListTools();
-                if (tools.Count > 0) { agentTools = tools; SaveToolCache(tools); }
+                if (tools.Count > 0) { agentTools = tools; toolsOld = false; SaveToolCache(tools); }
                 Log($"body ready (pid {b.Proc.Id}) in {(DateTime.UtcNow - t0).TotalSeconds:0} s");
                 return null;
             }
@@ -465,15 +472,18 @@ namespace Hearthwick.Agents
             try
             {
                 if (!File.Exists(CachePath)) return;
-                if (JsonNode.Parse(File.ReadAllText(CachePath)) is JsonArray arr)
-                    agentTools = arr.OfType<JsonObject>().Select(McpToolInfo.FromJson).ToList();
+                // (a bare list: kept by a build from before they were stamped)
+                var doc = JsonNode.Parse(File.ReadAllText(CachePath));
+                if ((doc as JsonArray ?? doc?["tools"] as JsonArray) is not JsonArray arr) return;
+                agentTools = arr.OfType<JsonObject>().Select(McpToolInfo.FromJson).ToList();
+                toolsOld = doc is not JsonObject || (string)doc["build"] != Build;
             }
             catch (Exception e) { Log("tools.json: " + e.Message); }
         }
 
         void SaveToolCache(List<McpToolInfo> tools)
         {
-            try { File.WriteAllText(CachePath, new JsonArray(tools.Select(t => (JsonNode)t.ToJson()).ToArray()).ToJsonString()); }
+            try { File.WriteAllText(CachePath, new JsonObject { ["build"] = Build, ["tools"] = new JsonArray(tools.Select(t => (JsonNode)t.ToJson()).ToArray()) }.ToJsonString()); }
             catch (Exception e) { Log("tools.json: " + e.Message); }
         }
     }

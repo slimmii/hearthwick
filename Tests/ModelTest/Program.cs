@@ -377,6 +377,7 @@ static partial class Program
         BagTest();
         MarketChecks();
         FriendChecks();
+        SwapChecks();
         RuneChecks();
         World();
         Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed");
