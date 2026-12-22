@@ -102,14 +102,66 @@ namespace Hearthwick.UI
         /// corner keeps under it (the journal's slips).</summary>
         public static float Bottom;
         /// <summary>The marks' signs, against the map's.</summary>
-        const float Sign = 0.8f;
+        public const float Sign = 0.8f;
         /// <summary>How many marks on the rim say how far off they are.</summary>
         const int Told = 2;
+        /// <summary>The size of the marks' texts (px).</summary>
+        const int Small = 11;
         double since = 1e9;
         Vector3 here;
         float fwdX, fwdZ = -1f;
 
-        /// <summary>Asks the features for their marks a few times a second, and redraws every frame.</summary>
+        // What it is put together from, one on top of the other. Every piece is drawn once (again only when it changes) and
+        // from then on moved and turned: each circle, arc and polygon is a mesh of its own to the graphics card, and to make
+        // them all anew every frame, as this once did, took a tenth of the frame.
+        Node2D all;
+        ShaderMaterial sheet;
+        Texture2D shown;
+        readonly List<MinimapPiece> fixedTo = new();   // (what stays in the middle: the frame, the sheet, the rim)
+        MinimapPiece north, you;
+        MinimapText letter;
+        Pool<MinimapMark> inside, rim, players;
+        Pool<MinimapText> distances, names;
+        Vector2 middle = new(float.NaN, 0f);
+        float unit;
+        Font font;
+        // (what lies on the rim and which players are inside, filled anew every frame)
+        readonly List<(Vector2 At, Pin Pin)> onRim = new(), others = new();
+        readonly List<Rect2> written = new();
+
+        public override void _Ready()
+        {
+            font = GetThemeDefaultFont();
+            all = new Node2D { Name = "All", Visible = false };
+            AddChild(all);
+            MinimapPiece Add(Action<MinimapPiece> paint, Material mat = null)
+            {
+                var p = new MinimapPiece { Paint = paint, Material = mat };
+                all.AddChild(p);
+                return p;
+            }
+            sheet = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/minimap.gdshader") };
+            fixedTo.Add(Add(p => p.DrawCircle(Vector2.Zero, R + 7f, UiTheme.Cream)));
+            fixedTo.Add(Add(p => p.DrawRect(new Rect2(-R, -R, 2 * R, 2 * R), Colors.White), sheet));
+            fixedTo.Add(Add(p =>
+            {
+                p.DrawArc(Vector2.Zero, R, 0, Mathf.Tau, 64, UiTheme.Brown, 3f, true);
+                p.DrawArc(Vector2.Zero, R + 7f, 0, Mathf.Tau, 64, UiTheme.Brown, 2f, true);
+            }));
+            north = Add(p => p.DrawCircle(Vector2.Zero, 9f, UiTheme.Ink));
+            all.AddChild(letter = new MinimapText { Font = UiTheme.Bold, Size = 13, Ink = UiTheme.Cream, Edge = null });
+            // (the marks inside, those on the rim over them, how far these are, and over all that the other players with
+            // their names; within each the farthest first, so the nearer are drawn over them)
+            inside = new(all); rim = new(all); distances = new(all); players = new(all); names = new(all);
+            you = Add(p =>
+            {
+                var arrow = new[] { new Vector2(0f, -10f), new Vector2(6.5f, 6f), new Vector2(0f, 3f), new Vector2(-6.5f, 6f) };
+                p.DrawColoredPolygon(arrow, Colors.White);
+                p.DrawPolyline(new[] { arrow[0], arrow[1], arrow[2], arrow[3], arrow[0] }, UiTheme.Ink, 1.8f, true);
+            });
+        }
+
+        /// <summary>Asks the features for their marks a few times a second, and puts everything in its place every frame.</summary>
         public void Refresh(double dt)
         {
             var pl = World.Player;
@@ -130,7 +182,9 @@ namespace Hearthwick.UI
                         }
                 Pins.Sort((a, b) => a.Metres.CompareTo(b.Metres));
             }
-            QueueRedraw();
+            var tex = World.Feature<MapFeature>()?.Glance;
+            all.Visible = tex != null;
+            if (tex != null) Lay(tex);
         }
 
         /// <summary>A place on the ground to the minimap's frame (px from its middle, up the way the camera looks).</summary>
@@ -144,126 +198,224 @@ namespace Hearthwick.UI
         /// <summary>(The world stands still behind the menu, and the feature with it: the map steps aside as the plaque does.)</summary>
         public override void _Process(double delta) { if (Visible && GetTree().Paused) Visible = false; }
 
-        public override void _Draw()
+        void Lay(Texture2D tex)
         {
-            var tex = World.Feature<MapFeature>()?.Glance;
-            if (tex == null) return;
             float range = Feature.Range;
-            var vp = GetViewportRect().Size;
-            var c = new Vector2(vp.X - Right - R, Top + R);
-            // the frame, then the sheet cut round: a polygon whose corners look up the sheet where they lie on the ground
-            DrawCircle(c, R + 7f, UiTheme.Cream);
-            const int N = 64;
-            var pts = new Vector2[N]; var uvs = new Vector2[N];
+            var c = new Vector2(GetViewportRect().Size.X - Right - R, Top + R);
+            if (c != middle) { middle = c; foreach (var p in fixedTo) p.Position = c; }
+            // (the interface grew with the window: letters are drawn at the size they show)
+            if (unit != UiScale.Unit)
+            {
+                unit = UiScale.Unit;
+                letter.QueueRedraw();
+                foreach (var t in distances.Made) t.QueueRedraw();
+                foreach (var t in names.Made) t.QueueRedraw();
+            }
+            // the sheet, where one stands in its middle
             float w = 2 * WorldLayout.HalfSize, tall = WorldLayout.MaxZ - WorldLayout.MinZ;
-            for (int i = 0; i < N; i++)
-            {
-                float a = Mathf.Tau * i / N;
-                var s = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * R;
-                pts[i] = c + s;
-                // (back from the frame to the ground: right * sx - fwd * sy)
-                float m = range / R, gx = here.X + (-fwdZ * s.X - fwdX * s.Y) * m, gz = here.Z + (fwdX * s.X - fwdZ * s.Y) * m;
-                uvs[i] = new Vector2((gx + WorldLayout.HalfSize) / w, (gz - WorldLayout.MinZ) / tall);
-            }
-            DrawPolygon(pts, new[] { Colors.White }, uvs, tex);
-            DrawArc(c, R, 0, Mathf.Tau, N, UiTheme.Brown, 3f, true);
-            DrawArc(c, R + 7f, 0, Mathf.Tau, N, UiTheme.Brown, 2f, true);
-
-            var font = GetThemeDefaultFont();
+            if (tex != shown) sheet.SetShaderParameter(Names.Of("sheet"), shown = tex);
+            sheet.SetShaderParameter(Names.Of("view"), new Vector4((here.X + WorldLayout.HalfSize) / w, (here.Z - WorldLayout.MinZ) / tall, fwdX, fwdZ));
+            sheet.SetShaderParameter(Names.Of("span"), new Vector2(range / w, range / tall));
             // north on the rim
-            {
-                var n = ToView(here.X, here.Z - 1f, 1f).Normalized() * (R + 0.5f);
-                DrawCircle(c + n, 9f, UiTheme.Ink);
-                var sz = font.GetStringSize("N", HorizontalAlignment.Left, -1, 13);
-                DrawString(UiTheme.Bold, c + n + new Vector2(-sz.X * 0.5f, 4.5f), "N", HorizontalAlignment.Left, -1, 13, UiTheme.Cream);
-            }
+            var n = c + ToView(here.X, here.Z - 1f, 1f).Normalized() * (R + 0.5f);
+            north.Position = n;
+            letter.Say("N", font);
+            letter.Put(n + new Vector2(-letter.Width * 0.5f, 4.5f));
 
             // the marks: inside, where they are (the other players last, below); beyond the rim, on it toward them with how
             // far (the nearest of those that stand together on the rim)
-            var rim = new List<(Vector2 At, Pin Pin)>();
-            var players = new List<(Vector2 At, Pin Pin)>();
+            onRim.Clear(); others.Clear();
             for (int i = Pins.Count - 1; i >= 0; i--)
             {
                 var p = Pins[i];
                 var v = ToView(p.At.X, p.At.Z, range);
                 if (v.Length() <= R - 9f)
                 {
-                    if (p.Sign == MapSign.Player) players.Add((c + v, p));
-                    else MapCanvas.DrawSign(this, c + v, p.Sign, Sign);
+                    if (p.Sign == MapSign.Player) others.Add((c + v, p));
+                    else inside.Next().Put(c + v, p.Sign, null);
                     continue;
                 }
                 var at = v.Normalized() * R;
-                int k = rim.FindIndex(x => x.Pin.Sign == p.Sign && x.At.DistanceTo(at) < 15f);
-                if (k >= 0) rim[k] = (at, p);
-                else rim.Add((at, p));
+                int k = -1;
+                for (int j = 0; j < onRim.Count && k < 0; j++) if (onRim[j].Pin.Sign == p.Sign && onRim[j].At.DistanceTo(at) < 15f) k = j;
+                if (k >= 0) onRim[k] = (at, p);
+                else onRim.Add((at, p));
             }
             // (the farthest first, so the nearer are drawn over them, and the players' over the rest)
-            rim.Sort((a, b) => (a.Pin.Sign == MapSign.Player) != (b.Pin.Sign == MapSign.Player)
+            onRim.Sort((a, b) => (a.Pin.Sign == MapSign.Player) != (b.Pin.Sign == MapSign.Player)
                 ? (a.Pin.Sign == MapSign.Player ? 1 : -1) : b.Pin.Metres.CompareTo(a.Pin.Metres));
-            foreach (var (at, pin) in rim)
-            {
-                var dir = at.Normalized();
-                var tip = c + dir * (R + 15f);
-                var side = new Vector2(-dir.Y, dir.X);
-                DrawColoredPolygon(new[] { tip, c + dir * (R + 7f) + side * 5f, c + dir * (R + 7f) - side * 5f }, UiTheme.Brown);
-                MapCanvas.DrawSign(this, c + at, pin.Sign, Sign, pin.Tint);
-            }
+            foreach (var (at, pin) in onRim) rim.Next().Put(c + at, pin.Sign, pin.Tint, MinimapMark.Point.Out, at.Normalized());
             // how far, inside the rim next to each sign: the players' first (who, and how far), then the nearest; one that
             // finds no room clear of those already written is moved up or down a line, or left out
-            var written = new List<Rect2>();
+            written.Clear();
             int told = 0;
-            for (int i = rim.Count - 1; i >= 0; i--)
+            for (int i = onRim.Count - 1; i >= 0; i--)
             {
-                var (at, pin) = rim[i];
+                var (at, pin) = onRim[i];
                 if (pin.Sign == MapSign.Paw) continue;
                 // (the nearest few only: a rim full of numbers says nothing)
                 if (pin.Sign != MapSign.Player && ++told > Told) continue;
                 var dir = at.Normalized();
-                float metres = pin.Metres;
-                string d = metres >= 1000f ? $"{metres / 1000f:0.0} km" : $"{MathF.Round(metres / 10f) * 10f:0} m";
-                if (pin.Sign == MapSign.Player && !string.IsNullOrEmpty(pin.Label)) d = $"{pin.Label} {d}";
-                const int size = 11;
-                var sz = font.GetStringSize(d, HorizontalAlignment.Left, -1, size);
+                var t = distances.Next();
+                t.Say(pin.Sign == MapSign.Player ? pin.Label : null, pin.Metres, font);
                 // (as far in as the text is wide or tall along the way in)
-                float inward = 13f + MathF.Abs(dir.X) * sz.X * 0.5f + MathF.Abs(dir.Y) * size * 0.5f;
-                var foot = c + at - dir * inward + new Vector2(-sz.X * 0.5f, size * 0.4f);
-                Rect2? place = null;
-                float line = (foot.Y < c.Y ? 1f : -1f) * (size + 2f);   // (toward the middle first)
-                foreach (float dy in new[] { 0f, line, 2f * line, -line })
-                {
-                    var r = new Rect2(foot + new Vector2(0f, dy - size), new Vector2(sz.X, size + 3f));
-                    if (!written.Exists(w => w.Intersects(r))) { place = r; break; }
-                }
-                if (place is not Rect2 spot) continue;
+                float inward = 13f + MathF.Abs(dir.X) * t.Width * 0.5f + MathF.Abs(dir.Y) * Small * 0.5f;
+                var foot = c + at - dir * inward + new Vector2(-t.Width * 0.5f, Small * 0.4f);
+                if (Room(foot, t.Width, foot.Y < c.Y ? 1f : -1f) is not Rect2 spot) { distances.Back(); continue; }
                 written.Add(spot);
-                foot = spot.Position + new Vector2(0f, size);
-                DrawStringOutline(font, foot, d, HorizontalAlignment.Left, -1, size, 4, UiTheme.Cream);
-                DrawString(font, foot, d, HorizontalAlignment.Left, -1, size, UiTheme.Ink);
+                t.Put(spot.Position + new Vector2(0f, Small));
             }
-
             // the other players, over every other sign, each with the way they face and their name under them
-            foreach (var (at, p) in players)
+            foreach (var (at, p) in others)
             {
-                Vector2? facing = float.IsNaN(p.Yaw) ? null : ToView(here.X - Mathf.Sin(p.Yaw), here.Z - Mathf.Cos(p.Yaw), 1f);
-                MapCanvas.DrawSign(this, at, p.Sign, Sign, p.Tint, facing);
+                if (float.IsNaN(p.Yaw)) players.Next().Put(at, p.Sign, p.Tint);
+                else players.Next().Put(at, p.Sign, p.Tint, MinimapMark.Point.Faces, ToView(here.X - Mathf.Sin(p.Yaw), here.Z - Mathf.Cos(p.Yaw), 1f).Normalized());
             }
-            foreach (var (at, p) in players)
+            foreach (var (at, p) in others)
             {
                 if (string.IsNullOrEmpty(p.Label)) continue;
-                const int ns = 11;
-                var sz = font.GetStringSize(p.Label, HorizontalAlignment.Left, -1, ns);
-                var foot = at + new Vector2(-sz.X * 0.5f, 10f * Sign + ns + 1f);
-                DrawStringOutline(font, foot, p.Label, HorizontalAlignment.Left, -1, ns, 4, UiTheme.Cream);
-                DrawString(font, foot, p.Label, HorizontalAlignment.Left, -1, ns, UiTheme.Ink);
+                var t = names.Next();
+                t.Say(p.Label, font);
+                t.Put(at + new Vector2(-t.Width * 0.5f, 10f * Sign + Small + 1f));
             }
+            inside.Done(); rim.Done(); distances.Done(); players.Done(); names.Done();
 
             // you, an arrow the way you face
             float yaw = World.Player.Facing;
-            var fwd = ToView(here.X - Mathf.Sin(yaw), here.Z - Mathf.Cos(yaw), 1f).Normalized();
-            var right = new Vector2(-fwd.Y, fwd.X);
-            var arrow = new[] { c + fwd * 10f, c - fwd * 6f + right * 6.5f, c - fwd * 3f, c - fwd * 6f - right * 6.5f };
-            DrawColoredPolygon(arrow, Colors.White);
-            DrawPolyline(new[] { arrow[0], arrow[1], arrow[2], arrow[3], arrow[0] }, UiTheme.Ink, 1.8f, true);
+            you.Transform = MinimapPiece.Toward(ToView(here.X - Mathf.Sin(yaw), here.Z - Mathf.Cos(yaw), 1f).Normalized(), c);
+        }
+
+        /// <summary>Room for a text with its foot here, or a line or two toward the middle of the minimap (which way down that is), or a
+        /// line the other way; null when others are written in all of these.</summary>
+        Rect2? Room(Vector2 foot, float width, float toward)
+        {
+            const float line = Small + 2f;
+            for (int i = 0; i < 4; i++)
+            {
+                float dy = i switch { 0 => 0f, 1 => line, 2 => 2f * line, _ => -line } * toward;
+                var r = new Rect2(foot + new Vector2(0f, dy - Small), new Vector2(width, Small + 3f));
+                bool free = true;
+                foreach (var w in written) if (w.Intersects(r)) { free = false; break; }
+                if (free) return r;
+            }
+            return null;
+        }
+
+        /// <summary>Pieces of a kind on a layer of their own, made as they are needed and kept: ask for one after the other
+        /// (each is drawn over those before it), then say that was all.</summary>
+        sealed class Pool<T> where T : Node2D, new()
+        {
+            readonly Node2D layer;
+            public readonly List<T> Made = new();
+            int used, showing;
+
+            public Pool(Node parent) { layer = new Node2D(); parent.AddChild(layer); }
+
+            public T Next()
+            {
+                if (used == Made.Count) { var t = new T(); layer.AddChild(t); Made.Add(t); }
+                if (used == showing) { Made[used].Visible = true; showing++; }
+                return Made[used++];
+            }
+
+            /// <summary>The last one is not needed after all.</summary>
+            public void Back() => used--;
+
+            public void Done()
+            {
+                while (showing > used) Made[--showing].Visible = false;
+                used = 0;
+            }
+        }
+    }
+
+    /// <summary>A piece of the minimap: painted once, round its own middle, then only moved and turned.</summary>
+    internal partial class MinimapPiece : Node2D
+    {
+        public Action<MinimapPiece> Paint;
+        public override void _Draw() => Paint?.Invoke(this);
+
+        /// <summary>What is painted pointing up, there and pointing that way.</summary>
+        public static Transform2D Toward(Vector2 dir, Vector2 at) => new(new Vector2(-dir.Y, dir.X), -dir, at);
+    }
+
+    /// <summary>A mark's sign (MapCanvas.DrawSign), and behind it a point: out of the rim, or the way somebody faces.</summary>
+    internal sealed partial class MinimapMark : Node2D
+    {
+        public enum Point { None, Out, Faces }
+
+        MapSign sign = (MapSign)(-1);
+        Color? tint;
+        Point point;
+        MinimapPiece tip;
+
+        public void Put(Vector2 at, MapSign s, Color? t, Point p = Point.None, Vector2 dir = default)
+        {
+            Position = at;
+            if (s != sign || t != tint) { sign = s; tint = t; QueueRedraw(); }
+            if (p != point)
+            {
+                if (tip == null) AddChild(tip = new MinimapPiece { ShowBehindParent = true });
+                point = p;
+                tip.Visible = p != Point.None;
+                tip.Paint = p == Point.Out
+                    ? ci => ci.DrawColoredPolygon(new[] { new Vector2(0f, -15f), new Vector2(5f, -7f), new Vector2(-5f, -7f) }, UiTheme.Brown)
+                    : ci => MapCanvas.DrawFacing(ci, Vector2.Zero, Vector2.Up, MinimapView.Sign);
+                tip.QueueRedraw();
+            }
+            if (p != Point.None) tip.Transform = MinimapPiece.Toward(dir, Vector2.Zero);
+        }
+
+        public override void _Draw() { if ((int)sign >= 0) MapCanvas.DrawSign(this, Vector2.Zero, sign, MinimapView.Sign, tint); }
+    }
+
+    /// <summary>A few words on the minimap. The node itself stays where it is and draws them where they belong: letters are set on
+    /// whole pixels (and quarters across), so they are written again when they get to another one.</summary>
+    internal sealed partial class MinimapText : Node2D
+    {
+        public Font Font = ThemeDB.FallbackFont;
+        public int Size = 11;
+        public Color Ink = UiTheme.Ink;
+        public Color? Edge = UiTheme.Cream;
+        /// <summary>How wide what it says is (px).</summary>
+        public float Width { get; private set; }
+        string text = "", who;
+        int far = -1;
+        Vector2 foot, stood = new(float.NaN, 0f);
+
+        /// <summary>What it says, measured in the given font.</summary>
+        public void Say(string s, Font measure)
+        {
+            if (s == text) return;
+            text = s; who = null; far = -1;
+            Width = measure.GetStringSize(s, HorizontalAlignment.Left, -1, Size).X;
+            QueueRedraw();
+        }
+
+        /// <summary>How far somebody or something is: to ten metres, from a kilometre on to a hundred.</summary>
+        public void Say(string name, float metres, Font measure)
+        {
+            bool km = metres >= 1000f;
+            int f = km ? 1_000_000 + (int)MathF.Round(metres / 100f) : (int)MathF.Round(metres / 10f) * 10;
+            if (f == far && name == who) return;
+            string d = km ? $"{(f - 1_000_000) / 10f:0.0} km" : $"{f} m";
+            Say(string.IsNullOrEmpty(name) ? d : $"{name} {d}", measure);
+            far = f; who = name;
+        }
+
+        /// <summary>Where it stands: the left end of its foot.</summary>
+        public void Put(Vector2 at)
+        {
+            var step = new Vector2(MathF.Floor(4f * (at.X + 0.125f)), MathF.Floor(at.Y));
+            if (step == stood) return;
+            stood = step; foot = at;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            if (Edge is Color e) DrawStringOutline(Font, foot, text, HorizontalAlignment.Left, -1, Size, 4, e);
+            DrawString(Font, foot, text, HorizontalAlignment.Left, -1, Size, Ink);
         }
     }
 }

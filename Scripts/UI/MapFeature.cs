@@ -270,17 +270,19 @@ namespace Hearthwick.UI
     {
         public MapScreen Screen;
 
+        /// <summary>The tick behind a sign's disc: the way (one long) somebody faces on the screen.</summary>
+        public static void DrawFacing(CanvasItem ci, Vector2 m, Vector2 f, float k)
+        {
+            var side = new Vector2(-f.Y, f.X);
+            ci.DrawColoredPolygon(new[] { m + f * 15f * k, m + f * 8f * k + side * 4.4f * k, m + f * 8f * k - side * 4.4f * k }, UiTheme.Brown);
+        }
+
         /// <summary>A mark's sign: a cream disc with the sign on it, 10 px across at k = 1 (the map; the minimap draws them smaller).
         /// tint: its own colour (a player's clothes); facing: the way it faces on the screen, a tick out of the disc's rim.</summary>
         public static void DrawSign(CanvasItem ci, Vector2 m, MapSign sign, float k = 1f, Color? tint = null, Vector2? facing = null)
         {
-            if (facing is Vector2 f && f.LengthSquared() > 1e-6f)
-            {
-                // (under the disc, so only its point shows past the rim)
-                f = f.Normalized();
-                var side = new Vector2(-f.Y, f.X);
-                ci.DrawColoredPolygon(new[] { m + f * 15f * k, m + f * 8f * k + side * 4.4f * k, m + f * 8f * k - side * 4.4f * k }, UiTheme.Brown);
-            }
+            // (under the disc, so only its point shows past the rim)
+            if (facing is Vector2 f && f.LengthSquared() > 1e-6f) DrawFacing(ci, m, f.Normalized(), k);
             ci.DrawCircle(m, 10f * k, UiTheme.Cream);
             ci.DrawArc(m, 10f * k, 0, Mathf.Tau, 32, UiTheme.Brown, 2f * k, true);
             switch (sign)
