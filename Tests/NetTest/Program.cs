@@ -3,7 +3,8 @@
 // or train seat), building and the build locks, gates, plots, chat, the clock (only the host sets it), looks, leaving
 // and being remembered on coming back; the living world: who simulates it (the host, else whoever has been there
 // longest, passed on when they leave), its entities passed on to the players near them, requests to it and its events;
-// a dedicated host (a headless game hosting without a player: nobody hears of it), and finding games on the network.
+// a dedicated host (a headless game hosting without a player: nobody hears of it), trades between two players (the
+// window, offers, agreeing to a version, the swap told to both, walking apart, leaving), and finding games on the network.
 // `dotnet run -c Release` in this folder; tools/ci.sh runs it. Exit code 1 on any failure.
 using System;
 using System.Collections.Generic;
@@ -107,6 +108,7 @@ static class Program
         Loopback();
         Living();
         DedicatedHost();
+        Trades();
         Udp();
         Discovery();
         Console.WriteLine($"{passed} passed, {failed} failed ({sw.ElapsedMilliseconds} ms)");
@@ -483,6 +485,117 @@ static class Program
         var kept = System.IO.File.Exists(guestsPath) ? JsonNode.Parse(System.IO.File.ReadAllText(guestsPath)) : null;
         Check(kept?["Server"]?["position"] is JsonArray kp && (float)kp[0] == 3 && (float)kp[2] == 4, "a guest still there when the server stops comes back where they were");
         try { System.IO.File.Delete(guestsPath); } catch { }
+    }
+
+    /// <summary>A trade between two players: the server keeps it, passes the offers on, takes the agreements back on any
+    /// change, tells both sides of the swap only when both agreed to the same version, and ends it when they close it,
+    /// walk apart or leave.</summary>
+    static void Trades()
+    {
+        var server = new GameServer(new ServerOptions { Listen = false, Name = "Market", Log = null }, WorldDoc.ForServer(SampleSave()));
+        var host = new Bot("Server", new LoopbackLink(server, admin: true, hidden: true));
+        var a = new Bot("Ash", new LoopbackLink(server, admin: false));
+        var b = new Bot("Bea", new LoopbackLink(server, admin: false));
+        var c = new Bot("Cy", new LoopbackLink(server, admin: false));
+        foreach (var x in new[] { host, a, b, c }) { x.Hello(); Pump(server, host, a, b, c); x.ReadWelcome(); }
+        SendState(a, 0, 0); SendState(b, 2, 0); SendState(c, 40, 0);
+        Pump(server, host, a, b, c);
+        foreach (var x in new[] { host, a, b, c }) x.Inbox.Clear();
+
+        (int Trade, int With, int Version, string Ours, string Theirs, bool We, bool They)? State(Bot x)
+        {
+            (int, int, int, string, string, bool, bool)? last = null;
+            while (x.Take(Msg.TradeState) is NetReader r) last = (r.Int(), r.Int(), r.Int(), r.Str(), r.Str(), r.Bool(), r.Bool());
+            return last;
+        }
+        // (the trade's number, then with whom and why)
+        string Closed(Bot x) => x.Take(Msg.TradeClosed) is NetReader r ? $"{r.Int() > 0}:{r.Int()}:{r.Str()}" : null;
+
+        // too far off, nobody, the hidden host: no trade
+        a.Send(x => x.Begin(Msg.TradeOpen).Int(c.Id)); Pump(server, host, a, b, c);
+        Check(Closed(a) == $"False:{c.Id}:far" && c.Count(Msg.TradeState) == 0 && server.TradeCount == 0, "a trade with somebody 40 m off does not open");
+        a.Send(x => x.Begin(Msg.TradeOpen).Int(999)); Pump(server, host, a, b, c);
+        Check(Closed(a) == "False:999:gone", "nor with nobody");
+        a.Send(x => x.Begin(Msg.TradeOpen).Int(host.Id)); Pump(server, host, a, b, c);
+        Check(Closed(a) == $"False:{host.Id}:gone" && host.Count(Msg.TradeState) == 0, "nor with the dedicated host");
+
+        // it opens for both
+        a.Send(x => x.Begin(Msg.TradeOpen).Int(b.Id)); Pump(server, host, a, b, c);
+        var sa = State(a); var sb = State(b);
+        int id = sa?.Trade ?? 0;
+        Check(id > 0 && sb?.Trade == id, "the trade has a number, the same on both sides");
+        Check(server.TradeCount == 1 && sa?.With == b.Id && sb?.With == a.Id && sa?.Version == sb?.Version && sa?.Ours == "" && sb?.Theirs == "", "a trade with somebody by you opens for both");
+        Check(c.Count(Msg.TradeState) == 0 && host.Count(Msg.TradeState) == 0, "nobody else hears of it");
+        c.Send(x => x.Begin(Msg.TradeOpen).Int(b.Id)); SendState(c, 1, 1); Pump(server, host, a, b, c);
+        c.Send(x => x.Begin(Msg.TradeOpen).Int(b.Id)); Pump(server, host, a, b, c);
+        Check(Closed(c) == $"False:{b.Id}:busy" && server.TradeCount == 1, "somebody already trading is busy");
+        Closed(c);
+
+        // offers pass on, each side sees its own first
+        a.Send(x => x.Begin(Msg.TradeOffer).Int(id).Str("12;apple=3")); Pump(server, host, a, b, c);
+        sa = State(a); sb = State(b);
+        Check(sa?.Ours == "12;apple=3" && sb?.Theirs == "12;apple=3" && sb?.Ours == "", "an offer reaches the other side");
+        b.Send(x => x.Begin(Msg.TradeOffer).Int(id).Str("0;pearl=1")); Pump(server, host, a, b, c);
+        sa = State(a); sb = State(b);
+        int v = sb?.Version ?? 0;
+        Check(sa?.Theirs == "0;pearl=1" && sb?.Ours == "0;pearl=1" && sa?.Version == v, "and back");
+        b.Send(x => x.Begin(Msg.TradeOffer).Int(id).Str(new string('x', NetInfo.OfferMax + 1))); Pump(server, host, a, b, c);
+        sb = State(b);
+        Check(sb?.Ours == "0;pearl=1" && sb?.Version == v && a.Count(Msg.TradeState) == 0, "an offer too long is not passed on");
+
+        // agreeing: a stale version counts for nothing, a change takes both agreements back
+        a.Send(x => x.Begin(Msg.TradeAgree).Int(id).Int(v - 1).Bool(true)); Pump(server, host, a, b, c);
+        sa = State(a);
+        Check(sa?.We == false && sa?.Version == v && b.Count(Msg.TradeState) == 0, "agreeing to an older version does nothing");
+        a.Send(x => x.Begin(Msg.TradeAgree).Int(id).Int(v).Bool(true)); Pump(server, host, a, b, c);
+        sa = State(a); sb = State(b);
+        Check(sa?.We == true && sb?.They == true && sb?.We == false, "the other side sees one agreed");
+        b.Send(x => x.Begin(Msg.TradeOffer).Int(id).Str("0;pearl=2")); Pump(server, host, a, b, c);
+        sa = State(a); sb = State(b);
+        Check(sa?.We == false && sa?.They == false && sb?.Version == v + 1 && sa?.Theirs == "0;pearl=2", "a change takes the agreement back");
+        v = sb?.Version ?? 0;
+        // (both at once, one of them on the old version: no swap)
+        a.Send(x => x.Begin(Msg.TradeAgree).Int(id).Int(v).Bool(true));
+        b.Send(x => x.Begin(Msg.TradeOffer).Int(id).Str("0;pearl=1"));
+        b.Send(x => x.Begin(Msg.TradeAgree).Int(id).Int(v).Bool(true));
+        Pump(server, host, a, b, c);
+        Check(a.Count(Msg.TradeDone) == 0 && b.Count(Msg.TradeDone) == 0 && server.TradeCount == 1, "agreeing while the other changes their side swaps nothing");
+        sa = State(a); State(b);
+        v = sa?.Version ?? 0;
+        a.Send(x => x.Begin(Msg.TradeAgree).Int(id).Int(v).Bool(true));
+        b.Send(x => x.Begin(Msg.TradeAgree).Int(id).Int(v).Bool(true));
+        Pump(server, host, a, b, c);
+        var da = a.Take(Msg.TradeDone); var db = b.Take(Msg.TradeDone);
+        Check(da != null && da.Int() == id && da.Int() == b.Id && da.Str() == "12;apple=3" && da.Str() == "0;pearl=1", "both agreed: the one side is told what goes and what comes");
+        Check(db != null && db.Int() == id && db.Int() == a.Id && db.Str() == "0;pearl=1" && db.Str() == "12;apple=3", "and the other side the other way round");
+        Check(server.TradeCount == 0 && c.Count(Msg.TradeDone) == 0, "the trade is over, and nobody else heard of it");
+
+        // a new trade has a new number: a word about the old one counts for nothing
+        a.Send(x => x.Begin(Msg.TradeOpen).Int(b.Id)); Pump(server, host, a, b, c);
+        int old = id;
+        id = State(a)?.Trade ?? 0; State(b);
+        Check(id != old && id > 0, "a new trade, a new number");
+        b.Send(x => x.Begin(Msg.TradeOffer).Int(old).Str("5"));
+        b.Send(x => x.Begin(Msg.TradeAgree).Int(old).Int(1).Bool(true));
+        b.Send(x => x.Begin(Msg.TradeClose).Int(old).Str("closed"));
+        Pump(server, host, a, b, c);
+        Check(a.Count(Msg.TradeState) == 0 && a.Count(Msg.TradeClosed) == 0 && server.TradeCount == 1, "what is said of an old trade does nothing to the new one");
+        // closing it: the other is told
+        b.Send(x => x.Begin(Msg.TradeClose).Int(id).Str("closed")); Pump(server, host, a, b, c);
+        Check(Closed(a) == $"True:{b.Id}:closed" && b.Count(Msg.TradeClosed) == 0 && server.TradeCount == 0, "closing the window tells the other");
+        // walking apart
+        a.Send(x => x.Begin(Msg.TradeOpen).Int(b.Id)); Pump(server, host, a, b, c);
+        State(a); State(b);
+        SendState(b, 30, 0);
+        for (int i = 0; i < 40; i++) { server.Pump(0.02); a.Poll(); b.Poll(); }
+        Check(Closed(a) == $"True:{b.Id}:far" && Closed(b) == $"True:{a.Id}:far" && server.TradeCount == 0, "walking apart ends it for both");
+        // leaving
+        SendState(b, 2, 0); Pump(server, host, a, b, c);
+        b.Send(x => x.Begin(Msg.TradeOpen).Int(a.Id)); Pump(server, host, a, b, c);
+        Check(State(a)?.With == b.Id, "the other one may open it too");
+        b.Link.Close(); Pump(server, host, a, c);
+        Check(Closed(a) == $"True:{b.Id}:left" && server.TradeCount == 0, "leaving the game ends it");
+        server.Stop();
     }
 
     /// <summary>Finding games on the network (LanDiscovery): a server on a UDP port answers the call.</summary>

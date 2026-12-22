@@ -89,7 +89,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | Space | jump; again in the air: a second jump with a front flip, or with the ground well below, the paraglider (in the water: climb out onto a dock or bank, or hop) |
-| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone, knock on the dwarves' gate |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone, knock on the dwarves' gate, trade with another player |
 | Tab | more than one thing in reach: E goes to the next one (the marker over it moves) |
 | X | give the tame dog in front of you a treat |
 | V | tell your dog in front of you to stay (V again: come along) |

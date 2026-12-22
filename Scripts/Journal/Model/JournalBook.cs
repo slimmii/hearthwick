@@ -256,6 +256,7 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "every_trader", Name = Loc.N("Known at every wagon"), How = Loc.N("Sold something to everybody who buys."), Doodle = "wagon" });
             All.Add(new Deed { Id = "black_pearl", Name = Loc.N("The clam said yes"), How = Loc.N("Took a black pearl out of a great clam."), Doodle = "clam" });
             All.Add(new Deed { Id = "every_find", Name = Loc.N("Nothing overlooked"), How = Loc.N("Found every kind of thing the traders ask for."), Doodle = "basket" });
+            All.Add(new Deed { Id = "swap", Name = Loc.N("A fair swap"), How = Loc.N("Traded things with another player."), Doodle = "swap" });
             All.Add(new Deed { Id = "hop", Name = Loc.N("Through other eyes"), How = Loc.N("Left your body in a trance and was an animal for a while."), Doodle = "spirit" });
             All.Add(new Deed { Id = "sheepdog", Name = Loc.N("Sheepdog"), How = Loc.N("Sent the sheep running with a bark, as a dog."), Doodle = "paw" });
             All.Add(new Deed { Id = "flutter", Name = Loc.N("Nearly flying"), How = Loc.N("Fluttered a long way down as a chicken or a duck."), Doodle = "feather" });

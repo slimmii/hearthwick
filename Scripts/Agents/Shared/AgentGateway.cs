@@ -70,7 +70,10 @@ namespace Hearthwick.Agents
             "build_enter, then build_template / build_room / build_opening / build_prop / build_roof, build_exit. Climbing: cliff_find " +
             "go=true walks you to the rock, then climb (dir up, down, left or right; climb_state: your breath). The train: train_board at " +
             "a station (walks onto the platform, waits, boards), train_skip to the next stop, train_alight. Fishing: fish_list, fish_cast " +
-            "with auto=true. Be kind in chat: other players may be children.";
+            "with auto=true. Trading with another player: stand by them, player_trade with their name opens a window for you both; " +
+            "player_trade_offer puts things from your bag (bag_list) and coins in, player_trade_agree agrees (any change takes both " +
+            "agreements back; once both agree the bags swap), player_trade_close ends it. Someone may open one with you: game_state's " +
+            "player_trade says what they offer. Be kind in chat: other players may be children.";
 
         public const string Instructions =
             "Hearthwick: join the game first: join with a name (and a look_seed or appearance if you like). You then have a body in " +
