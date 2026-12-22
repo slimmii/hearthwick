@@ -9,7 +9,7 @@ namespace Hearthwick.Characters
 {
     public static partial class CharacterParts
     {
-        public const float UpperArmLen = 0.125f, ForearmLen = 0.112f, ThighLen = 0.17f, ShinLen = 0.14f;
+        public const float UpperArmLen = 0.125f, ForearmLen = 0.112f, ThighLen = Model.Stride.Thigh, ShinLen = Model.Stride.Shin;
         public const float ArmR = 0.05f, ElbowR = 0.046f, WristR = 0.04f, ThighR = 0.07f, KneeR = 0.064f, AnkleR = 0.056f;
         /// <summary>The sole's height under the ankle pivot when the leg is straight (hip pivot at HipY + 0.02).</summary>
         public const float SoleY = -(HipY + 0.02f - ThighLen - ShinLen);

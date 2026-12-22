@@ -1,5 +1,4 @@
-// A horse: a chunky toy horse built from rounded shapes (HorseLook decides its coat), animated procedurally with real
-// gaits (walk: four beats, trot: diagonal pairs, gallop: a rolling beat), wandering and grazing around its home when
+// A horse (HorseLook decides its coat; how it moves is Horse.Motion.cs, its gaits Ambient/Model/Gait.cs), wandering and grazing around its home when
 // nobody rides it, trotting to the player when whistled for, and ridden: W / S speed up and slow down, A / D steer,
 // Shift gallops, Space jumps. Faces -Z at yaw 0 like everything else.
 using System;
@@ -70,9 +69,8 @@ namespace Hearthwick.Horses
         public const float WalkSpeed = 2.2f, TrotSpeed = 5.2f, CanterSpeed = 9.5f, GallopSpeed = 14f;
         public const float SeatHeight = 1.42f;
 
-        Node3D rig, body, neck, head, tail;
-        readonly Node3D[] upper = new Node3D[4], lower = new Node3D[4];   // LF, RF, LH, RH
-        float speed, phase, stateTime, time;
+        Node3D rig;
+        float speed, held = 1f, stateTime, time;
         Vector3 target;
         HorseWay way;
         CollisionShape3D box;
@@ -86,7 +84,7 @@ namespace Hearthwick.Horses
         {
             GlobalPosition = pos;
             Yaw = yaw;
-            speed = spd;
+            speed = spd; held = 1f;
             Velocity = Vector3.Zero;
             State = HorseState.Idle;
             stateTime = 0;
@@ -109,15 +107,16 @@ namespace Hearthwick.Horses
             var (pos, yaw) = net.Step(GlobalPosition, Yaw, dt);
             GlobalPosition = pos;
             Yaw = yaw;
-            speed = net.Speed;
+            speed = net.Speed; held = 1f;
             State = netState == HorseState.Ridden ? HorseState.Idle : netState;
             Velocity = Vector3.Zero;
             Face();
         }
 
         public float Heading => Yaw;
-        public float MoveSpeed => Mathf.Abs(speed);
-        public float Speed => speed;
+        public float MoveSpeed => Mathf.Abs(Speed);
+        /// <summary>How fast it gets on: against a hedge or a wall it stands, however hard it is ridden at it.</summary>
+        public float Speed => speed * held;
 
         public override void _Ready()
         {
@@ -130,6 +129,7 @@ namespace Hearthwick.Horses
             Face();
             FloorMaxAngle = Mathf.DegToRad(46f);
             FloorSnapLength = 0.5f;
+            ProcessPriority = -1;   // (before the rider's rig, which goes along with its back: Horse.Motion.cs)
             AddToGroup("door_openers");
             BuildRig();
         }
@@ -138,39 +138,6 @@ namespace Hearthwick.Horses
         {
             Look = look;
             if (IsInsideTree()) BuildRig();
-        }
-
-        /// <summary>The nodes that move and what hangs on them (Ambient/AnimalMeshes.Horse.cs has the shapes).</summary>
-        void BuildRig()
-        {
-            rig?.QueueFree();
-            rig = new Node3D { Name = "Rig" };
-            AddChild(rig);
-            var m = AnimalMeshes.Horse(Look);
-            static MeshInstance3D Part(Mesh mesh, string name) => new() { Mesh = mesh, Name = name, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
-            body = new Node3D { Name = "Body", Position = new Vector3(0, 1.05f, 0) };
-            rig.AddChild(body);
-            body.AddChild(Part(m.Body, "BodyMesh"));
-            neck = new Node3D { Name = "Neck", Position = new Vector3(0, 0.2f, -0.62f) };
-            body.AddChild(neck);
-            neck.AddChild(Part(m.Neck, "NeckMesh"));
-            head = new Node3D { Name = "Head", Position = new Vector3(0, 0.62f, -0.36f), Rotation = new Vector3(-0.5f, 0, 0) };
-            neck.AddChild(head);
-            head.AddChild(Part(m.Head, "HeadMesh"));
-            tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.25f, 0.82f) };
-            body.AddChild(tail);
-            tail.AddChild(Part(m.Tail, "TailMesh"));
-            // legs: LF, RF, LH, RH
-            var hips = new[] { new Vector3(-0.22f, -0.18f, -0.5f), new Vector3(0.22f, -0.18f, -0.5f), new Vector3(-0.22f, -0.18f, 0.5f), new Vector3(0.22f, -0.18f, 0.5f) };
-            for (int i = 0; i < 4; i++)
-            {
-                upper[i] = new Node3D { Name = "Leg" + i, Position = hips[i] };
-                body.AddChild(upper[i]);
-                upper[i].AddChild(Part(i < 2 ? m.Fore : m.Thigh, "Upper"));
-                lower[i] = new Node3D { Name = "Lower", Position = new Vector3(0, -0.42f, 0) };
-                upper[i].AddChild(lower[i]);
-                lower[i].AddChild(Part(i % 2 == 0 ? m.LeftShin : m.RightShin, "LowerMesh"));
-            }
         }
 
         // ---- interaction
@@ -210,7 +177,7 @@ namespace Hearthwick.Horses
 
         void Face()
         {
-            if (rig != null) rig.Rotation = new Vector3(0, Yaw, 0);
+            if (rig != null) rig.Rotation = new Vector3(slope, Yaw, 0);
             var turned = new Basis(Vector3.Up, Yaw);
             if (box != null) box.Transform = new Transform3D(turned, turned * new Vector3(0, 1.15f, -0.05f));
         }
@@ -303,6 +270,10 @@ namespace Hearthwick.Horses
             }
             Velocity = v;
             MoveAndSlide();
+            // (up against something it does not gallop on the spot; it keeps enough of a run to jump over it)
+            float on = IsOnWall() && IsOnFloor() && Mathf.Abs(speed) > 0.3f ? Mathf.Clamp(Velocity.Dot(forward) / speed, 0f, 1f) : 1f;
+            held = Mathf.MoveToward(held, on, 8f * dt);
+            if (held < 0.5f) speed = Mathf.MoveToward(speed, Mathf.Clamp(speed, -TrotSpeed, TrotSpeed), 30f * dt);
             if (w != null)
             {
                 float g = w.Terrain.HeightAt(GlobalPosition);
@@ -317,11 +288,11 @@ namespace Hearthwick.Horses
             // the rider sits in the saddle
             if (Rider != null)
             {
-                var seat = GlobalPosition + Vector3.Up * (SeatHeight - Rider.Rig.SeatHeight + BodyBob) + forward * 0.08f;
+                var seat = GlobalPosition + Vector3.Up * (SeatHeight - Rider.Rig.SeatHeight) + forward * 0.08f;
                 Rider.GlobalPosition = seat;
                 Rider.Facing = Yaw;
                 Rider.Rig.Rotation = new Vector3(0, Yaw, 0);
-                Rider.Rig.RideBounce = Mathf.Clamp(Mathf.Abs(speed) / GallopSpeed, 0f, 1f);
+                Rider.Rig.RideBounce = Mathf.Clamp(MoveSpeed / GallopSpeed, 0f, 1f);
             }
         }
 
@@ -349,51 +320,6 @@ namespace Hearthwick.Horses
             float want = Mathf.Atan2(-to.X, -to.Z);
             float diff = Mathf.Wrap(want - Yaw, -Mathf.Pi, Mathf.Pi);
             return Mathf.Clamp(diff * 2.5f, -2.2f, 2.2f);
-        }
-
-        float BodyBob;
-
-        public override void _Process(double delta)
-        {
-            if (rig == null) return;
-            float dt = (float)Math.Min(delta, 0.05);
-            time += dt;
-            float s = Mathf.Abs(speed);
-            float freq = 0.75f + s * 0.11f;
-            phase = (phase + dt * freq * Math.Sign(speed == 0 ? 1 : speed)) % 1f;
-            if (phase < 0) phase += 1f;
-            float k = 1f - Mathf.Exp(-dt * 12f);
-            // gait offsets per leg (LF, RF, LH, RH) and swing size
-            float[] off;
-            float amp, knee;
-            if (s < 0.2f) { off = new[] { 0f, 0f, 0f, 0f }; amp = 0; knee = 0; }
-            else if (s < 3.6f) { off = new[] { 0.25f, 0.75f, 0f, 0.5f }; amp = 0.32f; knee = 0.5f; }
-            else if (s < 7.5f) { off = new[] { 0f, 0.5f, 0.5f, 0f }; amp = 0.45f; knee = 0.8f; }
-            else { off = new[] { 0.5f, 0.6f, 0f, 0.1f }; amp = 0.62f; knee = 1.0f; }
-            for (int i = 0; i < 4; i++)
-            {
-                float a = Mathf.Tau * (phase + off[i]);
-                float swing = Mathf.Sin(a) * amp;
-                float bend = Mathf.Max(0f, Mathf.Cos(a)) * knee * (i < 2 ? -1f : 1f);
-                upper[i].Rotation = upper[i].Rotation.Lerp(new Vector3(swing, 0, 0), k);
-                lower[i].Rotation = lower[i].Rotation.Lerp(new Vector3(bend, 0, 0), k);
-            }
-            bool grazing = State == HorseState.Graze && s < 0.2f;
-            float gallop = Mathf.Clamp((s - 7f) / 5f, 0f, 1f);
-            float bob = s > 0.2f ? Mathf.Abs(Mathf.Sin(Mathf.Tau * phase * (s < 7.5f ? 2f : 1f))) * (0.03f + gallop * 0.06f) : Mathf.Sin(time * 1.6f) * 0.008f;
-            BodyBob = bob;
-            body.Position = body.Position.Lerp(new Vector3(0, 1.05f + bob, 0), k);
-            float pitch = gallop * Mathf.Sin(Mathf.Tau * phase) * 0.08f + hopToss * 0.32f;
-            body.Rotation = body.Rotation.Lerp(new Vector3(pitch, 0, 0), k);
-            // rotation about +x lifts things toward +z (back): negative values bend the neck forward / down
-            float neckDown = grazing ? 1.2f : s > 0.2f ? 0.08f + Mathf.Sin(Mathf.Tau * phase * 2f) * 0.06f + gallop * 0.3f : Mathf.Sin(time * 0.7f) * 0.05f;
-            // (a neigh, with a player in it: Horse.Hop.cs)
-            neckDown -= hopToss * (0.45f + Mathf.Sin(time * 14f) * 0.08f);
-            neck.Rotation = neck.Rotation.Lerp(new Vector3(-neckDown, 0, 0), 1f - Mathf.Exp(-dt * 4f));
-            float headDown = grazing ? 0.15f : 0.5f + Mathf.Sin(time * 0.9f) * 0.04f;
-            head.Rotation = head.Rotation.Lerp(new Vector3(-headDown, 0, 0), 1f - Mathf.Exp(-dt * 4f));
-            tail.Rotation = new Vector3(-(0.15f + gallop * 0.7f), Mathf.Sin(time * 2.3f) * 0.25f, Mathf.Sin(time * 1.7f) * 0.1f);
-            Splash(dt, s);
         }
 
         float ringIn;

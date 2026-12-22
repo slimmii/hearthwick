@@ -44,7 +44,8 @@ namespace Hearthwick.Ambient
         protected override float RunSpeed => 4.2f;
         protected override float FleeRadius => 0f;
         protected override float TurnRate => Calf ? 2.2f : 1.7f;
-        protected override float StrideRate => Calf ? 3.6f : 2.6f;
+        float phase;
+        float StrideRate => Calf ? 3.6f : 2.6f;
         protected override float ArriveRadius => visiting ? 0.3f : 1.2f;
         protected override float RoamLimit => 1000f;
         protected override Vector3 NeckLocal => new(0, 0.05f, -0.1f);
@@ -316,6 +317,7 @@ namespace Hearthwick.Ambient
             pitch = Mathf.Lerp(pitch, wantPitch, 1f - Mathf.Exp(-dt * (State == AnimalState.Leap ? 14f : 5f)));
             body.Position = new Vector3(0, y, 0);
             body.Rotation = new Vector3(pitch, 0, Mathf.Sin(time * 3.1f) * 0.12f * happy);
+            phase += Mathf.Min(speed, RunSpeed * 1.25f) * dt * StrideRate;
             // the tail beats up and down with the swimming (fast and small under the water when it stands up happy)
             float beat = Mathf.Sin(phase) * 0.32f * Mathf.Min(swim, 1.4f) + Mathf.Sin(time * 2f) * 0.08f * (1f - Mathf.Min(swim, 1f)) + Mathf.Sin(time * 12f) * 0.25f * happy;
             tail.Rotation = new Vector3(beat, 0, 0);

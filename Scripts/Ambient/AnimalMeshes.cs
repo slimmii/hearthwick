@@ -1,11 +1,12 @@
 // The meshes of the farm animals, the mountain goat, the polar bear, the dolphin and the dogs: rounded bodies with the hips,
 // shoulders and hollows of the real ones, dressed in fur, fleece and feathers (AnimalMeshes.Coat.cs has the hide they are
-// built on and what grows on it). Each animal is a few parts (body, head, leg, tail) in the local space of the node the game
-// hangs them on and animates (Animals.cs). Sketched in Blender first: tools/blender_sketch/animals.py has their
+// built on and what grows on it). Each animal is a few parts in the local space of the node the game hangs them on and
+// animates (Animals.cs): the head, the tail, and the body with its legs, which bends (AnimalMeshes.Limbs.cs). Sketched in Blender first: tools/blender_sketch/animals.py has their
 // proportions, animallook.py how they look close by.
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearthwick.Ambient.Model;
 using Hearthwick.Art;
 
 namespace Hearthwick.Ambient
@@ -107,7 +108,7 @@ namespace Hearthwick.Ambient
 
         /// <summary>look: 0 white with black patches, 1 white with brown patches (a leather collar with a bell), 2 a highland cow:
         /// ginger and shaggy all over, its fringe over its eyes, wide horns, a red collar.</summary>
-        public static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail) Cow(int look)
+        public static (Mesh Body, Mesh Head, Mesh Tail) Cow(int look)
         {
             bool shaggy = look == 2;
             Color coat = shaggy ? C("#c46f2f") : Palette.White, spot = look == 0 ? Dark : look == 1 ? C("#8a5a3b") : C("#e6a45c");
@@ -188,16 +189,19 @@ namespace Hearthwick.Ambient
             else Fur(hb, skull, 0f, 0.16f, 0.15f, 0.35f, 3, 7, 0.17f, 0.032f, tuft, 11, 0.02f, 0f, th: 0.45f);
             Strap(hb, V(0, 0.05f, -0.09f), V(0, 0.45f, -1f).Normalized(), Vector3.Right, V(0, -1f, -0.45f).Normalized(), 0.245f, shaggy ? C("#a8322c") : Strapping, 0.022f, 0.085f);
 
-            var lb = Beast();
-            lb.Lathe(Vector3.Zero, Prof(0f, 0.19f, 0.1f, 0.17f, 0.155f, 0.06f, 0.158f, -0.08f, 0.13f, -0.24f, 0.1f, -0.33f, 0.108f, -0.385f, 0.112f, -0.42f, 0.098f, -0.46f, 0.082f, -0.52f, 0.082f, -0.58f, 0.104f, -0.635f, 0.1f, -0.665f), coat, 14, 1.15f);
-            Hoof(lb, -0.65f, -0.76f, 0.115f, hoof, -0.012f);
-            Cuff(lb, -0.625f, 0.098f, 0.108f, 9, shaggy ? 0.1f : 0.075f, 0.034f, coat.Darkened(0.04f), 1, 0.3f);
-            if (shaggy) for (int r = 0; r < 4; r++) Cuff(lb, -0.13f * r, 0.15f - 0.02f * r, 0.16f - 0.02f * r, 9, 0.21f, 0.05f, coat, 2 + r, 0.12f);
+            Legs(bb, BeastPlan.Cow, l =>
+            {
+                // (the body's patches run on over the shoulder and the haunch)
+                l.Build(bb, p => { var (t, a) = hide.Near(p); return coat.Lerp(Pat(t, a), Step01((p.Y + 0.34f) * 5f)); }, 16);
+                l.Cloven(bb, 0.112f, hoof);
+                l.Hang(bb, 0.135f, 9, shaggy ? 0.1f : 0.07f, 0.034f, coat.Darkened(0.04f), 1, 0.3f);
+                if (shaggy) for (int r = 0; r < 5; r++) l.Hang(bb, 0.80f - 0.13f * r, 9, 0.21f, 0.05f, coat, 2 + r, 0.12f);
+            });
 
             var tb = Beast();
             tb.Sweep(new[] { V(0, 0.02f, -0.08f), V(0, -0.02f, 0.05f), V(0, -0.3f, 0.1f), V(0, -0.56f, 0.1f) }, new[] { 0.038f, 0.034f, 0.024f, 0.02f }, new[] { 0.038f, 0.034f, 0.024f, 0.02f }, coat, 8);
             Brush(tb, V(0, -0.5f, 0.1f), Vector3.Down, 0.02f, 0.24f, 0.03f, 3, 6, tuft, 5);
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
+            return (bb.ToMesh(), hb.ToMesh(), tb.ToMesh());
         }
 
         // ---------------------------------------------------------------- sheep
@@ -249,7 +253,7 @@ namespace Hearthwick.Ambient
             b.Sweep(pts, w, w, c, 6, up, roundCaps: false);
         }
 
-        public static (Mesh Body, Mesh Head, Mesh Leg) Sheep(int look = 0)
+        public static (Mesh Body, Mesh Head) Sheep(int look = 0)
         {
             bool ram = look == 2, brown = look == 3;
             Color wool = brown ? C("#8d6a4f") : ram ? C("#efe6d2") : C("#f6f2e6"), face = look == 1 ? C("#e9dcc6") : brown ? C("#4b382e") : C("#4a3f42"), nose = look == 1 ? C("#c78d86") : C("#2f2729"), hoof = C("#372e2f");
@@ -290,25 +294,27 @@ namespace Hearthwick.Ambient
             }
             if (look == 1) Strap(hb, V(0, -0.01f, 0.03f), V(0, 0.3f, -1f).Normalized(), Vector3.Right, V(0, -1f, -0.3f).Normalized(), 0.213f, C("#a8322c"), 0.016f, 0.065f);
 
-            var lb = Beast();
-            lb.Lathe(Vector3.Zero, Prof(0, 0.1f, 0.065f, 0.08f, 0.082f, 0, 0.07f, -0.14f, 0.052f, -0.2f, 0.057f, -0.235f, 0.046f, -0.29f, 0.046f, -0.33f, 0.058f, -0.36f, 0.055f, -0.375f), face, 11);
-            Fleece(lb, V(0, -0.045f, 0f), V(0.082f, 0.095f, 0.088f), 24, 0.035f, wool, 11, 16, 23);
-            Hoof(lb, -0.365f, -0.44f, 0.062f, hoof, -0.006f);
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh());
+            Legs(bb, BeastPlan.Sheep, l =>
+            {
+                l.Build(bb, _ => face, 11);
+                var (z, w, d) = l.At(0.38f);
+                Fleece(bb, V(l.X, -0.15f, z), V(w + 0.012f, 0.1f, d + 0.012f), 24, 0.035f, wool, 11, 16, 23 + l.Leg);
+                l.Cloven(bb, 0.06f, hoof);
+            });
+            return (bb.ToMesh(), hb.ToMesh());
         }
         static float Rf0(int i, int s) => Hs(i, s);
 
         // ---------------------------------------------------------------- mountain goat
 
         /// <summary>The goat's body rides this high (the head hangs on a neck pivot inside the chest at +(0, 0.1, -0.33), the
-        /// tail at +(0, 0.13, 0.42), the legs at GoatHips).</summary>
+        /// tail at +(0, 0.13, 0.42)).</summary>
         public const float GoatBodyY = 0.62f;
-        public static readonly Vector3[] GoatHips = { new(-0.15f, -0.14f, -0.27f), new(0.15f, -0.14f, -0.27f), new(-0.15f, -0.14f, 0.27f), new(0.15f, -0.14f, 0.27f) };
 
         /// <summary>The mountain goat: white and shaggy, a hump over the shoulders, a long beard, ringed horns swept back,
         /// amber eyes with a slit, cloven hooves. A kid is the same goat (drawn smaller) with buds for horns, no beard and a
         /// short woolly coat.</summary>
-        public static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail) Goat(bool kid)
+        public static (Mesh Body, Mesh Head, Mesh Tail) Goat(bool kid)
         {
             Color coat = C("#efe7d6"), under = coat.Darkened(0.13f), horn = C("#5a4a40"), hoof = C("#4a3d3a"), nose = C("#4a3a3a");
             float shag = kid ? 0.6f : 1f;
@@ -350,11 +356,13 @@ namespace Hearthwick.Ambient
                 Fur(hb, skull, 0f, 0.16f, 0.13f, 0.37f, 3, 7, 0.13f, 0.026f, coat, 12, 0.04f, 0f, th: 0.5f);              // the forelock
             }
 
-            var lb = Beast();
-            lb.Lathe(Vector3.Zero, Prof(0, 0.12f, 0.085f, 0.1f, 0.11f, 0, 0.1f, -0.1f, 0.066f, -0.19f, 0.055f, -0.24f, 0.064f, -0.275f, 0.05f, -0.33f, 0.052f, -0.36f, 0.064f, -0.395f), coat, 12);
-            Hoof(lb, -0.385f, -0.48f, 0.068f, hoof, -0.01f);
-            for (int r = 0; r < 3; r++) Cuff(lb, 0.03f - 0.075f * r, 0.105f - 0.012f * r, 0.105f - 0.012f * r, 9, 0.15f * shag, 0.036f, r % 2 == 0 ? coat : under, 1 + r, 0.12f);
-            Cuff(lb, -0.355f, 0.053f, 0.053f, 7, 0.05f, 0.024f, coat, 2, 0.25f);
+            Legs(bb, BeastPlan.Goat, l =>
+            {
+                l.Build(bb, _ => coat, 12);
+                l.Cloven(bb, 0.066f, hoof);
+                for (int r = 0; r < 3; r++) l.Hang(bb, 0.51f - 0.075f * r, 9, 0.15f * shag, 0.036f, r % 2 == 0 ? coat : under, 1 + r, 0.12f);
+                l.Hang(bb, 0.12f, 7, 0.05f, 0.024f, coat, 2, 0.25f);
+            });
 
             var tb = Beast();
             for (int k = 0; k < 7; k++)
@@ -362,15 +370,14 @@ namespace Hearthwick.Ambient
                 float a = (k - 3) * 0.32f;
                 Lock(tb, Vector3.Zero, V(Mathf.Sin(a), 0.4f, 0.6f).Normalized(), V(Mathf.Sin(a) * 0.7f, 0.75f, 0.5f).Normalized(), 0.17f, 0.034f, 0.025f, coat, null, 0.2f);
             }
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
+            return (bb.ToMesh(), hb.ToMesh(), tb.ToMesh());
         }
 
         // ---------------------------------------------------------------- polar bear
 
         /// <summary>The bear's body rides this high (the head hangs on a neck pivot inside the chest at +(0, 0.04, -0.56),
-        /// the tail at +(0, 0.1, 0.62), the legs at BearHips: the front pair first).</summary>
+        /// the tail at +(0, 0.1, 0.62)).</summary>
         public const float BearBodyY = 0.8f;
-        public static readonly Vector3[] BearHips = { new(-0.22f, -0.2f, -0.38f), new(0.22f, -0.2f, -0.38f), new(-0.23f, -0.18f, 0.4f), new(0.23f, -0.18f, 0.4f) };
         /// <summary>How much bigger than life the head is drawn (a cub's more: it is drawn at the cub's size).</summary>
         const float BearHead = 1.12f, BearCubHead = 1.4f;
 
@@ -378,7 +385,7 @@ namespace Hearthwick.Ambient
         /// a ruff, a small head with a straight snout under heavy brows, round fringed ears, a black nose; thick legs on broad
         /// paws with dark claws. Cream white in thick locks, warmer and darker underneath. A cub is the same bear (drawn
         /// smaller) with a bigger head for its body, a shorter snout and a fluffier, shorter coat.</summary>
-        public static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail) PolarBear(bool cub)
+        public static (Mesh Body, Mesh Head, Mesh Tail) PolarBear(bool cub)
         {
             Color coat = C("#f2ecdc"), under = C("#dccfb4"), nose = C("#262022"), claw = C("#3b3230"), inner = C("#a89a8c");
             float shag = cub ? 0.75f : 1f;
@@ -420,22 +427,18 @@ namespace Hearthwick.Ambient
                 foreach (float a0 in new[] { -0.12f, 0.4f }) Fur(hb, skull, 0.0f, 0.42f, a0, a0 + 0.22f, 3, 5, 0.12f, 0.034f, Hair, 14, 0.18f, 0.6f, true, 0.34f);   // its cheeks
             }
 
-            // a thick leg, its round top inside the body, on a broad paw with dark claws
-            var lb = Beast();
-            lb.Lathe(Vector3.Zero, Prof(0, 0.16f, 0.13f, 0.13f, 0.165f, 0, 0.152f, -0.16f, 0.122f, -0.32f, 0.112f, -0.42f, 0.125f, -0.49f), coat, 16);
-            lb.Ellipsoid(V(0, -0.52f, -0.035f), V(0.135f, 0.085f, 0.155f), coat, 9, 14);
-            for (int i = 0; i < 4; i++)
+            // thick legs on broad paws with dark claws
+            Legs(bb, BeastPlan.Bear, l =>
             {
-                float x = (i - 1.5f) * 0.062f, zz = -0.165f + 0.022f * Mathf.Abs(i - 1.5f);
-                lb.Ellipsoid(V(x, -0.545f, zz), V(0.036f, 0.045f, 0.05f), coat, 6, 9);
-                using (lb.Of(Finish.Gloss)) lb.Sweep(new[] { V(x, -0.54f, zz - 0.035f), V(x, -0.545f, zz - 0.066f), V(x, -0.575f, zz - 0.088f) }, new[] { 0.014f, 0.012f, 0f }, new[] { 0.014f, 0.012f, 0f }, claw, 6);
-            }
-            for (int r = 0; r < 4; r++) Cuff(lb, 0.0f - 0.12f * r, 0.158f - 0.012f * r, 0.158f - 0.012f * r, 10, 0.19f * shag, 0.05f, r == 3 ? coat.Darkened(0.04f) : coat, 1 + r, 0.09f);
+                l.Build(bb, p => { var (t, a) = hide.Near(p); return coat.Lerp(Hair(t, a), Step01((p.Y + 0.3f) * 6f)); }, 16);
+                l.Paw(bb, 0.13f, coat, claw);
+                for (int r = 0; r < 4; r++) l.Hang(bb, 0.62f - 0.12f * r, 10, 0.19f * shag, 0.05f, r == 3 ? coat.Darkened(0.04f) : coat, 1 + r, 0.09f);
+            });
 
             var tb = Beast();
             tb.Ellipsoid(V(0, 0, 0.02f), V(0.055f, 0.055f, 0.07f), coat, 6, 10);
             Brush(tb, V(0, 0.02f, 0.03f), V(0, -0.8f, 0.5f), 0.035f, 0.13f, 0.036f, 2, 6, coat, 3, 0.1f);
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
+            return (bb.ToMesh(), hb.ToMesh(), tb.ToMesh());
         }
 
         // ---------------------------------------------------------------- dolphin
@@ -488,7 +491,7 @@ namespace Hearthwick.Ambient
         // ---------------------------------------------------------------- pig
 
         /// <summary>look: 0 pink, 1 pink with dark spots, 2 ginger and bristly, 3 black with a pink saddle. All of them have been in the mud.</summary>
-        public static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail) Pig(int look)
+        public static (Mesh Body, Mesh Head, Mesh Tail) Pig(int look)
         {
             var pink = C("#f0a9a6");
             var skin = look switch { 2 => C("#c9753f"), 3 => C("#3d3539"), _ => pink };
@@ -539,11 +542,16 @@ namespace Hearthwick.Ambient
             }
             using (hb.Of(Finish.Fur)) Fur(hb, skull, 0.0f, 0.36f, 0.19f, 0.31f, 3, 5, 0.1f, 0.02f, hair, 5, 0.3f, 0f, th: 0.5f);
 
-            var lb = Beast(Finish.Skin);
-            float Muddy(float y) => Step01((-0.1f - y) * 14f);
-            lb.Lathe(Vector3.Zero, Prof(0, 0.09f, 0.06f, 0.07f, 0.086f, 0, 0.082f, -0.08f, 0.066f, -0.14f, 0.058f, -0.18f, 0.062f, -0.215f, 0.056f, -0.245f, 0.064f, -0.27f), skin, 12, colorAt: (i, j) => skin.Lerp(mud, 0.8f * Muddy(new[] { 0.09f, 0.07f, 0, -0.08f, -0.14f, -0.18f, -0.215f, -0.245f, -0.27f }[i] + 0.03f * Mathf.Sin(j * 2.1f))));
-            Hoof(lb, -0.258f, -0.32f, 0.07f, trotter.Lerp(mud, 0.3f), -0.006f);
-            foreach (float sx in Sides) using (lb.Of(Finish.Leather)) lb.Ellipsoid(V(sx * 0.03f, -0.245f, 0.062f), V(0.015f, 0.024f, 0.014f), trotter, 5, 7);   // dewclaws
+            Legs(bb, BeastPlan.Pig, l =>
+            {
+                l.Build(bb, p =>
+                {
+                    var (t, a) = hide.Near(p);
+                    return skin.Lerp(Hair(t, a), Step01((p.Y + 0.14f) * 9f)).Lerp(mud, 0.8f * Step01((-0.2f - p.Y + 0.03f * Mathf.Sin(p.X * 60f + p.Z * 47f)) * 14f));
+                }, 12);
+                l.Cloven(bb, 0.066f, trotter.Lerp(mud, 0.3f));
+                foreach (float sx in Sides) using (bb.Of(Finish.Leather)) bb.Ellipsoid(V(l.X + sx * 0.03f, -0.348f, l.FootZ + 0.062f), V(0.015f, 0.024f, 0.014f), trotter, 5, 7);   // dewclaws
+            });
 
             // the curly tail: a little corkscrew with a tuft
             var tb = Beast(Finish.Skin);
@@ -556,7 +564,7 @@ namespace Hearthwick.Ambient
             }
             tb.Sweep(curl, w, w, skin, 7);
             using (tb.Of(Finish.Fur)) Brush(tb, curl[^1], curl[^1] - curl[^3], 0.006f, 0.05f, 0.01f, 1, 5, hair, 3, 0.2f);
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh());
+            return (bb.ToMesh(), hb.ToMesh(), tb.ToMesh());
         }
 
         // ---------------------------------------------------------------- dog
@@ -594,9 +602,9 @@ namespace Hearthwick.Ambient
         }
 
         /// <summary>A dog, chunky and big headed: the body, the head on its neck (the head node is the neck's base inside
-        /// the chest), one leg, the tail, and the collar a tamed one wears (hung on the head node). The tan mutt is scruffy, the
+        /// the chest), the tail, and the collar a tamed one wears (hung on the head node). The tan mutt is scruffy, the
         /// husky thick furred, the golden one feathered at the chest, belly and tail; the others are sleek.</summary>
-        public static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail, Mesh Collar) Dog(int look)
+        public static (Mesh Body, Mesh Head, Mesh Tail, Mesh Collar) Dog(int look)
         {
             look = Mathf.PosMod(look, DogLooks);
             var d = DogCoats[look];
@@ -701,17 +709,23 @@ namespace Hearthwick.Ambient
             Vector3 cc = V(0, 0.055f, -0.025f), cn = V(0, 0.82f, -0.57f).Normalized(), cv = cn.Cross(Vector3.Right);
             Strap(cb, cc, cn, Vector3.Right, cv.Y < 0f ? cv : -cv, furry ? 0.138f : 0.121f, C("#c4473a"), 0.017f, 0.036f);
 
-            var lb = Beast();
-            var shin = husky ? coat.Lerp(under, 0.55f) : coat;
-            lb.Lathe(Vector3.Zero, Prof(0, 0.08f, 0.055f, 0.064f, 0.073f, 0, 0.064f, -0.09f, 0.048f, -0.165f, 0.05f, -0.2f, 0.052f, -0.24f), shin, 12, colorAt: (i, j) => shin.Lerp(under, i >= 5 ? 1f : i == 4 ? 0.6f : 0f));
-            lb.Ellipsoid(V(0, -0.262f, -0.02f), V(0.062f, 0.038f, 0.075f), under, 7, 12);                    // the paw, its toes and claws
-            for (int k = 0; k < 4; k++)
+            Legs(bb, BeastPlan.Dog, l =>
             {
-                float x = (k - 1.5f) * 0.029f, z = -0.081f + 0.012f * Mathf.Abs(k - 1.5f);
-                lb.Ellipsoid(V(x, -0.268f, z), V(0.0165f, 0.024f, 0.026f), under, 5, 8);
-                using (lb.Of(Finish.Gloss)) lb.Ellipsoid(V(x, -0.279f, z - 0.025f), V(0.006f, 0.006f, 0.01f), Dark, 4, 5);
-            }
-            if (furry) for (int k = 0; k < 5; k++) Lock(lb, V((k % 2 - 0.5f) * 0.035f, 0.01f - 0.035f * k, 0.06f - 0.004f * k), Vector3.Back, V(0, -1f, 0.12f).Normalized(), golden ? 0.11f : 0.08f, 0.022f, 0.013f, golden || husky ? under : coat, null, 0.35f);
+                // its coat over the shoulder and the haunch, pale stockings
+                float sock = l.Leg < 2 ? 0.11f : 0.09f;
+                l.Build(bb, p =>
+                {
+                    var (t, a) = hide.Near(p); float y = p.Y + BeastPlan.Dog.Body;
+                    return (husky ? coat.Lerp(under, 0.55f) : coat).Lerp(Hair(t, Mathf.Lerp(a, p.X < 0f ? 0f : 0.5f, 0.6f)), Step01((y - 0.2f) * 9f)).Lerp(under, Step01((sock - y) * 24f + 0.5f));
+                }, 12);
+                l.Paw(bb, 0.054f, under, Dark, 0.7f);
+                if (furry)      // feathers behind the leg
+                    for (int k = 0; k < 5; k++)
+                    {
+                        float y = (l.Leg < 2 ? 0.27f : 0.29f) - 0.034f * k; var (z, w, d) = l.At(y);
+                        Lock(bb, V(l.X + (k % 2 - 0.5f) * 0.035f, y - BeastPlan.Dog.Body, z + d * 0.86f), Vector3.Back, V(0, -1f, 0.12f).Normalized(), golden ? 0.11f : 0.08f, 0.022f, 0.013f, golden || husky ? under : coat, null, 0.35f);
+                    }
+            });
 
             var tb = Beast();
             void Tail(Vector3[] keys, float r0, float r1, float len, float w, int rings, Func<float, Vector3, Color> col, float lift)
@@ -746,13 +760,13 @@ namespace Hearthwick.Ambient
                 var w = new[] { 0.034f, 0.031f, 0.025f, 0.012f };
                 tb.Sweep(new[] { V(0, -0.02f, -0.05f), V(0, 0.04f, 0.07f), V(0, 0.13f, 0.14f), V(0, 0.24f, 0.165f) }, w, w, coat, 9, colorAt: (i, j) => i == 3 && patched ? under : coat);
             }
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh(), tb.ToMesh(), cb.ToMesh());
+            return (bb.ToMesh(), hb.ToMesh(), tb.ToMesh(), cb.ToMesh());
         }
 
         // ---------------------------------------------------------------- chicken
 
         /// <summary>A hen of the feather colour f, or a cock: long arched sickles in green and blue, a golden cape, a big comb.</summary>
-        public static (Mesh Body, Mesh Head, Mesh Leg) Chicken(Color f, bool cock = false)
+        public static (Mesh Body, Mesh Head) Chicken(Color f, bool cock = false)
         {
             Color comb = C("#d8392f"), leg = C("#e8a53a"), dark = f.Darkened(0.35f), breast = cock ? C("#7a2f22") : f, cape = cock ? C("#e59a34") : f.Lightened(0.06f), sheen = C("#1f5a55");
             bool white = f.R > 0.9f && f.B > 0.85f, black = f.R < 0.3f;
@@ -818,16 +832,29 @@ namespace Hearthwick.Ambient
                     Eye(hb, V(sx * 0.063f, 0.082f, -0.062f), V(sx, 0.05f, -0.45f), 0.0165f, C("#e08a2a"), f.Lerp(comb, 0.5f), 1f);
                 }
             }
-            var lb = Beast(Finish.Leather);
-            using (lb.Of(Finish.Fur)) lb.Lathe(Vector3.Zero, Prof(0, 0.045f, 0.038f, 0.03f, 0.043f, 0f, 0.028f, -0.03f, 0.013f, -0.042f), breast, 10);
-            lb.Lathe(Vector3.Zero, Prof(0.0125f, -0.032f, 0.0105f, -0.05f, 0.012f, -0.062f, 0.01f, -0.075f, 0.012f, -0.088f, 0.01f, -0.1f, 0.0125f, -0.124f, 0, -0.132f), leg, 8);
-            foreach (var (dx, dz) in new[] { (-0.035f, -0.055f), (0f, -0.068f), (0.035f, -0.055f), (0f, 0.038f) })
+            // the legs, part of the body's mesh: bone 0 is the body, then a shank and a foot for each (Chicken.Build)
+            bb.Skin(0);
+            for (int i = 0; i < 2; i++)
             {
-                lb.Sweep(new[] { V(0, -0.125f, 0), V(dx * 0.55f, -0.127f, dz * 0.55f), V(dx, -0.134f, dz) }, new[] { 0.0115f, 0.0105f, 0.007f }, new[] { 0.0105f, 0.0095f, 0.006f }, leg, 6);
-                lb.Sweep(new[] { V(dx * 0.98f, -0.132f, dz * 0.98f), V(dx * 1.3f, -0.139f, dz * 1.3f) }, new[] { 0.006f, 0f }, new[] { 0.006f, 0f }, Dark, 5);
+                using (bb.PushXf(V(i == 0 ? -0.055f : 0.055f, -0.08f, 0.01f)))
+                {
+                    bb.Lathe(Vector3.Zero, Prof(0, 0.045f, 0.038f, 0.03f, 0.043f, 0f, 0.028f, -0.03f, 0.013f, -0.042f), breast, 10);
+                    using (bb.Of(Finish.Leather))
+                    {
+                        bb.Lathe(Vector3.Zero, Prof(0.0125f, -0.032f, 0.0105f, -0.05f, 0.012f, -0.062f, 0.01f, -0.075f, 0.012f, -0.088f, 0.01f, -0.1f, 0.0125f, -0.124f, 0, -0.132f), leg, 8);
+                        if (cock) bb.Sweep(new[] { V(0, -0.085f, 0.008f), V(0, -0.08f, 0.032f) }, new[] { 0.006f, 0f }, new[] { 0.006f, 0f }, leg.Lightened(0.3f), 5);         // the spur
+                    }
+                    bb.Skin(1 + 2 * i);
+                    using (bb.Of(Finish.Leather))
+                        foreach (var (dx, dz) in new[] { (-0.035f, -0.055f), (0f, -0.068f), (0.035f, -0.055f), (0f, 0.038f) })
+                        {
+                            bb.Sweep(new[] { V(0, -0.125f, 0), V(dx * 0.55f, -0.127f, dz * 0.55f), V(dx, -0.134f, dz) }, new[] { 0.0115f, 0.0105f, 0.007f }, new[] { 0.0105f, 0.0095f, 0.006f }, leg, 6);
+                            bb.Sweep(new[] { V(dx * 0.98f, -0.132f, dz * 0.98f), V(dx * 1.3f, -0.139f, dz * 1.3f) }, new[] { 0.006f, 0f }, new[] { 0.006f, 0f }, Dark, 5);
+                        }
+                    bb.Skin(2 + 2 * i);
+                }
             }
-            if (cock) lb.Sweep(new[] { V(0, -0.085f, 0.008f), V(0, -0.08f, 0.032f) }, new[] { 0.006f, 0f }, new[] { 0.006f, 0f }, leg.Lightened(0.3f), 5);         // the spur
-            return (bb.ToMesh(), hb.ToMesh(), lb.ToMesh());
+            return (bb.ToMesh(), hb.ToMesh());
         }
 
         // ---------------------------------------------------------------- duck

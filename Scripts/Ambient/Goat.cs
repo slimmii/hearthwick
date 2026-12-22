@@ -16,16 +16,14 @@ namespace Hearthwick.Ambient
         public override string Kind => Kid ? "kid" : "goat";
         public override float ShowRange => 150f;
         public const float KidSize = 0.58f;
-        static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail) grown, young;
+        static (Mesh Body, Mesh Head, Mesh Tail) grown, young;
         static bool builtGrown, builtYoung;
         protected override float WalkSpeed => Kid ? 0.9f : 0.7f;
         protected override float RunSpeed => Kid ? 3.3f : 2.9f;
         protected override float FleeRadius => 3.2f;
-        protected override float StrideRate => Kid ? 12f : 8f;
-        protected override float LegSwing => 0.5f;
         protected override float TurnRate => 5f;
         protected override Vector3 NeckLocal => new(0, 0.12f, -0.1f);
-        float graze, rest, watch, pitch;
+        float graze, rest, watch;
 
         protected override void Build()
         {
@@ -33,23 +31,10 @@ namespace Hearthwick.Ambient
             else if (!builtGrown) { grown = AnimalMeshes.Goat(false); builtGrown = true; }
             var m = Kid ? young : grown;
             Scale = Vector3.One * (Kid ? KidSize : 0.92f + (float)rnd.NextDouble() * 0.18f);
-            body = new Node3D { Name = "Body", Position = new Vector3(0, AnimalMeshes.GoatBodyY, 0) };
-            AddChild(body);
-            body.AddChild(Part(m.Body, "BodyMesh"));
-            head = new Node3D { Name = "Head", Position = new Vector3(0, 0.1f, -0.33f) };
-            body.AddChild(head);
-            head.AddChild(Part(m.Head, "HeadMesh"));
-            tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.13f, 0.42f) };
-            body.AddChild(tail);
-            tail.AddChild(Part(m.Tail, "TailMesh"));
-            foreach (var h in AnimalMeshes.GoatHips)
-            {
-                var leg = new Node3D { Name = "Leg", Position = h };
-                body.AddChild(leg);
-                leg.AddChild(Part(m.Leg, "LegMesh"));
-                legs.Add(leg);
-            }
+            Stand(Model.BeastPlan.Goat, m.Body, m.Head, new Vector3(0, 0.1f, -0.33f), m.Tail, new Vector3(0, 0.13f, 0.42f));
         }
+
+        private protected override float Steepest => 0.95f;
 
         bool Stands(float x, float z) => Cliffs.Angle(world.HF, x, z, 1f) <= Cliffs.GoatAngle;
 
@@ -101,24 +86,21 @@ namespace Hearthwick.Ambient
 
         protected override void Animate(float dt)
         {
-            base.Animate(dt);
             graze = Mathf.MoveToward(graze, State == AnimalState.Graze ? 1f : 0f, dt * 2f);
             rest = Mathf.MoveToward(rest, State == AnimalState.Rest ? 1f : 0f, dt * 1.2f);
             watch = Mathf.MoveToward(watch, State == AnimalState.Idle ? 1f : 0f, dt * 1.5f);
-            Sheep.FoldLegs(legs, rest);
+            // along the slope: nose up the hill or down it
+            GoOn(dt, rest);
+            beast.Carry(rest, 0.37f, time);
+            // (a kid bounces along)
+            if (Kid) body.Position += new Vector3(0, 0.03f * beast.Going * (1f - rest) * (1f + Mathf.Cos(Mathf.Tau * 2f * beast.Frame.Phase)), 0);
+            float low = graze * (1f - rest), nod = beast.Trunk.Nod + beast.Trunk.Pitch * 0.6f;
             float nibble = State == AnimalState.Graze ? Mathf.Sin(time * 5.5f) * 0.05f : 0f;
-            head.Position = new Vector3(0, 0.1f - graze * 0.3f - rest * 0.07f + watch * 0.03f, -0.33f - graze * 0.05f);
-            head.Rotation = new Vector3(-graze * 0.7f + nibble + watch * 0.12f, (watch + rest * 0.6f) * Mathf.Sin(time * 0.7f) * 0.5f, 0);
-            // a walk bobs, a kid bounces
-            float hop = Mathf.Abs(Mathf.Sin(phase)) * (Kid ? 0.075f : 0.028f) * Mathf.Min(speed, 1.5f);
-            body.Position = new Vector3(0, Mathf.Lerp(AnimalMeshes.GoatBodyY + hop, 0.37f, rest), 0);
+            head.Position = new Vector3(0, 0.1f - low * 0.3f - rest * 0.07f + watch * 0.03f, -0.33f - low * 0.05f);
+            head.Rotation = new Vector3(-low * 0.7f - nod - 0.1f * beast.Run + nibble + watch * 0.12f, (watch + rest * 0.6f) * Mathf.Sin(time * 0.7f) * 0.5f, 0);
             tail.Rotation = new Vector3(0.25f + watch * 0.3f, 0, Mathf.Sin(time * (speed > 0.1f ? 11f : 2.5f)) * 0.35f * (1f - rest));
-            // along the slope: nose up the hill or down it (from the ground under the fore and the hind feet)
-            var f = Forward();
-            float s = 0.27f * Scale.X;
-            float fore = world.HF.Height(Position.X + f.X * s, Position.Z + f.Z * s), hind = world.HF.Height(Position.X - f.X * s, Position.Z - f.Z * s);
-            pitch = Mathf.Lerp(pitch, Mathf.Clamp(Mathf.Atan2(fore - hind, 2f * s), -0.95f, 0.95f) * (1f - rest * 0.5f), 1f - Mathf.Exp(-dt * 8f));
-            Rotation = new Vector3(pitch, Yaw, 0);
+            beast.Lie(rest);
+            beast.Reach();
         }
     }
 }

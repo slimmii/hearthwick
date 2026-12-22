@@ -545,6 +545,24 @@ README.md has the overview, controls and the extension points.
   a half-metre grid probed with the physics for a horse-sized body, worked out a few ms a frame (`GridRoute.Search`).
   What they bump into is marked and planned round; with no way at all they stop as near as they get. Their collision
   box turns with them.
+- **How everybody goes** (walking and running; the measure is that a foot on the ground stands still on it): the feet are put
+  down first, from the speed, and the legs are bent to reach them. The engine-free part says where: `Characters/Model/Stride.cs`
+  (people: a walk with one foot always down, from 1.6 m/s a run with both off it), `Ambient/Model/Gait.cs` (every four-legged animal:
+  walk, trot, canter, gallop sliding into each other, all from V = speed / sqrt(g * leg), so a puppy trots where a cow walks;
+  `LegChain` folds a leg of several bones by one number), `Horses/Model/HorseFrame.cs` (the horse's bones, its reins too:
+  `LayReins`, to the rider's hands) and `Ambient/Model/BeastFrame.cs` (the others': a `BeastPlan` per kind says where its joints
+  are). `Horse.Motion.cs`, `BeastRig.cs` (cow, sheep, pig, goat, bear, dog) and `CharacterRig` place them every frame, on the slope they are
+  on, less often far away; all of it follows from place and speed, so nothing is sent or saved. What bends is one skin:
+  `MeshBuilder.Skin` says which bones each point goes along with, `Art/BoneMesh.cs` sends the bones straight to the renderer (no
+  `Skeleton3D`); the horse's skin is a field of its muscles (`AnimalMeshes.HorseSkin.cs`, meshed by `Art/SurfaceNets.cs`), the
+  others' legs are `AnimalMeshes.Limbs.cs`. A long skirt goes with the legs (`Characters/Model/SkirtDrape.cs`: four panels on
+  hinges, pushed out by knees and heels; `Stride`'s `held` keeps the heels lower in one; an outfit has it by its `BuildSkirt`).
+  A jump has its moments (off one leg, tucked, reaching for the ground, giving in the knees). Hand the rig how fast one
+  really gets on, never how fast one wants to: what is up against a wall stands (`Horse.Speed`, `HopBody.Speed`).
+  `Tests/ModelTest -- --gait` prints, for people and every animal, gait, step, how far a foot slips or goes under the ground, the worst snap
+  from one speed to the next and what pokes through a skirt; the default run checks them. See it move: `--gait-gallery=horse@14,person@5.6,dog@0>3>8`
+  (treadmills, planks a metre apart; the file's head has the rest: poses, looks, views, bends) and `tools/gait_film.sh OUT "WHO@SPEED"
+  [SECS] [flags]` (an mp4 and a strip of frames). Sketched in `tools/blender_sketch/horserun.py` and `beastgait.py`.
 - **Campfires** (`Campfire/`): K lights one in front of the player (`CampfireFeature.Problem` says where not). A fire is
   only where it is, whose and when it was lit on the shared clock (`Model/Campfires.cs`, engine-free): whether it
   burns, glows or lies as ash, how big the flames are, follows from the clock, so only the list is sent (event `fires`,
@@ -613,7 +631,7 @@ README.md has the overview, controls and the extension points.
     (carved flowers, panels, cushions, barrels, wheels, courses of stone, logs, blooms; `using static ...PropMeshes`),
     `BuildingMesher.Dress.cs` / `.Growth.cs` / `.Tiles.cs` / `.Small.cs` (field stones, windows, doors, climbing roses, tiles one
     by one, small roofs, icicles), `NatureMeshes.Leaves.cs` (trees of single leaves). A prop in the snow asks `InSnow` / `SnowC`.
-  - *Where it is*: people `CharacterParts.Detail.cs`; animals `AnimalMeshes.Coat.cs` (fur, feathers, horns, hooves), `.Horse.cs`; the
+  - *Where it is*: people `CharacterParts.Detail.cs`; animals `AnimalMeshes.Coat.cs` (fur, feathers, horns, hooves), `.Limbs.cs` (their legs), `.HorseSkin.cs` and `.Horse.cs` (its coat, mane and tack); the
     train `TrainMeshes.*.cs`, its bridges `RailBridgeMeshes.cs` (a viaduct where it is over 7 m high, else cast iron; the
     namespace is `Hearthwick.Trains`); the cable car's stations `CableCarMeshes.Station.cs`; what stands in the valley
     `DecorMeshes*.cs`, `WorldDecor.MillLook.cs`; fields `CropMeshes.cs`; the wild `WildMeshes.cs`; wagons `Vardo.cs`, stalls
@@ -736,7 +754,7 @@ README.md has the overview, controls and the extension points.
   mouth) must be drawn farther than any near chunk is (`CavesFeature.MouthRange`).
 - Plants are faceted (`Scripts/Art/Faceted.cs`: lumps, limbs, tiers, blades, petals), not smooth spheres. Sketch new
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
-  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the dolphin in a scene of its own, "Dolphin", on sea-blue ground; the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
+  `animals.py` mirrors `Ambient/AnimalMeshes.cs` (but for the legs and the horse: `beastgait.py`, `horserun.py`; the dolphin in a scene of its own, "Dolphin", on sea-blue ground; the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
   `Snowmen/SnowmanMeshes.cs` (on white ground) and `paraglider.py` the glider of
   `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes*.cs` and `nagahold.py` the fortress of `Nagas/NagaMeshes.cs` and `NagaMoss.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched

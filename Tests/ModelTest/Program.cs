@@ -10,6 +10,7 @@
 //   --cable          the cable car's line on the first 30 seeds (or --seed=N): its stations, towers, and what is wrong with it
 //   --caves          the caves on the first 30 seeds (or --seed=N): their mouths, rooms, bears, meshes, and what is wrong with them
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
+//   --gait           what a person's and a horse's stride is at every speed: steps a second, how long a foot is down, what a leg falls short
 //   --glide          the paraglider from every summit on the first 30 seeds (or --seed=N): where each one gets to
 //   --boats          the rowboats' moorings and the rivers' current on the first 30 seeds (or --seed=N), and what is wrong with them
 //   --sea            the seabed on the first 30 seeds (or --seed=N): the reaches, the drop-off, the trench, the room before the storm
@@ -86,6 +87,7 @@ static partial class Program
             Console.WriteLine(bad == 0 ? "every river is forded" : $"{bad} seeds are not");
             return bad == 0 ? 0 : 1;
         }
+        if (args.Contains("--gait")) return GaitMain();
         if (args.Contains("--hold")) return HoldMain(args);
         if (args.Contains("--coast-hash")) return CoastHashMain(args);
         if (args.Contains("--naga")) return NagaMain(args);
@@ -352,6 +354,7 @@ static partial class Program
             return 0;
         }
         if (args.Contains("--world-only")) { World(); Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed"); return failed == 0 ? 0 : 1; }
+        Gaits();
         Rooms();
         Openings();
         UpperFloors();

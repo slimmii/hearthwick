@@ -105,7 +105,6 @@ namespace Hearthwick.Net
             Look = look;
             Rig.Build(look);
             if (poof && Visible) global::Hearthwick.Player.BecomeFeature.Poof(this, Rig);
-            Rig.RunSpeed = 5.6f;
             tag.Text = PlayerName;
             float h = 1.95f * Rig.Scale.Y;
             tag.Position = new Vector3(0, h, 0);
@@ -337,6 +336,7 @@ namespace Hearthwick.Net
             horse = want;
             if (horse == null) return;
             horse.Puppet = true;
+            horse.PuppetRider = Rig;
             var fwd = new Vector3(-Mathf.Sin(facing), 0, -Mathf.Cos(facing));
             horse.PuppetTo(pos - Vector3.Up * (Horse.SeatHeight - Rig.SeatHeight) - fwd * 0.08f, facing, speed);
         }
@@ -346,6 +346,7 @@ namespace Hearthwick.Net
             if (horse != null && IsInstanceValid(horse))
             {
                 horse.Puppet = false;
+                horse.PuppetRider = null;
                 // (the game that simulates it: it grazes where they got off)
                 if (!SharedWorld.Follower) horse.Settle();
             }

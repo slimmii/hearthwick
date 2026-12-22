@@ -23,7 +23,7 @@ namespace Hearthwick.Horses
             Puppet = true;
             GlobalPosition = m.At;
             Yaw = m.Yaw;
-            speed = m.Speed;
+            speed = m.Speed; held = 1f;
             Velocity = Vector3.Zero;
             State = m.Act == HopAct.Graze ? HorseState.Graze : HorseState.Idle;
             stateTime = 0;

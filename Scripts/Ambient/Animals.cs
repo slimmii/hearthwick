@@ -1,8 +1,8 @@
 // The farm and pond animals that make the world feel lived in: chickens pecking around their coops, ducks paddling on
 // the lake and the ponds (ducklings in a row behind their mother), sheep and cows on their pastures (they lie down now
 // and then, and at night), pigs in their pens (rooting about, trotting, piglets tagging after the sow, a nap in the mud).
-// Their shapes are in AnimalMeshes.cs (smooth and rounded like the characters), animated procedurally: legs swing with the speed, heads
-// bob, peck, graze and root. Each one wanders around its yard (WorldPlan yards) with a tiny state machine and shies away
+// Their shapes are in AnimalMeshes.cs (smooth and rounded like the characters), animated procedurally: the four-legged ones walk,
+// trot and run on jointed legs (BeastRig.cs), a hen steps along with her head held still, heads bob, peck, graze and root. Each one wanders around its yard (WorldPlan yards) with a tiny state machine and shies away
 // from the player. Meshes are built once per look and shared.
 using System;
 using System.Collections.Generic;
@@ -52,8 +52,9 @@ namespace Hearthwick.Ambient
         protected WorldPlan plan;
         protected Random rnd;
         protected Node3D body, head, tail;
-        protected readonly List<Node3D> legs = new();
-        protected float speed, stateT, phase, time;
+        /// <summary>The legs, the bending back and the stride of one on four legs.</summary>
+        private protected BeastRig beast;
+        protected float speed, stateT, time;
         /// <summary>How fast a walk goes (times WalkSpeed): a trot, a piglet's dash.</summary>
         protected float pace = 1f;
         protected Vector3 target;
@@ -62,8 +63,6 @@ namespace Hearthwick.Ambient
         protected virtual float RunSpeed => 2.4f;
         protected virtual float FleeRadius => 3f;
         protected virtual float TurnRate => 4f;
-        protected virtual float LegSwing => 0.6f;
-        protected virtual float StrideRate => 9f;
         protected virtual bool Swims => false;
         /// <summary>A walk is there this near its target.</summary>
         protected virtual float ArriveRadius => 0.25f;
@@ -204,7 +203,6 @@ namespace Hearthwick.Ambient
             Yaw = yaw;
             Position = pos;
             Rotation = new Vector3(0, Yaw, 0);
-            phase += Mathf.Min(speed, RunSpeed * 1.25f) * dt * StrideRate;
             Animate(dt);
         }
 
@@ -286,7 +284,6 @@ namespace Hearthwick.Ambient
             pos.Y = GroundY(pos.X, pos.Z);
             Position = pos;
             Rotation = new Vector3(0, Yaw, 0);
-            phase += Mathf.Min(speed, RunSpeed * 1.25f) * dt * StrideRate;
             Animate(dt);
         }
 
@@ -328,17 +325,38 @@ namespace Hearthwick.Ambient
         internal void Pose(AnimalState state)
         {
             State = state;
-            if (state == AnimalState.Walk) { speed = WalkSpeed; phase = 1.2f; }
+            if (state == AnimalState.Walk) speed = WalkSpeed;
             for (int i = 0; i < 200; i++) Animate(0.05f);
         }
 
-        protected virtual void Animate(float dt)
+        protected abstract void Animate(float dt);
+
+        // ---- on four legs
+
+        /// <summary>Its body, with a head and a tail that ride it (null: none), each at its place in the body mesh.</summary>
+        private protected void Stand(Model.BeastPlan plan, Mesh skin, Mesh headMesh, Vector3 headAt, Mesh tailMesh, Vector3 tailAt)
         {
-            for (int i = 0; i < legs.Count; i++)
-            {
-                float s = Mathf.Sin(phase + (i % 2 == 0 ? 0 : Mathf.Pi) + (i >= 2 ? Mathf.Pi * 0.5f : 0)) * LegSwing * Mathf.Min(speed / WalkSpeed, 1.5f);
-                legs[i].Rotation = new Vector3(s, 0, 0);
-            }
+            beast = new BeastRig(this, plan, skin);
+            body = beast.Body;
+            head = new Node3D { Name = "Head", Position = headAt };
+            beast.Fore.AddChild(head);
+            head.AddChild(Part(headMesh, "HeadMesh"));
+            if (tailMesh == null) return;
+            tail = new Node3D { Name = "Tail", Position = tailAt };
+            beast.Aft.AddChild(tail);
+            tail.AddChild(Part(tailMesh, "TailMesh"));
+        }
+
+        Func<float, float, float> groundAt;
+        /// <summary>How steep it goes at most (radians).</summary>
+        private protected virtual float Steepest => 0.5f;
+
+        /// <summary>Its stride goes on as fast as it goes and turns, and it stands along the slope, each foot on the ground under it
+        /// (flat 0..1: how much it lies down instead).</summary>
+        private protected void GoOn(float dt, float flat = 0f)
+        {
+            if (world != null) groundAt ??= GroundY;
+            Rotation = new Vector3(beast.GoOn(dt, speed, Yaw, Position, Scale.X, groundAt, Steepest, flat), Yaw, 0);
         }
     }
 
@@ -347,48 +365,65 @@ namespace Hearthwick.Ambient
     public sealed partial class Chicken : Animal
     {
         public override float ShowRange => 65f;
-        static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Leg)> looks = new();
+        static readonly Dictionary<int, (Mesh Body, Mesh Head)> looks = new();
         static readonly Color[] Feathers = { Palette.Hex("#fbf7ee"), Palette.Hex("#c98b4a"), Palette.Hex("#8a5a3a"), Palette.Hex("#f4e3b0"), Palette.Hex("#3a3236") };
         protected override float WalkSpeed => 0.6f;
         protected override float RunSpeed => 2.6f;
         protected override float FleeRadius => 2.4f;
-        protected override float StrideRate => 16f;
-        protected override float LegSwing => 0.7f;
-        float peck;
+        float peck, stride;
+        BoneMesh skin;
+        /// <summary>Her hips (the body mesh's frame), how long her legs are, how high her body rides.</summary>
+        static readonly Vector3 Hip = new(0.055f, -0.08f, 0.01f);
+        const float LegLen = 0.134f, BodyY = 0.215f;
 
         protected override void Build()
         {
             int look = rnd.Next(Feathers.Length);
             if (look is 1 or 2 && Seed % 3 == 0) look += Feathers.Length;     // a cock
             if (!looks.TryGetValue(look, out var m)) looks[look] = m = AnimalMeshes.Chicken(Feathers[look % Feathers.Length], look >= Feathers.Length);
-            body = new Node3D { Name = "Body", Position = new Vector3(0, 0.22f, 0) };
+            body = new Node3D { Name = "Body", Position = new Vector3(0, BodyY, 0) };
             AddChild(body);
-            body.AddChild(Part(m.Body, "BodyMesh"));
+            // (the body and the legs are one mesh: a bone for the body, two for each leg)
+            Vector3 l = Hip with { X = -Hip.X }, r = Hip, foot = new(0, -LegLen, 0);
+            skin = new BoneMesh { Name = "BodyMesh", CastShadow = GeometryInstance3D.ShadowCastingSetting.On }.Setup(m.Body, new[] { Vector3.Zero, l, l + foot, r, r + foot }, new Aabb(new Vector3(-0.35f, -0.1f, -0.45f), new Vector3(0.7f, 0.8f, 0.95f)));
+            AddChild(skin);
             head = new Node3D { Name = "Head", Position = new Vector3(0, 0.12f, -0.14f) };
             body.AddChild(head);
             head.AddChild(Part(m.Head, "HeadMesh"));
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                var leg = new Node3D { Name = "Leg", Position = new Vector3(sx * 0.055f, -0.08f, 0.01f) };
-                body.AddChild(leg);
-                var lm = Part(m.Leg, "LegMesh");
-                lm.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-                leg.AddChild(lm);
-                legs.Add(leg);
-            }
         }
 
         protected override void Animate(float dt)
         {
-            base.Animate(dt);
-            // head: bobs with the steps, pecks the ground when grazing
+            // two legs that step in turn, each foot still on the ground while it carries, its toes closed as it comes through
+            var g = new Model.Gait(Mathf.Min(Model.Gait.Of(speed, LegLen) * 0.8f, 2.25f));
+            float reach = 1.25f * LegLen * g.Reach;
+            stride += dt * (speed < 0.03f ? 1.5f : speed * g.Duty / reach);
+            stride -= Mathf.Floor(stride);
+            float go = g.Go, twice = stride * 2f % 1f;
             if (State == AnimalState.Graze) peck += dt * 7f; else peck = 0;
             float down = State == AnimalState.Graze ? Mathf.Max(0, Mathf.Sin(peck)) : 0;
-            float bob = Mathf.Sin(phase * 2f) * 0.025f * Mathf.Min(speed, 1f);
-            head.Position = new Vector3(0, 0.12f - down * 0.12f, -0.14f - down * 0.05f + bob);
-            head.Rotation = new Vector3(-down * 1.2f, State == AnimalState.Idle ? Mathf.Sin(time * 1.7f) * 0.6f : 0, 0);
-            body.Rotation = new Vector3(-down * 0.35f, 0, Mathf.Sin(phase) * 0.06f * Mathf.Min(speed, 1f));
-            body.Position = new Vector3(0, 0.22f + Mathf.Abs(Mathf.Sin(phase)) * 0.02f * Mathf.Min(speed, 1f), 0);
+            // she sways over the foot that carries; a run is a waddle with her head out
+            float run = Mathf.Clamp((speed - 1f) / 1.2f, 0f, 1f), sway = Mathf.Sin(Mathf.Tau * (stride - 0.05f));
+            body.Position = new Vector3(sway * 0.008f * go, BodyY + go * (0.008f * Mathf.Cos(Mathf.Tau * (twice - 0.35f)) - 0.006f - 0.012f * run), 0);
+            body.Rotation = new Vector3(-down * 0.35f - run * 0.16f, sway * 0.05f * go, -sway * (0.07f + 0.08f * run) * go);
+            // the head stays where it is in the world while the body goes on under it, then darts ahead: twice a stride
+            float hold = twice < 0.6f ? twice / 0.6f : 1f - Model.Gait.Step((twice - 0.6f) / 0.4f), dart = Mathf.Min(0.055f, reach * 0.8f) * (1f - 0.7f * run) * go;
+            head.Position = new Vector3(0, 0.12f - down * 0.12f, -0.14f - down * 0.05f + (hold - 0.5f) * dart - 0.02f * run);
+            head.Rotation = new Vector3(-down * 1.2f + run * 0.12f, State == AnimalState.Idle ? Mathf.Sin(time * 1.7f) * 0.6f : 0, 0) - body.Rotation * go * 0.8f * (1f - down);
+            var at = body.Transform;
+            skin.Place(0, at);
+            for (int i = 0; i < 2; i++)
+            {
+                float sx = i == 0 ? -1f : 1f;
+                var h = g.Foot(2 + i, stride);
+                var foot = new Vector3(sx * Hip.X * (1f - 0.25f * go), BodyY + Hip.Y - LegLen + h.Y * LegLen * 1.5f, Hip.Z + h.Z * reach / g.Reach);
+                var hip = at * new Vector3(sx * Hip.X, Hip.Y, Hip.Z);
+                var up = (hip - foot).Normalized();
+                // (the shank points from the foot to the hip; how much of it the feathers hide goes by how high the foot is)
+                var lean = new Basis(new Quaternion(Vector3.Up, up));
+                skin.Place(1 + 2 * i, new Transform3D(lean, foot + up * LegLen));
+                skin.Place(2 + 2 * i, new Transform3D(new Basis(Vector3.Right, -h.Tip * 0.8f), foot));
+            }
         }
     }
 
@@ -449,14 +484,12 @@ namespace Hearthwick.Ambient
     public sealed partial class Sheep : Animal
     {
         public override bool Leadable => true;
-        static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Leg)> looks = new();
+        static readonly Dictionary<int, (Mesh Body, Mesh Head)> looks = new();
         /// <summary>Which of AnimalMeshes.Sheep's looks (-1: by its seed).</summary>
         public int Look = -1;
         protected override float WalkSpeed => 0.55f;
         protected override float RunSpeed => 1.8f;
         protected override float FleeRadius => 2.6f;
-        protected override float StrideRate => 7f;
-        protected override float LegSwing => 0.45f;
         float graze, rest;
 
         protected override void Build()
@@ -465,23 +498,10 @@ namespace Hearthwick.Ambient
             int look = Look >= 0 ? Look : ((int)((uint)Seed * 2654435761u >> 16 & 0xffff) % 8) switch { 0 => 3, 1 or 2 => 1, 3 when s == 1f => 2, _ => 0 };   // one in eight is a ram, one brown
             if (!looks.TryGetValue(look, out var mesh)) looks[look] = mesh = Meshes(look);
             Scale = Vector3.One * s;
-            body = new Node3D { Name = "Body", Position = new Vector3(0, 0.54f, 0) };
-            AddChild(body);
-            body.AddChild(Part(mesh.Body, "BodyMesh"));
-            head = new Node3D { Name = "Head", Position = new Vector3(0, 0.13f, -0.42f) };
-            body.AddChild(head);
-            head.AddChild(Part(mesh.Head, "HeadMesh"));
-            var hips = new[] { new Vector3(-0.17f, -0.1f, -0.25f), new Vector3(0.17f, -0.1f, -0.25f), new Vector3(-0.17f, -0.1f, 0.25f), new Vector3(0.17f, -0.1f, 0.25f) };
-            foreach (var h in hips)
-            {
-                var leg = new Node3D { Name = "Leg", Position = h };
-                body.AddChild(leg);
-                leg.AddChild(Part(mesh.Leg, "LegMesh"));
-                legs.Add(leg);
-            }
+            Stand(Model.BeastPlan.Sheep, mesh.Body, mesh.Head, new Vector3(0, 0.13f, -0.42f), null, default);
         }
 
-        static (Mesh, Mesh, Mesh) Meshes(int look) => AnimalMeshes.Sheep(look);
+        static (Mesh, Mesh) Meshes(int look) => AnimalMeshes.Sheep(look);
 
         protected override void NextState()
         {
@@ -492,21 +512,15 @@ namespace Hearthwick.Ambient
 
         protected override void Animate(float dt)
         {
-            base.Animate(dt);
             graze = Mathf.MoveToward(graze, State == AnimalState.Graze ? 1f : 0f, dt * 2f);
             rest = Mathf.MoveToward(rest, State == AnimalState.Rest ? 1f : 0f, dt * 1.2f);
-            FoldLegs(legs, rest);
-            head.Position = new Vector3(0, 0.13f - graze * 0.3f - rest * 0.08f, -0.42f - graze * 0.06f);
-            head.Rotation = new Vector3(-graze * 0.6f + (State == AnimalState.Graze ? Mathf.Sin(time * 5f) * 0.05f : 0), State is AnimalState.Idle or AnimalState.Rest ? Mathf.Sin(time * 0.8f) * 0.4f : 0, 0);
-            body.Position = new Vector3(0, Mathf.Lerp(0.54f + Mathf.Abs(Mathf.Sin(phase)) * 0.03f * Mathf.Min(speed, 1f), 0.33f, rest), 0);
-        }
-
-        /// <summary>Lying down (rest 1): the front legs fold back under the body, the back legs forward.</summary>
-        internal static void FoldLegs(List<Node3D> legs, float rest)
-        {
-            if (rest <= 0f) return;
-            for (int i = 0; i < legs.Count; i++)
-                legs[i].Rotation = legs[i].Rotation.Lerp(new Vector3(i < 2 ? -1.45f : 1.45f, 0, 0), rest);
+            GoOn(dt, rest);
+            beast.Carry(rest, 0.33f, time);
+            float low = graze * (1f - rest), nod = beast.Trunk.Nod + beast.Trunk.Pitch * 0.6f, run = beast.Run;
+            head.Position = new Vector3(0, 0.13f - low * 0.3f - rest * 0.08f, -0.42f - low * 0.06f);
+            head.Rotation = new Vector3(-low * 0.6f - nod - 0.1f * run + (State == AnimalState.Graze ? Mathf.Sin(time * 5f) * 0.05f : 0), State is AnimalState.Idle or AnimalState.Rest ? Mathf.Sin(time * 0.8f) * 0.4f : 0, 0);
+            beast.Lie(rest);
+            beast.Reach();
         }
     }
 
@@ -516,12 +530,10 @@ namespace Hearthwick.Ambient
     {
         public override bool Leadable => true;
         public override float ShowRange => 130f;
-        static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail)> looks = new();
+        static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Tail)> looks = new();
         protected override float WalkSpeed => 0.5f;
         protected override float RunSpeed => 1.4f;
         protected override float FleeRadius => 2.2f;
-        protected override float StrideRate => 5.5f;
-        protected override float LegSwing => 0.4f;
         protected override Vector3 NeckLocal => new(0, 0.1f, -0.2f);   // (its head node is the base of the neck)
         float graze, rest;
 
@@ -529,28 +541,11 @@ namespace Hearthwick.Ambient
         {
             int look = rnd.Next(3);
             if (!looks.TryGetValue(look, out var m)) looks[look] = m = Meshes(look);
-            body = new Node3D { Name = "Body", Position = new Vector3(0, 0.92f, 0) };
-            AddChild(body);
-            body.AddChild(Part(m.Body, "BodyMesh"));
             // the head node is the base of the neck, inside the chest: the neck swings from there, so it never comes apart
-            head = new Node3D { Name = "Head", Position = new Vector3(0, 0.08f, -0.5f) };
-            body.AddChild(head);
-            head.AddChild(Part(m.Head, "HeadMesh"));
-            tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.2f, 0.76f) };
-            body.AddChild(tail);
-            tail.AddChild(Part(m.Tail, "TailMesh"));
-            // the hips are inside the barrel: the round top of a leg stays buried however it swings
-            var hips = new[] { new Vector3(-0.22f, -0.16f, -0.44f), new Vector3(0.22f, -0.16f, -0.44f), new Vector3(-0.22f, -0.16f, 0.44f), new Vector3(0.22f, -0.16f, 0.44f) };
-            foreach (var h in hips)
-            {
-                var leg = new Node3D { Name = "Leg", Position = h };
-                body.AddChild(leg);
-                leg.AddChild(Part(m.Leg, "LegMesh"));
-                legs.Add(leg);
-            }
+            Stand(Model.BeastPlan.Cow, m.Body, m.Head, new Vector3(0, 0.08f, -0.5f), m.Tail, new Vector3(0, 0.2f, 0.76f));
         }
 
-        static (Mesh, Mesh, Mesh, Mesh) Meshes(int look) => AnimalMeshes.Cow(look);
+        static (Mesh, Mesh, Mesh) Meshes(int look) => AnimalMeshes.Cow(look);
 
         protected override void NextState()
         {
@@ -561,16 +556,19 @@ namespace Hearthwick.Ambient
 
         protected override void Animate(float dt)
         {
-            base.Animate(dt);
             graze = Mathf.MoveToward(graze, State == AnimalState.Graze ? 1f : 0f, dt * 1.5f);
-            rest = Mathf.MoveToward(rest, State == AnimalState.Rest ? 1f : 0f, dt * 0.9f);
-            Sheep.FoldLegs(legs, rest);
-            body.Position = new Vector3(0, Mathf.Lerp(0.92f, 0.47f, rest), 0);
-            head.Position = new Vector3(0, 0.08f - graze * 0.3f, -0.5f - graze * 0.04f);
+            rest = Mathf.MoveToward(rest, State == AnimalState.Rest ? 1f : 0f, dt * 0.7f);
+            GoOn(dt, rest);
+            beast.Carry(rest, 0.47f, time);
+            float low = graze * (1f - rest), nod = beast.Trunk.Nod * 1.2f + beast.Trunk.Pitch * 0.6f, run = beast.Run;
+            head.Position = new Vector3(0, 0.08f - low * 0.3f, -0.5f - low * 0.04f);
             // chewing the cud while lying down: the head sways a little
-            head.Rotation = new Vector3(-graze * 0.85f + (State == AnimalState.Graze ? Mathf.Sin(time * 4f) * 0.04f : 0) + rest * Mathf.Sin(time * 3f) * 0.03f,
+            head.Rotation = new Vector3(-low * 0.85f - nod - 0.12f * run + (State == AnimalState.Graze ? Mathf.Sin(time * 4f) * 0.04f : 0) + rest * Mathf.Sin(time * 3f) * 0.03f,
                 State is AnimalState.Idle or AnimalState.Rest ? Mathf.Sin(time * 0.6f) * 0.35f : 0, 0);
-            tail.Rotation = new Vector3(0.1f - rest * 1.1f, 0, Mathf.Sin(time * 2.3f) * 0.35f * (1f - rest * 0.6f));
+            // (the tail swings with the hips as it walks, and streams out behind at a run)
+            tail.Rotation = new Vector3(0.1f - rest * 1.1f + 0.9f * run + 0.15f * beast.Going, 0, Mathf.Sin(time * 2.3f) * 0.35f * (1f - rest * 0.6f) * (1f - 0.6f * run) - beast.Trunk.Roll * 2f);
+            beast.Lie(rest);
+            beast.Reach();
         }
     }
 
@@ -586,13 +584,10 @@ namespace Hearthwick.Ambient
         public int Look = -1;
         /// <summary>A little one: smaller, quicker, and it tags along after its mother (Leader).</summary>
         public bool Piglet;
-        static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail)> looks = new();
-        const float BodyY = 0.42f;
+        static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Tail)> looks = new();
         protected override float WalkSpeed => Piglet ? 0.75f : 0.6f;
         protected override float RunSpeed => Piglet ? 2.3f : 1.9f;
         protected override float FleeRadius => 2.3f;
-        protected override float StrideRate => Piglet ? 15f : 11f;
-        protected override float LegSwing => 0.6f;
         protected override float TurnRate => 5f;
         protected override float RoamLimit => Radius;
         float root, rest, flop, flopSide = 1f;
@@ -603,30 +598,10 @@ namespace Hearthwick.Ambient
             if (Look < 0) Look = rnd.Next(Looks);
             if (!looks.TryGetValue(Look, out var m)) looks[Look] = m = Meshes(Look);
             if (Piglet) Scale = Vector3.One * (0.5f + (float)rnd.NextDouble() * 0.1f);
-            body = new Node3D { Name = "Body", Position = new Vector3(0, BodyY, 0) };
-            AddChild(body);
-            body.AddChild(Part(m.Body, "BodyMesh"));
-            head = new Node3D { Name = "Head", Position = new Vector3(0, 0.05f, -0.4f) };
-            body.AddChild(head);
-            head.AddChild(Part(m.Head, "HeadMesh"));
-            tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.1f, 0.5f) };
-            body.AddChild(tail);
-            var tm = Part(m.Tail, "TailMesh");
-            tm.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            tail.AddChild(tm);
-            var hips = new[] { new Vector3(-0.16f, -0.1f, -0.25f), new Vector3(0.16f, -0.1f, -0.25f), new Vector3(-0.16f, -0.1f, 0.25f), new Vector3(0.16f, -0.1f, 0.25f) };
-            foreach (var h in hips)
-            {
-                var leg = new Node3D { Name = "Leg", Position = h };
-                body.AddChild(leg);
-                var lm = Part(m.Leg, "LegMesh");
-                lm.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;   // short: the body's shadow covers them
-                leg.AddChild(lm);
-                legs.Add(leg);
-            }
+            Stand(Model.BeastPlan.Pig, m.Body, m.Head, new Vector3(0, 0.05f, -0.4f), m.Tail, new Vector3(0, 0.1f, 0.5f));
         }
 
-        static (Mesh, Mesh, Mesh, Mesh) Meshes(int look) => AnimalMeshes.Pig(look);
+        static (Mesh, Mesh, Mesh) Meshes(int look) => AnimalMeshes.Pig(look);
 
         // the mud wallow is theirs to walk on
         protected override bool OkAt(P2 p) => (Spot is P2 s && (p - s).Length < 1.1f) || base.OkAt(p);
@@ -695,30 +670,25 @@ namespace Hearthwick.Ambient
 
         protected override void Animate(float dt)
         {
-            base.Animate(dt);
             root = Mathf.MoveToward(root, State == AnimalState.Graze ? 1f : 0f, dt * 2.5f);
             rest = Mathf.MoveToward(rest, State == AnimalState.Rest ? 1f : 0f, dt * 1.4f);
             flop = Mathf.MoveToward(flop, State == AnimalState.Rest && flopping && rest > 0.9f ? 1f : 0f, dt * 1.1f);
-            // lying down: the front legs fold under, the back legs stretch out behind; flat out on its side they stick out
-            // and paddle a little, dreaming
-            if (rest > 0f)
-                for (int i = 0; i < legs.Count; i++)
-                {
-                    var tucked = new Vector3(i < 2 ? -1.5f : -1.35f, 0, 0);
-                    var paddle = new Vector3(Mathf.Sin(time * 2.2f + i * 1.3f) * 0.12f, 0, 0);
-                    legs[i].Rotation = legs[i].Rotation.Lerp(tucked.Lerp(paddle, flop), rest);
-                }
-            float trot = Mathf.Abs(Mathf.Sin(phase)) * 0.04f * Mathf.Min(speed, 1f);
-            float breathe = Mathf.Sin(time * 1.7f) * 0.006f * rest;
-            body.Position = new Vector3(0, Mathf.Lerp(BodyY + trot, Mathf.Lerp(0.27f, 0.3f, flop) + breathe, rest), 0);
-            body.Rotation = new Vector3(-root * 0.12f, 0, flop * 1.3f * flopSide + Mathf.Sin(phase) * 0.06f * Mathf.Min(speed, 1f) * (1f - rest));
+            GoOn(dt, rest);
+            beast.Carry(rest, Mathf.Lerp(0.27f, 0.3f, flop) + Mathf.Sin(time * 1.7f) * 0.005f, time);
+            body.Rotation += new Vector3(-root * 0.12f, 0, flop * 1.3f * flopSide);
+            // lying down it tucks its legs in; flat out on its side they stick out and paddle a little, dreaming
+            beast.Lie(rest);
+            for (int l = 0; l < 4; l++)
+                beast.Aim(l, beast.Stand(l, Mathf.Sin(time * 2.2f + l * 1.3f) * 0.035f, 0.02f), 0.25f, Model.Gait.Step(flop * 2f), held: true);
+            float nod = beast.Trunk.Nod + beast.Trunk.Pitch * 0.6f;
             // the head roots about with the snout, looks around when idle, rests on the ground
             float nuzzle = root * Mathf.Sin(time * 6.5f) * 0.08f;
             head.Position = new Vector3(0, 0.05f - root * 0.15f - rest * 0.05f + nuzzle * 0.3f, -0.4f - root * 0.04f);
-            head.Rotation = new Vector3(-root * 0.5f + nuzzle + rest * 0.15f, root * Mathf.Sin(time * 2.7f) * 0.3f + (State == AnimalState.Idle ? Mathf.Sin(time * 0.9f) * 0.4f : 0f), 0);
+            head.Rotation = new Vector3(-root * 0.5f - nod + nuzzle + rest * 0.15f, root * Mathf.Sin(time * 2.7f) * 0.3f + (State == AnimalState.Idle ? Mathf.Sin(time * 0.9f) * 0.4f : 0f), 0);
             // the curly tail wiggles, quickly when it is happy (trotting, rooting)
             float wiggle = speed > 0.1f || root > 0.5f ? 13f : 3f;
             tail.Rotation = new Vector3(0.2f, 0, Mathf.Sin(time * wiggle) * 0.5f * (1f - rest * 0.8f));
+            beast.Reach();
         }
     }
 }

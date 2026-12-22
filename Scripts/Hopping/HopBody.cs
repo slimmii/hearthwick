@@ -19,7 +19,9 @@ namespace Hearthwick.Hopping
     {
         public Critter C { get; private set; }
         public float Yaw;
-        public float Speed { get; private set; }
+        /// <summary>How fast it gets on (up against something it stands, however hard it is steered at it).</summary>
+        public float Speed => drive * held;
+        float drive, held = 1f;
         public bool Swimming { get; private set; }
         public bool Fluttering { get; private set; }
         public bool Grounded => IsOnFloor() || Swimming;
@@ -89,14 +91,14 @@ namespace Hearthwick.Hopping
             top *= 1f - 0.55f * Storm;
             float target = still ? 0f : top * amount * along;
             bool floor = IsOnFloor();
-            float accel = Swimming ? 2.5f : floor ? (target > Speed ? Math.Max(4f, 14f - C.Height * 5f) : 14f) : 2f;
-            Speed = Mathf.MoveToward(Speed, target, accel * Math.Max(1f, top * 0.5f) * dt);
+            float accel = Swimming ? 2.5f : floor ? (target > drive ? Math.Max(4f, 14f - C.Height * 5f) : 14f) : 2f;
+            drive = Mathf.MoveToward(drive, target, accel * Math.Max(1f, top * 0.5f) * dt);
             var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
             // no animal goes indoors (out of a room built round it, it may)
-            if (Speed > 0.01f && inRoom != null && inRoom(p + fwd * (C.Radius + 0.25f + Speed * dt)) && !inRoom(p)) Speed = 0f;
+            if (drive > 0.01f && inRoom != null && inRoom(p + fwd * (C.Radius + 0.25f + drive * dt)) && !inRoom(p)) drive = 0f;
 
             var v = Velocity;
-            v.X = fwd.X * Speed; v.Z = fwd.Z * Speed;
+            v.X = fwd.X * drive; v.Z = fwd.Z * drive;
             Fluttering = false;
             if (Swimming)
             {
@@ -129,12 +131,15 @@ namespace Hearthwick.Hopping
             FloorSnapLength = Swimming || v.Y > 0.5f ? 0f : 0.35f;
             Velocity = v;
             MoveAndSlide();
+            // (up against something it does not run on the spot)
+            float on = IsOnWall() && IsOnFloor() && drive > 0.1f ? Mathf.Clamp(Velocity.Dot(fwd) / drive, 0f, 1f) : 1f;
+            held = Mathf.MoveToward(held, on, 8f * dt);
 
             // ---- never out of the world, never through it
             var q = GlobalPosition;
             const float m = WorldLayout.EdgeMargin;
             float ex = Math.Clamp(q.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m), ez = Math.Clamp(q.Z, WorldLayout.MinZ + m, WorldLayout.MaxZ - m);
-            if (ex != q.X || ez != q.Z) { q = new Vector3(ex, q.Y, ez); GlobalPosition = q; Speed = 0f; }
+            if (ex != q.X || ez != q.Z) { q = new Vector3(ex, q.Y, ez); GlobalPosition = q; drive = 0f; }
             if (Caves.Caverns.Around(q.X, q.Y, q.Z) is Caves.Cave cave)
             {
                 if (Caves.Caverns.At(q.X, q.Y + 0.5f, q.Z, 0.2f) == null)

@@ -221,7 +221,6 @@ namespace Hearthwick.Player
             Rig.Speed = moveSpeed;
             Rig.Grounded = IsOnFloor() || Swimming;
             Rig.VerticalSpeed = Velocity.Y;
-            Rig.RunSpeed = RunSpeed;
             Rig.SwimSpeed = Mermaid ? MerSpeed : SwimSpeed;
             if (Mermaid) FeelFloor();
             Rig.Swimming = Swimming;

@@ -21,11 +21,10 @@ namespace Hearthwick.Ambient
         public const float WalkSpeed = 1.6f, TrotSpeed = 4.4f, RunSpeed = 9.5f, SprintSpeed = 15f, SwimSpeed = 3.8f;
         /// <summary>How far in front of a wild dog E tames it, and how near one pets a tame one.</summary>
         public const float TameReach = 2.8f, PetReach = 1.6f;
-        const float BodyY = 0.35f, SitPitch = 0.6f, Gravity = 18f, FloatDepth = 0.4f, TurnRate = 7f, LeapSpeed = 4.5f;
+        const float BodyY = 0.35f, SitPitch = 0.6f, SitY = 0.25f, LieY = 0.165f, Gravity = 18f, FloatDepth = 0.4f, TurnRate = 7f, LeapSpeed = 4.5f;
         const uint Solid = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerProp | Terrain.LayerHidden;
         static readonly float[] LeapHeights = { 0.7f, 1.05f, 1.5f };
         static readonly Vector3 HeadAt = new(0, 0.07f, -0.21f), TailAt = new(0, 0.1f, 0.26f);
-        static readonly Vector3[] Hips = { new(-0.1f, -0.05f, -0.19f), new(0.1f, -0.05f, -0.19f), new(-0.1f, -0.05f, 0.19f), new(0.1f, -0.05f, 0.19f) };
 
         public static readonly string[] Names =
         {
@@ -108,11 +107,13 @@ namespace Hearthwick.Ambient
         internal (int Look, bool Pup, string Name, float Size, Vector3 At, float Yaw, Dog Leader) born;
 
         Node3D rig, body, head, tail;
-        readonly Node3D[] legs = new Node3D[4];
+        BeastRig beast;
+        /// <summary>How high the ground is (DogsFeature sets it: for its feet).</summary>
+        internal Func<float, float, float> Ground;
         MeshInstance3D collar;
         Label3D tag;
-        float speed, leapT, phase, time, wagPhase, sitK, lieK, sniffK, swimK, airK, wagK, lookYaw, tiltK, lastY, climb, munchK, snapT;
-        static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail, Mesh Collar)> looks = new();
+        float speed, leapT, time, wagPhase, sitK, lieK, sniffK, swimK, airK, wagK, lookYaw, tiltK, lastY, climb, munchK, snapT;
+        static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Tail, Mesh Collar)> looks = new();
         readonly List<MeshInstance3D> casters = new();
         bool shadows = true;
 
@@ -142,25 +143,19 @@ namespace Hearthwick.Ambient
             if (!looks.TryGetValue(look, out var m)) looks[look] = m = AnimalMeshes.Dog(look);
             rig = new Node3D { Name = "Rig", Scale = Vector3.One * size };
             AddChild(rig);
-            body = new Node3D { Name = "Body", Position = new Vector3(0, BodyY, 0) };
-            rig.AddChild(body);
-            body.AddChild(Part(m.Body, "BodyMesh", true));
+            beast = new BeastRig(rig, Model.BeastPlan.Dog, m.Body);
+            body = beast.Body;
+            casters.Add(beast.Mesh);
             // the head node is the base of the neck, inside the chest: the neck swings from there
             head = new Node3D { Name = "Head", Position = HeadAt };
-            body.AddChild(head);
+            beast.Fore.AddChild(head);
             head.AddChild(Part(m.Head, "HeadMesh", true));
             collar = Part(m.Collar, "Collar", false);
             collar.Visible = Tamed;
             head.AddChild(collar);
             tail = new Node3D { Name = "Tail", Position = TailAt };
-            body.AddChild(tail);
+            beast.Aft.AddChild(tail);
             tail.AddChild(Part(m.Tail, "TailMesh", false));
-            for (int i = 0; i < 4; i++)
-            {
-                legs[i] = new Node3D { Name = "Leg" + i, Position = Hips[i] };
-                body.AddChild(legs[i]);
-                legs[i].AddChild(Part(m.Leg, "LegMesh", false));   // short: the body's shadow covers them
-            }
             tag = new Label3D
             {
                 Text = name, Position = new Vector3(0, 0.95f * size + 0.12f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.004f,
@@ -423,34 +418,30 @@ namespace Hearthwick.Ambient
             munchK = To(munchK, Munching, 5f, dt);
             snapT = Mathf.Max(0f, snapT - dt);
 
-            // the legs: a trot's diagonal pairs, and from a run on the front pair, then the hind pair (bounding along)
-            phase += dt * (1.5f + s * 0.34f) / Mathf.Sqrt(Size);
-            float a = phase * Mathf.Tau;
-            float run = Mathf.SmoothStep(5.5f, 7.5f, s);
-            float amp = still ? 0f : Mathf.Min(0.28f + s * 0.09f, 0.85f);
-            for (int i = 0; i < 4; i++)
-            {
-                bool front = i < 2, left = i % 2 == 0;
-                float trot = Mathf.Sin(a + (front == left ? 0f : Mathf.Pi));
-                float bound = Mathf.Sin(a + (front ? 0f : 2.2f) + (left ? 0f : 0.35f));
-                float x = Mathf.Lerp(trot, bound, run) * amp;
-                // sitting, the forelegs stay upright under the lifted chest and the hind legs lie forward; lying down they
-                // all stretch out in front; in the water they paddle; in the air they reach out front and back
-                x = Mathf.Lerp(x, front ? -SitPitch : 0.78f, sitK);
-                x = Mathf.Lerp(x, front ? 1.35f : 1.25f, lieK);
-                x = Mathf.Lerp(x, Mathf.Sin(time * 9f + (front == left ? 0f : Mathf.Pi)) * 0.55f, swimK);
-                x = Mathf.Lerp(x, front ? 0.75f : -0.7f, airK);
-                legs[i].Rotation = new Vector3(x, 0, 0);
-            }
+            // the legs go as fast as it does: a walk, a trot, and from a run on it bounds along, its back bending (Model/Gait.cs)
+            float slope = beast.GoOn(dt, still ? 0f : s, Yaw, GlobalPosition, Size, Swimming || Airborne ? null : Ground, 0.6f, Mathf.Max(sitK, lieK));
+            var t = beast.Trunk;
+            float up = (1f - sitK) * (1f - lieK), dry = (1f - swimK) * (1f - airK);
 
-            // the body: bobs with the steps, rocks when it bounds, tips up on its haunches to sit, down on its belly to lie
-            float bob = still ? Mathf.Sin(time * 2.2f) * 0.004f : Mathf.Abs(Mathf.Sin(a)) * (0.012f + run * 0.035f);
-            float by = Mathf.Lerp(Mathf.Lerp(BodyY + bob, 0.25f, sitK), 0.165f + Mathf.Sin(time * 1.6f) * 0.004f, lieK);
-            float pitch = still ? 0f : run * Mathf.Sin(a + 0.6f) * 0.13f;
-            pitch = Mathf.Lerp(Mathf.Lerp(pitch, SitPitch, sitK), 0f, lieK) + swimK * 0.14f - sniffK * 0.1f;
+            // the body: with the stride, tips up on its haunches to sit, down on its belly to lie
+            float by = Mathf.Lerp(Mathf.Lerp(BodyY + t.Y * dry + (still ? Mathf.Sin(time * 2.2f) * 0.003f : 0f), SitY, sitK), LieY + Mathf.Sin(time * 1.6f) * 0.004f, lieK);
+            float pitch = Mathf.Lerp(Mathf.Lerp(t.Pitch * 1.3f * dry, SitPitch, sitK), 0f, lieK) + swimK * 0.14f - sniffK * 0.1f;
             pitch = Mathf.Lerp(pitch, Mathf.Clamp(climb * 0.07f, -0.5f, 0.5f), airK);   // nose up going up, down coming down
             body.Position = new Vector3(0, by, 0);
-            body.Rotation = new Vector3(pitch, 0, still ? 0f : Mathf.Sin(a) * 0.04f * (1f - run));
+            body.Rotation = new Vector3(pitch, t.Yaw * up * dry, t.Roll * up * dry);
+
+            // sitting, the forelegs stand upright under the lifted chest and the hind feet lie forward, flat on their hocks; lying
+            // down the forelegs stretch out in front; in the water they paddle; in the air they reach out before and behind
+            for (int l = 0; l < 4; l++)
+            {
+                bool front = l < 2, left = l % 2 == 0;
+                beast.Aim(l, front ? beast.Stand(l, -0.035f) : beast.Stand(l, 0.17f) * new Vector3(1.35f, 1f, 1f), front ? 0f : -0.15f, sitK);
+                beast.Aim(l, front ? beast.Stand(l, 0.15f, 0.005f) : beast.Stand(l, 0.2f) * new Vector3(1.25f, 1f, 1f), front ? 0f : -0.1f, lieK);
+                float w = time * 9f + (front == left ? 0f : Mathf.Pi);
+                beast.Aim(l, beast.Stand(l, 0.03f + Mathf.Cos(w) * 0.1f, 0.1f + Mathf.Sin(w) * 0.05f), 0.5f - Mathf.Sin(w) * 0.6f, swimK, held: true);
+                beast.Aim(l, front ? beast.Stand(l, 0.17f, 0.13f) : beast.Stand(l, -0.2f, 0.12f), front ? 0.3f : 1.1f, airK, held: true);
+            }
+            beast.Reach(Mathf.Lerp(t.Bend * up * dry, -0.12f, airK));
 
             // the head: level when it sits, down to sniff, low when it lies; it looks at who is near, and tilts when happy
             float look = 0f;
@@ -462,7 +453,7 @@ namespace Hearthwick.Ambient
             lookYaw = Mathf.Lerp(lookYaw, look, 1f - Mathf.Exp(-dt * 6f));
             tiltK = Mathf.Lerp(tiltK, Happy && sitK > 0.6f ? 1f : 0f, 1f - Mathf.Exp(-dt * 3f));
             float hx = -sitK * (SitPitch - 0.1f) - sniffK * 0.95f - lieK * 0.3f + swimK * 0.3f
-                       + (still ? Mathf.Sin(time * 0.9f) * 0.03f : Mathf.Sin(a * 2f) * 0.035f) + sniffK * Mathf.Sin(time * 7f) * 0.06f;
+                       + (still ? Mathf.Sin(time * 0.9f) * 0.03f : 0f) - (t.Nod * 0.8f + t.Pitch * 0.6f + 0.1f * beast.Run) * up * dry + sniffK * Mathf.Sin(time * 7f) * 0.06f;
             // chewing a treat: the nose up a little, the jaw going (the whole head bobs with it)
             hx += munchK * (0.12f + Mathf.Abs(Mathf.Sin(time * 13f)) * 0.09f);
             head.Rotation = new Vector3(hx, lookYaw * (1f - sniffK) * (1f - munchK * 0.7f) + sniffK * Mathf.Sin(time * 2.3f) * 0.25f,
@@ -475,15 +466,14 @@ namespace Hearthwick.Ambient
             wagPhase += dt * Mathf.Lerp(still ? 3f : 7f, 17f, wagK);
             float wag = Mathf.Sin(wagPhase) * Mathf.Lerp(still ? 0.1f : 0.2f, 0.75f, wagK) * (1f - lieK * 0.5f);
             tail.Rotation = new Vector3(0.05f + Mathf.Clamp(s / RunSpeed, 0f, 1f) * 0.5f + lieK * 0.7f - wagK * 0.2f, wag, wag * 0.7f);
-            rig.Rotation = new Vector3(0, Yaw, 0);
+            rig.Rotation = new Vector3(slope * dry, Yaw, 0);
         }
 
         /// <summary>For the galleries: settle into a pose (mid stride when walking) and hold it.</summary>
         internal void Hold(DogPose pose, float walking = 0f, bool happy = false)
         {
-            Pose = pose; speed = walking; Happy = happy; phase = 0.18f;
+            Pose = pose; speed = walking; Happy = happy;
             for (int i = 0; i < 120; i++) Animate(0.05f);
-            if (walking > 0f) { phase = 0.18f; Animate(0f); }
         }
     }
 }

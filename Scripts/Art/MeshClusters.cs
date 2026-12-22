@@ -23,6 +23,8 @@ namespace Hearthwick.Art
             public Color[] C;
             public Vector2[] UV;
             public int[] I;
+            /// <summary>The bones each vertex goes along with (null: none).</summary>
+            public MeshBuilder.Bones[] B;
         }
 
         /// <summary>The surfaces of these meshes, those of one material put together (main thread). Null meshes are skipped,
@@ -155,11 +157,12 @@ namespace Hearthwick.Art
             Surface r = null;
             if (!over)
             {
-                r = new Surface { Mat = s.Mat, V = new Vector3[keep.Count], N = new Vector3[keep.Count], C = new Color[keep.Count], UV = new Vector2[keep.Count], I = outI.ToArray() };
+                r = new Surface { Mat = s.Mat, V = new Vector3[keep.Count], N = new Vector3[keep.Count], C = new Color[keep.Count], UV = new Vector2[keep.Count], I = outI.ToArray(), B = s.B == null ? null : new MeshBuilder.Bones[keep.Count] };
                 for (int i = 0; i < keep.Count; i++)
                 {
                     int k = keep[i];
                     r.V[i] = mid[cellOf[k]]; r.N[i] = s.N[k]; r.C[i] = s.C[k]; r.UV[i] = s.UV[k];
+                    if (s.B != null) r.B[i] = s.B[k];
                 }
             }
             pool.Return(cellOf); pool.Return(slot); pool.Return(remap); pool.Return(third); longs.Return(keyOf); longs.Return(pair);

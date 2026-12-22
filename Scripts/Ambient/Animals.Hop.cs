@@ -54,8 +54,6 @@ namespace Hearthwick.Ambient
             Position = m.At;
             Rotation = new Vector3(0, Yaw, 0);
             target = Position;
-            // (its legs keep up with a player's pace: a little slower than its own trot's, so they do not blur)
-            phase += Mathf.Min(speed, RunSpeed * 2.5f) * dt * StrideRate * 0.8f;
             Animate(dt);
             // calling out: the head goes up and shakes a little with the sound
             if (calling && !HopRears && head != null)

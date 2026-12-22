@@ -20,6 +20,34 @@ namespace Hearthwick.Art
             public readonly List<Color> C = new();
             public readonly List<Vector2> UV = new();
             public readonly List<int> I = new();
+            /// <summary>Which bones its first so many vertices go along with (Skin).</summary>
+            public List<Bones> B;
+        }
+
+        /// <summary>The bones a vertex goes along with, and how much with each (they come to 1).</summary>
+        public struct Bones
+        {
+            public int A, B, C, D;
+            public float Wa, Wb, Wc, Wd;
+            public static Bones One(int bone) => new() { A = bone, Wa = 1f };
+            /// <summary>The four that count most of these weights, a weight a bone.</summary>
+            public static Bones Of(ReadOnlySpan<float> w)
+            {
+                var r = new Bones();
+                for (int i = 0; i < w.Length; i++)
+                {
+                    float v = w[i];
+                    if (v <= r.Wd) continue;
+                    if (v > r.Wa) { (r.D, r.Wd, r.C, r.Wc, r.B, r.Wb, r.A, r.Wa) = (r.C, r.Wc, r.B, r.Wb, r.A, r.Wa, i, v); }
+                    else if (v > r.Wb) { (r.D, r.Wd, r.C, r.Wc, r.B, r.Wb) = (r.C, r.Wc, r.B, r.Wb, i, v); }
+                    else if (v > r.Wc) { (r.D, r.Wd, r.C, r.Wc) = (r.C, r.Wc, i, v); }
+                    else { r.D = i; r.Wd = v; }
+                }
+                float sum = r.Wa + r.Wb + r.Wc + r.Wd;
+                if (sum <= 0f) return One(0);
+                r.Wa /= sum; r.Wb /= sum; r.Wc /= sum; r.Wd /= sum;
+                return r;
+            }
         }
 
         readonly Dictionary<Material, Surf> surfs = new();
@@ -70,6 +98,13 @@ namespace Hearthwick.Art
         public int VertexCount { get { int n = 0; foreach (var s in surfs.Values) n += s.V.Count; return n; } }
         public int TriangleCount { get { int n = 0; foreach (var s in surfs.Values) n += s.I.Count / 3; return n; } }
         public bool IsEmpty => VertexCount == 0;
+        /// <summary>How far before z = 0 what is built so far comes at height y (its foremost point near the middle).</summary>
+        public float FrontAt(float y, float within = 0.02f, float wide = 0.05f)
+        {
+            float z = 0f;
+            foreach (var s in surfs.Values) foreach (var v in s.V) if (Mathf.Abs(v.Y - y) < within && Mathf.Abs(v.X) < wide) z = Mathf.Max(z, -v.Z);
+            return z;
+        }
 
         public MeshBuilder Use(Material m)
         {
@@ -794,19 +829,34 @@ namespace Hearthwick.Art
         /// rest is the second's). Null: no bones.</summary>
         public Func<Vector3, (int A, int B, float W)> Bind;
 
-        void AddBones(Godot.Collections.Array arrays, Vector3[] v)
+        /// <summary>Has all that was built since the last call go along with bones: each vertex by its place. (For a mesh whose
+        /// parts go by bones of their own; what is never given any goes with bone 0.)</summary>
+        public void Skin(Func<Vector3, Bones> of)
         {
-            if (Bind == null) return;
-            var bones = new int[v.Length * 4];
-            var weights = new float[v.Length * 4];
-            for (int i = 0; i < v.Length; i++)
+            foreach (var s in surfs.Values)
             {
-                var (a, b, w) = Bind(v[i]);
-                bones[i * 4] = a; bones[i * 4 + 1] = b;
-                weights[i * 4] = w; weights[i * 4 + 1] = 1f - w;
+                s.B ??= new();
+                for (int i = s.B.Count; i < s.V.Count; i++) s.B.Add(of(s.V[i]));
             }
-            arrays[(int)Mesh.ArrayType.Bones] = bones;
-            arrays[(int)Mesh.ArrayType.Weights] = weights;
+        }
+        public void Skin(int bone) { var one = Bones.One(bone); Skin(_ => one); }
+
+        Bones[] BonesOf(Surf s)
+        {
+            if (Bind != null)
+            {
+                var r = new Bones[s.V.Count];
+                for (int i = 0; i < r.Length; i++) { var (a, b, w) = Bind(s.V[i]); r[i] = new() { A = a, Wa = w, B = b, Wb = 1f - w }; }
+                return r;
+            }
+            foreach (var o in surfs.Values)
+                if (o.B != null)
+                {
+                    s.B ??= new();
+                    while (s.B.Count < s.V.Count) s.B.Add(Bones.One(0));
+                    return s.B.ToArray();
+                }
+            return null;
         }
 
         bool shaded;
@@ -827,12 +877,13 @@ namespace Hearthwick.Art
             ShadeCreases();
             var mesh = into ?? new ArrayMesh();
             if (into != null) mesh.ClearSurfaces();
-            // (what is bent by bones or made again and again gets no simpler versions)
-            var parts = Bind == null && into == null ? new List<PlainMeshes.Part>() : null;
+            // (what is made again and again gets no simpler versions)
+            var parts = into == null ? new List<PlainMeshes.Part>() : null;
             foreach (var m in order)
             {
                 var s = surfs[m];
                 if (s.I.Count == 0) continue;
+                var bones = BonesOf(s);
                 var arrays = new Godot.Collections.Array();
                 arrays.Resize((int)Mesh.ArrayType.Max);
                 if (Facet >= 0f)
@@ -856,9 +907,10 @@ namespace Hearthwick.Art
                     }
                     arrays[(int)Mesh.ArrayType.Vertex] = fv; arrays[(int)Mesh.ArrayType.Normal] = fn; arrays[(int)Mesh.ArrayType.Color] = fc;
                     arrays[(int)Mesh.ArrayType.TexUV] = fu; arrays[(int)Mesh.ArrayType.Index] = fi;
-                    AddBones(arrays, fv);
+                    Bones[] fb = null;
+                    if (bones != null) { fb = new Bones[n]; for (int k = 0; k < n; k++) fb[k] = bones[s.I[k]]; PlainMeshes.AddBones(arrays, fb); }
                     PlainMeshes.AddSurface(mesh, arrays, null);
-                    parts?.Add(new() { S = new() { V = fv, N = fn, C = fc, UV = fu, I = fi } });
+                    parts?.Add(new() { S = new() { V = fv, N = fn, C = fc, UV = fu, I = fi, B = fb } });
                     mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
                     continue;
                 }
@@ -869,9 +921,9 @@ namespace Hearthwick.Art
                 arrays[(int)Mesh.ArrayType.Color] = sc;
                 arrays[(int)Mesh.ArrayType.TexUV] = su;
                 arrays[(int)Mesh.ArrayType.Index] = si;
-                AddBones(arrays, sv);
+                if (bones != null) PlainMeshes.AddBones(arrays, bones);
                 PlainMeshes.AddSurface(mesh, arrays, null);
-                parts?.Add(new() { S = new() { V = sv, N = sn, C = sc, UV = su, I = si } });
+                parts?.Add(new() { S = new() { V = sv, N = sn, C = sc, UV = su, I = si, B = bones } });
                 mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
             }
             if (parts != null) PlainMeshes.Later(mesh, parts);

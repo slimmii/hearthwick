@@ -111,6 +111,7 @@ namespace Hearthwick.Art
                     arrays.Resize((int)Mesh.ArrayType.Max);
                     arrays[(int)Mesh.ArrayType.Vertex] = p.S.V; arrays[(int)Mesh.ArrayType.Normal] = p.S.N; arrays[(int)Mesh.ArrayType.Color] = p.S.C;
                     arrays[(int)Mesh.ArrayType.TexUV] = p.S.UV; arrays[(int)Mesh.ArrayType.Index] = p.S.I;
+                    if (p.S.B != null) AddBones(arrays, p.S.B);
                     Godot.Collections.Dictionary lods = null;
                     if (p.Lods != null) { lods = new(); foreach (var (cell, idx) in p.Lods) lods[cell] = idx; }
                     AddSurface(mesh, arrays, lods);
@@ -139,19 +140,20 @@ namespace Hearthwick.Art
                 nv += s.V.Length;
             }
             if (made.Count == 0) return false;
-            var (v, n, c, uv) = (p.S.V, p.S.N, p.S.C, p.S.UV);
+            var (v, n, c, uv, b) = (p.S.V, p.S.N, p.S.C, p.S.UV, p.S.B);
             int first = v.Length;
+            if (b != null) Array.Resize(ref b, nv);
             Array.Resize(ref v, nv); Array.Resize(ref n, nv); Array.Resize(ref c, nv); Array.Resize(ref uv, nv);
             p.Lods = new();
             foreach (var (cell, s) in made)
             {
-                s.V.CopyTo(v, first); s.N.CopyTo(n, first); s.C.CopyTo(c, first); s.UV.CopyTo(uv, first);
+                s.V.CopyTo(v, first); s.N.CopyTo(n, first); s.C.CopyTo(c, first); s.UV.CopyTo(uv, first); s.B?.CopyTo(b, first);
                 var idx = new int[s.I.Length];
                 for (int i = 0; i < idx.Length; i++) idx[i] = s.I[i] + first;
                 p.Lods.Add((cell, idx));
                 first += s.V.Length;
             }
-            p.S = new MeshClusters.Surface { V = v, N = n, C = c, UV = uv, I = p.S.I };
+            p.S = new MeshClusters.Surface { V = v, N = n, C = c, UV = uv, I = p.S.I, B = b };
             return true;
         }
 
@@ -167,6 +169,21 @@ namespace Hearthwick.Art
                 if (a != b && b != c && a != c) kept++;
             }
             return kept > seen * 0.8f;
+        }
+
+        /// <summary>The bones of a surface's vertices, as Godot takes them.</summary>
+        public static void AddBones(Godot.Collections.Array arrays, MeshBuilder.Bones[] b)
+        {
+            var bones = new int[b.Length * 4];
+            var weights = new float[b.Length * 4];
+            for (int i = 0, k = 0; i < b.Length; i++, k += 4)
+            {
+                ref readonly var v = ref b[i];
+                bones[k] = v.A; bones[k + 1] = v.B; bones[k + 2] = v.C; bones[k + 3] = v.D;
+                weights[k] = v.Wa; weights[k + 1] = v.Wb; weights[k + 2] = v.Wc; weights[k + 3] = v.Wd;
+            }
+            arrays[(int)Mesh.ArrayType.Bones] = bones;
+            arrays[(int)Mesh.ArrayType.Weights] = weights;
         }
 
         /// <summary>Adds a surface of triangles, with its simpler versions if it has any. Every mesh made here goes through this,

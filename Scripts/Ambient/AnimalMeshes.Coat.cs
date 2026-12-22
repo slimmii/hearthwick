@@ -28,10 +28,17 @@ namespace Hearthwick.Ambient
         /// <summary>A builder for a part of an animal: of f unless a stretch of it says otherwise.</summary>
         public static MeshBuilder Beast(Finish f = Finish.Fur) => new() { Finish = f };
 
+        /// <summary>Something one lays things on: a place on it by t (along) and a (round), the way out of it there and the way along it.</summary>
+        interface IHide
+        {
+            Vector3 At(float t, float a);
+            (Vector3 P, Vector3 N, Vector3 Along) On(float t, float a);
+        }
+
         /// <summary>An animal's skin: rows of (y, z, half width, half depth) swept along z, smoothed, with round ends. A place on
         /// it is t (0 the first row, 1 the last, a little past either end over the round caps: End) and a (0 its left side,
         /// 0.25 the top, 0.5 the right, 0.75 underneath, whichever way z runs).</summary>
-        public sealed class Hide
+        public sealed class Hide : IHide
         {
             public const float End = 0.16f;
             readonly float[][] k;
@@ -63,6 +70,15 @@ namespace Hearthwick.Ambient
                     x *= cb; h *= cb; z += len * Mathf.Sin(be);
                 }
                 return new Vector3(x, y + h, z);
+            }
+
+            /// <summary>Which place on it (t, a) a point beside it is nearest to.</summary>
+            public (float T, float A) Near(Vector3 p)
+            {
+                float lo = 0f, hi = 1f; bool up = k[^1][1] > k[0][1];
+                for (int i = 0; i < 10; i++) { float m = (lo + hi) * 0.5f; if (Row(m).Z < p.Z == up) lo = m; else hi = m; }
+                float t = (lo + hi) * 0.5f, s = Mathf.Asin(Mathf.Clamp((p.Y - Row(t).Y) / Row(t).D, -1f, 1f)) / Mathf.Tau, a = p.X < 0f ? s : 0.5f - s;
+                return (t, a - Mathf.Floor(a));
             }
 
             /// <summary>A place on it, the way out of the skin there, and the way along it toward the last row.</summary>

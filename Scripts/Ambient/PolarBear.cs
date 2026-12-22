@@ -26,13 +26,11 @@ namespace Hearthwick.Ambient
         public const float CubSize = 0.46f;
         /// <summary>How near a player may come before it rears up, and how soon it does so again.</summary>
         public const float NoticeRange = 6.5f, RearCooldown = 18f;
-        static (Mesh Body, Mesh Head, Mesh Leg, Mesh Tail) grown, young;
+        static (Mesh Body, Mesh Head, Mesh Tail) grown, young;
         static bool builtGrown, builtYoung;
         protected override float WalkSpeed => Cub ? 0.85f : 0.8f;
         protected override float RunSpeed => Cub ? 2.4f : 2.2f;
         protected override float FleeRadius => 0f;
-        protected override float StrideRate => Cub ? 10f : 4.6f;
-        protected override float LegSwing => 0.42f;
         protected override float TurnRate => 2.2f;
         protected override float RoamLimit => 1000f;
         protected override float ArriveRadius => Cub ? 0.35f : 0.6f;
@@ -45,7 +43,7 @@ namespace Hearthwick.Ambient
         Vector3 resumeTo;
         /// <summary>A walk gives up after this long (the base gives up after 6 s: a bear's walks are long and slow).</summary>
         const float WalkPatience = 30f;
-        float rear, rest, sway, cooldown, huff;
+        float rear, rest, cooldown, huff;
         Vector3 facing;
 
         protected override void Build()
@@ -54,22 +52,7 @@ namespace Hearthwick.Ambient
             else if (!builtGrown) { grown = AnimalMeshes.PolarBear(false); builtGrown = true; }
             var m = Cub ? young : grown;
             Scale = Vector3.One * (Cub ? CubSize : 0.94f + (float)rnd.NextDouble() * 0.12f);
-            body = new Node3D { Name = "Body", Position = new Vector3(0, AnimalMeshes.BearBodyY, 0) };
-            AddChild(body);
-            body.AddChild(Part(m.Body, "BodyMesh"));
-            head = new Node3D { Name = "Head", Position = new Vector3(0, 0.04f, -0.56f) };
-            body.AddChild(head);
-            head.AddChild(Part(m.Head, "HeadMesh"));
-            tail = new Node3D { Name = "Tail", Position = new Vector3(0, 0.1f, 0.62f) };
-            body.AddChild(tail);
-            tail.AddChild(Part(m.Tail, "TailMesh"));
-            foreach (var h in AnimalMeshes.BearHips)
-            {
-                var leg = new Node3D { Name = "Leg", Position = h };
-                body.AddChild(leg);
-                leg.AddChild(Part(m.Leg, "LegMesh"));
-                legs.Add(leg);
-            }
+            Stand(Model.BeastPlan.Bear, m.Body, m.Head, new Vector3(0, 0.04f, -0.56f), m.Tail, new Vector3(0, 0.1f, 0.62f));
         }
 
         /// <summary>Puts it in its cave's den (after Setup has built it): the grown ones each in a place of their own round
@@ -214,38 +197,36 @@ namespace Hearthwick.Ambient
 
         protected override void Animate(float dt)
         {
-            base.Animate(dt);
             rear = Mathf.MoveToward(rear, State == AnimalState.Rear ? 1f : 0f, dt * (State == AnimalState.Rear ? 2.2f : 1.6f));
             rest = Mathf.MoveToward(rest, State == AnimalState.Rest ? 1f : 0f, dt * 0.9f);
             float walk = Mathf.Min(speed / WalkSpeed, 1.4f);
-            Sheep.FoldLegs(legs, rest);
-            // up on its hind legs (a cub only sits up): the body turns about the hind hips, the hind legs stay under it,
-            // the forelegs hang down and paw the air
+            GoOn(dt, Mathf.Max(rest, rear));
+            beast.Carry(rest, 0.42f, time);
+            // (the heavy roll of a walk)
+            body.Rotation += new Vector3(0, 0, beast.Trunk.Roll * (1f - rest) * 1.6f);
+            // up on its hind legs (a cub only sits up): the body turns about the hind hips, the hind feet stay on the ground under
+            // it, the forelegs hang down and paw the air
             float e = rear * rear * (3f - 2f * rear);
             float pitch = e * (Cub ? 0.75f : 1.2f);
-            var hip = AnimalMeshes.BearHips[2] with { X = 0f };
-            var turn = new Basis(Vector3.Right, pitch);
-            float lie = Mathf.Lerp(AnimalMeshes.BearBodyY, 0.42f, rest);
-            // (the heavy roll of a walk)
-            sway += dt * StrideRate * walk * 0.5f;
-            float roll = Mathf.Sin(phase) * 0.04f * walk;
-            body.Basis = turn * new Basis(Vector3.Back, roll);
-            body.Position = new Vector3(0, lie + Mathf.Abs(Mathf.Sin(phase)) * 0.025f * walk, 0) + hip - turn * hip;
             if (e > 0f)
             {
-                float paw = Mathf.Sin(time * 3.1f) * 0.25f * e;
-                legs[0].Rotation = legs[0].Rotation.Lerp(new Vector3(-pitch * 0.5f + paw, 0, -0.15f), e);
-                legs[1].Rotation = legs[1].Rotation.Lerp(new Vector3(-pitch * 0.5f - paw, 0, 0.15f), e);
-                legs[2].Rotation = legs[2].Rotation.Lerp(new Vector3(-pitch, 0, 0), e);
-                legs[3].Rotation = legs[3].Rotation.Lerp(new Vector3(-pitch, 0, 0), e);
+                var hip = new Vector3(0, beast.Plan.Hind[0].Y, beast.Plan.Hind[0].Z);
+                var turn = new Basis(Vector3.Right, pitch);
+                body.Transform = new Transform3D(turn, hip - turn * hip) * body.Transform;
+                body.Position += new Vector3(0, -0.05f, -0.06f) * e;
+                float paw = Mathf.Sin(time * 3.1f) * 0.08f;
+                for (int l = 0; l < 2; l++) beast.Aim(l, beast.Stand(l, 0.2f + (l == 0 ? paw : -paw), 0.16f) * new Vector3(0.9f, 1f, 1f), 0.9f, e, held: true);
+                for (int l = 2; l < 4; l++) beast.Aim(l, beast.Stand(l, -0.02f) * new Vector3(1.15f, 1f, 1f), 0f, e);
             }
             // the head: a polar bear's swing as it walks, low and sniffing when it stands, raised to look down at you up
             // there (and a huff that jerks it)
-            float swing = Mathf.Sin(sway) * 0.22f * walk + (State == AnimalState.Idle ? Mathf.Sin(time * 0.6f) * 0.35f : 0f);
+            float swing = Mathf.Sin(Mathf.Tau * (beast.Frame.Phase - 0.1f)) * 0.2f * walk + (State == AnimalState.Idle ? Mathf.Sin(time * 0.6f) * 0.35f : 0f);
             float sniff = State == AnimalState.Idle ? Mathf.Sin(time * 2.3f) * 0.05f - 0.1f : 0f;
             float jerk = huff > 0f ? Mathf.Sin(huff * 18f) * 0.08f * huff : 0f;
-            head.Rotation = new Vector3((sniff - walk * 0.12f) * (1f - e) - pitch * 0.75f + jerk - rest * 0.25f, swing * (1f - e) * (1f - rest) + rest * 0.5f, 0);
+            head.Rotation = new Vector3((sniff - walk * 0.12f - beast.Trunk.Nod) * (1f - e) - pitch * 0.75f + jerk - rest * 0.25f, swing * (1f - e) * (1f - rest) + rest * 0.5f, 0);
             tail.Rotation = new Vector3(0.2f, 0, Mathf.Sin(time * 1.5f) * 0.1f);
+            beast.Lie(rest);
+            beast.Reach();
         }
     }
 }

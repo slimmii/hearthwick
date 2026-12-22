@@ -154,6 +154,7 @@ namespace Hearthwick.Ambient
 
                 var d = new Dog();
                 AddChild(d);
+                d.Ground = hf.Height;
                 d.Setup(Dogs.Count, lk, pup, pool[ni], size);
                 var pos = new Vector3(p.X, hf.Height(p.X, p.Z), p.Z);
                 float yaw = (float)r.NextDouble() * Mathf.Tau;

@@ -1,23 +1,22 @@
-// The horse's shapes (Horses/Horse.cs hangs them on its nodes and moves them): a muscled body, an arched neck with a mane
-// of locks, a fine head, feathered fetlocks, and its tack: an embroidered saddle cloth with tassels, a saddle of stitched
-// leather with a bedroll behind it, a bridle with brass. Sketched in tools/blender_sketch/animallook.py.
+// The horse, all of it one mesh bent by its bones (Horses/Horse.Motion.cs places them): its skin (AnimalMeshes.HorseSkin.cs) in
+// the colours of its look, hooves and feathered fetlocks, a fine head, a mane and a tail of locks, and its tack: an
+// embroidered saddle cloth with tassels, a saddle of stitched leather with a bedroll behind it, a bridle with brass.
+// Sketched in tools/blender_sketch/horserun.py (the horse) and animallook.py (its tack).
 using System;
 using System.Collections.Generic;
 using Godot;
 using Hearthwick.Art;
 using Hearthwick.Horses;
+using Hearthwick.Horses.Model;
 
 namespace Hearthwick.Ambient
 {
     public static partial class AnimalMeshes
     {
-        /// <summary>A horse's meshes: the body, the neck with the mane, the head, the tail, the upper legs (before, behind) and the
-        /// lower ones.</summary>
-        public sealed record HorseParts(Mesh Body, Mesh Neck, Mesh Head, Mesh Tail, Mesh Fore, Mesh Thigh, Mesh LeftShin, Mesh RightShin);
+        static readonly Dictionary<(int, int, string, int, bool), Mesh> horses = new();
 
-        static readonly Dictionary<(int, int, string, int, bool), HorseParts> horses = new();
-
-        public static HorseParts Horse(HorseLook look)
+        /// <summary>A horse of this look, its vertices bound to the bones of HorseFrame.</summary>
+        public static Mesh Horse(HorseLook look)
         {
             var key = (look.Coat, look.Mane, look.Pattern, look.Tack ? look.Saddle : 0, look.Tack);
             if (!horses.TryGetValue(key, out var m)) horses[key] = m = MakeHorse(look);
@@ -25,7 +24,7 @@ namespace Hearthwick.Ambient
         }
 
         /// <summary>A band lying round a hide at t (half its width along it), from a0 to a1 (a whole turn: a closed ring).</summary>
-        static void Band(MeshBuilder b, Hide h, float t, float half, float a0, float a1, float lift, Color c, int seg = 24)
+        static void Band(MeshBuilder b, IHide h, float t, float half, float a0, float a1, float lift, Color c, int seg = 24)
         {
             bool ring = a1 - a0 > 0.999f;
             int n = ring ? seg : seg + 1;
@@ -47,7 +46,7 @@ namespace Hearthwick.Ambient
             b.Lathe(p, Prof(0.1f * len, -0.1f * len, 0.17f * len, -0.22f * len, 0.15f * len, -0.34f * len, 0.2f * len, -0.7f * len, 0.23f * len, -1f * len, 0f, -0.96f * len), c, 8, colorAt: (i, j) => i == 2 ? knot : j % 2 == 0 ? c.Darkened(0.12f) : c);
         }
 
-        static HorseParts MakeHorse(HorseLook look)
+        static Mesh MakeHorse(HorseLook look)
         {
             Color coat = look.CoatC, mane = look.ManeC, white = Palette.White, dark = coat.Darkened(0.35f);
             bool pinto = look.Pattern == "pinto", dapple = look.Pattern == "dapple", blaze = look.Pattern == "blaze", socks = look.Pattern == "socks";
@@ -56,73 +55,129 @@ namespace Hearthwick.Ambient
             var muzzle = blaze ? white : coat.Lerp(C("#d8b7a6"), 0.45f);
             var rnd = new Random(look.Coat * 31 + look.Mane * 7 + 5);
             Color Hair(float k) => Tone(mane, k);
+            bool Sock(int leg) => socks || pinto && leg % 2 == 0;
 
-            // ---- the body: a barrel with a deep chest, the withers, a dip behind them, a round croup, shoulders and haunches
-            var patches = new List<(float T, float A, float St, float Sa)>();
+            // ---- the coat, by the place on it: lighter under the belly, darker down the legs, and its pattern
+            var patches = new List<(Vector3 At, float R)>();
             if (pinto)
-                for (int i = 0; i < 6; i++) patches.Add((Rf(rnd, 0.08f, 0.95f), (i % 2 == 0 ? 0f : 0.5f) + Rf(rnd, -0.02f, 0.2f) * (i % 2 == 0 ? 1f : -1f), Rf(rnd, 0.12f, 0.2f), Rf(rnd, 0.08f, 0.14f)));
-            var spots = new List<(float T, float A, float R)>();
-            if (dapple)
-                for (int i = 0; i < 70; i++) spots.Add((Hs(i, 1), 0.98f + 0.54f * Hs(i, 2), 0.026f + 0.02f * Hs(i, 3)));
-            Color Coat(float t, float a)
             {
-                var c = coat.Lerp(coat.Lightened(0.16f), Step01((0.16f - Apart(a, 0.75f)) * 8f));
-                if (pinto) c = c.Lerp(white, PatchK(patches, t, a));
-                foreach (var (st, sa, r) in spots) { float d = (t - st) * (t - st) + Apart(a, sa) * Apart(a, sa) * 2.6f; if (d < r * r) return c.Lerp(coat.Lightened(0.4f), 0.75f * Step01(1.6f * (1f - Mathf.Sqrt(d) / r))); }
-                return c.Lerp(points, 0.35f * C01(1f - t * 5f) * Step01((0.2f - Apart(a, 0.75f)) * 6f));
+                float[] zs = { -0.62f, -0.18f, 0.12f, 0.62f }, ys = { 1.18f, 1.28f, 0.98f, 1.2f };
+                for (int i = 0; i < 8; i++) patches.Add((V(i % 2 == 0 ? -0.3f : 0.3f, ys[i / 2] + Rf(rnd, -0.14f, 0.14f), zs[i / 2] + Rf(rnd, -0.13f, 0.13f)), Rf(rnd, 0.17f, 0.3f)));
+                patches.Add((V(Rf(rnd, -0.1f, 0.1f), 1.62f, -0.82f), 0.17f));
             }
-            var hide = new Hide(dapple || pinto ? 40 : 28, 2.3f, (t, a) => 0.07f * Hump((t - 0.15f) / 0.12f, Pair(a, 0.02f) / 0.12f) + 0.075f * Hump((t - 0.83f) / 0.13f, Pair(a, 0.04f) / 0.12f) - 0.04f * Hump((t - 0.62f) / 0.08f, Pair(a, 0.0f) / 0.1f)
-                    + 0.05f * Hump((t - 0.12f) / 0.09f, Apart(a, 0.25f) / 0.07f) - 0.05f * Hump((t - 0.92f) / 0.12f, Apart(a, 0.25f) / 0.02f),
-                new[] { 0f, -0.6f, 0.29f, 0.33f }, new[] { -0.02f, -0.36f, 0.365f, 0.395f }, new[] { -0.035f, -0.08f, 0.385f, 0.385f }, new[] { -0.02f, 0.22f, 0.375f, 0.37f }, new[] { 0.02f, 0.5f, 0.385f, 0.39f }, new[] { 0f, 0.68f, 0.32f, 0.32f });
-            var bb = Beast();
-            hide.Build(bb, Coat, dapple || pinto ? 48 : 30);
-            if (pinto) PatchEdge(bb, hide, patches, white, 18, 0.09f, 0.03f);
-            Fur(bb, hide, -0.1f, 0.04f, 0.64f, 0.86f, 3, 6, 0.11f, 0.03f, (t, a) => Coat(C01(t), a), 3, 0.12f, 0.9f);
-            if (look.Tack) Saddlery(bb, hide, look.SaddleC);
-
-            // ---- the neck: thick at the shoulder, arching up to the poll, the mane falling to one side, roached on the other
-            var nb = Beast();
-            var np = Smooth(new[] { new[] { -0.12f, 0.12f, 0.25f, 0.33f }, new[] { 0.12f, -0.02f, 0.225f, 0.28f }, new[] { 0.38f, -0.2f, 0.18f, 0.215f }, new[] { 0.6f, -0.34f, 0.155f, 0.18f } }, 12);
-            SweepNeck(nb, np, coat, points);
-            Vector3 At(float t, out Vector3 tan, out Vector3 crest, out float depth, out float wide)
+            var spots = new List<(Vector3 At, float R)>();
+            if (dapple)
+                for (int i = 0; i < 120; i++)
+                {
+                    float z = Mathf.Lerp(-0.5f, 0.75f, Hs(i, 1)), y = Mathf.Lerp(0.86f, 1.36f, Hs(i, 2));
+                    spots.Add((V(i % 2 == 0 ? -1f : 1f, y, z), 0.03f + 0.022f * Hs(i, 3)));
+                }
+            Color Coat(Vector3 p)
             {
-                float u = C01(t) * 12f; int i = Math.Min(11, (int)u); float f = u - i; float[] p = np[i], q = np[i + 1];
-                tan = V(0, q[0] - p[0], q[1] - p[1]).Normalized(); crest = V(0, -tan.Z, tan.Y).Normalized(); if (crest.Y < 0f) crest = -crest;
+                float side = Mathf.Abs(p.X);
+                var c = coat.Lerp(coat.Lightened(0.16f), Step01((0.86f - p.Y) * 5f) * Step01((p.Y - 0.66f) * 9f) * (Mathf.Abs(p.Z) < 0.4f ? 1f : 0.4f));
+                c = c.Lerp(points, 0.92f * Step01((0.66f - p.Y) * 3.2f));
+                if (pinto)
+                {
+                    float k = 0f;
+                    foreach (var (at, r) in patches) k = Mathf.Max(k, 1f - (p - at).Length() / r + 0.09f * Mathf.Sin(p.Z * 31f + p.X * 9f) * Mathf.Sin(p.Y * 27f + 1f));
+                    c = c.Lerp(white, Step01(k * 8f + 0.5f));
+                }
+                foreach (var (at, r) in spots)
+                {
+                    if (at.X * p.X <= 0f) continue;
+                    float d = (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z);
+                    if (d < r * r) { c = c.Lerp(coat.Lightened(0.4f), 0.7f * Step01(1.7f * (1f - Mathf.Sqrt(d) / r))); break; }
+                }
+                if (p.Y < 0.5f)
+                {
+                    int leg = (p.Z < 0f ? 0 : 2) + (p.X < 0f ? 0 : 1);
+                    if (Sock(leg)) c = c.Lerp(white, Step01((0.36f - p.Y + 0.025f * Mathf.Sin(p.Z * 70f) + 0.02f * Mathf.Sin(side * 90f + leg)) * 28f));
+                }
+                return c;
+            }
+            var hb = Beast();
+            {
+                var (net, bones) = HorseNet();
+                int v0 = hb.VertexCount;
+                for (int i = 0; i < net.P.Length; i++) { var p = net.P[i]; hb.Vert(p, net.N[i], Coat(p), new Vector2(p.Z * 0.9f + p.X * 0.5f, p.Y + p.X * 0.4f)); }
+                for (int i = 0; i < net.I.Length; i += 3) hb.Tri(v0 + net.I[i], v0 + net.I[i + 1], v0 + net.I[i + 2]);
+                int k = 0;
+                hb.Skin(_ => bones[k++]);
+            }
+            Tuft(hb, coat);
+
+            // ---- hooves with a paler band under the hair, and the feather over them
+            for (int l = 0; l < 4; l++)
+            {
+                bool fore = l < 2; float s = l % 2 == 0 ? -1f : 1f, x = s * (fore ? HorseFrame.ForeX : HorseFrame.HindX); int bone = HorseFrame.Leg0 + 4 * l + 3;
+                var J = fore ? HorseFrame.Fore : HorseFrame.Hind;
+                var q = V(x, 0f, J[4].Z + 0.035f);
+                float[] ys = { 0.092f, 0.088f, 0.078f, 0.012f, 0f, 0f }, rs = { 0.060f, 0.072f, 0.074f, 0.094f, 0.092f, 0f }, ds = { 0.030f, 0.028f, 0.024f, 0f, -0.002f, 0f };
+                var g = new Vector3[6, 16];
+                for (int i = 0; i < 6; i++)
+                    for (int j = 0; j < 16; j++)
+                    {
+                        float a = Mathf.Tau * j / 16f, cs = Mathf.Cos(a);
+                        g[i, j] = q + V(Mathf.Sin(a) * rs[i] * 0.92f, ys[i], ds[i] - cs * rs[i] * (cs > 0f ? 1.12f : 0.92f));
+                    }
+                using (hb.Of(Finish.Leather)) hb.Grid(g, hoof, true, (i, j) => i is 1 or 2 ? hoof.Lightened(0.22f) : i > 3 ? hoof.Darkened(0.2f) : hoof);
+                var hair = Sock(l) ? white : mane.Lerp(points, 0.5f);
+                int rows = Rich ? 3 : 1, n = Rich ? 11 : 7;
+                for (int r = 0; r < rows; r++)
+                    for (int k = 0; k < n; k++)
+                    {
+                        float a = Mathf.Tau * (k + 0.5f * r) / n, back = C01(0.5f + 0.7f * Mathf.Sin(a));
+                        Lock(hb, V(x + Mathf.Cos(a) * 0.056f, 0.195f - 0.026f * r, J[3].Z + 0.002f + Mathf.Sin(a) * 0.058f), V(Mathf.Cos(a), 0.1f, Mathf.Sin(a)).Normalized(), V(0, -1f, 0.1f * Mathf.Sin(a) - 0.12f).Normalized(),
+                            0.075f + 0.06f * back, Rich ? 0.026f : 0.045f, 0.012f, Tone(hair, 0.1f * (Hs(k, r + 7 * l) - 0.5f)), null, 0.3f, 0f, false);
+                    }
+                hb.Skin(bone);
+            }
+
+            // ---- the mane: each lock runs from the crest over the side of the neck
+            Vector3 At(float t, out Vector3 crest, out float depth, out float wide)
+            {
+                float u = C01(t) * 12f; int i = Math.Min(11, (int)u); float f = u - i; float[] p = neckLine[i], q = neckLine[i + 1];
+                var tan = V(0, q[0] - p[0], q[1] - p[1]).Normalized(); crest = V(0, -tan.Z, tan.Y).Normalized(); if (crest.Y < 0f) crest = -crest;
                 depth = Mathf.Lerp(p[3], q[3], f); wide = Mathf.Lerp(p[2], q[2], f);
                 return V(0, Mathf.Lerp(p[0], q[0], f), Mathf.Lerp(p[1], q[1], f));
             }
-            // each lock runs from the crest over the side of the neck
             int locks = Rich ? 15 : 8;
             for (int layer = 0; layer < 3; layer++)
                 for (int k = 0; k < locks; k++)
                 {
-                    int q = layer * 40 + k; float t = 0.04f + 1.0f * (k + 0.33f * layer) / locks, sx = layer == 2 && k % 2 == 0 ? -1f : 1f, turn = (layer == 2 ? 0.8f : 1.75f - 0.3f * layer) * (0.8f + 0.35f * Hs(q)), slip = 0.1f + 0.12f * Hs(q, 2);
+                    int q = layer * 40 + k; float t = 0.16f + 0.88f * (k + 0.33f * layer) / locks, sx = layer == 2 && k % 2 == 0 ? -1f : 1f, turn = (layer == 2 ? 0.8f : 1.75f - 0.3f * layer) * (0.8f + 0.35f * Hs(q)), slip = 0.1f + 0.12f * Hs(q, 2);
                     var pts = new Vector3[5]; var ups = new Vector3[5];
                     for (int i = 0; i < 5; i++)
                     {
                         float f = i / 4f, th = -0.12f * sx + turn * f * sx + (Hs(q, 3) - 0.5f) * 0.2f * f;
-                        var c = At(t - slip * f, out _, out var crest, out float depth, out float wide);
+                        var c = At(t - slip * f, out var crest, out float depth, out float wide);
                         ups[i] = (crest * Mathf.Cos(th) + Vector3.Right * Mathf.Sin(th)).Normalized();
                         pts[i] = c + crest * (Mathf.Cos(th) * depth) + V(Mathf.Sin(th) * wide * 1.02f, 0f, 0f) + ups[i] * (0.008f + 0.011f * layer + 0.016f * Mathf.Sin(Mathf.Pi * f) + 0.02f * f * f);
                     }
                     float w = Rich ? 0.04f : 0.07f;
-                    nb.Sweep(pts, new[] { w * 0.55f, w, w * 0.95f, w * 0.62f, 0f }, new[] { 0.02f, 0.024f, 0.02f, 0.013f, 0f }, Hair((Hs(q, 1) - 0.5f) * 0.16f), Rich ? 6 : 4, ups, 2f, false, (r, m) => Hair((Hs(q, 1) - 0.5f) * 0.16f - 0.1f + 0.16f * (r / 4f) + 0.03f * layer));
+                    hb.Sweep(pts, new[] { w * 0.55f, w, w * 0.95f, w * 0.62f, 0f }, new[] { 0.02f, 0.024f, 0.02f, 0.013f, 0f }, Hair((Hs(q, 1) - 0.5f) * 0.16f), Rich ? 6 : 4, ups, 2f, false, (r, m) => Hair((Hs(q, 1) - 0.5f) * 0.16f - 0.1f + 0.16f * (r / 4f) + 0.03f * layer));
+                    Vector3 root = pts[0]; float len = root.DistanceTo(pts[4]);
+                    hb.Skin(p => ManeBones(p, p.DistanceTo(root) / len));
                 }
-            if (look.Tack)       // the breast strap's upper end, and a rosette of ribbon in the mane
+            if (look.Tack)       // a rosette of ribbon in the mane
             {
-                var c = At(0.78f, out _, out var crest, out float d, out _);
-                using (nb.Of(Finish.Cloth)) for (int k = 0; k < 6; k++) { float a = Mathf.Tau * k / 6f; nb.Ellipsoid(c + crest * d * 0.92f + V(0.1f, 0f, 0) + V(0, Mathf.Cos(a), Mathf.Sin(a)) * 0.026f, V(0.012f, 0.02f, 0.02f), look.SaddleC, 4, 7); }
-                using (nb.Of(Finish.Metal)) nb.Sphere(c + crest * d * 0.92f + V(0.112f, 0, 0), 0.014f, Palette.Gold, 4, 7);
+                var c = At(0.78f, out var crest, out float d, out _);
+                using (hb.Of(Finish.Cloth)) for (int k = 0; k < 6; k++) { float a = Mathf.Tau * k / 6f; hb.Ellipsoid(c + crest * d * 0.92f + V(0.1f, 0f, 0) + V(0, Mathf.Cos(a), Mathf.Sin(a)) * 0.026f, V(0.012f, 0.02f, 0.02f), look.SaddleC, 4, 7); }
+                using (hb.Of(Finish.Metal)) hb.Sphere(c + crest * d * 0.92f + V(0.112f, 0, 0), 0.014f, Palette.Gold, 4, 7);
+                hb.Skin(p => ManeBones(p, 0f));
             }
 
             // ---- the head: a broad forehead, a round jowl, a straight nose, a soft muzzle
-            var hb = Beast();
             hb.Finishes = new() { (muzzle, Finish.Skin) };
+            var poll = new Transform3D(new Basis(Vector3.Right, -HorseFrame.HeadHang), V(0, HorseFrame.NeckAt[2].Y, HorseFrame.NeckAt[2].Z));
+            var headXf = hb.PushXf(poll);
             var skull = new Hide(20, 2.35f, (t, a) => 0.11f * Hump((t - 0.18f) / 0.17f, Pair(a, 0.93f) / 0.1f) - 0.05f * Hump((t - 0.6f) / 0.16f, Pair(a, 0.06f) / 0.1f) + 0.07f * Hump((t - 0.95f) / 0.1f, Pair(a, 0.03f) / 0.1f) + 0.03f * Hump((t - 0.45f) / 0.2f, Apart(a, 0.25f) / 0.05f),
                 new[] { 0.04f, 0.04f, 0.165f, 0.18f }, new[] { 0.05f, -0.12f, 0.192f, 0.21f }, new[] { 0.015f, -0.3f, 0.15f, 0.16f }, new[] { -0.03f, -0.43f, 0.13f, 0.125f }, new[] { -0.042f, -0.53f, 0.137f, 0.122f });
             skull.Build(hb, (t, a) =>
             {
-                var c = Coat(0.5f, a).Lerp(coat, dapple ? 1f : 0f).Lerp(muzzle, Step01((t - 0.72f) * 5f));
+                var c = coat.Lerp(muzzle, Step01((t - 0.72f) * 5f));
+                if (pinto) c = c.Lerp(white, Step01(4f * (0.5f - Mathf.Sqrt(Mathf.Pow((t - 0.1f) / 0.55f, 2f) + Mathf.Pow(Apart(a, 0.42f) / 0.3f, 2f)))));
                 if (dapple || look.Pattern == "solid") c = c.Lerp(points, 0.55f * Step01((t - 0.8f) * 6f));
                 float w = 0.03f + 0.012f * Mathf.Sin(t * 17f);
                 if (blaze && t > 0.12f) c = c.Lerp(white, Step01((w + 0.012f - Apart(a, 0.25f)) * 60f));
@@ -135,7 +190,6 @@ namespace Hearthwick.Ambient
             {
                 Nostril(hb, skull, 1.015f, 0.25f - s * 0.135f, s, 0.027f, muzzle.Darkened(0.14f), C("#33272a"));
                 Eye(hb, V(s * 0.17f, 0.088f, -0.208f), V(s, 0.12f, -0.5f), 0.053f, look.Coat % 4 == 3 ? C("#5f86a8") : C("#5a3520"), coat.Darkened(0.22f), 1.12f, false, 0.12f);
-                Ear(hb, V(s * 0.092f, 0.215f, 0.02f), V(s * 0.24f, 1f, -0.12f), V(-s, 0, 0), 0.21f, 0.052f, coat, Pink, 0.75f, 0f, coat.Lightened(0.35f));
             }
             // the forelock, falling between the ears down the brow
             int fl = Rich ? 11 : 6;
@@ -177,59 +231,57 @@ namespace Hearthwick.Ambient
                     }
                 using (hb.Of(Finish.Metal)) for (int k = 0; k < 5; k++) { var (p, n, _) = skull.On(0.2f, 0.25f + (k - 2) * 0.045f); hb.Sphere(p + n * 0.011f, 0.0085f, Palette.Gold, 4, 6); }
             }
+            hb.Skin(HorseFrame.Head);
+            foreach (float s in Sides)
+            {
+                Ear(hb, V(s * 0.092f, 0.215f, 0.02f), V(s * 0.24f, 1f, -0.12f), V(-s, 0, 0), 0.21f, 0.052f, coat, Pink, 0.75f, 0f, coat.Lightened(0.35f));
+                hb.Skin(s < 0f ? HorseFrame.EarL : HorseFrame.EarR);
+            }
+            headXf.Dispose();
+            hb.Finishes = null;
 
             // ---- the tail: a full plume of locks from the dock
-            var tb = Beast();
-            var path = Smooth(new[] { new[] { 0f, 0.02f, -0.12f }, new[] { 0f, 0f, 0.1f }, new[] { 0f, -0.2f, 0.22f }, new[] { 0f, -0.5f, 0.24f }, new[] { 0f, -0.76f, 0.19f } }, 14);
-            Vector3 Tp(int i) => V(path[i][0], path[i][1], path[i][2]);
-            var tw = new float[15]; var tps = new Vector3[15];
-            for (int i = 0; i < 15; i++) { tps[i] = Tp(i); tw[i] = 0.055f + 0.035f * Mathf.Sin(Mathf.Pi * i / 14f); }
-            tb.Sweep(tps, tw, tw, mane.Darkened(0.12f), 8);
-            for (int i = 2; i < 15; i += Rich ? 1 : 2)
+            var T = HorseFrame.TailAt;
+            var path = Smooth(new[] { new[] { T[0].Y, T[0].Z - 0.10f }, new[] { T[0].Y, T[0].Z }, new[] { T[1].Y, T[1].Z }, new[] { T[2].Y, T[2].Z }, new[] { T[3].Y, T[3].Z }, new[] { T[4].Y, T[4].Z } }, 16);
+            var tw = new float[17]; var tps = new Vector3[17];
+            for (int i = 0; i < 17; i++) { tps[i] = V(0, path[i][0], path[i][1]); tw[i] = 0.05f + 0.038f * Mathf.Sin(Mathf.Pi * i / 16f); }
+            hb.Sweep(tps, tw, tw, mane.Darkened(0.12f), 8);
+            for (int i = 2; i < 17; i += Rich ? 1 : 2)
             {
-                var t = (tps[Math.Min(14, i + 1)] - tps[i - 1]).Normalized(); var u = t.Cross(Vector3.Right).Normalized(); int n = Rich ? 6 : 4;
+                var t = (tps[Math.Min(16, i + 1)] - tps[i - 1]).Normalized(); var u = t.Cross(Vector3.Right).Normalized(); int n = Rich ? 6 : 4;
                 for (int k = 0; k < n; k++)
                 {
                     float a = Mathf.Tau * (k + 0.5f * (i % 2)) / n; int q = i * 7 + k; var o = (Vector3.Right * Mathf.Cos(a) + u * Mathf.Sin(a)).Normalized();
-                    Lock(tb, tps[i] + o * tw[i] * 0.75f, o, t, (i > 10 ? 0.3f : 0.36f) * (0.8f + 0.4f * Hs(q)), Rich ? 0.044f : 0.07f, 0.024f, Hair((Hs(q, 1) - 0.5f) * 0.16f), null, 0.06f, (Hs(q, 2) - 0.5f) * 0.45f);
+                    Lock(hb, tps[i] + o * tw[i] * 0.75f, o, t, (i > 11 ? 0.3f : 0.36f) * (0.8f + 0.4f * Hs(q)), Rich ? 0.044f : 0.07f, 0.024f, Hair((Hs(q, 1) - 0.5f) * 0.16f), null, 0.06f, (Hs(q, 2) - 0.5f) * 0.45f);
                 }
             }
-
-            // ---- the legs: a muscled forearm or thigh narrowing to the knee; a slim cannon, a feathered fetlock, a banded hoof
-            Mesh Upper(bool hind)
-            {
-                float m = hind ? 1.15f : 1f;
-                var ub = Beast();
-                var prof = Prof(0f, 0.16f, 0.13f * m, 0.12f, 0.165f * m, 0f, 0.158f * m, -0.13f, 0.12f, -0.27f, 0.096f, -0.345f, 0.1f, -0.385f, 0.112f, -0.42f, 0.1f, -0.455f, 0f, -0.475f);
-                ub.Lathe(Vector3.Zero, prof, coat, 14, hind ? 1.25f : 1.1f, colorAt: (i, j) => coat.Lerp(points, 0.7f * C01((i - 3) / 5f)));
-                return ub.ToMesh();
-            }
-            Mesh Shin(bool sock)
-            {
-                var lb = Beast();
-                Color shin = sock ? white : points, up = sock ? coat : points;
-                lb.Lathe(Vector3.Zero, Prof(0f, 0.055f, 0.092f, 0.03f, 0.104f, -0.005f, 0.098f, -0.045f, 0.078f, -0.085f, 0.071f, -0.16f, 0.073f, -0.225f, 0.095f, -0.27f, 0.092f, -0.305f, 0.1f, -0.345f), shin, 14, colorAt: (i, j) => up.Lerp(shin, sock ? C01((i - 3 + 0.5f * (j % 2)) / 1.5f) : 1f));
-                using (lb.Of(Finish.Leather))
-                    lb.Lathe(V(0, 0, -0.008f), Prof(0.098f, -0.33f, 0.116f, -0.342f, 0.118f, -0.352f, 0.126f, -0.385f, 0.127f, -0.392f, 0.14f, -0.436f, 0.143f, -0.45f, 0.134f, -0.455f, 0f, -0.455f), hoof, 16, colorAt: (i, j) => i is 1 or 2 ? hoof.Lightened(0.22f) : i == 4 ? hoof.Darkened(0.15f) : hoof);
-                Cuff(lb, -0.255f, 0.09f, 0.09f, 9, 0.13f, 0.034f, sock ? white : mane.Lerp(points, 0.5f), 1, 0.24f);
-                for (int k = 0; k < 4; k++) Lock(lb, V((k - 1.5f) * 0.024f, -0.225f, 0.07f), Vector3.Back, V((k - 1.5f) * 0.15f, -1f, 0.35f).Normalized(), 0.15f, 0.026f, 0.018f, sock ? white : mane.Lerp(points, 0.5f), null, 0.2f);
-                return lb.ToMesh();
-            }
-            var plainShin = Shin(false);
-            var sockShin = socks || pinto ? Shin(true) : plainShin;
-            return new HorseParts(bb.ToMesh(), nb.ToMesh(), hb.ToMesh(), tb.ToMesh(), Upper(false), Upper(true), sockShin, socks ? sockShin : plainShin);
+            hb.Skin(TailBones);
+            if (look.Tack) using (hb.PushXf(V(0, HorseBack.Up, 0))) Saddlery(hb, new HorseBack(), look.SaddleC);
+            if (look.Tack) Reins(hb);
+            return hb.ToMesh();
         }
 
-        /// <summary>The neck's own shape: muscle along its sides, the windpipe's hollow, darker toward the chest.</summary>
-        static void SweepNeck(MeshBuilder b, float[][] k, Color coat, Color points)
+        /// <summary>A little fur on the breast, between the forelegs.</summary>
+        static void Tuft(MeshBuilder b, Color coat)
         {
-            var path = new Vector3[k.Length]; var w = new float[k.Length]; var d = new float[k.Length];
-            for (int i = 0; i < k.Length; i++) { path[i] = V(0, k[i][0], k[i][1]); w[i] = k[i][2]; d[i] = k[i][3]; }
-            b.Sweep(path, w, d, coat, 18, null, 2.2f, true, (i, j) => coat.Lerp(points, 0.2f * C01(0.5f - 0.5f * Mathf.Sin(Mathf.Tau * j / 18f))));
+            if (!Rich) return;
+            for (int r = 0; r < 3; r++)
+                for (int k = 0; k < 6; k++)
+                {
+                    float x = (k + 0.5f * (r % 2) - 2.75f) * 0.045f, y = 0.98f - 0.07f * r, z = -1.05f;
+                    for (int i = 0; i < 24; i++) z += Mathf.Max(0f, HorseField(V(x, y, z))) * 0.8f;
+                    const float e = 0.01f;
+                    var n = V(HorseField(V(x + e, y, z)) - HorseField(V(x - e, y, z)), HorseField(V(x, y + e, z)) - HorseField(V(x, y - e, z)), HorseField(V(x, y, z + e)) - HorseField(V(x, y, z - e))).Normalized();
+                    Lock(b, V(x, y, z), n, V(x * 0.5f, -1f, -0.1f).Normalized(), 0.1f, 0.03f, 0.008f, Tone(coat, 0.05f * (Hs(k, r) - 0.5f)), null, 0.1f, 0f, false, 0.9f);
+                }
+            b.Skin(HorseBones);
         }
+
+        /// <summary>The stirrup's tread, under a rider's boot (CharacterRig, RigPose.Ride), from HorseBack.Up: x to either side.</summary>
+        static readonly Vector3 Tread = new(0.295f, 0.212f, -0.205f);
 
         /// <summary>The saddle cloth with its embroidered border and tassels, the girth, the saddle and what is tied behind it.</summary>
-        static void Saddlery(MeshBuilder b, Hide h, Color cloth)
+        static void Saddlery(MeshBuilder b, IHide h, Color cloth)
         {
             Color thread = cloth.Luminance > 0.55f ? C("#a8322c") : C("#f2d59a"), leather = Strapping, trim = cloth.Darkened(0.25f);
             // the cloth: over the back and down both sides, its hem scalloped
@@ -282,6 +334,7 @@ namespace Hearthwick.Ambient
             {
                 var (p, n, _) = h.On(-0.1f, 0.75f); b.Ellipsoid(p + n * 0.02f, V(0.045f, 0.045f, 0.02f), Palette.Gold, 7, 12); b.Sphere(p + n * 0.04f, 0.015f, cloth, 5, 8);
             }
+            b.Skin(HorseBones);
             // the saddle: a seat dished between a pommel and a cantle, its flaps down the sides
             using (b.Of(Finish.Leather))
             {
@@ -311,7 +364,7 @@ namespace Hearthwick.Ambient
                             var (p, n, _) = h.On(Mathf.Lerp(0.46f, t, w / 0.17f), s < 0f ? a : 0.5f - a); f[i, j] = p + n * 0.026f;
                         }
                     b.Grid(f, leather, false, (i, j) => i == 7 || j is 0 or 7 ? leather.Darkened(0.2f) : leather, (i, j) => V(0, 0, -0.08f));
-                    b.Sweep(new[] { V(s * 0.4f, 0.26f, -0.1f), V(s * 0.436f, 0.1f, -0.1f), V(s * 0.45f, -0.06f, -0.1f) }, new[] { 0.024f, 0.024f, 0.024f }, new[] { 0.006f, 0.006f, 0.006f }, leather.Darkened(0.28f), 6, new[] { V(s, 0, 0), V(s, 0, 0), V(s, 0, 0) });
+                    b.Sweep(new[] { V(s * 0.2f, 0.42f, Tread.Z), V(s * 0.27f, 0.385f, Tread.Z), V(s * (Tread.X - 0.01f), Tread.Y + 0.145f, Tread.Z) }, new[] { 0.024f, 0.024f, 0.02f }, new[] { 0.006f, 0.006f, 0.006f }, leather.Darkened(0.28f), 6, new[] { V(s, 1f, 0), V(s, 0.6f, 0), V(s, 0, 0) });
                 }
                 // the horn of the pommel
                 b.Lathe(V(0, 0.585f, -0.325f), Prof(0f, 0.075f, 0.036f, 0.066f, 0.042f, 0.05f, 0.022f, 0.03f, 0.026f, -0.01f), leather.Darkened(0.12f), 10);
@@ -319,10 +372,12 @@ namespace Hearthwick.Ambient
             using (b.Of(Finish.Metal))
                 foreach (float s in Sides)
                 {
-                    var iron = new List<Vector3> { V(s * 0.45f, -0.06f, -0.1f), V(s * 0.45f, -0.1f, -0.155f), V(s * 0.45f, -0.19f, -0.17f), V(s * 0.45f, -0.2f, -0.1f), V(s * 0.45f, -0.19f, -0.03f), V(s * 0.45f, -0.1f, -0.045f), V(s * 0.45f, -0.06f, -0.1f) };
-                    b.Tube(iron, 0.011f, Palette.Iron.Lightened(0.15f), 6, false);
-                    b.RoundBox(V(s * 0.45f, -0.198f, -0.1f), V(0.075f, 0.014f, 0.125f), 0.006f, Palette.Iron, 1);
-                    b.Slab(V(s * 0.448f, 0.08f, -0.1f), Vector3.Back, V(s, 0, 0), V(0.05f, 0.036f, 0.01f), Palette.Gold, true);
+                    // (across the boot, an arch from side to side of it)
+                    Vector3 At(float x, float y) => V(s * (Tread.X + x), Tread.Y + y, Tread.Z);
+                    var iron = new List<Vector3> { At(-0.068f, 0f), At(-0.07f, 0.05f), At(-0.045f, 0.115f), At(0f, 0.148f), At(0.045f, 0.115f), At(0.07f, 0.05f), At(0.068f, 0f) };
+                    b.Tube(iron, 0.0105f, Palette.Iron.Lightened(0.15f), 6, false);
+                    b.RoundBox(At(0f, 0f), V(0.15f, 0.016f, 0.075f), 0.006f, Palette.Iron, 1);
+                    b.Slab(V(s * 0.285f, 0.385f, Tread.Z), Vector3.Back, V(s, 0.5f, 0).Normalized(), V(0.05f, 0.036f, 0.01f), Palette.Gold, true);
                 }
             // a rolled blanket tied behind the cantle
             using (b.Of(Finish.Cloth))
@@ -337,6 +392,30 @@ namespace Hearthwick.Ambient
                     for (int i = 0; i <= 12; i++) ring.Add(V(s * 0.165f, 0.445f + Mathf.Cos(Mathf.Tau * i / 12f) * 0.08f, 0.3f + Mathf.Sin(Mathf.Tau * i / 12f) * 0.08f));
                     b.Tube(ring, 0.011f, leather.Darkened(0.2f), 5, false);
                 }
+            b.Skin(HorseFrame.Loin);
+        }
+
+        /// <summary>The reins as they lie on its neck, from the bit to where a rider picks them up, and over it to the other side.</summary>
+        static void Reins(MeshBuilder b)
+        {
+            const int n = HorseFrame.ReinJoints;
+            var strap = Strapping.Darkened(0.15f);
+            for (int side = 0; side < 2; side++)
+            {
+                var pts = new Vector3[n]; var ups = new Vector3[n]; var w = new float[n]; var d = new float[n];
+                for (int k = 0; k < n; k++)
+                {
+                    var p = HorseFrame.ReinRest[side * n + k]; pts[k] = V(p.X, p.Y, p.Z);
+                    ups[k] = k < 6 ? V(side == 0 ? -1f : 1f, 0.15f, 0) : k == 6 ? V(side == 0 ? -0.6f : 0.6f, 0.8f, 0) : Vector3.Up; w[k] = 0.011f; d[k] = 0.0045f;
+                }
+                using (b.Of(Finish.Leather)) b.Sweep(pts, w, d, strap, 5, ups);
+                b.Skin(p =>
+                {
+                    int best = 0;
+                    for (int k = 1; k < n; k++) if (p.DistanceSquaredTo(pts[k]) < p.DistanceSquaredTo(pts[best])) best = k;
+                    return MeshBuilder.Bones.One(HorseFrame.Rein0 + side * n + best);
+                });
+            }
         }
 
         /// <summary>The front or the back of a saddle's dish: from its edge down to its foot.</summary>
