@@ -1,7 +1,7 @@
 // How a horse moves: the bones of its frame (Model/HorseFrame.cs) placed every frame from how fast it goes, turns, climbs and
 // falls, grazes and stands about. All of it follows from where it is and its state, so a remote copy, a ridden one and one
 // with a player in it move alike and nothing of it is sent. The hooves stand on the ground they are on, whatever its slope.
-// Far from the camera it is worked out in fewer frames. Whoever sits on it goes with its back (CharacterRig.Seat).
+// Far from the camera, and out of its sight, it is worked out in fewer frames. Whoever sits on it goes with its back (CharacterRig.Seat).
 using System;
 using Godot;
 using Hearthwick.Ambient;
@@ -10,6 +10,7 @@ using Hearthwick.Art;
 using Hearthwick.Characters;
 using Hearthwick.Core;
 using Hearthwick.Horses.Model;
+using Hearthwick.World;
 
 namespace Hearthwick.Horses
 {
@@ -76,7 +77,7 @@ namespace Hearthwick.Horses
             float far = cam == null ? 0f : cam.GlobalPosition.DistanceTo(GlobalPosition);
             waited += dt;
             var rider = Rider?.Rig ?? PuppetRider;
-            if (rider == null && waited < (far > 260f ? 0.25f : far > 130f ? 0.08f : far > 70f ? 0.03f : 0f)) return;
+            if (rider == null && waited < 0.25f && (waited < (far > 260f ? 0.25f : far > 130f ? 0.08f : far > 70f ? 0.03f : 0f) || !Sight.Sees(GlobalPosition, 2f, 2.4f))) return;
             dt = waited; waited = 0f;
             Move(dt, far);
             Bend();

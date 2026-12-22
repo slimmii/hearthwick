@@ -3,6 +3,7 @@
 // glances, blinking, jumping, riding, sitting, swimming and a few emotes. Faces -Z (Godot's forward). How the feet step and the
 // hips ride at every speed is Model/Stride.cs (a foot that carries stands still on the ground); the legs reach them by
 // two-bone IK. Standing, the lower sole is kept on the floor, so the feet never hover. The swim strokes are in CharacterRig.Swim.cs.
+// Out of sight only its time and its stride go on (Watched): how it stands is worked out once somebody can see it.
 //
 // Pivots: Body (hips) > Torso mesh, Skirt (long skirts, lifted when riding / sitting), Back (capes, flow with speed),
 // Head (at the neck) > Eyes (Open / Closed / Happy), ArmL/R (shoulders) > Elbow, LegL/R (hips) > Knee > Ankle.
@@ -61,7 +62,15 @@ namespace Hearthwick.Characters
         /// <summary>Sitting: how far the seat runs on in front of the hips (metres, Building/Model/Seating.cs). Short, the
         /// shins hang down past its front edge; deep, the legs lie out along it.</summary>
         public float SitReach = 0.11f;
-        public bool Animate = true;
+        /// <summary>Off (far away), it holds still and costs nothing.</summary>
+        public bool Animate
+        {
+            get => animate;
+            set { if (animate == value) return; animate = value; if (value) SetProcess(true); }
+        }
+        bool animate = true;
+        /// <summary>Posed whether anybody sees it or not (the player's own: things go by its hands and feet).</summary>
+        public bool Always;
         /// <summary>No random blinks or glances (galleries, screenshots).</summary>
         public bool Still;
 
@@ -90,6 +99,7 @@ namespace Hearthwick.Characters
         MeshInstance3D thighL, thighR, shinL, shinR;
         float airT, fellAt, landT = 9f, landing;   // how long in the air and how fast it came down last; since it landed, and how hard
         bool leadLeft, gaitHeld;                    // the leg that goes first over what it jumps; the gait's own change is not followed this frame
+        bool unposed = true, stage;                 // out of sight till now, its joints where they were; it stands in a viewport of its own
         const float HeadLift = 0.016f;
         /// <summary>How far the hips rise above SeatHeight when riding, to sit on top of the saddle.</summary>
         const float RideLift = 0.15f;
@@ -103,6 +113,7 @@ namespace Hearthwick.Characters
             if (Mermaid) { a = a.Clone(); a.AsMermaid = true; }
             foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
             Array.Clear(gaitWas);
+            unposed = true;
             freeY = HipY; freeZ = 0f;
             flipWas = 0f; whirlWas = 0f; stretchWas = 1f;
             tw = TorsoW * Mathf.Clamp(a.Build, 0.8f, 1.3f);
@@ -293,11 +304,10 @@ namespace Hearthwick.Characters
 
         public override void _Process(double delta)
         {
-            if (!Animate || body == null) return;
+            if (!animate) { SetProcess(false); return; }
+            if (body == null) return;
             float dt = (float)Math.Min(delta, 0.05);
             time += dt;
-            // smoothing for pose changes (jump, ride, wave); the gait itself is followed exactly (see Drive)
-            float k = 1f - Mathf.Exp(-dt * 22f);
 
             // ---- in the water: the swim strokes blend in over the land pose; wading deep (knee to chest) lifts the arms
             // out of the water and the knees higher
@@ -348,12 +358,18 @@ namespace Hearthwick.Characters
             float cycleWas = cycle;
             if (gait > 0.001f) cycle = (cycle + dt * st.Cadence) % 1f;
             else cycle = 0.13f;   // (setting off with the right foot)
-            // a heel strikes the floor: the left at the turn of the cycle, the right half way (Footprints)
-            if (Stepped != null && canWalk && gait > 0.5f)
-            {
-                if (cycle < cycleWas) Stepped(this, -1);
-                else if (cycleWas < 0.5f && cycle >= 0.5f) Stepped(this, 1);
-            }
+            // a heel strikes the floor: the left at the turn of the cycle, the right half way (told below, once the feet are there)
+            int heel = !canWalk || gait <= 0.5f ? 0 : cycle < cycleWas ? -1 : cycleWas < 0.5f && cycle >= 0.5f ? 1 : 0;
+            turnLean = Mathf.Lerp(turnLean, Mathf.Clamp(turnRate * 0.035f * gait * Mathf.Clamp(Speed / 4f, 0f, 1.5f), -0.24f, 0.24f), 1f - Mathf.Exp(-dt * 8f));
+            // (the wing banks into a turn, and back level after it: Paragliding/Model/Glider.cs)
+            GlideBank = Mathf.Lerp(GlideBank, Pose == RigPose.Glide ? Hearthwick.Paragliding.Model.Glider.Bank(yawRate, Speed) : 0f, 1f - Mathf.Exp(-dt * 3f));
+
+            // ---- how it stands, if anybody can see it (or its foot is about to leave a print)
+            if (!Watched(here, size) && (heel == 0 || Stepped == null || Hearthwick.World.Sight.Blind)) { unposed = true; return; }
+            // smoothing for pose changes (jump, ride, wave), but come into sight it stands at once as it should by now;
+            // the gait itself is followed exactly (see Drive)
+            float ease = unposed ? 1f : dt, k = 1f - Mathf.Exp(-ease * 22f);
+            unposed = false;
             var footL = st.At(cycle);
             var footR = st.At(cycle + 0.5f);
             float run1 = st.Run * gait, run = run1 + 0.25f * st.Sprint * gait, walk = (1f - st.Run) * gait * Mathf.Clamp(pace, 0f, 1f);
@@ -361,7 +377,6 @@ namespace Hearthwick.Characters
 
             // leaning into the run and into a turn, forward as it speeds up, back as it brakes
             float bodyPitch = (-0.03f - 0.08f * st.Run - 0.1f * st.Sprint) * gait - Mathf.Clamp(push * 0.016f, -0.13f, 0.13f) * gait + 0.02f * run1 * beat - 0.24f * land;
-            turnLean = Mathf.Lerp(turnLean, Mathf.Clamp(turnRate * 0.035f * gait * Mathf.Clamp(Speed / 4f, 0f, 1.5f), -0.24f, 0.24f), 1f - Mathf.Exp(-dt * 8f));
             // the weight goes over the foot that carries, hips and shoulders twist against it
             float rock = (0.055f * walk + 0.022f * run1) * over, bodyX = -(0.016f * walk + 0.008f * run1) * over;
             float bodyRoll = rock + turnLean;
@@ -399,8 +414,6 @@ namespace Hearthwick.Characters
             float capeX = -0.06f - 0.25f * gait - 0.35f * run1 - (0.03f * gait + 0.05f * run1) * beat;
             bool happy = false, asleep = false;
 
-            // (the wing banks into a turn, and back level after it: Paragliding/Model/Glider.cs)
-            GlideBank = Mathf.Lerp(GlideBank, Pose == RigPose.Glide ? Hearthwick.Paragliding.Model.Glider.Bank(yawRate, Speed) : 0f, 1f - Mathf.Exp(-dt * 3f));
             if (!Grounded && Pose == RigPose.Normal)
             {
                 // off the push of one leg, the other knee driving up and the arms against them (from a stand both knees and both
@@ -744,7 +757,7 @@ namespace Hearthwick.Characters
                 if (on > 0f) { skX *= 1f - on; skSX = Mathf.Lerp(skSX, 1f + 0.32f * drape.Spread, on); skSXZ = Mathf.Lerp(skSXZ, 1f, on); skSY = Mathf.Lerp(skSY, 1f, on); }
                 float drop = !Grounded && Pose == RigPose.Normal ? Mathf.Clamp(-VerticalSpeed / 7f, -0.2f, 1f) : 0f;
                 static SkirtDrape.Leg Joints(Node3D l, Node3D n, Node3D f) => new(l.Rotation.X, n.Rotation.X, f.Rotation.X);
-                drape.Step(dt, Joints(legL, kneeL, ankleL), Joints(legR, kneeR, ankleR), 0.04f * walk + run1 * (0.13f - 0.06f * beat), 0.5f * Mathf.Max(0f, drop) + 0.06f * Mathf.Clamp(Mathf.Abs(turnRate) / 5f, 0f, 1f) + 0.12f * land, on);
+                drape.Step(ease, Joints(legL, kneeL, ankleL), Joints(legR, kneeR, ankleR), 0.04f * walk + run1 * (0.13f - 0.06f * beat), 0.5f * Mathf.Max(0f, drop) + 0.06f * Mathf.Clamp(Mathf.Abs(turnRate) / 5f, 0f, 1f) + 0.12f * land, on);
                 // (nobody sees the thighs under it, so nothing of them shows through a fold either; hung in the glider one does)
                 bool hidden = on >= 0.5f && Pose != RigPose.Glide;
                 thighL.Visible = thighR.Visible = !hidden && Pose != RigPose.Ride;
@@ -760,12 +773,12 @@ namespace Hearthwick.Characters
             }
             Lerp(skirt, skX, 0, skZ, k);
             skirt.Scale = skirt.Scale.Lerp(new Vector3(skSX, skSY, skSXZ), k);
-            Lerp(back, capeX, 0, -bodyRoll * 0.5f, 1f - Mathf.Exp(-dt * 9f));
+            Lerp(back, capeX, 0, -bodyRoll * 0.5f, 1f - Mathf.Exp(-ease * 9f));
             // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
             // a wave mid-stride); in the air, riding or sitting the pose places the hips
             // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
             bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer or RigPose.Trance or RigPose.Touch) && swimW <= 0.02f && climbW <= 0.02f;
-            plant = Mathf.MoveToward(plant, planted ? 1f : 0f, dt * 8f);
+            plant = Mathf.MoveToward(plant, planted ? 1f : 0f, ease * 8f);
             freeY = Mathf.Lerp(freeY, bodyY, k);
             freeZ = Mathf.Lerp(freeZ, bodyZ, k);
             // (running, the hips are where the stride has them, off the ground between two steps, the soles never under it)
@@ -782,7 +795,7 @@ namespace Hearthwick.Characters
             // a front flip: the whole figure turns once about its middle, slow into the turn and out of it. Cut short (into
             // the water, onto a ladder), it comes upright the short way
             if (Flip > 0f) flipAng = -(Mathf.Tau * Flip - 0.6f * Mathf.Sin(Mathf.Tau * Flip));
-            else if (flipAng != 0f) flipAng = Mathf.MoveToward(Mathf.Wrap(flipAng, -Mathf.Pi, Mathf.Pi), 0f, dt * 16f);
+            else if (flipAng != 0f) flipAng = Mathf.MoveToward(Mathf.Wrap(flipAng, -Mathf.Pi, Mathf.Pi), 0f, ease * 16f);
             if (flipAng != 0f)
             {
                 body.Rotation += new Vector3(flipAng, 0, 0);
@@ -811,6 +824,18 @@ namespace Hearthwick.Characters
             eyesOpen.Visible = !closed && !happy;
             eyesClosed.Visible = closed;
             eyesHappy.Visible = happy;
+            if (heel != 0) Stepped?.Invoke(this, heel);
+        }
+
+        public override void _EnterTree() => stage = GetViewport() != GetTree().Root;
+
+        /// <summary>Is how it stands worth working out this frame: does anybody see it, or its shadow? What its hands or its feet are
+        /// for (a rod, reins, oars, a splash) goes by where they are, so in the poses for that it is always posed.</summary>
+        bool Watched(Vector3 at, float size)
+        {
+            if (Always || Still || stage || swimW > 0f || climbW > 0f || Hold != RigHold.None || Flip > 0f || Whirl != 0f || Stretch != 1f) return true;
+            if (Pose is not (RigPose.Normal or RigPose.Sit or RigPose.Sleep or RigPose.Wave or RigPose.Cheer or RigPose.Hammer or RigPose.Ladder)) return true;
+            return !Hearthwick.World.Sight.Blind && IsVisibleInTree() && Hearthwick.World.Sight.Sees(at, 1.7f * size, 1.5f * size);
         }
 
         /// <summary>Eases a joint toward its target without lagging the gait: the gait's own change this frame is applied

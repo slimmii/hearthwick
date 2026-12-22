@@ -40,6 +40,8 @@ namespace Hearthwick.Villagers
         public int Seed;
         IAvatar talkTo;
         public float Speed => speed;
+        /// <summary>Far from everyone: the time it has not walked yet.</summary>
+        public double Waited;
 
         public Villager(Appearance look, int seed) { Look = look; rnd = new Random(seed); }
         public Villager() : this(new Appearance(), 0) { }
@@ -368,7 +370,7 @@ namespace Hearthwick.Villagers
                     float d = v.GlobalPosition.DistanceTo(pp);
                     bool show = !v.AtHome && d < 230f;
                     if (v.Visible != show) v.Visible = show;
-                    if (v.Rig != null) v.Rig.Animate = d < 120f;
+                    if (v.Rig != null) v.Rig.Animate = show && d < 120f;
                     if (show && v.Rig != null) v.FollowNet(dt);
                 }
                 return;
@@ -377,17 +379,22 @@ namespace Hearthwick.Villagers
             {
                 if (v.AtHome)
                 {
+                    if (v.Rig != null) v.Rig.Animate = false;
                     if (!evening) { v.AtHome = false; v.Visible = true; v.Target = v.Waypoints[rnd.Next(v.Waypoints.Count)]; }
                     continue;
                 }
                 // far away: hidden, not animated (they keep walking)
-                float d = v.GlobalPosition.DistanceTo(pp);
+                var at = v.GlobalPosition;
+                float d = at.DistanceTo(pp);
                 bool near = d < 230f;
                 if (v.Visible != near) v.Visible = near;
                 if (v.Rig != null) v.Rig.Animate = d < 120f;
-                if (evening && v.Target != v.Home && rnd.NextDouble() < dt * 0.2) v.Target = v.Home;
-                // far from the player: no need to animate every frame (they keep walking)
-                v.Step(dt, world);
+                // (where no player sees them, nor hears of them from this game, a few steps a second do)
+                v.Waited += dt;
+                if (!near && v.Waited < 0.15 && !(SharedWorld.Others.Count > 0 && SharedWorld.AnyoneNear(world.Player, at, Net.NetInfo.EntityRange + 20f))) continue;
+                if (evening && v.Target != v.Home && rnd.NextDouble() < v.Waited * 0.2) v.Target = v.Home;
+                v.Step(v.Waited, world);
+                v.Waited = 0;
             }
         }
 

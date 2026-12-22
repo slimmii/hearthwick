@@ -84,7 +84,7 @@ namespace Hearthwick.Player
             FloorMaxAngle = Mathf.DegToRad(48f);
             FloorSnapLength = 0.4f;
             SafeMargin = 0.02f;
-            Rig = new CharacterRig { Name = "Rig" };
+            Rig = new CharacterRig { Name = "Rig", Always = true };
             AddChild(Rig);
             Rig.Build(Appearance);
         }

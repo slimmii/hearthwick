@@ -226,6 +226,7 @@ namespace Hearthwick.Core
             if (!Ready) return;
             float dt = (float)delta;
             InteractUsed = false;
+            Sight.NewFrame();
             if (TickUs.Length != Features.Count) { TickUs = new long[Features.Count]; TickBytes = new long[Features.Count]; }
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), b0 = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < Features.Count; i++)
