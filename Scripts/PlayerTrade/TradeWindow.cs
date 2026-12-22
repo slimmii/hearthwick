@@ -106,6 +106,7 @@ namespace Hearthwick.PlayerTrade
             mine.AddChild(ourMark);
             ourSide = UiTheme.Panel(mine);
             ourSide.CustomMinimumSize = new Vector2(Side, 0);
+            ourSide.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             body.AddChild(ourSide);
 
             // what they give
@@ -126,6 +127,7 @@ namespace Hearthwick.PlayerTrade
             other.AddChild(theirMark);
             theirSide = UiTheme.Panel(other);
             theirSide.CustomMinimumSize = new Vector2(Side, 0);
+            theirSide.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             body.AddChild(theirSide);
             col.AddChild(body);
 
@@ -136,6 +138,7 @@ namespace Hearthwick.PlayerTrade
 
             var foot = UiTheme.HBox(12);
             agree = UiTheme.Button(Loc.T("Agree"), () => Feature.Agree(!Feature.WeAgree), 20, new Vector2(280, 0));
+            UiTheme.Look(agree, UiTheme.ButtonLook.Main);
             foot.AddChild(agree);
             foot.AddChild(UiTheme.Button(Loc.T("Close"), () => Feature.Close(), 20, new Vector2(140, 0)));
             var gap = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };

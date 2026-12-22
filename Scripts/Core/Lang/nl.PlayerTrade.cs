@@ -7,6 +7,7 @@ namespace Hearthwick
         {
             // asking (PlayerTradeFeature.cs)
             ("Trade with {0}", "Ruilen met {0}"),
+            ("Trade things", "Dingen ruilen"),
             ("Trading is for playing with others", "Ruilen doe je als je met anderen speelt"),
             ("Get down first", "Stap eerst af"),
             ("Not in the water", "Niet in het water"),
@@ -57,6 +58,7 @@ namespace Hearthwick
             ("Happy with it? Agree, and once {0} agrees too, the things change hands.", "Tevreden? Ga akkoord, en zodra {0} ook akkoord is, wisselen de dingen van eigenaar."),
             ("Nothing yet: click something in your bag.", "Nog niets: klik op iets in je tas."),
             ("Nothing yet.", "Nog niets."),
+            ("Close", "Sluiten"),
             ("Click", "Klik"),
             ("Right-click", "Rechtsklik"),
             ("put one in", "één erbij"),

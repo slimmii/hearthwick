@@ -59,6 +59,8 @@ namespace Hearthwick.PlayerTrade
         /// <summary>We asked a player to trade and wait for the window (their id, how long we still wait).</summary>
         int asking;
         float askT;
+        /// <summary>An agent hears what the other changed once they have been still for a moment (0: nothing to tell).</summary>
+        float tellT;
         /// <summary>The last trade's end, for MCP (done, or why it closed).</summary>
         JsonObject last;
 
@@ -135,6 +137,8 @@ namespace Hearthwick.PlayerTrade
             public Vector3 InteractPoint => P.GlobalPosition;
             public float InteractRadius => Reach;
             public string InteractPrompt => Loc.F("Trade with {0}", P.PlayerName);
+            public string InteractTitle => P.PlayerName;
+            public string InteractVerb => Loc.T("Trade things");
             public bool CanInteract(PlayerCharacter p) => Free(P) && !f.IsOpen && f.asking == 0 && f.BusyWith() == null;
             public void Interact(PlayerCharacter p) => f.Ask(P);
             public Vector3 MarkerPoint => P.GlobalPosition + Vector3.Up * (2.35f * P.Rig.Scale.Y);
@@ -179,10 +183,11 @@ namespace Hearthwick.PlayerTrade
                 {
                     closedTrade = trade;
                     Net?.TradeClose(trade, wanted ? "closed" : "busy");
-                    if (!wanted) world.Toast(Loc.F("{0} would like to trade with you", name));
+                    if (!wanted) Tell(name, Loc.F("{0} would like to trade with you", name));
                     return;
                 }
                 Open(trade, with, name);
+                if (AgentMode.Active) AgentOpened(name, wanted);
                 // (what we had put in of an older word about it, now theirs to see)
                 Ours = TradeOffer.Unpack(ours);
                 sent = heard = ours;
@@ -191,7 +196,8 @@ namespace Hearthwick.PlayerTrade
             heard = ours;
             if (!Pending) Ours = TradeOffer.Unpack(ours);
             var t = TradeOffer.Unpack(theirs);
-            if (!t.SameAs(Theirs)) { Theirs = t; TheirsChanged = Time.GetTicksMsec() / 1000.0; }
+            if (!t.SameAs(Theirs)) { Theirs = t; TheirsChanged = Time.GetTicksMsec() / 1000.0; tellT = 1.5f; }
+            if (they && !TheyAgree) tellT = 0.01f;
             WeAgree = we;
             TheyAgree = they;
             Revision++;
@@ -212,7 +218,7 @@ namespace Hearthwick.PlayerTrade
                 TradeOffer.Swap(bag, o, t, world.Time.Day, WorldLayout.RegionAt(new P2(p.X, p.Z)));
             }
             var got = Said(t);
-            world.Toast(got.Length > 0 ? Loc.F("Traded with {0}: you got {1}", name, got) : Loc.F("Traded with {0}", name));
+            Tell(name, got.Length > 0 ? Loc.F("Traded with {0}: you got {1}", name, got) : Loc.F("Traded with {0}", name));
             world.Feature<Journal.JournalFeature>()?.Deed("swap");
             if (rp != null)
             {
@@ -238,8 +244,40 @@ namespace Hearthwick.PlayerTrade
                 "gone" => Loc.N("{0} is not here"),
                 _ => Loc.N("{0} closed the trade"),
             };
-            world.Toast(Loc.F(said, name));
+            if (ours) Tell(name, Loc.F(said, name));
+            else world.Toast(Loc.F(said, name));
             last = new JsonObject { ["trade"] = trade, ["with"] = name, ["done"] = false, ["why"] = why };
+        }
+
+        // ---------------------------------------------------------------- an agent's side of it
+
+        /// <summary>Tells the player: a toast, or for an agent a line it hears at once (it ends a wait, and wakes one between turns).</summary>
+        void Tell(string with, string text)
+        {
+            if (AgentMode.Active && AgentFeature.Instance is AgentFeature f) f.HearTrade(with, text);
+            else world.Toast(text);
+        }
+
+        /// <summary>A trade opened: an agent stops where it is and turns to them (a person's keys are let go by the window).</summary>
+        void AgentOpened(string name, bool asked)
+        {
+            if (AgentFeature.Instance is not AgentFeature f) return;
+            f.Nav.Stop("trading");
+            if (Net?.Remote(With) is RemotePlayer rp && world.Player.Seated == null)
+            {
+                var d = rp.GlobalPosition - world.Player.GlobalPosition;
+                if (d.X * d.X + d.Z * d.Z > 0.01f) f.Nav.Face(Mathf.Atan2(-d.X, -d.Z));
+            }
+            if (!asked) Tell(name, Loc.F("{0} opened a trade with you", name) + " (player_trade_offer, player_trade_agree, player_trade_close)");
+        }
+
+        /// <summary>What an agent hears when the other changed their side or agreed.</summary>
+        string Stands()
+        {
+            string theirs = Said(Theirs), ours = Said(Ours);
+            return $"{WithName} gives {(theirs.Length > 0 ? $"{theirs} (worth about {Theirs.Worth()} coins)" : "nothing yet")}; " +
+                $"you give {(ours.Length > 0 ? $"{ours} (worth about {Ours.Worth()} coins)" : "nothing yet")}. " +
+                (TheyAgree ? $"{WithName} agreed: agree too (player_trade_agree) and the things change hands." : $"{WithName} has not agreed yet.");
         }
 
         // ---------------------------------------------------------------- the window
@@ -250,6 +288,7 @@ namespace Hearthwick.PlayerTrade
             Ours = new TradeOffer(); Theirs = new TradeOffer();
             WeAgree = TheyAgree = false;
             TheirsChanged = -10;
+            tellT = 0f;
             Revision++;
             if (!AgentMode.Active)
             {
@@ -258,7 +297,6 @@ namespace Hearthwick.PlayerTrade
                 pointerWas = GameInput.WantsPointerLock;
                 GameInput.SetPointerLock(false);
             }
-            else world.Toast(Loc.F("{0} opened a trade with you", name) + " (player_trade_offer, player_trade_agree, player_trade_close)");
             window?.Open();
         }
 
@@ -380,6 +418,7 @@ namespace Hearthwick.PlayerTrade
             if (Net is not { Online: true }) { CloseQuietly(); return; }
             if (world.Mode != GameMode.Play || world.Player.Fainted || world.Player.Spirit != null) { Close(); return; }
             if (!AgentMode.Active) world.InteractUsed = true;
+            else if (tellT > 0f && (tellT -= dt) <= 0f) { tellT = 0f; Tell(WithName, Stands()); }
             if (Bag is Bag bag)
             {
                 // (it left the bag meanwhile: out of the trade as well)
@@ -500,7 +539,7 @@ namespace Hearthwick.PlayerTrade
             }, mutates: true, timeout: 10);
 
             r.Add("player_trade_agree", "Agrees to the open trade as it stands (the Agree button; yes=false takes it back). Once both players agree to the same, the swap happens " +
-                "in both bags. wait: seconds to wait for the other to agree too (default 0); the answer's last says what was given and got.", S.Object(
+                "in both bags. wait: seconds to wait for the other to agree too (default 0; it ends early when they change something); the answer's last says what was given and got.", S.Object(
                 ("yes", S.Bool("Agree (default) or no longer.")), ("wait", S.Num("Seconds to wait for the trade to be done or closed.", 0, 120))), async (c, a) =>
             {
                 if (!IsOpen) throw new McpToolException("no trade window is open (player_trade)");
@@ -509,9 +548,11 @@ namespace Hearthwick.PlayerTrade
                 if (!IsOpen) throw new McpToolException("the trade window closed");
                 if (yes && AgreeProblem(out string thing) is string why) throw new McpToolException(string.Format(why, WithName, thing));
                 int trade = Trade;
+                var heard = AgentMode.Active ? AgentFeature.Instance : null;
+                long since = heard?.Seq ?? 0;
                 Agree(yes);
                 double wait = a.Num("wait", 0);
-                if (wait > 0) { try { await c.WaitUntil(() => Trade != trade, wait, "the other player"); } catch (McpToolException) { } }
+                if (wait > 0) { try { await c.WaitUntil(() => Trade != trade || (yes && !WeAgree) || heard?.SpokenTo(since) == true, wait, "the other player"); } catch (McpToolException) { } }
                 else await c.Frames(3);
                 return McpToolResult.Json(McpState());
             }, mutates: true, timeout: 130);

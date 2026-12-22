@@ -156,6 +156,7 @@ README.md has the overview, controls and the extension points.
   stays with its finder is `BagItem.Bound` (the Crystal of the Sea). Deed `swap`. `Tests/NetTest` and `ModelTest`
   (`Swaps.cs`) check it. MCP `player_trade` (`with`, `go`), `player_trade_offer` (`item`, `count` more, `take`,
   `coins` in all), `player_trade_agree` (`yes`, `wait`), `player_trade_close`, `game_state.player_trade`.
+  An AI agent hears of a trade as it hears the chat (`AgentFeature.HearTrade`), stops walking and turns to them.
 - **Rune stones** (`Runestones/`): twenty-four menhirs, each with a rune of its own (`Model/Runes.cs`, engine-free: `Runes.All`,
   strokes in the rune's units in the order they were cut and light; the name is the rune's own in every language, the
   meaning, `Where` and saying are English through `Loc`; the blender sketch's `RUNES` mirrors it). One per `RuneSetting`
@@ -710,7 +711,7 @@ README.md has the overview, controls and the extension points.
   waiting when a person (or another agent naming it: the gateway tells bodies their peers, `agent_peers`) speaks to it
   (`SpokenTo`). Claude Code shows the model only `structuredContent` when a result has one, so anything added to an
   answer after it belongs in the structured object too (`McpToolResult.AddNote`), not only in a text block.
-  `tools/agents.py start [n]` runs a crew of Claude Code players (Sonnet, on the subscription) against the gateway
+  `tools/agents.py start [n]` runs a crew of Claude Code players (Sonnet, or `--model=opus`, `--names=Teasel:opus`; on the subscription) against the gateway
   until `tools/agents.py stop`; `status`, `log -f`.
 - **Godot winding:** front faces are clockwise. `MeshBuilder.Tri` fixes the winding from the normals.
 

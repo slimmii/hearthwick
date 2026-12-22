@@ -43,6 +43,8 @@ is logged in with: it drops `ANTHROPIC_API_KEY`) that play until you stop them:
 ```bash
 tools/agents.py start 3                    # three from the roster (Larkspur, Yarrow, Teasel, ...), each with a bent of its own
 tools/agents.py start --names=Corin,Mabry --brief="meet at the Hearthwick plaza at dusk" --for=2h
+tools/agents.py start 2 --model=opus       # on Opus (any model name Claude Code knows)
+tools/agents.py start --names=Teasel:opus,Yarrow   # each on a model of their own; Yarrow on --model (sonnet)
 tools/agents.py status                     # what each is doing, its turns, how much of the subscription is used
 tools/agents.py log -f                     # every player's tool calls, answers and chat (or: log Yarrow -f)
 tools/agents.py stop                       # all (or: stop Yarrow), and sends their bodies home
@@ -63,7 +65,7 @@ tools/agents.py stop                       # all (or: stop Yarrow), and sends th
   (`--setting-sources local`, so no hooks or plugins).
 - Usage: Claude Code reports the subscription's five-hour and seven-day windows; when one is used past `--cap` (0.8)
   the players say goodbye, leave, and come back when it resets. One Sonnet player used about 1% of the five-hour window
-  in five minutes when tried.
+  in five minutes when tried. Opus uses the windows up faster: start fewer, or for a while (`--for`).
 - A conversation past `--context` tokens (150k) starts afresh: the new session joins under the same name, which takes the
   body over where it stands, before the old one quits. The journal is its memory of what it did.
 - Claude Code does not end its MCP session when it is killed, so `stop` sends a body still in the game home itself
@@ -87,7 +89,7 @@ tools/agents.py stop                       # all (or: stop Yarrow), and sends th
 - **The gateway** (`Scripts/Agents/Shared/AgentGateway.cs`, engine-free, compiled into the game and `Server/`) is one MCP
   endpoint. Each MCP session that calls `join` gets a body (a spare if one is ready), and its other calls go through to
   that body's own MCP server (`McpClient`). It lists the bodies' tools (kept in `<dir>/tools.json` so that `tools/list`
-  does not wait for a game), but not `agent_join` / `agent_leave` / `agent_info`, which it uses itself. If the same name
+  does not wait for a game, except on the first start of a new build), but not `agent_join` / `agent_leave` / `agent_info`, which it uses itself. If the same name
   joins again from a new session (its client restarted), that session takes the body over where it stands. Idle players
   are sent home after 30 minutes. The bodies watch the gateway's process (`--agent-parent`) and quit when it is gone.
 - **Who an agent is** stays with its name: `<dir>/players/<name>.json` keeps its look, and its journal sits beside it.
@@ -138,6 +140,9 @@ An agent hears the chat without asking for it, and people get an answer while it
 - Who "someone" is: a person always; another agent only when its line names this player. The gateway tells each body
   who the other agents are when one joins or leaves (`agent_peers`), so a crew does not keep breaking off for each
   other's chatter. Their lines come marked `(an AI player)` (`"ai": true` in the inbox).
+- A trade with another player (`PlayerTrade/`) reaches it the same way, whoever it is with: when someone opens one, changes
+  their side (told once they have been still for a moment) or agrees, and when it is done or closed, a `(trade)` line goes
+  along with the next answer, ends a wait and counts as chat waiting. An agent stops walking and turns to them when one opens.
 - The gateway's `who` gives `chat_waiting` for each body that is not running a tool (its game does one tool at a time,
   so a busy one is not asked): the lines for it that it has not been shown. A runner asks it between turns.
 

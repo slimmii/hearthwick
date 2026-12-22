@@ -103,6 +103,9 @@ namespace Hearthwick.Agents
             if (ForMe(h)) spokenTo = h.Seq;
         }
 
+        /// <summary>Word of a trade with another player (PlayerTrade/): it reaches the agent as a line spoken to it does.</summary>
+        public void HearTrade(string with, string text) => Add("trade", with, text);
+
         /// <summary>What came in since the last read (not the agent's own lines); mark: they count as read now.</summary>
         public List<Heard> Unread(bool mark)
         {
@@ -118,10 +121,13 @@ namespace Hearthwick.Agents
 
         // ---- the chat
 
-        /// <summary>A chat line that wants this player's attention: a person's (not another agent's), or one naming it.</summary>
+        /// <summary>What wants this player's attention: a person's chat line (not another agent's), one naming it, or word of a
+        /// trade with it, whoever it is with.</summary>
         public bool ForMe(Heard h)
         {
-            if (h.Kind != "chat" || h.Mine) return false;
+            if (h.Mine) return false;
+            if (h.Kind == "trade") return true;
+            if (h.Kind != "chat") return false;
             if (!Peers.Contains(h.From ?? "")) return true;
             string me = NetFeature.Instance?.MyName;
             return !string.IsNullOrEmpty(me) && Regex.IsMatch(h.Text ?? "", $@"\b{Regex.Escape(me)}\b", RegexOptions.IgnoreCase);
@@ -138,10 +144,10 @@ namespace Hearthwick.Agents
         /// one, so the agent hears it without asking.</summary>
         public void Attach(McpToolResult r)
         {
-            var l = inbox.Where(h => h.Seq > chatShown && h.Kind == "chat" && !h.Mine).ToList();
+            var l = inbox.Where(h => h.Seq > chatShown && h.Kind is "chat" or "trade" && !h.Mine).ToList();
             chatShown = seq;
             if (l.Count == 0) return;
-            var lines = l.Select(h => $"{h.From}{(Peers.Contains(h.From ?? "") ? " (an AI player)" : "")}: {h.Text}").ToList();
+            var lines = l.Select(h => h.Kind == "trade" ? $"(trade) {h.Text}" : $"{h.From}{(Peers.Contains(h.From ?? "") ? " (an AI player)" : "")}: {h.Text}").ToList();
             r.AddNote("chat", new JsonArray(lines.Select(x => (JsonNode)x).ToArray()), "Chat since your last step:\n" + string.Join("\n", lines));
         }
 
