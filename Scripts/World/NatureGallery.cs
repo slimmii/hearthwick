@@ -71,7 +71,7 @@ namespace Hearthwick.World
             camTo = centre;
             camFrom = centre + new Vector3(0, dist * Args.GetFloat("nature-gallery-pitch", 0.55f), -dist * 0.8f);
             active = true;
-            CallDeferred(nameof(Apply));
+            GameWorld.Current.AfterStart(Apply);
         }
 
         void Apply()

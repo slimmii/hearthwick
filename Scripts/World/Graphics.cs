@@ -241,7 +241,7 @@ namespace Hearthwick.World
             GetTree().NodeAdded += OnNodeAdded;
             WindowAtStart();
             // after every feature has made its nodes
-            Callable.From(Apply).CallDeferred();
+            w.AfterStart(Apply);
         }
 
         public override void _ExitTree()

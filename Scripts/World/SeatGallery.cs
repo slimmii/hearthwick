@@ -117,7 +117,7 @@ namespace Hearthwick.World
             var dir = new Vector3(Mathf.Sin(view), 0, -Mathf.Cos(view));
             camFrom = camTo + dir * (Mathf.Cos(pitch) * dist) + Vector3.Up * (Mathf.Sin(pitch) * dist);
             active = true;
-            CallDeferred(nameof(Apply));
+            GameWorld.Current.AfterStart(Apply);
         }
 
         void Apply() => world?.Cam?.Shot(camFrom, camTo);

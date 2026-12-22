@@ -252,6 +252,23 @@ namespace Hearthwick
             ("Knock", "Kloppen"),
             ("Mirror", "Spiegel"),
             ("Choose your tail", "Je staart kiezen"),
+            // the loading screen (UI/LoadingScreen.cs, Core/LoadStep.cs, Core/GameWorld.cs)
+            ("Laying out the valley", "De vallei uitzetten"),
+            ("Raising the hills", "De heuvels optillen"),
+            ("Digging the caves", "De grotten uitgraven"),
+            ("Shaping the ground", "De grond vormen"),
+            ("Filling the sea", "De zee vullen"),
+            ("Waking the world", "De wereld wekken"),
+            ("Planting the woods", "De bossen planten"),
+            ("Building the village", "Het dorp bouwen"),
+            ("Laying the railway", "Het spoor leggen"),
+            ("Raising the mountains", "De bergen oprichten"),
+            ("Waking the villagers", "De dorpelingen wekken"),
+            ("Letting out the animals", "De dieren naar buiten laten"),
+            ("Opening the market", "De markt openen"),
+            ("Gathering the clouds", "De wolken samenroepen"),
+            ("Drawing the map", "De kaart tekenen"),
+            ("Lighting the hearths", "De haarden aansteken"),
         };
     }
 }

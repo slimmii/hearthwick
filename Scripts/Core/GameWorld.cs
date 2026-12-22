@@ -69,43 +69,99 @@ namespace Hearthwick.Core
             Events.Clear();
         }
 
-        /// <summary>Builds everything (terrain, sky, player, features). Takes a second or two.</summary>
+        /// <summary>Builds everything (terrain, sky, player, features) at once.</summary>
         public void Generate()
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            HF = WorldGen.Generate();
-            long tGen = sw.ElapsedMilliseconds;
+            foreach (var step in GenerateSteps()) step.Run();
+        }
+
+        /// <summary>Building everything in steps, for the loading screen (UI/LoadingScreen.cs) to run a frame each, the
+        /// engine-free ones off the main thread, in this order. Until the last has run the world is not Ready.</summary>
+        public List<LoadStep> GenerateSteps()
+        {
+            var steps = new List<LoadStep>();
+            var sw = new System.Diagnostics.Stopwatch();
+            long tGen = 0, tTerrain = 0;
             Terrain = new Terrain { Name = "Terrain" };
-            AddChild(Terrain);
-            Terrain.Build(HF);
-            long tTerrain = sw.ElapsedMilliseconds;
-            Time = new DayNight { Name = "DayNight" };
-            AddChild(Time);
-            Cam = new CameraDirector { Name = "CameraDirector" };
-            AddChild(Cam);
-            Player = new PlayerCharacter { Name = "Player" };
-            AddChild(Player);
-            Player.Teleport(SpawnPoint(), 0f);
-            Cam.Target = Player;
+            steps.Add(new LoadStep("heights", Loc.N("Raising the hills"), () => { sw.Start(); HF = WorldGen.Generate(); tGen = sw.ElapsedMilliseconds; }, Worker: true));
+            steps.Add(new LoadStep("terrain_prepare", Loc.N("Digging the caves"), () => Terrain.Prepare(HF), Worker: true));
+            // (the meshes a few rows of chunks at a time: Terrain.ChunkRows is only known once prepared, so a step for each
+            // of a fixed number of slices of it)
+            const int Slices = 8;
+            for (int k = 0; k < Slices; k++)
+            {
+                int slice = k;
+                steps.Add(new LoadStep("terrain_rows", Loc.N("Shaping the ground"), () =>
+                {
+                    if (slice == 0) AddChild(Terrain);
+                    int rows = Terrain.ChunkRows;
+                    Terrain.AddRows(rows * slice / Slices, rows * (slice + 1) / Slices - 1);
+                }));
+            }
+            steps.Add(new LoadStep("terrain_finish", Loc.N("Filling the sea"), () =>
+            {
+                Terrain.Finish();
+                tTerrain = sw.ElapsedMilliseconds;
+                Time = new DayNight { Name = "DayNight" };
+                AddChild(Time);
+                Cam = new CameraDirector { Name = "CameraDirector" };
+                AddChild(Cam);
+                Player = new PlayerCharacter { Name = "Player" };
+                AddChild(Player);
+                Player.Teleport(SpawnPoint(), 0f);
+                Cam.Target = Player;
+            }));
 
             var disabled = FeatureCatalog.Disabled;
-            foreach (var e in FeatureCatalog.All)
+            var entries = FeatureCatalog.All.Where(e => !disabled.Contains(e.Id)).ToList();
+            steps.Add(new LoadStep("features", Loc.N("Waking the world"), () =>
             {
-                if (disabled.Contains(e.Id)) { GD.Print($"[world] feature {e.Id} disabled"); continue; }
-                var f = (IGameFeature)Activator.CreateInstance(e.Type);
-                if (f is Node n) { n.Name = e.Type.Name; AddChild(n); }
-                Features.Add(f);
-            }
-            foreach (var f in Features)
+                foreach (var e in FeatureCatalog.All.Where(e => disabled.Contains(e.Id))) GD.Print($"[world] feature {e.Id} disabled");
+                foreach (var e in entries)
+                {
+                    var f = (IGameFeature)Activator.CreateInstance(e.Type);
+                    if (f is Node n) { n.Name = e.Type.Name; AddChild(n); }
+                    Features.Add(f);
+                }
+            }));
+            for (int i = 0; i < entries.Count; i++)
             {
-                var t0 = sw.ElapsedMilliseconds;
-                try { f.Init(this); }
-                catch (Exception ex) { GD.PrintErr($"[world] feature {f.GetType().Name} failed to init: {ex}"); }
-                long ms = sw.ElapsedMilliseconds - t0;
-                if (ms > 50) GD.Print($"[world] {f.GetType().Name} init {ms} ms");
+                int k = i;
+                steps.Add(new LoadStep("feature:" + entries[i].Id, LoadStep.FeatureText(entries[i].Id), () =>
+                {
+                    var f = Features[k];
+                    var t0 = sw.ElapsedMilliseconds;
+                    try { f.Init(this); }
+                    catch (Exception ex) { GD.PrintErr($"[world] feature {f.GetType().Name} failed to init: {ex}"); }
+                    long ms = sw.ElapsedMilliseconds - t0;
+                    if (ms > 50) GD.Print($"[world] {f.GetType().Name} init {ms} ms");
+                }));
             }
-            Ready = true;
-            GD.Print($"[world] generated in {sw.ElapsedMilliseconds} ms (heights {tGen} ms, terrain {tTerrain - tGen} ms), {Features.Count} features: {string.Join(", ", FeatureCatalog.All.Where(x => !disabled.Contains(x.Id)).Select(x => x.Id))}");
+            steps.Add(new LoadStep("ready", Loc.N("Lighting the hearths"), () =>
+            {
+                Ready = true;
+                GD.Print($"[world] generated in {sw.ElapsedMilliseconds} ms (heights {tGen} ms, terrain {tTerrain - tGen} ms), {Features.Count} features: {string.Join(", ", entries.Select(x => x.Id))}");
+            }));
+            return steps;
+        }
+
+        List<Action> afterStart = new();
+
+        /// <summary>Runs something once every feature has started and the UI is there (deferred, in the order asked): what a
+        /// feature's Init leaves for then. The world is built a step a frame, so a plain CallDeferred in an Init would run
+        /// while later features have not started yet.</summary>
+        public void AfterStart(Action a)
+        {
+            if (afterStart == null) Callable.From(a).CallDeferred();
+            else afterStart.Add(a);
+        }
+
+        /// <summary>The world has been built and the UI made (Main): what was left for then runs.</summary>
+        public void Started()
+        {
+            var due = afterStart;
+            afterStart = null;
+            foreach (var a in due ?? new()) Callable.From(a).CallDeferred();
         }
 
         public Vector3 SpawnPoint() => Terrain.OnGround(WorldLayout.Spawn.X, WorldLayout.Spawn.Z) + Vector3.Up * 0.1f;

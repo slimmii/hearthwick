@@ -104,7 +104,7 @@ namespace Hearthwick.Building
             var timer = new Timer { WaitTime = 0.5, OneShot = true, Autostart = true };
             timer.Timeout += Apply;
             AddChild(timer);
-            CallDeferred(nameof(Apply));
+            GameWorld.Current.AfterStart(Apply);
         }
 
         void Apply()

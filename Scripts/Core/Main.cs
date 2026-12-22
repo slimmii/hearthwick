@@ -23,6 +23,7 @@
 //   --agent              this game is an AI agent's body (headless, started by the agent gateway; docs/agents.md)
 //   --stream[=port] [--stream-bind=addr] [--stream-token=t]  the browser stream (docs/streaming.md)
 using System;
+using System.Collections.Generic;
 using Godot;
 using Hearthwick.Art;
 using Hearthwick.Characters;
@@ -38,7 +39,7 @@ namespace Hearthwick.Core
         double autosave = 120;
         Appearance creatorBackup;
 
-        public override void _Ready()
+        public override async void _Ready()
         {
             Instance = this;
             GD.Print($"[main] {GameInfo.Title} {GameInfo.Version} (Godot {Engine.GetVersionInfo()["string"]})");
@@ -47,23 +48,35 @@ namespace Hearthwick.Core
             GameInput.Setup();
             Mat.RegisterGlobals();
             GetTree().Root.CallDeferred(Node.MethodName.AddChild, new InputTracker { Name = "InputTracker" });
+            UiScale.Init(GetTree().Root);
 
+            // the world is built behind the loading screen, a step a frame (it takes many seconds): until it is Ready
+            // nothing of it runs (processing, input, physics), so nothing ticks before every feature has started
+            var loading = new LoadingScreen { Name = "LoadingScreen" };
+            AddChild(loading);
             // (a dedicated host generates the world of its world file)
             int seed = Args.Has("world-seed") ? (int)Args.GetFloat("world-seed", Hearthwick.World.WorldLayout.DefaultSeed)
                 : (Net.Dedicated.Active ? Net.Dedicated.WorldSeed() : null) ?? Hearthwick.World.WorldLayout.DefaultSeed;
-            Hearthwick.World.WorldLayout.Build(seed);
-            GD.Print($"[main] world seed {Hearthwick.World.WorldLayout.Seed}: {Hearthwick.World.WorldLayout.BuildReport}");
-            World = new GameWorld { Name = "World" };
-            AddChild(World);
-            World.Generate();
-            UiScale.Init(GetTree().Root);
+            var world = new GameWorld { Name = "World", ProcessMode = ProcessModeEnum.Disabled };
+            AddChild(world);
+            var steps = new List<LoadStep>
+            {
+                new("layout", Loc.N("Laying out the valley"), () => Hearthwick.World.WorldLayout.Build(seed), Worker: true),
+                new("layout_report", Loc.N("Laying out the valley"), () => GD.Print($"[main] world seed {Hearthwick.World.WorldLayout.Seed}: {Hearthwick.World.WorldLayout.BuildReport}")),
+            };
+            steps.AddRange(world.GenerateSteps());
+            await loading.Run(steps);
+            World = world;
+            World.ProcessMode = ProcessModeEnum.Inherit;
             Ui = new UiRoot { Name = "UI" };
             AddChild(Ui);
+            World.Started();
 
             Mcp.McpHost.StartOnLaunch(GetTree(), Args.All);
             Stream.StreamHost.StartOnLaunch(GetTree(), Args.All);
 
             CallDeferred(MethodName.StartFlow);
+            loading.Finish();
         }
 
         void StartFlow()
@@ -207,6 +220,7 @@ namespace Hearthwick.Core
 
         public override void _Process(double delta)
         {
+            if (World == null) return;
             if (World.Mode == GameMode.Play && !GetTree().Paused && !Agents.AgentMode.Active)
             {
                 autosave -= delta;

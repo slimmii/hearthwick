@@ -732,6 +732,11 @@ README.md has the overview, controls and the extension points.
   is true whenever an editable text field has the focus (or a panel sets it); held keys are let go while it is.
 - **New systems** are features (`[GameFeature]`) and **new content** goes in registries. Don't grow GameWorld or Main
   for a feature.
+- **Loading** (`UI/LoadingScreen.cs`, `GameWorld.GenerateSteps`, `Core/LoadStep.cs`): the world is built behind a loading
+  screen a step a frame (each feature's `Init` is one; the layout, the heights and the terrain's data run off the main
+  thread), with the world's node `Disabled` till it is `Ready`. So a frame passes between one feature's `Init` and the
+  next: what an `Init` leaves for later goes through `world.AfterStart(...)` (after every feature and the UI), never
+  `CallDeferred`. The bar goes by last start's times (`user://loading.cfg`).
 - **Multiplayer** (docs/multiplayer.md): the server (`Scripts/Net/Shared/`) never uses Godot types; `Server/` and
   `Tests/NetTest` compile it without the engine. The host's game is a normal client of it (loopback link), so never
   read server state from the game directly. A change to shared world state needs an event the net feature sends and a

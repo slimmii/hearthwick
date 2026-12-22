@@ -31,7 +31,22 @@ namespace Hearthwick.World
         HeightMapShape3D heightShape;
         float[] heightData;
 
+        /// <summary>Builds the ground, the sea and the collision at once (the loading screen goes by Prepare, AddRows, Finish).</summary>
         public void Build(Heightfield hf)
+        {
+            Prepare(hf);
+            AddRows(0, ChunkRows - 1);
+            Finish();
+        }
+
+        ChunkData[] prepNear, prepFar;
+        int prepChunks;
+        /// <summary>The rows of chunks (north to south) AddRows takes, once prepared.</summary>
+        public int ChunkRows { get; private set; }
+
+        /// <summary>What can be worked out without the engine, and so off the main thread: the caves, the chunks' vertex data
+        /// (pure functions of the heightfield) and the waves.</summary>
+        public void Prepare(Heightfield hf)
         {
             HF = hf;
             if (!Core.FeatureCatalog.Disabled.Contains("caves"))
@@ -40,20 +55,33 @@ namespace Hearthwick.World
                 Caves = Hearthwick.Caves.CaveLayout.Get(hf);
                 GD.Print($"[terrain] caves: {Hearthwick.Caves.CaveLayout.Report} ({sw.ElapsedMilliseconds} ms)");
             }
-            groundMat = new ShaderMaterial { Shader = Mat.Surface("res://Shaders/terrain.gdshader") };
-            groundMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
-            groundMat.SetShaderParameter("ground_tex", ProcTex.Ground);
-            if (WorldLayout.Naga is NagaHold naga) groundMat.SetShaderParameter("drowned", new Vector4(naga.Rock.X, naga.Rock.Z, NagaHold.BlackR, NagaHold.BlackR + 30f));
-            int chunks = (hf.NX - 1) / ChunkCells, rows = (hf.NZ - 1) / ChunkCells;
-            // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread
-            var data = new ChunkData[chunks * rows];
-            var far = new ChunkData[chunks * rows];
-            System.Threading.Tasks.Parallel.For(0, chunks * rows, i => { data[i] = ChunkArrays(i % chunks, i / chunks); far[i] = FarArrays(data[i]); });
-            for (int i = 0; i < data.Length; i++)
+            prepChunks = (hf.NX - 1) / ChunkCells;
+            ChunkRows = (hf.NZ - 1) / ChunkCells;
+            var data = new ChunkData[prepChunks * ChunkRows];
+            var far = new ChunkData[prepChunks * ChunkRows];
+            int chunks = prepChunks;
+            System.Threading.Tasks.Parallel.For(0, chunks * ChunkRows, i => { data[i] = ChunkArrays(i % chunks, i / chunks); far[i] = FarArrays(data[i]); });
+            prepNear = data; prepFar = far;
+            var ws = System.Diagnostics.Stopwatch.StartNew();
+            Waves.Build(hf);
+            GD.Print($"[terrain] waves built ({ws.ElapsedMilliseconds} ms)");
+        }
+
+        /// <summary>The meshes of rows z0..z1 of chunks (inclusive), on the main thread.</summary>
+        public void AddRows(int z0, int z1)
+        {
+            if (groundMat == null)
             {
-                var near = ChunkMesh(data[i]);
+                groundMat = new ShaderMaterial { Shader = Mat.Surface("res://Shaders/terrain.gdshader") };
+                groundMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
+                groundMat.SetShaderParameter("ground_tex", ProcTex.Ground);
+                if (WorldLayout.Naga is NagaHold naga) groundMat.SetShaderParameter("drowned", new Vector4(naga.Rock.X, naga.Rock.Z, NagaHold.BlackR, NagaHold.BlackR + 30f));
+            }
+            for (int i = Math.Max(0, z0) * prepChunks; i < Math.Min(ChunkRows, z1 + 1) * prepChunks; i++)
+            {
+                var near = ChunkMesh(prepNear[i]);
                 AddChild(near);
-                var lo = ChunkMesh(far[i]);
+                var lo = ChunkMesh(prepFar[i]);
                 lo.Name += "_far";
                 lo.VisibilityRangeBegin = FarFrom; lo.VisibilityRangeBeginMargin = 24f;
                 lo.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -61,11 +89,17 @@ namespace Hearthwick.World
                 // (the near one has no range of its own: it is drawn exactly while the far one is not. With a range each, a
                 // chunk within the margin was drawn by neither after the camera jumped there: a hole like a blue lake)
                 near.VisibilityParent = near.GetPathTo(lo);
-                chunkNodes[(data[i].Cx, data[i].Cz)] = (near, lo);
+                chunkNodes[(prepNear[i].Cx, prepNear[i].Cz)] = (near, lo);
             }
+        }
+
+        /// <summary>After every row: the far blocks, the collision and the water.</summary>
+        public void Finish()
+        {
+            int chunks = prepChunks, rows = ChunkRows;
             if (GraphicsFeature.Started.SimpleAfar)
             {
-                farData = far.ToDictionary(d => (d.Cx, d.Cz));
+                farData = prepFar.ToDictionary(d => (d.Cx, d.Cz));
                 for (int bz = 0; bz * BlockChunks < rows; bz++)
                     for (int bx = 0; bx * BlockChunks < chunks; bx++)
                     {
@@ -80,6 +114,7 @@ namespace Hearthwick.World
                         foreach (var d in BlockData(bx, bz)) { var lo = chunkNodes[(d.Cx, d.Cz)].Far; lo.VisibilityParent = lo.GetPathTo(block); }
                     }
             }
+            prepNear = prepFar = null;
             BuildCollision();
             BuildWater();
         }
@@ -593,8 +628,8 @@ namespace Hearthwick.World
             // there is no sea to be seen through a gap in the ridges, the world ends in the storm's clouds (Clouds.Wall.cs)
             float half = WorldLayout.HalfSize, south = WorldLayout.MaxZ + 50f;
             // the waves: where and how big (World/Waves.cs), baked into a texture the shader reads
+            // (Waves.Build ran in Prepare)
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            Waves.Build(HF);
             var bake = new byte[Waves.NX * Waves.NZ * 3];
             for (int i = 0; i < Waves.NX * Waves.NZ; i++)
             {

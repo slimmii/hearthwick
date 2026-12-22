@@ -104,7 +104,7 @@ namespace Hearthwick.Net
             if (gw.Feature<CableCar.CableCarFeature>() is CableCar.CableCarFeature cable)
                 cable.SeatTaken = (cab, seat) => Online && remotes.Values.Any(r => r.OnTrain && r.Latest.TrainCar == CableCar.CableCarFeature.NetCar + cab && r.Latest.TrainSeat == seat);
             // (the UI comes after the world)
-            Callable.From(AddUi).CallDeferred();
+            gw.AfterStart(AddUi);
         }
 
         public JoinPanel JoinScreen { get; private set; }
