@@ -277,7 +277,7 @@ namespace Hearthwick.World
             if (d.Edge != null) arrays[(int)Mesh.ArrayType.TexUV2] = d.Edge;
             arrays[(int)Mesh.ArrayType.Index] = d.I;
             var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            PlainMeshes.AddSurface(mesh, arrays);
             mesh.SurfaceSetMaterial(0, groundMat);
             return mesh;
         }
@@ -717,7 +717,7 @@ namespace Hearthwick.World
                     arr[(int)Mesh.ArrayType.Color] = cols;
                     arr[(int)Mesh.ArrayType.Index] = idx;
                     var mesh = new ArrayMesh();
-                    mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+                    PlainMeshes.AddSurface(mesh, arr);
                     var from = verts[0] - new Vector3(pull, 2f, pull);
                     yield return (mesh, new Aabb(from, verts[^1] + new Vector3(pull, 2f, pull) - from));
                 }

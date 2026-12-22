@@ -3,6 +3,7 @@
 // water, only by day (Shaders/seashaft.gdshader).
 using System.Collections.Generic;
 using Godot;
+using Hearthwick.Art;
 
 namespace Hearthwick.Nagas
 {
@@ -53,7 +54,7 @@ namespace Hearthwick.Nagas
             arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arrays[(int)Mesh.ArrayType.Normal] = n.ToArray();
             arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray(); arrays[(int)Mesh.ArrayType.TexUV2] = uv2.ToArray(); arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
             var m = new ArrayMesh();
-            m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            PlainMeshes.AddSurface(m, arrays);
             Mesh = m;
             leant = sun;
         }

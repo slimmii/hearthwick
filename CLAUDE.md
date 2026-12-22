@@ -602,6 +602,8 @@ README.md has the overview, controls and the extension points.
     level has them for free; light colours with nothing warm in them (snow, ice) are shaded blue (`Cold`). Boxes and rims are bevelled (`Bevel`; a `RoundBox` of one segment is a bevelled `Box`):
     0 for what nobody comes near, and a fixed one, never the level's, for a mesh one collides with.
     `Slab` is a box on a face, `Fan` a flat convex shape, `Split` sends triangles over to another material.
+  - A mesh's surface is added with `PlainMeshes.AddSurface`, never `AddSurfaceFromArrays`: a Godot collection handed over in a
+    call's last use may be freed by the collector while Godot reads it, only in an exported game (hold on to it: `GC.KeepAlive`).
   - *Versions*: every mesh gets simpler versions of itself inside (`Art/PlainMeshes.cs`), whatever the level, so detail costs its
     triangles only from close by. What stands in its hundreds still stays at a few hundred triangles.
   - *Rich or plain*: fine work is built only where `Fittings.Rich` (`Rich`; `N(rich, plain)`), so not on Lowest (`PlainShapes`). What

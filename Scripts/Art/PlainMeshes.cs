@@ -169,12 +169,17 @@ namespace Hearthwick.Art
             return kept > seen * 0.8f;
         }
 
-        /// <summary>Adds a surface with its simpler versions (or null). Both are held until Godot has read them: its call only
-        /// copies their handles, and in an optimised build the collector may free them while it still reads (a crash).</summary>
-        public static void AddSurface(ArrayMesh mesh, Godot.Collections.Array arrays, Godot.Collections.Dictionary lods)
+        /// <summary>Adds a surface of triangles, with its simpler versions if it has any. Every mesh made here goes through this,
+        /// never through AddSurfaceFromArrays itself: that only copies the handles of the collections it is given, and in an
+        /// exported game the collector may free them while Godot still reads them (a piece of the world missing, or a crash).
+        /// What one leaves out is made on the spot and is as little held, so nothing is left out.</summary>
+        public static void AddSurface(ArrayMesh mesh, Godot.Collections.Array arrays, Godot.Collections.Dictionary lods = null)
         {
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, lods: lods);
+            lods ??= new();
+            var blend = new Godot.Collections.Array<Godot.Collections.Array>();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, blend, lods);
             GC.KeepAlive(arrays);
+            GC.KeepAlive(blend);
             GC.KeepAlive(lods);
         }
     }

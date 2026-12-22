@@ -196,7 +196,10 @@ namespace Hearthwick.World
         public void Cylinder(float x, float y, float z, float radius, float height)
         {
             var s = PhysicsServer3D.CylinderShapeCreate();
-            PhysicsServer3D.ShapeSetData(s, new Godot.Collections.Dictionary { ["radius"] = radius, ["height"] = height });
+            // (held until it has been read, as PlainMeshes.AddSurface does)
+            var data = new Godot.Collections.Dictionary { ["radius"] = radius, ["height"] = height };
+            PhysicsServer3D.ShapeSetData(s, data);
+            GC.KeepAlive(data);
             shapes.Add(s);
             var c = new Vector3(x, y + height * 0.5f, z);
             PhysicsServer3D.BodyAddShape(BodyAt(c), s, new Transform3D(Basis.Identity, c));

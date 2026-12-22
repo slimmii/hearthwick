@@ -187,7 +187,7 @@ namespace Hearthwick.Art
                 arrays[(int)Mesh.ArrayType.TexUV] = s.UV;
                 arrays[(int)Mesh.ArrayType.Index] = s.I;
                 mesh ??= new ArrayMesh();
-                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                PlainMeshes.AddSurface(mesh, arrays);
                 if (s.Mat != null) mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, s.Mat);
             }
             return mesh;
