@@ -1,9 +1,9 @@
 // Emberhold, the dwarves' castle in the mountains: where it stands, and the ground it makes there. It lies in the north-west
-// of the world, where the northern wall and the western range meet and no town stands: a level court cut into the foot of
-// the slope, a gatehouse let into the rock at its back (its gate is shut), and crags either side of it with the hold's
-// towers standing out of them. What is built there is Dwarves/ (DwarfHoldFeature, HoldMeshes); this is the part the
-// world is generated from: the site (PlaceHold) and the shape of the rock round it (DwarfHold.Shape, asked by
-// WorldGen.BaseHeight).
+// of the world, where the northern wall and the western range meet and no town stands: a colossal king of stone enthroned
+// against the mountain, the gate between his boots (it is shut), before him a level court raised over a gorge that is dug
+// round it, a causeway over the gorge, terraces for the wings of his throne either side, and crags behind and beside it all.
+// What is built there is Dwarves/ (DwarfHoldFeature, HoldMeshes, HoldPlan); this is the part the world is generated from:
+// the site (PlaceHold) and the shape of the rock round it (DwarfHold.Shape, asked by WorldGen.BaseHeight).
 //
 // Like the winding rim it is put down only once the seed has laid out the valley, and changes no ground within HoldClear
 // of anything laid out, so a seed's towns, roads and rivers and the ground under them stay what they were
@@ -19,9 +19,17 @@ namespace Hearthwick.World
     public sealed class DwarfHold
     {
         public const string Name = "Emberhold";
-        /// <summary>The level court before the gate: half its width, how far it runs out, and half the gatehouse's width
-        /// and how far in under it the ground is level too.</summary>
-        public const float CourtHalf = 15f, CourtDeep = 27f, HouseHalf = 12.5f, HouseDeep = 9f;
+        /// <summary>The level court before the gate: half its width (between the arms of the throne), how far it runs out, and
+        /// half the throne's width and how far in under it the ground is level too.</summary>
+        public const float CourtHalf = 20f, CourtDeep = 27f, HouseHalf = 44f, HouseDeep = 14f;
+        /// <summary>The court is raised this much over where it was put down at most (no more than a way up of RaisedWay
+        /// allows).</summary>
+        const float Raise = 8f, RaisedWay = 0.36f;
+        /// <summary>The gorge round the court: its middle, how far its rim is from there across and in, how deep its floor lies
+        /// under the court (but never under GorgeSea over the sea), and how much of the way in its bank takes.</summary>
+        public const float GorgeZ = -12f, GorgeX = 64f, GorgeR = 51f, GorgeDepth = 22f, GorgeSea = 2.4f, GorgeBank = 0.34f;
+        /// <summary>The causeway over it: half the width that is level.</summary>
+        public const float CausewayHalf = 6.3f;
         /// <summary>The ground is as it was this far from the gate, and nothing else is put down within Grounds of it.</summary>
         public const float Reach = 100f, Grounds = 84f;
         /// <summary>The way up to the court is an even slope from this far out.</summary>
@@ -32,6 +40,49 @@ namespace Hearthwick.World
         public float Ground;
         /// <summary>The ground's height where the way up begins.</summary>
         public float WayGround;
+
+        /// <summary>A terrace of the throne's wings: its walls' outer faces, its level over the court. Its ground is level
+        /// from WardStep in from its edge, whose wall hides the rest.</summary>
+        public readonly record struct Ward(float X0, float X1, float Z0, float Z1, float Y)
+        {
+            /// <summary>How far inside its footprint a point of the frame is (negative: outside).</summary>
+            public float Inside(float lx, float lz) => MathF.Min(MathF.Min(lx - X0, X1 - lx), MathF.Min(lz - Z0, Z1 - lz));
+        }
+        public const float WardStep = 1.5f;
+        /// <summary>The wings' terraces: on the left hand of whoever faces the gate, and, higher, on the right.</summary>
+        public static readonly Ward[] Wards = { new(42f, 66f, -2f, 24f, 15f), new(-66f, -42f, -4f, 24f, 21f) };
+
+        /// <summary>The pits the forges' basins stand in, at the foot of the throne's arms (either side): their middle, and how far
+        /// from it they are level and reach (HoldPlan.Basin).</summary>
+        public const float PitX = 28.4f, PitZ = -47.2f, PitR = 9.5f, PitReach = 15f;
+
+        /// <summary>The floor of the gorge (over the sea).</summary>
+        public float GorgeFloor => MathF.Max(Ground - GorgeDepth, GorgeSea);
+
+        /// <summary>The way up's height (over the sea) at a point this far out.</summary>
+        public float WayAt(float lz)
+        {
+            const float foot = CourtDeep + 2.9f;
+            return Ground + (WayGround - Ground) * Math.Clamp((-lz - foot) / (WayFoot - foot), 0f, 1f);
+        }
+
+        /// <summary>It has its place: what is dug for it changes nothing of where that is.</summary>
+        bool placed;
+
+        /// <summary>Raises the court over the gorge, once the hold has its place.</summary>
+        public void RaiseCourt()
+        {
+            placed = true;
+            Ground += Math.Clamp(RaisedWay * (WayFoot - CourtDeep - 2.9f) - (Ground - WayGround), 0f, Raise);
+        }
+
+        /// <summary>How deep in the gorge a point of the frame lies: 0 on its rim and out of it, 1 over its floor.</summary>
+        static float Gorge(float lx, float lz, int seed)
+        {
+            float u = lx / GorgeX, v = (lz - GorgeZ) / GorgeR, r = MathF.Sqrt(u * u + v * v);
+            if (r > 1f) return 0f;
+            return Noise.Smooth(1f, 1f - GorgeBank, r + 0.07f * MathF.Max(0f, Noise.Fbm(lx / 13f, lz / 13f, seed + 345, 2)));
+        }
         /// <summary>The way the front looks (yaw y faces (-sin y, -cos y)).</summary>
         public float Yaw => MathF.Atan2(In.X, In.Z);
         public P2 Front => new(-In.X, -In.Z);
@@ -66,16 +117,15 @@ namespace Hearthwick.World
         }
 
         // the crags: the middle, the height over the court, how far they reach across and in, how pointed they are.
-        // (+x is on the left hand of whoever stands before the gate: the great crag with most of the towers is on the
-        // right, a lower mass on the left, and the rock over the gatehouse behind)
+        // (+x is on the left hand of whoever stands before the gate. The rock behind the throne and over it, a higher crag on
+        // the right and a lower one on the left, their feet closing the gorge's ends)
         static readonly (float X, float Z, float H, float RX, float RZ, float Pow)[] Crags =
         {
-            (-41f, 21f, 108f, 38f, 42f, 1.12f),  // the great crag, a spire
-            (-58f, 6f, 40f, 27f, 30f, 0.9f),     // its shoulder, out to the side
-            (-27f, -7f, 27f, 17f, 19f, 0.8f),    // its foot beside the court
-            (42f, 22f, 62f, 38f, 40f, 0.85f),    // the left mass
-            (28f, 1f, 34f, 19f, 22f, 0.75f),     // its foot beside the court
-            (2f, 34f, 64f, 44f, 30f, 0.7f),      // the rock behind and over the gatehouse
+            (0f, 48f, 84f, 66f, 40f, 0.55f),     // the rock behind the throne
+            (-62f, 44f, 92f, 36f, 38f, 0.95f),   // the right crag
+            (62f, 44f, 72f, 38f, 38f, 0.85f),    // the left one
+            (-76f, 6f, 38f, 20f, 34f, 0.7f),     // their feet
+            (77f, 8f, 30f, 20f, 34f, 0.7f),
         };
 
         /// <summary>How high the crags stand over the court at a point of the hold's frame (0: no rock of the hold's).</summary>
@@ -109,17 +159,51 @@ namespace Hearthwick.World
             if (mask <= 0f) return h;
             var (lx, lz) = Local(x, z);
             float d = OffLevel(lx, lz);
+            int seed = WorldLayout.Seed;
             // out in front: no steeper up or down from the court than one walks
             float front = Math.Clamp(h, Ground - (0.4f + 0.008f * d) * d, Ground + 0.5f * d);
             // beside it and behind, the mountain as it is, down to the court in a few metres
             float back = h > Ground ? Ground + (h - Ground) * Noise.Smooth(0f, 6f, d) : front;
             float o = front + (back - front) * Noise.Smooth(-CourtDeep - 4f, -CourtDeep + 12f, lz);
-            // the way up: an even slope, eased into the ground either side of it
-            const float foot = CourtDeep + 2.9f;
-            float way = Noise.Smooth(15f, 5.5f, MathF.Abs(lx)) * Noise.Smooth(-WayFoot, -WayFoot + 9f, lz) * (d > 0f && lz < -CourtDeep ? 1f : 0f);
-            if (way > 0f) o += (Ground + (WayGround - Ground) * Math.Clamp((-lz - foot) / (WayFoot - foot), 0f, 1f) - o) * way;
-            float rock = Rock(lx, lz, WorldLayout.Seed);
+            // the crags
+            float rock = Rock(lx, lz, seed);
             if (rock > 0f) o = MathF.Max(o, Ground + rock * Noise.Smooth(0f, 5.5f, d));
+            // before the wings, and beside them, the mountain stands back: their walls are seen
+            if (placed)
+                foreach (var w in Wards)
+                {
+                    float s = w.X0 < 0f ? -1f : 1f, across = lx * s, outer = MathF.Max(w.X0 * s, w.X1 * s), inner = MathF.Min(w.X0 * s, w.X1 * s);
+                    if (across > 0f) o = MathF.Min(o, Ground + w.Y - 6f + 2f * MathF.Max(0f, across - outer) + 3f * MathF.Max(0f, inner - across) + 3f * MathF.Max(0f, lz - w.Z0) + 2f * MathF.Max(0f, w.Z0 - 26f - lz));
+                }
+            // the gorge round the court, rubble on its floor; the crags' feet run down into it
+            float deep = Gorge(lx, lz, seed) * Noise.Smooth(12f, 2f, lz), floor = GorgeFloor;
+            if (placed) deep = MathF.Max(deep, Noise.Smooth(PitReach, PitR, MathF.Sqrt((MathF.Abs(lx) - PitX) * (MathF.Abs(lx) - PitX) + (lz - PitZ) * (lz - PitZ))));
+            if (deep > 0f)
+            {
+                float bed = floor + 1.1f * Noise.Fbm(lx / 8f, lz / 8f, seed + 346, 2) + 1.6f * Noise.Smooth(0.55f, 0.85f, Noise.Ridge(lx / 11f, lz / 11f, seed + 347, 2));
+                o += (MathF.Min(o, bed) - o) * deep;
+            }
+            // the court: a terrace over it, its edges steep (the walls hide them)
+            if (d < 3.2f) o = d <= 0f ? Ground : MathF.Max(o, Ground - (Ground - floor) * Noise.Smooth(0f, 3.2f, d));
+            // the way up: an even slope, eased into the ground either side of it, a causeway over the gorge
+            if (d > 0f && lz < -CourtDeep)
+            {
+                float way = WayAt(lz), ends = Noise.Smooth(-WayFoot - 7f, -WayFoot + 5f, lz), across = MathF.Abs(lx);
+                float ease = (placed ? Noise.Smooth(18f, 9.2f, across) : Noise.Smooth(15f, 5.5f, across)) * (1f - deep);
+                // (a little under the causeway's deck)
+                if (placed) way -= 0.9f * Noise.Smooth(-WayFoot + 4f, -WayFoot + 8f, lz) * Noise.Smooth(-CourtDeep - 2.9f, -CourtDeep - 6f, lz);
+                o += (way - o) * MathF.Max(ease, Noise.Smooth(CausewayHalf + 1.2f, CausewayHalf, across)) * ends;
+                if (across < CausewayHalf + 3f) o = MathF.Max(o, way - (way - floor) * Noise.Smooth(CausewayHalf, CausewayHalf + 3f, across) - 60f * (1f - ends));
+            }
+            // the wings' terraces: the rock cut down to their level right to their edges, and what is lower built up to it in
+            // under their walls
+            foreach (var w in Wards)
+            {
+                float din = w.Inside(lx, lz), lv = Ground + w.Y;
+                if (din <= 0f) continue;
+                o = MathF.Min(o, lv + 60f * (1f - Noise.Smooth(0f, 1.6f, din)));
+                o = MathF.Max(o, lv - 60f * (1f - Noise.Smooth(WardStep, WardStep + 0.6f, din)));
+            }
             return h + (o - h) * mask;
         }
     }
@@ -160,6 +244,7 @@ namespace Hearthwick.World
                 foreach (var (score, h) in found) if (h != null && score > best) { best = score; Hold = h; }
                 if (Hold != null) break;
             }
+            Hold?.RaiseCourt();
             HoldReport = Hold == null ? "no place for the hold" : $"the hold at ({Hold.At.X:0}, {Hold.At.Z:0}), {Hold.Ground:0} m up, score {best:0}, in {sw.ElapsedMilliseconds} ms";
         }
 

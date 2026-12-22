@@ -697,12 +697,12 @@ namespace Hearthwick.Art
         }
 
         /// <summary>Paints what is built so far over: every vertex's colour from its place, the way it faces and the one it has
-        /// (weathered stone, darker at the foot). What is on the material `but` keeps its own.</summary>
-        public void Recolour(Func<Vector3, Vector3, Color, Color> paint, Material but = null)
+        /// (weathered stone, darker at the foot). What is on the materials `but` keeps its own.</summary>
+        public void Recolour(Func<Vector3, Vector3, Color, Color> paint, params Material[] but)
         {
             foreach (var m in order)
             {
-                if (m == but) continue;
+                if (Array.IndexOf(but, m) >= 0) continue;
                 var s = surfs[m];
                 for (int i = 0; i < s.C.Count; i++) s.C[i] = paint(s.V[i], s.N[i], s.C[i]);
             }

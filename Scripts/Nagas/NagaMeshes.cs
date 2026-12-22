@@ -179,9 +179,9 @@ namespace Hearthwick.Nagas
         }
 
         /// <summary>The hood spread behind the head over the gate: a shell of web between ribs, spines round its rim, eyes in it.</summary>
-        static void GateHood(MeshBuilder b, bool solid = false)
+        static void GateHood(MeshBuilder b)
         {
-            int n = solid ? 14 : 28, rows = solid ? 2 : 5;
+            int n = 28, rows = 5;
             float A(int i) => -HoodA + 2f * HoodA * i / n;
             var c = V(0f, 13f, 0f);
             for (int i = 0; i < n; i++)
@@ -193,9 +193,8 @@ namespace Hearthwick.Nagas
                         Quad(b, GateHoodAt(A(i), t0, z), GateHoodAt(A(i + 1), t0, z), GateHoodAt(A(i + 1), t1, z), GateHoodAt(A(i), t1, z),
                             Shade(z > 0f ? ScaleD : (i / 2 + j) % 2 == 1 ? Web : WebL, (H(i, j) - 0.5f) * 0.18f), c + V(0f, 0f, z > 0f ? -60f : 60f));
                     }
-                if (!solid) Quad(b, GateHoodAt(A(i), 1f), GateHoodAt(A(i + 1), 1f), GateHoodAt(A(i + 1), 1f, 1.1f), GateHoodAt(A(i), 1f, 1.1f), Fin, c);
+                Quad(b, GateHoodAt(A(i), 1f), GateHoodAt(A(i + 1), 1f), GateHoodAt(A(i + 1), 1f, 1.1f), GateHoodAt(A(i), 1f, 1.1f), Fin, c);
             }
-            if (solid) return;
             for (int i = 0; i < 15; i++)
             {
                 float a = -HoodA + 2f * HoodA * i / 14f;
@@ -236,17 +235,17 @@ namespace Hearthwick.Nagas
 
         /// <summary>The serpent whose jaws the gate stands in: her head over it, her fangs hanging before it, the lower jaw along
         /// either side of the way in.</summary>
-        static void Jaws(MeshBuilder b, bool solid = false)
+        static void Jaws(MeshBuilder b)
         {
-            using (b.PushXf(V(0f, MawY, 0.6f))) Head(b, MawSize, 800, jaw: false, frill: false, solid: solid, burning: true);
+            using (b.PushXf(V(0f, MawY, 0.6f))) Head(b, MawSize, 800, jaw: false, frill: false, burning: true);
             float sz = MawSize.Z;
             foreach (int s in Sides)
             {
-                Horn(b, new[] { V(s * 3.9f, MawY + 0.4f, 0.6f - 2.35f * sz), V(s * 4.5f, MawY - 3.6f, 0.2f - 2.4f * sz), V(s * 4.35f, MawY - 7.2f, 1.4f - 2.3f * sz), V(s * 3.9f, MawY - 9.6f, 2.9f - 2.3f * sz) }, 1.05f, Tooth, 810 + s, solid ? 4 : 7);
+                Horn(b, new[] { V(s * 3.9f, MawY + 0.4f, 0.6f - 2.35f * sz), V(s * 4.5f, MawY - 3.6f, 0.2f - 2.4f * sz), V(s * 4.35f, MawY - 7.2f, 1.4f - 2.3f * sz), V(s * 3.9f, MawY - 9.6f, 2.9f - 2.3f * sz) }, 1.05f, Tooth, 810 + s, 7);
                 for (int k = 0; k < 3; k++)
-                    Horn(b, new[] { V(s * (5f + 0.5f * k), MawY + 0.3f, -5.2f + 2f * k), V(s * (5.3f + 0.45f * k), MawY - 2.4f + 0.3f * k, -5f + 2f * k), V(s * (5.2f + 0.45f * k), MawY - 4.2f + 0.6f * k, -4.3f + 2f * k) }, 0.62f, Tooth, 815 + k, solid ? 3 : 6);
+                    Horn(b, new[] { V(s * (5f + 0.5f * k), MawY + 0.3f, -5.2f + 2f * k), V(s * (5.3f + 0.45f * k), MawY - 2.4f + 0.3f * k, -5f + 2f * k), V(s * (5.2f + 0.45f * k), MawY - 4.2f + 0.6f * k, -4.3f + 2f * k) }, 0.62f, Tooth, 815 + k, 6);
                 // the jaw's hinge, the lower jaw, its teeth
-                b.Limb(new[] { V(s * 7f, 13.5f, 0f), V(s * 7.6f, 8.5f, 0.4f), V(s * 7.2f, 3.6f, 0.2f), V(s * 6.8f, 1f, -0.8f) }, new[] { 1.6f, 1.5f, 1.4f, 1.5f }, Scale, solid ? 5 : 7, 0.3f, 820 + s);
+                b.Limb(new[] { V(s * 7f, 13.5f, 0f), V(s * 7.6f, 8.5f, 0.4f), V(s * 7.2f, 3.6f, 0.2f), V(s * 6.8f, 1f, -0.8f) }, new[] { 1.6f, 1.5f, 1.4f, 1.5f }, Scale, 7, 0.3f, 820 + s);
                 (float X, float H, float Z)[] jaw = { (6.3f, 2f, 0.6f), (6.6f, 2.2f, -3f), (6.7f, 1.9f, -6.4f), (6.2f, 1.5f, -9.2f) };
                 for (int k = 0; k < 3; k++)
                 {
@@ -259,7 +258,7 @@ namespace Hearthwick.Nagas
                 int t = 0;
                 foreach (var (z, h) in new[] { (-8.4f, 4.6f), (-6.2f, 2.6f), (-4.2f, 2.2f), (-2.4f, 1.9f) })
                 {
-                    Horn(b, new[] { V(s * 7.1f, 1.3f, z), V(s * 7f, 1.3f + h * 0.6f, z + 0.1f), V(s * 6.7f, 1.3f + h, z + 0.7f) }, t == 0 ? 0.62f : 0.42f, Tooth, 830 + t, solid ? 3 : 6);
+                    Horn(b, new[] { V(s * 7.1f, 1.3f, z), V(s * 7f, 1.3f + h * 0.6f, z + 0.1f), V(s * 6.7f, 1.3f + h, z + 0.7f) }, t == 0 ? 0.62f : 0.42f, Tooth, 830 + t, 6);
                     t++;
                 }
             }
@@ -267,9 +266,6 @@ namespace Hearthwick.Nagas
 
         /// <summary>Where her eyes burn (over the sea).</summary>
         public static readonly Vector3[] MawEyes = { new(-0.95f * 5.7f, G + MawY + 0.72f * 5f, 0.6f - 0.72f * 3.5f), new(0.95f * 5.7f, G + MawY + 0.72f * 5f, 0.6f - 0.72f * 3.5f) };
-
-        /// <summary>What one bumps into of the gate's serpent (over the court).</summary>
-        public static void HouseSolid(MeshBuilder b) { GateHood(b, true); Jaws(b, true); }
 
         /// <summary>The gate, shut: two verdigris leaves under the arch's point, a serpent coiled over the seam, a ring to knock
         /// with in the jaws of a serpent's head on each leaf (over the court).</summary>

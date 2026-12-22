@@ -2,8 +2,7 @@
 // not beasts, so no colours but the stone's and the moss's, no tongues, their eyes a lit slit (sketched in tools/blender_sketch/nagahold.py, which this mirrors part for part): a body along
 // sections, a plate to each (Body), a naga's head with its jaws open (Head), a cobra's hood (CobraHood); of them the great
 // serpent that holds the island, with her seven heads before their hood (GreatSerpent says where she lies), the two
-// colossal guardians with their tridents across the steps, and the stone cobras along the avenue. `solid`: the same shape
-// with only what one bumps into, for the collision (NagaHoldFeature.Shapes), its faces few.
+// colossal guardians with their tridents across the steps, and the stone cobras along the avenue.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -51,15 +50,8 @@ namespace Hearthwick.Nagas
         /// <summary>A serpent's body along sections, from the tail to the head: a plate to a section, each a little wider at its
         /// tail end than the next one's head end, so they overlap; paler plates under its belly, diamonds down its back, a fin on
         /// every other plate of it.</summary>
-        static void Body(MeshBuilder b, IReadOnlyList<Section> sec, int seed, int sides = 10, float fins = 0.7f, bool solid = false)
+        static void Body(MeshBuilder b, IReadOnlyList<Section> sec, int seed, int sides = 10, float fins = 0.7f)
         {
-            if (solid)
-            {
-                // (every other section, six sides, no plates)
-                var few = new List<Section>();
-                for (int i = 0; i < sec.Count; i++) if (i % 2 == 0 || i == sec.Count - 1) few.Add(sec[i]);
-                sec = few; sides = 6; fins = 0f;
-            }
             int n = sec.Count;
             var at = new Vector3[n]; var tan = new Vector3[n]; var up = new Vector3[n]; var side = new Vector3[n];
             for (int i = 0; i < n; i++)
@@ -78,11 +70,11 @@ namespace Hearthwick.Nagas
                 }
             }
             Vector3[] A = new Vector3[sides], B = new Vector3[sides], C = new Vector3[sides];
-            Ring(0, solid ? 1f : 1.07f, A);
+            Ring(0, 1.07f, A);
             
             for (int i = 0; i + 1 < n; i++)
             {
-                Ring(i + 1, solid ? 1f : 0.95f, B);
+                Ring(i + 1, 0.95f, B);
                 var axis = (at[i] + at[i + 1]) * 0.5f;
                 for (int j = 0; j < sides; j++)
                 {
@@ -94,7 +86,6 @@ namespace Hearthwick.Nagas
                     if (H(seed + 1, i * 31 + j) < 0.05f) col = Shade(col, -0.28f);
                     Tri(b, A[j], A[j1], B[j1], col, axis); Tri(b, A[j], B[j1], B[j], col, axis);
                 }
-                if (solid) { (A, B) = (B, A); continue; }
                 Ring(i + 1, 1.07f, C);
                 if (i + 2 < n)
                     for (int j = 0; j < sides; j++)
@@ -123,7 +114,7 @@ namespace Hearthwick.Nagas
         /// eyes of stone with a slit that glows (burning: they glow whole), fangs, horns swept back, a frill of spines at its cheeks. s: how large (across, up, along); at 1 it
         /// is four metres long. Its palate lies at y 0. gape: how far its jaw hangs, in degrees; fine: with its small teeth, its
         /// nostrils and pupils.</summary>
-        static void Head(MeshBuilder b, Vector3 s, int seed, float gape = 26f, bool jaw = true, bool frill = true, bool fine = true, bool solid = false, bool burning = false)
+        static void Head(MeshBuilder b, Vector3 s, int seed, float gape = 26f, bool jaw = true, bool frill = true, bool fine = true, bool burning = false)
         {
             Vector3 S(float x, float y, float z) => new(x * s.X, y * s.Y, z * s.Z);
             float m = (s.X + s.Y + s.Z) / 3f;
@@ -152,16 +143,12 @@ namespace Hearthwick.Nagas
                         Quad(b, js[i][0], js[i][3], js[i + 1][3], js[i + 1][0], Maw, axis - V(0f, 5f * s.Y, 0f));
                     }
                     Quad(b, js[^1][0], js[^1][1], js[^1][2], js[^1][3], Scale, S(0f, -0.1f, 0f));
-                    if (!solid)
+                    foreach (int q in Sides)
                     {
-                        foreach (int q in Sides)
-                        {
-                            Horn(b, new[] { S(q * 0.34f, 0f, -2.72f), S(q * 0.36f, 0.7f, -2.62f) }, 0.12f * m, Tooth, seed + 30, 4);
-                            for (int k = 0; k < (fine ? 3 : 0); k++) Horn(b, new[] { S(q * (0.52f + 0.12f * k), 0f, -2.1f + 0.55f * k), S(q * (0.52f + 0.12f * k), 0.36f, -2.05f + 0.55f * k) }, 0.08f * m, Tooth, seed + 31 + k, 4);
-                        }
+                        Horn(b, new[] { S(q * 0.34f, 0f, -2.72f), S(q * 0.36f, 0.7f, -2.62f) }, 0.12f * m, Tooth, seed + 30, 4);
+                        for (int k = 0; k < (fine ? 3 : 0); k++) Horn(b, new[] { S(q * (0.52f + 0.12f * k), 0f, -2.1f + 0.55f * k), S(q * (0.52f + 0.12f * k), 0.36f, -2.05f + 0.55f * k) }, 0.08f * m, Tooth, seed + 31 + k, 4);
                     }
                 }
-            if (solid) return;
             foreach (int q in Sides)
             {
                 // the brow, falling to the snout over the eye's upper half: it glowers
@@ -206,9 +193,9 @@ namespace Hearthwick.Nagas
 
         /// <summary>A single cobra's hood about its neck (at x 0), looking along -Z: from y0 up to y1, w half as wide, its rim
         /// curling forward, two marks like eyes on it.</summary>
-        static void CobraHood(MeshBuilder b, float y0, float y1, float w, float z, int seed, bool marks = true, bool solid = false)
+        static void CobraHood(MeshBuilder b, float y0, float y1, float w, float z, int seed, bool marks = true)
         {
-            int n = solid ? 4 : 8, m = solid ? 2 : 6;
+            int n = 8, m = 6;
             float Prof(float t) => Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.Pi * Mathf.Pow(Mathf.Min(1f, 0.08f + t * 0.92f), 0.8f))), 0.75f);
             Vector3 P(int i, int j, float back = 0f)
             {
@@ -224,9 +211,9 @@ namespace Hearthwick.Nagas
                     Quad(b, P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j), j == 2 || j == 3 ? (i % 2 == 1 ? Belly : BellyD) : (i + j) % 2 == 1 ? Web : WebL, centre + V(0f, 0f, 9f * w));
                     Quad(b, P(i, j, thick), P(i, j + 1, thick), P(i + 1, j + 1, thick), P(i + 1, j, thick), Shade(ScaleD, (H(seed + i, j) - 0.5f) * 0.18f), centre - V(0f, 0f, 9f * w));
                 }
-                if (!solid) foreach (int j in new[] { 0, m }) Quad(b, P(i, j), P(i + 1, j), P(i + 1, j, thick), P(i, j, thick), Fin, centre);
+                foreach (int j in new[] { 0, m }) Quad(b, P(i, j), P(i + 1, j), P(i + 1, j, thick), P(i, j, thick), Fin, centre);
             }
-            if (!marks || solid) return;
+            if (!marks) return;
             float h = (y1 - y0) * 0.24f;
             foreach (int s in Sides)
                 using (b.PushXf(V(s * w * 0.62f, y0 + (y1 - y0) * 0.5f, z - 0.34f * w * 0.4f - 0.04f * w))) EyeSlit(b, h * 0.5f, h, 0.03f * w, true, Belly);
@@ -235,10 +222,10 @@ namespace Hearthwick.Nagas
         // ---------------------------------------------------------------- the great serpent
 
         /// <summary>One of the runs of her body (GreatSerpent.Runs); the tail's with the fin at its tip.</summary>
-        public static void SerpentRun(MeshBuilder b, int run, bool solid = false)
+        public static void SerpentRun(MeshBuilder b, int run)
         {
-            Body(b, GreatSerpent.Runs[run], 600 + run, solid: solid);
-            if (run != GreatSerpent.Tail || solid) return;
+            Body(b, GreatSerpent.Runs[run], 600 + run);
+            if (run != GreatSerpent.Tail) return;
             var p = V(GreatSerpent.Tip);
             for (int k = 0; k < 5; k++)
             {
@@ -251,13 +238,13 @@ namespace Hearthwick.Nagas
 
         /// <summary>Her hood: the web between the seven necks, scalloped, spines along its rim (some gone, a piece of the rim with
         /// them), eyes that glow in it, cracks running down it.</summary>
-        public static void Hood(MeshBuilder b, bool solid = false)
+        public static void Hood(MeshBuilder b)
         {
-            int n = solid ? 14 : 28, rows = solid ? 3 : 7;
+            int n = 28, rows = 7;
             const float a0 = -3.5f * GreatSerpent.Spread, a1 = 3.5f * GreatSerpent.Spread;
             float A(int i) => a0 + (a1 - a0) * i / n;
             // (what has fallen off its rim)
-            float Lost(int i) => solid ? 0f : i == 21 ? 5.5f : i == 22 ? 3.6f : i == 6 ? 2.4f : 0f;
+            float Lost(int i) => i == 21 ? 5.5f : i == 22 ? 3.6f : i == 6 ? 2.4f : 0f;
             Vector3 P(int i, int j, bool back) => V(GreatSerpent.Hood(A(i), 2f + (GreatSerpent.Reach(A(i)) - Lost(i) - 2f) * j / rows, back ? 1.7f : 0.4f));
             var root = V(0f, GreatSerpent.HoodY, GreatSerpent.HoodZ);
             for (int i = 0; i < n; i++)
@@ -268,13 +255,11 @@ namespace Hearthwick.Nagas
                         var col = back ? ScaleD : (j + i / 2) % 2 == 1 ? Web : WebL;
                         Quad(b, P(i, j, back), P(i + 1, j, back), P(i + 1, j + 1, back), P(i, j + 1, back), Shade(col, (H(i * 7 + (back ? 1 : 0), j) - 0.5f) * 0.18f), root + V(0f, 20f, back ? -90f : 90f));
                     }
-                if (solid) continue;
                 Quad(b, P(i, rows, false), P(i + 1, rows, false), P(i + 1, rows, true), P(i, rows, true), Fin, root);
                 if (i % 2 == 0 || Lost(i) + Lost(i + 1) + Lost(i - 1) > 0f) continue;
                 Vector3 p = (P(i, rows, false) + P(i, rows, true)) * 0.5f, d = V(Mathf.Sin(A(i)), Mathf.Cos(A(i)), 0f), w = (P(i + 1, rows, false) - P(i - 1, rows, false)) * 0.16f;
                 foreach (int s in Sides) Tri(b, p - w, p + w, p + d * (i % 4 == 1 ? 3.4f : 2.4f) + V(0f, 0f, 1f), s < 0 ? Fin : FinD, p - V(0f, 0f, s * 9f));
             }
-            if (solid) return;
             foreach (int i in new[] { 0, n })
                 for (int j = 0; j < rows; j++) Quad(b, P(i, j, false), P(i, j + 1, false), P(i, j + 1, true), P(i, j, true), Fin, root + V(0f, 12f, 0f));
             // the cracks, from the rim down
@@ -306,15 +291,15 @@ namespace Hearthwick.Nagas
         }
 
         /// <summary>Her seven necks, a head on each (one of them has lost its jaw).</summary>
-        public static void Necks(MeshBuilder b, bool solid = false)
+        public static void Necks(MeshBuilder b)
         {
             foreach (var neck in GreatSerpent.Necks)
             {
                 var s = GreatSerpent.Neck(neck);
-                Body(b, s, 500 + neck.K, 8, 0f, solid);
+                Body(b, s, 500 + neck.K, 8, 0f);
                 float h = neck.Head;
                 using (b.PushXf(V(s[^1].At) + V(0f, 0.2f * h, -0.5f * h), -Mathf.RadToDeg(neck.K * GreatSerpent.Spread) * 0.42f))
-                using (b.PushXf(Turn(Vector3.Zero, Vector3.Right, -14f + 4f * Mathf.Abs(neck.K)))) Head(b, V(h, h, h), 520 + neck.K, jaw: neck.K != -2, solid: solid);
+                using (b.PushXf(Turn(Vector3.Zero, Vector3.Right, -14f + 4f * Mathf.Abs(neck.K)))) Head(b, V(h, h, h), 520 + neck.K, jaw: neck.K != -2);
             }
         }
 
@@ -331,7 +316,7 @@ namespace Hearthwick.Nagas
         /// <summary>A stone naga some fifteen metres tall about the middle of her coils, looking along -Z: her tail wound twice
         /// under her, a cobra's hood and head over a breastplate of scales; both hands on a trident, the only bronze about her,
         /// that she holds down slanting across the way in (s: the side she stands on), so that the two of them bar it.</summary>
-        static void Guardian(MeshBuilder b, int s, int seed, bool solid = false)
+        static void Guardian(MeshBuilder b, int s, int seed)
         {
             var sec = new List<Section>();
             for (int i = 0; i < 45; i++)
@@ -339,33 +324,31 @@ namespace Hearthwick.Nagas
                 float t = i / 44f, a = s * (t * 2.15f * Mathf.Tau) + 0.4f, r = 3.3f - 1.5f * Mathf.Pow(t, 1.6f), q = 0.35f + 0.95f * Mathf.Min(1f, t * 5f);
                 sec.Add(Sec(Mathf.Cos(a) * r, 0.8f * q + 2.6f * Smooth(0.36f, 1f, t), Mathf.Sin(a) * r, q, Mathf.Cos(a) * 0.7f, 1f, Mathf.Sin(a) * 0.7f));
             }
-            Body(b, sec, seed, 8, 0.45f, solid);
-            Body(b, GreatSerpent.Spline(new[] { Sec(Mathf.Cos(0.4f) * 0.8f, 3.4f, 0.9f, 1.25f, 0f, 0f, 1f), Sec(0f, 5f, 0.5f, 1.2f, 0f, 0f, 1f), Sec(0f, 6.6f, 0.1f, 1.1f, 0f, 0f, 1f), Sec(0f, 7.8f, 0f, 1.25f, 0f, 0f, 1f) }, r => 0.8f * r), seed + 1, 8, 0f, solid);
+            Body(b, sec, seed, 8, 0.45f);
+            Body(b, GreatSerpent.Spline(new[] { Sec(Mathf.Cos(0.4f) * 0.8f, 3.4f, 0.9f, 1.25f, 0f, 0f, 1f), Sec(0f, 5f, 0.5f, 1.2f, 0f, 0f, 1f), Sec(0f, 6.6f, 0.1f, 1.1f, 0f, 0f, 1f), Sec(0f, 7.8f, 0f, 1.25f, 0f, 0f, 1f) }, r => 0.8f * r), seed + 1, 8, 0f);
             // the trunk, the breastplate, the shoulders' plates
             Color[] trunk = { StoneL, Scale, StoneL, StoneD, ScaleL, ScaleL };
             b.Turned(Vector3.Zero, new Vector2[] { new(1.15f, 7.2f), new(1.3f, 7.9f), new(1.95f, 9.6f), new(2.05f, 10.6f), new(1.2f, 11.4f), new(0.8f, 11.8f) }, ScaleL, 8, 0.3f, seed + 2, i => trunk[i]);
             // the trident across the way: from behind her outer hip up over the steps
             Vector3 foot = V(s * 4.6f, 3.6f, -2.7f), tip = V(-s * 17f, 14.6f, -3.1f), d = (tip - foot).Normalized(), n = V(-d.Y, d.X, 0f);
-            b.Limb(new[] { foot, foot.Lerp(tip, 0.5f), tip }, new[] { 0.3f, 0.3f, 0.26f }, BronzeD, solid ? 4 : 7, 0.3f, seed + 12);
+            b.Limb(new[] { foot, foot.Lerp(tip, 0.5f), tip }, new[] { 0.3f, 0.3f, 0.26f }, BronzeD, 7, 0.3f, seed + 12);
             b.Beam(tip - n * 1.7f, tip + n * 1.7f, 0.5f, 0.5f, Bronze);
             for (int k = -1; k <= 1; k++)
             {
                 var r0 = tip + n * 1.6f * k;
-                Horn(b, new[] { r0, r0 + d * 1.6f + n * 0.25f * k, r0 + d * (k == 0 ? 4.4f : 3.4f) - n * 0.15f * k }, 0.34f, Bronze, seed + 14 + k, solid ? 3 : 5);
+                Horn(b, new[] { r0, r0 + d * 1.6f + n * 0.25f * k, r0 + d * (k == 0 ? 4.4f : 3.4f) - n * 0.15f * k }, 0.34f, Bronze, seed + 14 + k, 5);
             }
-            CobraHood(b, 10.6f, 17f, 3.9f, 0.35f, seed + 30, solid: solid);
-            using (b.PushXf(Turn(V(0f, 14.3f, -0.7f), Vector3.Right, -20f))) Head(b, V(0.95f, 0.95f, 0.95f), seed + 31, 20f, solid: solid);
+            CobraHood(b, 10.6f, 17f, 3.9f, 0.35f, seed + 30);
+            using (b.PushXf(Turn(V(0f, 14.3f, -0.7f), Vector3.Right, -20f))) Head(b, V(0.95f, 0.95f, 0.95f), seed + 31, 20f);
             // the arms, each hand closed on the shaft
             foreach (var (q, t) in new[] { (s, 0.12f), (-s, 0.27f) })
             {
                 Vector3 h = foot.Lerp(tip, t), sh = V(q * 2.4f, 10.4f, 0f), el = (sh + h) * 0.5f + V(q * 1.2f, -1f, 0.2f);
-                b.Limb(new[] { sh, el, h + V(0f, 0f, 0.2f) }, new[] { 0.8f, 0.66f, 0.5f }, Scale, solid ? 4 : 7, 0.3f, seed + 20 + q);
-                if (solid) continue;
+                b.Limb(new[] { sh, el, h + V(0f, 0f, 0.2f) }, new[] { 0.8f, 0.66f, 0.5f }, Scale, 7, 0.3f, seed + 20 + q);
                 b.Lump(h, V(0.68f, 0.62f, 0.66f), ScaleL, seed + 22 + q, 0, 0.05f, shade: 0.05f);
                 Vector3 m = el.Lerp(h, 0.55f), e = (h - el).Normalized();
                 b.Cylinder(m - e * 0.55f, m + e * 0.45f, 0.76f, 0.66f, StoneL, 7, smooth: false);
             }
-            if (solid) return;
             for (int row = 0; row < 3; row++)
                 for (int j = 0; j < 4 - row % 2; j++)
                 {
@@ -383,12 +366,12 @@ namespace Hearthwick.Nagas
         }
 
         /// <summary>The guardian on the side s, on her bastion.</summary>
-        public static void Guard(MeshBuilder b, NagaPlan plan, int s, bool solid = false)
+        public static void Guard(MeshBuilder b, NagaPlan plan, int s)
         {
             using (b.PushXf(V(s * NagaPlan.GuardX, NagaPlan.GuardY, NagaPlan.GuardZ)))
             {
                 Bastion(b, plan.GuardFoot[s < 0 ? 0 : 1] - NagaPlan.GuardY);
-                Guardian(b, s, 70 + s, solid);
+                Guardian(b, s, 70 + s);
             }
         }
 
@@ -397,7 +380,7 @@ namespace Hearthwick.Nagas
         /// <summary>A stone cobra on a plinth on the reef (its foot at the origin, NagaPlan.CobraH tall, all of it under the
         /// water), reared over its coils, its hood spread, its head bowed over whoever passes along -Z, a glowing pearl in its
         /// jaws.</summary>
-        static void Cobra(MeshBuilder b, int seed, bool solid = false)
+        static void Cobra(MeshBuilder b, int seed)
         {
             b.Box(V(0f, 0.35f, 0f), V(5f, 0.9f, 5f), Wet, bottom: false);
             b.Box(V(0f, 1f, 0f), V(4.4f, 0.5f, 4.4f), StoneD);
@@ -408,14 +391,14 @@ namespace Hearthwick.Nagas
                 float t = i / 26f, a = t * 1.7f * Mathf.Tau + 0.9f, r = 1.75f - 0.75f * t, q = 0.16f + 0.5f * Mathf.Min(1f, t * 4f);
                 sec.Add(Sec(Mathf.Cos(a) * r, 1.42f + 0.8f * q + 1.25f * Smooth(0.45f, 1f, t), Mathf.Sin(a) * r, q, Mathf.Cos(a) * 0.7f, 1f, Mathf.Sin(a) * 0.7f));
             }
-            Body(b, sec, seed, 7, 0.4f, solid);
+            Body(b, sec, seed, 7, 0.4f);
             var e = V(sec[^1].At);
-            Body(b, GreatSerpent.Spline(new[] { Sec(e, 0.66f, 0f, 0.6f, 1f), Sec(0f, 4.6f, 0.75f, 0.68f, 0f, 0f, 1f), Sec(0f, 7f, 0.7f, 0.66f, 0f, 0f, 1f), Sec(0f, 9.4f, 0.35f, 0.62f, 0f, 0f, 1f), Sec(0f, 10.9f, -0.35f, 0.56f, 0f, 0.5f, 1f) }, r => 0.95f * r), seed + 1, 7, 0f, solid);
-            CobraHood(b, 5.2f, 12f, 2.7f, 0.55f, seed + 2, solid: solid);
+            Body(b, GreatSerpent.Spline(new[] { Sec(e, 0.66f, 0f, 0.6f, 1f), Sec(0f, 4.6f, 0.75f, 0.68f, 0f, 0f, 1f), Sec(0f, 7f, 0.7f, 0.66f, 0f, 0f, 1f), Sec(0f, 9.4f, 0.35f, 0.62f, 0f, 0f, 1f), Sec(0f, 10.9f, -0.35f, 0.56f, 0f, 0.5f, 1f) }, r => 0.95f * r), seed + 1, 7, 0f);
+            CobraHood(b, 5.2f, 12f, 2.7f, 0.55f, seed + 2);
             using (b.PushXf(Turn(V(0f, 11f, -0.9f), Vector3.Right, -24f)))
             {
-                Head(b, V(0.68f, 0.68f, 0.68f), seed + 3, 24f, fine: false, solid: solid);
-                if (!solid) PearlAt(b, CobraPearl, 0.42f);
+                Head(b, V(0.68f, 0.68f, 0.68f), seed + 3, 24f, fine: false);
+                PearlAt(b, CobraPearl, 0.42f);
             }
         }
         /// <summary>The pearl in a cobra's jaws, in its head's frame.</summary>
@@ -429,12 +412,12 @@ namespace Hearthwick.Nagas
             new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(MathF.Sign(at.X) * CobraYaw)), new Vector3(at.X, at.Y, at.Z)) * (Turn(V(0f, 11f, -0.9f), Vector3.Right, -24f) * CobraPearl);
 
         /// <summary>The cobras along the avenue.</summary>
-        public static void Cobras(MeshBuilder b, NagaPlan plan, bool solid = false)
+        public static void Cobras(MeshBuilder b, NagaPlan plan)
         {
             for (int i = 0; i < plan.Cobras.Count; i++)
             {
                 var c = plan.Cobras[i];
-                using (b.PushXf(V(c.X, c.Y, c.Z), MathF.Sign(c.X) * CobraYaw)) Cobra(b, 200 + i / 2 * 2 + MathF.Sign(c.X), solid);
+                using (b.PushXf(V(c.X, c.Y, c.Z), MathF.Sign(c.X) * CobraYaw)) Cobra(b, 200 + i / 2 * 2 + MathF.Sign(c.X));
             }
         }
     }

@@ -358,23 +358,45 @@ README.md has the overview, controls and the extension points.
   every route, the chasms (every jump's gap and rise, a floor and head room on every pillar, the ledges, the pit), the den
   and the meshes' closure (`--no-mesh` skips that); run it after touching the mountains' shape.
 - **Emberhold** (`Dwarves/`), the dwarves' castle in the north-west, where the northern wall and the western range meet and no
-  town stands. Its gates are shut: knocking (E, `HoldGate`) gets a voice from behind them that says they are not open yet,
-  and there is nothing behind them so far. The site and the rock are the world's: `World/WorldLayout.Hold.cs` (engine-free):
-  `WorldLayout.Hold` (null with a straight rim: like the winding rim it is put down once the valley is laid out, `HoldClear`
-  off everything laid out, so `--layout-hash` stays equal), a `DwarfHold` with its own frame (`ToWorld`, `Local`: the
-  gate's threshold is the origin, x across, z into the mountain, its front looks along -z, heights over the court), whose
-  `Shape` is asked last by `WorldGen.BaseHeight`: a level court, an even way up to it, the crags. `Dwarves/Model/HoldPlan.cs`
-  (engine-free) says what stands where: the towers on the crags (feet and tops from the generated ground), lantern posts,
+  town stands: a colossal king of stone, enthroned against the mountain, 140 m to the beacon on his crown. The gate stands
+  shut between his boots under his plaited beard; his helmet carries a citadel; the throne is the fortress (its back a wall
+  of windows between two pillars, its arms ramparts with a bastion at their ends, where his hands rest, one round the haft of
+  a hammer, one under a bowl of fire, its wings terraces with a hall and a tower behind battlements). The court lies high
+  over a gorge, a causeway climbs to it between six stone wardens, and molten metal runs out of the forges in the
+  bastions into basins in the depths. He is a statue, never a giant: blocks and joints, cracks, runes and slits with the
+  forge's light in them; keep it so. Its gates are shut: knocking (E, `HoldGate`) gets a voice from behind them that says
+  they are not open yet, and there is nothing behind them so far. The site and the rock are the world's:
+  `World/WorldLayout.Hold.cs` (engine-free): `WorldLayout.Hold` (null with a straight rim: like the winding rim it is put
+  down once the valley is laid out, `HoldClear` off everything laid out, so `--layout-hash` stays equal), a `DwarfHold` with
+  its own frame (`ToWorld`, `Local`: the gate's threshold is the origin, x across, on the left hand of whoever faces the
+  gate, z into the mountain, its front looks along -z, heights over the court), whose `Shape` is asked last by
+  `WorldGen.BaseHeight`: the level court (`Raise`d over where it was put down), the `Gorge` round it with the pits for the
+  basins, the way up, the `Wards` of the wings (the rock cut down to their level, what is lower built up under their walls;
+  before them the mountain stands back, so they are seen), the crags. What is dug only once it has its place (`placed`)
+  does not move it. `Dwarves/Model/HoldPlan.cs` (engine-free) says what stands where, its feet from the generated ground:
+  the causeway (`Way`: from the court's edge down to the ground at its foot, with a `Ramp`), the wardens, the wings' walls,
+  towers and halls, the basins (`Pours`: not where something laid out keeps the ground as it was), lantern posts,
   flagstones. Put nothing down within its `Grounds`: ask `DwarfHold.Near` (the world plan, plots, caves, goats, the cable
   car, rune stones do), `HoldPlan.Keeps` for what grows, `HoldPlan.Built` for climbing. What finds its places by scanning
   the mountains and was there before the hold scans `Heightfield.WithoutHold()` and then keeps off it, or the dice fall
-  differently and a seed's caves move. `DwarfHoldFeature` (`hold`) draws it (a clustered far stand-in from 320 m, the
-  campfire's flames in the bowls, lamps after dark), stands its collision, and writes it into the journal once somebody is
-  at the court (a place `hold:emberhold`, from then on a `MapSign.Hold` on the map). Nothing is sent or saved. The knock
-  is made in code (`Model/HoldSounds.cs`). Sketched in `tools/blender_sketch/dwarfhold.py` (renders headless, on the game's
-  own ground: `--hold --ground=FILE`). `Tests/ModelTest -- --hold` (`--seeds=a-b`) puts it down on 30 seeds and says what is
-  wrong; run it after touching the mountains, the side ranges or the hold. MCP `hold` (`go`: way, court, gate; `knock`),
-  `game_state.hold`.
+  differently and a seed's caves move. `DwarfHoldFeature` (`hold`) draws it in parts (`HoldMeshes.cs`: masonry, the gate,
+  the court, the causeway; `.King.cs`: the king; `.Throne.cs`: the fortress, the wardens, the metal, drawn by
+  `Shaders/molten.gdshader`), each with a clustered far stand-in, flames in the bowls and on the crown, lamps after dark.
+  `HoldSnow.cs` lays snow on whatever faces the open sky and hangs icicles under the ledges, over the triangles of the
+  parts, off the main thread after the start (`Art/Crust.cs` is what it shares with the nagas' moss). It writes itself into
+  the journal once somebody is at the court (a place `hold:emberhold`, from then on a `MapSign.Hold` on the map). Nothing is
+  sent or saved. The knock is made in code (`Model/HoldSounds.cs`). Sketched in `tools/blender_sketch/dwarfhold.py` (renders
+  headless, on the game's own ground: `--hold --ground=FILE`). `Tests/ModelTest -- --hold` (`--seeds=a-b`) puts it down on 30
+  seeds and says what is wrong (the court level, the way walked, the causeway over the ground, the gorge, the basins, the
+  terraces, the walls seen, the king not buried); run it after touching the mountains, the side ranges or the hold. MCP
+  `hold` (`go`: way, causeway, court, gate; `knock`; `check`), `game_state.hold`.
+- **What one sees is what one bumps into**, at both castles: their collision is built from the same code as their meshes,
+  without what lies on them (`HoldMeshes.Solid`; for the nagas a `Part`'s own faces), always at `Coarse = 1`, and the gates
+  are boxes as well as faces, thick enough that nobody gets through (they were once left out, and one swam in). After
+  changing a mesh of theirs, or adding a part, run `check` of the MCP tools `hold` and `naga` (`World/WallsCheck.cs`: so many
+  rays, against what is drawn and against what is solid; it lists the holes and the invisible walls in the castle's own
+  frame; the lids over the fire and the metal are the few walls it finds at Emberhold). `tools/mcp_smoke.py` runs it and
+  runs at both gates.
 - **Tidecoil** (`Nagas/`), the nagas' fortress under the sea, in its south-east corner (Emberhold's opposite), some 500 m
   off the coast: one colossal stone serpent holds an island. Her seven heads stand before their spread hood on the
   cliff, 70 m over the sea, behind a tiered tower with a pearl; she lies coiled round the tower's foot, runs down into
@@ -402,7 +424,7 @@ README.md has the overview, controls and the extension points.
   rune stones, the storm, the map's rock colour and the insects do); `Black(x, z)` is where the ground is mossy and wet
   (`Terrain.GroundColor`; the cliffs black, `terrain.gdshader`'s `drowned`). `NagaHoldFeature` (`naga`) draws it in
   `Part`s (`NagaMeshes.cs`: the gatehouse, court, towers, walls, shrines; `NagaMeshes.Serpent.cs`: the serpents, the
-  guardians, the cobras; with `solid` their coarse shape for the collision, by faces), each with a clustered far
+  guardians, the cobras; the collision is their own faces, the gate, the court and the steps boxes), each with a clustered far
   stand-in from 320 m. `NagaMoss.cs` is what the sea has done to it: `Weather` paints the stone (darker and greener the
   deeper, a coat of moss on what faces up, algae in runs), `Grow` lays cushions on the rims and hangs weed under them,
   over the triangles of whatever a part built, off the main thread after the start (`GrowMoss`; put in a part a frame,
@@ -420,7 +442,7 @@ README.md has the overview, controls and the extension points.
   wards and the shrines level, the walls on the ground, the towers neither floating nor buried, the serpent's runs in the
   reef and out of the sea, room for a boat under the arch, the island out of the sea, the moat); run it after touching the
   coast, the seabed, the storm or the castle. MCP `naga` (`go`: surface, tower, avenue, steps, court, gate, ward: all but
-  surface and tower dive the player in; `knock`; its triangles and how long building it took), `game_state.naga`.
+  surface and tower dive the player in; `knock`; `check`; its triangles and how long building it took), `game_state.naga`.
 - **Seats** (`World/Seats.cs`, places from `Building/Model/Seating.cs`): every chair, stool, bench and picnic table
   someone puts in the world registers its places (`Seats.AddProp`, a lot's with `Seats.AddLot`; `Seats.RemoveOf` takes
   them away). One sitter per place, claimed by whoever sits (player, resident, a remote copy), so nobody sits on anyone.
@@ -639,7 +661,7 @@ README.md has the overview, controls and the extension points.
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
   `animals.py` mirrors `Ambient/AnimalMeshes.cs` (the dolphin in a scene of its own, "Dolphin", on sea-blue ground; the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
   `Snowmen/SnowmanMeshes.cs` (on white ground) and `paraglider.py` the glider of
-  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes.cs` and `nagahold.py` the fortress of `Nagas/NagaMeshes.cs` and `NagaMoss.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
+  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes*.cs` and `nagahold.py` the fortress of `Nagas/NagaMeshes.cs` and `NagaMoss.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot

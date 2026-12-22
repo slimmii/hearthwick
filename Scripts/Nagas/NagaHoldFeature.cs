@@ -142,7 +142,7 @@ namespace Hearthwick.Nagas
                 var b = new MeshBuilder();
                 shape(b);
                 NagaMoss.Weather(b, Mat.NightGlow);
-                parts.Add(new Part { Name = name, Stone = b, Moss = moss });
+                parts.Add(new Part { Name = name, Stone = b, Moss = moss, Shape = shape });
             }
             var plan = Plan;
             var over = Vector3.Up * NagaHold.Ground;
@@ -183,7 +183,7 @@ namespace Hearthwick.Nagas
             w.Interactables.Add(Gate);
             NagaGate.Prepare();
             Fires();
-            Shapes();
+            Shapes(parts);
             AddChild(shafts = new NagaShafts());
             Triangles = parts.Sum(p => p.Stone.TriangleCount);
             BuiltIn = (int)watch.ElapsedMilliseconds;
@@ -195,6 +195,7 @@ namespace Hearthwick.Nagas
         {
             public string Name;
             public MeshBuilder Stone, Green;
+            public Action<MeshBuilder> Shape;
             public NagaMoss.Growth Moss;
         }
 
@@ -290,88 +291,37 @@ namespace Hearthwick.Nagas
             lamps.Add(l);
         }
 
-        /// <summary>What one walks on and bumps into: the paving, the steps, the gatehouse with its gate shut, the bowls, the
-        /// wards' walls, the towers and the shrines as boxes and cylinders; the serpents (the great one, the gate's, the
-        /// guardians, the cobras) by their faces.</summary>
-        void Shapes()
+        /// <summary>What one walks on and bumps into: the paving, the slope of the steps, what is behind the gate and in the walls
+        /// as boxes, everything (the gate too) by its faces. `check` of the MCP tool `naga` compares it with what is drawn: run
+        /// it after changing a mesh.</summary>
+        void Shapes(List<Part> parts)
         {
             var shapes = new StaticShapes(GetWorld3D());
             var xf = Transform;
             const float g = NagaHold.Ground, pave = NagaMeshes.Paving, hw = NagaMeshes.HalfW, bodyH = NagaMeshes.BodyH;
             void Box(float x0, float x1, float y0, float y1, float z0, float z1) =>
                 shapes.Box(xf * new Transform3D(Basis.Identity, new Vector3((x0 + x1) / 2f, (y0 + y1) / 2f, (z0 + z1) / 2f)), new Vector3(x1 - x0, y1 - y0, z1 - z0));
-            void Post(float x, float y, float z, float r, float h) { var p = xf * new Vector3(x, y, z); shapes.Cylinder(p.X, p.Y, p.Z, r, h); }
             // the court (over its ground) and in under the arch, the landing at the steps' head
             Box(-NagaHold.CourtHalf - 0.9f, NagaHold.CourtHalf + 0.9f, g + pave - 1f, g + pave, -NagaHold.CourtDeep - 0.7f, 0.1f);
             Box(-NagaMeshes.R0, NagaMeshes.R0, g + pave - 1f, g + pave, 0f, NagaMeshes.DoorZ + 0.2f);
             Box(-NagaHold.StairHalf, NagaHold.StairHalf, g + pave - 1f, g + pave, -NagaHold.CourtDeep - 1.5f, -NagaHold.CourtDeep);
-            // the steps: a slope over their treads' noses (a little over the rock's), the serpents' bodies along it
+            // the steps: a slope over their treads' noses (a little over the rock's)
             var top = new Vector3(0f, g + 0.18f, -NagaHold.CourtDeep - 1.5f);
             var foot = new Vector3(0f, -NagaHold.ApronDepth + 0.18f, NagaHold.StairFoot);
             var up = (top - foot).Normalized();
             var basis = new Basis(Vector3.Right, up.Cross(Vector3.Right), up);
-            float len = (top - foot).Length();
-            var mid = (top + foot) * 0.5f;
-            shapes.Box(xf * new Transform3D(basis, mid - basis.Y * 0.5f), new Vector3(2f * NagaHold.StairHalf, 1f, len));
-            foreach (int s in new[] { -1, 1 })
-                shapes.Box(xf * new Transform3D(basis, mid + new Vector3(s * NagaMeshes.RailX, 0f, 0f) + basis.Y * 0.4f), new Vector3(1f, 1.8f, len));
-            // the gatehouse: the plinth either side, the walls stepping in to the gate as the arch's rings do, the gate, what
-            // is over the arch, the roof
-            foreach (int s in new[] { -1, 1 })
-            {
-                void Side(float a, float b, float y0, float y1, float z0, float z1) => Box(Mathf.Min(s * a, s * b), Mathf.Max(s * a, s * b), g + y0, g + y1, z0, z1);
-                Side(NagaMeshes.R0, hw + 0.9f, -2f, 1f, -1.9f, 10f);
-                Side(NagaMeshes.R0, hw, -2f, bodyH, 0f, 10f);
-                Side(NagaMeshes.R1, NagaMeshes.R0, -2f, bodyH, 0.7f, 5f);
-                Side(NagaMeshes.R2, NagaMeshes.R1, -2f, bodyH, 1.4f, 5f);
-                Side(NagaMeshes.QuayFrom, NagaMeshes.QuayTo, 0f, 1.08f, -NagaHold.CourtDeep - 0.3f, -NagaHold.CourtDeep + 0.5f);
-                Post(s * NagaMeshes.RailX, g, -NagaHold.CourtDeep + 0.1f, 0.7f, 6.4f);
-            }
-            Box(-NagaMeshes.R0, NagaMeshes.R0, g + NagaMeshes.Apex(NagaMeshes.R0), g + bodyH, 0f, 5f);
-            Box(-hw - 0.5f, hw + 0.5f, g + bodyH, g + bodyH + 1.2f, -0.3f, 9.3f);
-            foreach (var (at, size) in NagaMeshes.Bowls) Post(at.X, at.Y - 0.2f, at.Z, 0.9f * size, 1.95f * size + 0.2f);
-            foreach (var t in Plan.Towers) Tower(t, t.R * 0.2f);
-            Tower(NagaPlan.Great, NagaPlan.GreatPearl);
-            void Tower(NagaTower t, float pearl)
-            {
-                Post(t.X, t.Foot, t.Z, t.R * 1.08f, t.Body - t.Foot);
-                float h = (t.Top - t.Body) / t.Tiers;
-                for (int i = 0; i < t.Tiers; i++) Post(t.X, t.Body + h * i, t.Z, t.At(t.Body + h * i) * 1.08f, h);
-                Post(t.X, t.Top, t.Z, pearl * 1.5f, pearl * 2.7f);
-            }
-            // the wards' walls (to their railings), the shrines (their vaults in two steps)
-            foreach (var w in Plan.Walls)
-            {
-                float x0 = Mathf.Min(w.X0, w.X1), x1 = Mathf.Max(w.X0, w.X1), z0 = Mathf.Min(w.Z0, w.Z1), z1 = Mathf.Max(w.Z0, w.Z1);
-                // (from the face back: the wall; its railing)
-                const float walk = NagaMeshes.WalkUp;
-                (float, float, float, float) Back(float depth, float from) => w.Nx < 0f ? (x0 - from, x0 - from + depth, z0, z1) : w.Nx > 0f ? (x1 + from - depth, x1 + from, z0, z1)
-                    : w.Nz < 0f ? (x0, x1, z0 - from, z0 - from + depth) : (x0, x1, z1 + from - depth, z1 + from);
-                var (a0, a1, b0, b1) = Back(NagaHold.Skirt, 0f);
-                Box(a0, a1, w.Foot, w.Y + walk, b0, b1);
-                (a0, a1, b0, b1) = Back(0.6f, 0f);
-                Box(a0, a1, w.Y + walk, w.Y + walk + NagaMeshes.RailH, b0, b1);
-            }
-            foreach (var h in NagaPlan.Shrines)
-            {
-                Box(h.X - h.HalfL - 0.3f, h.X + h.HalfL + 0.3f, h.Y - 1f, h.Y + h.Wall + h.Roof * 0.3f, h.Z - h.HalfD, h.Z + h.HalfD);
-                Box(h.X - h.HalfL - 0.3f, h.X + h.HalfL + 0.3f, h.Y + h.Wall, h.Y + h.Wall + h.Roof * 0.64f, h.Z - h.HalfD * 0.72f, h.Z + h.HalfD * 0.72f);
-                Box(h.X - h.HalfL - 0.3f, h.X + h.HalfL + 0.3f, h.Y + h.Wall, h.Y + h.Wall + h.Roof, h.Z - h.HalfD * 0.3f, h.Z + h.HalfD * 0.3f);
-            }
-            // the serpents
-            var body = new StaticBody3D { Name = "Serpents", CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
-            void Faces(Action<MeshBuilder> shape)
-            {
-                // (the same on every graphics level)
-                var b = new MeshBuilder { Coarse = 1 };
-                shape(b);
-                body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = b.Faces(), BackfaceCollision = true } });
-            }
-            for (int run = 0; run < GreatSerpent.Runs.Length; run++) { int k = run; Faces(b => NagaMeshes.SerpentRun(b, k, true)); }
-            Faces(b => { NagaMeshes.Hood(b, true); NagaMeshes.Necks(b, true); });
-            Faces(b => { using (b.PushXf(Vector3.Up * g)) NagaMeshes.HouseSolid(b); });
-            foreach (int s in new[] { -1, 1 }) Faces(b => NagaMeshes.Guard(b, Plan, s, true));
-            Faces(b => NagaMeshes.Cobras(b, Plan, true));
+            shapes.Box(xf * new Transform3D(basis, (top + foot) * 0.5f - basis.Y * 0.5f), new Vector3(2f * NagaHold.StairHalf, 1f, (top - foot).Length()));
+            // the gate, shut, and what is behind it; the gatehouse either side of the arch
+            Box(-NagaMeshes.R0, NagaMeshes.R0, g - 1f, g + bodyH, NagaMeshes.DoorZ, NagaMeshes.DoorZ + 4f);
+            foreach (int s in new[] { -1, 1 }) Box(Mathf.Min(s * NagaMeshes.R0, s * hw), Mathf.Max(s * NagaMeshes.R0, s * hw), g - 2f, g + bodyH, 0.2f, 9.8f);
+            var body = new StaticBody3D { Name = "Stone", CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
+            void Faces(Vector3[] faces) => body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces, BackfaceCollision = true } });
+            // (the same on every graphics level: built anew where the shapes one sees are plainer)
+            Vector3[] Built(Action<MeshBuilder> shape) { var b = new MeshBuilder { Coarse = 1 }; shape(b); return b.Faces(); }
+            foreach (var p in parts)
+                // (the flagstones lie on the reef, as good as level with it)
+                if (p.Name != "Avenue") Faces(p.Stone.Coarse == 1 ? p.Stone.Faces() : Built(p.Shape));
+            Faces(Built(b => { using (b.PushXf(Vector3.Up * g)) NagaMeshes.Gate(b); }));
             AddChild(body);
         }
 
@@ -424,6 +374,9 @@ namespace Hearthwick.Nagas
         /// <summary>The sea's surface over the gate.</summary>
         public Vector3 OverGate { get { var q = Naga.ToWorld(0f, -2.4f); return new Vector3(q.X, 0f, q.Z); } }
 
+        /// <summary>Its stone as it is drawn from close by (not the moss on it).</summary>
+        IEnumerable<MeshInstance3D> Drawn => GetChildren().Concat(Gate.GetChildren()).OfType<MeshInstance3D>().Where(m => m.VisibilityParent != null && !m.VisibilityParent.IsEmpty && !m.Name.ToString().EndsWith("Moss"));
+
         public string StateKey => "naga";
         public JsonNode McpState() => Plan == null ? null : new JsonObject
         {
@@ -439,7 +392,8 @@ namespace Hearthwick.Nagas
                 "in (breath full), facing into the rock: 'avenue' at the avenue's end on the reef, 'steps' at the foot of the steps, before the guardians, " +
                 "'court' at the court's outer edge, 'gate' before the gate, 'ward' on a low ward before its shrine. knock: knocks on the gate, as the " +
                 "interact key does there (the answer, 'saying', comes after some three seconds).", S.Object(
-                    ("go", S.Str("where to put the player", "surface", "tower", "avenue", "steps", "court", "gate", "ward")), ("knock", S.Bool("Knock on the gate."))), async (c, a) =>
+                    ("go", S.Str("where to put the player", "surface", "tower", "avenue", "steps", "court", "gate", "ward")), ("knock", S.Bool("Knock on the gate.")),
+                    ("check", S.Int("Compares what is drawn with what one bumps into (WallsCheck), with rays from this many places (8000 is a good look): holes and invisible walls, their places in the castle's own frame."))), async (c, a) =>
                 {
                     if (Plan == null) return McpToolResult.Json(new JsonObject { ["found"] = false, ["why"] = WorldLayout.NagaReport });
                     var p = c.W.Player;
@@ -476,6 +430,7 @@ namespace Hearthwick.Nagas
                     s["wards"] = new JsonArray(NagaHold.Wards.Select(w => (JsonNode)Math.Round(w.Y, 1)).ToArray());
                     s["walls"] = Plan.Walls.Count; s["shrines"] = NagaPlan.Shrines.Length; s["great_tower_top"] = NagaPlan.Great.Top; s["serpent_crown"] = Math.Round(GreatSerpent.Crown, 1);
                     s["cobras"] = Plan.Cobras.Count; s["triangles"] = Triangles; s["moss_triangles"] = MossTriangles; s["built_ms"] = BuiltIn; s["moss_ms"] = GrownIn;
+                    if (a.Int("check", 0) is > 0 and int rays) s["check"] = await WallsCheck.Run(c, this, Drawn, rays);
                     return McpToolResult.Json(s);
                 }, mutates: true);
         }

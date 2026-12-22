@@ -51,50 +51,75 @@ static partial class Program
         P2 W(float x, float z) => h.ToWorld(x, z);
         // in the north-west, out of the storm, dry, off whatever the seed laid out
         if (h.At.X > -300f || h.At.Z > -650f) bad.Add($"not in the north-west: ({h.At.X:0}, {h.At.Z:0})");
-        foreach (var (x, z) in new[] { (0f, 0f), (-14f, -26f), (14f, -26f), (0f, -HoldPlan.WayOut), (-66f, 12f), (52f, 14f), (0f, 30f) })
+        foreach (var (x, z) in new[] { (0f, 0f), (-14f, -26f), (14f, -26f), (0f, -HoldPlan.WayOut), (-62f, 12f), (62f, 12f), (0f, 30f) })
         {
             var q = W(x, z);
             if (WorldLayout.Storm(q.X, q.Z) > 0.35f || z <= 0f && WorldLayout.Storm(q.X, q.Z) > 0f) bad.Add($"the storm blows at ({x:0}, {z:0})");
             if (!float.IsNaN(hf.WaterAt(q.X, q.Z))) bad.Add($"water at ({x:0}, {z:0})");
         }
         foreach (var t in WorldLayout.Towns) if ((t.Center - h.At).Length < t.Radius + 60f) bad.Add($"{t.Name} is {(t.Center - h.At).Length:0} m off");
-        // the court is level, under the gate as well, and walked to from the valley, all the way up
-        float lo = 0f, hi = 0f;
-        for (float z = -DwarfHold.CourtDeep; z <= 3f; z += 1f)
-            for (float x = -14.5f; x <= 14.5f; x += 1f)
+        // the court is level right to the arms of the throne, under the gate and the king as well, and walked to from the valley,
+        // all the way up
+        float lo = 0f, hi = 0f, hx = 0f, hz = 0f;
+        for (float z = -DwarfHold.CourtDeep; z <= 10f; z += 1f)
+            for (float x = -36f; x <= 36f; x += 1f)
             {
-                if (z > -0.5f && MathF.Abs(x) > 7f) continue;
-                float g = G(x, z); lo = MathF.Min(lo, g); hi = MathF.Max(hi, g);
+                if (MathF.Abs(x) > (z < 2f ? DwarfHold.CourtHalf : 30f)) continue;
+                float g = G(x, z); lo = MathF.Min(lo, g); if (g > hi) (hi, hx, hz) = (g, x, z);
             }
-        if (lo < -0.05f || hi > 0.03f) bad.Add($"the court is not level: {lo:0.00} to {hi:0.00}");
-        float steepest = 0f;
-        for (float z = 0f; z >= -HoldPlan.WayOut - 10f; z -= 1f)
+        if (lo < -0.2f || hi > 0.03f) bad.Add($"the court is not level: {lo:0.00} to {hi:0.00} at ({hx:0}, {hz:0})");
+        float steepest = 0f, at = 0f;
+        for (float z = 0f; z >= -HoldPlan.WayOut; z -= 1f)
         {
             var q = W(0f, z);
             if (!walk.WalkedTo(q.X, q.Z)) { bad.Add($"not walked to {-z:0} m before the gate"); break; }
-            steepest = MathF.Max(steepest, Cliffs.Angle(hf, q.X, q.Z));
+            // (on the causeway one walks its deck)
+            bool deck = z < HoldPlan.CauseFrom && z > HoldPlan.CauseTo;
+            float a = deck ? MathF.Atan(MathF.Abs(plan.Way(z - 0.5f) - plan.Way(z + 0.5f))) * 180f / MathF.PI : Cliffs.Angle(hf, q.X, q.Z);
+            if (a > steepest) (steepest, at) = (a, -z);
         }
-        if (steepest > 37f) bad.Add($"the way up is {steepest:0} degrees steep");
-        // the gatehouse is let into rock: over its back, and up either side of it
-        float back = float.MaxValue, sides = float.MaxValue;
-        for (float x = -12f; x <= 12f; x += 2f) back = MathF.Min(back, G(x, 17f));
-        foreach (float x in new[] { -15.5f, 15.5f }) sides = MathF.Min(sides, G(x, 13f));
-        if (back < 12f) bad.Add($"the rock behind the gatehouse is only {back:0} m high");
-        if (sides < 5f) bad.Add($"the rock beside the gatehouse is only {sides:0} m high");
-        // the towers stand in rock and out of it
-        foreach (var t in plan.Towers)
+        if (steepest > 37f) bad.Add($"the way up is {steepest:0} degrees steep {at:0} m before the gate");
+        // the causeway's deck lies over the ground, its wardens stand clear of it, and it goes over a gorge
+        float gorge = 0f;
+        for (float z = HoldPlan.CauseFrom - 1f; z > HoldPlan.CauseTo + 1f; z -= 1f)
         {
-            float top = float.MinValue, low = float.MaxValue;
-            for (int k = 0; k < 24; k++)
-            {
-                float a = k * MathF.Tau / 24f, g = G(t.X + MathF.Cos(a) * t.R, t.Z + MathF.Sin(a) * t.R);
-                top = MathF.Max(top, g); low = MathF.Min(low, g);
-            }
-            if (t.Foot > low) bad.Add($"the tower at ({t.X:0}, {t.Z:0}) floats {t.Foot - low:0.0} m");
-            if (top > t.Top - 2f) bad.Add($"the tower at ({t.X:0}, {t.Z:0}) is buried to {t.Top - top:0.0} m under its walk");
-            if (t.Top - low > 75f) bad.Add($"the tower at ({t.X:0}, {t.Z:0}) is {t.Top - low:0} m tall");
-            if (top < 5f) bad.Add($"the tower at ({t.X:0}, {t.Z:0}) does not stand on a crag");
+            for (float x = -7.4f; x <= 7.4f; x += 0.74f) if (G(x, z) > plan.Way(z) + 0.13f) { bad.Add($"the ground lies {G(x, z) - plan.Way(z):0.0} m over the causeway at ({x:0}, {z:0})"); z = -1000f; break; }
+            if (z > -60f) gorge = MathF.Max(gorge, plan.Way(z) - MathF.Max(G(-17f, z), G(17f, z)));
         }
+        float ramp = MathF.Atan((plan.CauseEnd - plan.RampEnd) / plan.Ramp) * 180f / MathF.PI;
+        if (ramp > 38f) bad.Add($"the causeway's foot is {ramp:0} degrees steep");
+        if (gorge < 6f) bad.Add($"the gorge is only {gorge:0} m deep beside the causeway");
+        foreach (var w in plan.Wardens) if (G(w.X, w.Z) > w.Y - 0.8f) bad.Add($"the warden at ({w.X:0}, {w.Z:0}) stands {G(w.X, w.Z) - w.Y:0.0} m in the ground");
+        // the forges' metal falls into its basins, and those stand on the gorge's floor
+        int dry = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            float x = i == 0 ? -HoldPlan.BasinX : HoldPlan.BasinX;
+            if (!plan.Pours(i)) { dry++; continue; }
+            if (plan.BasinY[i] - plan.BasinFoot[i] > 13f) bad.Add($"the basin at {x:0} hangs on a cliff, {plan.BasinY[i] - plan.BasinFoot[i]:0} m of it");
+        }
+        if (dry > 1) bad.Add("no metal runs out of the forges");
+        // no rock stands over the paving of the wings' terraces, behind their walls, their walls stand on lower ground
+        foreach (var w in DwarfHold.Wards)
+        {
+            float off = 0f, ox = 0f, oz = 0f;
+            for (float z = w.Z0; z <= w.Z1; z += 1f) for (float x = w.X0; x <= w.X1; x += 1f) if (w.Inside(x, z) > 4.6f) if (G(x, z) - w.Y > off) (off, ox, oz) = (G(x, z) - w.Y, x, z);
+            if (off > 0.6f) bad.Add($"the terrace {w.Y:0} m up is {off:0.0} m off its level at ({ox:0}, {oz:0})");
+        }
+        foreach (var w in plan.Walls)
+        {
+            // (the fronts: a side wall runs into the mountain)
+            if (w.X0 == w.X1) continue;
+            float dx = w.X1 - w.X0, dz = w.Z1 - w.Z0, len = MathF.Sqrt(dx * dx + dz * dz), high = float.MinValue;
+            for (float t = 0.25f * len; t < 0.75f * len; t += 1f) high = MathF.Max(high, G(w.X0 + dx * t / len + dz / len * 2f, w.Z0 + dz * t / len - dx / len * 2f));
+            if (high > w.Y - 2.5f) bad.Add($"the wall from ({w.X0:0}, {w.Z0:0}) shows only {w.Y - high:0.0} m over the ground before it");
+        }
+        // the throne is let into rock, and that buries neither its back nor its king
+        float back = float.MaxValue, over = float.MinValue;
+        for (float x = -30f; x <= 30f; x += 3f) back = MathF.Min(back, G(x, HoldPlan.BackBack + 8f));
+        for (float x = -14f; x <= 14f; x += 2f) for (float z = 0f; z <= HoldPlan.BackBack; z += 2f) over = MathF.Max(over, G(x, z));
+        if (back < 12f) bad.Add($"the rock behind the throne is only {back:0} m high");
+        if (over > 90f) bad.Add($"the rock over the throne buries his head: {over:0} m");
         // nothing else is put down there
         if (CableLine.Get(hf) is CableLine line)
         {
@@ -114,7 +139,7 @@ static partial class Program
         foreach (var p in finds.Bushes.Select(b => b.At).Concat(finds.Woods).Concat(finds.Ledges)) if (plan.Keeps(p.X, p.Z, 3f)) bad.Add("something to pick grows on it");
         // the summits are where they were
         foreach (var pk in WorldLayout.Peaks) if (MathF.Abs(hf.Height(pk.At.X, pk.At.Z) - pk.Height) > 0.6f) bad.Add($"{pk.Name} is {hf.Height(pk.At.X, pk.At.Z) - pk.Height:0.0} m off its height");
-        report += $"; rock {back:0} m behind, {sides:0} beside, the way up {steepest:0} degrees, towers {plan.Towers.Min(t => t.Top - t.Foot):0} to {plan.Towers.Max(t => t.Top - t.Foot):0} m";
+        report += $"; the court {lo:0.00} to {hi:0.00}, rock {back:0} m behind it and {over:0} over it, the way up {steepest:0} degrees, the gorge {gorge:0} m, the basins {-plan.BasinY[0]:0} and {-plan.BasinY[1]:0}{(dry > 0 ? " (dry)" : "")}, walls {plan.Walls.Min(w => w.Y - w.Foot):0} to {plan.Walls.Max(w => w.Y - w.Foot):0} m";
         return bad;
     }
 }
