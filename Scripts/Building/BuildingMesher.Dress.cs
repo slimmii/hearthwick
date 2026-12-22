@@ -315,7 +315,7 @@ namespace Hearthwick.Building
 
         /// <summary>A door leaf of planks (it extends along +x from its hinge, its foot at y 0): strap hinges, a ring and a little barred
         /// window on both its sides.</summary>
-        internal static ArrayMesh PlankLeaf(Opening op)
+        internal static MeshBuilder PlankLeaf(Opening op)
         {
             var b = new MeshBuilder();
             var c = op.Color >= 0 ? Fabric(op.Color) : Made.Wood;
@@ -352,7 +352,7 @@ namespace Hearthwick.Building
                 using (b.Of(Finish.Glass)) b.Fan(WindowLight(seed), n, [Q(w * 0.5f - 0.12f, h * 0.79f - 0.14f, 0.0315f), Q(w * 0.5f + 0.12f, h * 0.79f - 0.14f, 0.0315f), Q(w * 0.5f + 0.12f, h * 0.79f + 0.14f, 0.0315f), Q(w * 0.5f - 0.12f, h * 0.79f + 0.14f, 0.0315f)]);
                 b.Use(Mat.Toon);
             }
-            return b.ToMesh();
+            return b;
         }
 
         // ------------------------------------------------------------------ the chimney

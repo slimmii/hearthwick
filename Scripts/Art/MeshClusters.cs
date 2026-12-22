@@ -3,7 +3,7 @@
 // dropped, and of triangles over the same three cells (turning the same way) one is kept. The survivors keep their
 // corners' colours, normals and UVs, so the paint, the timber and the roof tiles' colours stay; what is smaller than a
 // cell (beams, frames, the stones of a wall) melts into the surface it sits on. One pass over the vertices: fast
-// enough to run for every lot as it is built (off the main thread: Take on it, Cluster anywhere, Make on it again).
+// enough to run for every lot as it is built, off the main thread (Gather and Cluster; only Make is the main thread's).
 // Unlike Godot's own LOD generation (meshoptimizer, seconds for the whole valley) it needs no welded seams.
 using System;
 using System.Buffers;
@@ -27,47 +27,20 @@ namespace Hearthwick.Art
             public MeshBuilder.Bones[] B;
         }
 
-        /// <summary>The surfaces of these meshes, those of one material put together (main thread). Null meshes are skipped,
-        /// and so is a surface whose arrays are not the plain ones (vertex, normal, colour, UV, index).</summary>
-        public static List<Surface> Take(IEnumerable<(Mesh Mesh, Transform3D At)> meshes)
+        /// <summary>What was built, each piece moved to its place, those of one material put together (any thread, once their
+        /// builders are done with: after ToMesh or Prepare). Reading it back from the meshes would keep the main thread
+        /// waiting for the graphics card.</summary>
+        public static List<Surface> Gather(IEnumerable<(MeshBuilder Shape, Transform3D At)> shapes)
         {
-            var byMat = new Dictionary<Material, (List<Vector3> V, List<Vector3> N, List<Color> C, List<Vector2> UV, List<int> I)>();
-            var order = new List<Material>();
-            foreach (var (mesh, at) in meshes)
-            {
-                if (mesh is not ArrayMesh m) continue;
-                for (int s = 0; s < m.GetSurfaceCount(); s++)
+            var all = new List<Surface>();
+            foreach (var (shape, at) in shapes)
+                foreach (var s in shape.Surfaces())
                 {
-                    if (m.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
-                    var arr = m.SurfaceGetArrays(s);
-                    var v = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-                    if (v.Length == 0) continue;
-                    var n = arr[(int)Mesh.ArrayType.Normal].VariantType == Variant.Type.Nil ? null : arr[(int)Mesh.ArrayType.Normal].AsVector3Array();
-                    var c = arr[(int)Mesh.ArrayType.Color].VariantType == Variant.Type.Nil ? null : arr[(int)Mesh.ArrayType.Color].AsColorArray();
-                    var uv = arr[(int)Mesh.ArrayType.TexUV].VariantType == Variant.Type.Nil ? null : arr[(int)Mesh.ArrayType.TexUV].AsVector2Array();
-                    var idx = arr[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.Nil ? null : arr[(int)Mesh.ArrayType.Index].AsInt32Array();
-                    var mat = m.SurfaceGetMaterial(s) ?? Fallback;
-                    if (!byMat.TryGetValue(mat, out var dst)) { byMat[mat] = dst = (new(), new(), new(), new(), new()); order.Add(mat); }
-                    int b = dst.V.Count;
-                    var basis = at.Basis;
-                    for (int k = 0; k < v.Length; k++)
-                    {
-                        dst.V.Add(at * v[k]);
-                        dst.N.Add(n != null && k < n.Length ? (basis * n[k]).Normalized() : Vector3.Up);
-                        dst.C.Add(c != null && k < c.Length ? c[k] : Colors.White);
-                        dst.UV.Add(uv != null && k < uv.Length ? uv[k] : Vector2.Zero);
-                    }
-                    if (idx != null && idx.Length > 0) foreach (int i in idx) dst.I.Add(b + i);
-                    else for (int k = 0; k < v.Length; k++) dst.I.Add(b + k);
+                    if (at != Transform3D.Identity)
+                        for (int k = 0; k < s.V.Length; k++) { s.V[k] = at * s.V[k]; s.N[k] = (at.Basis * s.N[k]).Normalized(); }
+                    all.Add(s);
                 }
-            }
-            var res = new List<Surface>();
-            foreach (var mat in order)
-            {
-                var d = byMat[mat];
-                res.Add(new Surface { Mat = mat == Fallback ? null : mat, V = d.V.ToArray(), N = d.N.ToArray(), C = d.C.ToArray(), UV = d.UV.ToArray(), I = d.I.ToArray() });
-            }
-            return res;
+            return Join(all);
         }
 
         /// <summary>Surfaces with those of one material put together (any thread).</summary>
@@ -88,9 +61,6 @@ namespace Hearthwick.Art
             }
             return res;
         }
-
-        /// <summary>(Stands for "no material" as a dictionary key.)</summary>
-        static readonly Material Fallback = new StandardMaterial3D();
 
         /// <summary>The surface clustered in cells of cell metres (any thread); null as soon as it has more than `most` indices.</summary>
         public static Surface Cluster(Surface s, float cell, int most = int.MaxValue)

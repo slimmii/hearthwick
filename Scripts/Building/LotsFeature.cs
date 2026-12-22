@@ -517,6 +517,13 @@ namespace Hearthwick.Building
                 }, mutates: true);
         }
 
-        public void Tick(double dt) { }
+        /// <summary>Every lot's frame.</summary>
+        public void Tick(double dt)
+        {
+            if (world.Player == null) return;
+            Vector3 here = world.Player.GlobalPosition, eye = world.Cam.Camera.GlobalPosition;
+            bool night = world.Time.Night > 0.35f;
+            foreach (var lot in Lots) lot.Step((float)dt, world, here, eye, night);
+        }
     }
 }

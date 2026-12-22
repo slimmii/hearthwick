@@ -238,11 +238,8 @@ namespace Hearthwick.Building
                     // the leaf stays flat, on the chord between the jambs, hinged at the first and swinging into the room
                     var a = c + ADir(mid - hw) * rm;
                     var u = (c + ADir(mid + hw) * rm - a).Normalized();
-                    r.Doors.Add(new DoorLeaf
-                    {
-                        Hinge = new Transform3D(new Basis(u, Vector3.Up, u.Cross(Vector3.Up)), a + Vector3.Up * (y0 + 0.01f)), Mesh = DoorLeafMesh(op),
-                        OpenSign = -1f, Center = c + ADir(mid) * rm + Vector3.Up * (y0 + 1f), Level = rd.Level,
-                    });
+                    HangDoor(r, op, new Transform3D(new Basis(u, Vector3.Up, u.Cross(Vector3.Up)), a + Vector3.Up * (y0 + 0.01f)), -1f,
+                        c + ADir(mid) * rm + Vector3.Up * (y0 + 1f), rd.Level);
                 }
                 RoundStep(b, rd, c, mid, hw, f, r);
                 if (Rich && !cut && rd.Level == 0)

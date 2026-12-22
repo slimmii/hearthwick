@@ -80,7 +80,7 @@ namespace Hearthwick.Boats
                 oars[i] = new MeshInstance3D { Name = i == 0 ? "OarPort" : "OarStarboard", Mesh = oar, VisibilityRangeEnd = 200f };
                 AddChild(oars[i]);
             }
-            AddToGroup("door_openers");
+            DoorOpeners.Add(this);
             // (after the rigs: the oars follow the hands where the rigs put them this frame)
             ProcessPriority = 20;
             time = Index * 1.7f;

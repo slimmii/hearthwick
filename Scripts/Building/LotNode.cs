@@ -1,6 +1,9 @@
 // One building lot in the world: its model, the meshes and collision built from it, animated doors, lights at night,
 // the sign you interact with to build, corner stakes, and the build-mode grid. Its origin is the lot's local (0, 0, 0)
 // corner (front-left), rotated so local -z faces the road.
+// What it draws comes twice: as it was built (near, a node with everything under it), and from afar as one simpler mesh of
+// the walls, the roofs, the shut doors, the sign and the stakes (far). It has no _Process: LotsFeature.Tick steps every lot,
+// and one that nobody is near does next to nothing.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -44,7 +47,7 @@ namespace Hearthwick.Building
         readonly List<(OmniLight3D Light, int Level)> lights = new();
         readonly List<GateSpot> gates = new();
         StaticBody3D fenceBody;
-        MeshInstance3D grid, signMesh;
+        MeshInstance3D grid;
         /// <summary>Goes up with every rebuild, so others can tell that what stands on the lot changed.</summary>
         public int Revision { get; private set; }
 
@@ -60,17 +63,24 @@ namespace Hearthwick.Building
         /// <summary>How far a lot's furniture and floors are drawn (metres).</summary>
         static readonly float InsideReach = GraphicsFeature.Started.SimpleAfar ? 130f : 260f;
         /// <summary>From how far the lot is drawn as its far stand-in (metres; the graphics level brings it in), and the
-        /// grid its walls and roofs are clustered on for it (Art/MeshClusters.cs).</summary>
+        /// grid its walls and roofs are clustered on for it (Art/MeshClusters.cs), and that of what is small: doors, the sign.</summary>
         static readonly float FarFrom = GraphicsFeature.Started.SimpleAfar ? 120f : 180f;
         static readonly float FarCell = GraphicsFeature.Started.SimpleAfar ? 0.55f : 0.45f;
-        /// <summary>--no-far-lots: lots have no far stand-in (to compare).</summary>
-        static readonly bool NoFar = Core.Args.Has("no-far-lots");
-        /// <summary>The far stand-in: every floor's walls and roofs in one simpler mesh, shown beyond FarFrom (it is the
-        /// visibility parent of the near meshes, so the whole house changes at once). Made off the main thread after every
-        /// Rebuild; until then the near meshes show at any distance.</summary>
+        const float SmallCell = 0.08f;
+        /// <summary>--no-far-lots: lots have no far stand-in (to compare). Nor do they without a screen.</summary>
+        static readonly bool NoFar = Core.Args.Has("no-far-lots") || DoorOpeners.Unseen;
+        /// <summary>The far stand-in: every floor's walls, roofs and doors (shut), the sign and the stakes in one simpler mesh, shown
+        /// beyond FarFrom. It is the visibility parent of the node with all the rest (near), so the whole lot changes at once
+        /// and nothing small on it is drawn from afar. Made off the main thread after every Rebuild; until then the near
+        /// meshes show at any distance.</summary>
         MeshInstance3D far;
+        Node3D near;
         int farGen;
-        bool farReady, farStale;
+        bool farReady, farStale, linked;
+        /// <summary>What the far stand-in is to be made of: the house as it was last built (null once it is being made), the sign
+        /// with the stakes, and the plank on the sign of an empty lot.</summary>
+        BuildingMeshes built;
+        List<MeshClusters.Surface> signFar, riderFar;
 
         public void Setup(LotSite site, float groundY)
         {
@@ -84,10 +94,19 @@ namespace Hearthwick.Building
             var basis = new Basis(Vector3.Up, yaw);
             var origin = new Vector3(site.Center.X, groundY, site.Center.Z) + basis * new Vector3(-site.Width * Tile * 0.5f, 0, -site.Depth * Tile * 0.5f);
             Transform = new Transform3D(basis, origin);
+            toWorld = GlobalTransform;
+            toLocal = toWorld.AffineInverse();
+            reach = 0.5f * Tile * Mathf.Sqrt(site.Width * site.Width + site.Depth * site.Depth);
+            far = new MeshInstance3D { Name = "Far", Visible = false, VisibilityRangeBegin = FarFrom, VisibilityRangeBeginMargin = FarFrom * 0.08f };
+            AddChild(far);
+            // (after the far one: a lot taken away lets go of its children from the last to the first, and Godot complains when
+            // the far one goes while others hang on it)
+            near = new Node3D { Name = "Near" };
+            AddChild(near);
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var n = new Node3D { Name = "Level" + l };
-                AddChild(n);
+                near.AddChild(n);
                 levelNodes.Add(n);
                 var w = new MeshInstance3D { Name = "Walls" };
                 var c = new MeshInstance3D { Name = "WallsCut", Visible = false };
@@ -107,17 +126,25 @@ namespace Hearthwick.Building
                 AddChild(b);
                 bodies.Add(b);
             }
-            far = new MeshInstance3D { Name = "Far", Visible = false, VisibilityRangeBegin = FarFrom, VisibilityRangeBeginMargin = FarFrom * 0.08f };
-            AddChild(far);
             fenceBody = new StaticBody3D { Name = "Fences", CollisionLayer = Terrain.LayerProp, CollisionMask = 0 };
             AddChild(fenceBody);
             BuildSign();
             BuildStakes();
         }
 
-        public Vector3 LocalToWorld(Vector3 local) => GlobalTransform * local;
-        public Vector3 WorldToLocal(Vector3 world) => GlobalTransform.AffineInverse() * world;
+        Transform3D toWorld, toLocal;   // (a lot never moves)
+        /// <summary>From its middle to its corners.</summary>
+        float reach;
+        public Vector3 LocalToWorld(Vector3 local) => toWorld * local;
+        public Vector3 WorldToLocal(Vector3 world) => toLocal * world;
         public Vector3 CenterWorld => LocalToWorld(new Vector3(Site.Width * Tile * 0.5f, 0, Site.Depth * Tile * 0.5f));
+
+        /// <summary>Is a point (at any height) on the lot or within so many metres of it? (Or a little farther: the lot is taken for a circle.)</summary>
+        bool Within(Vector3 p, float metres)
+        {
+            float x = p.X - Site.Center.X, z = p.Z - Site.Center.Z, r = reach + metres;
+            return x * x + z * z < r * r;
+        }
 
         /// <summary>Tile under a world point (may be out of bounds).</summary>
         public (int X, int Z) TileAt(Vector3 world)
@@ -144,6 +171,7 @@ namespace Hearthwick.Building
                 w.Mesh = lm.Walls; c.Mesh = lm.WallsCut; f.Mesh = lm.Floor; p.Mesh = lm.Props; r.Mesh = lm.Roof;
             }
             // (while building, every change rebuilds and the stand-in is not shown: it is made once building ends)
+            built = NoFar ? null : meshes;
             if (Editing) farStale = true; else MakeFar();
             // collision
             foreach (var body in bodies)
@@ -169,6 +197,7 @@ namespace Hearthwick.Building
             // doors
             foreach (var d in doors) d.Hinge.QueueFree();
             doors.Clear();
+            ajar = false;
             foreach (var d in meshes.Doors)
             {
                 var hinge = new Node3D { Transform = d.Hinge, Name = "Door" };
@@ -261,38 +290,31 @@ namespace Hearthwick.Building
             ownLook = null;
         }
 
-        /// <summary>Starts making the far stand-in from the meshes just built (the old one shows till it is done).</summary>
+        /// <summary>Starts making the far stand-in from what was just built (the old one shows till it is done).</summary>
         void MakeFar()
         {
-            if (NoFar) return;
+            if (built == null) return;
             int gen = ++farGen;
-            var src = new List<(Mesh, Transform3D)>();
-            for (int l = 0; l < LotModel.MaxLevels; l++)
-            {
-                var (w, _, _, _, r) = levelMeshes[l];
-                var at = levelNodes[l].Transform;
-                src.Add((w.Mesh, at * w.Transform));
-                src.Add((r.Mesh, at * r.Transform));
-            }
-            var surfaces = Art.MeshClusters.Take(src);
-            if (surfaces.Count == 0) { far.Mesh = null; farReady = false; FarTriangles = 0; ApplyView(); return; }
+            var (shell, shut) = (built.Shell, built.Shut);
+            built = null;
+            var sign = Model.IsEmpty ? signFar.Concat(riderFar) : signFar;
             System.Threading.Tasks.Task.Run(() =>
             {
-                var done = surfaces.Select(x => Art.MeshClusters.Cluster(x, FarCell)).ToList();
+                var done = MeshClusters.Join(Simple(shell, FarCell).Concat(Simple(shut, SmallCell)).Concat(sign));
                 Callable.From(() => FarDone(gen, done)).CallDeferred();
             });
         }
 
-        void FarDone(int gen, List<Art.MeshClusters.Surface> done)
+        static List<MeshClusters.Surface> Simple(List<(MeshBuilder, Transform3D)> shapes, float cell) =>
+            MeshClusters.Gather(shapes).Select(s => MeshClusters.Cluster(s, cell)).ToList();
+
+        void FarDone(int gen, List<MeshClusters.Surface> done)
         {
             if (gen != farGen || !IsInstanceValid(this) || !IsInsideTree()) return;
-            // the near meshes are let go of first (ApplyView links them again): Godot, given the far one a new mesh, goes
-            // through the meshes that hang on it and complains of every one it is not drawing right now (the cut walls,
-            // an empty floor, and on a rebuild all of them, their own new meshes not yet taken in)
             LinkFar(false);
-            far.Mesh = Art.MeshClusters.Make(done);
+            far.Mesh = MeshClusters.Make(done);
             farReady = far.Mesh != null;
-            FarTriangles = Art.MeshClusters.Triangles(done);
+            FarTriangles = MeshClusters.Triangles(done);
             ApplyView();
         }
 
@@ -324,15 +346,19 @@ namespace Hearthwick.Building
             if (!Editing && farStale) { farStale = false; MakeFar(); }
             // from afar the stand-in, unless one is building or inside (then the house as it is, at any distance)
             bool farOn = farReady && !Editing && !interior && IsInsideTree();
-            far.Visible = farOn;
+            if (far.Visible != farOn) { LinkFar(false); far.Visible = farOn; }
             LinkFar(farOn);
+            relight = true;   // (other floors are shown)
         }
 
-        /// <summary>Hangs the near meshes on the far stand-in (its visibility children: they go when it comes) or lets them go.</summary>
+        /// <summary>Hangs all that is drawn from near on the far stand-in (its visibility children: they go when it comes) or lets it
+        /// go. Before the far one changes in any way it must be let go: Godot goes through what hangs on it then, and
+        /// complains of everything it is not drawing right now (the cut walls, an empty floor).</summary>
         void LinkFar(bool on)
         {
-            foreach (var (w, c, f, p, r) in levelMeshes)
-                foreach (var mi in new[] { w, c, f, p, r }) mi.VisibilityParent = on ? mi.GetPathTo(far) : new NodePath();
+            if (linked == on) return;
+            linked = on;
+            near.VisibilityParent = on ? near.GetPathTo(far) : new NodePath();   // (its children go by it)
         }
 
         int insideLevel;
@@ -357,37 +383,25 @@ namespace Hearthwick.Building
 
         // ---- per frame
 
-        public override void _Process(double delta)
-        {
-            var w = GameWorld.Current;
-            if (w == null) return;
-            var player = w.Player;
-            float dt = (float)delta;
-            // inside a room? (hide the roof and the floors above)
-            bool nowInside = false; int lvl = 0;
-            if (!Editing && w.Mode == GameMode.Play && player.Riding == null)
-            {
-                int at = LevelAt(player.GlobalPosition);
-                if (at >= 0) { nowInside = true; lvl = at; }
-            }
-            if (nowInside != interior || (nowInside && lvl != insideLevel)) { interior = nowInside; insideLevel = lvl; ApplyView(); }
+        /// <summary>From this near somebody makes a door swing open (the player from a little farther), how far it opens, and from
+        /// how far off the lot anyone sees it do so (beyond, it is in the far stand-in: shut).</summary>
+        const float CallerReach = 2f, PlayerReach = 2.2f, DoorOpen = 1.65f, DoorsSeen = 200f;
+        static readonly List<Vector3> callers = new();
+        /// <summary>Is any door not shut? Do the lamps burn, and are they to be looked at again?</summary>
+        bool ajar, lit, relight;
 
-            // doors swing open for anyone close (the player, villagers, horses)
-            if (doors.Count > 0)
+        /// <summary>One frame of the lot (LotsFeature.Tick): the roof off while the player is inside, doors that swing open for anyone
+        /// close, gates, the lamps. here: the player, eye: the camera, night: are lamps lit?</summary>
+        public void Step(float dt, GameWorld w, Vector3 here, Vector3 eye, bool night)
+        {
+            // inside a room? (hide the roof and the floors above)
+            if (interior || Within(here, 0f))
             {
-                var lp = WorldToLocal(player.GlobalPosition);
-                for (int i = 0; i < doors.Count; i++)
-                {
-                    var (h, leaf, ang) = doors[i];
-                    bool near = lp.DistanceTo(leaf.Center) < 2.2f || NearCreature(leaf.Center);
-                    float target = near ? 1.65f : 0f;
-                    if (ang == target) continue;   // (at rest)
-                    ang = Mathf.Lerp(ang, target, 1f - Mathf.Exp(-dt * 6f));
-                    if (Mathf.Abs(ang - target) < 0.0005f) ang = target;
-                    h.Transform = leaf.Hinge * new Transform3D(new Basis(Vector3.Up, ang * leaf.OpenSign), Vector3.Zero);
-                    doors[i] = (h, leaf, ang);
-                }
+                int at = !Editing && w.Mode == GameMode.Play && w.Player.Riding == null ? LevelAt(here) : -1;
+                bool inside = at >= 0;
+                if (inside != interior || (inside && at != insideLevel)) { interior = inside; insideLevel = Math.Max(0, at); ApplyView(); }
             }
+            if (doors.Count > 0 && (ajar || Within(eye, DoorsSeen)) && !DoorOpeners.Unseen) StepDoors(dt, here);
             foreach (var g in gates)
             {
                 float want = Model.Fences.TryGetValue(g.Edge, out var f) && f.Open ? BuildingMesher.GateSwing : 0f;
@@ -397,31 +411,39 @@ namespace Hearthwick.Building
             }
             // lights at night
             // (in the deep of the sea also by day)
-            bool night = w.Time.Night > 0.35f || (Sea && w.Time.Submerged > 0f && GroundY < w.HF.LakeLevel - DarkBelow);
-            foreach (var (light, level) in lights)
-                light.Visible = night && levelNodes[level].Visible;
+            bool on = night || (Sea && w.Time.Submerged > 0f && GroundY < w.HF.LakeLevel - DarkBelow);
+            if (on == lit && !relight) return;
+            lit = on;
+            relight = false;
+            foreach (var (light, level) in lights) light.Visible = on && levelNodes[level].Visible;
         }
 
-        bool NearCreature(Vector3 localDoor)
+        /// <summary>Doors swing open for anyone close (the player, villagers, horses).</summary>
+        void StepDoors(float dt, Vector3 here)
         {
-            var door = LocalToWorld(localDoor);
-            foreach (var at in Openers(GetTree()))
-                if (at.DistanceTo(door) < 2.0f) return true;
-            return false;
-        }
-
-        static readonly List<Vector3> openers = new();
-        static ulong openersFrame = ulong.MaxValue;
-        /// <summary>Where everyone is who swings doors open, asked once a frame for all the doors of all the lots.</summary>
-        static List<Vector3> Openers(SceneTree tree)
-        {
-            ulong now = Engine.GetProcessFrames();
-            if (now == openersFrame) return openers;
-            openersFrame = now;
-            openers.Clear();
-            foreach (var n in tree.GetNodesInGroup("door_openers"))
-                if (n is Node3D c) openers.Add(c.GlobalPosition);
-            return openers;
+            bool player = Within(here, PlayerReach);
+            callers.Clear();
+            foreach (var o in DoorOpeners.Now())
+                if (Within(o, CallerReach)) callers.Add(WorldToLocal(o));
+            if (!player && callers.Count == 0 && !ajar) return;
+            var lp = WorldToLocal(here);
+            float k = 1f - Mathf.Exp(-dt * 6f);
+            ajar = false;
+            for (int i = 0; i < doors.Count; i++)
+            {
+                var (h, leaf, ang) = doors[i];
+                bool near = player && lp.DistanceTo(leaf.Center) < PlayerReach;
+                foreach (var c in callers) near |= c.DistanceTo(leaf.Center) < CallerReach;
+                float target = near ? DoorOpen : 0f;
+                if (ang != target)   // (else at rest)
+                {
+                    ang = Mathf.Lerp(ang, target, k);
+                    if (Mathf.Abs(ang - target) < 0.0005f) ang = target;
+                    h.Transform = leaf.Hinge * new Transform3D(new Basis(Vector3.Up, ang * leaf.OpenSign), Vector3.Zero);
+                    doors[i] = (h, leaf, ang);
+                }
+                ajar |= ang > 0f;
+            }
         }
 
         // ---- gates
@@ -504,9 +526,10 @@ namespace Hearthwick.Building
             b.Sphere(new Vector3(0, BoardY + 0.39f, 0.075f), 0.075f, Palette.Hex("#d9553f"), 5, 8);
             b.RoundBox(new Vector3(0, BoardY, 0f), new Vector3(boardW + 0.1f, BoardH + 0.1f, 0.06f), 0.05f, Palette.Wood);
             b.RoundBox(new Vector3(0, BoardY, -0.02f), new Vector3(boardW, BoardH, 0.05f), 0.04f, Palette.WoodLight);
-            signMesh = b.ToInstance("Sign");
-            signMesh.Position = SignLocal;
-            AddChild(signMesh);
+            var sign = b.ToInstance("Sign");
+            sign.Position = SignLocal;
+            near.AddChild(sign);
+            signFar = Simple(new() { (b, sign.Transform) }, SmallCell);
 
             // the plank for an empty lot, on two little iron hooks under the board
             var r = new MeshBuilder();
@@ -516,22 +539,23 @@ namespace Hearthwick.Building
             r.RoundBox(new Vector3(0, hang - 0.22f, -0.005f), new Vector3(0.84f, 0.22f, 0.04f), 0.03f, RiderRed);
             rider = r.ToInstance("SignRider");
             rider.Position = SignLocal;
-            AddChild(rider);
+            near.AddChild(rider);
+            riderFar = Simple(new() { (r, rider.Transform) }, SmallCell);
 
             titleLabel = Lettering(SignFont, titlePx, Ink);
             titleLabel.Text = Site.Name;
             titleLabel.Width = maxText / LetterSize;
             titleLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             titleLabel.LineSpacing = -14;
-            AddChild(titleLabel);
+            near.AddChild(titleLabel);
             sizeLabel = Lettering(SignFont, SmallPx, InkSoft);
             sizeLabel.Text = Loc.F("{0} × {1} tiles", Site.Width, Site.Depth);
             sizeLabel.Position = SignLocal + new Vector3(0, BoardY - 0.135f, TextZ);
-            AddChild(sizeLabel);
+            near.AddChild(sizeLabel);
             riderLabel = Lettering(RiderFont, SmallPx, Cream);
             riderLabel.Text = Loc.T("FREE PLOT");
             riderLabel.Position = SignLocal + new Vector3(0, hang - 0.22f, -0.03f);
-            AddChild(riderLabel);
+            near.AddChild(riderLabel);
             UpdateSign();
         }
 
@@ -556,7 +580,8 @@ namespace Hearthwick.Building
                 b.Cylinder(new Vector3(x, 0.55f, z), new Vector3(x, 0.7f, z), 0.07f, 0f, Palette.WoodLight, 8);
                 b.Cylinder(new Vector3(x, 0.38f, z), new Vector3(x, 0.46f, z), 0.085f, 0.085f, Palette.Hex("#d9553f"), 8);
             }
-            AddChild(b.ToInstance("Stakes"));
+            near.AddChild(b.ToInstance("Stakes"));
+            signFar.AddRange(Simple(new() { (b, Transform3D.Identity) }, SmallCell));
             // the build grid (shown in build mode)
             grid = new MeshInstance3D { Name = "Grid", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
             AddChild(grid);

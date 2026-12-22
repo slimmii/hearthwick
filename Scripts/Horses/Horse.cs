@@ -130,7 +130,7 @@ namespace Hearthwick.Horses
             FloorMaxAngle = Mathf.DegToRad(46f);
             FloorSnapLength = 0.5f;
             ProcessPriority = -1;   // (before the rider's rig, which goes along with its back: Horse.Motion.cs)
-            AddToGroup("door_openers");
+            DoorOpeners.Add(this);
             BuildRig();
         }
 

@@ -63,6 +63,9 @@ namespace Hearthwick.Building
         public readonly List<LevelMeshes> Levels = new();
         public readonly List<BoxShapeSpec> Boxes = new();
         public readonly List<DoorLeaf> Doors = new();
+        /// <summary>What one sees of the house from afar, as it was built and where: the walls and the roofs, and the doors, shut
+        /// (the lot's far stand-in is made of them: LotNode.MakeFar).</summary>
+        public readonly List<(MeshBuilder Shape, Transform3D At)> Shell = new(), Shut = new();
         public readonly List<LightSpec> Lights = new();
         /// <summary>What the fences block (on the prop layer: the camera looks over them).</summary>
         public readonly List<BoxShapeSpec> FenceBoxes = new();
@@ -83,17 +86,23 @@ namespace Hearthwick.Building
         public static BuildingMeshes Build(LotModel m, bool snow = false)
         {
             var r = new BuildingMeshes();
+            ArrayMesh Seen(MeshBuilder b)
+            {
+                if (b == null) return null;
+                r.Shell.Add((b, Transform3D.Identity));
+                return b.ToMesh();
+            }
             PropMeshes.UnderSea = m.Sea;   // (its fires burn sea-green)
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = new LevelMeshes();
                 if (m.HasAnyRoom(l) || m.Props.Any(p => p.Level == l) || (l == 0 && m.Fences.Count > 0))
                 {
-                    lm.Walls = Walls(m, l, cut: false, r, snow);
-                    lm.WallsCut = Walls(m, l, cut: true, null, snow);
+                    lm.Walls = Seen(Walls(m, l, cut: false, r, snow));
+                    lm.WallsCut = Walls(m, l, cut: true, null, snow)?.ToMesh();
                     lm.Floor = Floors(m, l, r);
                     lm.Props = Props(m, l, r, snow);
-                    lm.Roof = Roofs(m, l, snow);
+                    lm.Roof = Seen(Roofs(m, l, snow));
                     if (m.Sea) SolidRoofs(m, l, r);
                 }
                 r.Levels.Add(lm);
@@ -110,8 +119,8 @@ namespace Hearthwick.Building
             var scratch = new BuildingMeshes();   // (the shapes, doors and lights are the lot's own already)
             return new LevelMeshes
             {
-                Walls = Walls(m, level, cut: false, scratch, snow), WallsCut = cut ? Walls(m, level, cut: true, null, snow) : null,
-                Floor = Floors(m, level, scratch), Roof = Roofs(m, level, snow),
+                Walls = Walls(m, level, cut: false, scratch, snow)?.ToMesh(), WallsCut = cut ? Walls(m, level, cut: true, null, snow)?.ToMesh() : null,
+                Floor = Floors(m, level, scratch), Roof = Roofs(m, level, snow)?.ToMesh(),
             };
         }
 
@@ -126,7 +135,7 @@ namespace Hearthwick.Building
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 if (!m.HasAnyRoom(l) && !m.Props.Any(p => p.Level == l) && (l > 0 || m.Fences.Count == 0)) continue;
-                foreach (var mesh in new[] { walls || cut ? Walls(m, l, cut, cut ? null : r, snow) : null, Floors(m, l, r), props ? Props(m, l, r, snow) : null, roof ? Roofs(m, l, snow) : null })
+                foreach (var mesh in new[] { walls || cut ? Walls(m, l, cut, cut ? null : r, snow)?.ToMesh() : null, Floors(m, l, r), props ? Props(m, l, r, snow) : null, roof ? Roofs(m, l, snow)?.ToMesh() : null })
                     if (mesh != null) list.Add((mesh, Transform3D.Identity));
             }
             PropMeshes.UnderSea = false;
@@ -221,7 +230,7 @@ namespace Hearthwick.Building
             return Floored(e.A) && Floored(e.B);
         }
 
-        static ArrayMesh Walls(LotModel m, int level, bool cut, BuildingMeshes r, bool snow)
+        static MeshBuilder Walls(LotModel m, int level, bool cut, BuildingMeshes r, bool snow)
         {
             var b = new MeshBuilder();
             float y0 = level == 0 ? Foundation : FloorY(level);
@@ -383,7 +392,7 @@ namespace Hearthwick.Building
                 if (op != null) Opening(b, m, e, op, y0, y1, outsideSide, roomA, roomB, r, cut, snow);
             }
             MadeFor(null);
-            return b.IsEmpty ? null : b.ToMesh();
+            return b.IsEmpty ? null : b;
         }
 
         /// <summary>How far frames, sills and lintels reach past the edges of the hole in the wall, so none of their faces lies
@@ -426,11 +435,7 @@ namespace Hearthwick.Building
                     var hingePos = p0 + u * a + Vector3.Up * (y0 + 0.01f);
                     var basis = new Basis(u, Vector3.Up, u.Cross(Vector3.Up));
                     int roomSide = roomB != null ? 1 : -1;
-                    r.Doors.Add(new DoorLeaf
-                    {
-                        Hinge = new Transform3D(basis, hingePos), Mesh = DoorLeafMesh(op),
-                        OpenSign = roomSide * (e.Vertical ? 1 : -1), Center = p0 + u * (T * 0.5f) + Vector3.Up * (y0 + 1f), Level = e.Level,
-                    });
+                    HangDoor(r, op, new Transform3D(basis, hingePos), roomSide * (e.Vertical ? 1 : -1), p0 + u * (T * 0.5f) + Vector3.Up * (y0 + 1f), e.Level);
                 }
                 DoorStep(b, e, outsideSide, a, d, r);
                 if (Rich && !cut && outsideSide != 0 && e.Level == 0)
@@ -565,8 +570,16 @@ namespace Hearthwick.Building
             }
         }
 
+        /// <summary>A door leaf on its hinge, for the lot to swing (and shut in what one sees of the house from afar).</summary>
+        static void HangDoor(BuildingMeshes r, Opening op, Transform3D hinge, float openSign, Vector3 center, int level)
+        {
+            var b = Leaf(op);
+            r.Doors.Add(new DoorLeaf { Hinge = hinge, Mesh = b.ToMesh(), OpenSign = openSign, Center = center, Level = level });
+            r.Shut.Add((b, hinge));
+        }
+
         /// <summary>A door leaf: it extends along +x from its hinge, its foot at y 0.</summary>
-        static ArrayMesh DoorLeafMesh(Opening op)
+        static MeshBuilder Leaf(Opening op)
         {
             if (Rich) return PlankLeaf(op);
             var lb = new MeshBuilder();
@@ -582,7 +595,7 @@ namespace Hearthwick.Building
             // a little round window in the door
             lb.Use(Mat.NightGlow);
             lb.Cylinder(new Vector3(lw * 0.5f, lh * 0.75f, -0.045f), new Vector3(lw * 0.5f, lh * 0.75f, 0.045f), 0.12f, 0.12f, Palette.Glass, 12);
-            return lb.ToMesh();
+            return lb;
         }
 
         // ------------------------------------------------------------------ floors
@@ -741,7 +754,7 @@ namespace Hearthwick.Building
 
         // ------------------------------------------------------------------ roofs
 
-        static ArrayMesh Roofs(LotModel m, int level, bool snow)
+        static MeshBuilder Roofs(LotModel m, int level, bool snow)
         {
             var rects = m.RoofRects(level);
             var rounds = m.RoofRounds(level);
@@ -796,7 +809,7 @@ namespace Hearthwick.Building
                 else ConeRoof(b, m, rd, yb, col, snow);
             }
             MadeFor(null);
-            return b.ToMesh();
+            return b;
         }
 
         /// <summary>What the roof being built has room for: dormers (none within a metre of the x in Off), a weathercock.</summary>

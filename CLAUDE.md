@@ -309,6 +309,10 @@ README.md has the overview, controls and the extension points.
   A yaw of y faces `(-sin y, 0, -cos y)`.
 - **Building grid:** a tile is 1.5 m. Lot-local tiles have z = 0 at the lot's front edge, toward the road. Edge ids
   look like `H0:3,3` / `V0:3,4` (`Building/Model/LotModel.cs`). The model is engine-free: no Godot types in `Model/`.
+- **A lot's nodes** (`Building/LotNode.cs`): `Near` holds all it draws (its floors, `Level0` and up, with the doors and the lamps on
+  them; the sign, the stakes), `Far` is its simpler stand-in and hides `Near`. Whatever else a lot is to draw goes under `Near`.
+  It has no `_Process`: `LotsFeature.Tick` steps every lot (`Step`), and one that nobody is near, with its doors shut, does no
+  more than look at distances. Who swings doors open by coming near says so once (`DoorOpeners.Add`).
 - **Build mode** (`Building/`; the screen is `UI/ModeFrame.cs`, below) is made of lists, `BuildTools.cs`: the groups down the
   left (`BuildGroup`: hand, houses, rooms, furniture, paint, garden, residents, remove), the tools in them (a page's tabs)
   and the shelves furniture stands on (`PropShelf`, a `PropInfo.Category`; a category without one gets a shelf by itself).

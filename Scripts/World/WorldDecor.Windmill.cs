@@ -344,11 +344,17 @@ namespace Hearthwick.World
                 millMidBody.CollisionLayer = view == 1 ? Terrain.LayerHidden : Terrain.LayerBuilding;
                 millTopBody.CollisionLayer = view == 0 ? Terrain.LayerBuilding : Terrain.LayerHidden;
             }
+            if (DoorOpeners.Unseen) return;
             bool near = lp.DistanceTo(millDoorAt) < 2.2f;
             if (!near)
-                foreach (var n in GetTree().GetNodesInGroup("door_openers"))
-                    if (n is Node3D o && mill.ToLocal(o.GlobalPosition).DistanceTo(millDoorAt) < 2.0f) { near = true; break; }
-            millDoorAngle = Mathf.Lerp(millDoorAngle, near ? 1.65f : 0f, 1f - Mathf.Exp(-dt * 6f));
+            {
+                var at = mill.ToGlobal(millDoorAt);
+                foreach (var o in DoorOpeners.Now()) near |= o.DistanceTo(at) < 2f;
+            }
+            float target = near ? 1.65f : 0f;
+            if (millDoorAngle == target) return;   // (at rest)
+            millDoorAngle = Mathf.Lerp(millDoorAngle, target, 1f - Mathf.Exp(-dt * 6f));
+            if (Mathf.Abs(millDoorAngle - target) < 0.0005f) millDoorAngle = target;
             millDoor.Rotation = new Vector3(0, millDoorAngle, 0);
         }
     }
