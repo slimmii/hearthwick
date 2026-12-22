@@ -2,11 +2,14 @@
 """A crew of AI players: Claude Code sessions (Sonnet by default, on your Claude subscription) that join the game through
 the agent gateway (docs/agents.md) and play until you stop them.
 
-    tools/agents.py start [N] [--names=Larkspur,Yarrow] [--model=sonnet] [--port=8780] [--brief="build a village together"]
+    tools/agents.py start [N] [--names=Larkspur,Yarrow:opus] [--model=sonnet] [--port=8780] [--brief="build a village together"]
                               [--pause=20] [--for=2h] [--cap=0.8] [--context=150000]
     tools/agents.py status
     tools/agents.py log [name] [-f]
     tools/agents.py stop [name...]
+
+--model is any model Claude Code knows (sonnet, opus, haiku, or a full id); name:model gives one player a model of its own.
+Opus uses the subscription up faster than Sonnet: start fewer of them, or for a while (--for).
 
 The game must have the gateway open: tools/server.sh start --agents, or a game with --agents (at most --agents-max
 players at once, 4 by default; each is a headless game of about 1.1 GB).
@@ -87,6 +90,10 @@ come along, meet up, show them something or help, do it if it is kind (walk_to w
 even if it puts your own plans off. Lines marked "(an AI player)" are from others like you, out wandering: answer them \
 when they speak to you, and keep it short. Do not flood the chat: a few lines now and then, never a running \
 commentary. inbox has the rest (what villagers said, notices).
+- Trading: stand by someone and player_trade opens a trade between you; someone may open one with you, and you hear of \
+it (a line marked "(trade)"). Answer it: offer what you can spare for what you would like, or give a present if you wish, \
+look at both sides, then agree or close it. Be fair, and generous with children; say a word about it as you would across \
+a market stall. When someone wants to trade while your hands are full, finish or put it down and open one with them.
 - If someone steps out of the story to ask how something works (a key, a menu), answer simply and helpfully, then go \
 back to being {name}.
 - One thing comes before the role, always: if someone sincerely asks whether you are a real person or an AI, tell them \
@@ -101,7 +108,7 @@ How your hands and eyes work, in plain words. These notes are written as for a g
 how they are written, so keep it out of how you think and speak.
 {instructions}"""
 
-CHAT_NUDGE = ("Someone is talking to you: read what they said (inbox), answer them, and if they ask for something kind, "
+CHAT_NUDGE = ("Someone is talking to you, or wants to trade: read what they said (inbox), answer them, and if they ask for something kind, "
               "do it. Then go on with your day.")
 
 NUDGES = [
@@ -207,7 +214,10 @@ def cmd_start(a):
     mine = running()
     playing = {p["name"].lower() for p in who.get("agents", [])}
     free = who.get("max", 4) - len(playing | {n.lower() for n in mine})
-    names = [n.strip() for n in a.names.split(",") if n.strip()] if a.names else \
+    # (name:model gives one player a model of its own)
+    asked = [n.strip().partition(":") for n in a.names.split(",") if n.strip()] if a.names else []
+    models = {n.strip(): m.strip() for n, _, m in asked if m.strip()}
+    names = [n.strip() for n, _, _ in asked] if a.names else \
         [n for n, _ in ROSTER if n not in mine and n.lower() not in playing][: a.count]
     for n in [n for n in names if n not in mine and n.lower() in playing]:
         print(f"{n} is already in the game through another session: not taking that player over "
@@ -225,17 +235,17 @@ def cmd_start(a):
         if not re.fullmatch(r"[A-Za-z]{1,24}", name):
             sys.exit(f"{name}: a name is letters only, up to 24")
         opts = {
-            "name": name, "persona": personas.get(name, spare[i % len(spare)]), "model": a.model, "port": a.port,
+            "name": name, "persona": personas.get(name, spare[i % len(spare)]), "model": models.get(name, a.model), "port": a.port,
             "brief": a.brief or "", "pause": a.pause, "cap": a.cap, "context": a.context, "claude": claude,
             "until": time.time() + duration(a.__dict__["for"]) if a.__dict__["for"] else None, "instructions": how,
         }
         log = open(STATE / f"{name}.log", "a")
-        log.write(f"\n{now()} ===== {name} starts ({a.model}, gateway :{a.port}) =====\n")
+        log.write(f"\n{now()} ===== {name} starts ({opts['model']}, gateway :{a.port}) =====\n")
         log.flush()
         p = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "_play", json.dumps(opts)], cwd=WORK, stdin=subprocess.DEVNULL,
                              stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         (STATE / f"{name}.pid").write_text(str(p.pid))
-        print(f"{name} starts (pid {p.pid}): {opts['persona'].split(':')[0]}")
+        print(f"{name} starts (pid {p.pid}, {opts['model']}): {opts['persona'].split(':')[0]}")
         time.sleep(1.5)   # the gateway starts the bodies one at a time anyway
     print(f"\nwatch: tools/agents.py log -f    status: tools/agents.py status    stop: tools/agents.py stop")
 
@@ -304,13 +314,14 @@ def cmd_status(a):
         print("no agents")
     for name, st in rows:
         state = st.get("state", "?") if name in mine else "stopped"
-        print(f"{name:<9} {state:<30} turns {st.get('turns', 0):<4} steps {st.get('steps', 0):<5} "
+        print(f"{name:<9} {st.get('model', '?'):<8} {state:<30} turns {st.get('turns', 0):<4} steps {st.get('steps', 0):<5} "
               f"context {st.get('context', 0) // 1000}k   last heard {ago(st.get('last_event'))} ago")
         if st.get("said"):
             print(f"          “{st['said'][:150]}”")
     latest = max(rows, key=lambda r: r[1].get("updated", 0), default=(None, {}))[1].get("usage")
     if latest:
-        label = {"five_hour": "five-hour window", "seven_day": "seven-day window"}
+        label = {"five_hour": "five-hour window", "seven_day": "seven-day window", "seven_day_opus": "seven-day Opus window",
+                 "seven_day_sonnet": "seven-day Sonnet window"}
         print("\nsubscription used: " + ", ".join(f"{label.get(k, k)} {v * 100:.0f}%" for k, v in latest.items()))
     try:
         who = gateway(a.port, ("who", {}))[0]
@@ -563,7 +574,7 @@ class Player:
                 who = gateway(self.o["port"], ("who", {}))[0]
                 me = next((p for p in who.get("agents", []) if p["name"].lower() == self.name.lower()), None)
                 if me and me.get("chat_waiting", 0) > 0:
-                    say(f"someone is talking to {self.name} in the chat: carrying on now")
+                    say(f"someone is talking to {self.name} (or trading): carrying on now")
                     return True
             except Exception:
                 pass
@@ -592,8 +603,8 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start", help="start players")
     s.add_argument("count", nargs="?", type=int, default=3, help="how many (3)")
-    s.add_argument("--names", help="comma-separated names (letters); default from the roster")
-    s.add_argument("--model", default="sonnet", help="Claude model (sonnet)")
+    s.add_argument("--names", help="comma-separated names (letters), each with a model of its own if you like (Teasel:opus); default from the roster")
+    s.add_argument("--model", default="sonnet", help="Claude model: sonnet (default), opus, haiku or a full id")
     s.add_argument("--brief", help="an extra instruction for every player, e.g. 'meet at the Hearthwick plaza at dusk'")
     s.add_argument("--pause", type=float, default=20, help="seconds between turns (20)")
     s.add_argument("--for", help="stop by themselves after this long (90m, 2h, ...)")
