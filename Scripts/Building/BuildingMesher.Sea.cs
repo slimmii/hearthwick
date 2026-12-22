@@ -49,6 +49,8 @@ namespace Hearthwick.Building
             const float size = 0.62f;
             const int m = 6;
             UseToon(b);
+            using var _ = b.Of(Finish.Gloss);
+            if (Rich) { FanTiles(b, at, normal, lift, col, seed); return; }
             int rows = Math.Max(3, Mathf.RoundToInt(at(0.5f, 0).DistanceTo(at(0.5f, 1)) / 0.5f));
             var pal = new[] { col, col.Lightened(0.14f), col.Lerp(ShellCream, 0.4f), col.Lerp(ShellCream, 0.62f), col.Lightened(0.14f) };
             Span<Vector3> rim = stackalloc Vector3[m + 3];
@@ -92,6 +94,108 @@ namespace Hearthwick.Building
                         // (its thickness, along the rim only)
                         if (j > 0 && j <= m) b.Quad(p, q, q - nn * 0.09f, p - nn * 0.09f, foot, ((p + q) * 0.5f - top).Normalized());
                     }
+                }
+            }
+        }
+
+        /// <summary>The same shells with every rib a ridge, a growth line across them, no two quite alike in size, tilt or colour.</summary>
+        static void FanTiles(MeshBuilder b, Func<float, float, Vector3> at, Func<float, Vector3> normal, Func<float, float> lift, Color col, int seed)
+        {
+            const float size = 0.7f;
+            const int nu = 10;
+            int rows = Math.Max(3, Mathf.RoundToInt(at(0.5f, 0).DistanceTo(at(0.5f, 1)) / 0.5f));
+            var pal = new[] { col, col.Lightened(0.16f), col.Lerp(ShellCream, 0.45f), col.Lerp(ShellCols[1], 0.4f), col.Lerp(ShellCols[0], 0.35f), col.Lerp(ShellCream, 0.6f), col.Lightened(0.1f) };
+            Span<Vector3> near = stackalloc Vector3[nu + 1], mid = stackalloc Vector3[nu + 1], rim = stackalloc Vector3[nu + 1];
+            for (int k = 0; k < rows; k++)
+            {
+                float t0 = k / (float)rows, tTop = Mathf.Min(1f, t0 + 1.55f / rows);
+                float wide = 0f;
+                for (int i = 0; i < 8; i++) wide += at(i / 8f, t0).DistanceTo(at((i + 1) / 8f, t0));
+                int n = Math.Max(1, Mathf.RoundToInt(wide / size));
+                bool odd = (k & 1) == 1;
+                for (int i = odd ? -1 : 0; i < n; i++)
+                {
+                    int sd = seed + k * 57 + i * 131;
+                    float du = 1f / n, um = Mathf.Clamp((i + (odd ? 1f : 0.5f)) * du, 0f, 1f), big = 0.97f + 0.12f * H(sd, 1), tilt = (H(sd, 2) - 0.5f) * 0.16f, up = 0.03f * H(sd, 3);
+                    var nn = normal(um);
+                    Vector3 P(int j, float v)
+                    {
+                        float a = (j / (float)nu - 0.5f) * 1.66f, rib = (j & 1) == 1 ? 1f : -1f, r = v * big * (1f + 0.035f * rib * v);
+                        float u = Mathf.Clamp(um + Mathf.Sin(a + tilt) * r * du * 0.83f, 0f, 1f), t = Mathf.Clamp(tTop - Mathf.Cos(a + tilt) * r * (tTop - t0 + 0.04f / rows), 0f, 1f);
+                        return at(u, t) + nn * (lift(t) + 0.02f + (0.08f + up) * v + 0.05f * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, v * 0.85f)) * Mathf.Cos(a) + 0.014f * rib * v);
+                    }
+                    for (int j = 0; j <= nu; j++) { near[j] = P(j, 0.12f); mid[j] = P(j, 0.62f); rim[j] = P(j, 1f); }
+                    var c = Tone(pal[Shade(sd, pal.Length)], (H(sd, 4) - 0.5f) * 0.08f);
+                    Color pale = c.Lightened(0.42f), inner = c.Darkened(0.07f), edge = c.Darkened(0.16f);
+                    for (int j = 0; j < nu; j++)
+                    {
+                        float w = 0.1f + 0.3f * (j & 1);
+                        if ((mid[j] - mid[j + 1]).LengthSquared() > 1e-8f) b.Fan(inner.Lerp(pale, w), nn, [near[j], near[j + 1], mid[j + 1], mid[j]]);
+                        if ((rim[j] - rim[j + 1]).LengthSquared() < 1e-8f) continue;
+                        b.Fan(c.Lerp(pale, w + 0.18f), nn, [mid[j], mid[j + 1], rim[j + 1], rim[j]]);
+                        b.Quad(rim[j], rim[j + 1], rim[j + 1] - nn * 0.08f, rim[j] - nn * 0.08f, edge, ((rim[j] + rim[j + 1]) * 0.5f - near[nu / 2]).Normalized());
+                    }
+                }
+            }
+        }
+
+        /// <summary>On a ridge of shells from a to c (n: up): a crest of fans standing along it, tall and small by turns, pearls on both its
+        /// sides, a pointed shell for a finial at each end that is a gable's.</summary>
+        static void ShellCrest(MeshBuilder b, Vector3 a, Vector3 c, float roll, Color col, bool ends, int seed)
+        {
+            if (!Rich) return;
+            float len = a.DistanceTo(c);
+            var way = len > 0.01f ? (c - a) / len : Vector3.Right;
+            var side = way.Cross(Vector3.Up).Normalized();
+            int n = Math.Max(1, Mathf.RoundToInt(len / 0.5f)) | 1;
+            for (int i = 0; i < n; i++)
+            {
+                bool tall = (i & 1) == 0;
+                var p = a.Lerp(c, (i + 0.5f) / n) + Vector3.Up * (roll * 0.75f);
+                Scallop(b, p + side * 0.015f, Vector3.Up, side, tall ? 0.42f : 0.28f, tall ? ShellCols[0] : ShellCols[1], tall ? 9 : 7, 2.2f, 0.1f, 0.03f, nv: 4, beads: tall ? 0.024f : 0f);
+                if (i > 0) foreach (int s in new[] { -1, 1 }) PropMeshes.Pearl(b, a.Lerp(c, i / (float)n) + side * (s * roll * 0.96f) + Vector3.Up * (roll * 0.25f), 0.06f);
+            }
+            if (ends) foreach (int s in new[] { -1, 1 }) PropMeshes.Whelk(b, (s < 0 ? a : c) - way * (s * 0.05f), way * (s * 0.75f) + Vector3.Up * 0.66f, Vector3.Up, 0.75f, ShellCream);
+        }
+
+        /// <summary>Pearls in swags under an eave from a to e, a small pointed shell where two meet.</summary>
+        static void PearlSwags(MeshBuilder b, Vector3 a, Vector3 e, Vector3 outward)
+        {
+            if (!Rich) return;
+            int n = Math.Max(1, Mathf.RoundToInt(a.DistanceTo(e) / 1.0f));
+            const int each = 8;
+            for (int s = 0; s <= n; s++)
+            {
+                var hook = a.Lerp(e, s / (float)n) + outward * 0.04f + Vector3.Down * 0.02f;
+                PropMeshes.Whelk(b, hook, Vector3.Down, outward, 0.24f, ShellCream);
+                if (s == n) break;
+                for (int i = 1; i < each; i++) PropMeshes.Pearl(b, a.Lerp(e, (s + i / (float)each) / n) + outward * 0.04f + Vector3.Down * (0.05f + 0.17f * Mathf.Sin(Mathf.Pi * i / each)), 0.036f);
+            }
+        }
+
+        /// <summary>What has grown on a slope of shells: a sprig of coral, a starfish, barnacles, here and there.</summary>
+        static void ReefOnRoof(MeshBuilder b, Func<float, float, Vector3> at, Vector3 n, float len, int seed)
+        {
+            if (!Rich) return;
+            int k = Math.Max(2, Mathf.RoundToInt(len * 0.55f));
+            for (int i = 0; i < k; i++)
+            {
+                float u = 0.06f + 0.88f * (i + 0.2f + 0.6f * H(seed, i)) / k, t = 0.12f + 0.6f * H(seed, 20 + i);
+                var p = at(u, t) + n * (RoofTh + Bump(t) + 0.08f);
+                Vector3 x = (at(u + 0.01f, t) - at(u, t)).Normalized(), y = n.Cross(x);
+                var col = StarCols[(i + seed & 0x7fffffff) % 3];
+                switch ((i + seed & 0x7fffffff) % 4)
+                {
+                    case 1: Starfish(b, p + n * 0.05f, n, col, 0.22f); break;
+                    case 3: Barnacles(b, p + n * 0.03f, n, seed + i); break;
+                    default:
+                        for (int j = 0; j < 4; j++)
+                        {
+                            float a = Mathf.Tau * j / 4f + i, s = 0.8f + 0.5f * H(seed + i, j);
+                            var o = x * Mathf.Cos(a) + y * Mathf.Sin(a);
+                            PropMeshes.Twig(b, new[] { p, p + (n + o * 0.5f) * (0.18f * s), p + (n + o * 0.75f) * (0.34f * s) }, new[] { 0.045f, 0.036f, 0.022f }, col, i * 5 + j, 3);
+                        }
+                        break;
                 }
             }
         }

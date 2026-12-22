@@ -9,6 +9,7 @@
 using System.Collections.Generic;
 using Godot;
 using Hearthwick.Art;
+using Hearthwick.Building;
 
 namespace Hearthwick.Campfire
 {
@@ -35,18 +36,48 @@ namespace Hearthwick.Campfire
                 float a = Mathf.Tau * H(11, i), r = 0.08f + 0.22f * H(12, i);
                 b.Lump(V(Mathf.Cos(a) * r, 0.04f, Mathf.Sin(a) * r), V(0.06f, 0.025f, 0.05f), AshLight, 40 + i, 0, 0.2f);
             }
-            const int n = 9;
-            for (int i = 0; i < n; i++)
+            int n = PropMeshes.N(12, 9);
+            using (b.Of(Finish.Stone))
             {
-                float a = Mathf.Tau * i / n + (H(1, i) - 0.5f) * 0.25f;
-                float r = 0.5f + (H(2, i) - 0.5f) * 0.05f;
-                var c = Shade(Palette.Stone, (H(3, i) - 0.6f) * 0.3f);
-                b.Lump(V(Mathf.Cos(a) * r, 0.07f, Mathf.Sin(a) * r), V(0.12f + 0.04f * H(4, i), 0.09f + 0.03f * H(5, i), 0.11f), c, 100 + i, 1, 0.18f, 0.38f, 0.12f);
+                for (int i = 0; i < n; i++)
+                {
+                    float a = Mathf.Tau * i / n + (H(1, i) - 0.5f) * 0.16f, r = 0.52f + (H(2, i) - 0.5f) * 0.05f;
+                    Color c = Shade(Palette.Stone, (H(3, i) - 0.6f) * 0.3f).Lerp(BuildingMesher.MossDark, H(9, i) < 0.25f ? 0.3f : 0f), soot = Palette.Hex("#3a332c");
+                    var way = V(Mathf.Cos(a), 0, Mathf.Sin(a));
+                    // (black on the side the flames lick)
+                    b.Lump(way * r + Vector3.Up * 0.06f, V(0.13f + 0.035f * H(4, i), 0.1f + 0.045f * H(5, i), 0.12f), c, 100 + i, 1, 0.18f, 0.2f, 0.12f, m => c.Lerp(soot, Mathf.Clamp(-m.Dot(way) * 1.3f - 0.2f, 0f, 0.75f)), 0.3f);
+                }
+                for (int i = 0; i < PropMeshes.N(9, 0); i++) { float a = Mathf.Tau * H(14, i), r = 0.74f + 0.2f * H(15, i); b.Lump(V(Mathf.Cos(a) * r, 0.015f, Mathf.Sin(a) * r), V(0.05f, 0.032f, 0.045f), Shade(Palette.Stone, (H(16, i) - 0.5f) * 0.25f), 130 + i, 0, 0.15f); }
             }
+            if (PropMeshes.Rich) Kettle(b);
         });
 
-        static void SplitLog(MeshBuilder b, Vector3 a0, Vector3 a1, float r0, float r1, int seed) =>
-            b.Limb(new[] { a0, a1 }, new[] { r0, r1 }, Shade(Bark, (H(seed, 1) - 0.5f) * 0.2f), 5, 0.45f, seed, Cut, Cut);
+        /// <summary>Two forked poles with a bar over the fire (along z: the logs one sits on lie either side in x), a kettle on a chain.</summary>
+        static void Kettle(MeshBuilder b)
+        {
+            Color iron = PropMeshes.Iron, pole = Bark.Darkened(0.1f);
+            foreach (int s in new[] { -1, 1 })
+            {
+                PropMeshes.Loft(b, pole, 7, new[] { V(0.02f * s, -0.1f, s * 0.84f), V(0, 0.6f, s * 0.75f), V(0, 1.12f, s * 0.7f) }, new[] { 0.034f, 0.03f, 0.026f });
+                foreach (int q in new[] { -1, 1 }) PropMeshes.Loft(b, pole, 6, new[] { V(0, 1.1f, s * 0.7f), V(q * 0.09f, 1.26f, s * 0.68f) }, new[] { 0.024f, 0.013f });
+                PropMeshes.Loft(b, pole, 5, new[] { V(0, 0.7f, s * 0.74f), V(0.09f, 0.8f, s * 0.78f) }, new[] { 0.014f, 0.005f });
+            }
+            PropMeshes.Loft(b, Bark, 7, new[] { V(0, 1.17f, -0.86f), V(0.01f, 1.185f, 0), V(0, 1.16f, 0.84f) }, new[] { 0.024f, 0.026f, 0.022f });
+            using var _ = b.Of(Finish.Metal);
+            for (int k = 0; k < 4; k++)
+                using (b.PushXf(new Transform3D(new Basis(k % 2 == 0 ? Vector3.Right : Vector3.Back, Mathf.Pi / 2f), V(0, 1.15f - 0.045f * k, 0)))) PropMeshes.Ring(b, Vector3.Zero, 0.024f, 0.006f, iron, 8, 4);
+            b.Pipe(new[] { V(-0.135f, 0.87f, 0), V(-0.1f, 0.955f, 0), V(0, 0.99f, 0), V(0.1f, 0.955f, 0), V(0.135f, 0.87f, 0) }, 0.009f, iron, 10, 5);
+            var p = Vector3.Up * 0.68f;
+            PropMeshes.Turn(b, p, iron, 16, 0, 0, 0.1f, 0.005f, 0.155f, 0.05f, 0.165f, 0.11f, 0.13f, 0.18f, 0.142f, 0.2f, 0.13f, 0.206f, 0.1f, 0.2f);
+            PropMeshes.Turn(b, p, iron.Lightened(0.1f), 14, 0.112f, 0.2f, 0.07f, 0.23f, 0.02f, 0.24f, 0.026f, 0.262f, 0, 0.277f);
+            PropMeshes.Loft(b, iron, 7, new[] { V(0, 0.77f, -0.15f), V(0, 0.8f, -0.22f), V(0, 0.875f, -0.27f) }, new[] { 0.03f, 0.021f, 0.014f });
+        }
+
+        static void SplitLog(MeshBuilder b, Vector3 a0, Vector3 a1, float r0, float r1, int seed)
+        {
+            if (PropMeshes.Rich) PropMeshes.Log(b, a0, a1, (r0 + r1) * 0.5f, Shade(Bark, (H(seed, 1) - 0.5f) * 0.2f), seed);
+            else b.Limb(new[] { a0, a1 }, new[] { r0, r1 }, Shade(Bark, (H(seed, 1) - 0.5f) * 0.2f), 5, 0.45f, seed, Cut, Cut);
+        }
 
         /// <summary>The fresh logs: two lying across, a teepee of five leaning in over them.</summary>
         public static Mesh Logs => logs ??= Build(b =>
@@ -160,13 +191,34 @@ namespace Hearthwick.Campfire
         static Mesh BuildLog(bool snowy) => Build(b =>
         {
             float y = SeatTop - LogR;
-            b.Lump(V(-0.32f, 0.03f, 0.15f), V(0.06f, 0.05f, 0.07f), Bark.Darkened(0.1f), 197, 0, 0.15f);
-            b.Lump(V(0.34f, 0.03f, -0.15f), V(0.06f, 0.05f, 0.07f), Bark.Darkened(0.1f), 203, 0, 0.15f);
-            b.Limb(new[] { V(-LogLen / 2, y, 0), V(LogLen / 2, y, 0) }, new[] { LogR, LogR * 0.95f }, Bark, 8, 0.45f, 210, Cut, Cut);
-            b.Box(V(0, SeatTop - 0.012f, 0), V(LogLen * 0.9f, 0.024f, 0.2f), Cut);
+            using (b.Of(Finish.Stone)) foreach (int s in new[] { -1, 1 }) b.Lump(V(s * 0.33f, 0.03f, -s * 0.15f), V(0.09f, 0.06f, 0.08f), Palette.Stone, 200 + s, 1, 0.15f, 0.2f, 0.1f, box: 0.3f);
+            // ridged bark, the rings at both its ends
+            int m = PropMeshes.N(18, 9), rows = PropMeshes.N(5, 1);
+            var g = new Vector3[rows + 1, m];
+            for (int i = 0; i <= rows; i++)
+                for (int k = 0; k < m; k++)
+                {
+                    float a = Mathf.Tau * k / m, r = LogR * (0.965f + ((k & 1) == 0 ? 0.035f : -0.035f) + 0.05f * (H(210 + i, k) - 0.5f));
+                    g[i, k] = V(-LogLen / 2 + LogLen * i / rows, Mathf.Min(y + Mathf.Sin(a) * r, SeatTop - 0.02f), Mathf.Cos(a) * r);
+                }
+            using (b.Of(Finish.Wood)) b.Grid(g, Bark, wrapU: true, inside: (i, _) => V(g[i, 0].X, y, 0), colorAt: (i, k) => Shade(Bark, ((k & 1) == 0 ? 0.06f : -0.12f) + 0.1f * (H(220 + i, k) - 0.5f)));
+            System.Span<Vector3> f = stackalloc Vector3[m];
+            foreach (int s in new[] { -1, 1 })
+                for (int q = 0; q < PropMeshes.N(4, 1); q++)
+                {
+                    for (int k = 0; k < m; k++) { var p = g[s < 0 ? 0 : rows, k]; f[k] = V(p.X + s * 0.002f * q, y + (p.Y - y) * (1f - 0.27f * q), p.Z * (1f - 0.27f * q)); }
+                    using (b.Of(Finish.Wood)) b.Fan(Shade(Cut, (q & 1) == 0 ? 0.03f : -0.12f), V(s, 0, 0), f);
+                }
+            // split flat to sit on
+            b.RoundBox(V(0, SeatTop - 0.015f, 0), V(LogLen * 0.93f, 0.03f, 0.23f), 0.01f, Cut, 1);
+            if (PropMeshes.Rich && !snowy)
+            {
+                for (int k = 0; k < 6; k++) b.Lump(V(-0.4f + 0.15f * k + 0.05f * H(230, k), 0.16f + 0.12f * H(231, k), (k & 1) == 0 ? 0.165f : -0.165f), V(0.075f, 0.045f, 0.035f), BuildingMesher.MossDark.Lightened(0.1f * H(232, k)), 233 + k, 1, 0.15f);
+                foreach (var (x, h) in new[] { (0.4f, 0.075f), (0.44f, 0.05f) }) { var p = V(x, 0.01f, 0.2f); PropMeshes.Turn(b, p, Palette.Hex("#f6ecd2"), 6, 0.016f, 0, 0.012f, h); PropMeshes.Turn(b, p, Palette.Hex("#d8402f"), 9, 0.012f, h - 0.012f, 0.045f, h - 0.005f, 0.038f, h + 0.018f, 0.015f, h + 0.034f, 0, h + 0.036f); }
+            }
             if (snowy)
                 foreach (float sx in new[] { -1f, 1f })
-                    b.Lump(V(sx * (LogLen / 2 - 0.06f), SeatTop - 0.02f, 0.06f * sx), V(0.07f, 0.03f, 0.08f), Snow, 220 + (int)sx, 0, 0.12f);
+                    b.Lump(V(sx * (LogLen / 2 - 0.06f), SeatTop - 0.01f, 0.06f * sx), V(0.09f, 0.04f, 0.11f), Snow, 220 + (int)sx, 1, 0.1f);
         });
 
         static Mesh Build(System.Action<MeshBuilder> draw, Material mat = default)

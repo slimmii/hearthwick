@@ -1,7 +1,7 @@
 // The meshes of fishing: the rod (straight, and bent by a fish on the line), the float, and the fish, each built from its
 // species' few numbers (Model/FishSpecies.cs: how deep and wide, the tail's fork, the fin on its back, whiskers, colours,
-// marks). Smooth and rounded like the animals. A fish is one metre long here (nose at z = -0.5, tail tips at +0.5) and
-// scaled to the size it is shown at (ShowLen). Sketched in Blender first: tools/blender_sketch/fishing.py mirrors this file.
+// marks): a gill cover, lips, a gilt eye, pleated fins with spines. A fish is one metre long here (nose at z = -0.5, tail tips at +0.5) and
+// scaled to the size it is shown at (ShowLen). Sketched in Blender first: tools/blender_sketch/fishing.py (the rod and the float), catchlook.py (the fish).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -59,6 +59,15 @@ namespace Hearthwick.Fishing
             b.Sphere(V(0, -RodButt - 0.005f, 0), 0.042f, grip.Darkened(0.1f), 5, 8);                 // a knob on the butt
             b.Cylinder(V(0, -0.1f, 0), V(0, 0.13f, 0), 0.037f, 0.034f, grip, 8);                    // the grip, wound with cord
             foreach (float y in new[] { -0.085f, 0.115f }) b.Cylinder(V(0, y - 0.014f, 0), V(0, y + 0.014f, 0), 0.041f, 0.041f, cord, 8);
+            if (Fittings.Rich)
+                using (b.Of(Finish.Cloth))   // (whipped with red thread where its rings sit, a ring of brass to each)
+                    foreach (int k in new[] { 3, 5, 7, 9 })
+                    {
+                        Vector3 p = pts[k], t = (pts[k + 1 > n ? n : k + 1] - pts[k - 1]).Normalized(), o = t.Cross(V(1, 0, 0)).Normalized(); float r = 0.034f - 0.019f * Mathf.Pow(k / (float)n, 0.8f);
+                        b.Cylinder(p - t * 0.02f, p + t * 0.02f, r, r, C("#b8413a"), 7);
+                        var eye = new Vector3[9]; for (int i = 0; i < 9; i++) { float a = Mathf.Tau * i / 8f; eye[i] = p + o * (r + 0.012f + 0.014f * Mathf.Cos(a)) + V(1, 0, 0) * 0.014f * Mathf.Sin(a); }
+                        using (b.Of(Finish.Metal)) b.Tube(eye, 0.0035f, Fittings.Brass, 4);
+                    }
             b.Sphere(pts[^1], 0.02f, cord, 4, 6);                                                    // the knot the line is tied with
             return rods[level] = b.ToMesh();
         }
@@ -90,31 +99,12 @@ namespace Hearthwick.Fishing
         // the body from nose (t = 0) to the root of the tail (t = 1): t, how deep, how wide, as fractions of the fattest
         static readonly float[][] Body =
         {
-            new[] { 0.00f, 0.22f, 0.30f }, new[] { 0.10f, 0.64f, 0.80f }, new[] { 0.25f, 0.93f, 1.00f }, new[] { 0.40f, 1.00f, 0.95f },
-            new[] { 0.60f, 0.86f, 0.72f }, new[] { 0.80f, 0.52f, 0.42f }, new[] { 0.93f, 0.27f, 0.20f }, new[] { 1.00f, 0.21f, 0.13f },
+            new[] { 0.00f, 0.13f, 0.20f }, new[] { 0.04f, 0.36f, 0.50f }, new[] { 0.10f, 0.62f, 0.78f }, new[] { 0.18f, 0.82f, 0.95f }, new[] { 0.27f, 0.95f, 1.00f },
+            new[] { 0.40f, 1.00f, 0.95f }, new[] { 0.55f, 0.90f, 0.78f }, new[] { 0.70f, 0.68f, 0.56f }, new[] { 0.84f, 0.43f, 0.36f }, new[] { 0.94f, 0.27f, 0.20f }, new[] { 1.00f, 0.23f, 0.13f },
         };
         const float BodyLen = 0.78f, Nose = -0.5f;
         /// <summary>A fish is drawn a little fatter than its species says: it reads better.</summary>
         const float Chub = 1.3f;
-        const int Rows = 22, Seg = 16;
-
-        /// <summary>Catmull-Rom through rows of numbers: n + 1 rows.</summary>
-        static float[][] Smooth(float[][] keys, int n)
-        {
-            int m = keys.Length;
-            var o = new float[n + 1][];
-            for (int k = 0; k <= n; k++)
-            {
-                float u = k / (float)n * (m - 1);
-                int i = Math.Min((int)u, m - 2);
-                float t = u - i;
-                float[] p0 = keys[Math.Max(i - 1, 0)], p1 = keys[i], p2 = keys[i + 1], p3 = keys[Math.Min(i + 2, m - 1)];
-                o[k] = new float[p1.Length];
-                for (int c = 0; c < p1.Length; c++)
-                    o[k][c] = 0.5f * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t);
-            }
-            return o;
-        }
 
         /// <summary>The body's outline at a point from the nose (0) to the root of the tail (1): how deep and how wide
         /// it is there, as fractions of the fattest (the journal draws its fish from this too).</summary>
@@ -142,83 +132,166 @@ namespace Hearthwick.Fishing
 
         static readonly Dictionary<string, Mesh> fish = new();
 
-        public static Mesh Fish(FishSpecies s)
+        /// <summary>A fish of a kind; one of a shoal (many at once) in fewer faces.</summary>
+        public static Mesh Fish(FishSpecies s, bool ofShoal = false)
         {
-            if (fish.TryGetValue(s.Id, out var have)) return have;
+            string key = ofShoal ? s.Id + "*" : s.Id;
+            if (fish.TryGetValue(key, out var have)) return have;
             var b = new MeshBuilder();
-            Build(b, s);
-            return fish[s.Id] = b.ToMesh();
+            using (b.Of(Finish.Wet)) Build(b, s, !ofShoal && Fittings.Rich);
+            return fish[key] = b.ToMesh();
         }
 
-        /// <summary>A flat fin, seen from both sides: a fan from its first point.</summary>
-        static void Fin(MeshBuilder b, Vector3[] p, Color[] c)
+        /// <summary>A triangle seen from both sides, a colour to a corner.</summary>
+        static void Skin(MeshBuilder b, Vector3 p0, Vector3 p1, Vector3 p2, Color c0, Color c1, Color c2)
         {
-            var n = (p[1] - p[0]).Cross(p[2] - p[0]).Normalized();
-            foreach (float side in new[] { 1f, -1f })
+            var n = (p1 - p0).Cross(p2 - p0);
+            if (n.LengthSquared() < 1e-12f) return;
+            n = n.Normalized();
+            foreach (float side in new[] { 1f, -1f }) b.Tri(b.Vert(p0, n * side, c0, Vector2.Zero), b.Vert(p1, n * side, c1, Vector2.Zero), b.Vert(p2, n * side, c2, Vector2.Zero));
+        }
+
+        /// <summary>A fin of rays, each from foot(i) to tip(i): the skin between them is drawn back from the tips, darker along
+        /// the rays, and has an edge of another colour.</summary>
+        static void Fin(MeshBuilder b, int n, Func<int, Vector3> foot, Func<int, Vector3> tip, Color col, Color edge, float web, bool rich)
+        {
+            Color ray = col.Darkened(0.12f), rim = edge.Darkened(0.06f);
+            for (int i = 0; i + 1 < n; i++)
             {
-                var v = new int[p.Length];
-                for (int i = 0; i < p.Length; i++) v[i] = b.Vert(p[i], n * side, c[i], Vector2.Zero);
-                for (int k = 1; k < p.Length - 1; k++) b.Tri(v[0], v[k], v[k + 1]);
+                Vector3 f0 = foot(i), f1 = foot(i + 1), t0 = tip(i), t1 = tip(i + 1), fm = (f0 + f1) * 0.5f, w = fm.Lerp((t0 + t1) * 0.5f, web);
+                if (!rich) { Skin(b, f0, t0, w, col, edge, edge); Skin(b, f0, w, f1, col, edge, col); Skin(b, f1, w, t1, col, edge, edge); continue; }
+                var wm = fm.Lerp(w, 0.66f);
+                foreach (var (p, q) in new[] { (f0, t0), (f1, t1) })
+                {
+                    var m = p.Lerp(q, 0.62f);
+                    Skin(b, p, m, fm, ray, col, col); Skin(b, fm, m, wm, col, col, col); Skin(b, m, q, w, edge, rim, edge); Skin(b, m, w, wm, edge, edge, col);
+                }
             }
         }
 
-        static void Build(MeshBuilder b, FishSpecies s)
+        static float Sin(float a) => Mathf.Sin(a);
+        static float Cos(float a) => Mathf.Cos(a);
+
+        static void Build(MeshBuilder b, FishSpecies s, bool rich)
         {
             float deep = s.Deep, wide = s.Wide, fork = s.Fork;
-            Color back = C(s.Back), side = C(s.Side), belly = C(s.Belly), fins = C(s.Fins), mark = C(s.Mark);
-            var rows = Smooth(Body, Rows);
-            var path = new Vector3[Rows + 1]; var hd = new float[Rows + 1]; var hw = new float[Rows + 1];
-            for (int i = 0; i <= Rows; i++) { path[i] = V(0, 0, Nose + BodyLen * rows[i][0]); hd[i] = deep * 0.5f * rows[i][1]; hw[i] = wide * 0.5f * Chub * rows[i][2]; }
+            Color back = C(s.Back), side = C(s.Side), belly = C(s.Belly), fins = C(s.Fins), mark = C(s.Mark), tips = fins.Lightened(0.22f);
+            const float Neck = 0.215f;   // (where the head ends)
+            float Hd(float t) => deep * 0.5f * BodyAt(t).Deep;
+            float Hw(float t) => wide * 0.5f * Chub * BodyAt(t).Wide;
+            float Zt(float t) => Nose + BodyLen * t;
+            Vector3 P(float t, float a) { float up = Mathf.Max(0f, Sin(a)); return V(Hw(t) * Cos(a) * (1f - 0.25f * up * up * up), Hd(t) * Sin(a), Zt(t)); }   // (sharper along the back)
+            Vector3 Out(float t, float a)
+            {
+                float e = 0.02f, f = 0.05f;
+                var n = (P(t, a + f) - P(t, a - f)).Cross(P(Mathf.Min(1f, t + e), a) - P(Mathf.Max(0f, t - e), a));
+                n = n.Normalized();
+                return n.Dot(V(Cos(a), Sin(a), 0f)) < 0f ? -n : n;
+            }
+
+            // the body: a head all of one piece, then scales, a shade lighter and darker by turns
+            var ts = new List<float>(rich ? new[] { 0f, 0.03f, 0.07f, 0.12f, 0.17f, Neck } : new[] { 0f, 0.05f, 0.12f, Neck });
+            int along = rich ? 15 : 8, M = rich ? 14 : 10;
+            for (int i = 1; i <= along; i++) ts.Add(Neck + (1f - Neck) * i / along);
             Color Col(int i, int j)
             {
-                float t = rows[i][0], up = Mathf.Sin(Mathf.Tau * j / Seg);
-                var c = up > 0.75f ? back : up > 0.3f ? back.Lerp(side, 0.55f) : up > -0.3f ? side : up > -0.75f ? side.Lerp(belly, 0.6f) : belly;
-                bool flank = t > 0.15f && t < 0.93f;
-                if (s.Marks == FishMarks.Bars && flank && up > -0.3f && (t * 6.5f) % 1f < 0.42f) c = c.Lerp(mark, 0.8f);
-                if (s.Marks == FishMarks.Spots && flank && up > -0.3f && Hash(i, j) < 0.2f) c = c.Lerp(mark, 0.85f);
-                if (s.Marks == FishMarks.Line && t > 0.14f && up > 0.05f && up < 0.45f) c = c.Lerp(mark, 0.75f);
+                float t = (ts[i] + ts[i + 1]) * 0.5f, up = Sin(Mathf.Tau * (j + 0.5f) / M);
+                var c = up > -0.1f ? side.Lerp(back, Mathf.Clamp((up - 0.15f) / 0.6f, 0f, 1f)) : side.Lerp(belly, Mathf.Clamp((-up - 0.05f) / 0.55f, 0f, 1f));
+                if (t < Neck) return up > 0f ? c.Lerp(back, 0.12f) : c;
+                c = (i + j) % 2 == 0 ? c.Lightened(0.06f) : c.Darkened(0.05f);
+                if (s.Marks == FishMarks.Bars && up > -0.45f && t < 0.92f && t * 6.2f % 1f < 0.42f) c = c.Lerp(mark, 0.8f);
+                if (s.Marks == FishMarks.Line && up > 0f && up < 0.45f && t < 0.97f) c = c.Lerp(mark, 0.7f);
                 return c;
             }
-            b.Sweep(path, hw, hd, side, Seg, null, 2.3f, true, Col);
-            // (z, half depth, half width) anywhere along the body
-            (float Z, float D, float W) At(float t)
-            {
-                float u = Mathf.Clamp(t, 0f, 1f) * Rows; int i = Math.Min((int)u, Rows - 1); float f = u - i;
-                return (Mathf.Lerp(path[i].Z, path[i + 1].Z, f), Mathf.Lerp(hd[i], hd[i + 1], f), Mathf.Lerp(hw[i], hw[i + 1], f));
-            }
-            var tipc = fins.Darkened(0.12f);
-            // the tail: a paddle (fork 0) .. deeply forked (1)
-            float zr = Nose + BodyLen - 0.02f, h = Mathf.Max(deep * 0.5f, 0.11f), pd = hd[Rows] * 0.9f;
-            float tipZ = 0.5f - 0.03f * (1f - fork), midZ = 0.5f - 0.08f * fork, notch = 0.5f - 0.17f * fork;
-            Fin(b, new[] { V(0, 0, zr), V(0, pd, zr), V(0, h, tipZ), V(0, h * 0.5f, midZ), V(0, 0, notch), V(0, -h * 0.5f, midZ), V(0, -h, tipZ), V(0, -pd, zr) },
-                new[] { fins, fins, tipc, tipc, tipc, tipc, tipc, fins });
-            // the fin on its back (Sail: how high), two under the belly, one at each side
-            float sail = s.Sail * deep;
-            var (z0, d0, _) = At(0.33f); var (z1, d1, _) = At(0.66f); var (z2, d2, _) = At(0.72f);
-            Fin(b, new[] { V(0, d0 - 0.012f, z0), V(0, d0 + sail, z0 + 0.06f), V(0, d1 + sail * 0.5f, z1 - 0.01f), V(0, d2 - 0.012f, z2) }, new[] { fins, tipc, tipc, fins });
-            foreach (var (t, ln) in new[] { (0.47f, 0.085f), (0.74f, 0.07f) })
-            {
-                var (z, d, _) = At(t);
-                Fin(b, new[] { V(0, -d + 0.012f, z), V(0, -d - ln * 0.6f, z + ln * 0.75f), V(0, -d + 0.012f, z + ln) }, new[] { fins, tipc, fins });
-            }
-            {
-                var (z, d, w) = At(0.27f);
-                foreach (float sx in new[] { -1f, 1f })
-                    Fin(b, new[] { V(sx * w * 0.93f, -d * 0.3f, z), V(sx * (w + 0.055f), -d * 0.3f - 0.045f, z + 0.1f), V(sx * w * 0.9f, -d * 0.3f - 0.02f, z + 0.085f) }, new[] { fins, tipc, fins });
-            }
-            // eyes, and whiskers for those that have them
-            {
-                var (z, d, w) = At(0.095f);
-                const float r = 0.027f;
-                foreach (float sx in new[] { -1f, 1f })
+            for (int i = 0; i + 1 < ts.Count; i++)
+                for (int j = 0; j < M; j++)
                 {
-                    b.Sphere(V(sx * (w - r * 0.35f), d * 0.3f, z), r, White, 5, 8);
-                    b.Sphere(V(sx * (w - r * 0.35f + r * 0.55f), d * 0.3f, z - r * 0.15f), r * 0.62f, Ink, 4, 8);
+                    float a0 = Mathf.Tau * j / M, a1 = Mathf.Tau * (j + 1) / M; var c = Col(i, j);
+                    int W(float t, float a) => b.Vert(P(t, a), Out(t, a), c, Vector2.Zero);
+                    int q0 = W(ts[i], a0), q1 = W(ts[i], a1), q2 = W(ts[i + 1], a1), q3 = W(ts[i + 1], a0);
+                    b.Tri(q0, q1, q2); b.Tri(q0, q2, q3);
                 }
+            b.Fan(belly.Darkened(0.5f), V(0, 0, -1), Ringed(0f)); b.Fan(side, V(0, 0, 1), Ringed(1f));
+            Vector3[] Ringed(float t) { var r = new Vector3[M]; for (int j = 0; j < M; j++) r[j] = P(t, Mathf.Tau * j / M); return r; }
+
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                // the gill cover: a plate that stands off behind the cheek, red under its edge
+                int G = rich ? 7 : 4;
+                var gill = new Vector3[G + 1]; var red = new Vector3[G + 1]; var gw = new float[G + 1]; var gd = new float[G + 1]; var rw = new float[G + 1]; var rd = new float[G + 1];
+                for (int i = 0; i <= G; i++)
+                {
+                    float a = -1f + 1.95f * i / G, k = Cos(a * 1.25f), end = i == 0 || i == G ? 0.45f : 1f;
+                    gill[i] = V(sx * (Hw(0.2f + 0.045f * k) * Cos(a) + 0.006f), Hd(0.2f) * Sin(a) * 0.98f, Zt(0.205f + 0.035f * k));
+                    red[i] = gill[i] + V(-sx * 0.004f, 0f, 0.009f);
+                    gw[i] = 0.0085f * end; gd[i] = 0.011f; rw[i] = 0.003f; rd[i] = 0.006f;
+                }
+                b.Sweep(gill, gw, gd, side.Lerp(back, 0.35f), rich ? 5 : 4);
+                if (rich) b.Sweep(red, rw, rd, C("#b8413a"), 4);
+                // the eye in a gilt ring
+                float te = 0.115f, r = Mathf.Clamp(deep * 0.11f, 0.026f, 0.034f);
+                var eye = V(sx * Hw(te) * 0.9f, Hd(te) * 0.36f, Zt(te));
+                int er = rich ? 6 : 4, es = rich ? 10 : 6;
+                if (rich) b.Ellipsoid(eye, V(r * 0.5f, r * 1.18f, r * 1.18f), back.Lerp(side, 0.3f), er, es);
+                using (b.Of(Finish.Gloss))
+                {
+                    b.Ellipsoid(eye + V(sx * r * 0.22f, 0f, 0f), V(r * 0.5f, r, r), rich ? C("#f0c860") : White, er, es);
+                    b.Ellipsoid(eye + V(sx * r * 0.45f, 0f, -r * 0.05f), V(r * 0.42f, r * 0.66f, r * 0.66f), Ink, er, es);
+                    if (rich) b.Sphere(eye + V(sx * r * 0.8f, r * 0.3f, -r * 0.25f), r * 0.18f, White, 3, 5);
+                }
+                // the breast fin and the belly fin
+                var breast = V(sx * Hw(0.26f) * 0.97f, -Hd(0.26f) * 0.34f, Zt(0.255f)); int bn = rich ? 6 : 4; float bk = 5f / (bn - 1);
+                Fin(b, bn, i => breast + V(0f, -0.005f * i * bk, 0.006f * i * bk), i => breast + V(sx * (0.045f + 0.012f * Sin(i * bk)), 0.028f - 0.026f * i * bk, 0.15f - 0.014f * i * bk), fins, tips, 0.72f, rich);
+                var low = V(sx * Hw(0.45f) * 0.45f, -Hd(0.45f) * 0.9f, Zt(0.44f)); int ln = rich ? 4 : 3; float lk = 3f / (ln - 1);
+                Fin(b, ln, i => low + V(0f, 0f, 0.011f * i * lk), i => low + V(sx * 0.022f, -0.075f + 0.012f * i * lk, 0.06f + 0.022f * i * lk), fins, tips, 0.72f, rich);
+            }
+            // the lips, round a mouth a little open, the lower jaw set forward
+            foreach (var (sy, fwd) in new[] { (1f, -0.006f), (-1f, -0.014f) })
+            {
+                int L = rich ? 6 : 3;
+                var lip = new Vector3[L + 1]; var lw = new float[L + 1]; var ld = new float[L + 1];
+                for (int i = 0; i <= L; i++) { float a = Mathf.Pi * i / L; lip[i] = V(Cos(a) * Hw(0f) * 1.05f, sy * Sin(a) * Hd(0f) * 0.95f - 0.004f, Nose + fwd + 0.018f * Mathf.Abs(Cos(a))); lw[i] = 0.007f; ld[i] = 0.008f; }
+                b.Sweep(lip, lw, ld, sy < 0f ? belly.Lerp(fins, 0.3f) : side.Lerp(back, 0.4f), rich ? 5 : 4);
+            }
+            // the fin on its back (Sail: how high), spiny; the one under it before the tail; the tail: a paddle (fork 0) .. deeply forked (1)
+            {
+                int n = rich ? 10 : 6;
+                float At(int i) => 0.3f + 0.44f * i / (n - 1);
+                Fin(b, n, i => V(0f, Hd(At(i)) - 0.008f, Zt(At(i))),
+                    i => V((i % 2 == 0 ? 0.004f : -0.004f), Hd(At(i)) + s.Sail * deep * Mathf.Pow(Sin(Mathf.Pi * (0.2f + 0.72f * i / (n - 1))), 0.8f) + 0.012f, Zt(At(i)) + 0.035f + 0.05f * i / n), fins, tips.Lerp(back, 0.25f), 0.8f, rich);
+                int u = rich ? 5 : 3; float uk = 4f / (u - 1);
+                Vector3 Under(int i) { float t = 0.68f + 0.035f * i * uk; return V(0f, -Hd(t) + 0.006f, Zt(t)); }
+                Fin(b, u, Under, i => Under(i) + V(0f, -0.075f + 0.012f * i * uk, 0.045f + 0.012f * i * uk), fins, tips, 0.72f, rich);
+                int m = rich ? 13 : 7;
+                float zr = Zt(1f) - 0.015f, h = Mathf.Max(deep * 0.52f, 0.115f), root = Hd(1f) * 0.95f;
+                float U(int i) => -1f + 2f * i / (m - 1);
+                Fin(b, m, i => V(0f, U(i) * root, zr + 0.012f * Mathf.Abs(U(i))),
+                    i => { float v = U(i), av = Mathf.Abs(v); return V(0.007f * Sin(i * 2.1f), h * Mathf.Sign(v) * Mathf.Pow(av, 0.85f), 0.5f - fork * 0.17f * (1f - Mathf.Pow(av, 1.3f)) - (1f - fork) * 0.05f * v * v); }, fins, tips.Lerp(back, 0.3f), 0.9f, rich);
+            }
+            // spots with a pale ring, scattered over its back
+            if (s.Marks == FishMarks.Spots)
+            {
+                var ring = mark.Lerp(side.Lightened(0.4f), 0.55f);
+                foreach (float sx in new[] { -1f, 1f })
+                    for (int k = 0; k < (rich ? 15 : 7); k++)
+                    {
+                        float t = 0.28f + 0.62f * (k * 0.382f % 1f), a = -0.15f + 1.35f * Hash(k, 7), r = 0.013f + 0.008f * Hash(k, 9); if (sx < 0f) a = Mathf.Pi - a;
+                        var n = Out(t, a); var u = V(0, 0, 1); u = (u - n * n.Dot(u)).Normalized(); var v = n.Cross(u); var c = P(t, a) + n * 0.004f;
+                        for (int i = 0; i < 6; i++)
+                        {
+                            Vector3 R(int q) => c - n * 0.002f + (u * Cos(Mathf.Tau * q / 6f) + v * Sin(Mathf.Tau * q / 6f)) * r;
+                            b.Tri(b.Vert(c, n, mark, Vector2.Zero), b.Vert(R(i), n, ring, Vector2.Zero), b.Vert(R(i + 1), n, ring, Vector2.Zero));
+                        }
+                    }
             }
             if (s.Whiskers)
                 foreach (float sx in new[] { -1f, 1f })
-                    b.Tube(new[] { V(sx * 0.018f, -hd[0] * 0.6f, Nose + 0.012f), V(sx * 0.06f, -deep * 0.2f, Nose + 0.02f), V(sx * 0.085f, -deep * 0.36f, Nose + 0.07f) }, 0.006f, back.Darkened(0.2f), 4);
+                {
+                    var hair = back.Lerp(fins, 0.3f);
+                    float[] W(float k) => new[] { 0.007f * k, 0.006f * k, 0.004f * k, 0.002f * k };
+                    b.Sweep(new[] { V(sx * 0.02f, -Hd(0f) * 0.3f, -0.49f), V(sx * 0.075f, -0.03f, -0.5f), V(sx * 0.12f, -0.075f, -0.46f), V(sx * 0.14f, -0.085f, -0.4f) }, W(1f), W(1f), hair, 5);
+                    b.Sweep(new[] { V(sx * 0.012f, -Hd(0f) * 0.9f, -0.485f), V(sx * 0.022f, -Hd(0.07f) - 0.012f, -0.49f), V(sx * 0.03f, -Hd(0.1f) - 0.035f, -0.475f), V(sx * 0.035f, -Hd(0.1f) - 0.055f, -0.455f) }, W(0.75f), W(0.75f), hair, 5);
+                }
         }
 
         // ---------------------------------------------------------------- what one sees from the bank

@@ -89,10 +89,10 @@ namespace Hearthwick.Building
                 var lm = new LevelMeshes();
                 if (m.HasAnyRoom(l) || m.Props.Any(p => p.Level == l) || (l == 0 && m.Fences.Count > 0))
                 {
-                    lm.Walls = Walls(m, l, cut: false, r);
-                    lm.WallsCut = Walls(m, l, cut: true, null);
+                    lm.Walls = Walls(m, l, cut: false, r, snow);
+                    lm.WallsCut = Walls(m, l, cut: true, null, snow);
                     lm.Floor = Floors(m, l, r);
-                    lm.Props = Props(m, l, r);
+                    lm.Props = Props(m, l, r, snow);
                     lm.Roof = Roofs(m, l, snow);
                     if (m.Sea) SolidRoofs(m, l, r);
                 }
@@ -110,7 +110,7 @@ namespace Hearthwick.Building
             var scratch = new BuildingMeshes();   // (the shapes, doors and lights are the lot's own already)
             return new LevelMeshes
             {
-                Walls = Walls(m, level, cut: false, scratch), WallsCut = cut ? Walls(m, level, cut: true, null) : null,
+                Walls = Walls(m, level, cut: false, scratch, snow), WallsCut = cut ? Walls(m, level, cut: true, null, snow) : null,
                 Floor = Floors(m, level, scratch), Roof = Roofs(m, level, snow),
             };
         }
@@ -128,7 +128,7 @@ namespace Hearthwick.Building
             b.UvScale = ProcTex.Metres(pattern);
         }
 
-        static void UseToon(MeshBuilder b) { b.Use(Mat.Toon); b.UvScale = 1f; }
+        internal static void UseToon(MeshBuilder b) { b.Use(Mat.Toon); b.UvScale = 1f; }
 
         /// <summary>The material of a room's inside walls: its finish's pattern, or plain paint.</summary>
         static void UseInside(MeshBuilder b, Room room)
@@ -148,8 +148,12 @@ namespace Hearthwick.Building
             var (p0, u, n) = Frame(e);
             var center = p0 + u * ((s0 + s1) * 0.5f) + n * ((n0 + n1) * 0.5f) + Vector3.Up * ((ya + yb) * 0.5f);
             var size = (u * (s1 - s0)).Abs() + (n * (n1 - n0)).Abs() + Vector3.Up * (yb - ya);
-            if (round > 0f) b.RoundBox(center, size, round, c, 2);
-            else b.Box(center, size, c, bottom, top);
+            if (round <= 0f) { b.Box(center, size, c, bottom, top); return; }
+            // (its edges bevelled as wide as they were round: a box of 44 triangles lights like one of 300)
+            float was = b.Bevel;
+            if (was > 0f) b.Bevel = round * 0.8f;
+            b.Box(center, size, c);
+            b.Bevel = was;
         }
 
         static BoxShapeSpec EdgeShape(Edge e, float s0, float s1, float ya, float yb, float n0, float n1)
@@ -197,7 +201,7 @@ namespace Hearthwick.Building
             return Floored(e.A) && Floored(e.B);
         }
 
-        static ArrayMesh Walls(LotModel m, int level, bool cut, BuildingMeshes r)
+        static ArrayMesh Walls(LotModel m, int level, bool cut, BuildingMeshes r, bool snow)
         {
             var b = new MeshBuilder();
             float y0 = level == 0 ? Foundation : FloorY(level);
@@ -207,9 +211,10 @@ namespace Hearthwick.Building
             foreach (var rd in m.Rounds)
                 if (rd.Level != level) continue;
                 else if (m.IsIgloo(rd)) IglooWalls(b, m, rd, cut, r, y0, y1);   // (BuildingMesher.Igloo.cs)
-                else RoundWalls(b, m, rd, cut, r, y0, y1);
+                else RoundWalls(b, m, rd, cut, r, y0, y1, snow);
             Corners(b, m, level, y0, y1);
             if (level == 0) Plinths(b, m);
+            if (Rich && !cut && !m.Sea) Climbers(b, m, level, snow);
             foreach (var e in m.Walls(level))
             {
                 if (m.ArcCovers(e)) continue;   // (a round room's wall is its circle)
@@ -309,6 +314,7 @@ namespace Hearthwick.Building
                         else Skin(b, e, side, a, d, pc.Ya, pc.Yb, c);
                     }
                     UseToon(b);
+                    if (nacre && !cut) NacreFrieze(b, e, side, k0, k1, y1);
                     if (coreSide) continue;   // (that side has never had a skirting board)
                     // a skirting board
                     float bt = Math.Min(0.14f, y1 - y0);
@@ -351,8 +357,10 @@ namespace Hearthwick.Building
                     }
                 }
 
+                if (Rich && exterior && !sea && !cut) DressEdge(b, m, e, op, inner, outsideSide, y0, y1, yTop);
+
                 // door and window frames
-                if (op != null) Opening(b, m, e, op, y0, y1, outsideSide, roomA, roomB, r, cut);
+                if (op != null) Opening(b, m, e, op, y0, y1, outsideSide, roomA, roomB, r, cut, snow);
             }
             MadeFor(null);
             return b.IsEmpty ? null : b.ToMesh();
@@ -362,7 +370,7 @@ namespace Hearthwick.Building
         /// in the plane of the wall's own faces there (two faces in one plane flicker as the camera moves).</summary>
         const float Lap = 0.02f;
 
-        static void Opening(MeshBuilder b, LotModel m, Edge e, Opening op, float y0, float y1, int outsideSide, Room roomA, Room roomB, BuildingMeshes r, bool cut)
+        static void Opening(MeshBuilder b, LotModel m, Edge e, Opening op, float y0, float y1, int outsideSide, Room roomA, Room roomB, BuildingMeshes r, bool cut, bool snow)
         {
             UseToon(b);
             float h = WallT * 0.5f;
@@ -405,11 +413,52 @@ namespace Hearthwick.Building
                     });
                 }
                 DoorStep(b, e, outsideSide, a, d, r);
+                if (Rich && !cut && outsideSide != 0 && e.Level == 0)
+                {
+                    // a hood over it, a lantern beside it (where the wall next to it has room for one)
+                    var (p0, u, n) = Frame(e);
+                    var outN = n * outsideSide;
+                    int seed = e.X * 31 + e.Z * 17;
+                    var foot = p0 + u * (T * 0.5f) + outN * h + Vector3.Up * y0;
+                    Hood(b, foot, u, outN, DoorW, DoorH, seed, RoofPaint(m.RoofColor), m.RoofMaterial, snow);
+                    foreach (int sd in H(seed, 3) < 0.5f ? new[] { 1, -1 } : new[] { -1, 1 })
+                    {
+                        var next = Along(e, sd);
+                        if (!OutsideWall(m, next) || m.Openings.ContainsKey(next)) continue;
+                        WallLantern(b, foot + u * (sd * (DoorW * 0.5f + 0.44f)) + outN * (Styles.WallTimber((roomA ?? roomB).WallStyle) ? BeamOut * 0.9f : 0f) + Vector3.Up * (DoorH * 0.86f), u, outN);
+                        break;
+                    }
+                }
             }
             else
             {
-                Window(b, e, op, y0, y1, outsideSide, cut, frame);
+                Window(b, m, e, op, y0, y1, outsideSide, cut, frame, roomA ?? roomB, snow);
             }
+        }
+
+        /// <summary>The next wall edge on the same line, that way along it.</summary>
+        static Edge Along(Edge e, int by) => e.Vertical ? e with { Z = e.Z + by } : e with { X = e.X + by };
+
+        /// <summary>What an outside wall has on it besides its openings: joists' ends under the next floor, pegs in its timbers, bare
+        /// brick here and there where there is plaster.</summary>
+        static void DressEdge(MeshBuilder b, LotModel m, Edge e, Opening op, Room room, int outsideSide, float y0, float y1, float yTop)
+        {
+            var (p0, u, n0) = Frame(e);
+            var n = n0 * outsideSide;
+            var face = p0 + n * (WallT * 0.5f);
+            int seed = e.X * 71 + e.Z * 131 + e.Level * 17 + (e.Vertical ? 7 : 0);
+            bool timber = Styles.WallTimber(room.WallStyle) && !(room.WallStyle == "stone_timber" && e.Level == 0);
+            UseToon(b);
+            if (e.Level + 1 < LotModel.MaxLevels && m.IsWall(e with { Level = e.Level + 1 }))
+                for (int i = 0; i < 3; i++)
+                    b.Slab(face + u * (0.25f + i * 0.5f) + n * (timber ? 0.1f : 0.06f) + Vector3.Up * (yTop - 0.1f), u, n, new Vector3(0.15f, 0.16f, 0.2f), Tone(Beam, (H(seed, 20 + i) - 0.5f) * 0.15f));
+            if (timber)
+                foreach (float s in new[] { BeamW * 0.5f, T - BeamW * 0.5f })
+                    foreach (float y in new[] { y0 + BeamW * 0.5f, y1 - BeamW * 0.5f })
+                        b.Lump(face + u * s + n * (BeamOut + 0.004f) + Vector3.Up * y, new Vector3(0.026f, 0.026f, 0.026f), Palette.Wood.Lightened(0.1f), 3, -1, 0f);
+            bool plaster = room.WallStyle is "plaster" or "timber";
+            if (plaster && op == null && H(seed, 8) < (timber ? 0.16f : 0.3f))
+                BareBrick(b, s => (face + u * s, u, n), T * (0.4f + 0.2f * H(seed, 9)), y0 + 0.5f + 1.0f * H(seed, 10), seed);
         }
 
         /// <summary>A step up to the ground floor from outside, and a ramp for walking in.</summary>
@@ -438,7 +487,7 @@ namespace Hearthwick.Building
             }
         }
 
-        static void Window(MeshBuilder b, Edge e, Opening op, float y0, float y1, int outsideSide, bool cut, Color frame)
+        static void Window(MeshBuilder b, LotModel m, Edge e, Opening op, float y0, float y1, int outsideSide, bool cut, Color frame, Room room, bool snow)
         {
             float h = WallT * 0.5f;
             float a = (T - WindowW) * 0.5f, d = T - a;
@@ -450,6 +499,23 @@ namespace Hearthwick.Building
             // a fat sill (wider than the timber posts beside the window, which end 0.15 m out)
             EdgeBox(b, e, a - 0.18f, d + 0.18f, sill - 0.13f, sill + Lap, -h - 0.16f, h + 0.16f, frame, round: 0.06f);
             if (vt >= top) EdgeBox(b, e, a - 0.14f, d + 0.14f, top - Lap, top + 0.14f, -h - 0.08f, h + 0.08f, frame, round: 0.06f);
+            if (Rich)
+            {
+                // glass, curtains and lead on both its faces, shutters and flowers outside
+                var (p, u, n) = Frame(e);
+                int seed = e.X * 31 + e.Z * 17 + e.Level * 7 + (e.Vertical ? 3 : 0);
+                b.Use(Mat.NightGlow);
+                using (b.Of(Finish.Glass)) EdgeBox(b, e, a, d, sill, vt, -0.02f, 0.02f, WindowLight(seed));
+                UseToon(b);
+                if (cut || vt < top) return;
+                var foot = p + u * (T * 0.5f) + Vector3.Up * sill;
+                foreach (int s in new[] { -1, 1 }) Panes(b, foot, u, n * s, WindowW, top - sill, 0.02f, seed, room == null || Styles.WallTimber(room.WallStyle) || room.WallStyle == "stone");
+                if (op.Style == "plain" || outsideSide == 0) return;
+                // (a shutter has less room by a door, none by another window)
+                float Room(int by) => !m.Openings.TryGetValue(Along(e, by), out var o) || !OutsideWall(m, Along(e, by)) ? 0.42f : o.Kind == "door" ? 0.2f : 0f;
+                WindowDress(b, foot + n * (outsideSide * h), u, n * outsideSide, WindowW, top - sill, Styles.WallTimber(room?.WallStyle) ? BeamOut : 0f, seed, op.Color >= 0 ? Fabric(op.Color) : Made.Shutter, Room(-1), Room(1), true, snow);
+                return;
+            }
             // glass and the cross
             b.Use(Mat.NightGlow);
             EdgeBox(b, e, a, d, sill, vt, -0.02f, 0.02f, Made.Glass);
@@ -482,6 +548,7 @@ namespace Hearthwick.Building
         /// <summary>A door leaf: it extends along +x from its hinge, its foot at y 0.</summary>
         static ArrayMesh DoorLeafMesh(Opening op)
         {
+            if (Rich) return PlankLeaf(op);
             var lb = new MeshBuilder();
             var leafC = op.Color >= 0 ? Fabric(op.Color) : Made.Wood;
             float lw = DoorW, lh = DoorH - 0.02f;
@@ -573,7 +640,7 @@ namespace Hearthwick.Building
             return new Transform3D(new Basis(Vector3.Up, p.Rot * Mathf.Pi * 0.5f), pos);
         }
 
-        static ArrayMesh Props(LotModel m, int level, BuildingMeshes r)
+        static ArrayMesh Props(LotModel m, int level, BuildingMeshes r, bool snow = false)
         {
             var b = new MeshBuilder();
             foreach (var p in m.Props.Where(p => p.Level == level))
@@ -583,7 +650,10 @@ namespace Hearthwick.Building
                 var xf = PropTransform(m, p);
                 using (b.PushXf(xf))
                 {
+                    // (snow lies on what stands in the open, not on what a roof is over)
+                    PropMeshes.InSnow = snow && m.RoomAt(p.Level, p.X, p.Z) == 0;
                     PropMeshes.Build(b, p.Id, p.Color, (int)(p.Uid & 0x7fffffff));
+                    PropMeshes.InSnow = false;
                     UseToon(b);
                 }
                 if (r == null) continue;
@@ -679,6 +749,8 @@ namespace Hearthwick.Building
                 int rid = m.RoomAt(level, rc.X + rc.W / 2, rc.Z + rc.D / 2);
                 var room = m.Rooms.GetValueOrDefault(rid) ?? m.Rooms.Values.FirstOrDefault();
                 MadeFor(room);
+                // (dormers only on a roof with nothing higher beside it, and away from its chimneys)
+                roofOf = Rich && m.RoofShape != "flat" && !m.Sea ? RoofPlace(m, level, rc, rects) : default;
                 switch (m.RoofShape)
                 {
                     case "flat": FlatRoof(b, m, rc, yb, room); break;
@@ -686,6 +758,7 @@ namespace Hearthwick.Building
                     default: PitchedRoof(b, m, rc, yb, col, room, hip: false, snow); break;
                 }
             }
+            roofOf = default;
             foreach (var rd in rounds)
             {
                 if (m.IsIgloo(rd)) IglooTop(b, m, rd);
@@ -695,6 +768,22 @@ namespace Hearthwick.Building
             }
             MadeFor(null);
             return b.ToMesh();
+        }
+
+        /// <summary>What the roof being built has room for: dormers (none within a metre of the x in Off), a weathercock.</summary>
+        readonly record struct RoofRoom(bool Dormers, bool Cock, float[] Off);
+        [ThreadStatic] static RoofRoom roofOf;
+
+        static RoofRoom RoofPlace(LotModel m, int level, Rect rc, List<Rect> rects)
+        {
+            bool free = true;
+            for (int z = rc.Z - 2; z < rc.Z + rc.D + 2; z++)
+                for (int x = rc.X - 2; x < rc.X + rc.W + 2; x++)
+                    if (level + 1 < LotModel.MaxLevels && m.RoomAt(level + 1, x, z) != 0) free = false;
+            var off = m.Props.Where(p => p.Level == level && p.Id is "fireplace" or "stove" or "bread_oven" or "forge").Select(p => PropTransform(m, p).Origin.X).ToArray();
+            bool largest = rects.All(o => o.W * o.D <= rc.W * rc.D) && rects.First(o => o.W * o.D == rc.W * rc.D).Equals(rc);
+            int seed = m.W * 7 + m.D * 13 + rc.X * 3 + rc.W * 5;
+            return new RoofRoom(free && H(seed, 1) < 0.7f, free && largest && H(seed, 2) < 0.4f, off);
         }
 
         static void FlatRoof(MeshBuilder b, LotModel m, Rect rc, float yb, Room room)

@@ -11,7 +11,7 @@ using Hearthwick.Art;
 
 namespace Hearthwick.World
 {
-    public static class NatureMeshes
+    public static partial class NatureMeshes
     {
         static Color C(string h) => Color.FromHtml(h);
         static Vector3 V(float x, float y, float z) => new(x, y, z);
@@ -56,6 +56,34 @@ namespace Hearthwick.World
                 b.Lump(lumps[i].C, lumps[i].R, leaf(lumps[i].V), seed * 100 + i, far ? 0 : 1, rough, far ? 0.6f : 0.38f);
         }
 
+        // the clouds of the crowns (middle, half extents, shade)
+        static readonly (Vector3, Vector3, float)[] OakCrown =
+        {
+            (V(0, 3.75f, 0), V(1.7f, 1.15f, 1.6f), 0.88f), (V(1.2f, 3.05f, 0.45f), V(1.15f, 0.82f, 1.05f), 0.78f), (V(-1.15f, 3.15f, -0.35f), V(1.2f, 0.85f, 1.1f), 0.84f),
+            (V(0.15f, 4.65f, -0.15f), V(1.1f, 0.78f, 1.0f), 1.0f), (V(-0.25f, 3.2f, 1.15f), V(1.0f, 0.72f, 0.9f), 0.8f), (V(0.3f, 3.3f, -1.2f), V(0.95f, 0.7f, 0.9f), 0.92f),
+        };
+        static readonly (Vector3, Vector3, float)[] UmbrellaCrown =
+        {
+            (V(0.9f, 3.75f, 0.25f), V(1.55f, 0.62f, 1.35f), 0.9f), (V(-1.0f, 3.25f, -0.3f), V(1.35f, 0.56f, 1.2f), 0.8f), (V(-0.1f, 4.55f, -0.05f), V(1.45f, 0.64f, 1.3f), 1.0f),
+            (V(0.2f, 2.95f, 1.0f), V(0.9f, 0.45f, 0.85f), 0.78f), (V(-0.3f, 3.95f, 0.95f), V(0.8f, 0.42f, 0.75f), 0.92f),
+        };
+        static readonly (Vector3, Vector3, float)[] BirchCrown =
+        {
+            (V(0.05f, 4.7f, 0), V(0.85f, 0.95f, 0.8f), 1.0f), (V(0.72f, 3.75f, 0.2f), V(0.72f, 0.62f, 0.68f), 0.86f), (V(-0.68f, 4.0f, -0.25f), V(0.7f, 0.65f, 0.68f), 0.92f),
+            (V(0.1f, 3.35f, -0.65f), V(0.62f, 0.52f, 0.6f), 0.8f), (V(-0.2f, 3.1f, 0.62f), V(0.6f, 0.5f, 0.58f), 0.84f),
+        };
+        static (Vector3, Vector3, float)[] PoplarCrown()
+        {
+            float[] ws = { 0.85f, 1.08f, 1.12f, 1.02f, 0.9f, 0.76f, 0.6f, 0.42f };
+            var lumps = new (Vector3, Vector3, float)[ws.Length];
+            for (int i = 0; i < ws.Length; i++)
+            {
+                float a = i * 2.4f, d = 0.26f * ws[i];
+                lumps[i] = (V(Mathf.Cos(a) * d, 1.75f + i * 0.6f, Mathf.Sin(a) * d), V(ws[i] * 0.82f, 0.6f, ws[i] * 0.82f), 0.8f + 0.2f * i / 7f);
+            }
+            return lumps;
+        }
+
         /// <summary>One tier of a conifer, under snow in the north: near, the snow lies on it as a layer of its own; far,
         /// the tier just runs from white at the trunk to green at its tips.</summary>
         static void Bough(MeshBuilder b, bool far, bool snow, float yt, float rt, float yb, float rb, Color top, Color low, int sides, float yaw, float droop, int seed, float cover = 0.62f)
@@ -70,6 +98,7 @@ namespace Hearthwick.World
         /// fruit: apples in the crown (the oak). snow: snow lies on it (the conifers, the bare tree).</summary>
         public static Mesh Tree(TreeShape shape, Func<float, Color> leaf, bool far = false, Color? fruit = null, bool snow = false)
         {
+            if (!far && Rich && shape != TreeShape.Bare) return RichTree(shape, leaf, fruit, snow);
             bool conifer = shape is TreeShape.Fir or TreeShape.TallPine or TreeShape.Spruce;
             var b = new MeshBuilder(far ? Foliage.Still : conifer ? Foliage.Pine : Foliage.Tree);
             if (far) b.Xf = new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.97f), Vector3.Zero);
@@ -87,11 +116,7 @@ namespace Hearthwick.World
                         b.Limb(new[] { V(-0.06f, 1.7f, 0), V(0.7f, 2.35f, 0.25f), V(1.15f, 2.8f, 0.42f) }, new[] { 0.12f, 0.085f, 0.05f }, bark, 5, seed: 2);
                         b.Limb(new[] { V(0, 1.9f, 0), V(-0.6f, 2.5f, -0.2f), V(-1.05f, 2.95f, -0.32f) }, new[] { 0.11f, 0.08f, 0.05f }, bark, 5, seed: 3);
                     }
-                    var lumps = new[]
-                    {
-                        (V(0, 3.75f, 0), V(1.7f, 1.15f, 1.6f), 0.88f), (V(1.2f, 3.05f, 0.45f), V(1.15f, 0.82f, 1.05f), 0.78f), (V(-1.15f, 3.15f, -0.35f), V(1.2f, 0.85f, 1.1f), 0.84f),
-                        (V(0.15f, 4.65f, -0.15f), V(1.1f, 0.78f, 1.0f), 1.0f), (V(-0.25f, 3.2f, 1.15f), V(1.0f, 0.72f, 0.9f), 0.8f), (V(0.3f, 3.3f, -1.2f), V(0.95f, 0.7f, 0.9f), 0.92f),
-                    };
+                    var lumps = OakCrown;
                     Crown(b, lumps, leaf, 21, far);
                     if (fruit is Color fc)
                     {
@@ -111,13 +136,7 @@ namespace Hearthwick.World
                     var bark = Palette.Wood.Darkened(0.06f);
                     b.Limb(new[] { V(0, -0.3f, 0), V(0.03f, 0.8f, 0), V(0, 1.9f, 0.02f) }, new[] { 0.27f, 0.2f, 0.15f }, bark, far ? 4 : 6, seed: 5);
                     if (!far) Roots(b, 0.22f, 3, 12, bark.Darkened(0.05f));
-                    float[] ws = { 0.85f, 1.08f, 1.12f, 1.02f, 0.9f, 0.76f, 0.6f, 0.42f };
-                    var lumps = new (Vector3, Vector3, float)[ws.Length];
-                    for (int i = 0; i < ws.Length; i++)
-                    {
-                        float a = i * 2.4f, d = 0.26f * ws[i];
-                        lumps[i] = (V(Mathf.Cos(a) * d, 1.75f + i * 0.6f, Mathf.Sin(a) * d), V(ws[i] * 0.82f, 0.6f, ws[i] * 0.82f), 0.8f + 0.2f * i / 7f);
-                    }
+                    var lumps = PoplarCrown();
                     Crown(b, lumps, leaf, 22, far, 0.15f);
                     break;
                 }
@@ -130,11 +149,7 @@ namespace Hearthwick.World
                     var forks = new[] { new[] { fork, V(0.6f, 2.7f, 0.2f), V(0.9f, 3.5f, 0.25f) }, new[] { fork, V(-0.55f, 2.55f, -0.2f), V(-1.0f, 3.05f, -0.3f) }, new[] { fork, V(0, 3.0f, -0.12f), V(-0.08f, 4.2f, -0.05f) } };
                     for (int i = 0; i < forks.Length; i++) b.Limb(forks[i], new[] { 0.15f, 0.1f, 0.06f }, bark, far ? 4 : 5, seed: 7 + i);
                     if (!far) Roots(b, 0.27f, 4, 13, bark.Darkened(0.05f));
-                    Crown(b, new[]
-                    {
-                        (V(0.9f, 3.75f, 0.25f), V(1.55f, 0.62f, 1.35f), 0.9f), (V(-1.0f, 3.25f, -0.3f), V(1.35f, 0.56f, 1.2f), 0.8f), (V(-0.1f, 4.55f, -0.05f), V(1.45f, 0.64f, 1.3f), 1.0f),
-                        (V(0.2f, 2.95f, 1.0f), V(0.9f, 0.45f, 0.85f), 0.78f), (V(-0.3f, 3.95f, 0.95f), V(0.8f, 0.42f, 0.75f), 0.92f),
-                    }, leaf, 23, far, 0.2f);
+                    Crown(b, UmbrellaCrown, leaf, 23, far, 0.2f);
                     break;
                 }
                 case TreeShape.Birch:
@@ -153,11 +168,7 @@ namespace Hearthwick.World
                         b.Limb(new[] { V(0, 2.5f, 0), V(0.45f, 3.2f, 0.12f), V(0.7f, 3.6f, 0.2f) }, new[] { 0.06f, 0.045f, 0.03f }, Birch, 4, seed: 9);
                         b.Limb(new[] { V(0, 2.9f, 0), V(-0.4f, 3.5f, -0.15f), V(-0.65f, 3.85f, -0.25f) }, new[] { 0.055f, 0.04f, 0.03f }, Birch, 4, seed: 10);
                     }
-                    Crown(b, new[]
-                    {
-                        (V(0.05f, 4.7f, 0), V(0.85f, 0.95f, 0.8f), 1.0f), (V(0.72f, 3.75f, 0.2f), V(0.72f, 0.62f, 0.68f), 0.86f), (V(-0.68f, 4.0f, -0.25f), V(0.7f, 0.65f, 0.68f), 0.92f),
-                        (V(0.1f, 3.35f, -0.65f), V(0.62f, 0.52f, 0.6f), 0.8f), (V(-0.2f, 3.1f, 0.62f), V(0.6f, 0.5f, 0.58f), 0.84f),
-                    }, leaf, 24, far, 0.18f);
+                    Crown(b, BirchCrown, leaf, 24, far, 0.18f);
                     break;
                 }
                 case TreeShape.Fir:
@@ -312,7 +323,7 @@ namespace Hearthwick.World
         /// snow: the tufts on top are snow. far: the low-detail version that is always drawn, as the far trees are: the
         /// same clumps with 20 faces each (so it lies inside the near one), less the faces hidden in the other clumps or
         /// under the ground; the berries or the blossom are a few of its faces in their colour.</summary>
-        public static Mesh Bush(Color c, int seed, Color? dots = null, bool snow = false, bool far = false)
+        public static Mesh Bush(Color c, int seed, Color? dots = null, bool snow = false, bool far = false, bool blossom = false)
         {
             var b = new MeshBuilder(Foliage.Bush);
             var rnd = new Random(seed);
@@ -345,6 +356,27 @@ namespace Hearthwick.World
                         dotDir[k] = V(Mathf.Cos(a) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(a) * Mathf.Cos(el));
                         dotCol[k] = dc.Lightened(Rf(rnd, 0f, 0.1f));
                     }
+                if (!far && Rich)
+                {
+                    if (i == 0)
+                    {
+                        // (all of them at once: the leaves of one keep out of the others)
+                        var all = new (Vector3, Vector3, float)[clumps.Count];
+                        for (int k = 0; k < all.Length; k++) all[k] = (clumps[k].C, clumps[k].R, 1f);
+                        Foliated(b, all, v => new Color(c.R * v, c.G * v, c.B * v, c.A), seed + 40, 170f, 0.21f, 0.2f, 0.48f, k => b.UvOverride = new Vector2(all[k].Item1.X, all[k].Item1.Z));
+                        b.UvOverride = new Vector2(cc.X, cc.Z);
+                    }
+                    if (snow && i >= n) b.Lump(cc + V(0, 0.1f, 0), V(rr.X * 0.97f, rr.Y * 0.74f, rr.Z * 0.97f), Snow, seed * 60 + i, 1, 0.16f);
+                    if (dots != null)
+                        for (int k = 0; k < 3; k++)
+                        {
+                            var d = k < 2 ? dotDir[k] : (dotDir[0] + dotDir[1].Cross(Vector3.Up) + V(0, 0.3f, 0)).Normalized();
+                            var p = cc + d * rr * 1.14f;
+                            if (blossom) Rose(b, p, (d + V(0, 0.3f, 0)).Normalized(), 0.085f, dotCol[k % 2], seed * 9 + i * 3 + k);
+                            else b.Lump(p, 0.052f, dotCol[k % 2], seed * 9 + i * 3 + k, 0, 0.05f, 0.7f);
+                        }
+                    continue;
+                }
                 if (!far)
                 {
                     b.Lump(cc, rr, col, seed * 50 + i, 1, 0.2f);
@@ -375,7 +407,8 @@ namespace Hearthwick.World
             var lumps = new[] { (V(0, 0.72f, 0), V(0.6f, 0.5f, 0.58f), c), (V(0.06f, 1.3f, 0.02f), V(0.44f, 0.45f, 0.42f), c.Lightened(0.07f)),
                 (V(0.36f, 0.52f, -0.2f), V(0.36f, 0.3f, 0.34f), c.Darkened(0.06f)), (V(-0.3f, 0.95f, 0.18f), V(0.32f, 0.3f, 0.3f), c.Darkened(0.02f)) };
             b.Limb(V(0, 0, 0), V(0.02f, 0.55f, 0), 0.1f, 0.07f, Bark, far ? 4 : 5, seed: 1);
-            FarLumps(b, lumps, 71, far);
+            if (!far && Rich) Foliated(b, Array.ConvertAll(lumps, l => (l.Item1, l.Item2, 1f)), v => new Color(c.R * v, c.G * v, c.B * v, c.A), 71, 95f, 0.26f, 0.2f, 0.46f);
+            else FarLumps(b, lumps, 71, far);
             return Done(b);
         }
 
@@ -385,8 +418,10 @@ namespace Hearthwick.World
             var b = new MeshBuilder(Foliage.Shrub);
             b.Limb(new[] { V(0, 0, 0), V(0.04f, 0.6f, 0), V(-0.02f, 1.1f, 0.02f) }, new[] { 0.06f, 0.045f, 0.03f }, Bark, far ? 3 : 5, seed: 2);
             if (!far) b.Limb(V(0.02f, 0.6f, 0), V(0.25f, 0.9f, 0.1f), 0.03f, 0.02f, Bark, 4, seed: 3);
-            FarLumps(b, new[] { (V(0, 1.28f, 0), V(0.42f, 0.4f, 0.4f), c), (V(0.3f, 1.0f, 0.12f), V(0.26f, 0.26f, 0.26f), c.Darkened(0.06f)),
-                (V(-0.2f, 1.02f, -0.12f), V(0.25f, 0.25f, 0.25f), c.Lightened(0.06f)) }, 81, far);
+            var lumps = new[] { (V(0, 1.28f, 0), V(0.42f, 0.4f, 0.4f), c), (V(0.3f, 1.0f, 0.12f), V(0.26f, 0.26f, 0.26f), c.Darkened(0.06f)),
+                (V(-0.2f, 1.02f, -0.12f), V(0.25f, 0.25f, 0.25f), c.Lightened(0.06f)) };
+            if (!far && Rich) Foliated(b, Array.ConvertAll(lumps, l => (l.Item1, l.Item2, 1f)), v => new Color(c.R * v, c.G * v, c.B * v, c.A), 81, 170f, 0.2f, 0.2f, 0.44f);
+            else FarLumps(b, lumps, 81, far);
             return Done(b);
         }
 
@@ -758,34 +793,42 @@ namespace Hearthwick.World
         {
             var b = new MeshBuilder(Foliage.Tall);
             var rnd = new Random(seed);
-            for (int i = 0; i < (GraphicsFeature.Started.PlainShapes ? 6 : 9); i++)
+            for (int i = 0; i < (Rich ? 14 : 6); i++)
             {
-                float a = Rf(rnd, 0, Mathf.Tau), d = Mathf.Sqrt((float)rnd.NextDouble()) * 0.42f;
-                var p = Ring(a, d, -0.03f);
-                var top = p + V(Rf(rnd, -0.06f, 0.06f), Rf(rnd, 0.8f, 1.0f), Rf(rnd, -0.06f, 0.06f));
-                if (GraphicsFeature.Started.PlainShapes)
+                float a = Rf(rnd, 0, Mathf.Tau), d = Mathf.Sqrt((i + 0.5f) / (Rich ? 14f : 6f)) * 0.44f;
+                var p = Ring(i * 2.4f + a * 0.1f, d, -0.03f);
+                var top = p + V(Rf(rnd, -0.06f, 0.06f), Rf(rnd, 0.74f, 0.98f), Rf(rnd, -0.06f, 0.06f));
+                var ear = c.Lightened(Rf(rnd, 0f, 0.1f));
+                if (!Rich)
                 {
                     // (an ear, thin below for its stalk)
-                    b.Turned(p, Prof(0.012f, 0, 0.018f, top.Y - p.Y, 0.06f, top.Y - p.Y + 0.08f, 0, top.Y - p.Y + 0.24f), c.Lightened(Rf(rnd, 0f, 0.08f)), 3, seed: i);
+                    b.Turned(p, Prof(0.012f, 0, 0.018f, top.Y - p.Y, 0.06f, top.Y - p.Y + 0.08f, 0, top.Y - p.Y + 0.24f), ear, 3, seed: i);
                     continue;
                 }
-                b.Limb(p, top, 0.018f, 0.012f, c.Darkened(0.12f), 3, seed: i);
-                b.Turned(top, Prof(0, -0.03f, 0.05f, 0.04f, 0.035f, 0.14f, 0, 0.24f), c.Lightened(Rf(rnd, 0f, 0.08f)), 4, seed: i, twist: 0.6f);
+                // a stalk, and an ear that nods over with its own weight
+                var way = Ring(a, 1f, 0);
+                b.Blade(p, top, 0.02f, c.Darkened(0.2f), 0.04f, 1, c.Darkened(0.04f));
+                b.Limb(new[] { top - V(0, 0.03f, 0), top + way * 0.02f + V(0, 0.08f, 0), top + way * 0.09f + V(0, 0.17f, 0), top + way * 0.19f + V(0, 0.2f, 0) }, new[] { 0.014f, 0.045f, 0.038f, 0f }, ear, 3, seed: i, twist: 0.7f);
             }
-            for (int i = 0; i < (GraphicsFeature.Started.PlainShapes ? 0 : 4); i++)
+            for (int i = 0; i < (Rich ? 5 : 0); i++)
             {
                 float a = Rf(rnd, 0, Mathf.Tau);
                 var p = Ring(a, 0.1f, -0.02f);
-                b.Blade(p, p + Ring(a, 0.28f, 0.45f), 0.04f, c.Darkened(0.2f), 0.15f, 1);
+                b.Blade(p, p + Ring(a, 0.3f, 0.45f), 0.035f, c.Darkened(0.24f), 0.15f, 1);
             }
             return Done(b);
         }
 
-        /// <summary>The far stand-in of a grain clump: one soft tuft.</summary>
+        /// <summary>The far stand-in of a grain clump, always drawn: a sheaf of a few broad blades, dark at the foot, that goes under
+        /// among the ears of the near one.</summary>
         public static Mesh GrainFar(Color c)
         {
             var b = new MeshBuilder(Mat.Toon);
-            b.Lump(V(0, 0.45f, 0), V(0.42f, 0.55f, 0.42f), c, 1, GraphicsFeature.Started.PlainShapes ? -1 : 0, 0.1f, 0.6f);
+            for (int i = 0; i < (Rich ? 8 : 5); i++)
+            {
+                float a = i * 2.4f + 0.5f, d = 0.1f + 0.24f * Mathf.Sqrt(i / 8f);
+                b.Blade(Ring(a, d, -0.04f), Ring(a + 0.5f, d + 0.14f, 0.74f + 0.2f * H(3, i)), 0.13f, c.Darkened(0.3f), 0.1f, 1, c.Lightened(0.06f), 0.6f, 0.5f);
+            }
             return Done(b);
         }
 

@@ -141,8 +141,8 @@ namespace Hearthwick.SeaLife
                 for (int j = 0; j < nv; j++)
                 {
                     if (!cell[i, j]) continue;
-                    var c = Shade(col, (H(seed + 5, i * 57 + j) - 0.5f) * 0.2f);
-                    if (!There(i, j + 1) || H(seed + 6, i * 57 + j) > 0.86f) c = c.Lerp(Moss, 0.6f);
+                    var c = SeaMat.Masonry(Shade(col, (H(seed + 5, i * 57 + j) - 0.5f) * 0.12f));
+                    if (!There(i, j + 1) || H(seed + 6, i * 57 + j) > 0.86f) c = SeaMat.Masonry(c.Lerp(Moss, 0.45f));
                     Vector3 P(int k, int l, int s) => pts[k, l, s];
                     var mid = (P(i, j, 0) + P(i + 1, j + 1, 0) + P(i, j, 1) + P(i + 1, j + 1, 1)) / 4f;
                     var outw = P(i, j, 0) - P(i, j, 1);
@@ -155,7 +155,7 @@ namespace Hearthwick.SeaLife
                     }
                     Side(i - 1, j, i, j, i, j + 1, c.Darkened(0.1f));
                     Side(i + 1, j, i + 1, j, i + 1, j + 1, c.Darkened(0.1f));
-                    Side(i, j + 1, i, j + 1, i + 1, j + 1, c.Lerp(Moss, 0.5f));
+                    Side(i, j + 1, i, j + 1, i + 1, j + 1, SeaMat.Masonry(c.Lerp(Moss, 0.5f)));
                     Side(i, j - 1, i, j, i + 1, j, c.Darkened(0.15f));
                 }
         }

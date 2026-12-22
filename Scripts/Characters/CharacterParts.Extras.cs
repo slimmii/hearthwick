@@ -35,7 +35,25 @@ namespace Hearthwick.Characters
                         g[i, j] = new Vector3(x, yy, wrap + fold);
                     }
                 }
-                b.Grid(g, c, inside: (i, j) => new Vector3(g[i, j].X * 0.5f, g[i, j].Y, g[i, j].Z - 0.2f), doubleSided: true, backColorAt: (i, j) => lining);
+                b.Grid(g, c, inside: (i, j) => new Vector3(g[i, j].X * 0.5f, g[i, j].Y, g[i, j].Z - 0.2f), doubleSided: true, backColorAt: (i, j) => lining,
+                    colorAt: !Rich ? null : (i, j) => Tone(c, 0.07f * Mathf.Pow(i / (float)rows, 1.1f) * Mathf.Sin((j / (float)cols * 2f - 1f) * 9.5f + 0.4f)));
+                if (Rich)
+                {
+                    // a border of the lining's cloth, stars stitched along it, a frogged pair of clasps
+                    var border = new Vector3[4, cols + 1];
+                    for (int j = 0; j <= cols; j++)
+                        for (int i = 0; i < 4; i++)
+                        {
+                            var p = g[rows, j].Lerp(g[rows - 2, j], i is 0 or 1 ? 0f : 0.62f);
+                            border[i, j] = p + new Vector3(0, i == 0 ? -0.002f : 0f, i is 0 or 3 ? -0.002f : 0.005f);
+                        }
+                    b.Grid(border, a.Outfit2C, inside: (i, j) => border[i, j] + Vector3.Forward);
+                    for (int j = 1; j < cols; j += 2)
+                    {
+                        var m = g[rows, j].Lerp(g[rows - 2, j], 0.31f) + new Vector3(0, 0, 0.0055f);
+                        Star(b, m, Vector3.Back, Vector3.Up, Vector3.Right, j % 4 == 1 ? 0.015f : 0.009f, j % 4 == 1 ? 0.006f : 0.0065f, j % 4 == 1 ? 5 : 2, Accent(a.Outfit2C, c));
+                    }
+                }
                 var hem = new List<Vector3>();
                 for (int j = 0; j <= cols; j++) hem.Add(g[rows, j] + new Vector3(0, 0, 0.002f));
                 b.Tube(hem, 0.009f, a.Outfit2C, 6);
@@ -47,7 +65,8 @@ namespace Hearthwick.Characters
                     collar.Add(new Vector3(Mathf.Sin(ang) * 0.1f, 0.025f - 0.012f * Mathf.Cos(ang), -half - Mathf.Cos(ang) * 0.092f));
                 }
                 b.Tube(collar, 0.02f, c.Darkened(0.06f), 8, false);
-                b.Sphere(new Vector3(0, 0.012f, -half - 0.112f), 0.018f, Palette.Gold, 8, 12);
+                if (Rich) using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(0, 0.012f, -half - 0.114f)))) Rosette(b, Transform3D.Identity, 0.026f, Palette.Gold, a.Outfit2C);
+                else b.Sphere(new Vector3(0, 0.012f, -half - 0.112f), 0.018f, Palette.Gold, 8, 12);
             }));
             Extras.Add(new ExtraPart("satchel", Loc.N("Satchel"), Bone.Torso, (b, a, tw, td) =>
             {

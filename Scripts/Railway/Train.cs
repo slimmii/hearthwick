@@ -25,6 +25,8 @@ namespace Hearthwick.Trains
         public TrainMeshes.Vehicle V;
         public bool Passenger;
         public readonly List<(Node3D Node, float R)> Axles = new();
+        /// <summary>The locomotive's rods (TrainMeshes.Vehicle.Coupling...), moved by its driving wheels.</summary>
+        public Node3D Coupling, Main, Crosshead;
         /// <summary>The follow camera drifts to here: behind and off to the platform side, low, so you see yourself on
         /// the bench through the open side of the carriage.</summary>
         public float Heading => Index == 0 ? Rotation.Y + 0.3f : Rotation.Y + 0.85f;
@@ -116,6 +118,11 @@ namespace Hearthwick.Trains
                     car.AddChild(axle);
                     car.Axles.Add((axle, r));
                 }
+                if (v.Coupling != null)
+                {
+                    Node3D Rod(Mesh mesh, string name) { var n = new MeshInstance3D { Mesh = mesh, Name = name }; car.AddChild(n); return n; }
+                    car.Coupling = Rod(v.Coupling, "Coupling"); car.Main = Rod(v.Main, "MainRod"); car.Crosshead = Rod(v.Crosshead, "Crosshead");
+                }
                 // something to bump into (moved with the car; not on the camera's layers)
                 var body = new AnimatableBody3D { SyncToPhysics = false, CollisionLayer = Terrain.LayerProp, CollisionMask = 0, Name = "Body" };
                 body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(2.2f, 2.5f, v.Length - 0.2f) }, Position = new Vector3(0, 1.65f, 0) });
@@ -136,14 +143,28 @@ namespace Hearthwick.Trains
             }
             Length = off - 0.55f;
             // the smoke puffs (a pool, drawn in the world: the train leaves them behind)
-            var puffMesh = new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 10, Rings = 6 };
-            var puffMat = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.95f, 0.95f), Roughness = 1f, ShadingMode = BaseMaterial3D.ShadingModeEnum.PerVertex };
+            var puffMesh = PuffMesh();
+            var puffMat = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.95f, 0.95f), Roughness = 1f, ShadingMode = BaseMaterial3D.ShadingModeEnum.PerVertex, EmissionEnabled = true, Emission = new Color(0.30f, 0.32f, 0.36f) };
             for (int i = 0; i < 36; i++)
             {
                 var n = new MeshInstance3D { Mesh = puffMesh, MaterialOverride = puffMat, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, TopLevel = true };
                 AddChild(n);
                 puffs.Add(new Puff { Node = n });
             }
+        }
+
+        /// <summary>A billow of steam, about a metre across.</summary>
+        static Mesh PuffMesh()
+        {
+            var b = new MeshBuilder(new StandardMaterial3D()) { Coarse = 1 };
+            b.Sphere(Vector3.Zero, 0.36f, Colors.White, 7, 10);
+            for (int i = 0; i < 6; i++)
+            {
+                float a = Mathf.Tau * i / 6f, y = ((i & 1) == 0 ? 0.14f : -0.12f) + 0.05f * (i % 3 - 1);
+                b.Sphere(new Vector3(Mathf.Cos(a) * 0.27f, y, Mathf.Sin(a) * 0.27f), 0.2f + 0.035f * (i % 3), Colors.White, 6, 9);
+            }
+            b.Sphere(new Vector3(0.05f, 0.29f, 0.03f), 0.22f, Colors.White, 6, 9);
+            return b.ToMesh();
         }
 
         // ------------------------------------------------------------------ where things are
@@ -426,11 +447,23 @@ namespace Hearthwick.Trains
                 var fwd = (pf - pr).Normalized();
                 car.GlobalTransform = new Transform3D(Basis.LookingAt(fwd, Vector3.Up), (pf + pr) * 0.5f);
                 foreach (var (axle, r) in car.Axles) axle.Rotation = new Vector3(-wheelTurn / r, 0, 0);
+                if (car.Coupling != null) Rods(car);
             }
             Smoke(dt, w);
             bool night = w.Time.Night > 0.35f;
             if (headLamp.Visible != night) { headLamp.Visible = night; foreach (var l in carLamps) l.Visible = night; }
             NudgePlayer(w);
+        }
+
+        /// <summary>The cranks carry the coupling rod round and push the main rod, which drives the crosshead to and fro.</summary>
+        void Rods(TrainCar car)
+        {
+            float a = -wheelTurn / TrainMeshes.DriveR, y = Mathf.Cos(a) * TrainMeshes.Crank, z = Mathf.Sin(a) * TrainMeshes.Crank;
+            var pin = new Vector3(0, TrainMeshes.DriveR + y, TrainMeshes.DriveZ + z);
+            var head = new Vector3(0, TrainMeshes.CylinderY, TrainMeshes.CrossheadZ(y, z));
+            car.Coupling.Position = pin;
+            car.Main.Transform = new Transform3D(Basis.LookingAt(head - pin, Vector3.Up), pin);
+            car.Crosshead.Position = head;
         }
 
         void Smoke(float dt, GameWorld w)
@@ -461,7 +494,7 @@ namespace Hearthwick.Trains
                 p.Vel = p.Vel.Lerp(wind + Vector3.Up * 0.8f, 1f - Mathf.Exp(-dt * 1.2f));
                 p.Pos += p.Vel * dt;
                 float size = p.Size * (0.6f + 2.4f * Mathf.Sqrt(t)) * (t > 0.75f ? 1f - (t - 0.75f) / 0.25f : 1f);
-                p.Node.GlobalTransform = new Transform3D(Basis.Identity.Scaled(Vector3.One * Mathf.Max(0.01f, size)), p.Pos);
+                p.Node.GlobalTransform = new Transform3D(new Basis(Vector3.Up, p.Life * 7f + p.Age * 0.5f).Scaled(Vector3.One * Mathf.Max(0.01f, size)), p.Pos);
             }
         }
 

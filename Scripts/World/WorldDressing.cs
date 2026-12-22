@@ -31,7 +31,12 @@ namespace Hearthwick.World
             RoadLamps();
             Signposts();
             Bridges();
-            foreach (var (at, b) in props) AddChild(b.ToInstance($"Props_{at.X}_{at.Z}"));
+            foreach (var (at, b) in props)
+            {
+                var mi = b.ToInstance($"Props_{at.X}_{at.Z}");
+                mi.VisibilityRangeEnd = 330f; mi.VisibilityRangeEndMargin = 20f;
+                AddChild(mi);
+            }
             props.Clear();
         }
 
@@ -49,7 +54,9 @@ namespace Hearthwick.World
             var b = CellAt(x, z);
             using (b.PushXf(xf))
             {
+                PropMeshes.InSnow = WorldLayout.Snowy(new P2(x, z));
                 PropMeshes.Build(b, id, -1, (int)(x * 13 + z * 7));
+                PropMeshes.InSnow = false;
                 b.Use(Mat.Toon); b.UvScale = 1f;
             }
             // a bench to sit on (World/Seats.cs), bumped into only where it is (room to stand in front of it)
@@ -241,58 +248,24 @@ namespace Hearthwick.World
                 y = Mathf.Max(y, lvl + 0.9f + Mathf.Sin(t * Mathf.Pi) * 0.4f);
                 return new Vector3(p.X, y, p.Z);
             }
+            // (sound to walk on whatever it looks like: a box to a stretch, the rails)
             for (int i = 0; i < n; i++)
             {
                 var p0 = Deck(i / (float)n); var p1 = Deck((i + 1) / (float)n);
                 var mid = (p0 + p1) * 0.5f;
-                var fwd = (p1 - p0).Normalized();
-                var basis = Basis.LookingAt(fwd, Vector3.Up);
+                var basis = Basis.LookingAt((p1 - p0).Normalized(), Vector3.Up);
                 float seg = p0.DistanceTo(p1);
-                using (mb.PushXf(new Transform3D(basis, mid)))
-                {
-                    mb.Use(Mat.Pattern("boards")); mb.UvScale = ProcTex.Metres("boards");
-                    mb.Box(new Vector3(0, -0.1f, 0), new Vector3(width + 0.4f, 0.2f, seg + 0.02f), Palette.WoodLight);
-                    mb.Use(Mat.Toon); mb.UvScale = 1f;
-                    mb.Box(new Vector3(-(width * 0.5f + 0.25f), -0.25f, 0), new Vector3(0.2f, 0.3f, seg + 0.02f), Palette.WoodDark);
-                    mb.Box(new Vector3(width * 0.5f + 0.25f, -0.25f, 0), new Vector3(0.2f, 0.3f, seg + 0.02f), Palette.WoodDark);
-                }
                 body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(width + 0.4f, 0.3f, seg + 0.05f) }, Transform = new Transform3D(basis, mid + Vector3.Down * 0.15f) });
-                // railings
                 foreach (int s in new[] { -1, 1 })
-                {
-                    var r0 = p0 + side * s * (width * 0.5f + 0.15f); var r1 = p1 + side * s * (width * 0.5f + 0.15f);
-                    mb.Cylinder(r0, r0 + Vector3.Up * 1.0f, 0.09f, 0.08f, Palette.WoodDark, 8);
-                    mb.Beam(r0 + Vector3.Up * 0.95f, r1 + Vector3.Up * 0.95f, 0.12f, 0.1f, Palette.Wood);
-                    mb.Beam(r0 + Vector3.Up * 0.5f, r1 + Vector3.Up * 0.5f, 0.08f, 0.08f, Palette.Wood);
-                    var rmid = (r0 + r1) * 0.5f + Vector3.Up * 0.6f;
-                    body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.2f, 1.2f, seg) }, Transform = new Transform3D(basis, rmid) });
-                }
-                // trestle legs down to the river bed every few metres
-                if (i % 3 == 1 && i < n - 1)
-                    foreach (int s in new[] { -1, 1 })
-                    {
-                        var top = mid + side * s * (width * 0.5f + 0.1f) + Vector3.Down * 0.3f;
-                        float ground = world.Terrain.HeightAt(top.X, top.Z) - 0.4f;
-                        if (top.Y - ground > 0.6f) mb.Cylinder(new Vector3(top.X, ground, top.Z), top, 0.16f, 0.14f, Palette.WoodDark, 8);
-                    }
+                    body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.2f, 1.2f, seg) }, Transform = new Transform3D(basis, mid + side * s * (width * 0.5f + 0.15f) + Vector3.Up * 0.6f) });
             }
-            var pEnd = Deck(1f);
-            foreach (int s in new[] { -1, 1 })
-            {
-                var r = pEnd + side * s * (width * 0.5f + 0.15f);
-                mb.Cylinder(r, r + Vector3.Up * 1.0f, 0.09f, 0.08f, Palette.WoodDark, 8);
-            }
-            // stone abutments where the bridge meets the banks
-            foreach (var t in new[] { 0f, 1f })
-            {
-                var p = Deck(t);
-                using (mb.PushXf(new Transform3D(Basis.LookingAt(new Vector3(dir.X, 0, dir.Z), Vector3.Up), p)))
-                {
-                    mb.Use(Mat.Pattern("stone")); mb.UvScale = ProcTex.Metres("stone");
-                    mb.RoundBox(new Vector3(0, -0.9f, 0), new Vector3(width + 1.2f, 1.6f, 1.6f), 0.15f, Palette.Stone, 2);
-                    mb.Use(Mat.Toon); mb.UvScale = 1f;
-                }
-            }
+            foreach (var (t, way) in new[] { (0f, -1f), (1f, 1f) })
+                foreach (int s in new[] { -1, 1 })
+                    body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.8f, 2f, 0.8f) }, Transform = new Transform3D(Basis.LookingAt(new Vector3(dir.X, 0, dir.Z), Vector3.Up), Deck(t) + new Vector3(dir.X, 0, dir.Z) * (way * 0.35f) + side * s * (width * 0.5f + 0.42f) + Vector3.Up * 0.5f) });
+            bool snow = WorldLayout.Snowy(c);
+            PropMeshes.InSnow = snow;
+            DecorMeshes.Bridge(mb, Deck, width, n, lvl, p => world.Terrain.HeightAt(p.X, p.Z), 11 + BridgeCount * 17, snow);
+            PropMeshes.InSnow = false;
             var mi = mb.ToInstance("Bridge_" + BridgeCount++);
             mi.VisibilityRangeEnd = 600f;
             AddChild(mi);

@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Hearthwick.Art;
+using Hearthwick.Building;
 using Hearthwick.Runestones.Model;
 
 namespace Hearthwick.Runestones
@@ -103,18 +104,19 @@ namespace Hearthwick.Runestones
             bool beach = green && s.Rune.Setting == RuneSetting.Beach;
             if (beach) green = false;
             var dress = DressOf(s);
+            using var stone = b.Of(Finish.Stone);
             using (b.PushXf(new Transform3D(Lean(s), Vector3.Zero)))
             {
-                float[] ys = { -0.4f, 0f, 0.5f, 1.05f, 1.6f, 2.15f, s.Height - 0.55f };
+                float[] ys = PropMeshes.Rich ? new[] { -0.4f, 0f, 0.14f, 0.28f, 0.44f, 0.72f, 1.05f, 1.36f, 1.7f, 2f, s.Height - 0.55f } : new[] { -0.4f, 0f, 0.5f, 1.05f, 1.6f, 2.15f, s.Height - 0.55f };
                 var rings = new Vector3[ys.Length][];
                 for (int i = 0; i < ys.Length; i++) rings[i] = Ring(s, ys[i], i);
                 Color Colour(Vector3 mid, Vector3 n, int k)
                 {
                     var c = Shade(rock, (H(s, 300 + k) - 0.5f) * 0.1f);
-                    if (mid.Y < 0.45f && (green || sea || beach))                                     // the foot: moss (or weed, salt, sand, silt) creeping up
+                    if (mid.Y < 0.6f && (green || sea || beach))                                     // the foot: moss (or weed, salt, sand, silt) creeping up
                         c = c.Lerp(beach ? Salt : green ? Moss : dress == SeaDress.Flats ? Sand : dress == SeaDress.Bare ? Silt : Weed,
-                            Mathf.Min(1f, (0.45f - mid.Y) / 0.35f) * (0.5f + 0.5f * H(s, 400 + k)));
-                    else if (!cave && H(s, 500 + k) < 0.1f && mid.Z > -s.Thick + 0.01f)            // lichen on the sides and the back
+                            Mathf.Clamp((0.62f - mid.Y) / 0.5f, 0f, 1f) * (0.45f + 0.55f * H(s, 400 + k)));
+                    else if (!PropMeshes.Rich && !cave && H(s, 500 + k) < 0.1f && mid.Z > -s.Thick + 0.01f)            // lichen on the sides and the back
                         c = c.Lerp(H(s, 501 + k) < 0.7f ? Lichen : LichenO, 0.65f);
                     if (snow && n.Y > 0.45f) c = SnowC;
                     return c;
@@ -133,6 +135,7 @@ namespace Hearthwick.Runestones
                         var c = Colour((p0 + p2) * 0.5f, n, kk);
                         Face(b, p0, p2, p1, inside, c);
                         Face(b, p0, p3, p2, inside, Shade(c, (H(s, 600 + kk) - 0.5f) * 0.06f));
+                        if (PropMeshes.Rich && !cave && !sea && j > 0 && ys[i] > 0.4f && H(s, 500 + kk) < 0.2f) RuneCarving.Lichen(b, (p0 + p2) * 0.5f, p1 - p0, n, 0.05f + 0.05f * H(s, 502 + kk), H(s, 501 + kk) < 0.7f ? Lichen : LichenO, rock, kk);
                         kk++;
                     }
                 }
@@ -158,6 +161,15 @@ namespace Hearthwick.Runestones
                     Face(b, top[j1], cap[j], cap[j1], mid, Shade(c, -0.03f));
                     Face(b, cap[j], boss, cap[j1], mid, snow ? SnowC : Shade(rock, 0.08f + (H(s, 710 + j) - 0.5f) * 0.06f));
                 }
+                // the frame and the plaits round it (RuneCarving.cs)
+                RuneCarving.Face(b, s, rock, y =>
+                {
+                    int i = 0;
+                    while (i + 2 < ys.Length && y > ys[i + 1]) i++;
+                    float t = Mathf.Clamp((y - ys[i]) / (ys[i + 1] - ys[i]), 0f, 1f);
+                    float l = Mathf.Lerp(rings[i][0].X, rings[i + 1][0].X, t), r = Mathf.Lerp(rings[i][1].X, rings[i + 1][1].X, t);
+                    return ((r - l) * 0.5f, (l + r) * 0.5f);
+                });
                 // the rune, cut into the face
                 float hw = Mathf.Max(0.032f, s.RuneScale * 0.12f);
                 var lipWay = new Vector2(0.45f, -0.9f);
@@ -186,7 +198,7 @@ namespace Hearthwick.Runestones
                 }
             }
             // round its foot: a few stones (not where one stands to read it), moss, a drift, barnacles and weed
-            int stones = 4 + (int)(H(s, 20) * 3f);
+            int stones = PropMeshes.N(9, 5) + (int)(H(s, 20) * 3f);
             for (int i = 0; i < stones; i++)
             {
                 float a = Mathf.Tau * H(s, 21 + i), d = s.Width + 0.25f + 0.4f * H(s, 31 + i), r = 0.1f + 0.12f * H(s, 41 + i);
@@ -196,6 +208,7 @@ namespace Hearthwick.Runestones
                 if (snow) top = fn => fn.Y > 0.5f ? SnowC : c;
                 b.Lump(new Vector3(Mathf.Cos(a) * d, r * 0.45f, Mathf.Sin(a) * d), new Vector3(r, r * 0.6f, r * 0.85f), c, s.Seed * 31 + i, 0, 0.2f, 0.38f, 0.1f, top);
             }
+            if (green) RuneCarving.About(b, s, rock);
             if (green)
                 for (int i = 0; i < 5; i++)
                 {

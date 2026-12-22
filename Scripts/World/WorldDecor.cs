@@ -156,9 +156,11 @@ namespace Hearthwick.World
             foreach (var p in propChunks[key])
             {
                 if (Plots.Covers(new P2(p.X, p.Z), PropClear)) continue;
+                PropMeshes.InSnow = WorldLayout.Snowy(new P2(p.X, p.Z));
                 using (b.PushXf(PropXf(p))) PropMeshes.Build(b, p.Id, p.Color, p.Seed);
                 count++;
             }
+            PropMeshes.InSnow = false;
             if (propNodes.Remove(key, out var old)) old.QueueFree();
             if (count == 0) return;
             bool small = key.Item3;
@@ -202,11 +204,19 @@ namespace Hearthwick.World
 
         void Segments()
         {
+            static InstKind Run(string id, Mesh m, float range, bool shadow) => new() { Id = id, Mesh = m, VisibleTo = range, Chunk = 128f, Shadow = shadow };
             var kinds = new Dictionary<LineKind, InstKind[]>
             {
-                [LineKind.Fence] = new[] { new InstKind { Id = "fence", Mesh = NatureMeshes.FenceRun(), VisibleTo = 220f, Chunk = 128f, Shadow = false } },
-                [LineKind.Hedge] = new[] { new InstKind { Id = "hedge0", Mesh = NatureMeshes.HedgeRun(1), VisibleTo = 280f, Chunk = 128f, Shadow = GraphicsFeature.Started.SmallShadows }, new InstKind { Id = "hedge1", Mesh = NatureMeshes.HedgeRun(2), VisibleTo = 280f, Chunk = 128f, Shadow = GraphicsFeature.Started.SmallShadows } },
-                [LineKind.Wall] = new[] { new InstKind { Id = "stone_wall0", Mesh = NatureMeshes.WallRun(1), VisibleTo = 240f, Chunk = 128f }, new InstKind { Id = "stone_wall1", Mesh = NatureMeshes.WallRun(2), VisibleTo = 240f, Chunk = 128f } },
+                [LineKind.Fence] = new[] { Run("fence0", CropMeshes.Fence(1, false), 220f, false), Run("fence1", CropMeshes.Fence(2, false), 220f, false) },
+                [LineKind.Hedge] = new[] { Run("hedge0", NatureMeshes.HedgeRun(1), 280f, GraphicsFeature.Started.SmallShadows), Run("hedge1", NatureMeshes.HedgeRun(2), 280f, GraphicsFeature.Started.SmallShadows) },
+                [LineKind.Wall] = new[] { Run("stone_wall0", CropMeshes.Wall(1, false), 240f, true), Run("stone_wall1", CropMeshes.Wall(2, false), 240f, true) },
+            };
+            // in the snowy north under snow
+            var white = new Dictionary<LineKind, InstKind[]>
+            {
+                [LineKind.Fence] = new[] { Run("fence_snow", CropMeshes.Fence(1, true), 220f, false) },
+                [LineKind.Hedge] = kinds[LineKind.Hedge],
+                [LineKind.Wall] = new[] { Run("stone_wall_snow0", CropMeshes.Wall(1, true), 240f, true), Run("stone_wall_snow1", CropMeshes.Wall(2, true), 240f, true) },
             };
             var size = new Dictionary<LineKind, Vector3> { [LineKind.Fence] = new(1.5f, 1.0f, 0.18f), [LineKind.Hedge] = new(1.5f, 1.2f, 0.8f), [LineKind.Wall] = new(1.5f, 0.85f, 0.55f) };
             int idx = 0;
@@ -220,7 +230,7 @@ namespace Hearthwick.World
                 var yAxis = zAxis.Cross(xAxis).Normalized();
                 var basis = new Basis(xAxis, yAxis, zAxis);
                 var origin = new Vector3(s.X, hc - 0.04f, s.Z);
-                var arr = kinds[s.Kind];
+                var arr = (WorldLayout.Snowy(new P2(s.X, s.Z)) ? white : kinds)[s.Kind];
                 inst.Add(arr[((idx++ * 7 + (int)(s.X * 3)) & 0x7fffffff) % arr.Length], new Transform3D(basis, origin));
                 var sz = size[s.Kind];
                 shapes.Box(new Transform3D(new Basis(Vector3.Up, s.Yaw), origin + new Vector3(0, sz.Y * 0.5f, 0)), sz);
@@ -243,11 +253,11 @@ namespace Hearthwick.World
             var barleyFar = Far("barley_far", NatureMeshes.GrainFar(Palette.Hex("#d8cf7a")));
             var wheat = new[] { Near("wheat", NatureMeshes.WheatClump(1, NatureMeshes.Wheat)) };
             var barley = new[] { Near("barley", NatureMeshes.WheatClump(3, Palette.Hex("#d8cf7a"))) };
-            var cabbage = new[] { K("cabbage", NatureMeshes.CabbagePlant(1), 160f) };
-            var pumpkin = new[] { K("pumpkin0", NatureMeshes.PumpkinPlant(1), 180f), K("pumpkin1", NatureMeshes.PumpkinPlant(2), 180f) };
-            var lavender = new[] { K("lavender", NatureMeshes.LavenderBush(1), 220f) };
-            var beans = new[] { K("beans", NatureMeshes.BeanPoles(1), 220f, GraphicsFeature.Started.SmallShadows) };
-            var lettuce = new[] { K("lettuce", NatureMeshes.Lettuce(1), 160f, false) };
+            var cabbage = new[] { K("cabbage", CropMeshes.Cabbage(1), 160f) };
+            var pumpkin = new[] { K("pumpkin0", CropMeshes.Pumpkin(1), 180f), K("pumpkin1", CropMeshes.Pumpkin(2), 180f) };
+            var lavender = new[] { K("lavender", CropMeshes.Lavender(1), 220f) };
+            var beans = new[] { K("beans", CropMeshes.Beans(1), 220f, GraphicsFeature.Started.SmallShadows) };
+            var lettuce = new[] { K("lettuce", CropMeshes.Lettuce(1), 160f, false) };
             foreach (var f in WorldLayout.Fields)
             {
                 // (the fields of the north lie fallow under the snow: Terrain paints their furrows white)
@@ -290,49 +300,11 @@ namespace Hearthwick.World
             var c = WorldLayout.FindSite("shepherd_hut").Center;
             float y0 = world.HF.Height(c.X, c.Z);
             float yaw = Mathf.DegToRad(WorldPlan.YawToward(c, WorldLayout.FindSite("pasture").Center));
+            bool snow = WorldLayout.Snowy(c);
             var b = new MeshBuilder();
-            var xf = new Transform3D(new Basis(Vector3.Up, yaw), new Vector3(c.X, y0, c.Z));
-            using (b.PushXf(xf))
-            {
-                var paint = Palette.Hex("#3f8a6a");
-                float len = 3.4f, w = 1.9f, floorY = 0.75f, wallH = 1.5f;
-                b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks") * 0.6f;
-                b.Box(new Vector3(0, floorY + wallH * 0.5f, 0), new Vector3(w, wallH, len), paint);
-                b.Use(Mat.Pattern("shingles")); b.UvScale = ProcTex.Metres("shingles") * 0.5f;
-                // a curved roof: a flattened half cylinder along z
-                using (b.PushXf(new Transform3D(Basis.Identity.Scaled(new Vector3(1.1f, 0.45f, 1f)), new Vector3(0, floorY + wallH, 0))))
-                    b.Ellipsoid(Vector3.Zero, new Vector3(w * 0.5f + 0.05f, w * 0.5f, len * 0.5f + 0.15f), Palette.Hex("#8a8d96"), 4, 14, 0f);
-                b.Use(Mat.Toon); b.UvScale = 1f;
-                b.Box(new Vector3(0, floorY - 0.05f, 0), new Vector3(w + 0.1f, 0.12f, len + 0.1f), Palette.WoodDark);
-                // wheels
-                foreach (float sz in new[] { -1f, 1f })
-                    foreach (float sx in new[] { -1f, 1f })
-                    {
-                        var hub = new Vector3(sx * (w * 0.5f + 0.08f), 0.42f, sz * len * 0.32f);
-                        var ring = new List<Vector3>();
-                        for (int i = 0; i <= 16; i++) { float a = Mathf.Tau * i / 16; ring.Add(hub + new Vector3(0, Mathf.Sin(a) * 0.4f, Mathf.Cos(a) * 0.4f)); }
-                        b.Tube(ring, 0.05f, Palette.Iron, 5, false);
-                        for (int i = 0; i < 6; i++) { float a = Mathf.Tau * i / 6; b.Cylinder(hub, hub + new Vector3(0, Mathf.Sin(a) * 0.38f, Mathf.Cos(a) * 0.38f), 0.025f, 0.025f, Palette.Hex("#c98b4a"), 4, false, false); }
-                        b.Cylinder(hub - new Vector3(sx * 0.06f, 0, 0), hub + new Vector3(sx * 0.06f, 0, 0), 0.07f, 0.07f, Palette.Iron, 8);
-                    }
-                // the door end (front, -z): a stable door, steps; a window on the side; a stove pipe
-                b.RoundBox(new Vector3(0, floorY + 0.75f, -len * 0.5f - 0.03f), new Vector3(0.8f, 1.35f, 0.08f), 0.03f, Palette.Hex("#d9553f"), 2);
-                b.Box(new Vector3(0, floorY + 0.75f, -len * 0.5f - 0.08f), new Vector3(0.82f, 0.05f, 0.04f), Palette.WoodDark);
-                b.Sphere(new Vector3(0.28f, floorY + 0.7f, -len * 0.5f - 0.1f), 0.04f, Palette.Gold, 4, 6);
-                for (int i = 0; i < 3; i++)
-                    b.Box(new Vector3(0, 0.12f + i * 0.22f, -len * 0.5f - 0.75f + i * 0.2f), new Vector3(0.8f, 0.06f, 0.3f), Palette.WoodLight);
-                foreach (float sx in new[] { -1f, 1f })
-                {
-                    b.RoundBox(new Vector3(sx * (w * 0.5f + 0.02f), floorY + 0.9f, 0.3f), new Vector3(0.06f, 0.6f, 0.7f), 0.02f, Palette.White, 1);
-                    b.Use(Mat.NightGlow);
-                    b.Box(new Vector3(sx * (w * 0.5f + 0.05f), floorY + 0.9f, 0.3f), new Vector3(0.04f, 0.45f, 0.55f), Palette.Glass);
-                    b.Use(Mat.Toon);
-                }
-                b.Cylinder(new Vector3(0.5f, floorY + wallH + 0.2f, 1.0f), new Vector3(0.5f, floorY + wallH + 1.1f, 1.0f), 0.08f, 0.08f, Palette.Iron, 8);
-                b.Cylinder(new Vector3(0.5f, floorY + wallH + 1.1f, 1.0f), new Vector3(0.5f, floorY + wallH + 1.2f, 1.0f), 0.13f, 0.13f, Palette.Iron, 8);
-                // a shaft for pulling it
-                b.Beam(new Vector3(0, 0.55f, -len * 0.5f), new Vector3(0, 0.15f, -len * 0.5f - 1.4f), 0.08f, 0.08f, Palette.WoodLight);
-            }
+            PropMeshes.InSnow = snow;
+            using (b.PushXf(new Transform3D(new Basis(Vector3.Up, yaw), new Vector3(c.X, y0, c.Z)))) DecorMeshes.ShepherdHut(b, snow);
+            PropMeshes.InSnow = false;
             var mi = b.ToInstance("ShepherdHut");
             mi.VisibilityRangeEnd = 400f;
             AddChild(mi);
@@ -347,73 +319,17 @@ namespace Hearthwick.World
             float y0 = world.HF.Height(c.X, c.Z);
             float yaw = Mathf.DegToRad(WorldPlan.YawToward(c, new P2(c.X, c.Z + 20)));   // the big doors face south
             var basis = new Basis(Vector3.Up, yaw);
+            bool snow = WorldLayout.Snowy(c);
             var b = new MeshBuilder();
-            var red = Palette.Hex("#b8432f");
-            float w = 7.0f, len = 9.0f, wallH = 3.6f, ridge = 6.4f;
-            using (b.PushXf(new Transform3D(basis, new Vector3(c.X, y0, c.Z))))
-            {
-                b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");
-                b.Box(new Vector3(0, 0.2f, 0), new Vector3(w + 0.3f, 0.7f, len + 0.3f), Palette.Stone);
-                b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
-                b.Box(new Vector3(0, 0.55f + wallH * 0.5f, 0), new Vector3(w, wallH, len), red);
-                // gable ends
-                foreach (float sz in new[] { -1f, 1f })
-                    using (b.PushXf(new Vector3(0, 0, sz * len * 0.5f)))
-                    {
-                        var p0 = new Vector3(-w * 0.5f, 0.55f + wallH, 0); var p1 = new Vector3(w * 0.5f, 0.55f + wallH, 0); var p2 = new Vector3(0, ridge, 0);
-                        b.Triangle(p0, p1, p2, red, new Vector3(0, 0, sz));
-                    }
-                b.Use(Mat.Pattern("shingles")); b.UvScale = ProcTex.Metres("shingles");
-                float half = w * 0.5f + 0.5f, rise = ridge - (0.55f + wallH) + 0.25f;
-                float slope = Mathf.Sqrt(half * half + rise * rise);
-                float ang = Mathf.Atan2(rise, half);
-                // (each slab falls away from the ridge: turned about +z, the side at +x by -ang)
-                foreach (float sx in new[] { -1f, 1f })
-                    using (b.PushXf(new Transform3D(new Basis(Vector3.Back, -sx * ang), new Vector3(sx * half * 0.5f, 0.55f + wallH - 0.25f + rise * 0.5f, 0))))
-                        b.RoundBox(Vector3.Zero, new Vector3(slope + 0.1f, 0.16f, len + 0.9f), 0.04f, Palette.Hex("#5a5f6e"), 1);
-                b.Use(Mat.Toon); b.UvScale = 1f;
-                // white trim, the big doors with their cross braces, a hayloft door, a weather vane
-                var white = Palette.White;
-                foreach (float sz in new[] { -1f })
-                {
-                    float z = sz * (len * 0.5f + 0.06f);
-                    b.Box(new Vector3(0, 0.55f + 1.4f, z), new Vector3(3.2f, 2.8f, 0.1f), red.Darkened(0.15f));
-                    foreach (float sx in new[] { -1f, 1f })
-                    {
-                        b.Box(new Vector3(sx * 1.6f, 0.55f + 1.4f, z - 0.03f), new Vector3(0.14f, 2.85f, 0.08f), white);
-                        b.Beam(new Vector3(sx * 1.5f, 0.75f, z - 0.05f), new Vector3(sx * 0.1f, 3.05f, z - 0.05f), 0.12f, 0.06f, white);
-                        b.Beam(new Vector3(sx * 0.1f, 0.75f, z - 0.05f), new Vector3(sx * 1.5f, 3.05f, z - 0.05f), 0.12f, 0.06f, white);
-                    }
-                    b.Box(new Vector3(0, 0.55f + 2.85f, z - 0.03f), new Vector3(3.35f, 0.14f, 0.08f), white);
-                    b.Box(new Vector3(0, 0.55f + 1.4f, z - 0.03f), new Vector3(0.1f, 2.8f, 0.08f), white);
-                    b.Box(new Vector3(0, 4.9f, z), new Vector3(1.3f, 1.1f, 0.1f), red.Darkened(0.2f));
-                    b.Box(new Vector3(0, 4.9f, z - 0.03f), new Vector3(1.45f, 1.25f, 0.06f), white);
-                    b.Box(new Vector3(0, 4.9f, z - 0.06f), new Vector3(1.2f, 1.0f, 0.06f), Palette.Straw);
-                }
-                foreach (float sx in new[] { -1f, 1f })
-                    foreach (float sz in new[] { -1f, 1f })
-                        b.Box(new Vector3(sx * w * 0.5f, 0.55f + wallH * 0.5f, sz * len * 0.5f), new Vector3(0.18f, wallH, 0.18f), white);
-                b.Cylinder(new Vector3(0, ridge + 0.1f, len * 0.3f), new Vector3(0, ridge + 1.1f, len * 0.3f), 0.04f, 0.04f, Palette.Iron, 6);
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, 0.7f), new Vector3(0, ridge + 1.05f, len * 0.3f))))
-                {
-                    b.Ellipsoid(new Vector3(0, 0, 0), new Vector3(0.08f, 0.1f, 0.22f), Palette.Iron, 4, 8);
-                    b.Triangle(new Vector3(0, 0.05f, 0.15f), new Vector3(0, 0.3f, 0.35f), new Vector3(0, -0.05f, 0.35f), Palette.Iron, Vector3.Right);
-                    b.Triangle(new Vector3(0, 0.05f, 0.15f), new Vector3(0, 0.3f, 0.35f), new Vector3(0, -0.05f, 0.35f), Palette.Iron, Vector3.Left);
-                }
-                // side windows that glow at night
-                foreach (float sx in new[] { -1f, 1f })
-                    foreach (float z in new[] { -2.2f, 2.2f })
-                    {
-                        b.Box(new Vector3(sx * (w * 0.5f + 0.03f), 2.6f, z), new Vector3(0.08f, 0.95f, 0.85f), white);
-                        b.Use(Mat.NightGlow);
-                        b.Box(new Vector3(sx * (w * 0.5f + 0.06f), 2.6f, z), new Vector3(0.05f, 0.75f, 0.65f), Palette.Glass);
-                        b.Use(Mat.Toon);
-                    }
-            }
+            PropMeshes.InSnow = snow;
+            using (b.PushXf(new Transform3D(basis, new Vector3(c.X, y0, c.Z)))) DecorMeshes.Barn(b, snow);
+            PropMeshes.InSnow = false;
             var mi = b.ToInstance("Barn");
             mi.VisibilityRangeEnd = 700f;
             AddChild(mi);
-            shapes.Box(new Transform3D(basis, new Vector3(c.X, y0 + 2.4f, c.Z)), new Vector3(w + 0.3f, 4.8f, len + 0.3f));
+            shapes.Box(new Transform3D(basis, new Vector3(c.X, y0 + 2.4f, c.Z)), new Vector3(DecorMeshes.BarnW + 0.3f, 4.8f, DecorMeshes.BarnL + 0.3f));
+            // (the ramp up to its doors)
+            shapes.Box(new Transform3D(basis * new Basis(Vector3.Right, -0.28f), new Vector3(c.X, y0, c.Z) + basis * new Vector3(0, 0.27f, -DecorMeshes.BarnL / 2 - 0.85f)), new Vector3(3.45f, 0.1f, 1.75f));
         }
 
         // ------------------------------------------------------------------ the lake dock
@@ -443,21 +359,28 @@ namespace Hearthwick.World
             float width = 2.2f;
             using (b.PushXf(new Transform3D(basis, new Vector3(mid.X, deck, mid.Z))))
             {
-                b.Use(Mat.Pattern("boards")); b.UvScale = ProcTex.Metres("boards");
-                b.Box(new Vector3(0, -0.06f, 0), new Vector3(width, 0.12f, len), Palette.WoodLight);
-                b.Use(Mat.Toon); b.UvScale = 1f;
+                DecorMeshes.Planks(b, width, len * 0.5f, -len * 0.5f, 0f, 61);
                 foreach (float sx in new[] { -1f, 1f })
-                    b.Box(new Vector3(sx * (width * 0.5f + 0.05f), -0.16f, 0), new Vector3(0.14f, 0.22f, len), Palette.Wood);
-                for (float z = -len * 0.5f + 0.3f; z <= len * 0.5f; z += 2.0f)
-                    foreach (float sx in new[] { -1f, 1f })
+                {
+                    float px = sx * (width * 0.5f + 0.06f);
+                    b.RoundBeam(new Vector3(px * 0.86f, -0.2f, len * 0.5f), new Vector3(px * 0.86f, -0.2f, -len * 0.5f), 0.16f, 0.2f, Palette.Wood, 0.03f);
+                    Vector3? last = null;
+                    int k = 0;
+                    for (float z = -len * 0.5f + 0.3f; z <= len * 0.5f; z += 2.0f, k++)
                     {
-                        var wp = basis * new Vector3(sx * (width * 0.5f + 0.05f), 0, z) + new Vector3(mid.X, 0, mid.Z);
-                        float ground = world.HF.Height(wp.X, wp.Z);
-                        b.Cylinder(new Vector3(sx * (width * 0.5f + 0.05f), ground - deck - 0.3f, z), new Vector3(sx * (width * 0.5f + 0.05f), 0.25f, z), 0.12f, 0.11f, Palette.WoodDark, 8);
+                        var wp = basis * new Vector3(px, 0, z) + new Vector3(mid.X, 0, mid.Z);
+                        // (tall ones at the end, with a rope slung between them)
+                        bool tall = k < 4;
+                        float up = tall ? 0.78f : 0.22f;
+                        DecorMeshes.Pile(b, new Vector3(px, 0, z), world.HF.Height(wp.X, wp.Z) - deck - 0.3f, up, water - deck, k * 7 + (sx > 0 ? 3 : 0), 0.115f);
+                        var knot = new Vector3(px, up - 0.12f, z);
+                        if (tall && last is Vector3 l && (sx < 0 || k > 1)) DecorMeshes.Swag(b, l, knot, 0.16f);
+                        last = tall ? knot : null;
                     }
-                // a mooring post and rope at the end, a little bench
-                b.Cylinder(new Vector3(width * 0.5f - 0.2f, 0, -len * 0.5f + 0.4f), new Vector3(width * 0.5f - 0.2f, 0.6f, -len * 0.5f + 0.4f), 0.1f, 0.1f, Palette.WoodDark, 8);
-                b.Cylinder(new Vector3(width * 0.5f - 0.2f, 0.4f, -len * 0.5f + 0.4f), new Vector3(width * 0.5f - 0.2f, 0.48f, -len * 0.5f + 0.4f), 0.13f, 0.13f, Palette.Hex("#b08a5a"), 8);
+                }
+                // a mooring post at the end, its rope coiled by it
+                DecorMeshes.Pile(b, new Vector3(width * 0.5f - 0.22f, 0, -len * 0.5f + 0.75f), -0.1f, 0.62f, float.NaN, 8, 0.1f);
+                DecorMeshes.Coil(b, new Vector3(width * 0.5f - 0.35f, 0.005f, -len * 0.5f + 1.4f), 0.24f, 4);
                 var benchXf = new Transform3D(new Basis(Vector3.Up, Mathf.Pi * 0.5f), new Vector3(-width * 0.5f + 0.35f, 0, -len * 0.5f + 2.2f));
                 using (b.PushXf(benchXf))
                     PropMeshes.Build(b, "bench", -1, 5);
@@ -489,39 +412,55 @@ namespace Hearthwick.World
         {
             var site = WorldLayout.FindSite("duck_pond");
             var c = site.Center;
+            Lawn.KeepOff(c, WorldLayout.DuckPondRadius + 0.5f);
             float y = PondLevel(world.HF);
             float r = WorldLayout.DuckPondRadius;
             var rnd = new Random(77);
             var b = new MeshBuilder();
-            var shallow = Palette.Hex("#6cc6d2");
             var deep = Palette.Hex("#3f9cb8");
-            // a muddy rim, the water in two rings (shallow to deep), stones and reeds around, lily pads on it
-            b.Cylinder(new Vector3(c.X, y - 0.3f, c.Z), new Vector3(c.X, y - 0.02f, c.Z), r + 0.6f, r + 0.45f, Palette.Hex("#9c8a62"), 28, false, true);
-            b.Cylinder(new Vector3(c.X, y - 0.02f, c.Z), new Vector3(c.X, y, c.Z), r, r, shallow, 28, false, true);
-            b.Cylinder(new Vector3(c.X, y, c.Z), new Vector3(c.X, y + 0.004f, c.Z), r * 0.72f, r * 0.72f, deep, 24, false, true);
-            int n = 26;
+            bool snow = WorldLayout.Snowy(c);
+            // the water: deep blue in the middle, green over the shallows, clear at its edge; a muddy lip under the stones
+            const float home = 2.4f;   // (where the ducks' house stands: away from the bench)
+            var centre = new Vector3(c.X, y, c.Z);
+            {
+                float[] at = { 0.05f, 0.4f, 0.66f, 0.84f, 0.95f, 1.02f };
+                Color[] col = { Palette.Hex("#3590b0"), Palette.Hex("#3b9ab6"), Palette.Hex("#55b3bf"), Palette.Hex("#78c4b8"), Palette.Hex("#a6cfae"), Palette.Hex("#b9c49a") };
+                const int around = 40;
+                var g = new Vector3[at.Length, around];
+                for (int i = 0; i < at.Length; i++)
+                    for (int j = 0; j < around; j++)
+                    {
+                        float a = Mathf.Tau * j / around, q = r * at[i] * (1f + (i is 1 or 2 or 3 ? 0.07f * Mathf.Sin(a * 3f + i) + 0.04f * Mathf.Sin(a * 7f) : 0f));
+                        g[i, j] = centre + new Vector3(Mathf.Cos(a) * q, 0, Mathf.Sin(a) * q);
+                    }
+                using (b.Of(Finish.Wet)) b.Grid(g, deep, wrapU: true, colorAt: (i, _) => col[i], inside: (i, j) => g[i, j] + Vector3.Down);
+                b.Cylinder(centre + Vector3.Down * 0.3f, centre + Vector3.Down * 0.012f, r + 0.75f, r + 0.34f, Palette.Hex("#94835c"), 32, false, true);
+            }
+            // two rows of stones round it, moss on some, tufts between
+            int n = PropMeshes.N(74, 30);
             for (int i = 0; i < n; i++)
             {
-                float a = Mathf.Tau * i / n + (float)rnd.NextDouble() * 0.1f;
-                float rr = r + 0.25f + (float)rnd.NextDouble() * 0.2f;
+                bool outer = i % 5 == 4;
+                float a = Mathf.Tau * i / n + (float)rnd.NextDouble() * 0.05f;
+                float rr = r + (outer ? 0.62f : 0.2f) + (float)rnd.NextDouble() * 0.16f, sz = (outer ? 0.16f : 0.2f) + 0.14f * (float)rnd.NextDouble(), tall = 0.12f + 0.12f * (float)rnd.NextDouble();
+                if (Mathf.Abs(Mathf.AngleDifference(a, home)) < 0.1f) continue;
                 var p = new Vector3(c.X + Mathf.Cos(a) * rr, 0, c.Z + Mathf.Sin(a) * rr);
-                p.Y = Mathf.Max(world.HF.Height(p.X, p.Z), y - 0.05f);
-                var col = Palette.Stone.Lightened((float)rnd.NextDouble() * 0.15f - 0.05f);
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, -a), p)))
-                    b.Ellipsoid(Vector3.Zero, new Vector3(0.22f + (float)rnd.NextDouble() * 0.12f, 0.16f, 0.32f + (float)rnd.NextDouble() * 0.12f), col, 4, 8);
+                p.Y = outer ? world.HF.Height(p.X, p.Z) : Mathf.Max(world.HF.Height(p.X, p.Z), y - 0.06f);
+                var col = PropMeshes.StoneOf(77, i, null, 0.35f);
+                using (b.Of(Finish.Stone)) b.Lump(p, new Vector3(sz, tall, sz * 1.15f), col, i, PropMeshes.Rich ? 1 : 0, 0.2f, 0.16f, 0.09f, box: 0.35f, colorAt: snow ? v => v.Y > 0.5f ? PropMeshes.SnowC : col : null);
+                if (outer && PropMeshes.Rich) PropMeshes.Tuft(b, p + new Vector3(Mathf.Cos(a) * 0.16f, -0.02f, Mathf.Sin(a) * 0.16f), 0.3f, i);
             }
-            for (int i = 0; i < 7; i++)
+            foreach (var (a, d, pr) in new[] { (0.3f, 0.62f, 0.4f), (0.55f, 0.72f, 0.3f), (0.12f, 0.78f, 0.26f), (1.5f, 0.7f, 0.36f), (1.72f, 0.58f, 0.28f), (3.5f, 0.66f, 0.42f), (3.75f, 0.76f, 0.3f), (3.3f, 0.8f, 0.24f), (5.4f, 0.74f, 0.32f) })
+                PropMeshes.Pad(b, new Vector3(c.X + Mathf.Cos(a) * d * r, y + 0.018f, c.Z + Mathf.Sin(a) * d * r), pr, PropMeshes.Tone(Palette.Hex("#5aa844"), 0.2f * pr - 0.05f), (int)(a * 10f), 0.012f);
+            foreach (var (a, d, s) in new[] { (0.42f, 0.66f, 1.5f), (1.6f, 0.66f, 1.2f), (3.62f, 0.72f, 1.4f) })
+                DecorMeshes.Lotus(b, new Vector3(c.X + Mathf.Cos(a) * d * r, y + 0.03f, c.Z + Mathf.Sin(a) * d * r), s, s > 1.3f ? Palette.Hex("#f4a0bd") : Palette.Hex("#fbf0d8"));
             {
-                float a = (float)rnd.NextDouble() * Mathf.Tau, d = (float)rnd.NextDouble() * r * 0.75f;
-                var p = new Vector3(c.X + Mathf.Cos(a) * d, y + 0.01f, c.Z + Mathf.Sin(a) * d);
-                float pr = 0.22f + (float)rnd.NextDouble() * 0.15f;
-                b.Cylinder(p, p + new Vector3(0, 0.015f, 0), pr, pr, Palette.Leaf.Lightened((float)rnd.NextDouble() * 0.1f), 10, false, true);
-                if (i % 3 == 0)
-                    for (int k = 0; k < 5; k++)
-                    {
-                        float ka = Mathf.Tau * k / 5;
-                        b.Ellipsoid(p + new Vector3(Mathf.Cos(ka) * 0.05f, 0.04f, Mathf.Sin(ka) * 0.05f), new Vector3(0.05f, 0.03f, 0.05f), Palette.Fabric[9], 2, 5);
-                    }
+                var at = new Vector3(c.X + Mathf.Cos(home) * (r + 0.95f), 0, c.Z + Mathf.Sin(home) * (r + 0.95f));
+                at.Y = world.HF.Height(at.X, at.Z);
+                PropMeshes.InSnow = snow;
+                using (b.PushXf(new Transform3D(Basis.LookingAt(new Vector3(c.X - at.X, 0, c.Z - at.Z).Normalized(), Vector3.Up), at))) DecorMeshes.DuckHouse(b, snow);
+                PropMeshes.InSnow = false;
+                shapes.Cylinder(at.X, at.Y, at.Z, 0.55f, 1.3f);
             }
             var mi = b.ToInstance("DuckPond", shadows: false);
             mi.VisibilityRangeEnd = 260f;
@@ -550,14 +489,7 @@ namespace Hearthwick.World
                 float a = Mathf.Pi * 0.25f + i * Mathf.Pi * 0.5f + (seed != 0 ? 0.18f : 0f);
                 float x = c.X + Mathf.Cos(a) * r, z = c.Z + Mathf.Sin(a) * r;
                 float y = world.HF.Height(x, z);
-                b.RoundBox(new Vector3(x, y + 0.12f, z), new Vector3(0.4f, 0.24f, 0.4f), 0.05f, Palette.Stone, 2);
-                b.Cylinder(new Vector3(x, y, z), new Vector3(x, y + poleH, z), 0.07f, 0.055f, Palette.WoodDark, 8);
-                b.Sphere(new Vector3(x, y + poleH + 0.05f, z), 0.1f, Palette.Gold, 5, 8);
-                // a pennant at the top
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, a + 0.3f), new Vector3(x, y + poleH - 0.15f, z))))
-                    b.Triangle(new Vector3(0, 0, 0), new Vector3(0, -0.4f, 0), new Vector3(0.9f, -0.2f, 0), Palette.Fabric[(i * 2 + seed) % Palette.Fabric.Length], Vector3.Forward);
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, a + 0.3f), new Vector3(x, y + poleH - 0.15f, z))))
-                    b.Triangle(new Vector3(0, 0, 0), new Vector3(0, -0.4f, 0), new Vector3(0.9f, -0.2f, 0), Palette.Fabric[(i * 2 + seed) % Palette.Fabric.Length].Darkened(0.15f), Vector3.Back);
+                using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(x, y, z)))) DecorMeshes.FestivalPole(b, poleH, Palette.Fabric[(i * 2 + seed) % Palette.Fabric.Length], a + 0.3f);
                 poles.Add(new Vector3(x, y + poleH - 0.3f, z));
                 shapes.Cylinder(x, y, z, 0.12f, poleH);
             }
@@ -621,46 +553,60 @@ namespace Hearthwick.World
             {
                 // the quay: a stone wall along the shore with a paved top
                 float qz = -shore + 1.5f;
-                b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");
-                b.Box(new Vector3(0, deck - 1.6f, qz), new Vector3(30f, 3.4f, 3.2f), Palette.Stone);
-                b.Use(Mat.Pattern("cobble")); b.UvScale = ProcTex.Metres("cobble");
-                b.Box(new Vector3(0, deck + 0.12f, qz), new Vector3(30f, 0.1f, 3.2f), Palette.Hex("#cfc4ae"));
-                b.Use(Mat.Toon); b.UvScale = 1f;
-                foreach (float x in new[] { -13f, -6f, 6f, 13f })
-                {
-                    b.Cylinder(new Vector3(x, deck + 0.15f, qz - 1.3f), new Vector3(x, deck + 0.55f, qz - 1.3f), 0.16f, 0.13f, Palette.Iron, 10);
-                    b.Sphere(new Vector3(x, deck + 0.58f, qz - 1.3f), 0.17f, Palette.Iron, 5, 10);
-                }
-                // the pier: boards on posts, out over the water
-                float len = 26f, w = 2.6f;
+                const float quayW = 30f, quayD = 3.2f;
+                DecorMeshes.Quay(b, quayW, quayD, deck + 0.17f, qz, sea);
+                // the crane on it, nets drying at its other end
+                using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(-9.5f, deck + 0.17f, qz)))) DecorMeshes.Crane(b, WorldLayout.Snowy(c));
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, 0.12f), new Vector3(9.6f, deck + 0.17f, qz + 0.75f)))) DecorMeshes.NetRack(b, 5);
+                using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(7.7f, deck + 0.17f, qz - 0.7f)))) DecorMeshes.Creels(b, 3);
+                // the pier: planks on piles, out over the water
+                float len = 26f, w = 2.6f, wide = w * 2.6f, top = deck + 0.08f;
                 float z0 = qz - 1.6f, z1 = z0 - len;
-                b.Use(Mat.Pattern("boards")); b.UvScale = ProcTex.Metres("boards");
-                b.Box(new Vector3(0, deck, (z0 + z1) * 0.5f), new Vector3(w, 0.16f, len), Palette.WoodLight);
-                b.Box(new Vector3(0, deck, z1 + 3f), new Vector3(w * 2.6f, 0.16f, 6f), Palette.WoodLight);
-                b.Use(Mat.Toon); b.UvScale = 1f;
-                for (float z = z0 - 0.4f; z > z1; z -= 2.6f)
-                    foreach (float sx in new[] { -1f, 1f })
-                    {
-                        float half = z < z1 + 6f ? w * 1.3f : w * 0.5f;
-                        b.Cylinder(new Vector3(sx * (half - 0.1f), sea - 4f, z), new Vector3(sx * (half - 0.1f), deck + 0.45f, z), 0.13f, 0.12f, Palette.WoodDark, 8);
-                    }
+                DecorMeshes.Planks(b, w, z0, z1 + 6f, top, 41);
+                DecorMeshes.Planks(b, wide, z1 + 6f, z1, top, 43);
                 foreach (float sx in new[] { -1f, 1f })
                 {
-                    b.Beam(new Vector3(sx * (w * 0.5f), deck + 0.42f, z0), new Vector3(sx * (w * 0.5f), deck + 0.42f, z1 + 6f), 0.08f, 0.08f, Palette.Wood);
-                    b.Box(new Vector3(sx * w * 1.3f, deck + 0.42f, z1 + 3f), new Vector3(0.08f, 0.08f, 6f), Palette.Wood);
+                    b.RoundBeam(new Vector3(sx * (w * 0.5f - 0.12f), top - 0.21f, z0), new Vector3(sx * (w * 0.5f - 0.12f), top - 0.21f, z1 + 6f), 0.18f, 0.22f, Palette.Wood, 0.03f);
+                    b.RoundBeam(new Vector3(sx * (wide * 0.5f - 0.12f), top - 0.21f, z1 + 6.1f), new Vector3(sx * (wide * 0.5f - 0.12f), top - 0.21f, z1 - 0.1f), 0.18f, 0.22f, Palette.Wood, 0.03f);
+                    Vector3? last = null;
+                    int k = 0;
+                    for (float z = z0 - 0.4f; z > z1; z -= 2.6f, k++)
+                    {
+                        bool head = z < z1 + 6f;
+                        var foot = new Vector3(sx * ((head ? wide : w) * 0.5f + 0.02f), 0, z);
+                        DecorMeshes.Pile(b, foot, sea - 4f, top + 0.86f, sea, k * 5 + (sx > 0 ? 2 : 0));
+                        var knot = foot + new Vector3(0, top + 0.72f, 0);
+                        // (open where the boats lie alongside)
+                        if (last is Vector3 l && (head ? l.X == knot.X : k % 3 != 0)) DecorMeshes.Swag(b, l, knot, 0.2f);
+                        last = knot;
+                    }
+                    var corner = new Vector3(sx * (wide * 0.5f + 0.02f), 0, z1 + 0.1f);
+                    DecorMeshes.Pile(b, corner, sea - 4f, top + 0.86f, sea, 90 + (int)sx);
+                    if (last is Vector3 e) DecorMeshes.Swag(b, e, corner + new Vector3(0, top + 0.72f, 0), 0.08f);
                 }
-                b.Box(new Vector3(0, deck + 0.42f, z1 + 0.05f), new Vector3(w * 2.6f, 0.08f, 0.08f), Palette.Wood);
-                // a lantern at the end, a coil of rope, crates
-                using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(w * 1.1f, deck + 0.08f, z1 + 0.6f)))) PropMeshes.Build(b, "lantern_stand", -1, 4);
-                using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(-w * 1.0f, deck + 0.08f, z1 + 1.2f)))) PropMeshes.Build(b, "crate", -1, 7);
-                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, 0.6f), new Vector3(-w * 0.9f, deck + 0.08f, z1 + 2.3f)))) PropMeshes.Build(b, "barrel", -1, 8);
+                DecorMeshes.Swag(b, new Vector3(-wide * 0.5f, top + 0.72f, z1 + 0.1f), new Vector3(0, top + 0.72f, z1 + 0.05f), 0.22f);
+                DecorMeshes.Swag(b, new Vector3(0, top + 0.72f, z1 + 0.05f), new Vector3(wide * 0.5f, top + 0.72f, z1 + 0.1f), 0.22f);
+                DecorMeshes.Pile(b, new Vector3(0, 0, z1 + 0.05f), sea - 4f, top + 0.86f, sea, 95);
+                // a lantern at the end, coils of rope, crates
+                using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(w * 1.1f, top, z1 + 0.6f)))) PropMeshes.Build(b, "lantern_stand", -1, 4);
+                using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(-w * 1.0f, top, z1 + 1.2f)))) PropMeshes.Build(b, "crate", -1, 7);
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, 0.6f), new Vector3(-w * 0.9f, top, z1 + 2.3f)))) PropMeshes.Build(b, "barrel", -1, 8);
                 b.Use(Mat.Toon); b.UvScale = 1f;
-                b.Cylinder(new Vector3(0.6f, deck + 0.08f, z0 - 8f), new Vector3(0.6f, deck + 0.2f, z0 - 8f), 0.35f, 0.35f, Palette.Hex("#b08a5a"), 12);
-                // collision: the quay top and the pier deck
-                var xq = new Transform3D(basis, origin + basis * new Vector3(0, deck - 1.6f, qz));
-                shapes.Box(xq, new Vector3(30f, 3.4f + 0.44f, 3.2f));
+                DecorMeshes.Coil(b, new Vector3(0.75f, top + 0.005f, z0 - 8f), 0.34f, 5);
+                DecorMeshes.Coil(b, new Vector3(-0.8f, top + 0.005f, z1 + 3.6f), 0.28f, 4);
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Up, 2.2f), new Vector3(w * 0.95f, top, z1 + 4.4f)))) DecorMeshes.Creels(b, 9);
+                // collision: the quay top and the pier deck, the crane's house and foot
+                shapes.Box(new Transform3D(basis, origin + basis * new Vector3(0, deck - 1.6f, qz)), new Vector3(quayW, 3.54f, quayD));
+                // (a slope up its steps)
+                {
+                    float back = qz + quayD * 0.5f, run = DecorMeshes.QuaySteps * DecorMeshes.QuayStep, rise = 0.17f * DecorMeshes.QuaySteps;
+                    var a0 = new Vector3(0, deck + 0.17f, back - 0.05f); var a1 = new Vector3(0, deck + 0.17f - rise, back + run);
+                    var al = (a1 - a0).Normalized(); var nl = al.Cross(Vector3.Right).Normalized(); if (nl.Y < 0) nl = -nl;
+                    shapes.Box(new Transform3D(basis * new Basis(Vector3.Right, nl, Vector3.Right.Cross(nl)), origin + basis * ((a0 + a1) * 0.5f - nl * 0.1f)), new Vector3(3.6f, 0.2f, a0.DistanceTo(a1) + 0.1f));
+                }
                 shapes.Box(new Transform3D(basis, origin + basis * new Vector3(0, deck, (z0 + z1) * 0.5f)), new Vector3(w, 0.16f, len));
-                shapes.Box(new Transform3D(basis, origin + basis * new Vector3(0, deck, z1 + 3f)), new Vector3(w * 2.6f, 0.16f, 6f));
+                shapes.Box(new Transform3D(basis, origin + basis * new Vector3(0, deck, z1 + 3f)), new Vector3(wide, 0.16f, 6f));
+                shapes.Box(new Transform3D(basis, origin + basis * new Vector3(-9.5f, deck + 2.4f, qz)), new Vector3(2.3f, 4.6f, 2.3f));
                 AddLight(origin + basis * new Vector3(w * 1.1f, deck + 1.6f, z1 + 0.6f), PropMeshes.Light("lantern_stand"));
                 // sailboats moored either side of the pier (and a rowboat one can take: Boats/Model/Moorings.cs)
                 foreach (var (bx, bz, sail) in new[] { (-3.6f, z0 - 9f, true), (3.8f, z0 - 16f, true) })
@@ -680,19 +626,7 @@ namespace Hearthwick.World
         static MeshBuilder SailBoat(int seed)
         {
             var b = new MeshBuilder();
-            var hull = Palette.Fabric[(seed * 5 + 2) % Palette.Fabric.Length];
-            // the hull: a stretched, cut ellipsoid with a rim, a mast and a triangle sail
-            b.Ellipsoid(new Vector3(0, 0.25f, 0), new Vector3(1.1f, 0.75f, 2.6f), hull, 8, 16, cut: 0f);
-            using (b.PushXf(new Transform3D(Basis.Identity.Scaled(new Vector3(1f, -1f, 1f)), new Vector3(0, 0.3f, 0))))
-                b.Ellipsoid(Vector3.Zero, new Vector3(1.1f, 0.6f, 2.6f), Palette.White, 6, 16, cut: 0f);
-            b.Box(new Vector3(0, 0.32f, 0), new Vector3(1.9f, 0.06f, 4.4f), Palette.WoodLight);
-            b.Cylinder(new Vector3(0, 0.3f, -0.3f), new Vector3(0, 5.2f, -0.3f), 0.07f, 0.05f, Palette.WoodDark, 8);
-            b.Beam(new Vector3(0, 1.1f, -0.3f), new Vector3(0, 1.1f, 2.0f), 0.06f, 0.06f, Palette.WoodDark);
-            var sail = Palette.Hex("#fbf4e4");
-            b.Triangle(new Vector3(0.02f, 5.0f, -0.25f), new Vector3(0.02f, 1.2f, -0.25f), new Vector3(0.02f, 1.2f, 1.95f), sail, Vector3.Right);
-            b.Triangle(new Vector3(-0.02f, 5.0f, -0.25f), new Vector3(-0.02f, 1.2f, -0.25f), new Vector3(-0.02f, 1.2f, 1.95f), sail.Darkened(0.08f), Vector3.Left);
-            b.Triangle(new Vector3(0.02f, 4.6f, -0.4f), new Vector3(0.02f, 1.3f, -2.3f), new Vector3(0.02f, 1.3f, -0.4f), sail, Vector3.Right);
-            b.Triangle(new Vector3(-0.02f, 4.6f, -0.4f), new Vector3(-0.02f, 1.3f, -2.3f), new Vector3(-0.02f, 1.3f, -0.4f), sail.Darkened(0.08f), Vector3.Left);
+            DecorMeshes.SailBoat(b, seed);
             return b;
         }
 
@@ -703,56 +637,11 @@ namespace Hearthwick.World
             var c = site.Center;
             float y0 = world.HF.Height(c.X, c.Z);
             var b = new MeshBuilder();
-            var red = Palette.Hex("#c8463a");
-            float h = 15f, r0 = 2.3f, r1 = 1.5f;
-            using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(c.X, y0, c.Z))))
-            {
-                b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");
-                b.Cylinder(new Vector3(0, -1.5f, 0), new Vector3(0, 0.6f, 0), r0 + 0.5f, r0 + 0.4f, Palette.Stone, 16);
-                b.Use(Mat.Pattern("plaster")); b.UvScale = ProcTex.Metres("plaster");
-                // white and red bands
-                int bands = 5;
-                for (int i = 0; i < bands; i++)
-                {
-                    float ya = 0.6f + h * i / bands, yb = 0.6f + h * (i + 1) / bands;
-                    float ra = Mathf.Lerp(r0, r1, (float)i / bands), rb = Mathf.Lerp(r0, r1, (float)(i + 1) / bands);
-                    b.Cylinder(new Vector3(0, ya, 0), new Vector3(0, yb, 0), ra, rb, i % 2 == 0 ? Palette.White : red, 16, false, false);
-                }
-                b.Use(Mat.Toon); b.UvScale = 1f;
-                float top = 0.6f + h;
-                // the gallery and its railing, the lantern room, the cap
-                b.Cylinder(new Vector3(0, top, 0), new Vector3(0, top + 0.25f, 0), r1 + 0.7f, r1 + 0.7f, TrainColor, 18);
-                for (int i = 0; i < 18; i++)
-                {
-                    float a = i * Mathf.Tau / 18;
-                    var p = new Vector3(Mathf.Cos(a) * (r1 + 0.6f), top + 0.25f, Mathf.Sin(a) * (r1 + 0.6f));
-                    b.Cylinder(p, p + Vector3.Up * 0.9f, 0.03f, 0.03f, TrainColor, 5);
-                }
-                var ring = new List<Vector3>();
-                for (int i = 0; i <= 24; i++) { float a = i * Mathf.Tau / 24; ring.Add(new Vector3(Mathf.Cos(a) * (r1 + 0.6f), top + 1.15f, Mathf.Sin(a) * (r1 + 0.6f))); }
-                b.Tube(ring, 0.04f, TrainColor, 5, false);
-                b.Cylinder(new Vector3(0, top + 0.25f, 0), new Vector3(0, top + 0.6f, 0), r1 * 0.85f, r1 * 0.85f, TrainColor, 16);
-                b.Use(Mat.NightGlow);
-                b.Cylinder(new Vector3(0, top + 0.6f, 0), new Vector3(0, top + 2.1f, 0), r1 * 0.78f, r1 * 0.78f, Palette.Glass, 16);
-                b.Use(Mat.Toon);
-                for (int i = 0; i < 8; i++)
-                {
-                    float a = i * Mathf.Tau / 8;
-                    var p = new Vector3(Mathf.Cos(a) * r1 * 0.8f, top + 0.6f, Mathf.Sin(a) * r1 * 0.8f);
-                    b.Cylinder(p, p + Vector3.Up * 1.5f, 0.04f, 0.04f, TrainColor, 5);
-                }
-                b.Cylinder(new Vector3(0, top + 2.1f, 0), new Vector3(0, top + 2.9f, 0), r1 * 0.95f, 0.15f, red, 16);
-                b.Sphere(new Vector3(0, top + 3.0f, 0), 0.2f, Palette.Gold, 5, 8);
-                // a door and little windows up the tower
-                b.RoundBox(new Vector3(0, 1.5f, -r0 - 0.02f), new Vector3(1.0f, 1.9f, 0.16f), 0.04f, TrainColor, 2);
-                foreach (float wy in new[] { 5f, 9f, 13f })
-                {
-                    float rr = Mathf.Lerp(r0, r1, (wy - 0.6f) / h);
-                    b.Use(Mat.NightGlow);
-                    b.Box(new Vector3(0, wy, -rr - 0.02f), new Vector3(0.45f, 0.65f, 0.1f), Palette.Glass);
-                    b.Use(Mat.Toon);
-                }
-            }
+            const float h = DecorMeshes.LightH, r0 = DecorMeshes.LightR0;
+            bool snow = WorldLayout.Snowy(c);
+            PropMeshes.InSnow = snow;
+            using (b.PushXf(new Transform3D(Basis.Identity, new Vector3(c.X, y0, c.Z)))) DecorMeshes.Lighthouse(b, snow);
+            PropMeshes.InSnow = false;
             var mi = b.ToInstance("Lighthouse");
             mi.VisibilityRangeEnd = 1400f;
             AddChild(mi);
@@ -770,7 +659,6 @@ namespace Hearthwick.World
             lights.Add(lamp);
         }
 
-        static readonly Color TrainColor = Palette.Hex("#2b2f38");
         static Material beamMat;
         static Material BeamMat => beamMat ??= new StandardMaterial3D
         {

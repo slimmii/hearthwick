@@ -121,7 +121,9 @@ namespace Hearthwick.World
             // trees: a detailed near version (wind, shadows) and a simple far version of the same shape that is drawn
             // from up close (in big chunks; it sits just inside the near one, so up close it is hidden) to FarTo, where a
             // distant version of a few dozen faces takes over to the horizon
-            const float near = 140f;
+            // (with all its leaves a near one costs three times as much, and is drawn less far; the sun's shadow is the far one's)
+            bool rich = NatureMeshes.Rich;
+            float near = rich ? 105f : 140f;
             Kind Tree(string id, NatureMeshes.TreeShape shape, Color[] tints, float radius, float minScale = 0.8f, float maxScale = 1.25f, Kind like = null, Color? fruit = null, bool snow = false)
             {
                 InstKind far = like?.Far, dist = like?.Dist;
@@ -130,11 +132,11 @@ namespace Hearthwick.World
                     var farMesh = NatureMeshes.Tree(shape, NatureMeshes.TintLeaf, true, null, snow);
                     var distMesh = NatureMeshes.TreeDistant(shape, NatureMeshes.TintLeaf, snow);
                     var bounds = farMesh.GetAabb().Merge(distMesh.GetAabb());
-                    far = new InstKind { Id = id + "_far", Mesh = farMesh, VisibleTo = FarTo, EndMargin = 0f, Bounds = bounds, Chunk = 256f, Shadow = false, Tinted = true };
+                    far = new InstKind { Id = id + "_far", Mesh = farMesh, VisibleTo = FarTo, EndMargin = 0f, Bounds = bounds, Chunk = 256f, Shadow = rich, Tinted = true };
                     dist = new InstKind { Id = id + "_dist", Mesh = distMesh, VisibleFrom = FarTo, BeginMargin = 0f, VisibleTo = DistTo, Bounds = bounds, Chunk = 256f, Shadow = false, Tinted = true };
                 }
                 var mesh = fruit is Color fc ? NatureMeshes.Tree(shape, NatureMeshes.Leaves(AppleLeaf), false, fc) : NatureMeshes.Tree(shape, NatureMeshes.TintLeaf, false, null, snow);
-                var k = Add(id, mesh, near, 64f, true, far, tints, dist);
+                var k = Add(id, mesh, near, 64f, !rich, far, tints, dist);
                 k.CollideRadius = radius; k.MinScale = minScale; k.MaxScale = maxScale;
                 return k;
             }
@@ -163,12 +165,12 @@ namespace Hearthwick.World
             // shadows, to as far as they are seen
             var leafGrey = Foliage.Tint(new Color(0.9f, 0.9f, 0.9f));
             Kind Shrub(string id, Func<bool, Mesh> mesh, float visibleTo, Color[] tints) =>
-                Add(id, mesh(false), BushNear, 64f, true, new InstKind { Id = id + "_far", Mesh = mesh(true), VisibleTo = visibleTo, Chunk = 128f, Shadow = false, Tinted = true }, tints);
+                Add(id, mesh(false), rich ? 60f : BushNear, 64f, !rich, new InstKind { Id = id + "_far", Mesh = mesh(true), VisibleTo = visibleTo, Chunk = 128f, Shadow = rich, Tinted = true }, tints);
             foreach (var (id, mesh) in new (string, Func<bool, Mesh>)[]
             {
                 ("bush", far => NatureMeshes.Bush(leafGrey, 1, far: far)),
                 ("bush_berry", far => NatureMeshes.Bush(leafGrey, 3, Palette.Hex("#d9334a"), far: far)),
-                ("bush_flower", far => NatureMeshes.Bush(leafGrey, 5, Palette.Hex("#f3a6b8"), far: far)),
+                ("bush_flower", far => NatureMeshes.Bush(leafGrey, 5, Palette.Hex("#f3a6b8"), far: far, blossom: true)),
             })
             {
                 var k = Shrub(id, mesh, 280f, BushTints);
@@ -191,40 +193,40 @@ namespace Hearthwick.World
             }
             // flowers
             var white = Foliage.Tint(Palette.White);
-            Add("flowers", NatureMeshes.FlowerPatch(white, 3), 115f, 64f, false, null, Hexes("#f3a6b8", "#fbf7ee", "#f2c14e", "#7aa6e8", "#f08cb4"));
-            Add("wild_round", NatureMeshes.Wildflowers(0, 7, white), 105f, 64f, false, null, Hexes("#fbf7ee", "#fbf7ee", "#f08cb4", "#6f9be8", "#b98ae0"));
-            Add("wild_spike", NatureMeshes.Wildflowers(1, 8, white), 105f, 64f, false, null, Hexes("#9a7fd6", "#a88ae0", "#e58fc0", "#fbf7ee"));
-            Add("wild_cup", NatureMeshes.Wildflowers(2, 9, white), 105f, 64f, false, null, Hexes("#f6d743", "#f6d743", "#e8483a", "#f0a040", "#fbf7ee"));
+            Add("flowers", WildMeshes.Daisies(3, white, 8, 6, 0.13f), 115f, 64f, false, null, Hexes("#f3a6b8", "#fbf7ee", "#f2c14e", "#7aa6e8", "#f08cb4"));
+            Add("wild_round", WildMeshes.Daisies(7, white), 105f, 64f, false, null, Hexes("#fbf7ee", "#fbf7ee", "#f08cb4", "#6f9be8", "#b98ae0"));
+            Add("wild_spike", WildMeshes.Lupins(8, white), 105f, 64f, false, null, Hexes("#9a7fd6", "#a88ae0", "#e58fc0", "#fbf7ee"));
+            Add("wild_cup", WildMeshes.Poppies(9, white), 105f, 64f, false, null, Hexes("#f6d743", "#f6d743", "#e8483a", "#f0a040", "#fbf7ee"));
             // stones and dead wood
             foreach (var (id, seed) in new[] { ("rock_a", 1), ("rock_b", 2) })
             {
-                var k = Add(id, NatureMeshes.Rock(seed), 350f, 128f);
+                var k = Add(id, WildMeshes.Rock(seed), 350f, 128f);
                 k.CollideRadius = 0.6f; k.CollideHeight = 0.8f; k.MinScale = 0.6f; k.MaxScale = 1.8f; k.AlignToSlope = true;
             }
             {
-                var k = Add("rock_moss", NatureMeshes.Rock(3, moss: true), 320f, 128f);
+                var k = Add("rock_moss", WildMeshes.Rock(3, moss: true), 320f, 128f);
                 k.CollideRadius = 0.6f; k.CollideHeight = 0.7f; k.MinScale = 0.6f; k.MaxScale = 1.4f; k.AlignToSlope = true;
             }
             {
-                var k = Add("log", NatureMeshes.FallenLog(1), 220f, 128f);
+                var k = Add("log", WildMeshes.Log(1), 220f, 128f);
                 k.CollideRadius = 0.5f; k.CollideHeight = 0.6f; k.MinScale = 0.85f; k.MaxScale = 1.15f; k.AlignToSlope = true;
             }
             {
-                var k = Add("stump", NatureMeshes.Stump(1), 200f, 128f);
+                var k = Add("stump", WildMeshes.Stump(1), 200f, 128f);
                 k.CollideRadius = 0.38f; k.CollideHeight = 0.5f; k.MinScale = 0.8f; k.MaxScale = 1.25f;
             }
             // the same under snow, and drifts of it
             foreach (var (id, seed) in new[] { ("rock_snow_a", 1), ("rock_snow_b", 2) })
             {
-                var k = Add(id, NatureMeshes.Rock(seed, snow: true), 350f, 128f);
+                var k = Add(id, WildMeshes.Rock(seed, snow: true), 350f, 128f);
                 k.CollideRadius = 0.6f; k.CollideHeight = 0.8f; k.MinScale = 0.6f; k.MaxScale = 1.8f; k.AlignToSlope = true;
             }
             {
-                var k = Add("log_snow", NatureMeshes.FallenLog(1, true), 220f, 128f);
+                var k = Add("log_snow", WildMeshes.Log(1, true), 220f, 128f);
                 k.CollideRadius = 0.5f; k.CollideHeight = 0.6f; k.MinScale = 0.85f; k.MaxScale = 1.15f; k.AlignToSlope = true;
             }
             {
-                var k = Add("stump_snow", NatureMeshes.Stump(1, true), 200f, 128f);
+                var k = Add("stump_snow", WildMeshes.Stump(1, true), 200f, 128f);
                 k.CollideRadius = 0.38f; k.CollideHeight = 0.5f; k.MinScale = 0.8f; k.MaxScale = 1.25f;
             }
             {
@@ -234,13 +236,13 @@ namespace Hearthwick.World
             // ground cover
             var grassGrey = Foliage.Tint(new Color(0.92f, 0.92f, 0.92f));
             {
-                var k = Add("grass", NatureMeshes.GrassPatch(9, grassGrey), 95f, 64f, false, null, GrassTints);
+                var k = Add("grass", WildMeshes.Grass(9, grassGrey), 95f, 64f, false, null, GrassTints);
                 k.MinScale = 0.8f; k.MaxScale = 1.3f; k.AlignToSlope = true;
             }
-            Add("grass_tall", NatureMeshes.TallGrass(1, grassGrey), 120f, 64f, false, null, TallTints).AlignToSlope = true;
+            Add("grass_tall", WildMeshes.TallGrass(1, grassGrey), 120f, 64f, false, null, TallTints).AlignToSlope = true;
             Add("clover", NatureMeshes.Clover(1), 70f, 64f, false).AlignToSlope = true;
-            Add("fern", NatureMeshes.Fern(1, grassGrey), 110f, 64f, false, null, FernTints).AlignToSlope = true;
-            Add("mushroom", NatureMeshes.Mushrooms(), 80f, 64f, false);
+            Add("fern", WildMeshes.Fern(1, grassGrey), 110f, 64f, false, null, FernTints).AlignToSlope = true;
+            Add("mushroom", WildMeshes.Toadstools(), 80f, 64f, false);
             // the water's edge
             Add("reeds", NatureMeshes.Reeds(2, true), 150f, 64f, false).MaxScale = 1.2f;
             Add("reeds_dry", NatureMeshes.Reeds(2, true, NatureMeshes.ReedDry), 150f, 64f, false).MaxScale = 1.2f;
@@ -261,6 +263,13 @@ namespace Hearthwick.World
                 if (k.Dist != null && k.Dist.Id == k.Id + "_dist") list.Add((k.Dist.Id, k.Dist.Mesh, k.Tints?[0]));
             }
             v.Free();
+            // the fields' plants and what runs round them
+            list.AddRange(new (string, Mesh, Color?)[]
+            {
+                ("crop_lavender", CropMeshes.Lavender(1), null), ("crop_pumpkin0", CropMeshes.Pumpkin(1), null), ("crop_pumpkin1", CropMeshes.Pumpkin(2), null), ("crop_cabbage", CropMeshes.Cabbage(1), null),
+                ("crop_lettuce", CropMeshes.Lettuce(1), null), ("crop_beans", CropMeshes.Beans(1), null), ("crop_wheat", NatureMeshes.WheatClump(1, NatureMeshes.Wheat), null), ("crop_wall", CropMeshes.Wall(1, false), null),
+                ("crop_wall_snow", CropMeshes.Wall(2, true), null), ("crop_fence", CropMeshes.Fence(1, false), null), ("crop_fence_snow", CropMeshes.Fence(1, true), null), ("crop_hedge", NatureMeshes.HedgeRun(1), null),
+            });
             return list;
         }
 

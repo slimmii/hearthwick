@@ -126,7 +126,7 @@ namespace Hearthwick.Characters
             }
 
             // torso (+ neck, + extras on the torso)
-            var tb = MeshBuilder.Sculpt();
+            var tb = Sculpt(a, Finish.Cloth);
             tb.Coarse = 1;   // (clothing layers are offset from the torso's surface: coarser, they cut through each other)
             outfit.Build(tb, a, tw, td);
             tb.Cylinder(new Vector3(0, TorsoH - 0.03f, 0), new Vector3(0, TorsoH + 0.06f, 0), 0.056f, 0.054f, a.SkinC, 14, false, false);
@@ -139,7 +139,7 @@ namespace Hearthwick.Characters
             body.AddChild(skirt);
             if (outfit.BuildSkirt != null && !Mermaid)
             {
-                var sb = MeshBuilder.Sculpt();
+                var sb = Sculpt(a, Finish.Cloth);
                 using (sb.PushXf(new Vector3(0, -0.06f, 0))) outfit.BuildSkirt(sb, a, tw, td);
                 Mesh(sb, "SkirtMesh", skirt);
             }
@@ -147,7 +147,7 @@ namespace Hearthwick.Characters
             body.AddChild(back);
             if (extra.Bone == Bone.Back)
             {
-                var bb = MeshBuilder.Sculpt();
+                var bb = Sculpt(a, Finish.Cloth);
                 extra.Build(bb, a, tw, td);
                 Mesh(bb, "BackMesh", back);
             }
@@ -158,22 +158,25 @@ namespace Hearthwick.Characters
             var center = new Vector3(0, HH + HeadLift, 0);
             var hair = Hair.GetOrFirst(a.Hair);
             var hat = HatOf(a);
-            var hb = MeshBuilder.Sculpt();
+            var hb = Sculpt(a, Finish.Cloth);
             using (hb.PushXf(center))
             {
-                HeadShape.Build(hb, a.SkinC);
+                using (hb.Of(Finish.Skin)) HeadShape.Build(hb, a.SkinC, Rich ? Complexion(a) : null);
                 Mark("head");
                 // (the face stays fine: its features are small and lie on the head's true curve)
                 int coarse = hb.Coarse;
                 hb.Coarse = 1;
-                if (!hair.HidesEars && !hat.Encloses) BuildEars(hb, a);
-                if (a.Blush) BuildBlush(hb, a);
-                Noses.GetOrFirst(a.Nose).Build(hb, a);
-                Mouths.GetOrFirst(a.Mouth).Build(hb, a);
-                Brows.GetOrFirst(a.Brows).Build(hb, a);
+                using (hb.Of(Finish.Skin))
+                {
+                    if (!hair.HidesEars && !hat.Encloses) BuildEars(hb, a);
+                    if (a.Blush) BuildBlush(hb, a);
+                    Noses.GetOrFirst(a.Nose).Build(hb, a);
+                }
+                using (hb.Of(Finish.Plain)) Mouths.GetOrFirst(a.Mouth).Build(hb, a);
+                using (hb.Of(Finish.Hair)) Brows.GetOrFirst(a.Brows).Build(hb, a);
                 hb.Coarse = coarse;
                 Mark("face");
-                hair.Build(hb, a);
+                using (hb.Of(Finish.Hair)) hair.Build(hb, a);
                 Mark("hair");
                 hat.Build(hb, a);
                 Mark("hat");
@@ -187,7 +190,7 @@ namespace Hearthwick.Characters
             {
                 var n = new Node3D { Name = name, Visible = visible };
                 eyes.AddChild(n);
-                var eb = new MeshBuilder();
+                var eb = new MeshBuilder { Finish = Finish.Gloss, Shade = 0f };
                 using (eb.PushXf(new Vector3(0, -EyeY, 0))) build(eb);
                 Mesh(eb, name + "Mesh", n, false);
                 return n;
@@ -217,12 +220,12 @@ namespace Hearthwick.Characters
         {
             var n = new Node3D { Name = side < 0 ? "ArmL" : "ArmR", Position = new Vector3(side * (tw * 0.5f + 0.042f), TorsoH - 0.07f, 0) };
             body.AddChild(n);
-            var ub = MeshBuilder.Sculpt();
+            var ub = Sculpt(a, Finish.Cloth);
             BuildUpperArm(ub, a, outfit, side);
             mesh(ub, "UpperArm", n, true);
             var e = new Node3D { Name = "Elbow", Position = new Vector3(0, -UpperArmLen, 0) };
             n.AddChild(e);
-            var fb = MeshBuilder.Sculpt();
+            var fb = Sculpt(a, Finish.Cloth);
             BuildForearm(fb, a, outfit, side);
             mesh(fb, "Forearm", e, true);
             return (n, e);
@@ -238,13 +241,13 @@ namespace Hearthwick.Characters
             var ankle = new Node3D { Name = "Ankle", Position = new Vector3(0, -ShinLen, 0) };
             knee.AddChild(ankle);
             if (Mermaid) return (hip, knee, ankle);
-            var tb = MeshBuilder.Sculpt();
+            var tb = Sculpt(a, Finish.Cloth);
             BuildThigh(tb, a, outfit, side);
             mesh(tb, "Thigh", hip, true);
-            var sb = MeshBuilder.Sculpt();
+            var sb = Sculpt(a, Finish.Cloth);
             BuildShin(sb, a, outfit, side);
             mesh(sb, "Shin", knee, true);
-            var fb = MeshBuilder.Sculpt();
+            var fb = Sculpt(a, Finish.Leather);
             BuildFoot(fb, a, outfit, side);
             mesh(fb, "Foot", ankle, true);
             return (hip, knee, ankle);

@@ -216,15 +216,15 @@ README.md has the overview, controls and the extension points.
   under a scallop fan with a kelp curtain and no leaf), mother-of-pearl inside (`nacre`), a floor of shell sand
   (`shellsand`), a roof of shells (scallops, a snail shell for a tower's cone, a sponge for the chimney:
   `BuildingMesher.Sea.cs`; `Trim` is what the unpainted parts are made of). Its furniture is `PropInfo.Sea` and
-  `PropMeshes.Sea.cs` (a clam bed, a pearl lamp, a coral shelf, a clam chest, a rock table, a barrel sponge, a
-  sand-dollar rug, a shell mirror, a jellyfish lantern, and the sea garden's plants), with stairs and ladders the only
+  `PropMeshes.SeaRoom.cs` (a clam bed, a pearl lamp, a coral shelf, a clam chest, a rock table, a barrel sponge, a
+  sand-dollar rug, a shell mirror, a jellyfish lantern; `PropMeshes.Sea.cs`: the sea garden's plants), with stairs and ladders the only
   land props let in. Ready-made buildings at sea are the templates with a `SeaName`. Random buildings and the stations
   never pick sea materials (`Styles.LandWalls`, `LandRoofs`, `Palette.LandWallPaints`), so seeds stay what they were.
   Fires burn sea-green, no seats, no residents, lamps by day below `DarkBelow`. Roofs are solid there
   (`BuildingMesher.SolidRoofs`: one swims in by the door, not up through the roof). While building the surface is taken
   away and the water is clear (`DivingFeature.SeabedView`, `DayNight.SeaClear`). Plants keep off plots, what swims rises
   over roofs (`SeaCreaturesFeature.Over`). Sketched in `tools/blender_sketch/searoom.py` (the room outside, inside and
-  its furniture) and `seahouse.py` (the roof of shells); both render by themselves, headless.
+  its furniture), `seahouse.py` (the roof of shells) and `searoomlook.py` (what they look like now); all render headless.
 - **What lives and lies in the sea** (`SeaLife/`; all of it from the seed, the generated ground and the shared clock, so
   nothing is sent or saved; everything is drawn only while the camera is under water, `DayNight.Submerged`). The sunken
   places (`Model/SeaPlaces.cs`, engine-free: two wrecks, the town of Underholm, the lighthouse, the grotto in the trench,
@@ -288,7 +288,8 @@ README.md has the overview, controls and the extension points.
   courses up to above the doors are the walls, the rest the roof (hidden when the player is inside). Props must clear
   the shell (`UnderDome`, in `PropFits`). Nothing new is saved: painting it timber gives a tower back. Snow blocks and
   the template `igloo` (`Template.NeedsSnow`) are offered and accepted only on a lot in the snow (`LotNode.Snowy`;
-  MCP `build_template`, `room_set`, `lot_get` `snowy`). Sketched in `tools/blender_sketch/igloo.py`.
+  MCP `build_template`, `room_set`, `lot_get` `snowy`). Its look (blocks, the ice arch, what stands at the mouth) is
+  `BuildingMesher.IglooLook.cs`. Sketched in `tools/blender_sketch/igloo.py` (the shape) and `igloolook.py`.
 - **Ladders** (`World/Ladders.cs`): whoever stands a ladder in the world registers a `Ladder` (the climber's feet at
   its foot and top, the yaw they face, where they step off) and takes it away again (`Ladders.RemoveOf`). The player gets
   on by walking into it or toward its hatch (`Player/PlayerCharacter.Ladder.cs`, `RigPose.Ladder`). In a lot a ladder is
@@ -551,6 +552,44 @@ README.md has the overview, controls and the extension points.
   `Pencil` (`Scribble.cs`: wobbly strokes, hatching, its own single-stroke letters): what is drawn is counted in
   lead, and a limit on the lead is what scribbles a new entry in, so draw new page content through the pen, in the
   order it should appear.
+- **How things are made to look made** (the art kit; the measure is Tidecoil: carved detail, growth, wear, a silhouette of its
+  own, never a bare box):
+  - *Finishes* (`Art/Finish.cs`): a toon mesh says in each vertex's alpha what it is made of (wood, metal, cloth, fur, stone,
+    straw...), and `Shaders/toon.gdshader` gives it its highlight, grain and share of the sky, all in one material and one draw
+    call. The palette's colours know what they are of (their shades too); `using (b.Of(Finish.Cloth))` says it where a colour
+    cannot, and must wherever the colours are mixed as one goes (mother-of-pearl): a shade that happens to be a palette colour's
+    would show as a patch. Low and Lowest (`PlainSurfaces`) get the shader with
+    `SURFACE_SIMPLE` defined (`Mat.Surface`): no grain, no faint highlights. `Shaders/shade.gdshaderinc` is the light all models share (toon, foliage, sealife, terrain): arithmetic only, no
+    texture and nothing of the screen, so it costs little. `DayNight` sets its `hw_sky` and `hw_bounce`.
+  - *Creases* (`Art/Occlusion.cs`) are shaded into the vertex colours as a mesh is made (`MeshBuilder.Shade`, `Ground`), so every
+    level has them for free; light colours with nothing warm in them (snow, ice) are shaded blue (`Cold`). Boxes and rims are bevelled (`Bevel`; a `RoundBox` of one segment is a bevelled `Box`).
+    `Slab` is a box on a face, `Fan` a flat convex shape, `Split` sends triangles over to another material.
+  - *Versions*: every mesh gets simpler versions of itself inside (`Art/PlainMeshes.cs`), whatever the level, so detail costs its
+    triangles only from close by. What stands in its hundreds still stays at a few hundred triangles.
+  - *Rich or plain*: fine work is built only where `Fittings.Rich` (`Rich`; `N(rich, plain)`), so not on Lowest (`PlainShapes`). What
+    is plain there must still stand, be the same size and be bumped into the same: collision, footprints, seats' heights and light
+    offsets never depend on it.
+  - *Stock to build from*: `Art/Fittings.cs` (rivets, turned parts, arms, lanterns, ropes, valances), `Building/PropMeshes.Kit.cs`
+    (carved flowers, panels, cushions, barrels, wheels, courses of stone, logs, blooms; `using static ...PropMeshes`),
+    `BuildingMesher.Dress.cs` / `.Growth.cs` / `.Tiles.cs` / `.Small.cs` (field stones, windows, doors, climbing roses, tiles one
+    by one, small roofs, icicles), `NatureMeshes.Leaves.cs` (trees of single leaves). A prop in the snow asks `InSnow` / `SnowC`.
+  - *Where it is*: people `CharacterParts.Detail.cs`; animals `AnimalMeshes.Coat.cs` (fur, feathers, horns, hooves), `.Horse.cs`; the
+    train `TrainMeshes.*.cs`, its bridges `RailBridgeMeshes.cs` (a viaduct where it is over 7 m high, else cast iron; the
+    namespace is `Hearthwick.Trains`); the cable car's stations `CableCarMeshes.Station.cs`; what stands in the valley
+    `DecorMeshes*.cs`, `WorldDecor.MillLook.cs`; fields `CropMeshes.cs`; the wild `WildMeshes.cs`; wagons `Vardo.cs`, stalls
+    `GiftStall.cs`; the shack `ShackDress.cs`; stones `RuneCarving.cs`; the reef `SeaGardenMeshes.Reef.cs`; the sunken places
+    `SeaRuinMeshes.Dress.cs` (to look at only: one bumps into `SeaRuinMeshes.cs`), overgrown by `NagaMoss` as Tidecoil is; the sea
+    room's furniture `PropMeshes.SeaRoom.cs`, its roof's crest and pearls `BuildingMesher.Sea.cs`; igloos `BuildingMesher.IglooLook.cs`.
+  - *The lawn* (`World/Lawn.cs`, `Shaders/lawn.gdshader`): short grass round the camera in the ground's own colour
+    (`Terrain.GroundLook`), its density `GraphicsPreset.Lawn` (0 on Lowest), a row of its own on the graphics screen.
+  - Sketches of this look are `tools/blender_sketch/*look.py` and `seafolk.py` (`blender -b --factory-startup --python <file> --
+    OUT.png VIEW SAMPLES W H`; the views are in each file's head): `houselook`, `treelook`, `charlook`, `animallook`, `trainlook`,
+    `cablelook`, `sealook`, `ruinlook`, `proplook`, `yardlook`, `decorlook`, `marketlook`, `shorelook`, `fieldlook`, `catchlook` (fish, the
+    clam), `searoomlook`, `igloolook`. They run each other's heads (`marketlook` has all the helpers), and they, not the older sketches, are what the meshes
+    look like now.
+  - Look at it: `--prop-gallery[=ids]` (`--prop-gallery-color=n`, `--prop-gallery-snow`), `--nature-gallery[=prefixes]` (`crop_` lists the
+    fields' plants), `--animal-gallery`, `--character-gallery`; then at `--graphics=lowest`, and `world_perf` (`creases_ms`,
+    `versions_ms` are what making the meshes cost).
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
 - **The minimap** (`UI/Minimap.cs`, O: near, far, off, kept in `user://settings.cfg`): a round cut of the map's sheet
@@ -626,7 +665,7 @@ README.md has the overview, controls and the extension points.
   `--animal-gallery` stands a few of each farm animal, the mountain goats and the dogs in a row (`=dogs`: the dogs only, from close by). `--aurora[=0..1]` makes the northern lights play every
   night wherever you stand, `--snowfall[=0..1]` makes it snow there (the north starts around z = -450: try
   `--pos=-150,-640`, the snowy town Crowcross is at `--pos=75,-560`). `--storm[=0..1]` shows the storm of the world's
-  end wherever you stand (its look only: the wind holds nobody back, and one faints only where the real one is), `--map-png=<file>` saves the map's sheet when it is painted. The world is drawn at the window's resolution up to the graphics level's budget of pixels and scaled up beyond (`World/RenderScale.cs`; `--render-scale=1` draws it at full size whatever the window). The graphics level (`World/Graphics.cs`: Auto, Lowest, Low, Medium, High; the graphics screen, `UI/GraphicsScreen.cs`, from the pause menu and the title screen, kept in `settings.cfg`, `--graphics=low` for one run) sets that budget, anti-aliasing, SSAO, glow, the sun's shadows, the water and how far small things are drawn (every visibility range ending within 500 m is brought in by `Reach`, a far stand-in's start with it); High is the game as it was, Auto is Low on integrated graphics or OpenGL, and Lowest on Intel's of 2012 to 2016 (`GraphicsFeature.OldIntel`). Lowest is for 30 frames a second on an Iris Pro 5200, where the triangles are what is slow and the card slows down to half when the laptop is hot. Each of these is a field of `GraphicsPreset` and a row of its own over the level (`World/GraphicsOptions.cs`: a new setting is one entry in `GraphicsOption.All`, its row under its `Group`, its key in the file and the MCP tool follow; choosing a level clears them), and nothing a level does may be without a row: never ask for `Level == Lowest`, ask for the field. What only Lowest has otherwise than High: `Mobile` (Godot's Mobile renderer, `World/Renderer.cs`: `user://renderer.cfg`, read at the start by `application/config/project_settings_override` and there only while Mobile is wanted; the first start on such graphics starts the game once more, with the same arguments), `PlainShapes` and `SimpleAfar` (`Art/PlainMeshes.cs`: fewer faces; simpler versions inside the meshes, nearer hand-overs and the far ground in blocks), `HalfGrass`, `SmallShadows` off, `CoarseWaves`, no `DepthPrepass`, `MaxFps` 30, `Exclusive` full screen and `Pace` (`World/Pace.cs`: the resolution, and with `SimpleAfar` the simpler versions, down in steps while the card cannot keep up with the frame limit, 60 at most; `pace_step` in MCP `graphics`). Those that are baked into meshes, and the renderer, are only read when the game starts (`GraphicsOption.AtStart`): what is made asks `GraphicsFeature.Started` (without a screen always High's), never `Preset`, and the screen says "at the next start" (`Waiting`). A mesh one collides with by its faces sets `MeshBuilder.Coarse = 1`: physics never depends on a row. What the renderer at work cannot do (`GraphicsOption.Idle`: ambient occlusion and FSR on Mobile, FXAA, FSR and debanding on OpenGL, the prepass on either) is grey and says so. The water's *Simple* is `water.gdshader` with `WATER_SIMPLE` defined (`Terrain.DetailedWater`): it reads neither the screen nor the depth but the ground's heights, so anything new in that shader that reads `screen_tex` or `depth_tex` needs an `#ifdef`. `UI/FpsCounter.cs` shows the fps. MCP `graphics` (`level`; `option` and `value`; `waiting`, `no_effect`; `census` counts the triangles in range by kind of node). A lot is drawn from afar (`LotNode.FarFrom`, 180 m on High) as one simpler mesh of its walls and roofs (`Art/MeshClusters.cs`: vertex clustering on a 0.35 m grid, off the main thread, not while building), the visibility parent of its near meshes; `--no-far-lots` leaves it out, `lot_get` gives `far_triangles`. `--faceted-characters` is a trial: characters and
+  end wherever you stand (its look only: the wind holds nobody back, and one faints only where the real one is), `--map-png=<file>` saves the map's sheet when it is painted. The world is drawn at the window's resolution up to the graphics level's budget of pixels and scaled up beyond (`World/RenderScale.cs`; `--render-scale=1` draws it at full size whatever the window). The graphics level (`World/Graphics.cs`: Auto, Lowest, Low, Medium, High; the graphics screen, `UI/GraphicsScreen.cs`, from the pause menu and the title screen, kept in `settings.cfg`, `--graphics=low` for one run) sets that budget, anti-aliasing, SSAO, glow, the sun's shadows, the water and how far small things are drawn (every visibility range ending within 500 m is brought in by `Reach`, a far stand-in's start with it); High is the game as it was, Auto is Low on integrated graphics or OpenGL, and Lowest on Intel's of 2012 to 2016 (`GraphicsFeature.OldIntel`). Lowest is for 30 frames a second on an Iris Pro 5200, where the triangles are what is slow and the card slows down to half when the laptop is hot. Each of these is a field of `GraphicsPreset` and a row of its own over the level (`World/GraphicsOptions.cs`: a new setting is one entry in `GraphicsOption.All`, its row under its `Group`, its key in the file and the MCP tool follow; choosing a level clears them), and nothing a level does may be without a row: never ask for `Level == Lowest`, ask for the field. What only Lowest has otherwise than High: `Mobile` (Godot's Mobile renderer, `World/Renderer.cs`: `user://renderer.cfg`, read at the start by `application/config/project_settings_override` and there only while Mobile is wanted; the first start on such graphics starts the game once more, with the same arguments), `PlainShapes` and `SimpleAfar` (`Art/PlainMeshes.cs`: fewer faces; simpler versions inside the meshes, nearer hand-overs and the far ground in blocks), `HalfGrass`, `SmallShadows` off, `CoarseWaves`, no `DepthPrepass`, `MaxFps` 30, `Exclusive` full screen and `Pace` (`World/Pace.cs`: the resolution, and with `SimpleAfar` the simpler versions, down in steps while the card cannot keep up with the frame limit, 60 at most; `pace_step` in MCP `graphics`). Those that are baked into meshes, and the renderer, are only read when the game starts (`GraphicsOption.AtStart`): what is made asks `GraphicsFeature.Started` (without a screen always High's), never `Preset`, and the screen says "at the next start" (`Waiting`). A mesh one collides with by its faces sets `MeshBuilder.Coarse = 1`: physics never depends on a row. What the renderer at work cannot do (`GraphicsOption.Idle`: ambient occlusion and FSR on Mobile, FXAA, FSR and debanding on OpenGL, the prepass on either) is grey and says so. The water's *Simple* is `water.gdshader` with `WATER_SIMPLE` defined (`Terrain.DetailedWater`): it reads neither the screen nor the depth but the ground's heights, so anything new in that shader that reads `screen_tex` or `depth_tex` needs an `#ifdef`. `UI/FpsCounter.cs` shows the fps. MCP `graphics` (`level`; `option` and `value`; `waiting`, `no_effect`; `census` counts the triangles in range by kind of node). A lot is drawn from afar (`LotNode.FarFrom`, 180 m on High) as one simpler mesh of its walls and roofs (`Art/MeshClusters.cs`: vertex clustering on a 0.45 m grid, 0.55 with `SimpleAfar`, off the main thread, not while building), the visibility parent of its near meshes; `--no-far-lots` leaves it out, `lot_get` gives `far_triangles`. `--faceted-characters` is a trial: characters and
   horses built chunky and faceted (`MeshBuilder.Sculpt`, `Coarse`, `Facet`).
 - Wild trees and bushes have simpler versions from afar (`Vegetation.MakeKinds`). The far one lies inside the near one and
   is drawn from up close; past `FarTo` (480 m) a tree's distant one (`NatureMeshes.TreeDistant`, 25 to 42 triangles)

@@ -128,6 +128,7 @@ namespace Hearthwick.SeaLife
                 if (!s.Done && far < (s.Place.Kind == SeaPlaceKind.Town ? BuildTown : Build) && !building) { building = true; BuildNext(s); }
                 if (s.Node != null) { bool show = under && far < Sight; if (s.Node.Visible != show) s.Node.Visible = show; }
             }
+            if (growing.Count > 0) Grown();
             // (the same hour in every game, so nothing is sent; only under the water one hears it)
             int hour = (int)world.Time.Hour;
             if (hour != tolled) { if (tolled >= 0 && hour % TollHours == 0 && under && bell?.JustTolled == false) bell.Toll(); tolled = hour; }
@@ -185,27 +186,40 @@ namespace Hearthwick.SeaLife
         {
             if (s.Node == null) { s.Node = new Node3D { Name = s.Place.Id, Visible = false }; AddChild(s.Node); }
             var part = s.Place.Parts[s.Built++];
-            var b = new MeshBuilder(SeaMat.Still) { Coarse = 1 };   // (one bumps into these very faces: alike at every graphics level)
+            var b = new MeshBuilder(SeaMat.Ruin) { Coarse = 1, Bevel = 0.022f };   // (one bumps into these very faces: alike at every graphics level)
+            var d = new MeshBuilder(SeaMat.Ruin);                                  // what it is dressed with: only to look at
+            MeshBuilder look = null;                                               // what one sees of it, where that is finer than what one bumps into
+            float moss = 0f, cell = 0.7f, size = 0.55f;
             var turn = new Basis(Vector3.Up, part.Yaw);
             var at = new Vector3(part.At.X, part.Y, part.At.Z);
             switch (part.Kind)
             {
                 case SeaPartKind.Wreck:
-                    SeaRuinMeshes.Wreck(b, part.Seed);
+                    SeaRuinMeshes.Wreck(b, part.Seed); SeaRuinMeshes.WreckDress(d, part.Seed); moss = 0.12f; cell = 0.5f; size = 0.4f;
                     // (heeled over to the side her planks are gone from, or away from it)
                     turn *= new Basis(Vector3.Back, part.Seed == 0 ? -0.34f : 0.42f) * new Basis(Vector3.Right, part.Seed == 0 ? 0.05f : -0.07f);
                     break;
                 case SeaPartKind.Barrel: SeaRuinMeshes.Barrel(b); if ((part.Seed & 1) == 0) { turn *= new Basis(Vector3.Right, Mathf.Pi / 2f); at.Y += 0.36f; } break;
                 case SeaPartKind.Chest: SeaRuinMeshes.Chest(b); break;
-                case SeaPartKind.Chapel: SeaRuinMeshes.Chapel(b); break;
-                case SeaPartKind.House: SeaRuinMeshes.House(b, part.Seed); break;
-                case SeaPartKind.Fountain: SeaRuinMeshes.Fountain(b); break;
-                case SeaPartKind.Column: SeaRuinMeshes.Column(b, part.Seed); break;
-                case SeaPartKind.Lighthouse: SeaRuinMeshes.Lighthouse(b); break;
-                case SeaPartKind.Grotto: SeaRuinMeshes.Grotto(b); break;
+                case SeaPartKind.Chapel: SeaRuinMeshes.Chapel(b); SeaRuinMeshes.ChapelDress(d); moss = 0.6f; cell = 0.52f; size = 0.4f; break;
+                case SeaPartKind.House: SeaRuinMeshes.House(b, part.Seed); SeaRuinMeshes.HouseDress(d, part.Seed); moss = 0.6f; cell = 0.5f; size = 0.36f; break;
+                case SeaPartKind.Fountain: SeaRuinMeshes.Fountain(b); SeaRuinMeshes.FountainDress(d); moss = 0.3f; cell = 0.45f; size = 0.32f; break;
+                case SeaPartKind.Column: SeaRuinMeshes.Column(b, part.Seed); SeaRuinMeshes.ColumnDress(d, part.Seed); moss = 0.6f; cell = 0.34f; size = 0.3f; break;
+                case SeaPartKind.Lighthouse: SeaRuinMeshes.Lighthouse(b); SeaRuinMeshes.LighthouseDress(d); moss = 0.55f; cell = 0.55f; size = 0.42f; break;
+                case SeaPartKind.Grotto: SeaRuinMeshes.Grotto(b); if (!GraphicsFeature.Started.PlainShapes) SeaRuinMeshes.Grotto(look = new MeshBuilder(SeaMat.Ruin), true); SeaRuinMeshes.GrottoDress(d); moss = 0.8f; cell = 0.8f; size = 0.55f; break;
             }
             var node = new Node3D { Name = part.Kind.ToString(), Transform = new Transform3D(turn, at) };
-            node.AddChild(new MeshInstance3D { Mesh = b.ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            // (weathered and overgrown as Tidecoil is: the deeper the darker and greener)
+            float up = at.Y - s.Place.Surface;
+            foreach (var m in new[] { b, d, look })
+            {
+                if (m == null) continue;
+                m.Split(SeaMat.Ruin, SeaMat.Still, c => c.A < 0.4f);
+                if (moss > 0f) Nagas.NagaMoss.Weather(m, SeaMat.Still, up, SeaRuinMeshes.Leaves);
+            }
+            node.AddChild(new MeshInstance3D { Mesh = (look ?? b).ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            if (!d.IsEmpty) node.AddChild(new MeshInstance3D { Name = "Dress", Mesh = d.ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            if (moss > 0f && DisplayServer.GetName() != "headless") Grow(node, b, new Transform3D(turn, at), up, new Nagas.NagaMoss.Growth(moss, cell, false, size), part.Seed + s.Built * 13);
             // (what one sees is what one bumps into)
             var body = new StaticBody3D { CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
             body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = b.Faces(), BackfaceCollision = true } });
@@ -239,6 +253,32 @@ namespace Hearthwick.SeaLife
                     break;
             }
             s.Node.AddChild(node);
+        }
+
+        /// <summary>The moss on a part, grown off the main thread and put in when it is there.</summary>
+        void Grow(Node3D node, MeshBuilder stone, Transform3D xf, float up, Nagas.NagaMoss.Growth how, int seed)
+        {
+            var hf = world.HF; bool plain = GraphicsFeature.Started.PlainShapes; Material still = SeaMat.Still;
+            growing.Add((node, System.Threading.Tasks.Task.Run(() =>
+            {
+                bool Under(Vector3 p) { var q = xf * p; return q.Y < hf.Height(q.X, q.Z) - 0.15f; }
+                return Nagas.NagaMoss.Grow(stone, still, still, 700 + seed, how, plain, Under, up);
+            })));
+        }
+
+        readonly List<(Node3D Node, System.Threading.Tasks.Task<MeshBuilder> Moss)> growing = new();
+
+        void Grown()
+        {
+            for (int i = 0; i < growing.Count; i++)
+            {
+                var (node, moss) = growing[i];
+                if (!moss.IsCompleted) continue;
+                growing.RemoveAt(i);
+                if (moss.IsFaulted) GD.PushError("the ruins' moss did not grow: " + moss.Exception);
+                else if (IsInstanceValid(node) && !moss.Result.IsEmpty) node.AddChild(new MeshInstance3D { Name = "Moss", Mesh = moss.Result.ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                return;
+            }
         }
 
         // ---------------------------------------------------------------- MCP

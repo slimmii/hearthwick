@@ -31,29 +31,30 @@ namespace Hearthwick.Nagas
         }
 
         /// <summary>The stone with the sea on it. up: the height over the sea of the shape's own y 0; but: the material that
-        /// keeps its colours (what glows).</summary>
-        public static void Weather(MeshBuilder b, Material but, float up = 0f) => b.Recolour((p, n, c) =>
+        /// keeps its colours (what glows). (A colour's alpha says what it is made of: it stays.)</summary>
+        public static void Weather(MeshBuilder b, Material but, float up = 0f, Material but2 = null) => b.Recolour((p, n, c) =>
         {
-            float h = up + p.Y;
+            float h = up + p.Y, made = c.A;
             // (a coat of moss on what faces up, in patches as large as a room: the cushions stand on it)
             float coat = Smooth(0.3f, 0.75f, n.Y) * Smooth(0.36f, 0.62f, 0.7f * Noise(p.X + 0.4f * p.Y, p.Z - 0.4f * p.Y, 77, 4.6f) + 0.3f * Noise(p.X, p.Z, 78, 1.3f));
             // (and algae in runs down what is steep)
             float run = Smooth(0.55f, 0.1f, Mathf.Abs(n.Y)) * Smooth(0.5f, 0.78f, 0.75f * Noise(p.X * 1.3f + p.Z * 1.1f, p.Y * 0.14f, 79, 1.5f) + 0.25f * Noise(p.X - p.Z, p.Y, 80, 2.4f));
             c = c.Lerp(Dark.Lerp(Dry, Smooth(-1f, 3f, h)), Mathf.Max(0.8f * coat, 0.62f * run));
             c = c.Lerp(c.Darkened(0.35f).Lerp(Film, 0.35f), 0.75f * Smooth(0f, -32f, h));
-            return c.Lerp(Weed, 0.55f * Smooth(-2.2f, -0.8f, h) * Smooth(1.4f, 0.2f, h));
-        }, but);
+            c = c.Lerp(Weed, 0.55f * Smooth(-2.2f, -0.8f, h) * Smooth(1.4f, 0.2f, h));
+            return new Color(c.R, c.G, c.B, made);
+        }, but, but2);
 
         /// <summary>How it grows on a part: how thick (1: over most of it), at most one cushion to a cell of so many metres (so it
-        /// costs what the surface is large, not how finely it is made), Walked: a few patches only, on what one walks on.</summary>
-        public readonly record struct Growth(float Thick, float Cell = 1.6f, bool Walked = false);
+        /// costs what the surface is large, not how finely it is made), Walked: a few patches only, on what one walks on; Size: of the cushions and the weed (1: Tidecoil's).</summary>
+        public readonly record struct Growth(float Thick, float Cell = 1.6f, bool Walked = false, float Size = 1f);
 
-        /// <summary>The moss over what src built (its heights over the sea), in a builder of its own; under: is this point in
-        /// the ground?</summary>
-        public static MeshBuilder Grow(MeshBuilder src, Material stone, Material glow, int seed, Growth how, bool plain, Func<Vector3, bool> under)
+        /// <summary>The moss over what src built, in a builder of its own; under: is this point in the ground?; up: the height over
+        /// the sea of the shape's own y 0.</summary>
+        public static MeshBuilder Grow(MeshBuilder src, Material stone, Material glow, int seed, Growth how, bool plain, Func<Vector3, bool> under, float up = 0f)
         {
             var dst = new MeshBuilder(stone);
-            float thick = how.Thick * (plain ? 0.75f : 1f), cell = how.Cell * (plain ? 1.5f : 1f), size = plain ? 1.3f : 1f;
+            float thick = how.Thick * (plain ? 0.75f : 1f), cell = how.Cell * (plain ? 1.5f : 1f), size = (plain ? 1.3f : 1f) * how.Size;
             int detail = plain ? -1 : 0;
 
             // the faces, and which of them meet at an edge (their corners told apart to two centimetres)
@@ -116,14 +117,14 @@ namespace Hearthwick.Nagas
                 k++;
                 r *= size;
                 var c = Cell(p, cell);
-                if (taken.Contains(c) || H(seed, k) > Wet(p.Y) || ByLit(p, r * 0.7f) || under(p)) return;
+                if (taken.Contains(c) || H(seed, k) > Wet(up + p.Y) || ByLit(p, r * 0.7f) || under(p)) return;
                 taken.Add(c);
                 var axis = Vector3.Up.Cross(n);
                 using (dst.PushXf(new Transform3D(axis.LengthSquared() > 1e-10f ? new Basis(axis.Normalized(), Mathf.Acos(Mathf.Clamp(n.Y, -1f, 1f))) : Basis.Identity, p)))
-                    dst.Lump(new Vector3(0f, r * 0.04f, 0f), new Vector3(r * 1.2f, r * 0.42f, r), Colour(p.Y, k, true), seed + k, detail, 0.25f, shade: 0.14f, buried: q => q.Y < 0f);
-                if (H(seed, k + 7) >= 0.02f || p.Y > -3f) return;
+                    dst.Lump(new Vector3(0f, r * 0.04f, 0f), new Vector3(r * 1.2f, r * 0.42f, r), Colour(up + p.Y, k, true), seed + k, detail, 0.25f, shade: 0.14f, buried: q => q.Y < 0f);
+                if (H(seed, k + 7) >= 0.02f || up + p.Y > -3f) return;
                 dst.Use(glow);
-                dst.Lump(p + n * r * 0.55f, new Vector3(0.14f, 0.14f, 0.14f), Glim, k, 0, 0.1f, shade: 0f);
+                dst.Lump(p + n * r * 0.55f, new Vector3(0.14f, 0.14f, 0.14f), glow == stone ? SeaLife.SeaMat.Lit(Glim) : Glim, k, 0, 0.1f, shade: 0f);
                 dst.Use(stone);
             }
             // a ragged tongue of weed down a face from its rim at p: e along the rim, o off the face
@@ -131,7 +132,7 @@ namespace Hearthwick.Nagas
             {
                 k++;
                 var c = Cell(p, cell * 0.72f);
-                if (hung.Contains(c) || H(seed, k + 5) > Wet(p.Y) || under(p)) return;
+                if (hung.Contains(c) || H(seed, k + 5) > Wet(up + p.Y) || under(p)) return;
                 int rows = fall > 1.4f ? 3 : 2, n = 0;
                 var L = new Vector3[4]; var M = new Vector3[4]; var R = new Vector3[4]; var col = new Color[4];
                 for (int i = 0; i <= rows; i++)
@@ -139,7 +140,7 @@ namespace Hearthwick.Nagas
                     float t = i / (float)rows, ww = w * (1f - 0.75f * Mathf.Pow(t, 1.5f)) * (0.85f + 0.3f * H(seed, k * 5 + i + 60)), bulge = 0.06f + 0.2f * w * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, 0.25f + t * 0.7f));
                     var q = p - new Vector3(0f, fall * t, 0f) + e * ((H(seed, k * 5 + i) - 0.5f) * 0.35f * t);
                     if (ByLit(q, ww)) break;
-                    L[n] = q - e * ww + o * 0.03f; M[n] = q + o * bulge; R[n] = q + e * ww + o * 0.03f; col[n] = Colour(q.Y, k + i, i == 0); n++;
+                    L[n] = q - e * ww + o * 0.03f; M[n] = q + o * bulge; R[n] = q + e * ww + o * 0.03f; col[n] = Colour(up + q.Y, k + i, i == 0); n++;
                 }
                 if (n < 2) return;
                 hung.Add(c);
@@ -197,7 +198,7 @@ namespace Hearthwick.Nagas
                         float r = Mathf.Min(most, (0.42f + 0.56f * H(seed, f * 3 + q)) * (0.8f + 0.5f * th));
                         Cushion(p - o * r * 0.3f, n, r);
                         if (wall && !how.Walked && Noise(p.X - p.Z, p.Y * 0.2f, seed + 22, 1.9f) > 0.62f - 0.27f * thick)
-                            Curtain(p, along, o, Mathf.Min(most * 0.8f, (0.4f + 0.42f * H(seed, f + q)) * size), Mathf.Min(0.6f + 1.6f * hang, 0.7f + 3.6f * Mathf.Pow(Noise(p.X + p.Z, p.Y * 0.2f, seed + 23, 1.5f), 1.5f)));
+                            Curtain(p, along, o, Mathf.Min(most * 0.8f, (0.4f + 0.42f * H(seed, f + q)) * size), how.Size * Mathf.Min(0.6f + 1.6f * hang, 0.7f + 3.6f * Mathf.Pow(Noise(p.X + p.Z, p.Y * 0.2f, seed + 23, 1.5f), 1.5f)));
                     }
                 }
                 // patches on what lies flat

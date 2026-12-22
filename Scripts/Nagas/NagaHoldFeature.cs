@@ -363,7 +363,7 @@ namespace Hearthwick.Nagas
             void Faces(Action<MeshBuilder> shape)
             {
                 // (the same on every graphics level)
-                var b = new MeshBuilder { Coarse = 1 };
+                var b = new MeshBuilder { Coarse = 1, Bevel = 0f };
                 shape(b);
                 body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = b.Faces(), BackfaceCollision = true } });
             }

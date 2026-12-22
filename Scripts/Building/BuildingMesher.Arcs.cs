@@ -80,7 +80,7 @@ namespace Hearthwick.Building
             foreach (var (p, q) in rd.Clip(a0, a1)) ArcBox(b, c, p, q, ya, yb, r0, r1, col, faces);
         }
 
-        static void RoundWalls(MeshBuilder b, LotModel m, Round rd, bool cut, BuildingMeshes r, float y0, float y1)
+        static void RoundWalls(MeshBuilder b, LotModel m, Round rd, bool cut, BuildingMeshes r, float y0, float y1, bool snow)
         {
             var room = m.Rooms.GetValueOrDefault(m.RoomOf(rd));
             if (room == null) return;
@@ -104,6 +104,16 @@ namespace Hearthwick.Building
                 {
                     ArcBox(b, c, p, q, PlinthFoot, 0.3f, rm - h + 0.02f, rm + h, SeaRockDark, Faces.Outer | Faces.Top | Faces.Ends);
                     SeaRocks(b, Out, p * ro, q * ro, rd.Cx * 31 + rd.Cz * 17 + (int)(p * 10));
+                }
+            }
+            else if (rd.Level == 0 && Rich && room.WallStyle != Styles.SnowWall)
+            {
+                // field stones before a core of mortar, as on straight walls
+                UseToon(b);
+                foreach (var (p, q) in rd.Clip(0f, Mathf.Tau))
+                {
+                    using (b.Of(Finish.Stone)) ArcBox(b, c, p, q, PlinthFoot, PlinthTop - 0.02f, rm - h + 0.02f, ro + 0.06f, StoneMortar, Faces.Outer | Faces.Top | Faces.Ends);
+                    StoneRun(b, s => { var (at, u, n) = Out(s); return (at + n * 0.05f, u, n); }, p * ro, q * ro, [PlinthFoot, 0.14f, 0.34f, PlinthTop + 0.03f], rd.Cx * 31 + rd.Cz * 17 + (int)(p * 10));
                 }
             }
             else if (rd.Level == 0)
@@ -190,11 +200,13 @@ namespace Hearthwick.Building
                         ArcBox(b, c, mid + hw, mid + hw + g, y0, y1, o0, o1, Beam, tf);
                     }
                 }
-                if (op != null) RoundOpening(b, rd, k, op, c, mid, hw, y0, y1, r, cut);
+                if (op != null) RoundOpening(b, m, rd, k, op, c, mid, hw, y0, y1, r, cut, timber, snow);
+                else if (Rich && !sea && !cut && room.WallStyle is "plaster" or "timber" && rd.Curved((int)Mathf.PosMod(Mathf.Floor(mid / (Mathf.Pi * 0.5f)), 4)) && H(rd.Cx * 71 + rd.Cz * 131 + rd.Level * 17 + k, 8) < 0.2f)
+                    BareBrick(b, Out, mid * ro, y0 + 0.6f + 1.0f * H(rd.Cx + k * 7, 10), rd.Cx * 7 + k * 13);
             }
         }
 
-        static void RoundOpening(MeshBuilder b, Round rd, int slot, Opening op, Vector3 c, float mid, float hw, float y0, float y1, BuildingMeshes r, bool cut)
+        static void RoundOpening(MeshBuilder b, LotModel m, Round rd, int slot, Opening op, Vector3 c, float mid, float hw, float y0, float y1, BuildingMeshes r, bool cut, bool timber, bool snow)
         {
             UseToon(b);
             float rm = rd.R * T, h = WallT * 0.5f;
@@ -233,10 +245,18 @@ namespace Hearthwick.Building
                     });
                 }
                 RoundStep(b, rd, c, mid, hw, f, r);
+                if (Rich && !cut && rd.Level == 0)
+                {
+                    var foot = c + ADir(mid) * ((rm + h) * Mathf.Cos(hw)) + Vector3.Up * y0;
+                    Hood(b, foot - ADir(mid) * 0.12f, ATan(mid), ADir(mid), DoorW, DoorH, rd.Cx * 31 + slot, RoofPaint(m.RoofColor), m.RoofMaterial, snow);
+                    float la = mid + (DoorW * 0.5f + 0.42f) / rm;
+                    int next = (slot + 1) % rd.Slots;
+                    if (!m.ArcOpenings.ContainsKey(LotModel.SlotOf(rd, next))) WallLantern(b, c + ADir(la) * (rm + h + (timber ? BeamOut * 0.9f : 0f)) + Vector3.Up * (y0 + DoorH * 0.86f), ATan(la), ADir(la));
+                }
             }
             else
             {
-                RoundWindow(b, rd, slot, op, c, mid, hw, y0, y1, cut);
+                RoundWindow(b, rd, slot, op, c, mid, hw, y0, y1, cut, timber, snow);
             }
         }
 
@@ -261,7 +281,7 @@ namespace Hearthwick.Building
             }
         }
 
-        static void RoundWindow(MeshBuilder b, Round rd, int slot, Opening op, Vector3 c, float mid, float hw, float y0, float y1, bool cut)
+        static void RoundWindow(MeshBuilder b, Round rd, int slot, Opening op, Vector3 c, float mid, float hw, float y0, float y1, bool cut, bool timber, bool snow)
         {
             float rm = rd.R * T, h = WallT * 0.5f;
             var frame = Made.Frame;
@@ -274,6 +294,19 @@ namespace Hearthwick.Building
             ArcBox(b, c, mid + hw - lap, mid + hw + f, sill, vt, rm - h - 0.03f, rm + h + 0.03f, frame);
             ArcBox(b, c, mid - hw - f * 1.6f, mid + hw + f * 1.6f, sill - 0.08f, sill + Lap, rm - h - 0.1f, rm + h + 0.1f, frame, Faces.Closed);
             if (vt >= top) ArcBox(b, c, mid - hw - f * 1.2f, mid + hw + f * 1.2f, top - Lap, top + 0.1f, rm - h - 0.04f, rm + h + 0.04f, frame, Faces.Closed);
+            if (Rich)
+            {
+                // the glass flat between the jambs, and on it and round it what a straight wall's windows have
+                int seed = rd.Cx * 31 + rd.Cz * 17 + rd.Level * 7 + slot * 5;
+                Vector3 n = ADir(mid), u = ATan(mid), foot = c + n * (rm * Mathf.Cos(hw)) + Vector3.Up * sill;
+                b.Use(Mat.NightGlow);
+                using (b.Of(Finish.Glass)) b.Slab(foot + Vector3.Up * ((vt - sill) * 0.5f), u, n, new Vector3(WindowW + 0.02f, vt - sill, 0.04f), WindowLight(seed), sharp: true);
+                UseToon(b);
+                if (cut || vt < top) return;
+                foreach (int s in new[] { -1, 1 }) Panes(b, foot, u, n * s, WindowW, top - sill, 0.02f, seed, true);
+                if (op.Style != "plain") WindowDress(b, foot + n * (h + 0.02f), u, n, WindowW, top - sill, timber ? BeamOut * 0.8f : 0f, seed, op.Color >= 0 ? Fabric(op.Color) : Made.Shutter, 0.3f, 0.3f, true, snow);
+                return;
+            }
             b.Use(Mat.NightGlow);
             ArcBox(b, c, mid - hw, mid + hw, sill, vt, rm - 0.02f, rm + 0.02f, Made.Glass, Faces.Outer | Faces.Inner);
             UseToon(b);
@@ -443,7 +476,7 @@ namespace Hearthwick.Building
         /// <summary>A tower's pointed roof: a cone over its round quarters, a pyramid corner over a quarter that is square
         /// and its own, the cone again over a neighbour's roof, nothing where something stands higher. One point, one
         /// eaves line. snow: a cap of snow on it (SnowCap).</summary>
-        static void ConeRoof(MeshBuilder b, LotModel m, Round rd, float yb, Color col, bool snow = false)
+        static void ConeRoof(MeshBuilder b, LotModel m, Round rd, float yb, Color paint, bool snow = false)
         {
             var c = RoundCentre(rd);
             float rm = rd.R * T, over = WallT * 0.5f + RoofOverhang, re = rm + over;
@@ -472,8 +505,10 @@ namespace Hearthwick.Building
                     // (a pyramid face is flat: its normal is the cone's at the middle of that side)
                     float fa = a0 + (i == 0 ? 0f : Mathf.Pi * 0.5f);
                     Vector3 n0 = flat ? N(fa) : N(pa), n1 = flat ? N(fa) : N(qa), n2 = flat ? N(fa) : N((pa + qa) * 0.5f);
-                    UsePattern(b, m.RoofMaterial);
+                    bool tiled = Tiled(m.RoofMaterial);
+                    if (tiled) UseToon(b); else UsePattern(b, m.RoofMaterial);
                     float s = b.UvScale;
+                    var col = tiled ? paint.Darkened(0.4f) : paint;
                     int v0 = b.Vert(e0 + Vector3.Up * th, n0, col, new Vector2(pa * re, slope) / s);
                     int v1 = b.Vert(e1 + Vector3.Up * th, n1, col, new Vector2(qa * re, slope) / s);
                     int v2 = b.Vert(tip, n2, col, new Vector2((pa + qa) * 0.5f * re, 0) / s);
@@ -482,9 +517,9 @@ namespace Hearthwick.Building
                     b.Triangle(e0, e1, c + Vector3.Up * apex, under, -n2);
                     if (flat) b.Quad(e0, e1, e1 + Vector3.Up * th, e0 + Vector3.Up * th, Palette.WoodDark, new Vector3(n2.X, 0, n2.Z).Normalized());   // fascia
                 }
-                if (m.RoofMaterial == Styles.Shells)
+                if (m.RoofMaterial == Styles.Shells || Tiled(m.RoofMaterial))
                 {
-                    // scallops over it, side by side (a pyramid corner has two flat sides, a round quarter one bent one)
+                    // scallops (or tiles) over it, side by side (a pyramid corner has two flat sides, a round quarter one bent one)
                     var l = line;
                     int sides = kind == RoofQuarter.Square ? 2 : 1;
                     for (int sd = 0; sd < sides; sd++)
@@ -498,18 +533,20 @@ namespace Hearthwick.Building
                             return E(i).Lerp(E(i + 1), x - i).Lerp(c + Vector3.Up * apex, t * 0.97f);
                         }
                         float flatA = a0 + (sd == 0 ? 0f : Mathf.Pi * 0.5f);
-                        Scallops(b, At, u => kind == RoofQuarter.Square ? N(flatA) : N(a0 + Mathf.Pi * 0.5f * u), _ => th, col, q * 19 + sd);
+                        Vector3 Nu(float u) => kind == RoofQuarter.Square ? N(flatA) : N(a0 + Mathf.Pi * 0.5f * u);
+                        if (Tiled(m.RoofMaterial)) Tiles(b, At, Nu, _ => th * 0.8f, m.RoofMaterial, paint, rd.Cx * 31 + rd.Cz * 17 + q * 19 + sd, !snow, snow ? 0.5f : 1f);
+                        else Scallops(b, At, Nu, _ => th, paint, q * 19 + sd);
                     }
                 }
                 // a rolled eave, as on the pitched roofs
                 var ep = new Vector3[line.Count]; var er = new float[line.Count];
-                for (int i = 0; i < line.Count; i++) { ep[i] = c + ADir(line[i].A) * line[i].R + Vector3.Up * (eave + th * 0.5f); er[i] = th * 0.5f + 0.05f; }
-                b.Sweep(ep, er, er, col.Darkened(0.12f), 12);
+                for (int i = 0; i < line.Count; i++) { ep[i] = c + ADir(line[i].A) * line[i].R + Vector3.Up * (eave + th * 0.5f); er[i] = th * 0.5f + (Tiled(m.RoofMaterial) ? -0.02f : 0.05f); }
+                b.Sweep(ep, er, er, Tiled(m.RoofMaterial) && m.RoofMaterial != "thatch" ? Palette.Wood : paint.Darkened(0.12f), Rich ? 8 : 12);
                 if (snow) SnowCap(b, c, line, eave + th, tip, rd.Cx * 31 + rd.Cz * 17 + q);
             }
             if (!any) return;
             UseToon(b);
-            b.Sphere(tip - Vector3.Up * 0.05f, 0.26f, col.Darkened(0.12f), 8, 12);
+            b.Sphere(tip - Vector3.Up * 0.05f, 0.26f, paint.Darkened(0.12f), 8, 12);
             if (snow) b.Sphere(tip + Vector3.Up * 0.1f, 0.3f, RoofSnow, 6, 10);
             b.Cylinder(tip + Vector3.Up * 0.15f, tip + Vector3.Up * 0.55f, 0.07f, 0.04f, Palette.Gold.Darkened(0.2f), 8);
             b.Sphere(tip + Vector3.Up * 0.63f, 0.12f, Palette.Gold, 6, 10);

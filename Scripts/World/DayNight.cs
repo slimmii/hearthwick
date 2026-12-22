@@ -103,11 +103,11 @@ namespace Hearthwick.World
         {
             K(0f,    "#141b42", "#2f3b72", "#3a4580", 0f,    "#8fa6e8", 0.28f, "#5d6fb0", 0.42f, "#56628f", "#252c55"),
             K(5f,    "#1c2655", "#4b4f88", "#6a5a90", 0.1f,  "#9aa8e0", 0.25f, "#6672b0", 0.42f, "#646a9a", "#2e3463"),
-            K(6.5f,  "#7090d0", "#ffbf94", "#ff9a62", 0.95f, "#ffb27a", 0.6f,  "#c9a4a8", 0.5f,  "#ffdcc0", "#a88db8"),
-            K(8f,    "#5a9ae2", "#d2e9f7", "#fff1d6", 0.35f, "#ffe8c4", 0.9f,  "#bcd2e8", 0.55f, "#fffaf0", "#b6c3e0"),
-            K(12f,   "#4a8fe6", "#c9e5fa", "#fffbea", 0.25f, "#fff6e6", 0.92f, "#c6dcf0", 0.58f, "#ffffff", "#b7c8e6"),
-            K(16f,   "#5394de", "#d3e7f4", "#fff0d2", 0.35f, "#ffeccc", 0.95f, "#c6d6e8", 0.56f, "#fffaf0", "#b9c4e0"),
-            K(18.5f, "#6680c6", "#ffb27e", "#ff8c52", 1f,    "#ffa060", 0.7f,  "#d0a0a0", 0.5f,  "#ffd2a6", "#9a80b2"),
+            K(6.5f,  "#7090d0", "#ffbf94", "#ff9a62", 0.95f, "#ffa866", 0.74f, "#a894bc", 0.44f,  "#ffdcc0", "#a88db8"),
+            K(8f,    "#5a9ae2", "#d2e9f7", "#fff1d6", 0.35f, "#ffdfae", 1.0f,  "#a3bce4", 0.44f, "#fffaf0", "#b6c3e0"),
+            K(12f,   "#4a8fe6", "#c9e5fa", "#fffbea", 0.25f, "#ffeed0", 1.02f, "#a8c2ea", 0.45f, "#ffffff", "#b7c8e6"),
+            K(16f,   "#5394de", "#d3e7f4", "#fff0d2", 0.35f, "#ffdfb0", 1.04f, "#a8bce2", 0.44f, "#fffaf0", "#b9c4e0"),
+            K(18.5f, "#6680c6", "#ffb27e", "#ff8c52", 1f,    "#ff9650", 0.84f, "#a88cb4", 0.44f,  "#ffd2a6", "#9a80b2"),
             K(20f,   "#343f80", "#b07a92", "#e8806e", 0.6f,  "#c08ab0", 0.32f, "#7a74b0", 0.4f,  "#c690a8", "#5a5890"),
             K(21.5f, "#151d44", "#2f3d72", "#3a4580", 0f,    "#8fa6e8", 0.28f, "#5d6fb0", 0.42f, "#56628f", "#252c55"),
             K(24f,   "#141b42", "#2f3b72", "#3a4580", 0f,    "#8fa6e8", 0.28f, "#5d6fb0", 0.42f, "#56628f", "#252c55"),
@@ -145,8 +145,8 @@ namespace Hearthwick.World
                 // the far terrain takes the colour of the sky behind it, so the mountains melt into the horizon
                 FogAerialPerspective = 0.6f,
                 AdjustmentEnabled = true,
-                AdjustmentSaturation = 1.04f,
-                AdjustmentContrast = 1.03f,
+                AdjustmentSaturation = 1.1f,
+                AdjustmentContrast = 1.08f,
             };
             Env = new WorldEnvironment { Environment = env, Name = "Environment" };
             AddChild(Env);
@@ -161,7 +161,8 @@ namespace Hearthwick.World
                 ShadowBias = 0.04f,
                 ShadowNormalBias = 2.0f,
                 ShadowBlur = 1.5f,
-                LightAngularDistance = 1.5f,
+                // (wider, the few samples of a soft shadow show as speckles)
+                LightAngularDistance = 0.5f,
             };
             AddChild(Sun);
             Apply();
@@ -235,7 +236,7 @@ namespace Hearthwick.World
             Sun.LookAtFromPosition(Vector3.Zero, -ld, Mathf.Abs(ld.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
             Sun.LightColor = light;
             Sun.LightEnergy = energy;
-            Sun.ShadowOpacity = Mathf.Lerp(0.75f, 0.45f, Night);
+            Sun.ShadowOpacity = Mathf.Lerp(0.86f, 0.5f, Night);
 
             SkyTop = top;
             SkyHorizon = hor;
@@ -323,11 +324,35 @@ namespace Hearthwick.World
                 env.FogSkyAffect = Mathf.Lerp(sky, 1f, sub);
             }
             if (sinceSkyPush >= SkyPushInterval) { sinceSkyPush = 0; PushSky(top, hor, light.Lightened(0.3f)); }
+            PushShade(hor, light, energy);
             RenderingServer.GlobalShaderParameterSet("hw_night", Night);
             RenderingServer.GlobalShaderParameterSet("hw_time", (float)Time.GetTicksMsec() / 1000f);
 
             int hr = (int)Hour;
             if (hr != lastHour) { lastHour = hr; Core.Events.Emit(Core.Events.HourChanged, hr); }
+        }
+
+        static readonly Color Turf = new(0.5f, 0.52f, 0.3f), SnowLit = new(0.86f, 0.9f, 1f);
+        Vector4 skyWas, bounceWas;
+
+        /// <summary>What the models' shaders take from the sky besides the lights themselves (Shaders/shade.gdshaderinc): its colour
+        /// for what shines, and the sun thrown back up by the ground, green in the valley, white over the snow.</summary>
+        void PushShade(Color hor, Color light, float energy)
+        {
+            var at = IsInsideTree() ? GetViewport()?.GetCamera3D()?.GlobalPosition : null;
+            float snow = at is { } p ? WorldLayout.North(p.X, p.Z) : 0f;
+            float open = 1f - Underground, dry = 1f - Submerged;
+            var sky = hor.Lerp(new Color(1f, 1f, 1f), 0.12f).SrgbToLinear() * (0.95f * (0.15f + 0.85f * open));
+            var ground = (Turf.Lerp(SnowLit, snow) * light).SrgbToLinear() * (energy * 0.62f * open);
+            if (Submerged > 0f)
+            {
+                var water = WaterColor.Lightened(0.25f).SrgbToLinear();
+                sky = sky.Lerp(water * 1.4f, Submerged);
+                ground = ground.Lerp(water * 0.5f, Submerged);
+            }
+            Vector4 s = new(sky.R, sky.G, sky.B, 1f), b = new(ground.R, ground.G, ground.B, dry);
+            if ((s - skyWas).LengthSquared() > 1e-7f) { skyWas = s; RenderingServer.GlobalShaderParameterSet("hw_sky", s); }
+            if ((b - bounceWas).LengthSquared() > 1e-7f) { bounceWas = b; RenderingServer.GlobalShaderParameterSet("hw_bounce", b); }
         }
 
         void PushSky(Color top, Color hor, Color sunColor)

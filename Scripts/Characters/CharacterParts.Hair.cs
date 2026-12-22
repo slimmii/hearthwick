@@ -17,14 +17,19 @@ namespace Hearthwick.Characters
         static void HairShell(MeshBuilder b, Appearance a, Shell s, Color? colour = null)
         {
             var hat = HatOf(a);
-            if (!float.IsNaN(hat.Covers)) s.Cap = hat.Covers;
+            if (!float.IsNaN(hat.Covers)) { s.Cap = hat.Covers; s.Circlet = hat.Circlet; }
             if (hat.Encloses)
             {
                 s.Cap = -1f;
                 for (int i = 0; i < s.Edge.Length; i++) s.Edge[i].y = Mathf.Max(s.Edge[i].y, s.Edge[i].deg < 60 ? s.Edge[i].y : -0.2f);
                 s.Flare = 0; s.Bump = null;
             }
-            s.Build(b, colour ?? a.HairC);
+            var c = colour ?? a.HairC;
+            if (!Rich || hat.Encloses || s.Under == 0) { s.Build(b, c); return; }
+            // the shell is the shade between the locks that lie on it
+            s.Build(b, c.Darkened(0.14f), 84);
+            LockRow(b, s, c, s.Under, s.LockW, s.LockD, 0.3f, s.Sweep, s.Flick, s.Seed * 10);
+            if (s.Over > 0) LockRow(b, s, c.Lightened(0.03f), s.Over, s.LockW * 0.95f, s.LockD, 0.06f, s.Sweep * 1.4f, s.Flick * 1.5f, s.Seed * 10 + 7, s.LockD * 0.75f, s.OverReach, 0.2f);
         }
 
         /// <summary>A lock swept along a Bezier curve from root to tip, flat against `up` (default away from the head), its

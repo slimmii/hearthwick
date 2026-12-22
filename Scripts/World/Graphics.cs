@@ -17,6 +17,8 @@
 //    Started, not by Preset: a change comes with the next start (GraphicsOption.AtStart).
 //    Only Lowest has them otherwise than High: there the triangles are what is slow, and a laptop that draws all it can
 //    gets hot and slows down to half. Each is a row of its own on the screen, so any of them can be had at any level;
+//  - how thick the short grass round the camera grows (Lawn: World/Lawn.cs; 0: none), and whether wood, cloth, fur and the
+//    ground show their grain (PlainSurfaces: Art/Mat.cs, Surface);
 //  - how far small things are drawn (Reach): every visibility range in the world that ends within ReachUpTo metres is
 //    brought in by it, a far stand-in starts that much sooner (so it still takes over where the near one stops), and
 //    what is seen from farther (landmarks, the far trees) stays as it was. Nodes made later are caught as they enter
@@ -40,7 +42,8 @@ namespace Hearthwick.World
         bool Ssao, bool Glow, bool Debanding, int ShadowAtlas, RenderingServer.ShadowQuality SoftShadows,
         DirectionalLight3D.ShadowMode ShadowSplits, float ShadowDistance, float Reach, bool DetailedWater,
         bool DepthPrepass = true, int MaxFps = 0, bool Pace = false, bool Exclusive = false,
-        bool Mobile = false, bool PlainShapes = false, bool SimpleAfar = false, bool HalfGrass = false, bool SmallShadows = true, bool CoarseWaves = false);
+        bool Mobile = false, bool PlainShapes = false, bool SimpleAfar = false, bool HalfGrass = false, bool SmallShadows = true, bool CoarseWaves = false,
+        float Lawn = 1f, bool PlainSurfaces = false);
 
     [GameFeature("graphics", 955)]
     public sealed partial class GraphicsFeature : Node, IGameFeature
@@ -54,13 +57,13 @@ namespace Hearthwick.World
         public static readonly GraphicsPreset Lowest = new("lowest", 960 * 540, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: false, Glow: false, Debanding: false, ShadowAtlas: 2048, RenderingServer.ShadowQuality.Hard,
             DirectionalLight3D.ShadowMode.Orthogonal, ShadowDistance: 40f, Reach: 0.4f, DetailedWater: false, DepthPrepass: false, MaxFps: 30,
-            Pace: true, Exclusive: true, Mobile: true, PlainShapes: true, SimpleAfar: true, HalfGrass: true, SmallShadows: false, CoarseWaves: true);
+            Pace: true, Exclusive: true, Mobile: true, PlainShapes: true, SimpleAfar: true, HalfGrass: true, SmallShadows: false, CoarseWaves: true, Lawn: 0f, PlainSurfaces: true);
         public static readonly GraphicsPreset Low = new("low", 1280 * 720, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: false, Glow: false, Debanding: false, ShadowAtlas: 2048, RenderingServer.ShadowQuality.Hard,
-            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 60f, Reach: 0.55f, DetailedWater: false);
+            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 60f, Reach: 0.55f, DetailedWater: false, Lawn: 0.4f, PlainSurfaces: true);
         public static readonly GraphicsPreset Medium = new("medium", 1920 * 1080, Viewport.Scaling3DModeEnum.Fsr, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: true, Glow: true, Debanding: true, ShadowAtlas: 4096, RenderingServer.ShadowQuality.SoftVeryLow,
-            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 85f, Reach: 0.8f, DetailedWater: true);
+            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 85f, Reach: 0.8f, DetailedWater: true, Lawn: 0.7f);
         public static readonly GraphicsPreset High = new("high", 2560 * 1440, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Msaa2X,
             Viewport.ScreenSpaceAAEnum.Disabled, Ssao: true, Glow: true, Debanding: true, ShadowAtlas: 4096, RenderingServer.ShadowQuality.SoftLow,
             DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 110f, Reach: 1f, DetailedWater: true);
@@ -251,6 +254,7 @@ namespace Hearthwick.World
 
         public override void _Process(double delta)
         {
+            Art.PlainMeshes.Apply(1.5);
             // (a frame late: what is made sets its ranges before or just after it is added)
             if (fresh.Count == 0) return;
             float reach = Preset.Reach;
@@ -364,7 +368,9 @@ namespace Hearthwick.World
                     ("try_atlas", S.Num("Trial, not kept: the sun's shadow atlas size.")),
                     ("try_distance", S.Num("Trial, not kept: the sun's shadow distance.")),
                     ("try_splits", S.Num("Trial, not kept: 1, 2 or 4 shadow splits.")),
-                    ("try_soft", S.Num("Trial, not kept: the soft shadow quality, 0 (hard) to 5."))), async (c, a) =>
+                    ("try_soft", S.Num("Trial, not kept: the soft shadow quality, 0 (hard) to 5.")),
+                    ("try_angle", S.Num("Trial, not kept: how wide the sun is, in degrees (its shadows' edges blur with the distance).")),
+                    ("try_blur", S.Num("Trial, not kept: the blur of the shadows' edges."))), async (c, a) =>
                 {
                     if (a.Has("level")) Choose(Parse(a.Str("level")));
                     if (a.Has("option"))
@@ -379,6 +385,8 @@ namespace Hearthwick.World
                     if (world.Time?.Sun is { } tsun)
                     {
                         if (a.OptNum("try_distance") is double td) tsun.DirectionalShadowMaxDistance = (float)td;
+                        if (a.OptNum("try_angle") is double tg) tsun.LightAngularDistance = (float)tg;
+                        if (a.OptNum("try_blur") is double tb) tsun.ShadowBlur = (float)tb;
                         if (a.OptNum("try_splits") is double tp) tsun.DirectionalShadowMode = tp >= 4 ? DirectionalLight3D.ShadowMode.Parallel4Splits
                             : tp >= 2 ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Orthogonal;
                     }

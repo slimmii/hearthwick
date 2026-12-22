@@ -97,6 +97,7 @@ namespace Hearthwick.Runestones
                 if (s.Cave >= 0 && !caves) continue;
                 var n = new StoneNode { Name = "Rune_" + s.Rune.Id, Feature = this, Stone = s };
                 n.Transform = new Transform3D(new Basis(Vector3.Up, s.Yaw), new Vector3(s.At.X, s.Ground - 0.02f, s.At.Z));
+                if (s.Look == StoneLook.Green) { World.Lawn.KeepOff(s.ToWorld(-0.1f, -s.Thick - 0.6f), 0.62f); World.Lawn.KeepOff(s.ToWorld(0.1f, -s.Thick - 1.12f), 0.5f); }
                 n.Rock = new MeshInstance3D { Name = "Stone", Mesh = RuneMeshes.Stone(s), VisibilityRangeEnd = s.Cave >= 0 ? 70f : Sight };
                 n.AddChild(n.Rock);
                 n.Light = new MeshInstance3D { Name = "Light", Mesh = RuneMeshes.Light(s), MaterialOverride = glowMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = LightSight };

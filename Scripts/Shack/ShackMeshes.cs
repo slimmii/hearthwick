@@ -33,7 +33,7 @@ namespace Hearthwick.Shack
         static Color Shade(Color c, float s) => s >= 0f ? c.Lightened(s) : c.Darkened(-s);
         static Color Wood(int seed) => Shade(Drift[(int)(H(seed, 1) * 4)], (H(seed, 2) - 0.5f) * 0.12f);
 
-        public static ArrayMesh Build(int steps)
+        public static ArrayMesh Build(int steps, Func<float, float, float> ground = null)
         {
             var b = new MeshBuilder();
             DeckAndStairs(b, steps);
@@ -41,6 +41,7 @@ namespace Hearthwick.Shack
             Roof(b);
             Furniture(b);
             Outside(b);
+            ShackDress.Build(b, ground ?? ((_, _) => 0f));
             return b.ToMesh();
         }
 
@@ -146,7 +147,7 @@ namespace Hearthwick.Shack
         const float HL = 3.55f, HB = 3.05f, HullH = 1.35f, HZ = -Porch / 2 + 0.1f;
 
         /// <summary>The hull, keel up: u along it (-1 stern .. 1 bow), v from one gunwale over the keel to the other.</summary>
-        static Vector3 HullAt(float u, float v, float off = 0f)
+        internal static Vector3 HullAt(float u, float v, float off = 0f)
         {
             float f = u > 0.1f ? 1f - 0.97f * Mathf.Pow((u - 0.1f) / 0.9f, 2.6f) : 1f - 0.22f * Mathf.Pow((0.1f - u) / 1.1f, 2f);
             float a = v * Mathf.Pi / 2f, up = Mathf.Max(0f, Mathf.Cos(a)), sd = Mathf.Sin(a);

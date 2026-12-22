@@ -62,7 +62,7 @@ namespace Hearthwick.Building
         /// <summary>From how far the lot is drawn as its far stand-in (metres; the graphics level brings it in), and the
         /// grid its walls and roofs are clustered on for it (Art/MeshClusters.cs).</summary>
         static readonly float FarFrom = GraphicsFeature.Started.SimpleAfar ? 120f : 180f;
-        const float FarCell = 0.35f;
+        static readonly float FarCell = GraphicsFeature.Started.SimpleAfar ? 0.55f : 0.45f;
         /// <summary>--no-far-lots: lots have no far stand-in (to compare).</summary>
         static readonly bool NoFar = Core.Args.Has("no-far-lots");
         /// <summary>The far stand-in: every floor's walls and roofs in one simpler mesh, shown beyond FarFrom (it is the
@@ -259,7 +259,7 @@ namespace Hearthwick.Building
                 src.Add((r.Mesh, at * r.Transform));
             }
             var surfaces = Art.MeshClusters.Take(src);
-            if (surfaces.Count == 0) { far.Mesh = null; farReady = false; ApplyView(); return; }
+            if (surfaces.Count == 0) { far.Mesh = null; farReady = false; FarTriangles = 0; ApplyView(); return; }
             System.Threading.Tasks.Task.Run(() =>
             {
                 var done = surfaces.Select(x => Art.MeshClusters.Cluster(x, FarCell)).ToList();

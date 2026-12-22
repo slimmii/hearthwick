@@ -11,7 +11,49 @@ namespace Hearthwick.Art
         static Shader toon;
         static readonly Dictionary<string, ShaderMaterial> cache = new();
 
-        public static Shader ToonShader => toon ??= GD.Load<Shader>("res://Shaders/toon.gdshader");
+        public static Shader ToonShader => toon ??= Surface("res://Shaders/toon.gdshader");
+
+        /// <summary>A shader that has a plain version (SURFACE_SIMPLE: no grain, no faint highlights, fewer readings of its textures),
+        /// which is the one on the Low and the Lowest level (PlainSurfaces).</summary>
+        public static Shader Surface(string path)
+        {
+            var full = GD.Load<Shader>(path);
+            if (!World.GraphicsFeature.Started.PlainSurfaces) return full;
+            var plain = new Shader { Code = "#define SURFACE_SIMPLE\n" + full.Code };
+            lock (plains) plains[plain] = path;
+            return plain;
+        }
+        // (a plain version is made here and has no path of its own: which file it is of)
+        static readonly Dictionary<Shader, string> plains = new();
+        static string FileOf(Shader sh) { lock (plains) return plains.TryGetValue(sh, out var path) ? path : sh.ResourcePath; }
+
+        /// <summary>What a material is to a mesh builder, worked out once: whether it is a toon one (its vertex alpha is the
+        /// finish), whether it is one without a pattern (its UVs are for the grain), what its pattern is made of (Auto: goes by
+        /// the colour), and whether the creases are shaded on it (not on what shines of itself).</summary>
+        sealed record Traits(bool Toon, bool Plain, Finish Finish, bool Shaded);
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Material, Traits> traits = new();
+
+        static Traits Of(Material m) => traits.GetValue(m, static k =>
+        {
+            if (k is not ShaderMaterial s || s.Shader is not { } sh) return new Traits(false, false, Finish.Auto, false);
+            string file = FileOf(sh);
+            bool isToon = file == "res://Shaders/toon.gdshader";
+            float Num(string name) => s.GetShaderParameter(name) is var v && v.VariantType == Variant.Type.Float ? (float)v : 0f;
+            bool shines = isToon && (Num("night_emission") > 0f || (s.GetShaderParameter("emission") is var e && e.VariantType == Variant.Type.Color));
+            string pattern = null;
+            lock (patterns) patterns.TryGetValue(k, out pattern);
+            var finish = pattern switch
+            {
+                "stone" or "brick" or "cobble" or "slate" => Finish.Stone, "planks" or "boards" or "shingles" => Finish.Wood, "rooftiles" => Finish.Clay,
+                "chainmail" => Finish.Metal, "weave" or "quilt" => Finish.Cloth, "scales" => Finish.Wet, "thatch" => Finish.Straw, _ => Finish.Auto,
+            };
+            return new Traits(isToon, isToon && Num("pattern_mix") <= 0f, finish, !shines && (isToon || file is "res://Shaders/foliage.gdshader" or "res://Shaders/sealife.gdshader"));
+        });
+        static readonly Dictionary<Material, string> patterns = new();
+
+        public static (bool Toon, bool Plain) Kind(Material m) { var t = Of(m); return (t.Toon, t.Plain); }
+        public static Finish FinishOf(Material m) => Of(m).Finish;
+        public static bool TakesShade(Material m) => Of(m).Shaded;
 
         /// <summary>Plain vertex-coloured toon material (shared).</summary>
         public static ShaderMaterial Toon => Get("toon", () => New());
@@ -22,6 +64,7 @@ namespace Hearthwick.Art
             var m = New();
             m.SetShaderParameter("pattern", ProcTex.Get(pattern));
             m.SetShaderParameter("pattern_mix", mix);
+            lock (patterns) patterns[m] = pattern;
             return m;
         });
 
@@ -30,7 +73,7 @@ namespace Hearthwick.Art
         public static ShaderMaterial Fishy(bool scales) => Get("fishy:" + scales, () =>
         {
             var m = New();
-            if (scales) { m.SetShaderParameter("pattern", ProcTex.Get("scales")); m.SetShaderParameter("pattern_mix", 0.85f); }
+            if (scales) { m.SetShaderParameter("pattern", ProcTex.Get("scales")); m.SetShaderParameter("pattern_mix", 0.85f); lock (patterns) patterns[m] = "scales"; }
             m.SetShaderParameter("rim", scales ? 0.75f : 0.5f);
             m.SetShaderParameter("sea_glow", scales ? 0.35f : 0.28f);
             return m;
@@ -92,7 +135,12 @@ namespace Hearthwick.Art
             return g;
         }
 
-        static ShaderMaterial New() => new ShaderMaterial { Shader = ToonShader };
+        static ShaderMaterial New()
+        {
+            var m = new ShaderMaterial { Shader = ToonShader };
+            m.SetShaderParameter("detail_tex", ProcTex.Detail);
+            return m;
+        }
 
         static ShaderMaterial Get(string key, System.Func<ShaderMaterial> make)
         {

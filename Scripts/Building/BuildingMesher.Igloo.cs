@@ -3,7 +3,8 @@
 // the mortar showing between; an entrance tunnel at each door slot, cut through the shell; ice panes at the window
 // slots; a vent at the top and drifts round its foot. The courses up to about head height are the walls (and cut down
 // in build mode), the rest is the roof, which hides like a roof does when the player is inside. No door leaves.
-// Sketched in Blender first: tools/blender_sketch/igloo.py mirrors this file.
+// Sketched in Blender first: tools/blender_sketch/igloo.py mirrors this file. What it looks like where Rich is
+// BuildingMesher.IglooLook.cs.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -147,10 +148,12 @@ namespace Hearthwick.Building
         {
             var c = RoundCentre(rd);
             float rm = rd.R * T, h = Dome.Shell * 0.5f;
-            var core = WallPaint(room.WallColor);
+            var core = SnowOf(WallPaint(room.WallColor));
             var inner = WallPaint(room.InteriorColor);
-            var mortar = MortarColor(core);
+            var mortar = Rich ? ColdOf(core) : IcyOf(core);
             int seed = rd.Cx * 31 + rd.Cz * 17;
+            float yFloor = FloorY(rd.Level);
+            var windows = Rich ? WindowAngles(m, rd) : null;
             bool Keep(Vector3 p) => !InPassage(c, rm, p, doors, 0.06f);
             (Vector3, Vector3) Outer(float a, float tt) => (DomeAt(c, rm, tt, a, h), DomeNormal(c, rm, tt, a));
             UseToon(b);
@@ -164,6 +167,7 @@ namespace Hearthwick.Building
                 for (int i = 0; i < n; i++)
                 {
                     float a0 = sh + i * da;
+                    if (Rich) { IceBlock(b, Outer, a0, a0 + da, t0, t1, core, seed * 700 + k * 61 + i, Math.Max(2, Mathf.RoundToInt(da * rMid / 0.28f)), p => Keep(p) && !InPane(c, p, windows, yFloor)); continue; }
                     Pillow(b, (u, v) => Outer(u, v), a0, a0 + da, t0, t1, BlockColor(core, Hash01(seed * 7 + k, i)), nu, 2, Keep);
                 }
             }
@@ -193,6 +197,7 @@ namespace Hearthwick.Building
                     }
                 }
             if (k1 < t.Length - 1) return;
+            if (Rich) { IglooCrown(b, rd, t, core, Dome.Height(rm) * Se(t[k0]).S, seed); return; }
             // the cap (a fan of snow over the last course) and the vent at the top: a ring of snow round a dark hole
             float tc = t[t.Length - 2];
             var apex = DomeAt(c, rm, Mathf.Pi * 0.5f, 0, h);
@@ -243,6 +248,8 @@ namespace Hearthwick.Building
                 }
             }
             UseToon(b);
+            if (!Rich) return;
+            foreach (float a in WindowAngles(m, rd)) IceWindow(b, rd, a, y0, rd.Cx * 31 + rd.Cz * 17 + Mathf.RoundToInt(a * 50));
         }
 
         /// <summary>An entrance tunnel at a door slot: an arch of blocks from the dome out to its mouth, its rolled lip,
@@ -253,9 +260,9 @@ namespace Hearthwick.Building
             float rm = rd.R * T, h = Dome.Shell * 0.5f;
             var d = ADir(a); var xa = ATan(a);
             float s1 = Dome.Mouth(rm);
-            var core = WallPaint(room.WallColor);
+            var core = SnowOf(WallPaint(room.WallColor));
             var inner = WallPaint(room.InteriorColor);
-            var mortar = MortarColor(core);
+            var mortar = Rich ? ColdOf(core) : IcyOf(core);
             const int nt = 14;
             Vector3 At(float x, float y, float s) => c + xa * x + d * s + Vector3.Up * y;
             UseToon(b);
@@ -289,6 +296,13 @@ namespace Hearthwick.Building
                 for (int k = 0; k < rings; k++)
                 {
                     float v0 = (float)k / rings, v1 = (float)(k + 1) / rings;
+                    if (Rich)
+                    {
+                        // (its last ring goes under the arch of ice)
+                        float past = (j & 1) == 0 ? 0f : 0.5f / rings;
+                        IceBlock(b, P, 0f, 1f, Mathf.Max(0f, v0 - past), k == rings - 1 ? 1f : v1 - past, core, seed + j * 17 + k * 5, 1);
+                        continue;
+                    }
                     var col = BlockColor(core, Hash01(seed, j, k));
                     if ((j + k) % 2 == 1) Pillow(b, P, 0f, 1f, v0, v1, col, 1, 2);
                     else { Pillow(b, P, 0f, 0.5f, v0, v1, col, 1, 2); Pillow(b, P, 0.5f, 1f, v0, v1, col.Lerp(BlockColor(core, 1f), 0.2f), 1, 2); }
@@ -298,19 +312,24 @@ namespace Hearthwick.Building
                 var m2 = At(xB * (1 - mm), yB * (1 - mm), s1); var m3 = At(xA * (1 - mm), yA * (1 - mm), s1);
                 b.Quad(m0, m1, m2, m3, mortar, (xa * (xA + xB) + Vector3.Up * (yA + yB)).Normalized());
             }
+            if (Rich) { IceMouth(b, At, xa, d, s1, core, seed); if (r != null) ByTheMouth(b, At, xa, d, s1, seed); }
             // the mouth: the end of the shell, and a rolled lip of snow over it
-            var lip = new List<Vector3>(); var lw = new List<float>(); var ups = new List<Vector3>();
-            for (int j = 0; j <= nt; j++)
+            else Lip();
+            void Lip()
             {
-                float tt = Mathf.Pi * j / nt;
-                var (xi, yi) = Arch(tt, Dome.TunW, Dome.TunH); var (xo, yo) = Arch(tt, wo, ho);
-                lip.Add(At((xi + xo) * 0.5f, (yi + yo) * 0.5f, s1 + 0.02f)); lw.Add(Dome.TunT * 0.62f); ups.Add(d);
-                if (j == nt) break;
-                float t2 = Mathf.Pi * (j + 1) / nt;
-                var (xi2, yi2) = Arch(t2, Dome.TunW, Dome.TunH); var (xo2, yo2) = Arch(t2, wo, ho);
-                b.Quad(At(xi, yi, s1), At(xo, yo, s1), At(xo2, yo2, s1), At(xi2, yi2, s1), core, d);
+                var lip = new List<Vector3>(); var lw = new List<float>(); var ups = new List<Vector3>();
+                for (int j = 0; j <= nt; j++)
+                {
+                    float tt = Mathf.Pi * j / nt;
+                    var (xi, yi) = Arch(tt, Dome.TunW, Dome.TunH); var (xo, yo) = Arch(tt, wo, ho);
+                    lip.Add(At((xi + xo) * 0.5f, (yi + yo) * 0.5f, s1 + 0.02f)); lw.Add(Dome.TunT * 0.62f); ups.Add(d);
+                    if (j == nt) break;
+                    float t2 = Mathf.Pi * (j + 1) / nt;
+                    var (xi2, yi2) = Arch(t2, Dome.TunW, Dome.TunH); var (xo2, yo2) = Arch(t2, wo, ho);
+                    b.Quad(At(xi, yi, s1), At(xo, yo, s1), At(xo2, yo2, s1), At(xi2, yi2, s1), core, d);
+                }
+                b.Sweep(lip, lw, lw, RoofSnow, 8, ups);
             }
-            b.Sweep(lip, lw, lw, RoofSnow, 8, ups);
             // the floor: on through the shell at the room's floor, then a ramp down to the ground
             var fc = WallPaint(room.FloorColor);
             float sFlat = Dome.Radius(rm) + h, sEnd = s1 + 0.3f;
@@ -342,6 +361,7 @@ namespace Hearthwick.Building
             int seed = rd.Cx * 31 + rd.Cz * 17;
             int n = Math.Max(8, Mathf.RoundToInt(Mathf.Tau * ro / 0.75f));
             UseToon(b);
+            if (Rich) { SnowBank(b, rd, doors, seed); return; }
             for (int i = 0; i < n; i++)
             {
                 float a = Mathf.Tau * (i + 0.5f * Hash01(seed, i, 3)) / n;

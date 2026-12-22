@@ -95,7 +95,7 @@ namespace Hearthwick.Shack
             Spot = ShackSpot.Get(w.HF);
             if (Spot == null) { GD.PrintErr("[shack] no place for the shack on this coast"); return; }
             var xf = new Transform3D(new Basis(Vector3.Up, Spot.Yaw), new Vector3(Spot.At.X, Spot.Ground, Spot.At.Z));
-            AddChild(new MeshInstance3D { Name = "Hut", Mesh = ShackMeshes.Build(Spot.Steps), Transform = xf, VisibilityRangeEnd = 700f });
+            AddChild(new MeshInstance3D { Name = "Hut", Mesh = ShackMeshes.Build(Spot.Steps, (x, z) => { var p = xf * new Vector3(x, 0f, z); return (xf.AffineInverse() * new Vector3(p.X, w.HF.Height(p.X, p.Z), p.Z)).Y; }), Transform = xf, VisibilityRangeEnd = 700f });
             Shapes(xf);
             lantern = new OmniLight3D
             {
@@ -131,6 +131,13 @@ namespace Hearthwick.Shack
                 Box(new(s * w / 2, deck + wall / 2, 0), new(0.14f, wall, d));
                 Post(s * (w / 2 - 0.02f), deck, z0 + 0.2f, 0.12f, wall);
             }
+            // the rope rails and what stands on the sand (ShackDress.cs)
+            foreach (int s in new[] { -1, 1 })
+            {
+                Box(new(s * (ShackDress.GateX + w / 2) / 2, deck + ShackDress.RailH / 2, ShackDress.RailZ), new(w / 2 - ShackDress.GateX, ShackDress.RailH, 0.08f));
+                Box(new(s * (w / 2 - 0.04f), deck + ShackDress.RailH / 2, z0 + porch / 2), new(0.08f, ShackDress.RailH, porch));
+            }
+            foreach (var (at, r, h) in ShackDress.Things) Post(at.X, -0.2f, at.Y, r, h + 0.2f);
             // the hull, in three steps up to its keel
             float hz = -porch / 2 + 0.1f;
             Box(new(0, deck + wall + 0.35f, hz - 2.45f), new(5.6f, 0.5f, 0.5f));

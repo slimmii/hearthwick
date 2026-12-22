@@ -91,6 +91,9 @@ namespace Hearthwick.Trains
         void Track()
         {
             var sleeper = new InstKind { Id = "sleeper", Mesh = SleeperMesh(), VisibleTo = 240f, Chunk = 64f, Shadow = false };
+            // stones of the ballast between the sleepers, a few sets of them by turns
+            var stones = new InstKind[3];
+            for (int i = 0; i < stones.Length; i++) stones[i] = new InstKind { Id = "ballast" + i, Mesh = BallastMesh(i), VisibleTo = 70f, Chunk = 64f, Shadow = false };
             const float chunk = 64f;
             int chunks = (int)MathF.Ceiling(rail.Length / chunk);
             for (int k = 0; k < chunks; k++)
@@ -123,9 +126,11 @@ namespace Hearthwick.Trains
                         }
                     }
                 }
-                for (float s = s0 + 0.3f; s < s1; s += 0.68f)
+                int nth = 0;
+                for (float s = s0 + 0.3f; s < s1; s += 0.68f, nth++)
                 {
                     var p = P(s); var f = Fwd(s);
+                    if (!hf.OnRailBridge(s)) inst.Add(stones[(nth * 7 + k) % 3], new Transform3D(Basis.LookingAt((nth & 1) == 0 ? f : -f, Vector3.Up), P(s + 0.34f) + Vector3.Down * 0.2f));
                     inst.Add(sleeper, new Transform3D(Basis.LookingAt(f, Vector3.Up), p + Vector3.Down * 0.155f));
                 }
                 if (b.IsEmpty) continue;
@@ -140,92 +145,86 @@ namespace Hearthwick.Trains
             var b = new MeshBuilder();
             b.Box(Vector3.Zero, new Vector3(1.95f, 0.12f, 0.24f), Sleeper);
             foreach (float sx in new[] { -1f, 1f })
-                b.Box(new Vector3(sx * Railway.Gauge * 0.5f, 0.065f, 0), new Vector3(0.16f, 0.02f, 0.2f), Palette.Iron);
+            {
+                float x = sx * Railway.Gauge * 0.5f;
+                b.Box(new Vector3(x, 0.065f, 0), new Vector3(0.24f, 0.02f, 0.2f), Palette.Iron);
+                foreach (float d in new[] { -1f, 1f })
+                    foreach (float z in new[] { -0.06f, 0.06f }) b.Rivet(new Vector3(x + d * 0.085f, 0.075f, z), Vector3.Up, 0.022f, Palette.Iron.Lightened(0.15f));
+                // the ends are bound with an iron strap
+                b.Box(new Vector3(sx * 0.9f, 0f, 0), new Vector3(0.05f, 0.13f, 0.25f), Palette.Iron);
+            }
+            return b.ToMesh();
+        }
+
+        /// <summary>The stones lying between two sleepers and off their ends (their top at y 0).</summary>
+        static Mesh BallastMesh(int seed)
+        {
+            var b = new MeshBuilder { Bevel = 0f };
+            int n = Fittings.Rich ? 22 : 8;
+            for (int i = 0; i < n; i++)
+            {
+                float h = Faceted.H(seed, i), r = 0.045f + 0.045f * Faceted.H(seed + 7, i), x = (Faceted.H(seed + 3, i) - 0.5f) * 2.7f, z = (Faceted.H(seed + 5, i) - 0.5f) * (Mathf.Abs(x) < 1f ? 0.36f : 0.66f);
+                var c = h < 0.3f ? Gravel.Darkened(0.16f) : h < 0.7f ? Gravel : Gravel.Lightened(0.22f);
+                using (b.Of(Finish.Stone)) b.Lump(new Vector3(x, r * 0.1f - Mathf.Max(0f, Mathf.Abs(x) - 1.2f) * 0.2f, z), new Vector3(r * 1.2f, r * 0.8f, r), c, seed * 31 + i, 0, 0.3f, buried: q => q.Y < -0.3f * r);
+            }
             return b.ToMesh();
         }
 
         // ------------------------------------------------------------------ bridges
 
+        /// <summary>A bridge under every stretch of the line that is not on the ground (RailBridgeMeshes): a stone viaduct where it lies
+        /// high, an iron bridge where it lies low, each bay a node of its own.</summary>
         void Bridges()
         {
             int idx = 0;
             foreach (var (from, to) in hf.RailBridges)
             {
-                var b = new MeshBuilder();
                 float span = to - from;
                 if (span < 1f) continue;
-                float maxDrop = 0;
+                float drop = 0;
                 for (float s = from; s <= to; s += 2f)
                 {
                     var p = P(s);
-                    maxDrop = MathF.Max(maxDrop, p.Y - world.Terrain.HeightAt(p));
+                    drop = MathF.Max(drop, p.Y - world.Terrain.HeightAt(p));
                 }
-                bool stone = maxDrop > 7f;
-                var deckCol = stone ? Palette.Stone : Palette.WoodDark;
+                bool stone = drop > 7f;
+                var at = P((from + to) * 0.5f);
+                var line = new BridgeLine(P, Side, p => world.Terrain.HeightAt(p), p => hf.WaterAt(p.X, p.Z) is var w && float.IsNaN(w) ? -999f : w, WorldLayout.Snowy(new P2(at.X, at.Z)));
+                int bays = Math.Max(1, (int)MathF.Round(span / (stone ? 10f : 11f)));
+                for (int i = 0; i < bays; i++)
+                {
+                    var b = new MeshBuilder();
+                    float s0 = from + span * i / bays, s1 = from + span * (i + 1) / bays;
+                    if (stone) RailBridgeMeshes.Viaduct(b, line, s0, s1, drop, i, i == bays - 1);
+                    else RailBridgeMeshes.Iron(b, line, s0, s1, drop, i, i == 0, i == bays - 1);
+                    var mi = b.ToInstance($"RailBridge_{idx}_{i}");
+                    mi.VisibilityRangeEnd = 900f;
+                    AddChild(mi);
+                }
+                idx++;
+                // what one bumps into: the deck, the railings, the piers
                 for (float s = from; s < to - 0.01f; s += 2f)
                 {
                     float sn = MathF.Min(s + 2f, to);
                     var a = P(s); var c = P(sn);
                     var ra = Side(s); var rc = Side(sn);
                     var mid = (a + c) * 0.5f;
-                    var fwd = (c - a).Normalized();
-                    var basis = Basis.LookingAt(fwd, Vector3.Up);
+                    var basis = Basis.LookingAt((c - a).Normalized(), Vector3.Up);
                     float seg = a.DistanceTo(c);
-                    using (b.PushXf(new Transform3D(basis, mid)))
-                    {
-                        if (stone) { b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone"); }
-                        else { b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks"); }
-                        b.Box(new Vector3(0, -0.45f, 0), new Vector3(3.1f, 0.5f, seg + 0.02f), deckCol);
-                        b.Use(Mat.Toon); b.UvScale = 1f;
-                        // side girders (iron) or a stone parapet
-                        foreach (float sx in new[] { -1f, 1f })
-                        {
-                            if (stone) b.Box(new Vector3(sx * 1.48f, 0.0f, 0), new Vector3(0.22f, 0.45f, seg + 0.02f), Palette.Stone.Lightened(0.06f));
-                            else
-                            {
-                                b.Box(new Vector3(sx * 1.48f, -0.32f, 0), new Vector3(0.12f, 0.9f, seg + 0.02f), TrainMeshes.LocoDark);
-                                b.Box(new Vector3(sx * 1.48f, 0.15f, 0), new Vector3(0.22f, 0.06f, seg + 0.02f), TrainMeshes.LocoDark.Lightened(0.08f));
-                            }
-                        }
-                    }
-                    // railings
                     foreach (float sx in new[] { -1f, 1f })
                     {
                         var r0 = a + ra * (sx * 1.62f); var r1 = c + rc * (sx * 1.62f);
-                        b.Cylinder(r0 + Vector3.Up * 0.05f, r0 + Vector3.Up * 1.0f, 0.04f, 0.04f, Palette.Iron, 6);
-                        b.Beam(r0 + Vector3.Up * 0.98f, r1 + Vector3.Up * 0.98f, 0.06f, 0.06f, Palette.Iron);
-                        b.Beam(r0 + Vector3.Up * 0.55f, r1 + Vector3.Up * 0.55f, 0.04f, 0.04f, Palette.Iron);
                         shapes.Box(new Transform3D(basis, (r0 + r1) * 0.5f + Vector3.Up * 0.55f), new Vector3(0.12f, 1.1f, seg));
                     }
                     shapes.Box(new Transform3D(basis, mid + Vector3.Down * 0.45f), new Vector3(3.1f, 0.5f, seg));
                 }
-                // piers down to the ground every ~10 m, abutments at the ends
-                int piers = Math.Max(1, (int)MathF.Round(span / 10f));
-                for (int i = 0; i <= piers; i++)
+                for (int i = 0; i <= bays; i++)
                 {
-                    float s = from + span * i / piers;
-                    var p = P(s);
-                    float ground = world.Terrain.HeightAt(p) - 1.2f;
-                    float top = p.Y - 0.7f;
-                    if (top - ground < 0.4f) continue;
-                    bool end = i == 0 || i == piers;
-                    var basis = Basis.LookingAt(Fwd(s), Vector3.Up);
-                    using (b.PushXf(new Transform3D(basis, new Vector3(p.X, (top + ground) * 0.5f, p.Z))))
-                    {
-                        b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");
-                        float h = top - ground;
-                        if (end) b.Box(Vector3.Zero, new Vector3(3.6f, h, 2.4f), Palette.Stone);
-                        else
-                        {
-                            b.Box(new Vector3(0, -h * 0.25f, 0), new Vector3(3.2f, h * 0.5f, 1.9f), Palette.Stone.Darkened(0.04f));
-                            b.Box(new Vector3(0, h * 0.25f, 0), new Vector3(2.8f, h * 0.5f, 1.5f), Palette.Stone);
-                        }
-                        b.Use(Mat.Toon); b.UvScale = 1f;
-                    }
+                    float s = from + span * i / bays; var p = P(s);
+                    float foot = world.Terrain.HeightAt(p) - 1.2f, top = p.Y - 0.7f;
+                    if (top - foot < 0.4f) continue;
+                    shapes.Box(new Transform3D(Basis.LookingAt(Fwd(s), Vector3.Up), new Vector3(p.X, (top + foot) * 0.5f, p.Z)), new Vector3(3.2f, top - foot, RailBridgeMeshes.Pier));
                 }
-                var mi = b.ToInstance($"RailBridge_{idx++}");
-                mi.VisibilityRangeEnd = 900f;
-                AddChild(mi);
             }
         }
 
@@ -292,7 +291,9 @@ namespace Hearthwick.Trains
                 var p = P(along); var r = Side(along) * side;
                 var at = new Vector3(p.X, platY, p.Z) + r * d;
                 var xf = new Transform3D(Basis.LookingAt(-r, Vector3.Up).Rotated(Vector3.Up, Mathf.DegToRad(yawExtra)).Scaled(Vector3.One * scale), at);
+                PropMeshes.InSnow = WorldLayout.Snowy(new P2(at.X, at.Z));
                 using (b.PushXf(xf)) PropMeshes.Build(b, id, -1, (int)(along * 7));
+                PropMeshes.InSnow = false;
                 b.Use(Mat.Toon); b.UvScale = 1f;
                 // the platform's benches can be sat on (World/Seats.cs)
                 Seats.AddProp(this, id, -1, xf);

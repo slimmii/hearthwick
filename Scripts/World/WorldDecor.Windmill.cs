@@ -81,22 +81,23 @@ namespace Hearthwick.World
             var root = mill = new Node3D { Name = "Windmill", Position = new Vector3(c.X, y0, c.Z), RotationDegrees = new Vector3(0, yawDeg, 0) };
             AddChild(root);
             var plaster = Palette.Hex("#f4ead6");
-            var sack = Palette.Hex("#e9dcc0");
-            var flour = Palette.Hex("#fbf6ea");
             float f = MillFloor, h = MillDoorHalf, rDoor = MillOuter(f);
             Func<float, float> outer = MillOuter;
 
             // ---- below the cut: the stone foot, the walls with the doorway, the floor, the step, the low windows, the room
             var b = new MeshBuilder();
+            bool snow = WorldLayout.Snowy(c);
+            PropMeshes.InSnow = snow;
             b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");
-            Shell(b, 0, Mathf.Tau, -0.6f, f, Palette.Stone, 0.55f, y => MillFootR - 0.1f * (y + 0.6f) / 1.1f, false, true);
+            Shell(b, 0, Mathf.Tau, -0.6f, f, Rich ? BuildingMesher.StoneMortar : Palette.Stone, 0.55f, y => MillFootR - 0.02f - 0.1f * (y + 0.6f) / 1.1f, false, true);
             // the doorstep, a quarter below the floor, down into the ground in front of the door
             const float stepZ = -(MillR0 + 0.55f);
             var stepAt = new Vector3(0, 0, stepZ);
             var stepWorld = root.Transform * stepAt;
             float ground = world.HF.Height(stepWorld.X, stepWorld.Z) - y0;
             float stepLow = Mathf.Min(ground, 0f) - 0.4f;
-            b.Box(new Vector3(0, (stepLow + 0.25f) * 0.5f, stepZ), new Vector3(MillDoorW + 0.4f, 0.25f - stepLow, 0.7f), Palette.StoneDark);
+            b.Use(Mat.Toon); b.UvScale = 1f;
+            using (b.Of(Finish.Stone)) b.RoundBox(new Vector3(0, (stepLow + 0.25f) * 0.5f, stepZ), new Vector3(MillDoorW + 0.5f, 0.25f - stepLow, 0.7f), 0.05f, Palette.Stone.Lightened(0.08f), 2);
             b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
             b.Cylinder(new Vector3(0, f - 0.12f, 0), new Vector3(0, f, 0), MillR0 - 0.15f, MillR0 - 0.15f, Palette.WoodLight, 24, false, true);
             b.Use(Mat.Pattern("plaster")); b.UvScale = ProcTex.Metres("plaster");
@@ -104,20 +105,16 @@ namespace Hearthwick.World
             Shell(b, -h, h, f + MillDoorH, MillCut, plaster, MillWallT, outer, false, true);
             Shell(b, h, Mathf.Tau - h, f + MillDoorH, MillCut, plaster, MillWallT, outer, false, true);
             b.Use(Mat.Toon); b.UvScale = 1f;
-            // the door frame: posts in the reveals and a lintel over them
+            // the door frame: posts in the reveals and a lintel over them (inside; outside it is stones, MillFootLook)
             foreach (float s in new[] { -1f, 1f })
-                b.Box(new Vector3(s * (MillDoorW / 2 + 0.07f), f + MillDoorH / 2, -rDoor + 0.12f), new Vector3(0.14f, MillDoorH, MillWallT + 0.1f), Palette.WoodDark);
-            b.Box(new Vector3(0, f + MillDoorH + 0.08f, -MillOuter(f + MillDoorH) + 0.12f), new Vector3(MillDoorW + 0.42f, 0.18f, MillWallT + 0.12f), Palette.WoodDark);
+                b.RoundBox(new Vector3(s * (MillDoorW / 2 + 0.05f), f + MillDoorH / 2, -rDoor + 0.26f), new Vector3(0.14f, MillDoorH, MillWallT - 0.02f), 0.03f, Palette.WoodDark, 1);
+            b.RoundBox(new Vector3(0, f + MillDoorH + 0.08f, -MillOuter(f + MillDoorH) + 0.22f), new Vector3(MillDoorW + 0.36f, 0.18f, MillWallT), 0.03f, Palette.WoodDark, 1);
             MillWindow(b, 1.9f, 1.95f);
             MillWindow(b, -2.2f, 1.95f);
-            // the lantern by the door outside, on a bracket out of the wall
-            b.Box(new Vector3(OutLampX, 2.45f, (OutLampWallZ + OutLampZ) / 2), new Vector3(0.06f, 0.06f, OutLampWallZ - OutLampZ), Palette.Iron);
-            b.Box(new Vector3(OutLampX, 2.25f, OutLampZ), new Vector3(0.22f, 0.04f, 0.22f), Palette.Iron);
-            b.Box(new Vector3(OutLampX, 1.97f, OutLampZ), new Vector3(0.2f, 0.04f, 0.2f), Palette.Iron);
-            b.Use(Mat.NightGlow);
-            b.Box(new Vector3(OutLampX, 2.1f, OutLampZ), new Vector3(0.16f, 0.24f, 0.16f), Palette.Glass);
-            b.Use(Mat.Toon);
-            MillRoom(b, sack, flour);
+            MillFootLook(b, snow);
+            // the lantern by the door outside
+            DecorMeshes.WallLamp(b, new Vector3(OutLampX, 2.1f, OutLampWallZ - 0.02f), Vector3.Right, Vector3.Forward);
+            MillRoom(b);
             root.AddChild(b.ToInstance("WindmillMesh"));
 
             // ---- the loft (Cut..Cut2): the walls, its floor with the hatch, the windows there, what stands in it
@@ -137,7 +134,8 @@ namespace Hearthwick.World
             u.Quad(new Vector3(MillHatchX1, rimY, MillHatchZ0), new Vector3(MillHatchX1, rimY, zw1), new Vector3(MillHatchX1, MillLoft, zw1), new Vector3(MillHatchX1, MillLoft, MillHatchZ0), rim, Vector3.Left);
             MillWindow(u, 0f, 4.4f);
             MillWindow(u, 2.6f, 4.6f);
-            MillLoftRoom(u, sack);
+            MillLoftRoom(u);
+            MillStage(u, snow);
             millMid = u.ToInstance("WindmillLoft");
             root.AddChild(millMid);
 
@@ -145,13 +143,11 @@ namespace Hearthwick.World
             var t = new MeshBuilder();
             t.Use(Mat.Pattern("plaster")); t.UvScale = ProcTex.Metres("plaster");
             Shell(t, 0, Mathf.Tau, MillCut2, MillY1, plaster, MillWallT, outer, false);
-            t.Use(Mat.Pattern("thatch")); t.UvScale = ProcTex.Metres("thatch") * 0.6f;
-            t.Cylinder(new Vector3(0, MillY1 - 0.2f, 0), new Vector3(0, MillY1 + 2.6f, 0), MillR1 + 0.5f, 0.38f, Palette.Straw.Darkened(0.05f), 16);
             t.Use(Mat.Toon); t.UvScale = 1f;
-            t.Sphere(new Vector3(0, MillY1 + 2.7f, 0), 0.4f, Palette.Straw.Darkened(0.15f), 6, 10);
-            t.Cylinder(new Vector3(0, MillY1 - 0.3f, 0), new Vector3(0, MillY1 - 0.05f, 0), MillR1 + 0.15f, MillR1 + 0.15f, Palette.WoodDark, 16);
-            MillWindow(t, 0.7f, 6.6f);
-            t.Cylinder(new Vector3(0, MillAxleY, -(MillR1 - 0.35f)), new Vector3(0, MillAxleY, -(MillR1 + 0.8f)), 0.34f, 0.3f, Palette.WoodDark, 10);
+            MillWindow(t, 0.7f, 6.6f, true, false);
+            MillWindow(t, -0.9f, 6.9f, true, false);
+            MillWindow(t, 2.6f, 7.0f, true, false);
+            MillCap(t, snow);
             millTop = t.ToInstance("WindmillTop");
             root.AddChild(millTop);
 
@@ -159,27 +155,11 @@ namespace Hearthwick.World
             millShaft = new Node3D { Name = "Shaft" };
             root.AddChild(millShaft);
             var sh = new MeshBuilder();
-            sh.Use(Mat.Pattern("stone")); sh.UvScale = ProcTex.Metres("stone");
-            sh.Cylinder(new Vector3(0, f + 0.66f, 0), new Vector3(0, f + 0.82f, 0), 0.78f, 0.78f, Palette.Stone, 16);
-            sh.Use(Mat.Toon); sh.UvScale = 1f;
-            sh.Box(new Vector3(0, f + 0.83f, 0), new Vector3(1.4f, 0.03f, 0.1f), Palette.StoneDark);
-            sh.Cylinder(new Vector3(0, f + 0.82f, 0), new Vector3(0, MillCut + 0.1f, 0), 0.11f, 0.11f, Palette.WoodDark, 8);
-            sh.Cylinder(new Vector3(0, MillCut - 0.3f, 0), new Vector3(0, MillCut - 0.18f, 0), 0.42f, 0.42f, Palette.Wood, 12);
-            for (int k = 0; k < 10; k++)
-            {
-                float a = Mathf.Tau * k / 10;
-                sh.Box(new Vector3(Mathf.Sin(a) * 0.44f, MillCut - 0.36f, Mathf.Cos(a) * 0.44f), new Vector3(0.07f, 0.1f, 0.07f), Palette.WoodDark);
-            }
+            MillShaftLook(sh);
             millShaft.AddChild(sh.ToInstance("ShaftMesh"));
             // (on through the loft, with the great wheel overhead)
             var sm = new MeshBuilder();
-            sm.Cylinder(new Vector3(0, MillCut + 0.1f, 0), new Vector3(0, MillCut2, 0), 0.11f, 0.11f, Palette.WoodDark, 8);
-            sm.Cylinder(new Vector3(0, MillCut2 - 0.3f, 0), new Vector3(0, MillCut2 - 0.16f, 0), 0.38f, 0.38f, Palette.Wood, 12);
-            for (int k = 0; k < 8; k++)
-            {
-                float a = Mathf.Tau * k / 8;
-                sm.Box(new Vector3(Mathf.Sin(a) * 0.4f, MillCut2 - 0.12f, Mathf.Cos(a) * 0.4f), new Vector3(0.08f, 0.14f, 0.08f), Palette.WoodDark);
-            }
+            MillShaftLoftLook(sm);
             millShaftMid = sm.ToInstance("ShaftLoftMesh");
             millShaft.AddChild(millShaftMid);
 
@@ -188,13 +168,7 @@ namespace Hearthwick.World
             millDoor = new Node3D { Name = "Door", Position = new Vector3(MillDoorW / 2 - 0.02f, f, hingeZ) };
             root.AddChild(millDoor);
             var d = new MeshBuilder();
-            float leafW = MillDoorW - 0.06f;
-            d.Use(Mat.Pattern("planks")); d.UvScale = ProcTex.Metres("planks");
-            d.Box(new Vector3(-leafW / 2, MillDoorH / 2 - 0.02f, 0), new Vector3(leafW, MillDoorH - 0.06f, 0.07f), Palette.Wood);
-            d.Use(Mat.Toon); d.UvScale = 1f;
-            foreach (float yy in new[] { 0.35f, MillDoorH - 0.45f })
-                d.Box(new Vector3(-leafW / 2, yy, -0.045f), new Vector3(leafW - 0.06f, 0.1f, 0.03f), Palette.WoodDark);
-            d.Sphere(new Vector3(-leafW + 0.14f, 1.0f, -0.07f), 0.05f, Palette.Gold, 4, 6);
+            MillDoorLook(d);
             millDoor.AddChild(d.ToInstance("DoorMesh"));
             millDoorAt = new Vector3(0, f + 1f, hingeZ);
 
@@ -254,7 +228,7 @@ namespace Hearthwick.World
             millMidBody = new StaticBody3D { Name = "WindmillLoftBody", CollisionLayer = Terrain.LayerBuilding, CollisionMask = 0 };
             root.AddChild(millMidBody);
             into = millMidBody;
-            var floorOnly = new MeshBuilder { Coarse = 1 };   // (walked on: alike at every graphics level)
+            var floorOnly = new MeshBuilder { Coarse = 1, Bevel = 0f };   // (walked on: alike at every graphics level)
             LoftFloor(floorOnly, MillLoft, rLoft, Palette.Wood);
             Shape(new ConcavePolygonShape3D { Data = floorOnly.Faces(), BackfaceCollision = true }, Transform3D.Identity);
             float rc2 = MillOuter(MillLoft + 0.7f) - 0.2f;
@@ -285,6 +259,7 @@ namespace Hearthwick.World
             AddLight(root.Transform * (lamp + new Vector3(0, f + 1.9f, 0)), new PropMeshes.PropLight(Vector3.Zero, new Color(1f, 0.78f, 0.5f), 1.1f, 4.5f));
             AddLight(root.Transform * (MillLoftLamp + new Vector3(0, -0.05f, 0)), new PropMeshes.PropLight(Vector3.Zero, new Color(1f, 0.78f, 0.5f), 1.0f, 4f));
 
+            PropMeshes.InSnow = false;
             MillSails(root);
         }
 
@@ -326,135 +301,16 @@ namespace Hearthwick.World
             }
         }
 
-        /// <summary>The loft: the grain bin with its chute down to the hopper, sacks, a crate, a lantern on a bracket.</summary>
-        static void MillLoftRoom(MeshBuilder b, Color sack)
-        {
-            float f = MillLoft;
-            b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
-            b.Box(new Vector3(-0.72f, f + 0.35f, -0.15f), new Vector3(0.7f, 0.7f, 0.9f), Palette.Wood);
-            b.Box(new Vector3(MillCrateX, f + 0.3f, 0.1f), new Vector3(0.6f, 0.6f, 0.6f), Palette.WoodLight);
-            b.Use(Mat.Toon); b.UvScale = 1f;
-            b.Box(new Vector3(-0.72f, f + 0.71f, -0.15f), new Vector3(0.6f, 0.02f, 0.8f), Palette.Straw);
-            foreach (float s in new[] { -1f, 1f })
-            {
-                b.Box(new Vector3(-0.72f, f + 0.35f, -0.15f + s * 0.46f), new Vector3(0.76f, 0.08f, 0.04f), Palette.WoodDark);
-                b.Box(new Vector3(MillCrateX, f + 0.3f, 0.1f + s * 0.2f), new Vector3(0.62f, 0.62f, 0.05f), Palette.Wood);
-            }
-            b.Beam(new Vector3(-0.4f, f + 0.25f, -0.15f), new Vector3(-0.12f, f + 0.02f, -0.15f), 0.16f, 0.12f, Palette.WoodDark);
-            foreach (var (x, z, yaw) in MillLoftSacks) Sack(b, new Vector3(x, f, z), yaw, sack);
-            var lamp = MillLoftLamp;
-            var wall = YDir(-0.9f) * (MillOuter(lamp.Y) - MillWallT) + new Vector3(0, lamp.Y + 0.21f, 0);
-            b.Beam(wall, lamp + new Vector3(0, 0.21f, 0), 0.04f, 0.04f, Palette.Iron);
-            b.Box(lamp + new Vector3(0, 0.15f, 0), new Vector3(0.2f, 0.04f, 0.2f), Palette.Iron);
-            b.Box(lamp + new Vector3(0, -0.14f, 0), new Vector3(0.2f, 0.04f, 0.2f), Palette.Iron);
-            b.Use(Mat.NightGlow);
-            b.Box(lamp, new Vector3(0.15f, 0.26f, 0.15f), Palette.Glass);
-            b.Use(Mat.Toon);
-        }
-
-        /// <summary>A window through the wall (its glass shows inside and out), facing yaw a at height wy.</summary>
-        static void MillWindow(MeshBuilder b, float a, float wy)
-        {
-            float r = MillOuter(wy);
-            using (b.PushXf(new Transform3D(new Basis(Vector3.Up, a), YDir(a) * (r - MillWallT / 2) + new Vector3(0, wy, 0))))
-            {
-                b.RoundBox(Vector3.Zero, new Vector3(0.7f, 0.9f, MillWallT + 0.14f), 0.04f, Palette.WoodDark, 2);
-                b.Use(Mat.NightGlow);
-                b.Box(Vector3.Zero, new Vector3(0.5f, 0.68f, MillWallT + 0.18f), Palette.Glass);
-                b.Use(Mat.Toon);
-                b.Box(new Vector3(0, 0, -MillWallT / 2 - 0.1f), new Vector3(0.06f, 0.7f, 0.04f), Palette.WoodDark);
-                b.Box(new Vector3(0, 0, MillWallT / 2 + 0.1f), new Vector3(0.06f, 0.7f, 0.04f), Palette.WoodDark);
-            }
-        }
-
-        /// <summary>The ground floor: the tun, the hopper on its horse, the flour spout, sacks, the ladder, a bench, a barrel and
-        /// a lantern on a bracket.</summary>
-        static void MillRoom(MeshBuilder b, Color sack, Color flour)
-        {
-            float f = MillFloor;
-            b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
-            b.Cylinder(new Vector3(0, f, 0), new Vector3(0, f + 0.55f, 0), 0.95f, 0.95f, Palette.Wood, 8, false, false);
-            b.Use(Mat.Toon); b.UvScale = 1f;
-            b.Cylinder(new Vector3(0, f + 0.55f, 0), new Vector3(0, f + 0.62f, 0), 1.0f, 1.0f, Palette.WoodDark, 8);
-            b.Cylinder(new Vector3(0, f + 0.62f, 0), new Vector3(0, f + 0.66f, 0), 0.82f, 0.82f, flour, 16, false, true);
-            // the hopper on its horse
-            foreach (float sx in new[] { -0.6f, 0.6f })
-                foreach (float sz in new[] { -0.45f, 0.45f })
-                    b.Beam(new Vector3(sx, f + 0.62f, sz), new Vector3(sx * 0.7f, f + 1.55f, sz * 0.7f), 0.07f, 0.07f, Palette.WoodDark);
-            b.Beam(new Vector3(-0.42f, f + 1.5f, -0.32f), new Vector3(-0.42f, f + 1.5f, 0.32f), 0.06f, 0.06f, Palette.WoodDark);
-            b.Beam(new Vector3(0.42f, f + 1.5f, -0.32f), new Vector3(0.42f, f + 1.5f, 0.32f), 0.06f, 0.06f, Palette.WoodDark);
-            b.Cylinder(new Vector3(0, f + 1.45f, 0), new Vector3(0, f + 1.95f, 0), 0.17f, 0.6f, Palette.Wood, 4, true, false);
-            b.Cylinder(new Vector3(0, f + 1.9f, 0), new Vector3(0, f + 1.92f, 0), 0.55f, 0.55f, Palette.Straw, 4, false, true);
-            // the flour spout and a sack under it
-            b.Beam(new Vector3(0.85f, f + 0.42f, 0), new Vector3(1.2f, f + 0.25f, 0), 0.12f, 0.08f, Palette.WoodDark);
-            Sack(b, new Vector3(1.35f, f, -0.1f), 0f, sack);
-            int k = 0;
-            foreach (var (sa, sr) in MillSacks) Sack(b, YDir(sa) * sr + new Vector3(0, f, 0), sa + k++ * 0.4f, sack);
-            // the ladder along the back wall, up through the hatch (its rails stand on above the loft's floor)
-            foreach (float s in new[] { -0.25f, 0.25f })
-            {
-                b.Beam(new Vector3(MillLadFootX, f, MillLadZ + s), new Vector3(MillLadTopX, MillLadTop, MillLadZ + s), 0.05f, 0.07f, Palette.Wood);
-                b.Sphere(new Vector3(MillLadTopX, MillLadTop + 0.01f, MillLadZ + s), 0.05f, Palette.Wood.Darkened(0.12f), 4, 6);
-            }
-            for (float y = f + 0.3f; y < MillLadTop - 0.1f; y += 0.3f)
-                b.Beam(new Vector3(MillLadX(y), y, MillLadZ - 0.25f), new Vector3(MillLadX(y), y, MillLadZ + 0.25f), 0.045f, 0.045f, Palette.WoodLight);
-            // a bench and a barrel by the left wall
-            var p = YDir(1.35f) * MillBenchR;
-            using (b.PushXf(new Transform3D(new Basis(Vector3.Up, 1.35f + Mathf.Pi / 2), p + new Vector3(0, f, 0))))
-            {
-                b.Box(new Vector3(0, 0.42f, 0), new Vector3(1.2f, 0.07f, 0.36f), Palette.Wood);
-                foreach (float s in new[] { -0.5f, 0.5f }) b.Box(new Vector3(s, 0.2f, 0), new Vector3(0.08f, 0.4f, 0.3f), Palette.WoodDark);
-            }
-            p = YDir(0.75f) * MillBarrelR;
-            b.Lathe(p + new Vector3(0, f, 0), new[] { new Vector2(0, 0), new Vector2(0.28f, 0), new Vector2(0.33f, 0.42f), new Vector2(0.28f, 0.85f), new Vector2(0, 0.85f) }, Palette.Wood, 12);
-            foreach (float yy in new[] { 0.15f, 0.7f })
-                b.Cylinder(p + new Vector3(0, f + yy, 0), p + new Vector3(0, f + yy + 0.05f, 0), 0.31f, 0.31f, Palette.Iron, 12, false, false);
-            // a lantern on a bracket, right of the door
-            var wallIn = YDir(-0.75f) * (MillOuter(2.3f) - MillWallT);
-            var lamp = YDir(-0.75f) * (MillOuter(2.3f) - MillWallT - 0.2f);
-            b.Beam(wallIn + new Vector3(0, f + 2.12f, 0), lamp + new Vector3(0, f + 2.12f, 0), 0.04f, 0.04f, Palette.Iron);
-            b.Box(lamp + new Vector3(0, f + 2.06f, 0), new Vector3(0.2f, 0.04f, 0.2f), Palette.Iron);
-            b.Box(lamp + new Vector3(0, f + 1.77f, 0), new Vector3(0.2f, 0.04f, 0.2f), Palette.Iron);
-            b.Use(Mat.NightGlow);
-            b.Box(lamp + new Vector3(0, f + 1.91f, 0), new Vector3(0.15f, 0.26f, 0.15f), Palette.Glass);
-            b.Use(Mat.Toon);
-        }
-
-        static void Sack(MeshBuilder b, Vector3 at, float yaw, Color col)
-        {
-            using (b.PushXf(new Transform3D(new Basis(Vector3.Up, yaw), at)))
-            {
-                b.RoundBox(new Vector3(0, 0.3f, 0), new Vector3(0.5f, 0.6f, 0.4f), 0.15f, col, 2);
-                b.Cylinder(new Vector3(0, 0.58f, 0), new Vector3(0, 0.7f, 0), 0.09f, 0.05f, col.Darkened(0.1f), 8);
-            }
-        }
-
-        /// <summary>The sails: four lattice arms with cloth, turning on the axle.</summary>
+        /// <summary>The sails, turning on the axle.</summary>
         void MillSails(Node3D root)
         {
-            sails = new Node3D { Name = "Sails", Position = new Vector3(0, MillAxleY, -(MillR1 + 0.9f)) };
-            root.AddChild(sails);
+            // (the shaft rises a little toward its sails, as a mill's does: their tips pass clear of the stage)
+            var axle = new Node3D { Name = "Axle", Position = new Vector3(0, MillAxleY + 0.06f, -(MillR1 + 0.95f)), RotationDegrees = new Vector3(7f, 0, 0) };
+            root.AddChild(axle);
+            sails = new Node3D { Name = "Sails" };
+            axle.AddChild(sails);
             var sb = new MeshBuilder();
-            var cloth = Palette.Hex("#f6efe0");
-            sb.Cylinder(new Vector3(0, 0, 0.1f), new Vector3(0, 0, -0.35f), 0.38f, 0.32f, Palette.WoodDark, 10);
-            sb.Sphere(new Vector3(0, 0, -0.38f), 0.2f, Palette.Gold, 6, 8);
-            for (int i = 0; i < 4; i++)
-            {
-                using (sb.PushXf(new Transform3D(new Basis(Vector3.Back, i * Mathf.Pi * 0.5f), Vector3.Zero)))
-                {
-                    sb.Beam(new Vector3(0, 0.2f, -0.2f), new Vector3(0, 6.6f, -0.2f), 0.18f, 0.14f, Palette.Wood);
-                    // the lattice frame on one side of the stock
-                    float x0 = 0.12f, x1 = 1.35f;
-                    for (int k = 0; k <= 9; k++)
-                    {
-                        float yy = 1.0f + k * 0.62f;
-                        sb.Beam(new Vector3(x0, yy, -0.22f), new Vector3(x1, yy, -0.22f), 0.05f, 0.05f, Palette.WoodLight);
-                    }
-                    sb.Beam(new Vector3(x1, 1.0f, -0.22f), new Vector3(x1, 6.6f, -0.22f), 0.06f, 0.06f, Palette.WoodLight);
-                    sb.Quad(new Vector3(x0, 1.0f, -0.18f), new Vector3(x1 - 0.03f, 1.0f, -0.18f), new Vector3(x1 - 0.03f, 6.55f, -0.18f), new Vector3(x0, 6.55f, -0.18f), cloth, Vector3.Forward);
-                    sb.Quad(new Vector3(x0, 1.0f, -0.17f), new Vector3(x1 - 0.03f, 1.0f, -0.17f), new Vector3(x1 - 0.03f, 6.55f, -0.17f), new Vector3(x0, 6.55f, -0.17f), cloth.Darkened(0.1f), Vector3.Back);
-                }
-            }
+            MillSailsLook(sb);
             sails.AddChild(sb.ToInstance("SailsMesh"));
         }
 

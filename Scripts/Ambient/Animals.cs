@@ -73,10 +73,14 @@ namespace Hearthwick.Ambient
         /// <summary>Hidden (and not animated) farther than this from the player.</summary>
         public virtual float ShowRange => 110f;
 
+        /// <summary>What it was made from: a look may go by it without a throw of its dice (rnd), which what it does next goes by.</summary>
+        protected int Seed;
+
         public void Setup(GameWorld w, WorldPlan p, P2 home, float radius, int seed)
         {
             world = w; plan = p; Home = home; Radius = radius;
             rnd = new Random(seed);
+            Seed = seed;
             Build();
             Casters(this);
             var start = PickTarget(home, radius * 0.8f) ?? home;
@@ -355,7 +359,8 @@ namespace Hearthwick.Ambient
         protected override void Build()
         {
             int look = rnd.Next(Feathers.Length);
-            if (!looks.TryGetValue(look, out var m)) looks[look] = m = Meshes(Feathers[look]);
+            if (look is 1 or 2 && Seed % 3 == 0) look += Feathers.Length;     // a cock
+            if (!looks.TryGetValue(look, out var m)) looks[look] = m = AnimalMeshes.Chicken(Feathers[look % Feathers.Length], look >= Feathers.Length);
             body = new Node3D { Name = "Body", Position = new Vector3(0, 0.22f, 0) };
             AddChild(body);
             body.AddChild(Part(m.Body, "BodyMesh"));
@@ -372,8 +377,6 @@ namespace Hearthwick.Ambient
                 legs.Add(leg);
             }
         }
-
-        static (Mesh, Mesh, Mesh) Meshes(Color f) => AnimalMeshes.Chicken(f);
 
         protected override void Animate(float dt)
         {
@@ -446,8 +449,9 @@ namespace Hearthwick.Ambient
     public sealed partial class Sheep : Animal
     {
         public override bool Leadable => true;
-        static (Mesh Body, Mesh Head, Mesh Leg) mesh;
-        static bool built;
+        static readonly Dictionary<int, (Mesh Body, Mesh Head, Mesh Leg)> looks = new();
+        /// <summary>Which of AnimalMeshes.Sheep's looks (-1: by its seed).</summary>
+        public int Look = -1;
         protected override float WalkSpeed => 0.55f;
         protected override float RunSpeed => 1.8f;
         protected override float FleeRadius => 2.6f;
@@ -457,8 +461,9 @@ namespace Hearthwick.Ambient
 
         protected override void Build()
         {
-            if (!built) { mesh = Meshes(); built = true; }
             float s = rnd.NextDouble() < 0.25 ? 0.7f : 1f;   // some lambs
+            int look = Look >= 0 ? Look : ((int)((uint)Seed * 2654435761u >> 16 & 0xffff) % 8) switch { 0 => 3, 1 or 2 => 1, 3 when s == 1f => 2, _ => 0 };   // one in eight is a ram, one brown
+            if (!looks.TryGetValue(look, out var mesh)) looks[look] = mesh = Meshes(look);
             Scale = Vector3.One * s;
             body = new Node3D { Name = "Body", Position = new Vector3(0, 0.54f, 0) };
             AddChild(body);
@@ -476,7 +481,7 @@ namespace Hearthwick.Ambient
             }
         }
 
-        static (Mesh, Mesh, Mesh) Meshes() => AnimalMeshes.Sheep();
+        static (Mesh, Mesh, Mesh) Meshes(int look) => AnimalMeshes.Sheep(look);
 
         protected override void NextState()
         {
