@@ -216,6 +216,8 @@ namespace Hearthwick.Trains
             }
             public float InteractRadius => 2.4f;
             public string InteractPrompt => Loc.T("Drive the train");
+            public string InteractTitle => Loc.T("Locomotive");
+            public string InteractVerb => Loc.T("Drive");
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && !f.Train.Driven && MathF.Abs(f.Train.Speed) < StillSpeed;
             public void Interact(PlayerCharacter p) => f.EnterCab();
         }

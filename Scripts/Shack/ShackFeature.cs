@@ -58,6 +58,8 @@ namespace Hearthwick.Shack
         public Vector3 InteractPoint => GlobalPosition;
         public float InteractRadius => 1.9f;
         public string InteractPrompt => Shack.HasCrystal ? Loc.T("Choose your tail in the mirror") : Loc.T("Look in the mirror");
+        public string InteractTitle => Loc.T("Mirror");
+        public string InteractVerb => Shack.HasCrystal ? Loc.T("Choose your tail") : Loc.T("Look");
         public Vector3 MarkerPoint => GlobalPosition + Vector3.Up * 0.5f;
         public void Interact(PlayerCharacter p) => Shack.Look();
     }

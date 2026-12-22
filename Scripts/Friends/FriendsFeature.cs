@@ -303,7 +303,7 @@ namespace Hearthwick.Friends
         {
             if (IsOpen || Focused is not IBefriendable f) yield break;
             string why = Problem(f, null);
-            yield return PlayerAction.Key(GiveKey, Loc.F("Give {0} a gift", f.FriendName), ActionSlot.Focus, -80, why == null ? null : Loc.F(why, f.FriendName));
+            yield return PlayerAction.Key(GiveKey, Loc.F("Give {0} a gift", f.FriendName), ActionSlot.Focus, -80, why == null ? null : Loc.F(why, f.FriendName)) with { Short = Loc.T("Give a gift"), About = f.FriendName };
         }
 
         public void Open(IBefriendable f)

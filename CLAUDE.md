@@ -210,7 +210,7 @@ README.md has the overview, controls and the extension points.
   mermaid marks one out (`PlotController.Recheck`) or builds there (`LotNode.NeedsTail`). `LotNode.Sea` sets
   `LotModel.Sea` on every model it is given (in no save): every room there is a sea room (`Model/SeaStyle.cs`: `NewRoom`,
   and `Dress` for templates and rolls, which refurnishes them; a roll stays under the surface, `Under`). Its materials
-  are offered only at sea, the land's only on land (`Styles.ForSea`, `Offered`; `BuildPanel.Suit` / `Fits`): walls of
+  are offered only at sea, the land's only on land (`Styles.ForSea`, `Offered`; each tool's `Suit`): walls of
   sea stones (`seastone`: `BuildingMesher.SeaWalls.cs`, pebbles in courses, a frieze of scallops, barnacles and
   starfish, twisted shell columns at the corners, rocks at the foot, portholes for windows, a door that is an arch
   under a scallop fan with a kelp curtain and no leaf), mother-of-pearl inside (`nacre`), a floor of shell sand
@@ -269,9 +269,22 @@ README.md has the overview, controls and the extension points.
   A yaw of y faces `(-sin y, 0, -cos y)`.
 - **Building grid:** a tile is 1.5 m. Lot-local tiles have z = 0 at the lot's front edge, toward the road. Edge ids
   look like `H0:3,3` / `V0:3,4` (`Building/Model/LotModel.cs`). The model is engine-free: no Godot types in `Model/`.
-- **Painting rooms** (build mode's Outside walls, Inside walls and Floors: `BuildController.Paint`): a room's outside
+- **Build mode** (`Building/`; the screen is `UI/ModeFrame.cs`, below) is made of lists, `BuildTools.cs`: the groups down the
+  left (`BuildGroup`: hand, houses, rooms, furniture, paint, garden, residents, remove), the tools in them (a page's tabs)
+  and the shelves furniture stands on (`PropShelf`, a `PropInfo.Category`; a category without one gets a shelf by itself).
+  A tool is a `BuildTool` (`Tools/`): what pointing shows (`Hover`), what a click or drag does (`Press`, `Release`), why it
+  cannot (`Wrong`, in the bar), what its page has to pick from (`Page`), its keys (`Actions`), buttons over what is chosen
+  (`Quick`). A new tool is a class and one `Add`; the panel (`BuildPanel.cs`), the number keys, the MCP's `build_tool` and
+  the help follow. `BuildController` holds the lot, the level, what is picked, undo and the pointer, and knows no tool by
+  name; `BuildController.Pick.cs` finds the `BuildThing` under the pointer (furniture, a door, a fence, a room). The hand
+  (`HandTool`) chooses and changes what stands there through `Model/LotModel.Edit.cs` (`MoveProp`, `TurnProp`,
+  `ColorProp`, `ChangeOpening`): each says false and changes nothing where it does not fit; what is dragged is hidden
+  (`LotNode.HideProp`) and shown where it would go, the model is the lot's own until it is put down. Pictures on the cards
+  are rendered once from the real meshes (`BuildPictures.cs`). A tool's `Suit` swaps what it holds for what the lot takes
+  (sea or land, snow). Plot mode (`PlotController.cs`, `PlotPanel.cs`) has the same frame.
+- **Painting rooms** (the paint tools, `Building/Tools/PaintTools.cs`): a room's outside
   walls (`WallStyle`, `WallColor`), its inside walls (`InteriorStyle`, a finish of `Styles.Interiors`; `InteriorColor`)
-  and its floor are separate. The room pointed at is shown painted before the click (`TryOn`: a copy of the model,
+  and its floor are separate. The room pointed at is shown painted before the click (`BuildController.TryOn`: a copy of the model,
   `LotNode.ShowLook` swaps in that floor's walls, floor and roofs from `BuildingMesher.Painted`; the lot's model,
   collision and save stay its own until the click, and a `Rebuild` ends the look). The plain finish is written into
   no save (no `interior` key), so lots saved before finishes read and write as they were.
@@ -592,19 +605,37 @@ README.md has the overview, controls and the extension points.
     `versions_ms` are what making the meshes cost).
 - **Colours** are authored in sRGB as vertex colours. The toon and terrain shaders convert them to linear, so keep
   that when writing a shader.
-- **The minimap** (`UI/Minimap.cs`, O: near, far, off, kept in `user://settings.cfg`): a round cut of the map's sheet
-  under the clock, turned with the camera, with every `IMapMarks` mark (beyond its edge: on the rim with the distance),
+- **The minimap** (`UI/Minimap.cs`, O or the menu's settings: near, far, off, kept in `user://settings.cfg`): a round cut of the map's sheet
+  under the plaque with the hour and the place, turned with the camera, with every `IMapMarks` mark (beyond its edge: on the rim with the distance),
   so a new kind of mark shows on both. A mark may face a way (`MapMark.Yaw`) and have a colour (`Tint`): the other
   players are `MapSign.Player` marks (`Net/NetFeature.Map.cs`), never merged with others standing by. It takes the sheet through `MapFeature.Glance`, which paints a new one off the
   main thread after `GroundChanged` and shows the old one till then. What else goes in the top right corner keeps
   under `MinimapView.Bottom`. MCP `game_state.minimap`.
-- **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud.cs`): every key's meaning here and now is a
+- **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud*.cs`): every key's meaning here and now is a
   `PlayerAction` yielded by whoever owns it (`IActionSource`: a feature, the thing in focus, the thing ridden;
   `Player/PlayerMoves.cs` for walking, swimming, ladders, cliffs). The slot says where it shows: `Focus` / `Context` in the
-  action bar (greyed with `Blocked`, the reason), `Move` / `Global` in the strip at the bottom left (`More`: only with F1),
-  `Note` as a line over the bar. The interact key's own line is the focus's `InteractPrompt`; the marker floats at its
-  `MarkerPoint`, and Tab picks another of `GameWorld.InReach`. A new key gets an action there, never a line in the HUD.
-  MCP `game_state.actions` lists them.
+  action bar at the bottom centre (greyed with `Blocked`, the reason), `Page` (`PlayerAction.Page`, with an icon and `News`,
+  a count of new things) as a button in the dock at the bottom right and a tile in the menu, `Deed` (`PlayerAction.Deed`:
+  anywhere, about nothing in particular) on the wheel (`UI/ActionWheel.cs`: Tab held, or tapped with one thing in reach) and in the menu,
+  `Move` as keys at the bottom left for some seconds when the way one moves changes, `Global` only with F1, `Note` as
+  words on the bar's ribbon. The interact key's own line is the focus's `InteractPrompt` ("Talk to Maple": the MCP and agents
+  read it); give the thing an `InteractTitle` ("Maple", the ribbon) and an `InteractVerb` ("Talk"), and an action about it a
+  `Short` and `About`, so the bar need not say the name on every key. The marker floats at its `MarkerPoint`, and Tab picks
+  another of `GameWorld.InReach`. A new key gets an action there, never a line in the HUD. `Collect` runs every frame: keep
+  a source cheap. MCP `game_state.actions` lists them.
+- **Screens** are put together from one kit (`UI/UiTheme.cs`, `UI/UiKit.cs`: buttons with a look, cards, tiles, key caps, sections;
+  `UI/Icons.cs`: every icon an svg drawing of a few strokes, a new one is one entry; `--ui-gallery` shows them all). What means the same looks
+  the same: honey is chosen, green (`ButtonLook.Main`, one to a screen) the way on, red takes away, grey cannot be done now
+  and says why. A screen makes no style boxes of its own. An icon button gets a name (`Called`) for `ui_click`.
+  `ModeFrame` is the screen of a mode that looks down on the world (build, plots; a new one derives from it): the plaque
+  with its way out, a page on the left filled through a `ModePage` (`Title`, `Section`, `Cards`, `Choices`, `Swatches`,
+  `Field`, `Fact`, `Button`...), the action bar, `ShowQuick` buttons over a point of the world, the camera's keys;
+  `CameraDirector.Aside` keeps what one works on in the middle of what the page leaves free. The menu (Esc,
+  `UI/PauseMenu.cs`) is lists: `MenuTabs.All`, `GameSettings.All` (a setting is one entry, there and on the title screen;
+  how pictures are drawn stays in `GraphicsOption.All`), `KeyHelp.Add` (keys that always mean the same; pages and deeds
+  list themselves). It is all laid out for 1600 x 900 units and scaled to the window and the player's choice
+  (`UI/UiScale.cs`, `--ui-scale=1.4`): the interface's units are not window pixels, so whoever injects a pointer goes
+  through `UiScale.ToWindow`. Look at a change at `--resolution 1280x720`, at `--ui-scale=1.4` and with `--lang=nl`.
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
   shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,
@@ -696,14 +727,15 @@ README.md has the overview, controls and the extension points.
   player is indoors), `dog_tame` (`fetch: true` brings a wild dog to the player first; `name` renames it, and the tool skips
   the naming card a player gets), `dog_pet`, `dog_treat` (X: the player crouches, `RigPose.Offer`, the dog snaps up a
   biscuit and munches, `munching`, under a burst of hearts), `dog_stay` (V: `stay` true / false; `staying`), `dog_release`
-  (back into the wild; the pause menu's dog card, `DogNameCard`, does both), `dog_name` (one's own dog: `name`, or `ask: true` opens the naming card).
+  (back into the wild; the Pets page does both), `dog_name` (one's own dog: `name`, or `ask: true` opens the naming card).
   Residents: `resident_edit` (`name`, `set` appearance fields, `random`; `ui: true` opens the character creator on them,
   in build mode on their lot: `CreatorPanel.OpenFor`, the dressing room is `UI/CreatorStage.cs`).
   Ladders: `ladder_list` (every climbable ladder with its foot, top and yaw, and where the player is on one); to climb,
   teleport in front of the foot, `camera_set` the yaw to the ladder's and `input_hold` move_forward. In build mode,
-  `build_tool` `Ladder` (or `build_prop` id `ladder`).
+  `build_tool` `Ladder` (or `build_prop` id `ladder`; `build_tool` picks any tool and what it holds, `build_pointer` clicks
+  and drags with it in tiles, `Hand` chooses: `input_tap` rotate / delete then does what R and X do).
   Towers: `build_room` with `shape: round`; `build_opening` with `slot` (x, z = the tower's centre, from `lot_get`).
-  Random buildings (`Building/Model/RandomBuilding.cs`, the build menu's *Roll a random building*): `build_template` with
+  Random buildings (`Building/Model/RandomBuilding.cs`, the Houses page's *Roll a random building*): `build_template` with
   `template: random` and a `seed` (the same seed on the same lot is the same building). `Tests/ModelTest` rolls hundreds
   on every lot size and walks them with `HomeNav`.
   Becoming someone (`Player/BecomeFeature.cs`, B in front of a villager or resident; anything `IBecomable` in the

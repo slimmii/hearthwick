@@ -596,7 +596,7 @@ namespace Hearthwick.Campfire
                 whyNotT = time;
                 whyNot = ProblemHere(out _, out _, out _);
             }
-            yield return PlayerAction.Key(Action, Loc.T("Campfire"), ActionSlot.Global, 13, Loc.T(whyNot));
+            yield return PlayerAction.Deed(Action, Loc.T("Campfire"), "fire", 13, Loc.T(whyNot));
         }
 
         // ---- new game / save / load

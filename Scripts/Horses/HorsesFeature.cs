@@ -218,8 +218,8 @@ namespace Hearthwick.Horses
             }
             if (p.Riding != null || p.OnCliff || p.OnLadder != null) yield break;
             bool any = LastRidden != null || Horses.Any(x => x.Owned);
-            yield return PlayerAction.Key(GameInput.Whistle, Loc.T("Horse"), ActionSlot.Global, 12, any ? null : Loc.T("You don't have a horse yet"));
-            if (p.Seated == null && !p.Swimming) yield return PlayerAction.Key(GameInput.Emote, Loc.T("Wave"), ActionSlot.Global, 20, more: true);
+            yield return PlayerAction.Deed(GameInput.Whistle, Loc.T("Whistle for your horse"), "horse", 12, any ? null : Loc.T("You don't have a horse yet"));
+            if (p.Seated == null && !p.Swimming) yield return PlayerAction.Deed(GameInput.Emote, Loc.T("Wave"), "wave", 20);
         }
 
         /// <summary>Whistles for a horse: the one asked for (the Pets page), else the last one ridden, else one's own.</summary>

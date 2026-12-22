@@ -349,6 +349,23 @@ namespace Hearthwick.World
         public Vector3 InteractPoint => pick?.At ?? new Vector3(1e6f, -1e6f, 1e6f);
         public float InteractRadius => Reach + 0.6f;
         public string InteractPrompt => pick == null ? Loc.T("Sit down") : Prompt(pick);
+        public string InteractTitle => pick == null ? null : Called(pick);
+        public string InteractVerb => pick?.Bed == true ? Loc.T("Lie down") : Loc.T("Sit down");
+
+        /// <summary>What a seat is called over the action bar (a new one: its own name, in English).</summary>
+        static string Called(Seat s) => s.Name switch
+        {
+            "bed" => Loc.T("Bed"),
+            "double bed" => Loc.T("Double bed"),
+            "chair" => Loc.T("Chair"),
+            "stool" => Loc.T("Stool"),
+            "bench" => Loc.T("Bench"),
+            "log bench" => Loc.T("Log bench"),
+            "log by the fire" => Loc.T("Log by the fire"),
+            "picnic bench" => Loc.T("Picnic bench"),
+            "school desk" => Loc.T("School desk"),
+            _ => string.IsNullOrEmpty(s.Name) ? null : char.ToUpperInvariant(s.Name[0]) + s.Name[1..],
+        };
 
         /// <summary>The interact prompt for a seat, whole sentences per kind (a seat's Name stays English: MCP reads it).</summary>
         static string Prompt(Seat s) => s.Name switch

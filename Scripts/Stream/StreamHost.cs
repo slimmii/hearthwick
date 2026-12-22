@@ -129,7 +129,7 @@ namespace Hearthwick.Stream
             SendPointerState(delta);
             PumpAudio();
             if (!FindEncoder()) return;
-            var size = (Vector2I)root.GetVisibleRect().Size;
+            var size = Pixels(root);
             double now = server.NowMs;
             bool resized = encoder != null && (encoder.Width != size.X || encoder.Height != size.Y);
             if (encoder == null || resized || (keyframeWanted && now - lastRestart > 500) || !encoder.Running)
@@ -172,13 +172,15 @@ namespace Hearthwick.Stream
             encoder = enc;
         }
 
+        /// <summary>The window's size in pixels (its visible rect counts in the interface's units: UI/UiScale.cs).</summary>
+        static Vector2I Pixels(Viewport root) => root is Window w ? w.Size : (Vector2I)root.GetVisibleRect().Size;
+
         void Capture(Viewport root, double now)
         {
             var rd = RenderingServer.GetRenderingDevice();
             var rid = RenderingServer.TextureGetRdTexture(root.GetTexture().GetRid());
             if (rd == null || !rid.IsValid) return;
-            int w = (int)root.GetVisibleRect().Size.X, h = (int)root.GetVisibleRect().Size.Y;
-            var enc = encoder;
+                        var enc = encoder;
             inFlight++;
             requested++;
             rd.TextureGetDataAsync(rid, 0, Callable.From<byte[]>(data =>

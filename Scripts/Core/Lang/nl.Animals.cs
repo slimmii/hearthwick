@@ -134,6 +134,21 @@ namespace Hearthwick
             ("*whistle* {0} is coming!", "*fluit* {0} komt eraan!"),
             // Horses/Horse.cs
             ("Ride {0}", "Op {0} rijden"),
+            // the action bar: names and verbs
+            ("Wild dog", "Wilde hond"),
+            ("Wild puppy", "Wilde pup"),
+            ("{0} ({1}'s {2})", "{0} ({2} van {1})"),
+            ("Tame", "Temmen"),
+            ("Pet", "Aaien"),
+            ("Give a treat", "Een koekje geven"),
+            ("Come along", "Kom mee"),
+            ("Stay here", "Blijf hier"),
+            ("Dolphin calf", "Dolfijnenjong"),
+            ("Piglet", "Biggetje"),
+            ("Put a rope on", "Aan een touw doen"),
+            ("Take the rope off", "Het touw losmaken"),
+            ("Ride", "Rijden"),
+            ("Whistle for your horse", "Je paard fluiten"),
         };
     }
 }

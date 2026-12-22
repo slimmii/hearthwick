@@ -178,6 +178,8 @@ namespace Hearthwick.Horses
         public Vector3 InteractPoint => GlobalPosition + Vector3.Up * 1f;
         public float InteractRadius => 2.6f;
         public string InteractPrompt => Loc.F("Ride {0}", Look.Name);
+        public string InteractTitle => Look.Name;
+        public string InteractVerb => Loc.T("Ride");
         public bool CanInteract(PlayerCharacter p) => Rider == null && p.Riding == null && !Puppet;
         public void Interact(PlayerCharacter p) => GameWorld.Current.Feature<HorsesFeature>()?.Mount(this);
 

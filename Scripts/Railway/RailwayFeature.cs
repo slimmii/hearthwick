@@ -569,6 +569,8 @@ namespace Hearthwick.Trains
             }
             public float InteractRadius => 3.4f;
             public string InteractPrompt => Loc.F("Board the train to {0}", f.NextAfterHere()?.Name);
+            public string InteractTitle => Loc.F("Train to {0}", f.NextAfterHere()?.Name);
+            public string InteractVerb => Loc.T("Board");
             public bool CanInteract(PlayerCharacter p) => p.Riding == null && f.Train.State == TrainState.Dwelling && f.Train.AtStation != null;
             public void Interact(PlayerCharacter p) => f.Board(car);
         }

@@ -33,11 +33,5 @@ namespace Hearthwick.Core
             cfg.SetValue("game", "lang", Loc.Lang);
             cfg.Save(File);
         }
-
-        /// <summary>The next language round (for the menus' language button).</summary>
-        public static void Cycle() => Choose(Loc.Next());
-
-        /// <summary>The menus' language button's text.</summary>
-        public static string ButtonText => Loc.English ? $"Language: {Loc.Name}" : $"{Loc.T("Language")}: {Loc.Name}";
     }
 }

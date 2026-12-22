@@ -131,6 +131,7 @@ namespace Hearthwick.Building
         public void Rebuild()
         {
             ownLook = null;   // (a look tried on ends: the lot's own meshes are built anew)
+            hidden = 0;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildingMeshes meshes;
             // (in the snowy north the roofs lie under snow)
@@ -233,9 +234,24 @@ namespace Hearthwick.Building
             if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id}: a look in {sw.ElapsedMilliseconds} ms");
         }
 
-        /// <summary>Puts the lot's own meshes back after ShowLook.</summary>
+        /// <summary>The prop left out of the picture (0: none), and which model its floor was drawn for.</summary>
+        long hidden;
+
+        /// <summary>Leaves one piece of furniture out of the picture (build mode's hand has it), until EndLook or the next
+        /// Rebuild. Its collision and the model stay as they are.</summary>
+        public void HideProp(long uid)
+        {
+            if (hidden == uid || Model.PropById(uid) is not Prop p) return;
+            EndLook();
+            ownLook = levelMeshes.Select(t => (t.Walls.Mesh, t.Cut.Mesh, t.Floor.Mesh, t.Props.Mesh, t.Roof.Mesh)).ToArray();
+            levelMeshes[p.Level].Props.Mesh = BuildingMesher.Furniture(Model, p.Level, uid, Snowy);
+            hidden = uid;
+        }
+
+        /// <summary>Puts the lot's own meshes back after ShowLook or HideProp.</summary>
         public void EndLook()
         {
+            hidden = 0;
             if (ownLook == null) return;
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
@@ -633,6 +649,8 @@ namespace Hearthwick.Building
         public Vector3 InteractPoint => LocalToWorld(SignLocal);
         public float InteractRadius => 2.8f;
         public string InteractPrompt => NeedsTail ? Loc.F("{0}: only a mermaid can build here", Site.Name) : Busy is string who ? Loc.F("{0} is building on {1}", who, Site.Name) : Model.IsEmpty ? Loc.F("Build on {0}", Site.Name) : Loc.F("Build: {0}", Site.Name);
+        public string InteractTitle => Site.Name;
+        public string InteractVerb => NeedsTail ? Loc.T("Only a mermaid can build here") : Busy is string who ? Loc.F("{0} is building here", who) : Loc.T("Build");
         public void Interact(PlayerCharacter p)
         {
             if (NeedsTail) { GameWorld.Current.Toast(Loc.T("You would run out of breath building down here. Become a mermaid first.")); return; }
@@ -665,6 +683,8 @@ namespace Hearthwick.Building
         public Vector3 InteractPoint => Lot.LocalToWorld(Leaf.Center + Vector3.Up * 0.6f);
         public float InteractRadius => 1.9f;
         public string InteractPrompt => Loc.T(IsOpen ? "Shut the gate" : "Open the gate");
+        public string InteractTitle => Loc.T("Gate");
+        public string InteractVerb => IsOpen ? Loc.T("Shut") : Loc.T("Open");
         public bool CanInteract(PlayerCharacter p) => !Lot.Editing;
         public bool WhileRiding => true;
         public void Interact(PlayerCharacter p) => Lot.SetGate(Edge, null, p.Riding?.GlobalPosition ?? p.GlobalPosition);

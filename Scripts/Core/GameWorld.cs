@@ -20,6 +20,11 @@ namespace Hearthwick.Core
         Vector3 InteractPoint { get; }
         float InteractRadius => 2.2f;
         string InteractPrompt { get; }
+        /// <summary>What it is ("Biscuit", "The mill"): the name over the HUD's action bar. Null: the bar has no name, and the
+        /// prompt says it all.</summary>
+        string InteractTitle => null;
+        /// <summary>What the interact key does with it, short, for under its name ("Pet", "Build"). Null: the whole prompt.</summary>
+        string InteractVerb => null;
         bool CanInteract(PlayerCharacter p) => true;
         void Interact(PlayerCharacter p);
         /// <summary>Usable while riding (e.g. dismount spots); most things are not.</summary>
@@ -188,7 +193,8 @@ namespace Hearthwick.Core
             // the one picked with the cycle key stays picked while it is in reach
             if (picked != null && !inReach.Contains(picked)) picked = null;
             Focus = picked ?? inReach[0];
-            if (inReach.Count > 1 && GameInput.JustPressed(GameInput.CycleFocus))
+            // (a tap: held, the same key opens the wheel, UI/ActionWheel.cs)
+            if (inReach.Count > 1 && GameInput.CycleTapped)
                 Focus = picked = inReach[(inReach.IndexOf(Focus) + 1) % inReach.Count];
         }
 

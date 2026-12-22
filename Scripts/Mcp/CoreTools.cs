@@ -223,6 +223,7 @@ namespace Hearthwick.Mcp
                         if (filter != null && (text == null || !text.Contains(filter, StringComparison.OrdinalIgnoreCase))) continue;
                         var o = new JsonObject { ["path"] = path, ["type"] = ctrl.GetClass(), ["text"] = text };
                         if (ctrl is BaseButton bb && bb.ToggleMode) o["pressed"] = bb.ButtonPressed;
+                        if (ctrl is BaseButton { Disabled: true }) o["disabled"] = true;
                         if (ctrl is Godot.Range rg) { o["value"] = rg.Value; o["min"] = rg.MinValue; o["max"] = rg.MaxValue; }
                         arr.Add(o);
                     }
@@ -264,7 +265,7 @@ namespace Hearthwick.Mcp
                     ("seconds", S.Num("Drag duration (default 0.4).", 0, 10))), async (c, a) =>
                 {
                     var pts = new List<Vector2>();
-                    if (a.Arr("screen") is JsonArray sa) foreach (var n in sa) { var (x, y) = McpArgs.Point(n, "screen"); pts.Add(new Vector2((float)x, (float)y)); }
+                    if (a.Arr("screen") is JsonArray sa) foreach (var n in sa) { var (x, y) = McpArgs.Point(n, "screen"); pts.Add(UiScale.FromWindow(new Vector2((float)x, (float)y))); }
                     if (a.Arr("world") is JsonArray wa)
                         foreach (var n in wa)
                         {
@@ -273,7 +274,7 @@ namespace Hearthwick.Mcp
                         }
                     if (pts.Count == 0) throw new McpToolException("give screen or world points");
                     await Pointer(c, a.Str("action", "click"), pts, a.Num("seconds", 0.4));
-                    return McpToolResult.Json(new JsonObject { ["points"] = new JsonArray(pts.Select(p => (JsonNode)new JsonArray(Math.Round(p.X), Math.Round(p.Y))).ToArray()), ["mode"] = c.W.Mode.ToString() });
+                    return McpToolResult.Json(new JsonObject { ["points"] = new JsonArray(pts.Select(UiScale.ToWindow).Select(p => (JsonNode)new JsonArray(Math.Round(p.X), Math.Round(p.Y))).ToArray()), ["mode"] = c.W.Mode.ToString() });
                 }, mutates: true);
 
             r.AddSync("game_save", "Saves the game (to the save file, or to memory with --save=memory).", S.Object(), (c, a) =>
@@ -317,13 +318,16 @@ namespace Hearthwick.Mcp
 
         static void Motion(Vector2 p, MouseButtonMask mask)
         {
-            Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = p - lastPointer, ButtonMask = mask });
+            // (the interface's units to the window's pixels)
+            Vector2 px = UiScale.ToWindow(p), was = UiScale.ToWindow(lastPointer);
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = px, GlobalPosition = px, Relative = px - was, ButtonMask = mask });
             lastPointer = p;
         }
 
         static void Button(Vector2 p, MouseButton b, bool down)
         {
-            Input.ParseInputEvent(new InputEventMouseButton { Position = p, GlobalPosition = p, ButtonIndex = b, Pressed = down, ButtonMask = down ? (b == MouseButton.Right ? MouseButtonMask.Right : MouseButtonMask.Left) : 0 });
+            var px = UiScale.ToWindow(p);
+            Input.ParseInputEvent(new InputEventMouseButton { Position = px, GlobalPosition = px, ButtonIndex = b, Pressed = down, ButtonMask = down ? (b == MouseButton.Right ? MouseButtonMask.Right : MouseButtonMask.Left) : 0 });
         }
 
         /// <summary>Injects pointer input (shared by the build tools' MCP helpers).</summary>
@@ -360,7 +364,7 @@ namespace Hearthwick.Mcp
 
         static string TextOf(Control c) => c switch
         {
-            Button b => string.IsNullOrEmpty(b.Text) ? b.TooltipText : b.Text,
+            Button b => b.HasMeta("called") ? (string)b.GetMeta("called") : string.IsNullOrEmpty(b.Text) ? b.TooltipText : b.Text,
             LineEdit le => le.Text,
             Label l => l.Text,
             _ => c.TooltipText,

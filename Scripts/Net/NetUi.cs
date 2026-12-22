@@ -94,9 +94,9 @@ namespace Hearthwick.Net
             col.AddChild(status);
             var row = UiTheme.HBox(12);
             row.Alignment = BoxContainer.AlignmentMode.Center;
-            join = UiTheme.Button("Join", Go, 21, new Vector2(180, 48));
+            join = UiTheme.Button("link", "Join", Go, UiTheme.ButtonLook.Main, 20, new Vector2(180, 48));
             row.AddChild(join);
-            row.AddChild(back = UiTheme.Button("Back", Back, 21, new Vector2(180, 48)));
+            row.AddChild(back = UiTheme.Button("left", "Back", Back, UiTheme.ButtonLook.Plain, 20, new Vector2(180, 48)));
             col.AddChild(row);
             var panel = UiTheme.Panel(col, UiTheme.Box(UiTheme.Cream, UiTheme.Brown, 3, 18, 22, 8));
             var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -162,7 +162,7 @@ namespace Hearthwick.Net
                 else if (g.Seed != World.WorldLayout.Seed) what += " · " + Loc.F("world {0}", g.Seed);
                 info.AddChild(UiTheme.Label(what, 14, g.Compatible ? UiTheme.Brown : UiTheme.Accent));
                 row.AddChild(info);
-                var b = UiTheme.Button(Loc.T("Join"), () => Go(g.Join), 18, new Vector2(100, 40));
+                var b = UiTheme.Button("play", Loc.T("Join"), () => Go(g.Join), UiTheme.ButtonLook.Plain, 17, new Vector2(100, 40));
                 b.Disabled = !g.Compatible;
                 row.AddChild(b);
                 found.AddChild(row);

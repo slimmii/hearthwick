@@ -234,7 +234,7 @@ namespace Hearthwick.Friends
                 no.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 detail.AddChild(no);
             }
-            var buy = UiTheme.Button(Loc.F("Buy one: {0} coins", item.Cost), Buy, 18);
+            var buy = UiTheme.Button("bag", Loc.F("Buy one: {0} coins", item.Cost), Buy, UiTheme.ButtonLook.Main);
             buy.Disabled = why != null;
             detail.AddChild(buy);
         }

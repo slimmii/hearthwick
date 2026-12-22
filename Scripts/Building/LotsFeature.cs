@@ -105,7 +105,7 @@ namespace Hearthwick.Building
         {
             ["count"] = Lots.Count,
             ["building"] = Build.Lot?.Site.Id,
-            ["build_tool"] = Build.Lot != null ? Build.Tool.ToString() : null,
+            ["build_tool"] = Build.Lot != null ? Build.Tool.Id : null,
             ["nearest"] = Lots.OrderBy(l => l.CenterWorld.DistanceTo(world.Player.GlobalPosition)).Select(l => l.Site.Id).FirstOrDefault(),
         };
 
@@ -437,24 +437,35 @@ namespace Hearthwick.Building
                         pts.Add(world.Cam.Camera.UnprojectPosition(wp));
                     }
                     await CoreTools.Pointer(c, a.Str("action", "click"), pts, a.Num("seconds", 0.5));
-                    return McpToolResult.Json(new JsonObject { ["tool"] = Build.Tool.ToString(), ["lot"] = Summary(lot) });
+                    return McpToolResult.Json(new JsonObject { ["tool"] = Build.Tool.Id, ["lot"] = Summary(lot) });
                 }, mutates: true);
 
-            r.AddSync("build_tool", "Picks the build tool and its option as the build panel would: tool (Room, Erase, Door, Window, Prop, Remove, " +
-                "PaintWall (outside walls), PaintInterior (inside walls), PaintFloor, Furnish, Roof, Templates, Fence, Gate, Ladder: a click stands a ladder, rot turns it), " +
-                "fence_style (fence | hedge), room_type, room_shape (rect | round), prop (+ rot), wall_style / wall_color, interior_style / interior_color (-1: the room type's), " +
-                "floor_style / floor_color, level. With a paint tool, pointing at a room (build_pointer move) shows it painted before the click.", S.Object(
-                    ("tool", S.Str("Tool.")), ("fence_style", S.Str("fence | hedge")), ("room_type", S.Str("Room type.")), ("room_shape", S.Str("rect | round (towers)", "rect", "round")), ("prop", S.Str("Prop id.")), ("rot", S.Int("Prop rotation.", 0, 3)),
+            r.AddSync("build_tool", "Picks the build tool and what it is set to, as the build panel would: tool (" + string.Join(", ", Build.Tools.Select(t => t.Id)) + "; PaintWall is the outside walls, " +
+                "PaintInterior the inside ones; Hand: a click chooses a thing, a drag moves furniture; Ladder: stairs and ladders), fence_style (fence | hedge), room_type, room_shape (rect | round), " +
+                "prop (picks the tool that places it; + rot, else it turns its back to a wall by itself; + prop_color), opening_color (doors, shutters), fence_color, wall_style / wall_color, interior_style / interior_color (-1: the room type's), " +
+                "floor_style / floor_color, level, roof (on or off), walls_low. With a paint tool, pointing at a room (build_pointer move) shows it painted before the click.", S.Object(
+                    ("tool", S.Str("Tool.")), ("fence_style", S.Str("fence | hedge")), ("room_type", S.Str("Room type.")), ("room_shape", S.Str("rect | round (towers)", "rect", "round")), ("prop", S.Str("Prop id.")), ("rot", S.Int("Quarter turns.")),
+                    ("prop_color", S.Int("Colour, -1 its own.")), ("opening_color", S.Int("Colour, -1 bare wood.")), ("fence_color", S.Int("Colour, -1 its own.")),
                     ("wall_style", S.Str("Wall style.")), ("wall_color", S.Int("Colour.")), ("interior_style", S.Str("Inside walls' finish.")), ("interior_color", S.Int("Colour, -1 the room type's.")),
-                    ("floor_style", S.Str("Floor style.")), ("floor_color", S.Int("Colour.")),
+                    ("floor_style", S.Str("Floor style.")), ("floor_color", S.Int("Colour.")), ("roof", S.Bool("Show the roof.")), ("walls_low", S.Bool("Cut the walls down to look in.")),
                     ("level", S.Int("Floor.", 0, 2))), (c, a) =>
                 {
                     if (Build.Lot == null) throw new McpToolException("not in build mode (build_enter)");
+                    void Known(string arg, IEnumerable<string> ids)
+                    {
+                        if (a.Str(arg) is string id && !ids.Contains(id)) throw new McpToolException($"unknown {arg} '{id}': {string.Join(", ", ids)}");
+                    }
+                    Known("room_type", RoomTypes.All.All.Select(x => x.Id));
+                    Known("wall_style", Styles.Walls.Select(x => x.Id).Append(Styles.SnowWall));
+                    Known("interior_style", Styles.Interiors.Select(x => x.Id));
+                    Known("floor_style", Styles.Floors.Select(x => x.Id));
                     if (a.Str("room_type") is string rt) Build.RoomType = rt;
                     if (a.Str("room_shape") is string rsh) Build.RoundRoom = rsh == "round";
                     if (a.Str("fence_style") is string fst) Build.FenceStyle = fst == "hedge" ? "hedge" : "fence";
-                    if (a.Str("prop") is string pid) Build.PropId = pid;
-                    if (a.OptInt("rot") is int rot) Build.PropRot = rot;
+                    if (a.OptInt("rot") is int rot) Build.PropRot = ((rot % 4) + 4) % 4;
+                    if (a.OptInt("prop_color") is int pc) Build.PropColor = pc;
+                    if (a.OptInt("opening_color") is int oc) Build.OpeningColor = oc;
+                    if (a.OptInt("fence_color") is int fec) Build.FenceColor = fec;
                     if (a.Str("wall_style") is string ws) Build.WallStyle = ws;
                     if (a.OptInt("wall_color") is int wc) Build.WallColor = wc;
                     if (a.Str("interior_style") is string ist) Build.InteriorStyle = ist;
@@ -462,8 +473,13 @@ namespace Hearthwick.Building
                     if (a.Str("floor_style") is string fs) Build.FloorStyle = fs;
                     if (a.OptInt("floor_color") is int fc) Build.FloorColor = fc;
                     if (a.OptInt("level") is int lv) Build.SetLevel(lv);
-                    if (a.Str("tool") is string t) Build.SetTool(Enum.Parse<BuildTool>(t, true));
-                    return McpToolResult.Json(new JsonObject { ["tool"] = Build.Tool.ToString(), ["level"] = Build.Level });
+                    if (a.Str("tool") is string t && !Build.SetTool(t)) throw new McpToolException($"no tool '{t}' here: {string.Join(", ", Build.Tools.Where(x => x.Offered(Build.Lot)).Select(x => x.Id))}");
+                    string prop = a.Str("prop") ?? (string.Equals(a.Str("tool"), "Ladder", StringComparison.OrdinalIgnoreCase) ? "ladder" : a.Has("rot") ? (Build.Tool as PropTool)?.Held : null);
+                    if (prop != null && !Build.HoldProp(prop, keepTurn: a.Has("rot"))) throw new McpToolException($"unknown prop '{prop}' (build_catalog)");
+                    if (a.Has("roof")) Build.ShowRoof(a.Bool("roof", true));
+                    if (a.Has("walls_low")) Build.CutWalls(a.Bool("walls_low", true));
+                    Build.RefreshPage();
+                    return McpToolResult.Json(new JsonObject { ["tool"] = Build.Tool.Id, ["level"] = Build.Level, ["prop"] = (Build.Tool as PropTool)?.Held });
                 }, mutates: true);
 
             r.Add("camera_focus", "Frames a lot from above at an angle for a screenshot (yaw_deg around it, pitch_deg, distance), or a world point. " +

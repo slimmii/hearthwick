@@ -53,8 +53,8 @@ namespace Hearthwick.Pets
             head.AddChild(sub);
             head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
             everyone = UiTheme.HBox(8);
-            everyone.AddChild(UiTheme.Button(Loc.T("Everyone come"), () => Everyone(false), 16));
-            everyone.AddChild(UiTheme.Button(Loc.T("Everyone stay"), () => Everyone(true), 16));
+            everyone.AddChild(UiTheme.Button("", Loc.T("Everyone come"), () => Everyone(false), size: 16));
+            everyone.AddChild(UiTheme.Button("", Loc.T("Everyone stay"), () => Everyone(true), size: 16));
             head.AddChild(everyone);
             col.AddChild(head);
 
@@ -311,16 +311,14 @@ namespace Hearthwick.Pets
             {
                 var pb = b;
                 string label = b.Confirm != null && confirming == b.Id ? b.Confirm : b.Label;
-                var btn = UiTheme.Button(label, () => Press(p, pb), 17);
-                if (b.Primary) btn.AddThemeStyleboxOverride("normal", UiTheme.Box(Pick, UiTheme.Brown, 2, 10, 10, 3));
-                if (b.Confirm != null) btn.AddThemeColorOverride("font_color", Color.FromHtml("#b5523e"));
+                var btn = UiTheme.Button("", label, () => Press(p, pb), b.Confirm != null ? UiTheme.ButtonLook.Danger : b.Primary ? UiTheme.ButtonLook.Main : UiTheme.ButtonLook.Plain, 17);
                 buttons.AddChild(btn);
             }
-            if (p.Rename != null) buttons.AddChild(UiTheme.Button(Loc.T("Rename"), StartRename, 17));
+            if (p.Rename != null) buttons.AddChild(UiTheme.Button("brush", Loc.T("Rename"), StartRename, size: 17));
             if (p.Body != null)
             {
                 string id = p.Id;
-                buttons.AddChild(UiTheme.Button(Loc.T("Show on map"), () => Feature.ShowOnMap(id), 17));
+                buttons.AddChild(UiTheme.Button("map", Loc.T("Show on map"), () => Feature.ShowOnMap(id), size: 17));
             }
             detail.AddChild(buttons);
             if (confirming != null)

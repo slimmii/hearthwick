@@ -64,11 +64,11 @@ namespace Hearthwick.Player
                     yield return A.Key(GameInput.Sprint, Loc.T("Sprint"), Slot.Global, -9, more: true);
                     yield return A.Key(GameInput.Jump, Loc.T("Jump, again: flip"), Slot.Global, -8, more: true);
                     yield return A.Key(GameInput.Walk, Loc.T("Walk"), Slot.Global, -7, more: true);
-                    yield return A.Key(GameInput.Customize, Loc.T("Look"), Slot.Global, 15);
+                    yield return A.Deed(GameInput.Customize, Loc.T("Change your look"), "look", 30);
                 }
             }
             yield return A.Key("=" + Loc.T("Right-drag"), Loc.T("Camera"), Slot.Global, 90, more: true);
-            yield return A.Key(GameInput.Cancel, Loc.T("Menu"), Slot.Global, 91, more: true);
+            yield return A.Page(GameInput.Cancel, Loc.T("Menu"), "menu", 99);
         }
     }
 }

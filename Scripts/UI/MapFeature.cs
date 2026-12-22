@@ -33,7 +33,7 @@ namespace Hearthwick.UI
 
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
-            yield return PlayerAction.Key(GameInput.Map, Loc.T("Map"), ActionSlot.Global, 10);
+            yield return PlayerAction.Page(GameInput.Map, Loc.T("Map"), "map", 10);
         }
 
         public void Init(GameWorld w)

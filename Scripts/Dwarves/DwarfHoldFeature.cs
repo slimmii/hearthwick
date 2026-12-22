@@ -70,6 +70,8 @@ namespace Hearthwick.Dwarves
         public float InteractRadius => 2.6f;
         public Vector3 MarkerPoint => ToGlobal(new Vector3(0f, 2f, HoldMeshes.DoorZ - 0.6f));
         public string InteractPrompt => Loc.T("Knock on the gate");
+        public string InteractTitle => Loc.T("Gate");
+        public string InteractVerb => Loc.T("Knock");
         public bool CanInteract(PlayerCharacter p) => p.Riding == null && answerIn < 0f;
         public void Interact(PlayerCharacter p) => Knock();
 

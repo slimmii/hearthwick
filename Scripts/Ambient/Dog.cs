@@ -236,6 +236,10 @@ namespace Hearthwick.Ambient
             }
         }
 
+        public string InteractTitle => !Tamed ? Pup ? Loc.T("Wild puppy") : Loc.T("Wild dog")
+            : Person != null && ReferenceEquals(Person, GameWorld.Current?.Player) ? DogName : Loc.F("{0} ({1}'s {2})", DogName, OwnerName, Loc.T(Kind));
+        public string InteractVerb => Tamed ? Loc.T("Pet") : Loc.T("Tame");
+
         public bool CanInteract(PlayerCharacter p)
         {
             if (!Visible || Hopper != null) return false;

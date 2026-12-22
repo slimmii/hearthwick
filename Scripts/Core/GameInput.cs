@@ -1,6 +1,7 @@
 // Input actions (defined here in code, not in project.godot, so a feature can add its own with Define), the pointer
 // position (tracked from motion events so injected input from the stream viewer or MCP moves it too) and the mouse
 // capture, which respects remote viewing (the stream viewer locks its own browser pointer instead of the desktop's).
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -14,6 +15,8 @@ namespace Hearthwick.Core
         public const string Whistle = "whistle", Rotate = "rotate", Customize = "customize", ToggleHud = "toggle_hud";
         public const string Undo = "undo", Redo = "redo", Screenshot = "screenshot", Emote = "emote", Map = "map";
         public const string LevelUp = "level_up", LevelDown = "level_down", Skip = "skip", Plot = "plot", Accept = "accept";
+        /// <summary>Takes away what is chosen (build mode).</summary>
+        public const string Delete = "delete";
         /// <summary>The next thing in reach becomes the one the interact key uses (GameWorld.InReach).</summary>
         public const string CycleFocus = "cycle_focus";
 
@@ -56,6 +59,7 @@ namespace Hearthwick.Core
             Define(Plot, Key.P);
             Define(CycleFocus, Key.Tab);
             Define(Accept, Key.Enter, Key.KpEnter);
+            Define(Delete, Key.X, Key.Delete);
             Define(LevelUp, Key.Pageup);
             Define(LevelDown, Key.Pagedown);
             foreach (var a in new[] { Undo, Redo }) if (!gameActions.Contains(a)) gameActions.Add(a);
@@ -84,11 +88,35 @@ namespace Hearthwick.Core
             foreach (var k in keys) InputMap.ActionAddEvent(action, new InputEventKey { PhysicalKeycode = k });
         }
 
+        /// <summary>What stands on the key of an action: actions go by where a key is (as on a US keyboard), so on an AZERTY one
+        /// the key that walks forward is Z.</summary>
         public static string KeyName(string action)
         {
+            // (the HUD asks for a score of them every frame: asking the engine once each will do, nothing binds keys anew)
+            if (caps.TryGetValue(action, out var had)) return had;
+            if (!InputMap.HasAction(action)) return "?";
             foreach (var e in InputMap.ActionGetEvents(action))
-                if (e is InputEventKey k) return OS.GetKeycodeString(k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode);
-            return "?";
+                if (e is InputEventKey k) return caps[action] = NameOf(k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode, k.PhysicalKeycode != Key.None);
+            return caps[action] = "?";
+        }
+
+        static readonly Dictionary<string, string> caps = new();
+        static readonly Dictionary<Key, string> names = new();
+
+        static string NameOf(Key key, bool physical)
+        {
+            if (names.TryGetValue(key, out var had)) return had;
+            var shown = key;
+            // (the digits are called digits, also where they are typed with Shift)
+            if (physical && key is < Key.Key0 or > Key.Key9 && DisplayServer.GetName() != "headless")
+            {
+                var here = DisplayServer.KeyboardGetKeycodeFromPhysical(key);
+                if (here != Key.None) shown = here;
+            }
+            string s = OS.GetKeycodeString(shown);
+            // (a key with a sign on it: the sign, not its name)
+            if (s.Length > 1 && (long)shown is > 32 and < 127) s = ((char)(long)shown).ToString();
+            return names[key] = s;
         }
 
         public static void SetPointerLock(bool locked)
@@ -117,6 +145,40 @@ namespace Hearthwick.Core
 
         public static IReadOnlyDictionary<string, double> Held => held;
 
+        // ---- keys pressed by the interface (a click on a key in the HUD is that key)
+
+        static readonly Dictionary<string, double> tapped = new();
+
+        /// <summary>Presses or lets go of an action as its key would: as an event, so whoever listens for those hears it too.</summary>
+        public static void Send(string action, bool pressed)
+        {
+            if (InputMap.HasAction(action)) Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = pressed, Strength = pressed ? 1f : 0f });
+        }
+
+        /// <summary>A short press of an action's key.</summary>
+        public static void Tap(string action)
+        {
+            if (!InputMap.HasAction(action)) return;
+            Send(action, true);
+            tapped[action] = 0.05;
+        }
+
+        /// <summary>Held longer than this, a key is held, not tapped (s).</summary>
+        public const double HoldTime = 0.22;
+        /// <summary>How long the cycle key is down (s; 0: it is up), and whether it was let go this frame after a tap: a tap
+        /// goes round the things in reach, held it opens the wheel.</summary>
+        public static double CycleHeld { get; private set; }
+        public static bool CycleTapped { get; private set; }
+
+        static void TickCycle(double dt)
+        {
+            CycleTapped = false;
+            bool heard = !Typing && (Only == null || Only.Contains(CycleFocus));
+            if (heard && Input.IsActionPressed(CycleFocus)) { CycleHeld += Math.Max(dt, 1e-4); return; }
+            CycleTapped = heard && (CycleHeld > 0 && CycleHeld < HoldTime || CycleHeld == 0 && Input.IsActionJustPressed(CycleFocus));
+            CycleHeld = 0;
+        }
+
         /// <summary>The action was pressed this frame, and not by a key typed into a text field. Ask this instead of
         /// Input.IsActionJustPressed: since Godot 4.3 that stays true for the frame even once the action is let go, so
         /// letting go of the keys while typing does not stop it.</summary>
@@ -142,6 +204,9 @@ namespace Hearthwick.Core
         internal static void Tick(double dt)
         {
             if (Typing) LetGo();
+            TickCycle(dt);
+            foreach (var a in new List<string>(tapped.Keys))
+                if ((tapped[a] -= dt) <= 0) { tapped.Remove(a); Send(a, false); }
             if (held.Count == 0) return;
             var done = new List<string>();
             foreach (var k in new List<string>(held.Keys))

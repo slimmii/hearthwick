@@ -1,4 +1,5 @@
-// The minimap (O: near, far, off): a round window on the map's painted sheet (UI/MapFeature.cs) under the clock, turned
+// The minimap (O: near, far, off): a round window on the map's painted sheet (UI/MapFeature.cs) under the plaque with the
+// hour and the place's name (UI/Hud.cs), turned
 // with the camera so up is the way one looks, an N on its rim. On it the same marks as on the map (IMapMarks: the
 // traders' wagons, Nerissa's shack, the sunken places, the stars, one's pets, the other players with their names); a mark
 // beyond its edge sits on the rim in its direction with how far it is, so a wagon, a star or a friend can be found by
@@ -42,6 +43,16 @@ namespace Hearthwick.UI
             yield return PlayerAction.Key(Action, next, ActionSlot.Global, 11, more: true);
         }
 
+        /// <summary>Near, far or off, kept.</summary>
+        public void Choose(int mode)
+        {
+            Mode = Math.Clamp(mode, 0, 2);
+            var cfg = new ConfigFile();
+            cfg.Load(File);
+            cfg.SetValue("hud", "minimap", Mode);
+            cfg.Save(File);
+        }
+
         public void Tick(double dt)
         {
             if (UiRoot.Instance == null) return;
@@ -52,11 +63,7 @@ namespace Hearthwick.UI
             }
             if (GameInput.JustPressed(Action) && world.Mode == GameMode.Play)
             {
-                Mode = (Mode + 1) % 3;
-                var cfg = new ConfigFile();
-                cfg.Load(File);
-                cfg.SetValue("hud", "minimap", Mode);
-                cfg.Save(File);
+                Choose((Mode + 1) % 3);
             }
             var hud = UiRoot.Instance.Hud;
             bool show = Mode < 2 && world.Mode == GameMode.Play && hud.ShowHud && !hud.PageOpen() && world.Player.ControlsEnabled
@@ -84,8 +91,9 @@ namespace Hearthwick.UI
     {
         public MinimapFeature Feature;
         public GameWorld World;
-        /// <summary>The minimap's radius on screen (px), and its middle's gap from the window's top right corner.</summary>
-        const float R = 92f, Right = 22f, Top = 66f;
+        /// <summary>The minimap's radius on screen (px), and its gap from the window's top right corner: it hangs under the
+        /// middle of the HUD's plaque.</summary>
+        const float R = 92f, Right = Hud.Margin + Hud.PlaqueW * 0.5f - R, Top = Hud.PlaqueBottom + 15f;
         public const float Reach = Top + 2 * R + 22f;
         /// <summary>A mark, nearest first: where it is, its sign, its label, how far off, the way it faces (NaN: none) and its colour.</summary>
         public readonly record struct Pin(Vector3 At, MapSign Sign, string Label, float Metres, float Yaw = float.NaN, Color? Tint = null);
@@ -95,6 +103,8 @@ namespace Hearthwick.UI
         public static float Bottom;
         /// <summary>The marks' signs, against the map's.</summary>
         const float Sign = 0.8f;
+        /// <summary>How many marks on the rim say how far off they are.</summary>
+        const int Told = 2;
         double since = 1e9;
         Vector3 here;
         float fwdX, fwdZ = -1f;
@@ -130,6 +140,9 @@ namespace Hearthwick.UI
             // (right on the ground is (-fwdZ, fwdX))
             return new Vector2(dx * -fwdZ + dz * fwdX, -(dx * fwdX + dz * fwdZ)) * (R / range);
         }
+
+        /// <summary>(The world stands still behind the menu, and the feature with it: the map steps aside as the plaque does.)</summary>
+        public override void _Process(double delta) { if (Visible && GetTree().Paused) Visible = false; }
 
         public override void _Draw()
         {
@@ -198,10 +211,13 @@ namespace Hearthwick.UI
             // how far, inside the rim next to each sign: the players' first (who, and how far), then the nearest; one that
             // finds no room clear of those already written is moved up or down a line, or left out
             var written = new List<Rect2>();
+            int told = 0;
             for (int i = rim.Count - 1; i >= 0; i--)
             {
                 var (at, pin) = rim[i];
                 if (pin.Sign == MapSign.Paw) continue;
+                // (the nearest few only: a rim full of numbers says nothing)
+                if (pin.Sign != MapSign.Player && ++told > Told) continue;
                 var dir = at.Normalized();
                 float metres = pin.Metres;
                 string d = metres >= 1000f ? $"{metres / 1000f:0.0} km" : $"{MathF.Round(metres / 10f) * 10f:0} m";
