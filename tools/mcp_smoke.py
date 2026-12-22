@@ -4,6 +4,7 @@ save, then walks, talks, builds (a template, a room, furniture, undo), rides a h
 checking each result and keeping screenshots.   DISPLAY=:0 tools/mcp_smoke.py --out /tmp/smoke
 """
 import argparse
+import math
 import os
 import socket
 import subprocess
@@ -202,6 +203,19 @@ def main():
         call("wait", {"seconds": 3})
         call("get_screenshot", {"max_width": 1280}, "04e_journal.png")
         check(text(call("journal_open", {"open": False}))["unseen"] < j["unseen"], "reading the journal's page marks its new entries as seen")
+
+        # the two castles are as solid as they look, their gates above all (World/WallsCheck.cs)
+        for castle in ("hold", "naga"):
+            r = text(call(castle, {"check": 3000}))
+            w = r["check"]
+            check(w["rays"] > 2000 and w["holes"] < w["rays"] / 500 and w["walls"] < w["rays"] / 250,
+                  f"{r['name']}: what one sees is what one bumps into ({w['holes']} of {w['rays']} rays find a hole, {w['walls']} an invisible wall; {w['worst_holes'][:3]})")
+            call(castle, {"go": "gate"})
+            call("input_hold", {"actions": ["move_forward", "sprint"], "seconds": 4})
+            g = text(call(castle))
+            yaw = math.radians(g["yaw_facing_gate"])
+            into = -math.sin(yaw) * (g["position"][0] - g["at"][0]) - math.cos(yaw) * (g["position"][2] - g["at"][1])
+            check(-1 < into < 3.2, f"{r['name']}'s gate holds ({into:.1f} m past its threshold after running at it)")
 
         call("player_teleport", {"point": [6, -4], "facing_deg": 0})
         call("time_set", {"hour": 21.5, "frozen": True})

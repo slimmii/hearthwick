@@ -20,15 +20,7 @@ namespace Hearthwick.Nagas
         static float H(int a, int b) => Faceted.H(a, b);
         static float Smooth(float a, float b, float x) { float t = Mathf.Clamp((x - a) / (b - a), 0f, 1f); return t * t * (3f - 2f * t); }
 
-        /// <summary>A smooth value noise, 0..1, on a lattice of cell metres.</summary>
-        static float Noise(float x, float y, int seed, float cell)
-        {
-            float fx = x / cell, fy = y / cell;
-            int ix = Mathf.FloorToInt(fx), iy = Mathf.FloorToInt(fy);
-            float tx = Smooth(0f, 1f, fx - ix), ty = Smooth(0f, 1f, fy - iy);
-            float At(int i, int j) => H(unchecked(i * 7919 + j * 104729) & 0x7FFFFFFF, seed);
-            return Mathf.Lerp(Mathf.Lerp(At(ix, iy), At(ix + 1, iy), tx), Mathf.Lerp(At(ix, iy + 1), At(ix + 1, iy + 1), tx), ty);
-        }
+        static float Noise(float x, float y, int seed, float cell) => Crust.Noise(x, y, seed, cell);
 
         /// <summary>The stone with the sea on it. up: the height over the sea of the shape's own y 0; but: the material that
         /// keeps its colours (what glows). (A colour's alpha says what it is made of: it stays.)</summary>
@@ -57,49 +49,9 @@ namespace Hearthwick.Nagas
             float thick = how.Thick * (plain ? 0.75f : 1f), cell = how.Cell * (plain ? 1.5f : 1f), size = (plain ? 1.3f : 1f) * how.Size;
             int detail = plain ? -1 : 0;
 
-            // the faces, and which of them meet at an edge (their corners told apart to two centimetres)
-            var P = new List<Vector3>();
-            var N = new List<Vector3>();
-            var area = new List<float>();
-            var lit = new Dictionary<(int, int, int), List<(Vector3 Lo, Vector3 Hi)>>();
-            foreach (var (mat, a, b, c, o) in src.Triangles())
-            {
-                float l = o.Length();
-                if (mat == glow)
-                {
-                    Vector3 lo = a.Min(b).Min(c), hi = a.Max(b).Max(c), slack = Vector3.One * 0.6f;
-                    Vector3I i0 = Cell(lo - slack, 2f), i1 = Cell(hi + slack, 2f);
-                    for (int x = i0.X; x <= i1.X; x++)
-                        for (int y = i0.Y; y <= i1.Y; y++)
-                            for (int z = i0.Z; z <= i1.Z; z++)
-                            {
-                                if (!lit.TryGetValue((x, y, z), out var into)) lit[(x, y, z)] = into = new();
-                                into.Add((lo, hi));
-                            }
-                    continue;
-                }
-                if (l < 2e-4f) continue;
-                P.Add(a); P.Add(b); P.Add(c); N.Add(o / l); area.Add(l * 0.5f);
-            }
-            var edges = new Dictionary<(long, long), int>(P.Count);
-            var next = new int[P.Count];
-            (long, long) Edge(int e) { int f = e / 3 * 3; long a = Key(P[e]), b = Key(P[f + (e + 1) % 3]); return a < b ? (a, b) : (b, a); }
-            for (int e = 0; e < P.Count; e++)
-            {
-                var key = Edge(e);
-                next[e] = edges.TryGetValue(key, out int first) ? first : -1;
-                edges[key] = e;
-            }
-            Vector3 Mid(int f) => (P[f * 3] + P[f * 3 + 1] + P[f * 3 + 2]) / 3f;
-
-            bool ByLit(Vector3 p, float r)
-            {
-                var c = Cell(p, 2f);
-                if (!lit.TryGetValue((c.X, c.Y, c.Z), out var near)) return false;
-                foreach (var (lo, hi) in near)
-                    if (p.X > lo.X - r && p.X < hi.X + r && p.Y > lo.Y - r && p.Y < hi.Y + r && p.Z > lo.Z - r && p.Z < hi.Z + r) return true;
-                return false;
-            }
+            var crust = new Crust(src, glow);
+            List<Vector3> P = crust.P, N = crust.N;
+            var area = crust.Area;
             // (how much of it grows at a height: a good deal less out of the water)
             static float Wet(float h) => 1f - 0.5f * Smooth(-0.5f, 5f, h);
             Color Colour(float h, int k, bool top)
@@ -116,8 +68,8 @@ namespace Hearthwick.Nagas
             {
                 k++;
                 r *= size;
-                var c = Cell(p, cell);
-                if (taken.Contains(c) || H(seed, k) > Wet(up + p.Y) || ByLit(p, r * 0.7f) || under(p)) return;
+                var c = Crust.Cell(p, cell);
+                if (taken.Contains(c) || H(seed, k) > Wet(up + p.Y) || crust.ByLit(p, r * 0.7f) || under(p)) return;
                 taken.Add(c);
                 var axis = Vector3.Up.Cross(n);
                 using (dst.PushXf(new Transform3D(axis.LengthSquared() > 1e-10f ? new Basis(axis.Normalized(), Mathf.Acos(Mathf.Clamp(n.Y, -1f, 1f))) : Basis.Identity, p)))
@@ -131,7 +83,7 @@ namespace Hearthwick.Nagas
             void Curtain(Vector3 p, Vector3 e, Vector3 o, float w, float fall)
             {
                 k++;
-                var c = Cell(p, cell * 0.72f);
+                var c = Crust.Cell(p, cell * 0.72f);
                 if (hung.Contains(c) || H(seed, k + 5) > Wet(up + p.Y) || under(p)) return;
                 int rows = fall > 1.4f ? 3 : 2, n = 0;
                 var L = new Vector3[4]; var M = new Vector3[4]; var R = new Vector3[4]; var col = new Color[4];
@@ -139,7 +91,7 @@ namespace Hearthwick.Nagas
                 {
                     float t = i / (float)rows, ww = w * (1f - 0.75f * Mathf.Pow(t, 1.5f)) * (0.85f + 0.3f * H(seed, k * 5 + i + 60)), bulge = 0.06f + 0.2f * w * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, 0.25f + t * 0.7f));
                     var q = p - new Vector3(0f, fall * t, 0f) + e * ((H(seed, k * 5 + i) - 0.5f) * 0.35f * t);
-                    if (ByLit(q, ww)) break;
+                    if (crust.ByLit(q, ww)) break;
                     L[n] = q - e * ww + o * 0.03f; M[n] = q + o * bulge; R[n] = q + e * ww + o * 0.03f; col[n] = Colour(up + q.Y, k + i, i == 0); n++;
                 }
                 if (n < 2) return;
@@ -167,22 +119,14 @@ namespace Hearthwick.Nagas
                 if (n.Y < 0.42f || area[f] < 0.08f) continue;
                 // (no cushion much larger than what it lies on: a horn's tip, a spine)
                 float most = 1.05f * Mathf.Sqrt(area[f]) + 0.08f;
-                var mid = Mid(f);
+                var mid = crust.Mid(f);
                 for (int j = 0; j < 3; j++)
                 {
                     Vector3 a = P[f * 3 + j], b = P[f * 3 + (j + 1) % 3], m = (a + b) * 0.5f;
                     float len = (b - a).Length();
                     if (len < 0.12f || Mathf.Abs(b.Y - a.Y) > 0.8f * len) continue;
                     // (its rim: where the face does not go on; a wall under it for a curtain to hang down)
-                    bool on = false, wall = false; float hang = 0f;
-                    for (int e = edges[Edge(f * 3 + j)]; e >= 0 && !on; e = next[e])
-                    {
-                        int g = e / 3;
-                        if (g == f) continue;
-                        if (Mathf.Abs(N[g].Dot(n)) > 0.8f) on = true;
-                        else if (Mathf.Abs(N[g].Y) < 0.6f && Mid(g).Y < m.Y - 0.05f) { wall = true; hang = Mathf.Max(hang, 3f * (m.Y - Mid(g).Y)); }
-                    }
-                    if (on) continue;
+                    if (!crust.Rim(f, j, out bool wall, out float hang)) continue;
                     var o = m - mid; o.Y = 0f;
                     if (o.LengthSquared() < 1e-12f) continue;
                     o = o.Normalized();
@@ -214,8 +158,5 @@ namespace Hearthwick.Nagas
             }
             return dst;
         }
-
-        static Vector3I Cell(Vector3 p, float c) => new(Mathf.FloorToInt(p.X / c), Mathf.FloorToInt(p.Y / c), Mathf.FloorToInt(p.Z / c));
-        static long Key(Vector3 p) => ((long)(Mathf.RoundToInt(p.X * 50f) & 0x1FFFFF) << 42) | ((long)(Mathf.RoundToInt(p.Y * 50f) & 0x1FFFFF) << 21) | (long)(Mathf.RoundToInt(p.Z * 50f) & 0x1FFFFF);
     }
 }

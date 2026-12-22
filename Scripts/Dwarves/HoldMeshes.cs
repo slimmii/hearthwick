@@ -1,38 +1,55 @@
-// Emberhold's shapes (sketched in tools/blender_sketch/dwarfhold.py, which this mirrors part for part): the gatehouse let
-// into the cliff (a great round arch in stepped rings, pilasters and lit slits beside it, a frieze of chevrons, an attic with
-// an anvil and its flame carved in it), its bronze gate, shut, the paved court with its fire bowls and two stone dwarves on
-// guard, the lantern posts and flagstones of the way up, and the round towers in the crags. All in the hold's own frame
-// (DwarfHold): the front looks along -Z, heights over the court, metres. Windows, lamps and the gate's runes are on the
-// material that glows after dark; the flames are the campfire's (DwarfHoldFeature puts them in the bowls).
+// Emberhold's shapes (sketched in tools/blender_sketch/dwarfhold.py, which these mirror part for part): the masonry they are
+// all built of, the gate with its arch, the court, the causeway over the gorge and the way up to it. The king is in
+// HoldMeshes.King.cs, his throne, which is the fortress, and the stone wardens in HoldMeshes.Throne.cs, the snow and the
+// icicles on it all in HoldSnow.cs. All in the hold's own frame (DwarfHold: x across, to the left hand of whoever stands
+// before the gate, z into the mountain, the front looks along -Z), heights over the court, metres. Windows, runes and lamps
+// are on the material that glows after dark; what the forge lights (the king's eyes, its mouths) on the one that always
+// does; the flames are the campfire's (DwarfHoldFeature puts them in the bowls).
+//
+// What one bumps into is made of the same shapes (Solid): plain blocks without their courses and the small things.
 using System;
 using System.Collections.Generic;
 using Godot;
 using Hearthwick.Art;
 using Hearthwick.Dwarves.Model;
+using Hearthwick.Runestones.Model;
+using Hearthwick.World;
+using R = (float X0, float X1, float Z0, float Z1, float Y);
 
 namespace Hearthwick.Dwarves
 {
-    public static class HoldMeshes
+    public static partial class HoldMeshes
     {
-        // the dressed stone, its recesses, its mouldings, the dark of niches and joints
-        static readonly Color Ash = Palette.Hex("#8a7d75"), AshD = Palette.Hex("#6c605b"), AshL = Palette.Hex("#a5978b"), Deep = Palette.Hex("#463e3c");
+        // the king's stone, its recesses, its mouldings; the fortress's, darker; the dark of niches; the joints between the blocks
+        static readonly Color Ash = Palette.Hex("#9a8b7e"), AshD = Palette.Hex("#756860"), AshL = Palette.Hex("#b3a496");
+        static readonly Color Rock = Palette.Hex("#625956"), RockD = Palette.Hex("#4a4341"), RockL = Palette.Hex("#7d736d");
+        static readonly Color Deep = Palette.Hex("#2f2927"), Joint = Palette.Hex("#4a413e");
         static readonly Color Bronze = Palette.Hex("#7b5a3a"), BronzeD = Palette.Hex("#57402c"), BronzeL = Palette.Hex("#a67c48"), Gold = Palette.Hex("#dba94a");
-        static readonly Color Snow = Palette.Hex("#f2f6fa"), SnowShade = Palette.Hex("#d6e2ee"), Lit = Palette.Hex("#ffab4e"), Ember = Palette.Hex("#ff7a2a");
+        static readonly Color Snow = Palette.Hex("#f2f6fa"), SnowShade = Palette.Hex("#d6e2ee"), Lit = Palette.Hex("#ffab4e"), Ember = Palette.Hex("#ff7a2a"), Coal = Palette.Hex("#ff6a1e"), Fire = Palette.Hex("#ff9a2e");
 
-        // the arch: where it springs, its rings' radii (R2: the gate itself); the gate's plane, in from the front; the
-        // front's half width and its height to the cornice's foot
-        public const float Spring = 10.6f, R0 = 6.3f, R1 = 5.4f, R2 = 4.6f, DoorZ = 2.5f, HalfW = 13f, BodyH = 21.5f;
+        // the gate's arch, in the gate's own metres (it is built GateScale times as large): where it springs, its rings' radii
+        // (R2: the gate itself), the gate's plane, in from the front
+        const float Spring = 10.6f, R0 = 6.3f, R1 = 5.4f, R2 = 4.6f, GateZ = 2.5f;
+        public const float GateScale = 1.35f;
+        /// <summary>The arch's half width at its front, the gate's own, and the gate's plane.</summary>
+        public const float ArchHalf = R0 * GateScale, DoorHalf = R2 * GateScale, DoorZ = GateZ * GateScale;
+        /// <summary>The top of the arch.</summary>
+        public const float ArchTop = (Spring + R0) * GateScale;
 
-        /// <summary>The fire bowls: the court's two and those on the attic's shoulders; where they stand, how big.</summary>
-        public static readonly (Vector3 At, float Size)[] Bowls = { (new(-8f, 0f, -4.2f), 1.7f), (new(8f, 0f, -4.2f), 1.7f), (new(-10.4f, 26.5f, 1.9f), 1.25f), (new(10.4f, 26.5f, 1.9f), 1.25f) };
-        /// <summary>Where a bowl's fire burns over its foot, per metre of its size.</summary>
-        public const float FireUp = 1.74f;
-        /// <summary>Where the two stone dwarves stand.</summary>
-        public const float GuardX = 11.6f, GuardZ = -19f;
+        /// <summary>A builder for the castle: all of it stone, but for what is bronze, gold or iron. high: what
+        /// nobody comes near, its edges sharp (so fine a bevel would only cost triangles there).</summary>
+        public static MeshBuilder Stone(bool high = false)
+        {
+            var b = new MeshBuilder { Finish = Finish.Stone, Finishes = metals, Grain = 4.7f };
+            if (high) b.Bevel = 0f;
+            return b;
+        }
+        static readonly List<(Color, Finish)> metals = new() { (Bronze, Finish.Metal), (BronzeD, Finish.Metal), (BronzeL, Finish.Metal), (Gold, Finish.Metal), (Palette.Iron, Finish.Metal), (Snow, Finish.Plain), (SnowShade, Finish.Plain) };
 
         static float H(int a, int b) => Faceted.H(a, b);
         static Vector3 V(float x, float y, float z) => new(x, y, z);
         static Color Shade(Color c, float s) => s >= 0 ? c.Lightened(s) : c.Darkened(-s);
+        static readonly int[] Sides = { -1, 1 };
 
         // ---------------------------------------------------------------- building blocks
 
@@ -110,32 +127,220 @@ namespace Hearthwick.Dwarves
             }
         }
 
-        /// <summary>Snow lying on a ledge, its front edge hanging over in drifts.</summary>
-        static void SnowOn(MeshBuilder b, float x0, float x1, float y, float z0, float z1, int seed, float t = 0.35f)
+        /// <summary>What one bumps into is being built: the same surfaces without their courses, and without what lies on them
+        /// (windows, runes, cracks).</summary>
+        static bool solid;
+
+        /// <summary>The faces of a part, for the collision.</summary>
+        public static Vector3[] Solid(Action<MeshBuilder> shape)
         {
-            int n = Math.Max(2, (int)((x1 - x0) / 1.6f));
-            float Z(int i) => z0 - 0.12f - 0.2f * H(seed, i);
-            float D(int i) => 0.1f + 0.35f * H(seed, 50 + i);
-            float T(int i) => t * (0.6f + 0.7f * H(seed, 90 + i));
-            var under = V((x0 + x1) * 0.5f, y - 20f, (z0 + z1) * 0.5f + 20f);
-            for (int i = 0; i < n; i++)
+            // (the same on every graphics level)
+            var b = new MeshBuilder { Coarse = 1, Bevel = 0f };
+            solid = true;
+            try { shape(b); } finally { solid = false; }
+            return b.Faces();
+        }
+
+        /// <summary>The courses and blocks are this much larger where shapes are plain.</summary>
+        static readonly float Lay = GraphicsFeature.Started.PlainShapes ? 1.7f : 1f;
+
+        /// <summary>A face of blocks: p0, p1 its foot, p2, p3 its top (p3 over p0), looking away from `behind`. Courses with their
+        /// blocks set half over each other, no two of a tone, one here and there that has lost its face; a dark joint under
+        /// each course.</summary>
+        static void Wall(MeshBuilder b, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Color col, int seed, Vector3 behind, float course = 2.6f, float block = 4f)
+        {
+            if (solid)
             {
-                float xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n;
-                Vector3 a0 = V(xa, y + T(i), z0 + 0.25f), a1 = V(xb, y + T(i + 1), z0 + 0.25f);
-                Vector3 f0 = V(xa, y + 0.02f, Z(i)), f1 = V(xb, y + 0.02f, Z(i + 1));
-                Vector3 d0 = V(xa, y - D(i), Z(i) + 0.1f), d1 = V(xb, y - D(i + 1), Z(i + 1) + 0.1f);
-                Quad(b, a0, a1, V(xb, y + T(i + 1) + 0.1f, z1), V(xa, y + T(i) + 0.1f, z1), Snow, under);
-                Quad(b, f0, f1, a1, a0, Snow, under);
-                Quad(b, d0, d1, f1, f0, SnowShade, under);
+                // (one piece; in a few where its corners do not lie in a plane, as the courses do)
+                var flat = (p2 - p0).Cross(p3 - p1).Normalized();
+                int m = Mathf.Abs(flat.Dot(p1 - p0)) > 0.12f ? 4 : 1;
+                Vector3 On(int i, int k) { float u = i / (float)m, v = k / (float)m; return (p0 + (p1 - p0) * u) * (1f - v) + (p3 + (p2 - p3) * u) * v; }
+                for (int k = 0; k < m; k++) for (int i = 0; i < m; i++) Quad(b, On(i, k), On(i + 1, k), On(i + 1, k + 1), On(i, k + 1), col, behind);
+                return;
+            }
+            course *= Lay; block *= Lay;
+            float up = ((p3 - p0).Length() + (p2 - p1).Length()) * 0.5f, wide = ((p1 - p0).Length() + (p2 - p3).Length()) * 0.5f;
+            int rows = Math.Max(1, Mathf.RoundToInt(up / course)), n = Math.Max(1, Mathf.RoundToInt(wide / block));
+            Vector3 At(float u, float v) => (p0 + (p1 - p0) * u) * (1f - v) + (p3 + (p2 - p3) * u) * v;
+            float j = rows > 1 ? Mathf.Min(0.09f, 0.14f / course) : 0f;
+            for (int r = 0; r < rows; r++)
+            {
+                float v0 = r / (float)rows, v1 = (r + 1f) / rows;
+                if (r > 0) { Quad(b, At(0f, v0), At(1f, v0), At(1f, v0 + j / rows), At(0f, v0 + j / rows), Joint, behind); v0 += j / rows; }
+                float from = 0f;
+                int odd = r % 2, k = 0;
+                for (int i = 1 - odd; i <= n; i++, k++)
+                {
+                    float to = i == n ? 1f : (i + 0.5f * odd) / n;
+                    var c = Shade(col, (H(seed + r * 57, k) - 0.5f) * 0.2f);
+                    if (H(seed + r * 31, k + 400) < 0.05f) c = c.Darkened(0.24f);
+                    Quad(b, At(from, v0), At(to, v0), At(to, v1), At(from, v1), c, behind);
+                    from = to;
+                }
             }
         }
 
-        /// <summary>Boxes on the material that glows after dark.</summary>
-        static void Glow(MeshBuilder b, Vector3 at, Vector3 size)
+        /// <summary>A block of masonry between two rings of four corners (its foot and its top, going round the same way).</summary>
+        static void Hexa(MeshBuilder b, Vector3[] lo, Vector3[] hi, Color col, int seed = 0, float course = 2.6f, float block = 4f, Color? top = null, bool bottom = false)
         {
-            b.Use(Mat.NightGlow);
-            b.Box(at, size, Lit);
+            var m = (lo[0] + lo[1] + lo[2] + lo[3] + hi[0] + hi[1] + hi[2] + hi[3]) / 8f;
+            for (int i = 0; i < 4; i++) Wall(b, lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i], col, seed + i * 977, m, course, block);
+            Quad(b, hi[0], hi[1], hi[2], hi[3], top ?? col.Lightened(0.08f), m);
+            if (bottom) Quad(b, lo[0], lo[1], lo[2], lo[3], col.Darkened(0.25f), m);
+        }
+
+        /// <summary>The corners of a level rectangle (s = -1: mirrored in x).</summary>
+        static Vector3[] Rect(R q, int s = 1) => new[] { V(s * q.X0, q.Y, q.Z0), V(s * q.X1, q.Y, q.Z0), V(s * q.X1, q.Y, q.Z1), V(s * q.X0, q.Y, q.Z1) };
+        /// <summary>A rectangle from a to c across, measured outward on the side s.</summary>
+        static R Span(float x, int s, float a, float c, float z0, float z1, float y) => (x + Mathf.Min(s * a, s * c), x + Mathf.Max(s * a, s * c), z0, z1, y);
+
+        /// <summary>A block of masonry between two level rectangles.</summary>
+        static void Frus(MeshBuilder b, R lo, R hi, Color col, int seed = 0, int s = 1, float course = 2.6f, float block = 4f, Color? top = null, bool bottom = false) =>
+            Hexa(b, Rect(lo, s), Rect(hi, s), col, seed, course, block, top, bottom);
+
+        /// <summary>The same with plain faces: mouldings, bands, small things.</summary>
+        static void Plain(MeshBuilder b, R lo, R hi, Color col, int s = 1, Color? top = null, bool bottom = false)
+        {
+            Vector3[] a = Rect(lo, s), c = Rect(hi, s);
+            var m = (a[0] + a[2] + c[0] + c[2]) * 0.25f;
+            for (int i = 0; i < 4; i++) Quad(b, a[i], a[(i + 1) % 4], c[(i + 1) % 4], c[i], i != 2 ? col : col.Darkened(0.1f), m);
+            Quad(b, c[0], c[1], c[2], c[3], top ?? col.Lightened(0.08f), m);
+            if (bottom) Quad(b, a[0], a[1], a[2], a[3], col.Darkened(0.25f), m);
+        }
+
+        /// <summary>A section of a limb: its middle, half its width and its height.</summary>
+        readonly record struct Sec(Vector3 At, float W, float H);
+
+        /// <summary>A limb of eight faces along sections, its width along x: a block to a face, a dark joint between two sections.</summary>
+        static void Tube(MeshBuilder b, Sec[] secs, Color col, int seed)
+        {
+            const int sides = 8;
+            float w = 1f / Mathf.Cos(Mathf.Pi / sides);
+            var ring = new Vector3[secs.Length][];
+            for (int i = 0; i < secs.Length; i++)
+            {
+                ring[i] = new Vector3[sides];
+                for (int j = 0; j < sides; j++)
+                {
+                    float a = Mathf.Tau * (j + 0.5f) / sides;
+                    ring[i][j] = secs[i].At + V(secs[i].W * w * Mathf.Cos(a), secs[i].H * w * Mathf.Sin(a), 0f);
+                }
+            }
+            for (int i = 0; i + 1 < ring.Length; i++)
+                for (int j = 0; j < sides; j++)
+                {
+                    int j1 = (j + 1) % sides;
+                    Vector3 a0 = ring[i][j], a1 = ring[i][j1], b0 = ring[i + 1][j], b1 = ring[i + 1][j1], m = (secs[i].At + secs[i + 1].At) * 0.5f;
+                    if (i > 0 && !solid)
+                    {
+                        Vector3 c0 = a0.Lerp(b0, 0.05f), c1 = a1.Lerp(b1, 0.05f);
+                        Quad(b, a0, a1, c1, c0, Joint, m);
+                        (a0, a1) = (c0, c1);
+                    }
+                    Quad(b, a0, a1, b1, b0, Shade(col, (H(seed + i * 13, j) - 0.5f) * 0.18f), m);
+                }
+            foreach (int e in new[] { 0, ring.Length - 1 })
+                for (int j = 0; j < sides; j++) Tri(b, secs[e].At, ring[e][j], ring[e][(j + 1) % sides], col, secs[e == 0 ? 1 : e - 1].At);
+        }
+
+        /// <summary>A lozenge standing out of a face that looks along -Z: its middle, half its width and height, how far out.</summary>
+        static void Gem(MeshBuilder b, Vector3 c, float w, float h, float d, Color col)
+        {
+            Vector3[] q = { c + V(-w, 0f, 0f), c + V(0f, -h, 0f), c + V(w, 0f, 0f), c + V(0f, h, 0f) };
+            float[] tone = { 0.1f, -0.12f, -0.04f, 0.16f };
+            for (int i = 0; i < 4; i++) Tri(b, q[i], q[(i + 1) % 4], c + V(0f, 0f, -d), Shade(col, tone[i]), c + V(0f, 0f, 5f));
+        }
+
+        /// <summary>Parts on another material (what glows); body: there is something to bump into, not just light in a face.</summary>
+        static void On(MeshBuilder b, Material m, Action draw, bool body = false)
+        {
+            if (solid && !body) return;
+            b.Use(m);
+            draw();
             b.Use(Mat.Toon);
+        }
+
+        /// <summary>Boxes on the material that glows after dark.</summary>
+        static void Glow(MeshBuilder b, Vector3 at, Vector3 size) => On(b, Mat.NightGlow, () => b.Box(at, size, Lit));
+
+        /// <summary>A tall window in a face that looks along -Z: its middle, a frame of stone, a pointed head, an iron bar. Three
+        /// in ten are dark.</summary>
+        static void Slit(MeshBuilder b, float x, float y, float z, float w, float h)
+        {
+            float f = 0.32f * w;
+            if (solid)
+            {
+                b.Box(V(x, y + 0.2f * w, z - 0.15f), V(w + 2f * f, h + 2f * f + 0.4f * w, 0.4f), RockD); b.Box(V(x, y - h / 2f - f, z - 0.3f), V(w + 3f * f, 0.7f * f + 0.1f, 0.7f), RockL);
+                return;
+            }
+            var at = b.Xf * V(x, y, z);
+            b.Box(V(x, y, z - 0.1f), V(w + 2f * f, h + 2f * f, 0.3f), RockD);
+            if (H((int)(at.X * 7f + at.Z * 5f) & 0x7FFFFFF, (int)(y * 3f) & 0x7FFFFFF) >= 0.3f) Glow(b, V(x, y, z - 0.2f), V(w, h, 0.2f));
+            else b.Box(V(x, y, z - 0.2f), V(w, h, 0.2f), Deep);
+            Tri(b, V(x - w / 2f - f, y + h / 2f + f, z - 0.25f), V(x + w / 2f + f, y + h / 2f + f, z - 0.25f), V(x, y + h / 2f + 0.55f * w + 2f * f, z - 0.25f), RockL, V(x, y, z + 5f));
+            b.Box(V(x, y, z - 0.33f), V(0.13f * w, h, 0.08f), Palette.Iron);
+            b.Box(V(x, y - h / 2f - f, z - 0.3f), V(w + 3f * f, 0.7f * f + 0.1f, 0.7f), RockL);
+        }
+
+        /// <summary>Battlements along a line on the ground plan at height y: square teeth, one lost here and there.</summary>
+        static void Merlons(MeshBuilder b, float x0, float z0, float x1, float z1, float y, int seed, float w = 1.3f, float h = 1.7f, float d = 0.9f)
+        {
+            float len = Mathf.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)), yaw = Mathf.RadToDeg(Mathf.Atan2(-(z1 - z0), x1 - x0));
+            int n = Math.Max(1, Mathf.RoundToInt(len / (w * 1.75f)));
+            for (int i = 0; i < n; i++)
+            {
+                if (H(seed, i) < 0.06f) continue;
+                float t = (i + 0.5f) / n;
+                using (b.PushXf(V(Mathf.Lerp(x0, x1, t), y, Mathf.Lerp(z0, z1, t)), yaw))
+                    b.Box(V(0f, h / 2f - 0.05f, 0f), V(w, h * (0.9f + 0.15f * H(seed, i + 50)), d), Shade(RockL, (H(seed, i + 90) - 0.5f) * 0.16f), bottom: false);
+            }
+        }
+
+        /// <summary>A row of steps under a ledge (its underside at y), over a face that looks along -Z.</summary>
+        static void Corbels(MeshBuilder b, float x0, float x1, float y, float z, int seed, float w = 0.9f, float h = 1.3f, float d = 0.9f)
+        {
+            int n = Math.Max(1, Mathf.RoundToInt((x1 - x0) / (w * 2f)));
+            for (int i = 0; i < n; i++)
+            {
+                float x = x0 + (x1 - x0) * (i + 0.5f) / n;
+                // (its top is the ledge's underside, its back in the wall)
+                Vector3[] lo = Rect((x - w / 2f, x + w / 2f, z - 0.1f, z + 0.3f, y - h)), hi = Rect((x - w / 2f, x + w / 2f, z - d, z + 0.3f, y));
+                var c = Shade(Rock, (H(seed, i) - 0.5f) * 0.12f);
+                foreach (int k in new[] { 0, 1, 3 }) Quad(b, lo[k], lo[(k + 1) % 4], hi[(k + 1) % 4], hi[k], c, (lo[0] + hi[2]) * 0.5f);
+            }
+        }
+
+        /// <summary>A rune (of the standing stones: Runes) cut in a face that looks along -Z, light in it: its middle, half its
+        /// height.</summary>
+        static void RuneAt(MeshBuilder b, Vector3 c, float r, string id, float wide = 0.17f) => On(b, Mat.NightGlow, () =>
+        {
+            // (+x is on the left hand of whoever reads it)
+            foreach (var s in Runes.All.Get(id).Strokes)
+                for (int i = 2; i + 1 < s.Length; i += 2)
+                    b.Beam(c + V(-s[i - 2], s[i - 1] - 2f, 0f) * (r / 2f), c + V(-s[i], s[i + 1] - 2f, 0f) * (r / 2f), wide * r, 0.16f, Lit);
+        });
+
+        /// <summary>A crack in a face (its four corners, foot first), from one point of it to another (0..1 across and up): it
+        /// wanders, and runs out thin.</summary>
+        static void Crack(MeshBuilder b, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float u0, float v0, float u1, float v1, int seed, Vector3 behind, float wide = 0.3f)
+        {
+            if (solid) return;
+            var n = (p1 - p0).Cross(p3 - p0).Normalized();
+            if (n.Dot((p0 + p2) * 0.5f - behind) < 0f) n = -n;
+            Vector3 At(float u, float v) => (p0 + (p1 - p0) * u) * (1f - v) + (p3 + (p2 - p3) * u) * v + n * 0.05f;
+            const int m = 7;
+            Vector3 was = At(u0, v0), wl = was, wr = was;
+            for (int i = 1; i <= m; i++)
+            {
+                float t = i / (float)m, k = i < m ? 0.16f : 0f;
+                var p = At(Mathf.Lerp(u0, u1, t) + (H(seed, i) - 0.5f) * k, Mathf.Lerp(v0, v1, t) + (H(seed, i + 20) - 0.5f) * k * 0.6f);
+                var side = (p - was).Cross(n).Normalized() * wide * (1f - t) * (0.6f + 0.8f * H(seed, i + 40));
+                if (i == 1) { wl = was - side; wr = was + side; }
+                Vector3 l = p - side, r = p + side;
+                Quad(b, wl, wr, r, l, Deep, p - n * 5f);
+                if (i is 3 or 5) Tri(b, l, r, p + (r - l).Normalized() * (i == 3 ? 1f : -1f) * wide * 5f + (p - was) * 0.6f, Deep, p - n * 5f);
+                (was, wl, wr) = (p, l, r);
+            }
         }
 
         /// <summary>A fire bowl on a stone foot, embers in it.</summary>
@@ -154,126 +359,28 @@ namespace Hearthwick.Dwarves
             b.Use(Mat.Toon);
         }
 
-        // ---------------------------------------------------------------- the gatehouse
+        // ---------------------------------------------------------------- the gate
 
-        /// <summary>The gatehouse, without its gate.</summary>
-        public static void House(MeshBuilder b)
+        /// <summary>The arch the gate stands in, in the wall behind his boots: rings of stone and of bronze stepping in to it.</summary>
+        public static void GateArch(MeshBuilder b)
         {
-            // the wall: piers either side of the arch, the wall round it, the arch's rings stepping in to the gate
-            foreach (int s in new[] { -1, 1 })
+            using (b.PushXf(Transform3D.Identity.Scaled(Vector3.One * GateScale)))
             {
-                Taper(b, s * (HalfW + 7.4f) / 2f, (HalfW - 7.4f) / 2f + 0.1f, (HalfW - 7.4f) / 2f, 0f, 0f, 15f, -3f, BodyH, Ash);
-                Taper(b, s * (HalfW + 7.2f) / 2f, (HalfW - 7.2f) / 2f + 0.7f, (HalfW - 7.2f) / 2f + 0.6f, -1.5f, -1.3f, 14f, -3f, 1.5f, AshD, AshL);     // the plinth
+                ArchWall(b, R0, 7f, 18.2f, 0f, RockD);
+                ArchStrip(b, R0, 0f, R0, 0.85f, _ => AshD);
+                ArchStrip(b, R0, 0.85f, R1, 0.85f, k => k % 2 == 1 ? AshL : Ash);
+                ArchStrip(b, R1, 0.85f, R1, 1.7f, _ => AshD);
+                ArchStrip(b, R1, 1.7f, R2, 1.7f, k => k % 2 == 1 ? Bronze : BronzeD);
+                ArchStrip(b, R2, 1.7f, R2, GateZ + 0.1f, _ => Deep);
             }
-            ArchWall(b, R0, 7.5f, BodyH, 0f, Ash);
-            ArchStrip(b, R0, 0f, R0, 0.85f, _ => AshD);
-            ArchStrip(b, R0, 0.85f, R1, 0.85f, k => k % 2 == 1 ? AshL : Ash);
-            ArchStrip(b, R1, 0.85f, R1, 1.7f, _ => AshD);
-            ArchStrip(b, R1, 1.7f, R2, 1.7f, k => k % 2 == 1 ? Ash : AshL);
-            ArchStrip(b, R2, 1.7f, R2, DoorZ + 0.1f, _ => Deep);
-            // an outer band of stones round the arch, every other one proud of the wall; a keystone with a face
-            List<Vector2> A = Arch(R0 + 0.05f), B = Arch(R0 + 0.95f);
-            for (int k = 2; k < A.Count - 3; k++)
-            {
-                float p = k % 2 == 0 ? 0.34f : 0.2f;
-                Vector3[] q = { At(A[k], -p), At(A[k + 1], -p), At(B[k + 1], -p), At(B[k], -p) };
-                var c = k % 2 == 0 ? AshL : Ash;
-                var mid = (q[0] + q[1] + q[2] + q[3]) * 0.25f + Vector3.Back * p * 0.5f;
-                Quad(b, q[0], q[1], q[2], q[3], c, mid);
-                for (int i = 0; i < 4; i++)
-                {
-                    Vector3 e0 = q[i], e1 = q[(i + 1) % 4];
-                    Quad(b, e0, e1, e1 with { Z = 0.02f }, e0 with { Z = 0.02f }, c.Darkened(0.12f), mid);
-                }
-            }
-            float ky = Spring + R0;
-            Taper(b, 0f, 0.62f, 1f, -0.75f, -0.95f, 0.2f, ky - 0.35f, ky + 1.75f, AshL);
-            foreach (int s in new[] { -1, 1 }) b.Box(V(s * 0.34f, ky + 1f, -0.95f), V(0.22f, 0.16f, 0.1f), Deep);
-            b.Box(V(0f, ky + 1.25f, -1f), V(1.3f, 0.2f, 0.2f), Ash);
-            b.Box(V(0f, ky + 0.8f, -1.02f), V(0.26f, 0.5f, 0.26f), Ash);
-            Tri(b, V(-0.6f, ky + 0.5f, -1f), V(0.6f, ky + 0.5f, -1f), V(0f, ky - 0.6f, -0.9f), Ash, V(0f, ky, 5f));
-            // pilasters, and tall lit slits in the niches between them
-            foreach (int s in new[] { -1, 1 })
-            {
-                foreach (float x in new[] { 8.35f, 12.05f })
-                {
-                    b.Box(V(s * x, 2f, -0.62f), V(2f, 1.1f, 1.3f), AshL);
-                    Taper(b, s * x, 0.78f, 0.68f, -0.95f, -0.8f, 0.2f, 2.5f, 17.4f, Ash);
-                    b.Box(V(s * x, 17.75f, -0.55f), V(1.8f, 0.7f, 1.25f), AshL);
-                    b.Box(V(s * x, 18.4f, -0.65f), V(2.15f, 0.65f, 1.5f), AshL);
-                    b.Box(V(s * x, 9.9f, -0.95f), V(1.75f, 0.35f, 0.35f), AshL);
-                }
-                float cx = s * 10.2f;
-                b.Box(V(cx, 10.1f, 0f), V(1.9f, 15.2f, 0.12f), AshD);
-                foreach (float y in new[] { 4.6f, 9.2f, 13.9f })
-                {
-                    b.Box(V(cx, y, -0.08f), V(1.16f, 3f, 0.14f), Deep);
-                    Glow(b, V(cx, y, -0.12f), V(0.74f, 2.5f, 0.14f));
-                    b.Box(V(cx, y, -0.2f), V(0.1f, 2.5f, 0.06f), Palette.Iron);
-                    b.Box(V(cx, y + 0.35f, -0.2f), V(0.74f, 0.1f, 0.06f), Palette.Iron);
-                    b.Box(V(cx, y - 1.62f, -0.22f), V(1.5f, 0.24f, 0.5f), AshL);
-                    Tri(b, V(cx - 0.85f, y + 1.5f, -0.2f), V(cx + 0.85f, y + 1.5f, -0.2f), V(cx, y + 2.2f, -0.2f), AshL, V(cx, y, 5f));
-                }
-            }
-            // the beam over them, a frieze of chevrons, the cornice with its teeth
-            b.Box(V(0f, 19.15f, -0.15f), V(2f * HalfW + 0.9f, 0.85f, 1.5f), AshL);
-            b.Box(V(0f, 20.6f, 0.15f), V(2f * HalfW + 0.3f, 2.1f, 0.8f), AshD);
-            for (int i = 0; i < 13; i++)
-            {
-                float x = (i - 6) * 2.02f;
-                Vector3 l = V(x - 0.95f, 19.7f, -0.26f), r = V(x + 0.95f, 19.7f, -0.26f), t = V(x, 21.35f, -0.26f), m = V(x, 20.15f, -0.5f), behind = V(x, 20.3f, 5f);
-                Tri(b, l, t, m, AshL, behind); Tri(b, t, r, m, Ash, behind); Tri(b, l, m, r, AshD, behind);
-            }
-            for (int i = 0; i < 27; i++) b.Box(V((i - 13) * 1.02f, 21.85f, -0.75f), V(0.55f, 0.5f, 0.9f), Ash);
-            b.Box(V(0f, 21.9f, 5f), V(2f * HalfW + 1.2f, 0.6f, 11.2f), AshD);
-            b.Box(V(0f, 22.45f, 4.2f), V(2f * HalfW + 3f, 0.55f, 12.2f), AshL);
-            b.Box(V(0f, 22.95f, 4.4f), V(2f * HalfW + 2.2f, 0.5f, 12.4f), Ash);
-            foreach (int s in new[] { -1, 1 }) SnowOn(b, Mathf.Min(s * 10.6f, s * 14f), Mathf.Max(s * 10.6f, s * 14f), 23.2f, -1.75f, 9f, 11 + s);
-            SnowOn(b, -10f, 10f, 23.2f, -1.75f, 1.4f, 14, 0.3f);
-            // the attic: steps up to a battered block with the anvil and its flame carved in a panel, a cornice, a low gable
-            foreach (int s in new[] { -1, 1 })
-            {
-                Taper(b, s * 10.4f, 1.9f, 1.75f, 0.1f, 0.3f, 10f, 23f, 26.2f, Ash, Snow);
-                b.Box(V(s * 10.4f, 26.35f, 5f), V(4.1f, 0.4f, 10.2f), AshL);
-                SnowOn(b, s * 10.4f - 2f, s * 10.4f + 2f, 26.55f, -0.1f, 9f, 21 + s, 0.25f);
-            }
-            Taper(b, 0f, 8.6f, 7.9f, 0.9f, 1.5f, 12f, 23f, 33f, Ash);
-            foreach (int s in new[] { -1, 1 }) Taper(b, s * 7.4f, 1.25f, 1.05f, 0.35f, 1f, 11f, 23f, 33.2f, AshL);
-            b.Box(V(0f, 23.7f, 0.7f), V(12.4f, 0.9f, 0.7f), AshL);
-            b.Box(V(0f, 32.5f, 1.2f), V(12.8f, 0.8f, 0.7f), AshL);
-            b.Box(V(0f, 33.5f, 6f), V(18.6f, 0.6f, 12f), AshL);
-            b.Box(V(0f, 34.05f, 6.2f), V(17.4f, 0.6f, 11.4f), Ash);
-            for (int i = 0; i < 15; i++) b.Box(V((i - 7) * 1.18f, 33f, 0.35f), V(0.6f, 0.5f, 0.6f), Ash);
-            SnowOn(b, -8.7f, 8.7f, 34.35f, 0.35f, 11.5f, 15, 0.45f);
-            foreach (int s in new[] { -1, 1 }) Taper(b, s * 8f, 0.75f, 0.1f, 0.6f, 1.25f, 2.1f, 34.3f, 36.6f, AshL);
-            Relief(b);
-            for (int i = 0; i < Bowls.Length; i++) Bowl(b, Bowls[i].At, Bowls[i].Size, 31 + i * 5);
-        }
-
-        /// <summary>The attic's panel: a flame over an anvil.</summary>
-        static void Relief(MeshBuilder b)
-        {
-            const float z = 1.05f;
-            b.Box(V(0f, 28.1f, 1.5f), V(11.6f, 8f, 0.2f), AshD);
-            b.Box(V(0f, 25.1f, z), V(4.6f, 0.9f, 0.9f), AshL);
-            Taper(b, 0f, 1.15f, 0.95f, z - 0.4f, z - 0.35f, z + 0.5f, 25.5f, 26.9f, AshL);
-            b.Box(V(0f, 27.4f, z), V(4.2f, 1.05f, 1f), AshL);
-            var horn = V(2.4f, 27f, z + 0.5f);
-            Tri(b, V(2.1f, 27.9f, z - 0.5f), V(2.1f, 26.9f, z - 0.5f), V(4f, 27.8f, z - 0.2f), AshL, horn);
-            Tri(b, V(2.1f, 27.9f, z - 0.5f), V(4f, 27.8f, z - 0.2f), V(2.1f, 27.9f, z + 0.4f), AshL, horn);
-            b.Box(V(-2.5f, 27.55f, z), V(0.9f, 0.7f, 0.8f), AshL);
-            foreach (var (dx, h, w) in new[] { (0f, 3.6f, 0.85f), (-1.15f, 2.4f, 0.6f), (1.15f, 2.4f, 0.6f), (-2f, 1.4f, 0.4f), (2f, 1.4f, 0.4f) })
-            {
-                Vector3 f = V(dx, 28.1f, z - 0.3f), l = V(dx - w, 28.2f + h * 0.35f, z + 0.2f), r = V(dx + w, 28.2f + h * 0.35f, z + 0.2f), t = V(dx * 1.12f, 28.2f + h, z + 0.1f), m = V(dx, 28.2f + h * 0.38f, z - 0.5f);
-                var c = dx == 0f ? Gold : AshL;
-                foreach (var (p, q) in new[] { (f, l), (l, t), (t, r), (r, f) }) Tri(b, p, q, m, c, m + Vector3.Back * 3f);
-            }
+            for (int i = 0; i < 6; i++) Gem(b, V((i - 2.5f) * 3.1f, i is 2 or 3 ? 24f : 23.4f, 0f), 0.8f, 0.8f, 0.4f, Bronze);
         }
 
         /// <summary>The gate, shut: two bronze leaves, the lock's wheel over the seam with its bolts run home, a medallion over it.</summary>
         public static void Gate(MeshBuilder b)
         {
-            const float z = DoorZ, top = Spring - 0.35f;
+            using var large = b.PushXf(Transform3D.Identity.Scaled(Vector3.One * GateScale));
+            const float z = GateZ, top = Spring - 0.35f;
             var pts = Arch(R2);
             Vector3 heart = V(0f, Spring * 0.6f, z), behind = V(0f, Spring * 0.6f, z + 9f);
             for (int k = 0; k + 1 < pts.Count; k++) Tri(b, heart, At(pts[k], z), At(pts[k + 1], z), Bronze, behind);
@@ -343,144 +450,133 @@ namespace Hearthwick.Dwarves
             b.Box(V(0f, my + 0.42f, z - 0.62f), V(0.95f, 0.42f, 0.24f), Gold);
         }
 
-        // ---------------------------------------------------------------- the towers
-
-        /// <summary>A round tower: a drum of lit windows under a crown of merlons, a low snowy cone in it.</summary>
-        public static void Tower(MeshBuilder b, HoldTower t, int seed)
-        {
-            const int n = 12;
-            float r = t.R, top = t.Top, foot = t.Foot, head = top - 4.4f - r * 0.25f;
-            var at = V(t.X, 0f, t.Z);
-            Color[] rows = { Ash, AshL, AshL, AshD, AshD, AshL, AshL };
-            b.Turned(at, new Vector2[] { new(r * 1.1f, foot), new(r, head - 1.6f) }, Ash, n, 0.3f, seed);
-            // (the head's mouldings by themselves: seen from the middle of a tall tower their undersides would face up)
-            b.Turned(at, new Vector2[] { new(r, head - 1.6f), new(r * 1.12f, head - 1.1f), new(r * 1.12f, head - 0.7f), new(r, head - 0.6f), new(r * 1.02f, head), new(r * 1.26f, head + 0.9f), new(r * 1.26f, head + 1.2f) },
-                Ash, n, 0.3f, seed, i => rows[i], inside: V(0f, head - 1f, 0f));
-            // courses proud of the shaft, every few metres
-            float y = head - 6.5f;
-            for (int k = 0; y > foot + 2f && k < 5; k++, y -= 6.5f)
-            {
-                float rr = r * (1.1f - 0.1f * (y - foot) / (head - 1.6f - foot));
-                b.Turned(at, new Vector2[] { new(rr, y - 0.25f), new(rr + 0.22f, y - 0.1f), new(rr + 0.22f, y + 0.25f), new(rr, y + 0.4f) }, AshL, n, 0.3f, seed + k);
-            }
-            // the drum: on each face a lit window between two piers
-            float d0 = head + 1.2f, d1 = top - 0.6f, ri = r * 1.1f, f = ri * Mathf.Cos(Mathf.Pi / n), mid = (d0 + d1) / 2f;
-            b.Turned(at, new Vector2[] { new(ri, d0), new(ri, d1) }, Deep, n, 0.3f, seed);
-            for (int k = 0; k < n; k++)
-            {
-                using (b.PushXf(at, -Mathf.RadToDeg(Mathf.Tau * (k + 0.5f) / n)))
-                {
-                    Glow(b, V(f + 0.02f, mid, 0f), V(0.12f, d1 - d0 - 0.7f, ri * 0.2f));
-                    b.Box(V(f + 0.08f, mid + 0.25f, 0f), V(0.08f, 0.1f, ri * 0.2f), Palette.Iron);
-                    foreach (int s in new[] { -1, 1 }) b.Box(V(f + 0.02f, mid, s * ri * 0.17f), V(0.2f, d1 - d0, ri * 0.1f), AshD);
-                    // (the crown's merlon over it, most with a cap of snow)
-                    b.Box(V(r * 1.22f, d1 + 1.15f, 0f), V(0.45f, 0.9f, r * 0.36f), Ash);
-                    if (H(seed, k) < 0.75f) b.Box(V(r * 1.22f, d1 + 1.66f, 0f), V(0.5f, 0.16f, r * 0.38f), Snow);
-                }
-                using (b.PushXf(at, -Mathf.RadToDeg(Mathf.Tau * k / n))) b.Box(V(ri + 0.05f, mid, 0f), V(0.5f, d1 - d0, ri * 0.16f), Ash);
-            }
-            b.Turned(at, new Vector2[] { new(r * 1.16f, d1), new(r * 1.34f, d1 + 0.35f), new(r * 1.34f, d1 + 0.75f), new(r * 1.1f, d1 + 0.75f) }, AshL, n, 0.3f, seed + 9);
-            b.Turned(at, new Vector2[] { new(r * 1.12f, d1 + 0.7f), new(r * 0.55f, d1 + 1.15f + r * 0.16f), new(0f, d1 + 1.3f + r * 0.42f) }, Snow, n, 0.3f, seed + 10, i => i == 0 ? SnowShade : Snow, inside: V(0f, d1 - 3f, 0f));
-        }
-
-        // ---------------------------------------------------------------- a guard of stone
-
-        /// <summary>A stone dwarf on guard, seven metres tall on his plinth, his hands on the head of an axe before him.</summary>
-        public static void Guard(MeshBuilder b, int seed)
-        {
-            b.Box(V(0f, 0.5f, 0f), V(4.2f, 1.6f, 3.8f), AshD);
-            b.Box(V(0f, 1.45f, 0f), V(3.6f, 0.5f, 3.2f), AshL);
-            const float y = 1.7f;
-            foreach (int s in new[] { -1, 1 })
-            {
-                b.Box(V(s * 0.75f, y + 0.35f, -0.25f), V(1.1f, 0.7f, 1.7f), AshD);
-                Taper(b, s * 0.72f, 0.55f, 0.62f, -0.55f, -0.6f, 0.6f, y + 0.6f, y + 1.7f, Ash);
-            }
-            // the skirt of his mail, his belt, his chest
-            Taper(b, 0f, 1.55f, 1.75f, -0.85f, -0.95f, 1f, y + 1.5f, y + 2.6f, AshD);
-            b.Box(V(0f, y + 2.65f, 0.02f), V(3.5f, 0.45f, 2.1f), AshL);
-            b.Box(V(0f, y + 2.65f, -1.05f), V(0.8f, 0.65f, 0.25f), Gold);
-            Taper(b, 0f, 1.6f, 1.95f, -0.95f, -0.9f, 1f, y + 2.85f, y + 4.6f, Ash);
-            foreach (int s in new[] { -1, 1 })
-            {
-                // shoulders, arms down to the axe
-                b.Lump(V(s * 1.95f, y + 4.35f, 0f), V(0.95f, 0.75f, 0.95f), AshL, seed + s + 2, 1, 0.06f, 0.08f);
-                b.Limb(new[] { V(s * 2.15f, y + 4.1f, -0.1f), V(s * 2.05f, y + 2.9f, -0.75f), V(s * 0.45f, y + 2.75f, -1.75f) }, new[] { 0.55f, 0.5f, 0.42f }, Ash, 6, 0.2f, seed);
-                b.Lump(V(s * 0.35f, y + 2.75f, -1.8f), V(0.45f, 0.42f, 0.42f), AshL, seed + 5 + s, 0, 0.05f, 0.08f);
-            }
-            // the head: a helmet with horns and a nose guard, brows, a beard down to the belt in three plaits
-            b.Lump(V(0f, y + 5.3f, -0.1f), V(0.95f, 0.9f, 0.95f), Ash, seed + 9, 1, 0.03f, 0.06f);
-            b.Turned(V(0f, y, 0f), new Vector2[] { new(1.12f, 5.35f), new(1.12f, 5.7f), new(0.95f, 6.1f), new(0.5f, 6.6f), new(0f, 7f) }, AshL, 8, 0.15f, seed);
-            b.Box(V(0f, y + 5.45f, -1.1f), V(0.26f, 0.8f, 0.3f), AshL);
-            b.Box(V(0f, y + 5.62f, -1f), V(1.5f, 0.24f, 0.3f), AshD);
-            foreach (int s in new[] { -1, 1 })
-            {
-                b.Beam(V(s * 1f, y + 5.7f, 0f), V(s * 1.75f, y + 6.5f, 0.1f), 0.4f, 0.34f, AshL);
-                b.Beam(V(s * 1.75f, y + 6.45f, 0.1f), V(s * 1.65f, y + 7.2f, -0.05f), 0.26f, 0.22f, AshL);
-            }
-            foreach (var (dx, l, w) in new[] { (0f, 2.7f, 0.72f), (-0.72f, 2f, 0.5f), (0.72f, 2f, 0.5f) })
-            {
-                const float z0 = -0.75f;
-                float t = y + 5.2f, f = y + 5.2f - l;
-                Vector3 p0 = V(dx - w, t, z0), p1 = V(dx + w, t, z0), p2 = V(dx * 0.8f + w * 0.5f, f + 0.5f, z0 - 0.45f), p3 = V(dx * 0.8f - w * 0.5f, f + 0.5f, z0 - 0.45f);
-                Vector3 m0 = V(dx, t, z0 - 0.45f), m1 = V(dx * 0.8f, f + 0.5f, z0 - 0.85f), tip = V(dx * 0.8f, f, z0 - 0.5f), behind = V(dx * 0.9f, (t + f) * 0.5f, z0 + 2f);
-                Quad(b, p0, m0, m1, p3, AshL, behind); Quad(b, m0, p1, p2, m1, AshL.Darkened(0.07f), behind);
-                Tri(b, p3, m1, tip, Ash, behind); Tri(b, m1, p2, tip, AshD, behind);
-            }
-            // the axe, head down
-            b.Cylinder(V(0f, y + 0.7f, -1.95f), V(0f, y + 3.6f, -1.85f), 0.16f, 0.16f, AshD, 6, smooth: false);
-            b.Box(V(0f, y + 3.65f, -1.85f), V(0.5f, 0.35f, 0.5f), Gold);
-            foreach (int s in new[] { -1, 1 })
-            {
-                Vector3[] q = { V(0f, y + 0.55f, -1.95f), V(0f, y + 1.35f, -1.95f), V(s * 1.35f, y + 1.75f, -1.95f), V(s * 1.55f, y + 0.95f, -1.95f), V(s * 1.3f, y + 0.12f, -1.95f) };
-                foreach (float dz in new[] { -0.14f, 0.14f })
-                    for (int i = 1; i < 4; i++)
-                        Tri(b, q[0] + V(0f, 0f, dz), q[i] + V(0f, 0f, dz * 0.4f), q[i + 1] + V(0f, 0f, dz * 0.4f), i != 2 ? Palette.Iron : Palette.Iron.Lightened(0.15f), V(s * 0.7f, y + 0.9f, -1.95f));
-            }
-            SnowOn(b, -1.8f, 1.8f, 1.7f, -1.6f, 1.5f, seed, 0.12f);
-            foreach (int s in new[] { -1, 1 }) b.Lump(V(s * 2f, y + 5f, 0.1f), V(0.7f, 0.2f, 0.7f), Snow, seed + 20 + s, 0, 0.1f, 0.05f);
-        }
-
-        // ---------------------------------------------------------------- the court and the way up to it
+        // ---------------------------------------------------------------- the court, the causeway, the way up
 
         /// <summary>How high the court's paving lies over the ground (what one walks on).</summary>
         public const float Paving = 0.06f;
+        /// <summary>The court's fire bowls: where they stand, how big.</summary>
+        public static readonly (Vector3 At, float Size)[] Bowls = { (new(-14.6f, 0f, -23.6f), 2.1f), (new(14.6f, 0f, -23.6f), 2.1f) };
+        /// <summary>Where a bowl's fire burns over its foot, per metre of its size.</summary>
+        public const float FireUp = 1.74f;
+        /// <summary>The walls along the court's edge over the gorge, either side of the causeway (from, to, across).</summary>
+        public const float EdgeFrom = 7.6f, EdgeTo = 18.6f;
+        static readonly string[] Ring = { "hearth", "rock", "peak", "ridge", "hollow", "rime", "path", "root" };
 
-        /// <summary>Flagstones before the gate, a kerb either side, the sill at its outer edge, the two guards.</summary>
+        /// <summary>Flagstones between the arms of the throne, a ring of runes laid in them, the walls along the court's edge, its
+        /// fire bowls.</summary>
         public static void Court(MeshBuilder b)
         {
-            for (int j = 0; j < 13; j++)
+            for (int j = 0; j < 12; j++)
             {
-                float z = -1.2f - j * 2f;
-                int n = j % 2 == 1 ? 9 : 8;
+                float z = -1.6f - j * 2.4f;
+                int n = j % 2 == 1 ? 15 : 16;
                 for (int i = 0; i < n; i++)
                 {
-                    float x = (i - (n - 1) / 2f) * 2.35f;
+                    float x = (i - (n - 1) / 2f) * 2.56f;
                     int k = j * 20 + i;
-                    if (Mathf.Abs(x) > 10.2f && H(5, k) < 0.3f) continue;
-                    var c = H(7, k) < 0.12f ? SnowShade : Shade(Ash.Lerp(AshL, H(8, k) * 0.6f), (H(9, k) - 0.5f) * 0.14f);
-                    float h = 0.11f + 0.015f * H(6, k);
-                    b.Box(V(x, Paving - h * 0.5f, z), V(2.22f, h, 1.88f), c, bottom: false);
+                    if (Mathf.Abs(x) > 8.4f && z > -14.6f) continue;                   // (under his boots)
+                    var c = H(7, k) < 0.08f ? SnowShade : Shade(Ash.Lerp(AshL, H(8, k) * 0.5f), (H(9, k) - 0.5f) * 0.14f);
+                    float r = Mathf.Sqrt(x * x + (z + 19.5f) * (z + 19.5f));
+                    if (r is > 5.2f and < 7.6f) c = BronzeD.Lerp(Ash, 0.45f);
+                    float h = 0.12f + 0.015f * H(6, k);
+                    b.Box(V(x, Paving - h * 0.5f, z), V(2.44f, h, 2.28f), c, bottom: false);
                 }
             }
             // (right up to the gate, in under the arch)
-            b.Box(V(0f, Paving - 0.06f, 1.1f), V(2f * R0 - 0.1f, 0.12f, 2.9f), Ash, bottom: false);
-            foreach (int s in new[] { -1, 1 })
+            b.Box(V(0f, Paving - 0.06f, 1.7f), V(2f * ArchHalf - 0.1f, 0.12f, 4.3f), Ash, bottom: false);
+            for (int i = 0; i < 8; i++)
             {
-                for (int j = 0; j < 4; j++)
-                {
-                    float z = -4f - j * 6.2f;
-                    b.Box(V(s * KerbX, 0.35f, z), V(0.9f, 0.9f, 5.6f), AshD);
-                    b.Box(V(s * KerbX, 0.85f, z), V(1.15f, 0.22f, 5.8f), AshL);
-                    SnowOn(b, s * KerbX - 0.55f, s * KerbX + 0.55f, 0.96f, z - 2.8f, z + 2.8f, 60 + j + s, 0.12f);
-                }
-                using (b.PushXf(V(s * GuardX, 0f, GuardZ))) Guard(b, 70 + s);
+                // (laid down: read from the middle of the ring)
+                float a = Mathf.Tau * (i + 0.5f) / 8f;
+                using (b.PushXf(V(Mathf.Cos(a) * 6.4f, Paving + 0.02f, -19.5f + Mathf.Sin(a) * 6.4f), -Mathf.RadToDeg(a) - 90f))
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2f), Vector3.Zero))) RuneAt(b, Vector3.Zero, 0.95f, Ring[i], 0.18f);
             }
-            b.Box(V(0f, Paving - 0.25f, -World.DwarfHold.CourtDeep + 0.4f), V(29.4f, 0.5f, 0.8f), AshL);
+            for (int i = 0; i < Bowls.Length; i++) Bowl(b, Bowls[i].At, Bowls[i].Size, 31 + i * 5);
+            CourtEdge(b);
         }
 
-        /// <summary>The kerbs' middle, across.</summary>
-        public const float KerbX = 14.2f;
+        /// <summary>The walls along the court's edge (for the collision its fire bowls too: the paving under them is a box).</summary>
+        public static void CourtEdge(MeshBuilder b)
+        {
+            for (int i = 0; i < Bowls.Length && solid; i++) Bowl(b, Bowls[i].At, Bowls[i].Size, 31 + i * 5);
+            foreach (int s in Sides) Frus(b, (EdgeFrom, EdgeTo, -31f, -29.2f, -2f), (EdgeFrom, EdgeTo, -30.6f, -29.3f, 1.05f), Rock, 402 + s, s, 1.2f, 2.4f, RockL);
+        }
+
+        /// <summary>The causeway: a deck of slabs, parapets, walls with blind arches down into the gorge.</summary>
+        public static void Causeway(MeshBuilder b, HoldPlan plan)
+        {
+            const float z0 = HoldPlan.CauseFrom, z1 = HoldPlan.CauseTo, half = HoldPlan.CauseHalf, deck = half - 1.5f;
+            const int n = 27, bays = HoldPlan.CauseBays;
+            // (three rows of slabs more run down into the ground at its foot)
+            for (int i = 0; i < n + 3 && !solid; i++)
+            {
+                float Out(float k) => k <= n ? Mathf.Lerp(z0, z1, k / n) : z1 - plan.Ramp * (k - n) / 3f;
+                float za = Out(i), zb = Out(i + 1f), ya = plan.Way(za) + 0.1f, yb = plan.Way(zb) + 0.16f;
+                int m = i % 2 == 1 ? 6 : 5;
+                for (int j = 0; j < m; j++)
+                {
+                    float x0 = -deck + 2f * deck * j / m + 0.05f, x1 = -deck + 2f * deck * (j + 1) / m - 0.05f;
+                    var c = H(410, i * 8 + j) < 0.07f ? SnowShade : Shade(Ash.Lerp(AshL, H(411, i * 8 + j) * 0.5f), (H(412, i * 8 + j) - 0.5f) * 0.14f);
+                    var under = V((x0 + x1) / 2f, ya - 5f, za);
+                    Quad(b, V(x0, ya, za - 0.06f), V(x1, ya, za - 0.06f), V(x1, yb, zb), V(x0, yb, zb), c, under);
+                    Quad(b, V(x0, yb, zb), V(x1, yb, zb), V(x1, yb - 0.3f, zb), V(x0, yb - 0.3f, zb), c.Darkened(0.15f), under + Vector3.Up * 5f);
+                }
+            }
+            // (what is under those)
+            float foot = plan.Way(z1) + (solid ? 0.13f : 0f), end = plan.Way(z1 - plan.Ramp) + (solid ? 0.13f : 0f);
+            Hexa(b, new[] { V(-deck, end - 2f, z1), V(deck, end - 2f, z1), V(deck, end - 2f, z1 - plan.Ramp), V(-deck, end - 2f, z1 - plan.Ramp) }, new[] { V(-deck, foot, z1), V(deck, foot, z1), V(deck, end, z1 - plan.Ramp), V(-deck, end, z1 - plan.Ramp) }, Rock, 428);
+            foreach (int s in Sides)
+                for (int i = 0; i < bays; i++)
+                {
+                    float za = Mathf.Lerp(z0, z1, i / (float)bays), zb = Mathf.Lerp(z0, z1, (i + 1f) / bays), ya = plan.Way(za), yb = plan.Way(zb), fa = plan.CauseFoot(s, i), fb = plan.CauseFoot(s, i + 1);
+                    float Out(float y, float f) => half + 0.07f * (y - f);
+                    Vector3 p0 = V(s * Out(ya, fa), fa, za), p1 = V(s * Out(yb, fb), fb, zb), p2 = V(s * half, yb + 0.1f, zb), p3 = V(s * half, ya + 0.1f, za), inside = V(0f, (ya + fa) / 2f, (za + zb) / 2f);
+                    Wall(b, p0, p1, p2, p3, Rock, 420 + i + s, inside, 2.2f, 3.4f);
+                    if (solid) Hexa(b, new[] { V(0f, ya - 1f, za), V(s * half, ya - 1f, za), V(s * half, yb - 1f, zb), V(0f, yb - 1f, zb) }, new[] { V(0f, ya + 0.13f, za), V(s * half, ya + 0.13f, za), V(s * half, yb + 0.13f, zb), V(0f, yb + 0.13f, zb) }, Rock);
+                    // (what one sees between the slabs)
+                    else Quad(b, V(0f, ya + 0.02f, za), V(s * deck, ya + 0.02f, za), V(s * deck, yb + 0.02f, zb), V(0f, yb + 0.02f, zb), Joint, V(0f, ya - 6f, za));
+                    // a blind arch in the bay, where it is tall enough
+                    if (Mathf.Min(ya - fa, yb - fb) > 5f) BlindArch(b, p0, p1, p2, p3, inside);
+                    Hexa(b, new[] { V(s * deck, ya - 0.3f, za), V(s * half, ya - 0.3f, za), V(s * half, yb - 0.3f, zb), V(s * deck, yb - 0.3f, zb) },
+                        new[] { V(s * deck, ya + HoldPlan.Parapet, za), V(s * half, ya + HoldPlan.Parapet, za), V(s * half, yb + HoldPlan.Parapet, zb), V(s * deck, yb + HoldPlan.Parapet, zb) }, Rock, 430 + i, 9f, 2.6f, RockL);
+                }
+        }
+
+        /// <summary>The wardens either side of the causeway, on their piers.</summary>
+        public static void Wardens(MeshBuilder b, HoldPlan plan)
+        {
+            for (int i = 0; i < plan.Wardens.Count; i++)
+            {
+                var w = plan.Wardens[i];
+                int s = w.X < 0f ? -1 : 1;
+                Frus(b, (7.6f, 14.9f, w.Z - 3.6f, w.Z + 3.6f, w.Foot), (7.9f, 13.4f, w.Z - 2.7f, w.Z + 2.7f, w.Y - 0.8f), Rock, 440 + i, s, 2.2f, 2.8f);
+                Plain(b, (7.5f, 13.8f, w.Z - 3.1f, w.Z + 3.1f, w.Y - 0.8f), (7.5f, 13.8f, w.Z - 3.1f, w.Z + 3.1f, w.Y), RockL, s, bottom: true);
+                using (b.PushXf(V(w.X, w.Y, w.Z), s * 34f)) Warden(b, 450 + i);
+            }
+        }
+
+        /// <summary>A round arch, walled up, in a face (its corners, foot first): a dark field in a ring of stones.</summary>
+        static void BlindArch(MeshBuilder b, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 behind)
+        {
+            if (solid) return;
+            var n = (p1 - p0).Cross(p3 - p0).Normalized();
+            if (n.Dot((p0 + p2) * 0.5f - behind) < 0f) n = -n;
+            float wide = (p1 - p0).Length(), low = Mathf.Max(p0.Y, p1.Y), top = Mathf.Min(p2.Y, p3.Y) - 1.3f, r = Mathf.Min(wide * 0.36f, (top - low) * 0.55f), spring = top - r;
+            if (spring < low) return;
+            // (across along the face, up upright in it)
+            Vector3 P(float x, float y, float o) { float u = 0.5f + x / wide, v = (y - Mathf.Lerp(p0.Y, p1.Y, u)) / (Mathf.Lerp(p3.Y, p2.Y, u) - Mathf.Lerp(p0.Y, p1.Y, u)); return (p0 + (p1 - p0) * u) * (1f - v) + (p3 + (p2 - p3) * u) * v + n * o; }
+            var pts = new List<Vector2> { new(-1f, low) };
+            for (int k = 0; k <= 10; k++) pts.Add(new Vector2(-Mathf.Cos(Mathf.Pi * k / 10f), spring + r * Mathf.Sin(Mathf.Pi * k / 10f)));
+            pts.Add(new Vector2(1f, low));
+            for (int k = 0; k + 1 < pts.Count; k++)
+            {
+                Vector2 a = pts[k], c = pts[k + 1];
+                Tri(b, P(0f, (low + spring) / 2f, 0.06f), P(a.X * r, a.Y, 0.06f), P(c.X * r, c.Y, 0.06f), Deep, behind);
+                Vector2 Big(Vector2 q) => new(q.X * (r + 0.8f), q.Y > spring ? spring + (q.Y - spring) * (r + 0.8f) / r : q.Y);
+                Quad(b, P(a.X * r, a.Y, 0.3f), P(c.X * r, c.Y, 0.3f), P(Big(c).X, Big(c).Y, 0.3f), P(Big(a).X, Big(a).Y, 0.3f), k % 2 == 1 ? RockL : Rock.Lightened(0.05f), behind);
+            }
+            Tri(b, P(0f, (low + spring) / 2f, 0.06f), P(-r, low, 0.06f), P(r, low, 0.06f), Deep, behind);
+        }
 
         /// <summary>A lantern post: a squat stone pillar with a lamp in its head.</summary>
         static void Post(MeshBuilder b, int seed)
@@ -498,7 +594,7 @@ namespace Hearthwick.Dwarves
         /// <summary>How tall a lantern post is, and how high its lamp hangs.</summary>
         public const float PostH = 3.1f, LampY = 2.6f;
 
-        /// <summary>The lantern posts and the flagstones of the way up.</summary>
+        /// <summary>The lantern posts and the flagstones of the way up to the causeway.</summary>
         public static void Way(MeshBuilder b, HoldPlan plan)
         {
             for (int i = 0; i < plan.Posts.Count; i++)
@@ -520,7 +616,7 @@ namespace Hearthwick.Dwarves
 
         public static Mesh Make(Action<MeshBuilder> shape)
         {
-            var b = new MeshBuilder();
+            var b = Stone();
             shape(b);
             return b.ToMesh();
         }

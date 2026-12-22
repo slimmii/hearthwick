@@ -51,12 +51,14 @@ a jumper gets to. Every jump is a running jump (the double jump gives you some r
 into the dark, and come to lying outside the cave's mouth, stiff and sore: something big and furry must have carried
 you out. The bears never go near the chasm.
 
-Up in the north-west corner, where no town lies and the northern wall meets the western range, a castle of the dwarves is
-built into the mountain: **Emberhold**. A flagged way between lantern posts leads up to a court with fire bowls and two
-stone dwarves on guard; behind it stands the gatehouse, let into the rock, with an anvil and its flame carved over a great
-round arch, and from the crags on both sides rise round towers with a crown of lit windows, seen from far off after dark.
-The bronze gates are shut. You can knock (E), and somebody answers, but **they are not open yet**. Once you have stood in
-its court it is in your journal and on your map.
+Up in the north-west corner, where no town lies and the northern wall meets the western range, a king of stone sits
+enthroned against the mountain, 140 m tall: **Emberhold**, the castle of the dwarves. The throne is the fortress. Its back
+is a wall of lit windows between two great pillars, its wings are terraces with halls and towers, and on his helmet the
+king carries a citadel with a beacon that is seen from far off after dark. One hand rests on a hammer as big as a house,
+the other holds up a bowl of fire. A causeway climbs to him over a gorge, between six stone wardens; on both sides molten
+metal runs out of the forges into the depths. The court lies at his feet, a ring of runes in its paving, and between his
+boots, under the plaits of his beard, stand the bronze gates. They are shut. You can knock (E), and somebody answers, but
+**they are not open yet**. Once you have stood in his court it is in your journal and on your map.
 
 Far out in the south-east corner of the open sea, some 500 m off the coast, a stone serpent stands out of the water:
 seven heads before a spread hood, 70 m over an island of black, mossy rock, behind a tiered tower with a pearl that

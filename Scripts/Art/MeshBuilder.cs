@@ -50,11 +50,15 @@ namespace Hearthwick.Art
         /// <summary>What the parts to come are made of (Art/Finish.cs); Auto: what their colour is of in the palette. Only the toon
         /// materials show it.</summary>
         public Finish Finish = Finish.Auto;
+        /// <summary>How coarse the grain of a toon material is: this many times the usual (what is as large as a hill shows the
+        /// repeats of a grain made for a house).</summary>
+        public float Grain = 1f;
         /// <summary>Colours that are of something here, whatever they are elsewhere, with their shades (a character's skin).</summary>
         public List<(Color C, Finish F)> Finishes;
         /// <summary>How wide (metres, at most) the edges of boxes and the rims of cylinders are bevelled, so they catch the light; 0
         /// leaves them sharp. The corners are the same ones: it costs triangles, no vertices.</summary>
-        public float Bevel = World.GraphicsFeature.Started.PlainShapes ? 0f : 0.022f;
+        public float Bevel = World.GraphicsFeature.Started.PlainShapes ? 0f : Edge;
+        public const float Edge = 0.022f;
         /// <summary>How strongly the creases are shaded when the mesh is made (Art/Occlusion.cs), and the height of the ground it
         /// stands on, if it does.</summary>
         public float Shade = 1f, Ground = float.NaN;
@@ -97,7 +101,7 @@ namespace Hearthwick.Art
             cur.V.Add(Xf * p);
             cur.N.Add((normalBasis * n).Normalized());
             cur.C.Add(toon ? Finished(c) : c);
-            cur.UV.Add(UvOverride ?? uv);
+            cur.UV.Add(UvOverride ?? (toon ? uv / Grain : uv));
             shaded = false;
             return cur.V.Count - 1;
         }
@@ -882,7 +886,7 @@ namespace Hearthwick.Art
         }
 
         /// <summary>Paints what is built so far over: every vertex's colour from its place, the way it faces and the one it has
-        /// (weathered stone, darker at the foot). What is on the material `but` keeps its own.</summary>
+        /// (weathered stone, darker at the foot). What is on the materials `but` keeps its own.</summary>
         public void Recolour(Func<Vector3, Vector3, Color, Color> paint, params Material[] but)
         {
             foreach (var m in order)
