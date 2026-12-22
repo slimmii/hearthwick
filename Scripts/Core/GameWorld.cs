@@ -59,7 +59,16 @@ namespace Hearthwick.Core
         public GameMode Mode { get; private set; } = GameMode.Title;
         public bool Ready { get; private set; }
 
-        public T Feature<T>() where T : class => Features.OfType<T>().FirstOrDefault();
+        /// <summary>The feature of this type (or that is one of these), or null.</summary>
+        public T Feature<T>() where T : class
+        {
+            if (found.TryGetValue(typeof(T), out var known)) return (T)known;
+            foreach (var f in Features) if (f is T it) { found[typeof(T)] = it; return it; }
+            return null;
+        }
+        // (what was looked up before: it is asked dozens of times a frame, and a feature once there stays; not one that is
+        // missing, which may be yet to come while the world is built)
+        readonly System.Collections.Concurrent.ConcurrentDictionary<Type, object> found = new();
         /// <summary>How long each feature's Tick took in the last frame, in microseconds, in the order of Features
         /// (World/Hitches.cs reads it to say what a long frame was spent on).</summary>
         public long[] TickUs = Array.Empty<long>();
