@@ -224,6 +224,7 @@ namespace Hearthwick.Agents
                         ["light"] = w.Time.Night > 0.6f ? "night" : w.Time.Night > 0.15f ? (w.Time.Hour < 12 ? "dawn" : "dusk") : "day",
                     };
                     if (WorldLayout.Snow(me.X, me.Z) > 0.5f) time["snowy"] = true;
+                    if (w.Feature<Skies.WeatherFeature>() is { } sky) time["weather"] = sky.Named.ToLowerInvariant();
                     if (storm > 0.05f) time["storm"] = storm > 0.6f ? "a storm throws you about: turn back" : "the wind rises: a storm ahead";
 
                     var near = new List<(float D, JsonObject O)>();

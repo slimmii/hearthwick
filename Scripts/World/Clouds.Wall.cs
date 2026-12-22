@@ -1,66 +1,124 @@
-// The wall of cloud round the world's end: banks of cumulus standing on the ground just outside the world's outline
-// (and a lower bank out at sea, beyond where the storm throws a swimmer down), so that from anywhere in the valley or
-// on the peaks the world ends in cloud and not along a straight cut. They stand where nobody gets to: on the way there
-// the storm's mist closes in first (World/Storm.cs), and the clouds go into that mist like everything else. Built
-// once, from the seed's storm line; lit with the other clouds.
+// The wall of cloud round the world's end: a bank of cloud standing just outside the world's outline (and one out at sea,
+// beyond where the storm throws a swimmer down), so that from anywhere in the valley or on the peaks the world ends in
+// cloud and not along a straight cut. It stands where nobody gets to: on the way there the storm's mist closes in first
+// (World/Storm.cs), and the wall goes into that mist like everything else. What is built here, once, from the seed's storm
+// line, is a ribbon along the outline that says where its front is, how high its foot and how high it may heap; the cloud
+// itself is marched through behind it by Shaders/clouds.gdshader.
 using System;
+using System.Collections.Generic;
 using Godot;
+using Hearthwick.Art;
 
 namespace Hearthwick.World
 {
     public sealed partial class Clouds
     {
-        const int WallVariants = 6;
-        /// <summary>One bank about every so many metres along the outline, in each of its rows.</summary>
-        const float WallStep = 62f;
+        /// <summary>The ribbon has a post about every so many metres.</summary>
+        const float WallStep = 28f;
+        /// <summary>How far outside the outline its front stands, and how high the cloud heaps on land and at sea.</summary>
+        const float WallOut = 24f, WallHigh = 190f, SeaHigh = 105f;
         Node3D wall;
 
-        void BuildWall(Random rng)
+        void BuildWall()
         {
-            var hf = world.HF;
-            var meshes = new ArrayMesh[WallVariants];
-            for (int i = 0; i < WallVariants; i++) meshes[i] = BuildCloud(rng, 0.3f * i / (WallVariants - 1), coarse: true);
-            wall = new Node3D { Name = "StormWall" };
+            wall = new Node3D { Name = "StormWall", Visible = false };
             AddChild(wall);
-            float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
-            int count = 0;
-            void Bank(float x, float z, float y, float size, float flat, float yaw)
+            // round the outline: a rectangle with its corners rounded off, WallOut out from the world's
+            var line = new List<P2>();
+            const float half = WorldLayout.HalfSize + WallOut, corner = WorldLayout.EdgeCorner + WallOut;
+            float north = WorldLayout.MinZ - WallOut, south = WorldLayout.MaxZ + WallOut;
+            void Side(P2 a, P2 b)
             {
-                var node = new MeshInstance3D
-                {
-                    Name = "Bank" + count, Mesh = meshes[count % WallVariants],
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled,
-                };
-                node.Transform = new Transform3D(new Basis(Vector3.Up, yaw).Scaled(new Vector3(size, size * flat, size)), new Vector3(x, y - size * flat * 0.14f, z));
-                wall.AddChild(node);
-                count++;
+                int n = Math.Max(1, (int)MathF.Round((b - a).Length / WallStep));
+                for (int i = 0; i < n; i++) line.Add(a + (b - a) * (i / (float)n));
             }
-            // (the ground under a bank: the world's own where it stands in it, the rim's nearest ground where it stands outside)
-            float Ground(float x, float z)
+            void Corner(float cx, float cz, float from)
             {
-                float cx = Math.Clamp(x, -WorldLayout.HalfSize + 4f, WorldLayout.HalfSize - 4f), cz = Math.Clamp(z, WorldLayout.MinZ + 4f, WorldLayout.MaxZ - 4f);
-                return MathF.Max(hf.Height(cx, cz), WorldLayout.WaterLevel);
-            }
-            // a jittered grid over the world and a margin round it: a point of it in a band along the outline is a bank
-            const float margin = 200f;
-            for (float gz = WorldLayout.MinZ - margin; gz < WorldLayout.MaxZ + margin; gz += WallStep)
-                for (float gx = -WorldLayout.HalfSize - margin; gx < WorldLayout.HalfSize + margin; gx += WallStep)
+                int n = Math.Max(3, (int)MathF.Round(corner * MathF.PI * 0.5f / WallStep));
+                for (int i = 0; i < n; i++)
                 {
-                    float x = gx + R(0.1f, 0.9f) * WallStep, z = gz + R(0.1f, 0.9f) * WallStep;
-                    float u = R(0f, 1f), v = R(0f, 1f), w = R(0f, 1f);
-                    float d = WorldLayout.EdgeDist(x, z);
-                    // along the outline: which way it runs here (the bank lies along it)
-                    var n = new P2(WorldLayout.EdgeDist(x + 4f, z) - WorldLayout.EdgeDist(x - 4f, z), WorldLayout.EdgeDist(x, z + 4f) - WorldLayout.EdgeDist(x, z - 4f));
-                    float along = n.Length > 1e-4f ? MathF.Atan2(n.X, n.Z) : 0f;
-                    // two rows on and outside the outline: the nearer one lower, the one behind it bigger
-                    if (d > -65f && d <= -20f) Bank(x, z, Ground(x, z), 55f + 25f * u, 0.75f + 0.3f * v, along + (w - 0.5f) * 0.5f);
-                    else if (d > -150f && d <= -85f) Bank(x, z, Ground(x, z) - 8f, 85f + 35f * u, 0.8f + 0.35f * v, along + (w - 0.5f) * 0.7f);
-                    // out at sea: a low bank beyond where the mist throws a swimmer down, a higher one behind it
-                    float off = z - WorldLayout.CoastZ(x) - WorldLayout.OffCoast * 1.2f;
-                    if (d > 30f && off > 70f && off <= 130f) Bank(x, z, WorldLayout.WaterLevel, 60f + 25f * u, 0.45f + 0.2f * v, (w - 0.5f) * 0.6f);
-                    else if (d > 30f && off > 150f && off <= 215f) Bank(x, z, WorldLayout.WaterLevel - 4f, 85f + 30f * u, 0.55f + 0.25f * v, (w - 0.5f) * 0.6f);
+                    float a = from + MathF.PI * 0.5f * i / n;
+                    line.Add(new P2(cx + MathF.Cos(a) * corner, cz + MathF.Sin(a) * corner));
                 }
-            GD.Print($"[clouds] the wall round the world's end: {count} banks");
+            }
+            Side(new P2(half, north + corner), new P2(half, south - corner));
+            Corner(half - corner, south - corner, 0f);
+            Side(new P2(half - corner, south), new P2(-half + corner, south));
+            Corner(-half + corner, south - corner, MathF.PI * 0.5f);
+            Side(new P2(-half, south - corner), new P2(-half, north + corner));
+            Corner(-half + corner, north + corner, MathF.PI);
+            Side(new P2(-half + corner, north), new P2(half - corner, north));
+            Corner(half - corner, north + corner, MathF.PI * 1.5f);
+            line.Add(line[0]);
+            Ribbon("Round", line, WallHigh);
+            // out at sea, beyond where the storm throws one down (from the east to the west, so that it faces the coast)
+            var sea = new List<P2>();
+            for (float x = WorldLayout.HalfSize; x >= -WorldLayout.HalfSize; x -= WallStep)
+            {
+                float z = WorldLayout.CoastZ(x) + WorldLayout.OffCoast * 0.8f, last = WorldLayout.MaxZ;
+                for (float q = z; q < last; q += 12f) if (!WorldLayout.Lost(x, q)) z = q;
+                sea.Add(new P2(x, MathF.Min(z + 75f, last)));
+            }
+            // (its front runs on smoothly)
+            for (int round = 0; round < 6; round++)
+                for (int i = 1; i < sea.Count - 1; i++) sea[i] = new P2(sea[i].X, MathF.Max(sea[i].Z, (sea[i - 1].Z + sea[i + 1].Z) * 0.5f));
+            Ribbon("Sea", sea, SeaHigh);
+        }
+
+        /// <summary>The ground a bank stands on: the world's own, or the nearest of the rim's where it stands outside.</summary>
+        float Foot(P2 p)
+        {
+            float x = Math.Clamp(p.X, -WorldLayout.HalfSize + 4f, WorldLayout.HalfSize - 4f), z = Math.Clamp(p.Z, WorldLayout.MinZ + 4f, WorldLayout.MaxZ - 4f);
+            return MathF.Max(world.HF.Height(x, z), WorldLayout.WaterLevel);
+        }
+
+        void Ribbon(string name, List<P2> line, float high)
+        {
+            int n = line.Count;
+            bool ring = (line[0] - line[^1]).Length < 1f;
+            var foot = new float[n];
+            for (int i = 0; i < n; i++) foot[i] = Foot(line[i]);
+            // (the foot runs level over the ground's lumps)
+            var smooth = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float sum = 0f; int c = 0;
+                for (int k = -5; k <= 5; k++)
+                {
+                    int j = ring ? ((i + k) % (n - 1) + n - 1) % (n - 1) : Math.Clamp(i + k, 0, n - 1);
+                    sum += foot[j]; c++;
+                }
+                smooth[i] = sum / c;
+            }
+            var v = new Vector3[n * 2]; var nrm = new Vector3[n * 2]; var uv = new Vector2[n * 2];
+            var idx = new List<int>();
+            for (int i = 0; i < n; i++)
+            {
+                var a = line[i > 0 ? i - 1 : ring ? n - 2 : 0]; var b = line[i < n - 1 ? i + 1 : ring ? 1 : n - 1];
+                var along = (b - a).Normalized;
+                // (the line runs so that the world is on its right: outward is the left of it)
+                var outward = new Vector3(along.Z, 0f, -along.X);
+                const float under = 40f;
+                float lean = high * 0.3f;
+                var at = new Vector3(line[i].X, smooth[i], line[i].Z);
+                v[i * 2] = at - Vector3.Up * under; v[i * 2 + 1] = at + Vector3.Up * high + outward * lean;
+                nrm[i * 2] = nrm[i * 2 + 1] = outward;
+                uv[i * 2] = new Vector2(-under, high); uv[i * 2 + 1] = new Vector2(high, high);
+                if (i < n - 1) { int k = i * 2; idx.AddRange(new[] { k, k + 1, k + 3, k, k + 3, k + 2 }); }
+            }
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = v;
+            arrays[(int)Mesh.ArrayType.Normal] = nrm;
+            arrays[(int)Mesh.ArrayType.TexUV] = uv;
+            arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
+            var mesh = new ArrayMesh();
+            PlainMeshes.AddSurface(mesh, arrays);
+            mesh.SurfaceSetMaterial(0, mat);
+            wall.AddChild(new MeshInstance3D
+            {
+                Name = name, Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+            });
         }
     }
 }

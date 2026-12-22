@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode specular_disabled, cull_disabled;
 
 #include "res://Shaders/shade.gdshaderinc"
+#include "res://Shaders/weather.gdshaderinc"
 global uniform vec4 hw_push0;
 global uniform vec4 hw_push1;
 global uniform vec4 hw_push2;
@@ -17,6 +18,7 @@ uniform float wrap = 0.3;
 uniform float softness = 0.6;
 
 varying flat vec3 ground_up;
+varying flat float sunny;
 
 vec2 part(vec4 p, vec3 wp) {
 	if (p.w <= 0.0) return vec2(0.0);
@@ -49,6 +51,9 @@ void vertex() {
 	off += aside * 0.16 * UV.y * grow;
 	vec3 w = vec3(off.x, -0.45 * length(aside) * 0.16 * UV.y, off.y);
 	VERTEX += transpose(MODEL_NORMAL_MATRIX) * w;
+	// (wet as the ground under it)
+	COLOR.rgb *= mix(vec3(1.0), vec3(0.8, 0.84, 0.82), hw_weather.x);
+	sunny = sun_through(origin.xz);
 	ground_up = normalize(mat3(VIEW_MATRIX) * MODEL_MATRIX[1].xyz);
 }
 
@@ -63,5 +68,5 @@ void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	// a blade between the eye and the sun glows a little
 	float through = pow(max(dot(-LIGHT, VIEW), 0.0), 3.0) * 0.35;
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * (sun_light(ndl, wrap, softness, 0.3) + through * vec3(1.0, 1.0, 0.5));
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunny : 1.0) * (sun_light(ndl, wrap, softness, 0.3) + through * vec3(1.0, 1.0, 0.5));
 }

@@ -1,7 +1,7 @@
 // The ground: painted vertex colours, a soft world-space variation, turf where UV.x says grass, the blue hollows of
 // wind-blown drifts where UV.y says snow (the north), roads and cobbled plazas by how far off their edges are (UV2,
 // Terrain.GroundLook: sharp edges with the grass hanging over them), paving where the vertex alpha says so (platforms),
-// drifting cloud shadows, and the same soft toon light as everything else. Ground too steep to walk on is bare rock, in
+// the shadows of the clouds overhead, the rain's wet and its puddles, and the same soft toon light as everything else. Ground too steep to walk on is bare rock, in
 // layers: what looks like rock is what one climbs (Player/PlayerCharacter.Cliff.cs). Under water, seen by a diver,
 // the light ripples over it (caustics.gdshaderinc).
 shader_type spatial;
@@ -11,13 +11,13 @@ global uniform float hw_night;
 global uniform float hw_time;
 #include "res://Shaders/caustics.gdshaderinc"
 #include "res://Shaders/shade.gdshaderinc"
+#include "res://Shaders/weather.gdshaderinc"
 
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 // ProcTex.Ground: turf, gravel, cobbles, their joints
 uniform sampler2D ground_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 // Terrain.EdgeReach
 const float EDGE = 6.0;
-uniform float cloud_shadow = 0.1;
 uniform float wrap = 0.3;
 uniform float softness = 0.6;
 // rock: where the ground's steepness (0 level .. 1 a wall: 1 - the normal's y) passes from the one to the other; its
@@ -32,10 +32,12 @@ uniform vec4 drowned = vec4(0.0);
 
 varying vec3 world_pos;
 varying vec3 world_normal;
+varying float sunny;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	sunny = sun_through(world_pos.xz);
 }
 
 void fragment() {
@@ -96,6 +98,7 @@ void fragment() {
 		}
 		c = mix(c, rc, rock);
 	}
+	float bare = 0.0;	// how much of a road or a paving this is: where puddles stand
 	// a dirt road: its edge wanders and the grass hangs over it, a dark lip of bare earth, two tracks worn into it and
 	// something green down the middle where it is wide
 	float wander = (n2 - 0.85) * 3.0;
@@ -113,6 +116,7 @@ void fragment() {
 			float middle = smoothstep(-1.75, -2.5, d) * smoothstep(0.8, 0.9, n2) * smoothstep(0.42, 0.62, blade) * (1.0 - cover);
 			earth = mix(earth, c * 0.9, middle * 0.75);
 			c = mix(c, earth, on * (1.0 - rock));
+			bare = on * (1.0 - rock);
 		}
 	}
 	// cobbles: whole stones up to the edge, moss in the joints there
@@ -130,18 +134,37 @@ void fragment() {
 		vec3 gap = mix(pave * vec3(0.46, 0.42, 0.4), c * 0.62, smoothstep(-2.6, -0.3, reach) * (1.0 - cob));
 		pave = mix(pave, gap, joint);
 		c = mix(c, pave, on);
+		bare = max(bare, on);
 	}
-	// cloud shadows drifting east (none at night)
-	float cl = texture(noise_tex, world_pos.xz / 310.0 + vec2(hw_time * 0.004, hw_time * 0.0015)).r;
-	c *= 1.0 - cloud_shadow * (1.0 - hw_night) * smoothstep(0.78, 0.9, cl) * 1.0;
+	// rain: the ground darkens, the bare earth and the stones most, and water stands in the hollows of the roads with the sky in it
+	vec3 shine = vec3(0.0);
+	float wet = hw_weather.x * (1.0 - snow);
+	if (wet > 0.01) {
+		c *= mix(vec3(1.0), mix(vec3(0.8, 0.84, 0.82), vec3(0.5, 0.47, 0.48), max(bare, rock)), wet);
+		float level = smoothstep(0.9965, 0.9995, normalize(world_normal).y);
+		if (bare * level > 0.01 && dist < 160.0) {
+			float hollow = texture(noise_tex, world_pos.xz / 13.0 + vec2(0.19, 0.67)).r * 0.7 + n2 * 0.3 - (stones - 0.5) * 0.02;
+			float fill = mix(0.73, 0.805, wet);
+			float pool = bare * level * smoothstep(fill, fill - 0.007, hollow) * (1.0 - smoothstep(90.0, 160.0, dist));
+			vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+			float ring = hw_weather.y > 0.01 && dist < 28.0 ? rain_rings(world_pos.xz * 1.6, hw_time) * (1.0 - smoothstep(16.0, 28.0, dist)) * smoothstep(0.0, 0.3, hw_weather.y) : 0.0;
+			float glance = 0.07 + 0.55 * pow(1.0 - clamp(eye.y, 0.0, 1.0), 3.0);
+			// (wet earth round it, darker than the rest)
+			float rim = bare * level * smoothstep(fill + 0.03, fill - 0.01, hollow);
+			c *= (1.0 - 0.25 * rim) * (1.0 - 0.45 * pool);
+			shine = mirror_sky(vec3(-eye.x, eye.y + 0.25 + ring * 0.3, -eye.z)) * pool * max(glance + ring * 0.13, 0.0);
+		}
+		shine += hw_sky.rgb * wet * bare * 0.035;
+	}
 	c *= 1.0 + 1.6 * caustic_light(world_pos, normalize(world_normal).y, hw_time, hw_night);
 	c *= sea_tint(world_pos);
 	ALBEDO = c;
+	EMISSION = shine;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * sun_light(ndl, wrap, softness, 0.3);
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunny : 1.0) * sun_light(ndl, wrap, softness, 0.3);
 }

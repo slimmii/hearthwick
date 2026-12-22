@@ -1,12 +1,7 @@
-// Puffy 3D clouds: a few dozen cumulus (flat-bottomed heaps of soft puffs with cauliflower tops, Clouds.Mesh.cs)
-// drifting with the wind high above the valley and over the mountains, lit from the sun's side as one volume, soft at
-// their edges and melting into the sky's haze with distance. The
-// sky shader draws the distant cloud layer overhead; these give depth and parallax toward the horizon. They wrap
-// around the camera (thinning out before the far plane); how many there are follows the cloudiness (a cloud only
-// comes or goes while out of sight).
-// Also the sky_debug MCP tool (GPU timings, sky settings).
+// The clouds: the dome of them in the sky (Skies/CloudDome.cs) and the wall of cloud round the world's end
+// (Clouds.Wall.cs, Shaders/clouds.gdshader, lit with the same light). Also the sky_debug MCP tool (GPU timings, sky
+// settings).
 using System;
-using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using Godot;
 using Hearthwick.Core;
@@ -18,95 +13,64 @@ namespace Hearthwick.World
     [GameFeature("clouds", 5)]
     public sealed partial class Clouds : Node3D, IGameFeature
     {
-        // (the wall of cloud round the world's end is Clouds.Wall.cs)
-        const int Count = 36, Variants = 10;
-        const float Range = 2700f;                      // the clouds wrap around the camera in a square this wide
-        const float FadeFrom = 1080f, FadeTo = 1330f;   // and thin out before the camera's far plane (1400 m)
-        const float MountainLift = 210f;                // how much higher they fly over the mountains
-        const float SideLift = 70f;                     // and over the lower ranges on the valley's sides
-
-        sealed class Puff
-        {
-            public MeshInstance3D Node;
-            public float X, Z, Y, Size, Flat, Yaw, Threshold;
-            public bool Active = true;   // follows the cloudiness, changed only while out of sight
-        }
-
         GameWorld world;
         ShaderMaterial mat;
-        readonly List<Puff> puffs = new();
+        Skies.CloudDome dome;
         Shader gameSkyShader;
+        double clock = -1;
+        bool dressed;
 
         public void Init(GameWorld w)
         {
             world = w;
-            mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/clouds.gdshader") };
-            var rng = new Random(5150);
-            var meshes = new ArrayMesh[Variants];
-            for (int i = 0; i < Variants; i++) meshes[i] = BuildCloud(rng, (float)i / (Variants - 1));
-            BuildWall(rng);
-            // a jittered grid, so they never clump
-            int grid = (int)Math.Ceiling(Math.Sqrt(Count));
-            float cell = Range / grid;
-            for (int i = 0; i < Count; i++)
-            {
-                var p = new Puff
-                {
-                    X = -Range / 2 + (i % grid + 0.15f + 0.7f * (float)rng.NextDouble()) * cell,
-                    Z = -Range / 2 + (i / grid + 0.15f + 0.7f * (float)rng.NextDouble()) * cell,
-                    Y = 165f + (float)rng.NextDouble() * 70f,
-                    Size = 65f + (float)rng.NextDouble() * 55f,
-                    Flat = 0.75f + (float)rng.NextDouble() * 0.3f,
-                    Yaw = (float)rng.NextDouble() * Mathf.Tau,
-                    Threshold = 0.28f + 0.3f * (float)rng.NextDouble(),
-                };
-                p.Node = new MeshInstance3D
-                {
-                    Name = $"Cloud{i}", Mesh = meshes[i % Variants],
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    GIMode = GeometryInstance3D.GIModeEnum.Disabled,
-                };
-                AddChild(p.Node);
-                puffs.Add(p);
-            }
-            Place(0);
+            // (without a screen there is nobody to see them)
+            if (DisplayServer.GetName() == "headless") { SetProcess(false); return; }
+            // (after the water, RenderPriority -2, before everything else that is see-through)
+            mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/clouds.gdshader"), RenderPriority = -1 };
+            BuildWall();
+            dome = new Skies.CloudDome { Name = "CloudDome" };
+            AddChild(dome);
+            world.Time.Dome = dome;
+            GraphicsFeature.Changed += dome.Resize;
+            Light();
+        }
+
+        public override void _ExitTree()
+        {
+            if (dome == null) return;
+            GraphicsFeature.Changed -= dome.Resize;
+            if (world?.Time is { } t && IsInstanceValid(t) && t.Dome == dome) t.Dome = null;
         }
 
         public override void _Process(double delta)
         {
-            if (world == null || GetTree().Paused) return;
-            Place((float)delta);
+            if (world == null) return;
+            var time = world.Time;
+            // (a leap of the clock: somebody slept, or a tool set it)
+            double now = time.Day * 24.0 + time.Hour;
+            if (clock >= 0 && Math.Abs(now - clock) > 0.15) dome.Redraw();
+            clock = now;
+            var w = time.Weather;
+            if (Math.Abs(w.Cover - dome.Cover) > 0.2f) dome.Redraw();
+            dome.Cover = w.Cover; dome.Deck = w.Deck; dome.Heavy = Math.Max(w.Rain * 0.6f, w.Thunder);
+            dome.Wisps = 0.65f * (1f - time.Grey);
+            if (dome.Paint(delta, time.Drift, time.LightDir)) time.PushSkyNow();
+            if (GetTree().Paused) return;
+            // (from under the water the sky is out of sight: Diving/DivingFeature.cs)
+            if (dome.Map != null && !dressed)
+            {
+                dressed = true;
+                mat.SetShaderParameter("map_tex", dome.Map);
+                mat.SetShaderParameter("shape_tex", dome.Shape);
+                mat.SetShaderParameter("detail_tex", dome.Detail);
+            }
+            wall.Visible = dressed && time.Submerged <= 0f;
+            Light();
         }
 
-        void Place(float dt)
+        void Light()
         {
             var time = world.Time;
-            var cam = GetViewport().GetCamera3D();
-            var c = cam != null ? cam.GlobalPosition : Vector3.Zero;
-            // (from under the water the sky is out of sight: Diving/DivingFeature.cs)
-            bool under = time.Submerged > 0f;
-            if (wall != null) wall.Visible = !under;
-            foreach (var p in puffs)
-            {
-                p.X = Wrap(p.X + time.Wind.X * dt);
-                p.Z = Wrap(p.Z + time.Wind.Y * dt);
-                float rx = Wrap(p.X - c.X), rz = Wrap(p.Z - c.Z);
-                float dist = Mathf.Sqrt(rx * rx + rz * rz);
-                float s = 1f - Mathf.SmoothStep(FadeFrom, FadeTo, dist);
-                if (s <= 0f || dt == 0f) p.Active = time.Cloudiness > p.Threshold;
-                bool vis = s > 0.02f && p.Active && !under;
-                p.Node.Visible = vis;
-                if (!vis) continue;
-                // (toward the far plane they thin out and shrink a little, rather than only shrinking)
-                p.Node.SetInstanceShaderParameter("fade", Mathf.SmoothStep(0f, 1f, s));
-                float size = p.Size * (0.6f + 0.4f * s);
-                // (over the mountains they fly higher, clear of the peaks)
-                float cx = c.X + rx, cz = c.Z + rz;
-                float lift = MathF.Max(MountainLift * Noise.Smooth(-150f, 150f, WorldLayout.MountainFront(cx) - cz),
-                    SideLift * Noise.Smooth(-150f, 150f, WorldLayout.SideInto(cx, cz)));
-                p.Node.Transform = new Transform3D(new Basis(Vector3.Up, p.Yaw).Scaled(new Vector3(size, size * p.Flat, size)),
-                    new Vector3(c.X + rx, p.Y + lift, c.Z + rz));
-            }
             mat.SetShaderParameter("lit_color", time.CloudLit);
             mat.SetShaderParameter("shade_color", time.CloudShade);
             mat.SetShaderParameter("rim_color", time.CloudRim);
@@ -117,24 +81,28 @@ namespace Hearthwick.World
             mat.SetShaderParameter("glow_amount", time.SkyGlowAmount);
             mat.SetShaderParameter("sun_dir", time.SunDir);
             mat.SetShaderParameter("light_dir", time.LightDir);
+            mat.SetShaderParameter("flash", new Vector4(time.FlashDir.X, time.FlashDir.Y, time.FlashDir.Z, time.Flash));
             // (in the storm at the world's end the clouds go into the mist like everything else)
+            mat.SetShaderParameter("drift", time.Drift);
+            mat.SetShaderParameter("steps", dome.Fine.Steps > 40 ? 20 : 10);
+            mat.SetShaderParameter("light_steps", dome.Fine.Steps > 40 ? 3 : 2);
             mat.SetShaderParameter("mist_density", time.MistDensity);
             mat.SetShaderParameter("mist_color", time.MistColor);
         }
-
-        static float Wrap(float v) => v - Range * Mathf.Floor(v / Range + 0.5f);
 
         public void RegisterMcp(McpRegistry r)
         {
             r.Add("sky_debug", "Sky performance and settings: measures the GPU / CPU render time over some frames (frames), and can " +
                 "change the sky's process mode (automatic / quality / incremental / realtime), radiance size (32..2048), the background " +
-                "(sky / color), show or hide the 3D clouds, try another sky shader, or make the northern lights play (aurora: " +
+                "(sky / color), show or hide the wall of cloud, try another sky or cloud shader, or make the northern lights play (aurora: " +
                 "0..1 every night wherever the camera is, -1 as the night and the place have it).", S.Object(
                 ("frames", S.Int("Frames to average the render time over (0: no measurement).", 0, 2000)),
                 ("process_mode", S.Str("Sky process mode.", "automatic", "quality", "incremental", "realtime")),
                 ("radiance", S.Int("Radiance size.", 32, 2048)),
                 ("background", S.Str("Background.", "sky", "color")),
-                ("clouds3d", S.Bool("Show the 3D clouds.")),
+                ("clouds3d", S.Bool("Show the wall of cloud round the world's end.")),
+                ("dome_file", S.Str("A shader file to paint the clouds with instead (absolute path; empty restores the game's).")),
+                ("wall_file", S.Str("A shader file for the wall of cloud instead (absolute path; empty restores the game's).")),
                 ("aurora", S.Num("The northern lights' strength, forced (0..1), or -1 to let the night decide.", -1, 1)),
                 ("shader_file", S.Str("A sky shader file to try instead (absolute path; empty restores the game's)."))), async (c, a) =>
                 {
@@ -146,6 +114,10 @@ namespace Hearthwick.World
                         string f = a.Str("shader_file");
                         sm.Shader = string.IsNullOrEmpty(f) ? gameSkyShader : new Shader { Code = System.IO.File.ReadAllText(f) };
                     }
+                    if (a.Has("dome_file") && dome != null)
+                        dome.Try(string.IsNullOrEmpty(a.Str("dome_file")) ? null : new Shader { Code = System.IO.File.ReadAllText(a.Str("dome_file")) });
+                    if (a.Has("wall_file") && mat != null)
+                        mat.Shader = string.IsNullOrEmpty(a.Str("wall_file")) ? GD.Load<Shader>("res://Shaders/clouds.gdshader") : new Shader { Code = System.IO.File.ReadAllText(a.Str("wall_file")) };
                     if (a.Has("process_mode"))
                         sky.ProcessMode = a.Str("process_mode") switch
                         {
@@ -173,7 +145,7 @@ namespace Hearthwick.World
                     {
                         ["process_mode"] = sky.ProcessMode.ToString(), ["radiance"] = sky.RadianceSize.ToString(),
                         ["background"] = env.BackgroundMode.ToString(), ["clouds3d"] = Visible,
-                        ["cloudiness"] = Math.Round(world.Time.Cloudiness, 2),
+                        ["cloudiness"] = Math.Round(world.Time.Weather.Cover, 2),
                         // (the lights in the sky now; what the clock has for this hour wherever one stands; forced)
                         ["aurora"] = Math.Round(world.Time.Aurora, 2),
                         ["aurora_tonight"] = Math.Round(WorldLayout.NorthernLights(world.Time.Day, world.Time.Hour), 2),
@@ -184,19 +156,23 @@ namespace Hearthwick.World
                     {
                         var rid = GetViewport().GetViewportRid();
                         RenderingServer.ViewportSetMeasureRenderTime(rid, true);
+                        dome?.Measure(true);
                         await c.Frames(10);
-                        double gpu = 0, cpu = 0, gmin = double.MaxValue;
+                        double gpu = 0, cpu = 0, gmin = double.MaxValue, paint = 0;
                         ulong t0 = Godot.Time.GetTicksUsec();
                         for (int i = 0; i < frames; i++)
                         {
                             await c.Frames(1);
                             double g = RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid);
                             gpu += g; gmin = Math.Min(gmin, g);
+                            paint += dome?.Measured ?? 0;
                             cpu += RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid);
                         }
                         double wall = (Godot.Time.GetTicksUsec() - t0) / 1000.0 / frames;
                         RenderingServer.ViewportSetMeasureRenderTime(rid, false);
+                        dome?.Measure(false);
                         o["gpu_ms"] = Math.Round(gpu / frames, 3);
+                        o["clouds_ms"] = Math.Round(paint / frames, 3);
                         o["gpu_min_ms"] = Math.Round(gmin, 3);
                         o["cpu_ms"] = Math.Round(cpu / frames, 3);
                         o["frame_ms"] = Math.Round(wall, 2);

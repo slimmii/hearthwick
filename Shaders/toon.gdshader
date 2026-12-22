@@ -10,6 +10,7 @@ global uniform float hw_night;
 global uniform float hw_time;
 #include "res://Shaders/caustics.gdshaderinc"
 #include "res://Shaders/shade.gdshaderinc"
+#include "res://Shaders/weather.gdshaderinc"
 
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform sampler2D pattern : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -53,6 +54,7 @@ varying flat vec4 look;
 varying flat vec4 channel;
 varying flat vec2 warmth;     // x how warm the light's edge is, y 1 on metal (its shine has its own colour), 2 on hair
 varying vec2 grain_uv;
+varying float sunny;           // what the clouds let through of the sun
 varying vec3 strand;          // the way hair falls, for the eye
 
 void vertex() {
@@ -74,6 +76,14 @@ void vertex() {
 	if (kind == 11) COLOR.rgb = mix(vec3(0.05, 0.115, 0.16) * (1.0 + 0.5 * COLOR.g), COLOR.rgb, 0.08 + 0.92 * hw_night);
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	sunny = sun_through(world_pos.xz);
+	// (roofs of thatch and tiles are dark and shine in the rain)
+	if (hw_weather.x > 0.01 && kind >= 12) {
+		float up = smoothstep(0.25, 0.7, normalize(world_normal).y) * hw_weather.x;
+		COLOR.rgb *= 1.0 - 0.3 * up;
+		look.x += up * (kind == 13 ? 0.5 : 0.15);
+		look.y = mix(look.y, 40.0, up);
+	}
 	strand = (MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 }
 
@@ -105,7 +115,8 @@ void fragment() {
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * sun_light(ndl, wrap, softness, warmth.x);
+	float through = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunny : 1.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * through * sun_light(ndl, wrap, softness, warmth.x);
 	if (look.x > 0.0) {
 		vec3 h = normalize(LIGHT + VIEW);
 		float s;
@@ -117,6 +128,6 @@ void light() {
 			s = pow(max(dot(NORMAL, h), 0.0), look.y);
 		}
 		s *= look.x * smoothstep(0.0, 0.25, ndl);
-		SPECULAR_LIGHT += LIGHT_COLOR / PI * ATTENUATION * s * (warmth.y == 1.0 ? ALBEDO * 2.2 : mix(vec3(1.0), ALBEDO, 0.35));
+		SPECULAR_LIGHT += LIGHT_COLOR / PI * through * s * (warmth.y == 1.0 ? ALBEDO * 2.2 : mix(vec3(1.0), ALBEDO, 0.35));
 	}
 }

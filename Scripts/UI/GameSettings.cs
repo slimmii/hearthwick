@@ -47,6 +47,11 @@ namespace Hearthwick.UI
                 Id = "minimap", Name = Loc.N("Minimap"), InGame = true,
                 Choices = () => new[] { Loc.N("Near"), Loc.N("Far"), Loc.N("Off") }.Select((n, i) => (Loc.T(n), Map?.Mode == i, (Action)(() => Map?.Choose(i)))),
             });
+            All.Add(new GameSetting
+            {
+                Id = "weather_sounds", Name = Loc.N("Weather sounds"), Hint = Loc.N("The rain and the thunder."), InGame = true,
+                Choices = () => new[] { true, false }.Select(on => (Loc.T(on ? "On" : "Off"), Skies.Rain.Sounds == on, (Action)(() => Skies.Rain.Sounds = on))),
+            });
         }
 
         static MinimapFeature Map => GameWorld.Current?.Feature<MinimapFeature>();

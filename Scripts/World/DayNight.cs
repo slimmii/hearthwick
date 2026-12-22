@@ -1,12 +1,13 @@
 // The time of day and everything it drives: the sun / moon light, the sky colours (sky.gdshader), the ambient light,
-// the fog and the global hw_night (windows and lanterns glow). One in-game hour lasts MinutesPerHour real minutes. Nights
-// stay bright and blue enough to keep playing. Also the wind that drifts the sky's cloud layer and the 3D clouds
-// (Clouds.cs), and the sky colours they read. And the northern lights: some nights (WorldLayout.NorthernLights), seen
+// the fog and the global hw_night (windows and lanterns glow); and what the weather (Skies/WeatherFeature.cs) makes of
+// them. One in-game hour lasts MinutesPerHour real minutes. Nights stay bright and blue enough to keep playing. Also the wind
+// that drifts the clouds (Skies/CloudDome.cs, Clouds.cs), and the sky colours they read. And the northern lights: some nights (WorldLayout.NorthernLights), seen
 // from the north of the world (WorldLayout.Latitude), in the sky and as a breath of green in the night's light.
 using System;
 using Godot;
 using Hearthwick.Art;
 using Hearthwick.Core;
+using Hearthwick.Skies.Model;
 
 namespace Hearthwick.World
 {
@@ -22,7 +23,7 @@ namespace Hearthwick.World
         ShaderMaterial skyMat;
         int lastHour = -1;
 
-        // the current sky, for the 3D clouds (sRGB colours, directions toward the sun / moon / the light of the moment)
+        // the current sky, for the clouds (sRGB colours, directions toward the sun / moon / the light of the moment)
         public Color SkyTop { get; private set; }
         public Color SkyHorizon { get; private set; }
         public Color SkyGround { get; private set; }
@@ -82,12 +83,23 @@ namespace Hearthwick.World
         static readonly Color ShallowEyes = new(0.14f, 0.52f, 0.63f), DeepEyes = new(0.025f, 0.15f, 0.33f);
         const float EyesFog = 0.024f, EyesFogDepth = 0.00032f;
 
-        /// <summary>The wind (m/s, x east / y south) that drifts the clouds.</summary>
-        public Vector2 Wind = new(4.2f, -1.6f);
-        /// <summary>How cloudy the sky's cloud layer is (0 clear .. 1 overcast), drifting slowly from day to day.</summary>
-        public float Cloudiness { get; private set; } = 0.5f;
-        /// <summary>The sky layer's clouds sit ~this many metres up: its drift is the wind divided by it.</summary>
-        const double LayerMetres = 1500.0;
+        /// <summary>The weather where the camera is (Skies/WeatherFeature.cs sets it): the clouds, the grey light under a closed sky,
+        /// rain's haze, fog.</summary>
+        public Weather Weather = Weather.Of(SkyKind.Fair);
+        /// <summary>Lightning lights up the clouds: how brightly now (0 none), and the way it is.</summary>
+        public float Flash;
+        public Vector3 FlashDir = Vector3.Forward;
+        bool flashed;
+        /// <summary>The wind (m/s, x east / y south) that drifts the clouds: an ordinary day's, times the weather's.</summary>
+        public Vector2 Wind => new Vector2(4.2f, -1.6f) * Weather.Wind;
+        /// <summary>How closed and grey the sky is, 0 (sun between the clouds) .. 1.</summary>
+        public float Grey { get; private set; }
+        /// <summary>Where the light on the ground comes from (LightDir, but never flatter than the shadows are).</summary>
+        public Vector3 ShadeDir { get; private set; } = Vector3.Up;
+        static readonly Color Slate = new(0.93f, 0.98f, 1.06f);
+        /// <summary>The clouds of the sky (World/Clouds.cs makes them), and how far the wind has carried them, metres.</summary>
+        public Skies.CloudDome Dome;
+        public Vector2 Drift => new((float)driftX, (float)driftZ);
         double driftX, driftZ, skyClock;
         /// <summary>Every change to the sky material marks the sky's radiance map for an update (it only tints the fog), so
         /// the sky uniforms are pushed ten times a second; the clouds drift a fraction of a pixel between two pushes.</summary>
@@ -178,8 +190,8 @@ namespace Hearthwick.World
                     if (Hour >= 24f) { Hour -= 24f; Day++; }
                 }
                 // the clouds drift even when the clock is stopped; wrapped far away (the noise is huge, a jump there is unseen)
-                driftX = (driftX + Wind.X * delta / LayerMetres) % 4096.0;
-                driftZ = (driftZ + Wind.Y * delta / LayerMetres) % 4096.0;
+                driftX = (driftX + Wind.X * delta) % Skies.CloudDome.Round;
+                driftZ = (driftZ + Wind.Y * delta) % Skies.CloudDome.Round;
                 skyClock = (skyClock + delta) % 3600.0;
             }
             sinceSkyPush += delta;
@@ -218,6 +230,22 @@ namespace Hearthwick.World
             var amb = a.Amb.Lerp(b.Amb, t);
             float ambE = Mathf.Lerp(a.AmbE, b.AmbE, t);
 
+            // a closed sky: the blue and the sunset go out of it, the light comes from all over, dimmer the harder it rains
+            var we = Weather;
+            float grey = Grey = Mathf.SmoothStep(0.6f, 0.95f, we.Cover), dark = grey * Mathf.Max(we.Rain * 0.65f, we.Thunder);
+            float bright = hor.Luminance;
+            if (grey > 0f)
+            {
+                float dim = 1f - 0.34f * dark;
+                top = top.Lerp(Tone(Slate, bright * 0.7f * dim), grey * 0.92f);
+                hor = hor.Lerp(Tone(Slate, bright * 0.9f * dim), grey * 0.9f);
+                light = light.Lerp(Tone(Slate, light.Luminance), grey * 0.8f);
+                amb = amb.Lerp(Tone(Slate, amb.Luminance), grey * 0.45f);
+                energy *= Mathf.Lerp(1f, 0.36f, grey) * (1f - 0.25f * dark);
+                ambE *= 1f + 0.24f * grey - 0.16f * dark;
+            }
+            else energy *= 1f + 0.05f * (1f - Mathf.SmoothStep(0.12f, 0.34f, we.Cover));
+
             // sun path: rises in the east (+x) at 6, highest at 13, sets in the west at 20; the moon opposite
             float dayT = (Hour - 6f) / 14f;               // 0..1 over the day
             float sunEl = Mathf.Sin(Mathf.Clamp(dayT, -0.2f, 1.2f) * Mathf.Pi) * 62f;
@@ -236,15 +264,21 @@ namespace Hearthwick.World
             Sun.LookAtFromPosition(Vector3.Zero, -ld, Mathf.Abs(ld.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
             Sun.LightColor = light;
             Sun.LightEnergy = energy;
-            Sun.ShadowOpacity = Mathf.Lerp(0.86f, 0.5f, Night);
+            Sun.ShadowOpacity = Mathf.Lerp(0.86f, 0.5f, Night) * (1f - 0.7f * grey);
+            ShadeDir = ld;
 
             SkyTop = top;
             SkyHorizon = hor;
             SkyGround = hor.Darkened(0.1f);   // only seen past the world's edge, but it tints the fog (aerial perspective)
             SkyGlow = a.Glow.Lerp(b.Glow, t);
-            SkyGlowAmount = Mathf.Lerp(a.GlowAmt, b.GlowAmt, t);
+            SkyGlowAmount = Mathf.Lerp(a.GlowAmt, b.GlowAmt, t) * (1f - 0.88f * grey);
             CloudLit = a.CloudLit.Lerp(b.CloudLit, t);
             CloudShade = a.CloudShade.Lerp(b.CloudShade, t);
+            if (grey > 0f)
+            {
+                CloudLit = CloudLit.Lerp(Tone(Slate, bright * (1f - 0.3f * dark)), grey * 0.9f);
+                CloudShade = CloudShade.Lerp(Tone(Slate, bright * 0.7f * (1f - 0.36f * dark)), grey * 0.9f);
+            }
             // rims glow in the colour of the light: warm from the sun, silvery from the moon
             CloudRim = light.Lightened(0.2f) * Mathf.Clamp(energy * 1.1f, 0.6f, 1f);
             SunDir = sunDir; MoonDir = moonDir;
@@ -253,8 +287,6 @@ namespace Hearthwick.World
             float toMoon = Mathf.SmoothStep(-0.03f, -0.13f, sunDir.Y);
             var cl = sunDir * (1f - toMoon) + moonDir * toMoon;
             LightDir = cl.LengthSquared() > 1e-4f ? cl.Normalized() : Vector3.Up;
-            float tDays = Day + Hour / 24f;
-            Cloudiness = 0.5f + 0.1f * Mathf.Sin(tDays * 2.3f) + 0.05f * Mathf.Sin(tDays * 0.9f + 1f);
             // the northern lights, and their glow on the land
             if (AuroraForce >= 0f) Aurora = AuroraForce * Night;
             else
@@ -265,12 +297,27 @@ namespace Hearthwick.World
             }
             amb = amb.Lerp(AuroraLight, Aurora * 0.22f);
             ambE += Aurora * 0.05f;
+            // lightning: the land stands in a pale light for a moment
+            if (Flash > 0f) { amb = amb.Lerp(new Color(0.8f, 0.86f, 1f), Flash * 0.6f); ambE += Flash * 0.55f; }
 
             var env = Env.Environment;
             env.AmbientLightColor = amb;
             env.AmbientLightEnergy = ambE;
             env.FogLightColor = hor.Lerp(top, 0.12f);
             env.FogLightEnergy = Mathf.Lerp(1f, 0.6f, Night);
+            env.AdjustmentSaturation = 1.1f - 0.08f * grey;
+            // rain's haze, and fog: the land goes white, and the sky with it (in the sky's own shader: thinner overhead)
+            float veil = Mathf.SmoothStep(0f, 0.6f, we.Fog);
+            float clearFog = ClearFog + 0.0007f * we.Rain + 0.0002f * grey + 0.0085f * we.Fog * we.Fog;
+            float clearAerial = 0.6f * (1f - Mathf.Min(1f, veil * 1.2f));
+            if (veil > 0f) env.FogLightColor = env.FogLightColor.Lerp(Tone(Slate, bright * (0.84f - 0.2f * dark)), veil * 0.7f);
+            env.FogDensity = clearFog;
+            env.FogAerialPerspective = clearAerial;
+            env.FogSkyAffect = 0f;
+            MistDensity = clearFog - ClearFog;
+            MistColor = env.FogLightColor * env.FogLightEnergy;
+            fogVeil = MistDensity;
+            fogColor = MistColor;
             // the storm at the world's end (World/Storm.cs): the fog closes in, white, and takes the sky too
             // (and the sea mist round the nagas' castle: thinner, a drowned green)
             float mist = Mathf.Max(Mist, Haze * HazeMist);
@@ -280,12 +327,12 @@ namespace Hearthwick.World
                 var white = new Color(0.9f, 0.93f, 0.97f).Lerp(new Color(0.2f, 0.24f, 0.36f), Night * 0.85f);
                 white = white.Lerp(HazeColor * Mathf.Lerp(1f, 0.28f, Night), Haze * (1f - Mathf.Min(1f, Mist * 3f)));
                 env.FogLightColor = env.FogLightColor.Lerp(white, Mathf.Min(1f, Mathf.Max(Mist * 2f, Haze * 0.8f)));
-                env.FogDensity = Mathf.Lerp(ClearFog, StormFog, mist * mist);
+                env.FogDensity = Mathf.Lerp(clearFog, StormFog, mist * mist);
                 Sun.LightEnergy = energy * (1f - 0.22f * Haze);
                 // (the clouds are too far off for the sea mist: in it they would be flat)
-                MistDensity = (StormFog - ClearFog) * Mist * Mist;
+                MistDensity += (StormFog - ClearFog) * Mist * Mist;
                 MistColor = env.FogLightColor * env.FogLightEnergy;
-                env.FogAerialPerspective = Mathf.Lerp(0.6f, 0f, Mathf.Min(1f, mist * 2.5f));
+                env.FogAerialPerspective = Mathf.Lerp(clearAerial, 0f, Mathf.Min(1f, mist * 2.5f));
                 env.FogSkyAffect = Mathf.Min(1f, Mathf.Max(Mist * 1.5f, 0.22f * Haze));
             }
             // a cave: the sun does not reach in, the light is the cave's own (dim, cold), the far end is dark
@@ -298,11 +345,11 @@ namespace Hearthwick.World
                 env.AmbientLightEnergy = Mathf.Lerp(ambE, CaveLightEnergy, u);
                 env.FogLightColor = env.FogLightColor.Lerp(CaveFog, u);
                 env.FogLightEnergy = Mathf.Lerp(env.FogLightEnergy, 0.35f, u);
-                if (!misty) env.FogDensity = Mathf.Lerp(ClearFog, CaveFogDensity, u);
-                env.FogAerialPerspective = Mathf.Lerp(misty ? env.FogAerialPerspective : 0.6f, 0f, u);
+                if (!misty) env.FogDensity = Mathf.Lerp(clearFog, CaveFogDensity, u);
+                env.FogAerialPerspective = Mathf.Lerp(env.FogAerialPerspective, 0f, u);
             }
             // under water: the daylight that is left at this depth, teal; the water closes in (from what the fog would be
-            // this frame without it: the storm's and a cave's are set afresh, the clear day's are the defaults)
+            // this frame without it)
             if (Submerged > 0f || wasSubmerged)
             {
                 wasSubmerged = Submerged > 0f;
@@ -310,8 +357,7 @@ namespace Hearthwick.World
                 var water = DeepWater.Lerp(DeepEyes, eyes).Lerp(ShallowWater.Lerp(ShallowEyes, eyes), lit) * Mathf.Lerp(1f, Mathf.Lerp(0.3f, 0.5f, eyes), Night);
                 water = water.Lerp(GloomWater * Mathf.Lerp(0.55f, 1f, lit), Gloom * 0.8f);
                 WaterColor = water;
-                bool fresh = misty || Underground > 0f;
-                float fog = fresh ? env.FogDensity : ClearFog, aerial = fresh ? env.FogAerialPerspective : 0.6f, sky = misty ? env.FogSkyAffect : 0f;
+                float fog = env.FogDensity, aerial = env.FogAerialPerspective, sky = env.FogSkyAffect;
                 Sun.LightEnergy *= Mathf.Lerp(1f, (0.3f + 0.7f * lit) * (1f - 0.25f * Gloom), sub);
                 env.AmbientLightColor = env.AmbientLightColor.Lerp(water.Lightened(0.35f), sub * 0.85f);
                 env.AmbientLightEnergy *= Mathf.Lerp(1f, Mathf.Lerp(0.55f + 0.45f * lit, 0.68f + 0.5f * lit, eyes), sub);
@@ -323,6 +369,7 @@ namespace Hearthwick.World
                 env.FogAerialPerspective = Mathf.Lerp(aerial, 0f, sub);
                 env.FogSkyAffect = Mathf.Lerp(sky, 1f, sub);
             }
+            if (Flash > 0f || flashed) { flashed = Flash > 0f; sinceSkyPush = double.MaxValue; }
             if (sinceSkyPush >= SkyPushInterval) { sinceSkyPush = 0; PushSky(top, hor, light.Lightened(0.3f)); }
             PushShade(hor, light, energy);
             RenderingServer.GlobalShaderParameterSet("hw_night", Night);
@@ -331,6 +378,12 @@ namespace Hearthwick.World
             int hr = (int)Hour;
             if (hr != lastHour) { lastHour = hr; Core.Events.Emit(Core.Events.HourChanged, hr); }
         }
+
+        float fogVeil;
+        Color fogColor;
+
+        /// <summary>A colour as light as asked (its luminance as Godot has it).</summary>
+        static Color Tone(Color c, float bright) { float k = bright / Mathf.Max(0.001f, c.Luminance); return new Color(c.R * k, c.G * k, c.B * k); }
 
         static readonly Color Turf = new(0.5f, 0.52f, 0.3f), SnowLit = new(0.86f, 0.9f, 1f);
         Vector4 skyWas, bounceWas;
@@ -366,15 +419,21 @@ namespace Hearthwick.World
             skyMat.SetShaderParameter("cloud_lit", CloudLit);
             skyMat.SetShaderParameter("cloud_shade", CloudShade);
             skyMat.SetShaderParameter("cloud_rim", CloudRim);
-            skyMat.SetShaderParameter("cloudiness", Cloudiness);
             skyMat.SetShaderParameter("night", Night);
             skyMat.SetShaderParameter("sun_dir", SunDir);
             skyMat.SetShaderParameter("moon_dir", MoonDir);
             skyMat.SetShaderParameter("light_dir", LightDir);
-            skyMat.SetShaderParameter("cloud_offset", new Vector2((float)driftX, (float)driftZ));
+            Dome?.Show(skyMat, Drift);
             skyMat.SetShaderParameter("sky_clock", (float)skyClock);
             skyMat.SetShaderParameter("aurora", Aurora);
+            skyMat.SetShaderParameter("grey", Grey);
+            skyMat.SetShaderParameter("veil", fogVeil);
+            skyMat.SetShaderParameter("veil_color", fogColor);
+            skyMat.SetShaderParameter("flash", new Vector4(FlashDir.X, FlashDir.Y, FlashDir.Z, Flash));
         }
+
+        /// <summary>The sky is told of everything again this frame (another panorama of clouds is shown from now on).</summary>
+        public void PushSkyNow() { sinceSkyPush = double.MaxValue; Apply(); }
 
         static Vector3 DirFrom(float azDeg, float elDeg)
         {

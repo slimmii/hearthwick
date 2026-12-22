@@ -25,8 +25,8 @@ namespace Hearthwick.UI
         public const float PlaqueW = 202f, PlaqueH = 58f, PlaqueBottom = Margin + PlaqueH;
 
         Label clock, day, region;
-        TextureRect hourIcon;
-        string hourShown;
+        TextureRect hourIcon, skyIcon;
+        string skyShown, hourShown;
         PanelContainer plaque;
         VBoxContainer toasts;
         Banner banner;
@@ -82,6 +82,9 @@ namespace Hearthwick.UI
             var row = UiTheme.HBox(7);
             hourIcon = UiTheme.Icon("sun", 22);
             row.AddChild(hourIcon);
+            skyIcon = UiTheme.Icon("cloud", 22);
+            skyIcon.Visible = false;
+            row.AddChild(skyIcon);
             clock = UiTheme.Title("09:00", 20);
             row.AddChild(clock);
             day = UiTheme.Label("", 14, UiTheme.Brown);
@@ -110,10 +113,14 @@ namespace Hearthwick.UI
             day.Text = Loc.F("Day {0}", w.Time.Day);
             string icon = w.Time.Hour is < 5.5f or >= 21f ? "moon" : w.Time.Hour is < 8f or >= 18f ? "dusk" : "sun";
             if (icon != hourShown) { hourShown = icon; hourIcon.Texture = Icons.Get(icon, 22, UiTheme.Brown); }
+            // (beside it the weather, when there is any)
+            string sky = w.Feature<Skies.WeatherFeature>()?.Icon;
+            skyIcon.Visible = sky != null;
+            if (sky != null && sky != skyShown) { skyShown = sky; skyIcon.Texture = Icons.Get(sky, 22, UiTheme.Brown); }
         }
 
         /// <summary>The day, the hour and the place, for the menu.</summary>
-        public static string When(GameWorld w) => $"{Loc.F("Day {0}", w.Time.Day)}  ·  {w.Time.Clock}\n{UiRoot.Instance?.Hud.region.Text}";
+        public static string When(GameWorld w) => $"{Loc.F("Day {0}", w.Time.Day)}  ·  {w.Time.Clock}{(w.Feature<Skies.WeatherFeature>() is { } sky && Skies.WeatherFeature.Shown ? $"  ·  {Loc.T(sky.Named)}" : "")}\n{UiRoot.Instance?.Hud.region.Text}";
 
         /// <summary>The name of a place (or an arrival) at the top of the window, for a few seconds.</summary>
         public void ShowBanner(string text) => banner.Show(text);

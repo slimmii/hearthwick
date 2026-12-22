@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode specular_disabled, cull_disabled;
 
 #include "res://Shaders/shade.gdshaderinc"
+#include "res://Shaders/weather.gdshaderinc"
 global uniform float hw_night;
 // bodies passing through (World/FoliagePush.cs): xyz = the feet in world space, w = the radius (0: unused)
 global uniform vec4 hw_push0;
@@ -31,6 +32,7 @@ uniform float push_height = 0.8;
 uniform bool push_clumps = false;
 
 varying vec3 world_normal;
+varying float sunny;
 
 // How a body at p (w: radius) moves a vertex at world position wp, y above the plant's foot: away from it and a
 // little down, most at its centre, nothing at its radius or far above / below it (thin plants: grass blades).
@@ -72,6 +74,7 @@ void vertex() {
 	COLOR = vec4(srgb_to_linear(COLOR.rgb), 1.0);
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	sunny = sun_through(origin.xz);
 	float h = max(VERTEX.y - sway_start, 0.0) / sway_height;
 	float k = h * h * sway;
 	float t = TIME * sway_speed + origin.x * 0.21 + origin.z * 0.17;
@@ -118,5 +121,5 @@ void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	vec3 lit = sun_light(ndl, wrap, softness, 0.3);
 	float through = pow(max(dot(-LIGHT, VIEW), 0.0), 4.0) * (1.0 - clamp(ndl, 0.0, 1.0)) * 0.55;
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * (lit + through * vec3(1.1, 1.0, 0.5));
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunny : 1.0) * (lit + through * vec3(1.1, 1.0, 0.5));
 }

@@ -208,6 +208,7 @@ namespace Hearthwick.Journal
                 if (bag.Coins >= 1000) Deed("full_purse");
             }
             if (world.Time.Aurora > 0.35f) Deed("northern_lights");
+            if (world.Feature<Skies.WeatherFeature>()?.BowSeen == true) Deed("rainbow");
             CheckDue();
         }
 

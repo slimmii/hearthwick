@@ -1,7 +1,7 @@
 // Light rippling on what lies under the water (the seabed, a diver, a wreck): a web of bright lines that wobble and
 // drift, two layers of it crossing. hw_sea (Diving/DivingFeature.cs): x the height of the surface the camera is under,
 // y how strong (0 with the camera out of the water: nothing is drawn then), z whether a mermaid looks (0..1: the light
-// reaches further down for her).
+// reaches further down for her), w how closed the sky is (1: no sun, so next to nothing ripples).
 global uniform vec4 hw_sea;
 
 float caustic_layer(vec2 p, float t) {
@@ -22,7 +22,7 @@ float caustic_light(vec3 p, float n_up, float t, float night) {
 	if (hw_sea.y < 0.001 || p.y > hw_sea.x - 0.05) return 0.0;
 	float depth = hw_sea.x - p.y;
 	float k = caustics(p.xz, t) * hw_sea.y * exp(-depth / mix(16.0, 30.0, hw_sea.z)) * smoothstep(0.0, 0.8, depth);
-	return k * (1.0 - 0.85 * night) * clamp(n_up * 0.8 + 0.2, 0.0, 1.0);
+	return k * (1.0 - 0.85 * max(night, hw_sea.w)) * clamp(n_up * 0.8 + 0.2, 0.0, 1.0);
 }
 
 // What the water takes out of the light on its way down to a point under it (the reds first): multiply the albedo by it.

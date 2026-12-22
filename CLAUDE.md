@@ -32,7 +32,7 @@ README.md has the overview, controls and the extension points.
   What is up there comes from the seed too: mountain goats (`Ambient/Goat.cs`) in herds on level ledges (`Cliffs.Herds`,
   yards of kind `goats`; they are wild, stand on ground up to `Cliffs.GoatAngle` and tip with the slope), sparse
   plants up to a tree line (`Vegetation.Heights`: passes of their own, so the valley's plants stay where they were), a
-  cairn with a pennant on every summit (`WorldDecor.Summits.cs`), and clouds that fly higher there (`Clouds.MountainLift`).
+  cairn with a pennant on every summit (`WorldDecor.Summits.cs`).
 - The world's end (`WorldLayout.Edge.cs`, engine-free): nobody comes to the edge of the world. A storm stands all round
   it: `Storm(x, z)` is 0 where the weather is the valley's and 1 where it throws one down (`Lost`), thickening over
   `StormWidth`. It follows the world's outline (`EdgeDist`: the rectangle with its corners rounded off) `StormReach`
@@ -47,7 +47,7 @@ README.md has the overview, controls and the extension points.
   (moorings, beaches, the sunken places, the sea's routes and homes, the crystal, the shack, rune stones, finds, pods)
   asks `ShoreStorm` instead: the storm as it stood before the open sea (the south edge at `HalfSize`, `ShoreOffCoast`
   250 m off the coast), so it all stays where it was; `--coast-hash` checks that. Seen from afar the world ends in a wall of cloud
-  (`Clouds.Wall.cs`), the far sea lies only in the south (`Terrain.BuildWater`), and the map leaves the storm blank.
+  (`Clouds.Wall.cs`: one ribbon round the world, real cloud marched behind it), the far sea lies only in the south (`Terrain.BuildWater`), and the map leaves the storm blank.
 - The land does not end in straight lines either: the valley's rim (`RimOut`, read by `WorldGen.RimAt`), the
   mountains' front (`WindFront`: `MountainFront`, and `Bay` where the uplands stand back with it) and the side
   ranges' feet (`WindSides`: `SideWind`, spurs into the valley and bays out of it) wind in spurs and bays. They do so
@@ -269,6 +269,30 @@ README.md has the overview, controls and the extension points.
   and the map all do. The northern
   lights (`sky.gdshader`, `DayNight.Aurora`) play on the nights `WorldLayout.NorthernLights(day, hour)` says, seen by
   `WorldLayout.Latitude`; both are functions of the seed and the shared clock, so every game sees the same.
+- **The sky and the weather** (`Skies/`; the light, the fog and the sky's colours in `World/DayNight.cs`):
+  - *The timeline* (`Model/Weather.cs`, engine-free): `Weather.At(seed, day, hour)`, a function of the seed and the shared clock, so
+    every game has the same and nothing is sent or saved: spells of some five hours of a `SkyKind` (Sunny, Fair, Cloudy, Overcast,
+    Fog, Drizzle, Rain, Thunder; how often is `Odds`), passing from one to the next over a while; the first day is fair, two wet
+    spells are followed by the sun, mist lies on some mornings, the ground dries over `Drying` hours, and `Rainbow` is rain just gone by
+    under clouds that break up. `Tests/ModelTest -- --weather` prints a week and the shares over 30 seeds.
+  - `WeatherFeature` (`weather`) turns it into what is over the camera (`Here`; the valley's is `Valley`, whatever is shown): in the
+    snowy north the snowfall makes the sky (`Weather.Snowy`), it does not rain there. `DayNight.Weather` is where others read it. It
+    is a look: nothing in play depends on it, so each player may turn it off (`GraphicsPreset.Weather`: off is always a fair sky,
+    simple has fewer drops that do not splash). Anything that would matter to play must ask `Weather.At`, not `Here`.
+  - *Clouds* (`CloudDome.cs`, `Shaders/cloud_dome.gdshader`): real volumes, marched through and painted into a panorama a strip a
+    frame (`Fineness`, by `GraphicsPreset.Clouds`), so they cost the same at any resolution; `sky.gdshader` colours them for the
+    hour and passes from one panorama to the next, moved along with the wind. The noise is made in code (`Model/CloudNoise.cs`,
+    off the main thread); its map also casts the clouds' shadows on the ground (`sun_through`). The noise is read askew, and a ray
+    starts anywhere within a whole stride: without either, far clouds show stripes. They are the sky's: nothing can fly
+    into them, and mountains always stand before them. The wall at the world's end is of the same billows (`World/Clouds.Wall.cs`).
+  - `Shaders/weather.gdshaderinc` is what the ground, plants, models and water know of it (`hw_weather`: wet, rain, shadows, cover;
+    `hw_cloud`, `hw_cloud_map`): wet dark ground, puddles, rings on the water. A shader with a `light()` of its own should multiply the
+    sun by `sun_through`.
+  - *Rain* (`Rain.cs`): GPU particles in the world, stopped (and splashing) by a heightfield laid round the camera, so it is dry under
+    a roof; none in a room, a cave or under water, a hint of it in build mode. Its sound and the thunder are made in code
+    (`Model/RainSounds.cs`; *Weather sounds* in the menu's settings). *The rainbow* (`Rainbow.cs`) is a ring opposite the sun, in front of the mountains;
+    seeing one is the deed `rainbow`. The plaque with the hour has an icon for the weather (`WeatherFeature.Icon`).
+  - What is see-through is drawn in this order: the water (`RenderPriority` -2), the wall of cloud (-1), the rest (0 and up).
 - Player plots (`Plots.cs`, `Building/PlotsFeature.cs`) are lots added at runtime (`WorldLayout.AddLot`, `LotSite.Custom`).
   Their pads are stamped into the heights from `Heightfield.Pristine`, `Terrain.Refresh` redraws only the touched chunks,
   and `Events.GroundChanged` (a `GroundChange`) tells features to lift, lower or hide what they put on the ground
@@ -584,7 +608,7 @@ README.md has the overview, controls and the extension points.
   are wobbled by `Shaders/flame.gdshader` (UV.x a tongue's phase, UV.y how far up it). Sketched in
   `tools/blender_sketch/campfire.py`. MCP: `fire_list`, `fire_make`, `fire_toggle`, `fire_rest` (`sit: true`).
   On a log of a burning fire G (the emote key) plays the guitar (`GuitarFeature`; `PlayerCharacter.Strumming`, the rig's
-  `RigPose.Guitar`, which is all the others get): the game's only sound so far, made in code (`Model/GuitarSong.cs`:
+  `RigPose.Guitar`, which is all the others get): made in code as every sound here is (`Model/GuitarSong.cs`:
   a score and Karplus-Strong strings, a body, a reverb; rendered once off the main thread into a looping
   `AudioStreamWav`, played from each guitar as a 3D sound). The guitar sits at `CharacterRig.GuitarAt` in the hips'
   frame and the hands reach it by a small IK (`CharacterRig.Guitar.cs`). Sketched in `tools/blender_sketch/guitar.py`.
@@ -768,9 +792,12 @@ README.md has the overview, controls and the extension points.
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
   `animals.py` mirrors `Ambient/AnimalMeshes.cs` (but for the legs and the horse: `beastgait.py`, `horserun.py`; the dolphin in a scene of its own, "Dolphin", on sea-blue ground; the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
   `Snowmen/SnowmanMeshes.cs` (on white ground) and `paraglider.py` the glider of
-  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes*.cs` and `nagahold.py` the fortress of `Nagas/NagaMeshes.cs` and `NagaMoss.cs` and `footprints.py` the sole print of `World/Footprints.cs` and `clouds.py` the cumulus of `World/Clouds.Mesh.cs` (each
+  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes*.cs` and `nagahold.py` the fortress of `Nagas/NagaMeshes.cs` and `NagaMoss.cs` and `footprints.py` the sole print of `World/Footprints.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
+- Weather and sky: `--weather=rain` (any `SkyKind`) and `--rainbow[=0..1]` hold them for a run; MCP `weather` (`kind`, `auto` gives
+  it back; `rainbow`; it lists the spells of today and tomorrow), `sky_debug` (`dome_file`, `wall_file`, `shader_file`:
+  tries another version of the clouds', the wall's or the sky's shader while the game runs). A leap of the clock paints the sky anew at once.
 - MCP extras for checking look and speed: `world_perf` (this window's GPU time, draw calls, triangles; other Godot
   instances share the GPU, so plain fps is noisy), `sky_debug` (`aurora`: 0..1 forces the northern lights, -1 gives them
   back to the night; it reports `aurora_tonight`), `snowfall` (`force`, and how snowy the camera's place is),

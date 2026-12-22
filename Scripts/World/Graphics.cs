@@ -43,7 +43,7 @@ namespace Hearthwick.World
         DirectionalLight3D.ShadowMode ShadowSplits, float ShadowDistance, float Reach, bool DetailedWater,
         bool DepthPrepass = true, int MaxFps = 0, bool Pace = false, bool Exclusive = false,
         bool Mobile = false, bool PlainShapes = false, bool SimpleAfar = false, bool HalfGrass = false, bool SmallShadows = true, bool CoarseWaves = false,
-        float Lawn = 1f, bool PlainSurfaces = false);
+        float Lawn = 1f, bool PlainSurfaces = false, int Clouds = 2, int Weather = 2);
 
     [GameFeature("graphics", 955)]
     public sealed partial class GraphicsFeature : Node, IGameFeature
@@ -57,13 +57,13 @@ namespace Hearthwick.World
         public static readonly GraphicsPreset Lowest = new("lowest", 960 * 540, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: false, Glow: false, Debanding: false, ShadowAtlas: 2048, RenderingServer.ShadowQuality.Hard,
             DirectionalLight3D.ShadowMode.Orthogonal, ShadowDistance: 40f, Reach: 0.4f, DetailedWater: false, DepthPrepass: false, MaxFps: 30,
-            Pace: true, Exclusive: true, Mobile: true, PlainShapes: true, SimpleAfar: true, HalfGrass: true, SmallShadows: false, CoarseWaves: true, Lawn: 0f, PlainSurfaces: true);
+            Pace: true, Exclusive: true, Mobile: true, PlainShapes: true, SimpleAfar: true, HalfGrass: true, SmallShadows: false, CoarseWaves: true, Lawn: 0f, PlainSurfaces: true, Clouds: 0, Weather: 1);
         public static readonly GraphicsPreset Low = new("low", 1280 * 720, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: false, Glow: false, Debanding: false, ShadowAtlas: 2048, RenderingServer.ShadowQuality.Hard,
-            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 60f, Reach: 0.55f, DetailedWater: false, Lawn: 0.4f, PlainSurfaces: true);
+            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 60f, Reach: 0.55f, DetailedWater: false, Lawn: 0.4f, PlainSurfaces: true, Clouds: 0, Weather: 1);
         public static readonly GraphicsPreset Medium = new("medium", 1920 * 1080, Viewport.Scaling3DModeEnum.Fsr, Viewport.Msaa.Disabled,
             Viewport.ScreenSpaceAAEnum.Fxaa, Ssao: true, Glow: true, Debanding: true, ShadowAtlas: 4096, RenderingServer.ShadowQuality.SoftVeryLow,
-            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 85f, Reach: 0.8f, DetailedWater: true, Lawn: 0.7f);
+            DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 85f, Reach: 0.8f, DetailedWater: true, Lawn: 0.7f, Clouds: 1);
         public static readonly GraphicsPreset High = new("high", 2560 * 1440, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Msaa2X,
             Viewport.ScreenSpaceAAEnum.Disabled, Ssao: true, Glow: true, Debanding: true, ShadowAtlas: 4096, RenderingServer.ShadowQuality.SoftLow,
             DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowDistance: 110f, Reach: 1f, DetailedWater: true);

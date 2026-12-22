@@ -85,6 +85,12 @@ pinnacles, a rocky kelp shelf, rippled sand flats sloping gently into the deep, 
 somewhere a trench runs out from the shelf, over seventy metres deep. By the harbour and wherever something was built by
 the water, the sea floor is what it always was.
 
+The valley has **weather**: sunny days and days with a few fair clouds, grey ones, drizzle, rain that patters on the roofs, leaves
+puddles in the roads and rings on the water, a thunderstorm now and then, and mist over the fields on some mornings. Look
+away from the sun when it clears up after rain: a rainbow may stand over the valley. The snowy north has snow instead. In a shared world everybody has the
+same weather. How much of it you see is up to you: *Graphics* has a row for the weather (off, simple, full) and one for how finely the
+clouds are drawn, and the menu's settings turn the sound of rain and thunder off.
+
 Everything you see is generated in code (no imported models or textures): characters, horses, houses, furniture,
 trees and the terrain are built from rounded shapes with a soft toon shader.
 
@@ -377,7 +383,7 @@ goat and the polar bear you met, the dolphin you petted and the dogs that became
 you found. *Trade* draws everything there is to find and sell, with what it is worth and who pays double (until you found it: a
 hint where to look), and the traders you met with what each of them paid you so far. *Runes* has a rubbing of every rune
 you woke, with what it means and what it said (until then: the stone's outline and a hint where it stands). *Deeds* is the list of things done (a first
-catch, fishing by moonlight, a ride on the train, a ride in the cable car, the northern lights, a first cliff climbed, a summit, every summit of
+catch, fishing by moonlight, a ride on the train, a ride in the cable car, the northern lights, a rainbow, a first cliff climbed, a summit, every summit of
 the range, deep into a cave, face to face with a polar bear, a dolphin petted, over a chasm in a cave (or down it), waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
 itself in while you watch (Space hurries the pencil), and a slip of paper in the corner of the screen shows each new
 entry as it happens. A / D turn the page, W / S change chapter, J or Esc shuts the book. The journal is yours, not the
@@ -428,6 +434,7 @@ tools/run.sh                          # the game (finds the desktop display, als
 tools/run.sh -- --new --hour=19       # straight into a new game at sunset (flags: Scripts/Core/Main.cs)
 tools/run.sh -- --world-seed=42       # another generated world (default 1207; saves remember theirs)
 tools/run.sh -- --new --pos=-150,-640 --hour=23 --aurora   # the snowy north at night, the northern lights playing
+tools/run.sh -- --new --weather=rain  # rain (or sunny, fair, cloudy, overcast, fog, drizzle, thunder; --rainbow for a rainbow)
 tools/run.sh -- --new --pos=-700,-330 --storm=0.8          # the look of the storm at the world's end (the real one stands a walk west of here)
 tools/run.sh -- --new --host          # a new game, open to the network (multiplayer, below)
 tools/run.sh -- --join=192.168.1.20   # join someone's game
@@ -577,6 +584,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | plants and nature | `Scripts/World/Vegetation.cs`, meshes in `NatureMeshes.cs` |
 | the snowy north: where the snow lies, and what follows it | `Scripts/World/WorldLayout.Biome.cs` (`Snow`, `North`, `Snowy`, `Latitude`, `NorthernLights`); the ground's colours in `Terrain.GroundColor`, what grows in `Vegetation.cs`, snow on roofs in `BuildingMesher.Pudgy.cs` (`SnowSheet`), the snowfall in `Snowfall.cs`, the northern lights in `Shaders/sky.gdshader` + `DayNight.cs` |
 | how people and animals walk and run | people `Scripts/Characters/Model/Stride.cs` (where the feet are at any speed), `SkirtDrape.cs` (a long skirt over the legs); four-legged animals `Scripts/Ambient/Model/Gait.cs` (walk, trot, canter, gallop from speed and leg length), `BeastFrame.cs` (`BeastPlan`: a kind's joints), `BeastRig.cs`; the horse `Scripts/Horses/Model/HorseFrame.cs`, `Horse.Motion.cs`; its skin `Scripts/Ambient/AnimalMeshes.HorseSkin.cs`; look at them with `--gait-gallery`, `tools/gait_film.sh`, `Tests/ModelTest -- --gait` |
+| the weather: what it is when, rain, rainbows, thunder, clouds | `Scripts/Skies/Model/Weather.cs` (engine-free: the kinds of sky and how often each comes; `Tests/ModelTest -- --weather` prints a week), `Scripts/Skies/` (`WeatherFeature.cs` (`weather`), `Rain.cs`, `Rainbow.cs`, `CloudDome.cs`), `DayNight.cs` (light and fog), `Shaders/weather.gdshaderinc` (what the ground does with it), `cloud_dome.gdshader` |
 | swim strokes (treading water, breaststroke, crawl, climbing out) | `Scripts/Characters/CharacterRig.Swim.cs` (keyframe tracks per stroke); the swimming itself in `Scripts/Player/PlayerCharacter.cs` |
 | ripples and splashes | `Scripts/Player/WaterFx.cs` (`water_fx`; reacts to `Events.Splash`) |
 | fences, gates and pens on lots | `Scripts/Building/Model/LotModel.Fences.cs` (model), `BuildingMesher.Fences.cs` (looks), gates in `LotNode.cs` |
@@ -614,7 +622,8 @@ Content lives in **registries**, so menus pick new entries up automatically:
 |---|---|
 | `Scripts/Core` | entry (`Main`), world, features, input, save |
 | `Scripts/Art` | `MeshBuilder` (all geometry), materials, procedural textures, palette |
-| `Scripts/World` | layout (authored + generated, with a spatial index: `GeoIndex.cs`), terrain generation, the mountains and what a cliff is, terrain meshes and water, sky, clouds and day / night, vegetation, town dressing and decor |
+| `Scripts/Skies` | the weather, the clouds in the sky, the rain and the rainbow |
+| `Scripts/World` | layout (authored + generated, with a spatial index: `GeoIndex.cs`), terrain generation, the mountains and what a cliff is, terrain meshes and water, sky and day / night, the wall of cloud, vegetation, town dressing and decor |
 | `Scripts/Railway` | the railway feature, the train and its meshes |
 | `Scripts/CableCar` | the cable car up the highest peak: its line (engine-free, `Model/`), the feature (riding, the bell), its meshes |
 | `Scripts/Caves` | the caves of the mountains: their layout, distance fields and surface (engine-free, `Model/`), the feature (meshes, decor, the dark, the lantern, the chasms' falls) |

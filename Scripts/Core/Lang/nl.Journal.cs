@@ -124,6 +124,8 @@ namespace Hearthwick
             ("Set foot in every town.", "Elk dorp bezocht."),
             ("Northern lights", "Noorderlicht"),
             ("Watched the sky dance.", "De hemel zien dansen."),
+            ("Over the rainbow", "Voorbij de regenboog"),
+            ("Saw a rainbow after the rain.", "Een regenboog gezien na de regen."),
             ("Up the rock", "De rots op"),
             ("Climbed a cliff, hand over hand.", "Een rotswand beklommen, hand over hand."),
             ("Off the ground", "Los van de grond"),

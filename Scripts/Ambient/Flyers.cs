@@ -71,7 +71,7 @@ namespace Hearthwick.Ambient
         readonly GameWorld world;
         readonly WorldPlan plan;
         readonly Random rnd = new(424242);
-        float time;
+        float time, rain;
 
         // ---- butterflies
         sealed class Fly { public Vector3 Anchor, Pos, Vel; public Color Col; public float Phase, Rest, Wander; public bool Alive; }
@@ -372,12 +372,13 @@ namespace Hearthwick.Ambient
         public void Tick(float dt, Vector3 player)
         {
             time += dt;
+            rain = world.Time.Weather.Rain;
             float night = world.Time.Night;
             float hour = world.Time.Hour;
             bool day = night < 0.4f && hour > 6.5f && hour < 20f;
             UpdateButterflies(dt, player, day && hour > 7.5f && hour < 19.2f);
             UpdateFireflies(dt, player, night);
-            UpdateBees(dt, player, day);
+            UpdateBees(dt, player, day && rain < 0.1f);
             UpdateBirds(dt, player, day);
             butterflySwarm.Commit();
             fireflySwarm.Commit();
@@ -390,7 +391,8 @@ namespace Hearthwick.Ambient
             for (int i = 0; i < butterflies.Length; i++)
             {
                 var f = butterflies[i];
-                if (!on) { f.Alive = false; butterflySwarm.Hide(i); continue; }
+                // (in the rain they are gone, one after the other)
+                if (!on || rain > 0.03f + 0.3f * i / butterflies.Length) { f.Alive = false; butterflySwarm.Hide(i); continue; }
                 if (!f.Alive || new Vector2(f.Anchor.X - player.X, f.Anchor.Z - player.Z).Length() > 42f)
                 {
                     // a new home near the player, preferring meadows
@@ -433,7 +435,7 @@ namespace Hearthwick.Ambient
 
         void UpdateFireflies(float dt, Vector3 player, float night)
         {
-            float fade = Noise.Smooth(0.5f, 0.9f, night);
+            float fade = Noise.Smooth(0.5f, 0.9f, night) * (1f - Noise.Smooth(0.03f, 0.3f, rain));
             for (int i = 0; i < fireflies.Length; i++)
             {
                 var f = fireflies[i];

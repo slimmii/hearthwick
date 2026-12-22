@@ -12,6 +12,8 @@
 //   --world-seed=N       another generated world (towns, rivers, railway; default 1207)
 //   --aurora[=0..1]      the northern lights play every night, wherever you stand
 //   --snowfall[=0..1]    it snows wherever you stand (0: never)
+//   --weather=kind       this weather the whole time (sunny, fair, cloudy, overcast, fog, drizzle, rain, thunder)
+//   --rainbow[=0..1]     a rainbow whenever the sun is up
 //   --host[=port]        open the game to the network once it runs (multiplayer, default UDP 7777)
 //   --join=address[:port]   join someone's multiplayer game instead of playing your own
 //   --dedicated [--world=file] [--port=7777] [--bind=addr] [--name=n]   a dedicated host: hosts a world without

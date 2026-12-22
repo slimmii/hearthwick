@@ -17,6 +17,7 @@ shader_type spatial;
 render_mode specular_disabled, cull_disabled, depth_draw_always;
 
 global uniform float hw_night;
+#include "res://Shaders/weather.gdshaderinc"
 // seconds on the clock the waves run by (Terrain.WaveClock: game time, so slow motion slows them; Waves.At reads the same)
 global uniform float hw_waves;
 // the rowboats nearest the camera (Boats/BoatsFeature.cs): x, z, yaw, 1 when there is one. Their hulls' floors lie under
@@ -80,6 +81,7 @@ varying vec3 world_pos;
 varying vec4 wave_info; // the bake's r, g, b; the swell's height here over its tallest (-1 .. 1)
 varying vec2 current;   // a river's current (m/s), 0 elsewhere
 varying float river;
+varying float sunny;
 
 vec4 wave_bake(vec2 p) {
 	vec2 uv = ((p - bake_map.xy) / bake_map.z + 0.5) / vec2(textureSize(wave_tex, 0));
@@ -88,6 +90,7 @@ vec4 wave_bake(vec2 p) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	sunny = sun_through(world_pos.xz);
 	river = COLOR.r < 0.5 ? 1.0 : 0.0;
 	current = river > 0.5 ? UV : flow;
 	if (river < 0.5) {
@@ -240,7 +243,15 @@ void fragment() {
 
 		// the sky's sheen on the faces turned away from the eye, so the swell shows when looked across
 		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
-		col = mix(col, vec3(0.78, 0.92, 0.98) * mix(1.0, 0.25, hw_night), fres * 0.22 * (1.0 - foam));
+		float closed = smoothstep(0.6, 0.95, hw_weather.w);
+		col = mix(col, vec3(0.78, 0.92, 0.98) * mix(1.0, 0.25, hw_night) * (1.0 - 0.3 * closed), fres * 0.22 * (1.0 - foam));
+		// rain: rings everywhere, close by; farther off the water is only rough with it
+		if (hw_weather.y > 0.01) {
+			float away = -VERTEX.z, hard = smoothstep(0.0, 0.4, hw_weather.y);
+			if (away < 45.0) col += vec3(0.19) * rain_rings(world_pos.xz, hw_waves) * hard * (1.0 - smoothstep(20.0, 45.0, away));
+		}
+		// under a closed sky the water is as grey as what it mirrors
+		col = mix(col, dot(col, vec3(0.3, 0.6, 0.1)) * vec3(0.94, 1.02, 1.06), 0.42 * closed * (1.0 - foam));
 
 		// see the ground through shallow water
 		float clarity = (1.0 - d) * 0.55 * (1.0 - foam);
@@ -253,7 +264,7 @@ void fragment() {
 		ALPHA = 1.0;
 #endif
 		ROUGHNESS = 1.0;
-		float sparkle = smoothstep(0.955, 0.985, n) * (1.0 - hw_night) * (1.0 - foam);
+		float sparkle = smoothstep(0.955, 0.985, n) * (1.0 - hw_night) * (1.0 - foam) * (1.0 - 0.8 * closed) * sunny;
 		EMISSION = vec3(0.6) * sparkle + ALBEDO * 0.05;
 		NORMAL = normalize(NORMAL + vec3((n - 0.85) * 0.15, 0.0, 0.0));
 	}
@@ -261,5 +272,5 @@ void fragment() {
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * smoothstep(-0.3, 0.4, ndl);
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunny : 1.0) * smoothstep(-0.3, 0.4, ndl);
 }

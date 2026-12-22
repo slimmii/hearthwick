@@ -1,11 +1,14 @@
 // Dutch: the world and the caves (World/Storm.cs, World/Seats.cs, World/WorldDressing.cs, World/WorldLayout*.cs,
-// Caves/CavesFeature.Chasm.cs, Dwarves/DwarfHoldFeature.cs, Nagas/NagaHoldFeature.cs).
+// Caves/CavesFeature.Chasm.cs, Dwarves/DwarfHoldFeature.cs, Nagas/NagaHoldFeature.cs, Skies/WeatherFeature.cs).
 namespace Hearthwick
 {
     public static partial class Loc
     {
         static readonly (string, string)[] NlWorld =
         {
+            // the weather (Skies/WeatherFeature.cs)
+            ("Sunny", "Zonnig"), ("Clear", "Helder"), ("Fair", "Mooi weer"), ("Cloudy", "Bewolkt"), ("Overcast", "Betrokken"),
+            ("Fog", "Mist"), ("Drizzle", "Motregen"), ("Rain", "Regen"), ("Thunderstorm", "Onweer"), ("Snow", "Sneeuw"),
             // the storm at the world's end (World/Storm.cs)
             ("The mist closes in out here. Nobody swims further and comes back: turn round!", "De mist sluit zich hier om je heen. Niemand zwemt verder en komt terug: keer om!"),
             ("A storm is rising ahead: the world ends there. Nobody walks into it and comes back on their own feet!", "Verderop steekt een storm op: daar houdt de wereld op. Niemand loopt erin en komt op eigen benen terug!"),

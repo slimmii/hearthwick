@@ -80,6 +80,18 @@ hw_wake={
 "type": "sampler2D",
 "value": ""
 }
+hw_weather={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0.4)
+}
+hw_cloud={
+"type": "vec4",
+"value": Vector4(0, 0, 0.0001, 0)
+}
+hw_cloud_map={
+"type": "sampler2D",
+"value": ""
+}
 hw_boat0={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

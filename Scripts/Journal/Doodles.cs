@@ -528,6 +528,24 @@ namespace Hearthwick.Journal
                     k.L(0.1f, 0.86f, 0.3f, 0.74f, 0.46f, 0.84f, 0.66f, 0.7f, 0.9f, 0.86f);
                     break;
                 }
+                case "rainbow":
+                {
+                    // the bow, a line for each colour, out of a cloud and down behind a hill
+                    var was = k.Ink;
+                    var cols = new[] { Palette.Hex("#c8553d"), Palette.Hex("#d98a3a"), Palette.Hex("#cfae3a"), Palette.Hex("#5a9a5a"), Palette.Hex("#4a7ac0"), Palette.Hex("#8a62b8") };
+                    for (int i = 0; i < cols.Length; i++)
+                    {
+                        if (done) k.Ink = new Color(cols[i], 0.9f);
+                        float r = 0.4f - i * 0.03f;
+                        k.E(0.5f, 0.68f, r, r * 1.1f, 180f, 360f);
+                    }
+                    k.Ink = was;
+                    k.C(0.04f, 0.72f, 0.06f, 0.62f, 0.14f, 0.62f, 0.2f, 0.56f, 0.28f, 0.62f, 0.34f, 0.66f, 0.32f, 0.74f);
+                    k.L(0.05f, 0.74f, 0.32f, 0.74f);
+                    k.C(0.52f, 0.86f, 0.66f, 0.76f, 0.8f, 0.72f, 0.95f, 0.8f);
+                    if (done) for (int i = 0; i < 5; i++) { float x = 0.09f + i * 0.05f; k.L(x, 0.79f, x - 0.015f, 0.86f); }
+                    break;
+                }
                 case "storm":
                     // the wind in curls, snow flying on it, and somebody lying under it
                     k.C(0.08f, 0.3f, 0.3f, 0.22f, 0.56f, 0.3f, 0.7f, 0.24f, 0.74f, 0.14f, 0.66f, 0.1f, 0.6f, 0.16f);

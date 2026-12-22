@@ -14,6 +14,7 @@
 //   --glide          the paraglider from every summit on the first 30 seeds (or --seed=N): where each one gets to
 //   --boats          the rowboats' moorings and the rivers' current on the first 30 seeds (or --seed=N), and what is wrong with them
 //   --sea            the seabed on the first 30 seeds (or --seed=N): the reaches, the drop-off, the trench, the room before the storm
+//   --weather        the weather of some days (--seed=N, --days=N) and how much of each kind there is on 30 seeds
 //   --dolphins       the pods of dolphins off the coast on the first 30 seeds (or --seed=N), and what is wrong with them
 //   (the world checks also find an agent's way from the spawn to every town and station: Agents/Model, docs/agents.md)
 using System;
@@ -89,6 +90,7 @@ static partial class Program
         }
         if (args.Contains("--gait")) return GaitMain();
         if (args.Contains("--hold")) return HoldMain(args);
+        if (args.Contains("--weather")) return WeatherMain(args);
         if (args.Contains("--coast-hash")) return CoastHashMain(args);
         if (args.Contains("--naga")) return NagaMain(args);
         if (args.Contains("--layout-hash"))
@@ -379,6 +381,7 @@ static partial class Program
         FriendChecks();
         SwapChecks();
         RuneChecks();
+        SkyChecks();
         World();
         Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed");
         return failed == 0 ? 0 : 1;

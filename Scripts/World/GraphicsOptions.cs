@@ -131,6 +131,16 @@ namespace Hearthwick.World
                 p => p.Lawn <= 0f ? "none" : p.Lawn <= GraphicsFeature.Low.Lawn ? "thin" : p.Lawn <= GraphicsFeature.Medium.Lawn ? "medium" : "full",
                 (p, v) => p with { Lawn = v switch { "none" => 0f, "thin" => GraphicsFeature.Low.Lawn, "medium" => GraphicsFeature.Medium.Lawn, _ => 1f } })
                 { Group = World },
+            new GraphicsOption("clouds", Loc.N("Clouds"),
+                Loc.N("How finely the clouds are painted. They are painted a little every frame, whatever the window's size."),
+                new[] { ("simple", Loc.N("Simple")), ("medium", Loc.N("Medium")), ("fine", Loc.N("Fine")) },
+                p => p.Clouds switch { 0 => "simple", 1 => "medium", _ => "fine" }, (p, v) => p with { Clouds = v switch { "simple" => 0, "medium" => 1, _ => 2 } })
+                { Group = World },
+            new GraphicsOption("weather", Loc.N("Weather"),
+                Loc.N("Off: the sky is always fair, with a few clouds. Simple: rain, fog and grey days, with less rain that does not splash."),
+                new[] { ("off", Loc.N("Off")), ("simple", Loc.N("Simple")), ("full", Loc.N("Full")) },
+                p => p.Weather switch { 0 => "off", 1 => "simple", _ => "full" }, (p, v) => p with { Weather = v switch { "off" => 0, "simple" => 1, _ => 2 } })
+                { Group = World },
             new GraphicsOption("framerate", Loc.N("Frames a second"),
                 Loc.N("The most that are drawn. Fewer keep a laptop cool, and a cool one does not slow down."),
                 new[] { ("30", "30"), ("60", "60"), ("free", Loc.N("No limit")) },

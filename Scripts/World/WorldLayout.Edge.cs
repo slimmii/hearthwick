@@ -11,7 +11,7 @@ namespace Hearthwick.World
     public static partial class WorldLayout
     {
         /// <summary>The corners of the world's outline are rounded off with this radius.</summary>
-        const float EdgeCorner = 360f;
+        public const float EdgeCorner = 360f;
         /// <summary>The storm thickens over this many metres, from the first mist to where nobody stays on their feet.</summary>
         public const float StormWidth = 70f;
         /// <summary>How far in from the world's outline the storm throws one down: between these, by a noise.</summary>

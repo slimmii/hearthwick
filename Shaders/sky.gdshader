@@ -1,12 +1,13 @@
 // A storybook sky: a soft gradient from the hazy horizon to a deeper zenith, a round sun with a warm glow that hugs the
-// horizon at sunrise / sunset, soft puffy clouds on a curved layer high above (lit from the sun's side, with silver
-// linings, getting smaller and flatter toward the horizon and fading into its haze), and at night round twinkling
-// stars and a moon, and over the north, some nights, the northern lights. DayNight.cs sets the uniforms (ten times a
-// second); the 3D clouds (Clouds.cs) share sky_common.
+// horizon at sunrise / sunset, the clouds (painted by cloud_dome.gdshader into a panorama of how much light there is in
+// them; the hour's colours are put in here), and at night round twinkling stars and a moon, and over the north, some
+// nights, the northern lights. DayNight.cs sets the uniforms (ten times a second); the wall of cloud round the world's end
+// (World/Clouds.Wall.cs) shares sky_common.
 // Everything is smooth noise on an integer hash, so it stays continuous at any distance.
 shader_type sky;
 
 #include "res://Shaders/sky_common.gdshaderinc"
+#include "res://Shaders/clouds.gdshaderinc"
 
 uniform vec3 top_color : source_color = vec3(0.3, 0.56, 0.9);
 uniform vec3 horizon_color : source_color = vec3(0.8, 0.9, 0.98);
@@ -21,33 +22,26 @@ uniform float night = 0.0;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec3 moon_dir = vec3(0.0, -1.0, 0.0);
 uniform vec3 light_dir = vec3(0.3, 0.85, 0.4);	// what lights the clouds: the sun, or the moon at night
-uniform float cloudiness = 0.5;
-uniform vec2 cloud_offset = vec2(0.0);		// the wind's drift, in layer units (DayNight)
 uniform float sky_clock = 0.0;				// seconds, wrapped at an hour (twinkling)
+uniform float grey = 0.0;					// a closed sky: neither sun nor stars come through its haze
+uniform float veil = 0.0;					// the haze of rain and of fog: how dense it lies on the land, and its colour
+uniform vec3 veil_color : source_color = vec3(0.9);
+uniform vec4 flash = vec4(0.0, 0.0, -1.0, 0.0);	// lightning in the clouds: which way, how bright
 uniform float aurora = 0.0;					// the northern lights: 0 none .. 1 a strong night (DayNight)
 
-// The cloud layer: a shell at height 1 over a small stylised planet (radius 8), so the distance along a ray is 1 at the
-// zenith and ~4 at the horizon.
-const float PLANET = 8.0;
+// the clouds (Skies/CloudDome.cs paints them): the last two panoramas, how far the wind has moved each since, and how far one
+// has given way to the other
+uniform sampler2D pano_a : hint_default_transparent, filter_linear, repeat_enable;
+uniform sampler2D pano_b : hint_default_transparent, filter_linear, repeat_enable;
+uniform vec2 moved_a = vec2(0.0);
+uniform vec2 moved_b = vec2(0.0);
+uniform float pano_mix = 1.0;
+uniform float cloud_on = 0.0;
 
-// a slow, low-frequency warp keeps the shapes organic
-vec2 cloud_warp(vec2 p) {
-	return p + (vec2(hw_vnoise(p * 0.45 + vec2(3.1, 7.7)), hw_vnoise(p * 0.45 + vec2(11.3, 1.9))) - 0.5) * 0.9;
-}
-
-// positive inside a cloud: big soft clusters made of round billows (cellular noise) with small billows on top, frayed
-// at their edges.
-// billow is low in the creases between the billows.
-float cloud_shape(vec2 q, float detail, float bias, out float billow) {
-	float big = hw_vnoise(q * 0.6) * 0.65 + hw_vnoise(q * 1.4 + 4.0) * 0.35;
-	float puff = 1.0 - hw_cells(q * 2.4);
-	float fine = detail > 0.0 ? mix(0.64, 1.0 - hw_cells(q * 5.5 + 9.0), detail) : 0.64;	// LOD keeps the mean (0.64)
-	billow = puff * 0.65 + fine * 0.35;
-	// wisps: streaky noise, stretched along a slant, frays the edges so they read as high, thin cloud (LOD keeps the
-	// mean, 0.5)
-	vec2 qs = vec2(q.x * 0.55 + q.y * 0.3, q.y * 1.7 - q.x * 0.25);
-	float wisp = detail > 0.0 ? mix(0.5, hw_vnoise(qs * 4.5) * 0.6 + hw_vnoise(qs * 10.0 + 2.0) * 0.4, detail) : 0.5;
-	return big * 1.1 + puff * 0.6 + fine * 0.2 - (wisp - 0.5) * 0.4 - bias;
+vec4 pano(sampler2D tex, vec3 d) {
+	vec2 uv = pano_uv(d);
+	float half_px = 0.5 / float(textureSize(tex, 0).y);
+	return textureLod(tex, vec2(uv.x, clamp(uv.y, half_px, 1.0 - half_px)), 0.0);
 }
 
 vec3 stars(vec3 d) {
@@ -124,7 +118,7 @@ void sky() {
 
 	// sun: a soft round disc with a halo
 	float sang = sqrt(2.0 * max(1.0 - dot(d, sun), 0.0));	// angle to the sun, radians
-	float sun_vis = smoothstep(-0.1, 0.02, sun.y) * day;
+	float sun_vis = smoothstep(-0.1, 0.02, sun.y) * day * (1.0 - 0.7 * grey);
 	float disc = 1.0 - smoothstep(0.029, 0.034, sang);
 	col = mix(col, sun_color * 1.7, disc * sun_vis * above);
 	col += sun_color * (exp(-sang * 22.0) * 0.4 + exp(-sang * 6.0) * 0.08) * sun_vis * above;
@@ -149,40 +143,35 @@ void sky() {
 		}
 	}
 
-	// clouds
-	if (h > -0.03) {
-		float rh = PLANET * h;
-		float t = sqrt(rh * rh + 2.0 * PLANET + 1.0) - rh;	// distance to the layer along the ray
-		vec2 q = cloud_warp(d.xz * t + cloud_offset);
-		float detail = 1.0 - smoothstep(2.0, 3.7, t);
-		// fewer, smaller clouds far away, so the horizon stays clear for the 3D clouds
-		float bias = 1.4 - cloudiness * 0.55 + smoothstep(1.6, 4.0, t) * 0.12;
-		float billow;
-		float dens = cloud_shape(q, detail, bias, billow);
-		float a = smoothstep(0.0, 0.2, dens);
-		if (a > 0.001) {
-			// one tap toward the light: from the light's side (projected on the layer) and from "above", which near the
-			// horizon is the far side of a cloud (its top on screen): lit tops and sun-facing sides, shaded bases
-			vec2 l = light_dir.xz;
-			float ll = length(l);
-			l = ll > 0.001 ? l / ll : vec2(0.0);
-			vec2 tap = l * (0.35 + 0.4 * (1.0 - max(light_dir.y, 0.0))) + d.xz * 0.75;
-			float b2;
-			float side = AT_CUBEMAP_PASS ? dens : cloud_shape(q + tap * 0.07, detail * 0.5, bias, b2);
-			float thick = smoothstep(0.06, 0.42, dens);
-			float lit = clamp(0.6 + (dens - side) * 7.0, 0.0, 1.0);
-			float crease = 1.0 - smoothstep(0.3, 0.75, billow);
-			// (looking up we see the clouds' bases: their thick middles darker)
-			float shade = clamp((1.0 - lit) + crease * (0.38 - 0.2 * night) + thick * (0.12 + 0.3 * max(h, 0.0)), 0.0, 1.0);
-			vec3 cc = mix(cloud_lit, cloud_shade, shade);
-			// silver linings: the thin edges glow, most toward the light
-			float toward = pow(max(dot(d, normalize(light_dir)), 0.0), 6.0);
-			cc += cloud_rim * (1.0 - thick) * (0.12 + 0.9 * toward);
-			// far clouds sink into the horizon haze
-			cc = mix(cc, base, smoothstep(1.5, 4.0, t) * 0.6);
-			a *= 1.0 - smoothstep(3.3, 4.1, t);
-			col = mix(col, cc, a * 0.97);
+	// clouds: how much of the sun's and of the sky's light there is in each, in the hour's colours
+	if (h > PANO_LOW && cloud_on > 0.0) {
+		// lightning glows through them, where it is
+		vec3 bolt = vec3(0.0);
+		float struck = 0.0;
+		if (flash.w > 0.0) {
+			struck = pow(max(dot(d, flash.xyz), 0.0), 14.0);
+			bolt = vec3(0.75, 0.8, 1.0) * flash.w;
 		}
+		// it rains out of a closed sky: behind the gaps in the clouds there is more cloud
+		float deck = smoothstep(0.93, 1.0, grey);
+		if (deck > 0.0) col = mix(col, mix(mix(cloud_shade * 0.86, cloud_lit, 0.22), base, 0.6 * exp(-max(h, 0.0) * 9.0)) + bolt * (struck * 0.9 + 0.1), deck * smoothstep(PANO_LOW, 0.01, h));
+		vec4 c = pano_mix >= 1.0 ? pano(pano_b, pano_then(d, moved_b)) : mix(pano(pano_a, pano_then(d, moved_a)), pano(pano_b, pano_then(d, moved_b)), pano_mix);
+		if (c.a > 0.002) {
+			vec3 l = c.rgb / c.a;
+			float lit = clamp((l.r - 0.1) / 0.85, 0.0, 1.0);
+			lit = mix(lit, sqrt(lit), 0.35);
+			vec3 cc = mix(cloud_shade * mix(0.52, 1.06, l.g), cloud_lit, lit) + cloud_rim * max(l.r - 0.9, 0.0) * 0.8;
+			// far clouds sink into the horizon's haze
+			cc = mix(cc, base, clamp(l.b, 0.0, 1.0) * 0.85);
+			cc += bolt * (struck * (0.5 + 0.9 * l.g) + 0.1);
+			col = mix(col, cc, c.a * smoothstep(PANO_LOW, 0.01, h));
+		}
+	}
+	// rain's haze and fog lie on the land, some hundred metres deep: one looks through all of it toward the horizon, out of
+	// it overhead; the sun stands in it as a pale glow
+	if (veil > 0.0) {
+		float lost = 1.0 - exp(-veil * 190.0 / max(h + 0.03, 0.03));
+		col = mix(col, veil_color + sun_color * (exp(-sang * 5.0) * 0.16 + exp(-sang * 16.0) * 0.14) * sun_vis, lost);
 	}
 	COLOR = col;
 }

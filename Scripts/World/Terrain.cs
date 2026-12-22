@@ -44,7 +44,6 @@ namespace Hearthwick.World
             groundMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
             groundMat.SetShaderParameter("ground_tex", ProcTex.Ground);
             if (WorldLayout.Naga is NagaHold naga) groundMat.SetShaderParameter("drowned", new Vector4(naga.Rock.X, naga.Rock.Z, NagaHold.BlackR, NagaHold.BlackR + 30f));
-            if (Core.Args.Has("no-cloud-shadows")) groundMat.SetShaderParameter("cloud_shadow", 0f);
             int chunks = (hf.NX - 1) / ChunkCells, rows = (hf.NZ - 1) / ChunkCells;
             // the vertex data in parallel (pure functions of the heightfield), the meshes on the main thread
             var data = new ChunkData[chunks * rows];
@@ -584,7 +583,8 @@ namespace Hearthwick.World
 
         void BuildWater()
         {
-            waterMat = new ShaderMaterial();
+            // (before everything else that is see-through: it hides what is behind it and is hidden by nothing under it)
+            waterMat = new ShaderMaterial { RenderPriority = -2 };
             DetailedWater = DisplayServer.GetName() == "headless" || GraphicsFeature.Preset.DetailedWater;
             waterMat.SetShaderParameter("noise_tex", ProcTex.Get("noise"));
             // the sea / lake / low ground sheet: a subdivided plane over the valley's square at the water level (north of
