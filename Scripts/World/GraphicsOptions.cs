@@ -110,7 +110,7 @@ namespace Hearthwick.World
                 (p, v) => p with { Reach = v switch { "nearest" => GraphicsFeature.Lowest.Reach, "near" => GraphicsFeature.Low.Reach, "medium" => GraphicsFeature.Medium.Reach, _ => GraphicsFeature.High.Reach } })
                 { Group = World },
             new GraphicsOption("afar", Loc.N("Simple from afar"),
-                Loc.N("Sooner: houses, trees, crops, the ground and everything else turn into simpler versions from nearer by, and furniture is not drawn as far."),
+                Loc.N("Sooner: houses, trees, crops and everything else turn into simpler versions from nearer by, and furniture is not drawn as far."),
                 new[] { ("late", Loc.N("Later")), ("soon", Loc.N("Sooner")) }, p => p.SimpleAfar ? "soon" : "late", (p, v) => p with { SimpleAfar = v == "soon" })
                 { Group = World, AtStart = true },
             new GraphicsOption("shapes", Loc.N("Shapes"),

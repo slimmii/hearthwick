@@ -3,8 +3,7 @@
 //  - PlainShapes: round shapes have half their segments (MeshBuilder.Coarse), and what stands in its hundreds is built with
 //    fewer faces: distant trees, hedges, the crops in the fields (World/NatureMeshes.cs);
 //  - SimpleAfar: what is far off gives way to something simpler sooner. A house gives way to its far stand-in and loses its furniture sooner
-//    (Building/LotNode.cs), trees to their distant ones (World/Vegetation.cs), crops to tufts (World/WorldDecor.cs), and the
-//    far ground is drawn in blocks of sixteen chunks (World/Terrain.cs);
+//    (Building/LotNode.cs), trees to their distant ones (World/Vegetation.cs), crops to tufts (World/WorldDecor.cs);
 //  - HalfGrass: every other tuft (World/Vegetation.cs);
 //  - SmallShadows off: hedges, bean poles and what is in and round a house cast none;
 //  - CoarseWaves: the water sheet is half as fine (World/Terrain.cs).

@@ -40,7 +40,7 @@ namespace Hearthwick
             ("The rain and the thunder.", "De regen en de donder."),
             ("Coarse", "Grof"),
             ("Simple from afar", "Eenvoudig van ver"),
-            ("Sooner: houses, trees, crops, the ground and everything else turn into simpler versions from nearer by, and furniture is not drawn as far.", "Eerder: huizen, bomen, gewassen, de grond en al het andere worden al van dichterbij eenvoudiger getekend, en meubels minder ver."),
+            ("Sooner: houses, trees, crops and everything else turn into simpler versions from nearer by, and furniture is not drawn as far.", "Eerder: huizen, bomen, gewassen en al het andere worden al van dichterbij eenvoudiger getekend, en meubels minder ver."),
             ("Later", "Later"),
             ("Sooner", "Eerder"),
             ("Shapes", "Vormen"),

@@ -3,10 +3,10 @@
 // gravel bed and paved platforms), its collision (one HeightMapShape3D) and the water (a sheet at sea level that runs on
 // to the horizon, and a ribbon along every river). Where a cave of the mountains opens (Caves/Model/CaveLayout.cs) the
 // ground has a hole: its cells are left out of the mesh (a skirt hangs from the hole's rim) and its samples out of the
-// collision, and the cave's own mesh brings the ground back there (Caves/CavesFeature.cs).
+// collision, and the cave's own mesh brings the ground back there (Caves/CavesFeature.cs). Far off a chunk is drawn from a
+// coarser mesh, and farther still sixteen of those are one (Terrain.Blocks.cs).
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
 using Hearthwick.Art;
 
@@ -62,6 +62,7 @@ namespace Hearthwick.World
             int chunks = prepChunks;
             System.Threading.Tasks.Parallel.For(0, chunks * ChunkRows, i => { data[i] = ChunkArrays(i % chunks, i / chunks); far[i] = FarArrays(data[i]); });
             prepNear = data; prepFar = far;
+            PrepareBlocks(far);
             var ws = System.Diagnostics.Stopwatch.StartNew();
             Waves.Build(hf);
             GD.Print($"[terrain] waves built ({ws.ElapsedMilliseconds} ms)");
@@ -83,7 +84,7 @@ namespace Hearthwick.World
                 AddChild(near);
                 var lo = ChunkMesh(prepFar[i]);
                 lo.Name += "_far";
-                lo.VisibilityRangeBegin = FarFrom; lo.VisibilityRangeBeginMargin = 24f;
+                lo.VisibilityRangeBegin = FarFrom; lo.VisibilityRangeBeginMargin = FarMargin;
                 lo.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 AddChild(lo);
                 // (the near one has no range of its own: it is drawn exactly while the far one is not. With a range each, a
@@ -96,24 +97,7 @@ namespace Hearthwick.World
         /// <summary>After every row: the far blocks, the collision and the water.</summary>
         public void Finish()
         {
-            int chunks = prepChunks, rows = ChunkRows;
-            if (GraphicsFeature.Started.SimpleAfar)
-            {
-                farData = prepFar.ToDictionary(d => (d.Cx, d.Cz));
-                for (int bz = 0; bz * BlockChunks < rows; bz++)
-                    for (int bx = 0; bx * BlockChunks < chunks; bx++)
-                    {
-                        var block = new MeshInstance3D
-                        {
-                            Mesh = BlockMesh(bx, bz), Name = $"Block_{bx}_{bz}", VisibilityRangeBegin = BlockFrom, VisibilityRangeBeginMargin = 24f,
-                            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                        };
-                        AddChild(block);
-                        farBlocks[(bx, bz)] = block;
-                        // (the chunks of a block are drawn while it is not, as a near chunk is while its far one is not)
-                        foreach (var d in BlockData(bx, bz)) { var lo = chunkNodes[(d.Cx, d.Cz)].Far; lo.VisibilityParent = lo.GetPathTo(block); }
-                    }
-            }
+            AddBlocks();
             prepNear = prepFar = null;
             BuildCollision();
             BuildWater();
@@ -132,15 +116,13 @@ namespace Hearthwick.World
                 {
                     if (!chunkNodes.TryGetValue((cx, cz), out var nodes)) continue;
                     var d = ChunkArrays(cx, cz);
-                    nodes.Near.Mesh = ChunkArrayMesh(d);
                     var lo = FarArrays(d);
+                    // (the far one first: Godot complains when the near one, which hangs on it, has only just been given its mesh)
                     nodes.Far.Mesh = ChunkArrayMesh(lo);
-                    if (farData != null) farData[(cx, cz)] = lo;
+                    nodes.Near.Mesh = ChunkArrayMesh(d);
+                    PatchBlock(lo);
                 }
-            if (farData != null)
-                for (int bz = cz0 / BlockChunks; bz <= cz1 / BlockChunks; bz++)
-                    for (int bx = cx0 / BlockChunks; bx <= cx1 / BlockChunks; bx++)
-                        if (farBlocks.TryGetValue((bx, bz), out var block)) block.Mesh = BlockMesh(bx, bz);
+            RedoBlocks();
             if (groundTex != null) { WriteGround(r.Z0, r.Z1); groundImg.SetData(HF.NX, HF.NZ, false, Image.Format.Rh, groundBytes); groundTex.Update(groundImg); }
             if (heightShape == null) return;
             int n = HF.NX;
@@ -162,46 +144,10 @@ namespace Hearthwick.World
         /// made of its Full colours and FullUV, has them painted in (no Edge).</summary>
         sealed class ChunkData { public int Cx, Cz; public Vector3[] V, N; public Color[] C, Full; public Vector2[] UV, FullUV, Edge; public int[] I; }
 
-        /// <summary>Past this distance a chunk is drawn from a mesh with a quarter of the vertices per side.</summary>
+        /// <summary>Past this distance a chunk is drawn from a mesh with a quarter of the vertices per side (FarArrays, Terrain.Blocks.cs).</summary>
         public static readonly float FarFrom = Core.Args.Has("no-terrain-lod") ? 1e6f : 420f;
+        const float FarMargin = 24f;
         const int FarStep = 4;
-
-        /// <summary>The low-detail version of a chunk: every FarStep-th vertex, and a skirt hanging down from its rim so no
-        /// gap shows where it meets a detailed neighbour.</summary>
-        static ChunkData FarArrays(ChunkData d)
-        {
-            int n = ChunkCells + 1, m = ChunkCells / FarStep + 1;
-            var v = new List<Vector3>(m * m + 4 * m); var nr = new List<Vector3>(); var c = new List<Color>(); var uv = new List<Vector2>(); var idx = new List<int>();
-            for (int j = 0; j < m; j++)
-                for (int i = 0; i < m; i++)
-                {
-                    int k = (j * FarStep) * n + i * FarStep;
-                    v.Add(d.V[k]); nr.Add(d.N[k]); c.Add(d.Full[k]); uv.Add(d.FullUV[k]);
-                }
-            for (int j = 0; j + 1 < m; j++)
-                for (int i = 0; i + 1 < m; i++)
-                {
-                    int a = j * m + i, b = a + 1, cc = a + m, dd = cc + 1;
-                    idx.Add(a); idx.Add(b); idx.Add(dd);
-                    idx.Add(a); idx.Add(dd); idx.Add(cc);
-                }
-            // the skirt: the rim walked round, each vertex copied 4 m lower
-            var rim = new List<int>();
-            for (int i = 0; i < m - 1; i++) rim.Add(i);
-            for (int j = 0; j < m - 1; j++) rim.Add(j * m + m - 1);
-            for (int i = m - 1; i > 0; i--) rim.Add((m - 1) * m + i);
-            for (int j = m - 1; j > 0; j--) rim.Add(j * m);
-            int start = v.Count;
-            foreach (int r in rim) { v.Add(v[r] + Vector3.Down * 4f); nr.Add(nr[r]); c.Add(c[r]); uv.Add(uv[r]); }
-            for (int k = 0; k < rim.Count; k++)
-            {
-                int a = rim[k], b = rim[(k + 1) % rim.Count], al = start + k, bl = start + (k + 1) % rim.Count;
-                // both windings: the skirt is seen from outside the chunk
-                idx.Add(a); idx.Add(bl); idx.Add(b); idx.Add(a); idx.Add(al); idx.Add(bl);
-                idx.Add(a); idx.Add(b); idx.Add(bl); idx.Add(a); idx.Add(bl); idx.Add(al);
-            }
-            return new ChunkData { Cx = d.Cx, Cz = d.Cz, V = v.ToArray(), N = nr.ToArray(), C = c.ToArray(), UV = uv.ToArray(), I = idx.ToArray() };
-        }
 
         ChunkData ChunkArrays(int cx, int cz)
         {
@@ -267,53 +213,27 @@ namespace Hearthwick.World
             return new ChunkData { Cx = cx, Cz = cz, V = verts, N = norms, C = cols, UV = uvs, Full = full, FullUV = fullUv, Edge = edge, I = idx.ToArray() };
         }
 
-        // ---- plainer ground (SimpleAfar, Art/PlainMeshes.cs): the far chunks joined in blocks
-
-        /// <summary>From BlockFrom on, BlockChunks x BlockChunks far chunks are one mesh: the same ground in a sixteenth of the
-        /// draws, and without the skirts (round a block all is as coarse as it is, so there is no gap to hide). Farther than the
-        /// graphics' Reach goes, and than the corner of a block is from its middle and a far chunk's own beginning together.</summary>
-        const int BlockChunks = 4;
-        const float BlockFrom = 520f;
-        readonly Dictionary<(int, int), MeshInstance3D> farBlocks = new();
-        Dictionary<(int, int), ChunkData> farData;
-
-        IEnumerable<ChunkData> BlockData(int bx, int bz)
-        {
-            for (int cz = bz * BlockChunks; cz < (bz + 1) * BlockChunks; cz++)
-                for (int cx = bx * BlockChunks; cx < (bx + 1) * BlockChunks; cx++)
-                    if (farData.TryGetValue((cx, cz), out var d)) yield return d;
-        }
-
-        ArrayMesh BlockMesh(int bx, int bz)
-        {
-            const int m = ChunkCells / FarStep, verts = (m + 1) * (m + 1), tris = m * m * 6;
-            var v = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var uv = new List<Vector2>(); var idx = new List<int>();
-            foreach (var d in BlockData(bx, bz))
-            {
-                // (FarArrays puts the ground first and the skirt behind it)
-                int first = v.Count;
-                v.AddRange(d.V.AsSpan(0, verts)); n.AddRange(d.N.AsSpan(0, verts)); c.AddRange(d.C.AsSpan(0, verts)); uv.AddRange(d.UV.AsSpan(0, verts));
-                for (int k = 0; k < tris; k++) idx.Add(first + d.I[k]);
-            }
-            return ChunkArrayMesh(new ChunkData { V = v.ToArray(), N = n.ToArray(), C = c.ToArray(), UV = uv.ToArray(), I = idx.ToArray() });
-        }
-
         MeshInstance3D ChunkMesh(ChunkData d) => new() { Mesh = ChunkArrayMesh(d), Name = $"Chunk_{d.Cx}_{d.Cz}" };
 
         ArrayMesh ChunkArrayMesh(ChunkData d)
         {
+            var mesh = new ArrayMesh();
+            AddGround(mesh, d.V, d.N, d.C, d.UV, d.Edge, d.I);
+            return mesh;
+        }
+
+        void AddGround(ArrayMesh mesh, Vector3[] v, Vector3[] n, Color[] c, Vector2[] uv, Vector2[] edge, int[] idx)
+        {
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = d.V;
-            arrays[(int)Mesh.ArrayType.Normal] = d.N;
-            arrays[(int)Mesh.ArrayType.Color] = d.C;
-            arrays[(int)Mesh.ArrayType.TexUV] = d.UV;
-            if (d.Edge != null) arrays[(int)Mesh.ArrayType.TexUV2] = d.Edge;
-            arrays[(int)Mesh.ArrayType.Index] = d.I;
-            var mesh = new ArrayMesh();
+            arrays[(int)Mesh.ArrayType.Vertex] = v;
+            arrays[(int)Mesh.ArrayType.Normal] = n;
+            arrays[(int)Mesh.ArrayType.Color] = c;
+            arrays[(int)Mesh.ArrayType.TexUV] = uv;
+            if (edge != null) arrays[(int)Mesh.ArrayType.TexUV2] = edge;
+            arrays[(int)Mesh.ArrayType.Index] = idx;
             PlainMeshes.AddSurface(mesh, arrays);
             mesh.SurfaceSetMaterial(0, groundMat);
-            return mesh;
         }
 
         static Color C(string h) => Color.FromHtml(h);

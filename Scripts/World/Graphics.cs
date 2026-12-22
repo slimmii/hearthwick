@@ -51,7 +51,9 @@ namespace Hearthwick.World
         const string File = "user://settings.cfg";
         /// <summary>Ranges ending farther than this are left alone: landmarks and the far stand-ins of trees.</summary>
         const float ReachUpTo = 500f;
-        const string RangeMeta = "hw_range";
+        const string RangeMeta = "hw_range", KeepMeta = "hw_range_kept";
+        /// <summary>This node's visibility range is not a level's to bring in: whoever made it sees to it (the far ground's blocks).</summary>
+        public static void Keep(GeometryInstance3D g) => g.SetMeta(KeepMeta, true);
 
         /// <summary>For graphics of 2012 to 2016 without a card of their own (an Iris Pro 5200): 30 frames a second, all the time.</summary>
         public static readonly GraphicsPreset Lowest = new("lowest", 960 * 540, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Disabled,
@@ -292,7 +294,7 @@ namespace Hearthwick.World
                 sun.DirectionalShadowMode = p.ShadowSplits;
                 sun.DirectionalShadowMaxDistance = p.ShadowDistance;
             }
-            if (world.Terrain != null) world.Terrain.DetailedWater = p.DetailedWater;
+            if (world.Terrain != null) { world.Terrain.DetailedWater = p.DetailedWater; world.Terrain.Reach = p.Reach; }
             DepthFirst(p.DepthPrepass);
             Art.PlainMeshes.SetThreshold(vp);
             if ((p.MaxFps > 0 ? p.MaxFps : startFps) is var fps && Engine.MaxFps != fps) Engine.MaxFps = fps;
@@ -334,7 +336,7 @@ namespace Hearthwick.World
             if (o == null || o.Length != 5 || !Same(o, o[4], b, e, bm, em)) o = new[] { b, e, bm, em, 1f };
             bool near = o[0] <= 0f && o[1] > 0f && o[1] <= ReachUpTo;   // a near range: its end comes in
             bool far = o[0] > 0f && o[0] <= ReachUpTo;                   // a far stand-in: its start comes in
-            if (!near && !far) return false;
+            if (!near && !far || g.HasMeta(KeepMeta)) return false;
             o[4] = reach;
             Scaled(o, reach, out b, out e, out bm, out em);
             g.VisibilityRangeBegin = b; g.VisibilityRangeEnd = e;
