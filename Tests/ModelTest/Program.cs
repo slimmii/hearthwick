@@ -1350,6 +1350,35 @@ static partial class Program
         return best > float.MinValue ? (true, best, bestT, "ok") : (false, 0f, 0f, why);
     }
 
+    /// <summary>No street breaks off: neighbouring lots lie near enough in height for the room between them, and no triangle
+    /// of a town's streets and plazas is so steep that the ground's shader makes it bare rock (from about 42 degrees).</summary>
+    static void Streets(Heightfield hf)
+    {
+        var lots = WorldLayout.Lots;
+        for (int i = 0; i < lots.Count; i++)
+            for (int j = i + 1; j < lots.Count; j++)
+            {
+                float gap = WorldGen.LotGap(lots[i], lots[j]);
+                float rise = MathF.Abs(hf.LotHeight[lots[i].Id] - hf.LotHeight[lots[j].Id]);
+                if (gap < 30f && rise > gap * WorldGen.LotGrade + 0.05f) Check(false, $"{lots[i].Name} and {lots[j].Name} ({lots[i].Region}) differ by {rise:0.0} m over {gap:0.0} m");
+            }
+        int steep = 0, all = 0; float most = 0f; P2 at = default;
+        for (int iz = 1; iz < hf.NZ - 1; iz++)
+            for (int ix = 1; ix < hf.NX - 1; ix++)
+                for (int k = 0; k < 2; k++)
+                {
+                    var p = new P2(Heightfield.WorldX(ix) + WorldLayout.Cell * (k == 0 ? 0.667f : 0.333f), Heightfield.WorldZ(iz) + WorldLayout.Cell * (k == 0 ? 0.333f : 0.667f));
+                    bool street = WorldLayout.RoadEdgeDist(p, out var road) < 0.4f && road.Street;
+                    if (!street && WorldLayout.PlazaEdgeDist(p, out _) >= 0.4f) continue;
+                    if (WorldLayout.RiverEdgeDist(p) < 16f) continue;   // (under a bridge)
+                    all++;
+                    float st = hf.Steepness(p.X, p.Z);
+                    if (st > 42f) steep++;
+                    if (st > most) { most = st; at = p; }
+                }
+        Check(all > 0 && steep == 0, $"no street is a cliff ({steep} of {all} triangles are, the steepest {most:0} degrees at ({at.X:0}, {at.Z:0}))");
+    }
+
     static void World()
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -1376,6 +1405,7 @@ static partial class Program
             Check(float.IsNaN(hf.WaterAt(lot.Center.X, lot.Center.Z)), $"lot {lot.Id} is dry");
         }
         Check(float.IsNaN(hf.WaterAt(WorldLayout.Spawn.X, WorldLayout.Spawn.Z)), "the spawn point is dry");
+        Streets(hf);
         AgentWays(hf);
         foreach (var pk in WorldLayout.Peaks)
         {

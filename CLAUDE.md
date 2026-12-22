@@ -255,6 +255,10 @@ README.md has the overview, controls and the extension points.
   underholm, lighthouse, grotto; `inside`, `ring`), `sea_life` (`go`: a creature, `nth`, `sing`).
 - `WorldLayout.Build(seed)` is explicit (`Ensure()` builds the default), not a static constructor: generation runs
   `Parallel.For`, and threads touching a type that is still initialising would deadlock.
+- The lots' pads and the plazas (`WorldGen.PadGround`) pass into each other: never let the ground go by the nearest of several things alone
+  (`NearestLot`), or it breaks off halfway between them, in the middle of a street (a step of metres in one 2 m cell, and
+  what is steeper than 42 degrees the terrain's shader makes bare rock: a grey triangle on the road). Neighbouring lots
+  and plazas are brought within `LotGrade` of each other first (`LevelNeighbours`). `Tests/ModelTest` checks the streets (`Streets`).
 - Ask the spatial index (`RoadEdgeDist`, `RiverDist`, `RailSide`, `NearestLot`, `FieldAt`, `PlazaEdgeDist`...) instead
   of looping over `Roads` / `Lots` per sample. Polyline queries only see 48 m (rivers 96 m) and return
   `float.MaxValue` beyond that.

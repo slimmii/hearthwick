@@ -445,6 +445,7 @@ namespace Hearthwick.World
             foreach (var t in WorldLayout.Towns) hf.PlazaHeights[t.Id] = MathF.Max(1.8f, BaseHeight(t.Center.X, t.Center.Z));
             foreach (var lot in WorldLayout.Lots)
                 hf.LotHeight[lot.Id] = MathF.Max(1.6f, BaseHeight(lot.Center.X, lot.Center.Z));
+            LevelNeighbours(hf);
 
             // every river's water level: the base terrain along it minus a bank, never rising downstream, reaching the
             // lake or the sea at sea level (the lake's outlet stays at sea level all the way)
@@ -511,13 +512,9 @@ namespace Hearthwick.World
                             if (h > target) h = target;
                         }
                     }
-                    // the plazas, then the lots (lot pads win near a plaza; the river banks cut into everything)
-                    float pd = WorldLayout.PlazaEdgeDist(p, out var town);
-                    if (town != null && pd < 18f)
-                        h += (hf.PlazaHeights[town.Id] - h) * Noise.Smooth(18f, 2f, pd);
-                    var lot = WorldLayout.NearestLot(p, out float ld);
-                    if (lot != null && ld < 16f)
-                        h += (hf.LotHeight[lot.Id] - h) * Noise.Smooth(16f, 2f, ld);
+                    // the plazas and the lots (the river banks cut into everything)
+                    if (PadGround(hf, p, out float padH, out float padW))
+                        h += (padH - h) * padW;
 
                     // the rivers: steep banks, the channel (as deep as Horses/Model/Wading.Dug says: horses ford it)
                     if (river != null)
@@ -580,7 +577,16 @@ namespace Hearthwick.World
                         }
                         else
                         {
-                            h = d <= edge ? bed : Math.Clamp(h, bed - (d - edge) * 0.65f, bed + (d - edge) * 0.65f);
+                            float bank = MathF.Max(0f, d - edge) * 0.65f;
+                            h = d <= edge ? bed : Math.Clamp(h, bed - bank, bed + bank);
+                            // (a station's yard slopes away past the platform's ends too, no steeper than behind it)
+                            if (d > edge && StationNear(along, rail, side, out float off))
+                            {
+                                float pt = top + Heightfield.PlatformRise - 0.08f;
+                                float w = MathF.Max(0f, d - (StationSite.EdgeOffset + StationSite.PlatformWidth + 6.8f));
+                                float fall = MathF.Sqrt(off * off + w * w) * 0.6f;
+                                h = Math.Clamp(Math.Clamp(h, pt - fall, pt + fall), bed - bank, bed + bank);
+                            }
                             // a road crossing the line rises to the top of the rails (a level crossing)
                             float re = WorldLayout.RoadEdgeDist(p, out var road);
                             if (road != null && re < 1.6f && d < 16f)
@@ -593,6 +599,79 @@ namespace Hearthwick.World
             return hf;
         }
 
+        /// <summary>How far round a lot and round a plaza the ground still leans to its level.</summary>
+        const float LotReach = 16f, PlazaReach = 18f;
+        /// <summary>The most the ground may rise from one lot to the next, or to the plaza, per metre between them.</summary>
+        public const float LotGrade = 0.15f;
+
+        /// <summary>The metres between two lots.</summary>
+        public static float LotGap(LotSite a, LotSite b)
+        {
+            var (ax, az) = WorldLayout.LotExtent(a);
+            var (bx, bz) = WorldLayout.LotExtent(b);
+            float gx = MathF.Max(0f, MathF.Abs(a.Center.X - b.Center.X) - (ax + bx) * 0.5f), gz = MathF.Max(0f, MathF.Abs(a.Center.Z - b.Center.Z) - (az + bz) * 0.5f);
+            return MathF.Sqrt(gx * gx + gz * gz);
+        }
+
+        /// <summary>Neighbouring lots and plazas with too little room between them for the rise from the one to the other move
+        /// toward each other, until no street or garden between two of them is steeper than LotGrade. The others stay where
+        /// they are.</summary>
+        static void LevelNeighbours(Heightfield hf)
+        {
+            var lots = WorldLayout.Lots;
+            var towns = WorldLayout.Towns;
+            // (the lots' levels, then the plazas')
+            var level = new float[lots.Count + towns.Count];
+            for (int i = 0; i < lots.Count; i++) level[i] = hf.LotHeight[lots[i].Id];
+            for (int i = 0; i < towns.Count; i++) level[lots.Count + i] = hf.PlazaHeights[towns[i].Id];
+            var pairs = new List<(int A, int B, float Most)>();
+            for (int i = 0; i < lots.Count; i++)
+            {
+                for (int j = i + 1; j < lots.Count; j++)
+                    if (LotGap(lots[i], lots[j]) is < 2f * LotReach and var gap) pairs.Add((i, j, gap * LotGrade));
+                for (int j = 0; j < towns.Count; j++)
+                    if (WorldLayout.LotDist(towns[j].Center, lots[i]) - towns[j].PlazaRadius is < LotReach + PlazaReach and var gap) pairs.Add((i, lots.Count + j, MathF.Max(0f, gap) * LotGrade));
+            }
+            for (int it = 0; it < 60; it++)
+            {
+                bool moved = false;
+                foreach (var (a, b, most) in pairs)
+                {
+                    float d = level[b] - level[a], over = MathF.Abs(d) - most;
+                    if (over < 0.005f) continue;
+                    float by = MathF.CopySign(over * 0.5f, d);
+                    level[a] += by; level[b] -= by;
+                    moved = true;
+                }
+                if (!moved) break;
+            }
+            for (int i = 0; i < lots.Count; i++) hf.LotHeight[lots[i].Id] = level[i];
+            for (int i = 0; i < towns.Count; i++) hf.PlazaHeights[towns[i].Id] = level[lots.Count + i];
+        }
+
+        /// <summary>The height the lots and the plaza round p want the ground to have there, and how much of it it takes
+        /// (false: none is near). By one of them that is its level, fading out over its reach; between several their levels
+        /// pass into each other, the nearer one counting for more. (Going by the nearest alone, the ground broke off halfway
+        /// between two lots: a step of metres down the middle of the street.)</summary>
+        static bool PadGround(Heightfield hf, P2 p, out float height, out float weight)
+        {
+            float most = 0f, sum = 0f, of = 0f, one = 0f;
+            int n = 0;
+            void Lean(float d, float reach, float level)
+            {
+                if (d >= reach) return;
+                float w = Noise.Smooth(reach, 2f, d), near = MathF.Max(d, 0.05f), k = w / (near * near);
+                most = MathF.Max(most, w);
+                sum += k * level; of += k; one = level; n++;
+            }
+            float pd = WorldLayout.PlazaEdgeDist(p, out var town);
+            if (town != null) Lean(pd, PlazaReach, hf.PlazaHeights[town.Id]);
+            foreach (var l in WorldLayout.LotsAt(p)) Lean(WorldLayout.LotDist(p, l), LotReach, hf.LotHeight[l.Id]);
+            weight = most;
+            height = n == 1 ? one : of > 0f ? sum / of : 0f;
+            return of > 0f;
+        }
+
         /// <summary>The station whose platform covers this distance along the railway, or null.</summary>
         public static StationSite StationAt(float along, Railway rail)
         {
@@ -602,6 +681,19 @@ namespace Hearthwick.World
                 if (d <= StationSite.PlatformLength * 0.5f + 1f) return st;
             }
             return null;
+        }
+
+        /// <summary>Is a platform on this side of the railway less than 24 m along it, and how far past its end is this (0: beside it)?</summary>
+        static bool StationNear(float along, Railway rail, int side, out float off)
+        {
+            off = 0f;
+            foreach (var st in rail.Stations)
+            {
+                if (st.Side != side) continue;
+                off = MathF.Abs(rail.Wrap(along - st.Along + rail.Length * 0.5f) - rail.Length * 0.5f) - (StationSite.PlatformLength * 0.5f + 1f);
+                if (off < 24f) { off = MathF.Max(0f, off); return true; }
+            }
+            return false;
         }
 
         /// <summary>A box blur of r samples either way. The running sums are doubles: in floats their rounding carried down
