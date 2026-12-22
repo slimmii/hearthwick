@@ -182,7 +182,7 @@ namespace Hearthwick.Dwarves
             Shapes();
             Triangles = parts.Sum(p => p.Stone.TriangleCount);
             BuiltIn = (int)watch.ElapsedMilliseconds;
-            if (DisplayServer.GetName() != "headless") LaySnow(parts);
+            if (DisplayServer.GetName() != "headless") LaySnow(parts, leaves);
         }
 
         /// <summary>A part of the castle: its stone, the snow on it once it has been laid.</summary>
@@ -207,7 +207,7 @@ namespace Hearthwick.Dwarves
         readonly Queue<Part> snowed = new();
 
         /// <summary>The snow is laid off the main thread (it goes over every edge of the stone), and is put in a part a frame.</summary>
-        void LaySnow(List<Part> parts)
+        void LaySnow(List<Part> parts, MeshBuilder leaves)
         {
             Material stone = Mat.Toon;
             Material[] glows = { Mat.NightGlow, Mat.Emissive };
@@ -220,7 +220,7 @@ namespace Hearthwick.Dwarves
                 bool Under(Vector3 p) { var q = xf * p; return q.Y < hf.Height(q.X, q.Z) - 0.1f; }
                 var sky = new HoldSnow.Sky(parts.Select(p => p.Stone));
                 for (int i = 0; i < parts.Count; i++) if (!parts[i].Swept) parts[i].Snow = HoldSnow.Lay(parts[i].Stone, stone, glows, sky, 1200 + i * 13, plain, Under);
-                var afar = Afar(parts.SelectMany(p => p.Snow == null ? new[] { p.Stone } : new[] { p.Stone, p.Snow }));
+                var afar = Afar(parts.SelectMany(p => p.Snow == null ? new[] { p.Stone } : new[] { p.Stone, p.Snow }).Append(leaves));
                 SnowedIn = (int)watch.ElapsedMilliseconds;
                 return (parts, afar);
             });

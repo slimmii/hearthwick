@@ -176,13 +176,13 @@ namespace Hearthwick.Building
         }
 
         /// <summary>A corner of a house to show a wall or a roof on.</summary>
-        static LotModel Sample(bool sea, string wall, int color)
+        static LotModel Sample(bool sea, string wall, int color, bool door = true)
         {
             var m = new LotModel(5, 4) { Sea = sea };
             int id = m.AddRoom(0, new Rect(1, 1, 3, 2), sea ? SeaStyle.Room : "living", autoOpenings: false);
             var r = m.Rooms[id];
             if (wall != null) (r.WallStyle, r.WallColor) = (wall, color);
-            m.SetOpening(new Edge(0, 2, 1, false), "door");
+            if (door) m.SetOpening(new Edge(0, 2, 1, false), "door");
             m.SetOpening(new Edge(0, 3, 1, false), "window");
             return m;
         }
@@ -190,8 +190,9 @@ namespace Hearthwick.Building
         public static Texture2D Wall(string style, int color, LotNode lot)
         {
             bool sea = lot.Sea;
-            return Get($"wall|{style}|{color}", () => new Shot(() => Stage(Sample(sea, style, color), true, false, false, false), new Vector3(-0.45f, 0.28f, -1f), 1.18f,
-                new Aabb(new Vector3(1.5f, 0.1f, 1.4f), new Vector3(4.5f, 2.7f, 0.4f))));
+            // (a stretch of bare wall and a window: a door's hood would hide what the wall is of)
+            return Get($"wall|{style}|{color}", () => new Shot(() => Stage(Sample(sea, style, color, door: false), true, false, false, false), new Vector3(-0.45f, 0.28f, -1f), 1.18f,
+                new Aabb(new Vector3(1.7f, 0.1f, 1.4f), new Vector3(4f, 2.7f, 0.4f))));
         }
 
         public static Texture2D Opening(string kind, int color, LotNode lot)
@@ -203,7 +204,7 @@ namespace Hearthwick.Building
                 m.Openings.Clear();
                 m.SetOpening(new Edge(0, 2, 1, false), kind, null, color);
                 return Stage(m, true, false, false, false);
-            }, new Vector3(-0.3f, 0.2f, -1f), 1.5f, new Aabb(new Vector3(2.7f, 0.2f, 1.4f), new Vector3(2.1f, 2.3f, 0.3f))));
+            }, new Vector3(-0.3f, 0.2f, -1f), 1.02f, new Aabb(new Vector3(2.7f, 0.1f, 1.2f), new Vector3(2.1f, 2.75f, 0.5f))));
         }
 
         public static Texture2D Inside(string style, int color) => Get($"inside|{style}|{color}", () => new Shot(() =>
@@ -224,7 +225,7 @@ namespace Hearthwick.Building
             return Stage(m, false, false, false, false);
         }, new Vector3(0.3f, 1.3f, -0.8f), 1.5f, new Aabb(new Vector3(1.6f, 0.2f, 1.6f), new Vector3(4.3f, 0.05f, 4.3f))));
 
-        /// <summary>close: from nearby, for what it is made of.</summary>
+        /// <summary>close: the front slope from nearby, for what it is made of.</summary>
         public static Texture2D Roof(string shape, string material, int color, LotNode lot, bool close = false)
         {
             bool sea = lot.Sea;
@@ -233,7 +234,7 @@ namespace Hearthwick.Building
                 var m = Sample(sea, null, 0);
                 (m.RoofShape, m.RoofMaterial, m.RoofColor) = (shape, material, color);
                 return Stage(m, true, false, false, true);
-            }, new Vector3(0.7f, 0.75f, -1f), close ? 2.1f : 1.02f, Part: b => close ? new Aabb(new Vector3(b.Position.X + b.Size.X * 0.3f, b.End.Y - 1.9f, b.Position.Z), new Vector3(b.Size.X * 0.7f, 1.7f, b.Size.Z * 0.6f)) : b));
+            }, new Vector3(0.7f, 0.75f, -1f), close ? 1.3f : 1.02f, Part: b => close ? new Aabb(new Vector3(b.GetCenter().X - 0.2f, BuildingDims.FloorY(1) - 0.2f, b.Position.Z), new Vector3(b.Size.X * 0.4f, 1.3f, b.Size.Z * 0.4f)) : b));
         }
 
         /// <summary>A run of fence or hedge, or a gate in one ("gate").</summary>

@@ -593,11 +593,14 @@ README.md has the overview, controls and the extension points.
     straw...), and `Shaders/toon.gdshader` gives it its highlight, grain and share of the sky, all in one material and one draw
     call. The palette's colours know what they are of (their shades too); `using (b.Of(Finish.Cloth))` says it where a colour
     cannot, and must wherever the colours are mixed as one goes (mother-of-pearl): a shade that happens to be a palette colour's
-    would show as a patch. Low and Lowest (`PlainSurfaces`) get the shader with
+    would show as a patch. What is as large as a hill (both castles: `HoldMeshes.Stone()`, `NagaMeshes.Masonry()`) takes a coarser
+    grain (`MeshBuilder.Grain`), or its repeats show as a grid; whoever paints a mesh over (`Recolour`) keeps each colour's
+    alpha. Low and Lowest (`PlainSurfaces`) get the shader with
     `SURFACE_SIMPLE` defined (`Mat.Surface`): no grain, no faint highlights. `Shaders/shade.gdshaderinc` is the light all models share (toon, foliage, sealife, terrain): arithmetic only, no
     texture and nothing of the screen, so it costs little. `DayNight` sets its `hw_sky` and `hw_bounce`.
   - *Creases* (`Art/Occlusion.cs`) are shaded into the vertex colours as a mesh is made (`MeshBuilder.Shade`, `Ground`), so every
-    level has them for free; light colours with nothing warm in them (snow, ice) are shaded blue (`Cold`). Boxes and rims are bevelled (`Bevel`; a `RoundBox` of one segment is a bevelled `Box`).
+    level has them for free; light colours with nothing warm in them (snow, ice) are shaded blue (`Cold`). Boxes and rims are bevelled (`Bevel`; a `RoundBox` of one segment is a bevelled `Box`):
+    0 for what nobody comes near, and a fixed one, never the level's, for a mesh one collides with.
     `Slab` is a box on a face, `Fan` a flat convex shape, `Split` sends triangles over to another material.
   - *Versions*: every mesh gets simpler versions of itself inside (`Art/PlainMeshes.cs`), whatever the level, so detail costs its
     triangles only from close by. What stands in its hundreds still stays at a few hundred triangles.
@@ -622,6 +625,8 @@ README.md has the overview, controls and the extension points.
     `cablelook`, `sealook`, `ruinlook`, `proplook`, `yardlook`, `decorlook`, `marketlook`, `shorelook`, `fieldlook`, `catchlook` (fish, the
     clam), `searoomlook`, `igloolook`. They run each other's heads (`marketlook` has all the helpers), and they, not the older sketches, are what the meshes
     look like now.
+  - *Growth and weather* over the triangles of whatever was built (`Art/Crust.cs`): moss (`NagaMoss`), snow and icicles (`HoldSnow`).
+  - A prop or a part of a house that changes shape changes its picture in build mode too (`BuildPictures`: what each is framed on).
   - Look at it: `--prop-gallery[=ids]` (`--prop-gallery-color=n`, `--prop-gallery-snow`), `--nature-gallery[=prefixes]` (`crop_` lists the
     fields' plants), `--animal-gallery`, `--character-gallery`; then at `--graphics=lowest`, and `world_perf` (`creases_ms`,
     `versions_ms` are what making the meshes cost).
