@@ -52,9 +52,12 @@ tools/agents.py stop                       # all (or: stop Yarrow), and sends th
   its body last as long as the runner. When Claude ends a turn (a few minutes of play), the runner waits `--pause`
   seconds and tells it to carry on, or at once when someone talks to it: it asks the gateway's `who` every few seconds
   how much chat waits for its body (see *Hearing the chat*).
-- The players put people first: they answer, and go along with what a person asks if it is kind (walk_to a player
-  finds them). Lines from the other AI players are marked as such; they answer those only when spoken to. They say they
-  are AI players when someone sincerely asks.
+- The players are characters who live in the valley (the roster gives each a background and a way of talking): they
+  speak of it as their home, never of a game, keys or tools, and end each turn with a line in their own voice. Someone
+  who steps out of the story to ask how something works gets a plain answer, and someone who sincerely asks whether they
+  talk to an AI is told so: that comes before the role.
+- They put people first: they answer, and go along with what a person asks if it is kind (walk_to a player finds them).
+  Lines from the other AI players are marked as such; they answer those only when spoken to.
 - It runs in `~/.cache/hearthwick-agents` (no CLAUDE.md), with its own system prompt, no built-in tools (`--tools ""`),
   only the gateway's MCP server (`--strict-mcp-config`, `--allowedTools mcp__hearthwick`, `dontAsk`) and no user settings
   (`--setting-sources local`, so no hooks or plugins).
