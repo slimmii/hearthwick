@@ -200,7 +200,7 @@ namespace Hearthwick.Trade.Model
                         if (r.Kind == RoomKind.Hoard && (p - r.At).Length < 1.9f) continue;                    // (the great cluster in its middle)
                         float y = c.FloorAt(p.X, p.Z, r.Floor);
                         if (float.IsNaN(y) || MathF.Abs(y - r.Floor) > 0.8f || c.PitAt(p.X, p.Z, 1.5f) != null || !c.Holds(p.X, y + 1.2f, p.Z, -0.5f)) continue;
-                        if (list.Any(f => f.Kind == FindKind.Crystal && (f.At - p).Length < 1.6f) || RuneStones.Blocks(hf, p, 0.9f)) continue;   // (nor at a rune stone)
+                        if (list.Any(f => f.Kind == FindKind.Crystal && (f.At - p).Length < 1.6f) || RuneStones.Blocks(hf, p, 0.9f) || c.Dripstone.Blocks(p.X, p.Z, 0.45f)) continue;   // (nor at a rune stone, nor in the dripstone)
                         list.Add(new Find
                         {
                             Kind = FindKind.Crystal, Item = BagItems.GlowCrystal, Group = c.Name, At = p, Floor = y, Yaw = (float)rnd.NextDouble() * MathF.Tau,

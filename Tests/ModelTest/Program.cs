@@ -8,7 +8,7 @@
 //   --profile=x0,z0,x1,z1[,step]   the ground's height and steepness along a line, and the peaks
 //   --layout-hash    a fingerprint of what the seed lays out (to see that a change left the valley alone)
 //   --cable          the cable car's line on the first 30 seeds (or --seed=N): its stations, towers, and what is wrong with it
-//   --caves          the caves on the first 30 seeds (or --seed=N): their mouths, rooms, bears, meshes, and what is wrong with them
+//   --caves          the caves on the first 30 seeds (or --seed=N, --seeds=a-b): their mouths, rooms, bears, dripstone, meshes, and what is wrong with them
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
 //   --gait           what a person's and a horse's stride is at every speed: steps a second, how long a foot is down, what a leg falls short
 //   --glide          the paraglider from every summit on the first 30 seeds (or --seed=N): where each one gets to
@@ -279,8 +279,9 @@ static partial class Program
             // the caves on the first 30 seeds (or the one given): where they open, how big they are, what is wrong
             bool one = args.Any(a => a.StartsWith("--seed="));
             bool mesh = !args.Contains("--no-mesh");
-            int bad = 0;
-            for (int sd = one ? seed : 1; sd <= (one ? seed : 30); sd++)
+            int bad = 0, from = one ? seed : 1, to = one ? seed : 30;
+            if (args.FirstOrDefault(a => a.StartsWith("--seeds=")) is string range) { var v = range[8..].Split('-'); from = int.Parse(v[0]); to = int.Parse(v[^1]); }
+            for (int sd = from; sd <= to; sd++)
             {
                 WorldLayout.Build(sd);
                 var hfc = WorldGen.Generate();
@@ -294,6 +295,9 @@ static partial class Program
                     Console.WriteLine($"    {c.Name}: mouth ({c.Foot.X:0}, {c.Foot.Z:0}) floor {c.MouthFloor:0.0}{(WorldLayout.Into(c.Outside.X, c.Outside.Z) < 3f ? " from the valley" : " on a ledge")}, " +
                         $"{c.Rooms.Count} rooms (den {c.Den}, floors {c.Rooms.Min(r => r.Floor):0}..{c.Rooms.Max(r => r.Floor):0}), {c.Tunnels.Count} tunnels {c.Tunnels.Sum(t => t.Length):0} m, " +
                         $"{c.Bears} bears + {c.Cubs} cubs, {(c.Rooms.Find(r => r.Pit != null) is CaveRoom cr ? $"a chasm of {cr.Pit.Pillars.Length} pillars ({cr.Pit.Half * 2f:0} m, {cr.Floor - cr.Pit.Bottom:0} m deep), " : "no chasm, ")}box {c.MaxX - c.MinX:0} x {c.MaxY - c.MinY:0} x {c.MaxZ - c.MinZ:0}");
+                foreach (var c in caves.Caves)
+                    Console.WriteLine($"    {c.Name}'s dripstone: " + string.Join(", ", c.Dripstone.All.GroupBy(d => d.Kind).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.Key}")) +
+                        (c.Dripstone.All.Where(d => d.Kind == DripKind.Column && d.Room >= 0).MaxBy(d => d.R) is Drip big ? $"; the thickest column ({big.At.X:0.0}, {big.Y:0.0}, {big.At.Z:0.0}), {big.R:0.00} m, in room {big.Room}" : ""));
                 if (meshes.Length > 0) Console.WriteLine("    meshes: " + meshes);
             }
             return bad == 0 ? 0 : 1;
@@ -1715,6 +1719,7 @@ static partial class Program
             float fd = c.FloorAt(c.Rooms[c.Den].At.X, c.Rooms[c.Den].At.Z, c.Rooms[c.Den].Floor);
             if (float.IsNaN(fd) || MathF.Abs(fd - c.Rooms[c.Den].Floor) > 0.5f) o.Add($"{n}'s den has no floor");
         }
+        foreach (var c in caves.Caves) DripProblems(c, o);
         // holes in the ground only at the mouths
         int cw = hf.NX - 1;
         foreach (int k in caves.Hidden)
@@ -1778,6 +1783,53 @@ static partial class Program
         }
         meshes = string.Join("; ", ms);
         return o;
+    }
+
+    /// <summary>What is wrong with a cave's dripstone (Caves/Model/Dripstone.cs): every room has some, all of it stands on a floor or
+    /// hangs from a ceiling; what one bumps into leaves the ways between the rooms, the rooms' middles, the ledges over a chasm and
+    /// the rune stone free, what hangs ends over everybody's head; and the bears find places to go.</summary>
+    static void DripProblems(Cave c, List<string> o)
+    {
+        var drip = c.Dripstone;
+        string n = c.Name;
+        int low = 0, floating = 0, buried = 0;
+        foreach (var d in drip.All)
+        {
+            float x = d.At.X, z = d.At.Z;
+            if (d.Kind is DripKind.Stalactite or DripKind.Curtain)
+            {
+                float tip = d.Y - d.H;
+                bool over = drip.All.Any(q => q.Kind == DripKind.Stalagmite && q.Solid && (q.At - d.At).Length < 0.05f);
+                float f = c.PitAt(x, z, 0.4f)?.Floor ?? c.FloorAt(x, z, tip - Dripstone.Head);
+                if (!over && !float.IsNaN(f) && tip - f < Dripstone.Head - 0.35f) low++;
+                if (c.Air(x, d.Y + 0.2f, z) < 0f) floating++;
+            }
+            if (d.Kind is DripKind.Stalagmite or DripKind.Basin or DripKind.Boulder or DripKind.Column && (c.Air(x, d.Y - 0.12f, z) < 0f || c.Air(x, d.Y + 0.25f, z) > 0f)) floating++;
+            if (d.Kind == DripKind.Column && c.Air(x, d.Y + d.H + 0.2f, z) < 0f) floating++;
+            if (d.Kind == DripKind.Stalagmite && c.Air(x, d.Y + d.H * 0.6f, z) > 0.05f) buried++;
+            if (!d.Solid) continue;
+            if (drip.FromLanes(d.At) < d.R + Dripstone.Lane - 0.01f) { o.Add($"{n}: a {d.Kind} stands in the way at ({x:0}, {z:0})"); break; }
+            if (c.PitAt(x, z, 2.5f) != null) { o.Add($"{n}: a {d.Kind} stands at the chasm"); break; }
+        }
+        if (low > 0) o.Add($"{n}: {low} pieces of dripstone hang too low");
+        if (floating > 0) o.Add($"{n}: {floating} pieces of dripstone hang or stand in the air");
+        if (buried > 0) o.Add($"{n}: {buried} stalagmites go into the rock");
+        foreach (var r in c.Rooms)
+        {
+            if (!drip.All.Any(d => d.Room == r.Index)) o.Add($"{n}: no dripstone in room {r.Index}");
+            if (drip.Blocks(r.At.X, r.At.Z, 1.2f)) o.Add($"{n}: something stands in the middle of room {r.Index}");
+            // (a bear picks its places like this)
+            int free = 0;
+            for (float a = 0f; a < MathF.Tau; a += 0.2f)
+                for (float f = 0.2f; f < 1f; f += 0.2f)
+                {
+                    var q = r.World(MathF.Cos(a) * r.RU * f, MathF.Sin(a) * r.RV * f);
+                    if (r.OnFloor(q.X, q.Z, 1.4f) && !drip.Blocks(q.X, q.Z, 0.65f) && drip.Clear(q, r.At, 0.65f)) free++;
+                }
+            if (!c.PastChasm(r.Index) && free < 20) o.Add($"{n}: a bear finds only {free} places in room {r.Index}");
+        }
+        foreach (var s in Hearthwick.Runestones.Model.RuneStones.Get(c.Ground))
+            if (s.Cave == c.Index && (drip.Blocks(s.At.X, s.At.Z, 0.5f) || drip.Blocks(s.Stand.X, s.Stand.Z, 0.6f) || !drip.Clear(s.Stand, c.Rooms[s.Room].At, 0.35f))) o.Add($"{n}: dripstone stands before the rune stone");
     }
 
     /// <summary>What is wrong with a cable car line (CableCar/Model/CableLine.cs): empty when nothing.</summary>

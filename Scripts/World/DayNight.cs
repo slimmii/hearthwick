@@ -73,8 +73,8 @@ namespace Hearthwick.World
         /// <summary>The fog's density on a clear day and in the thick of the storm.</summary>
         const float ClearFog = 0.0006f, StormFog = 0.085f;
         /// <summary>A cave's own light and fog (Underground).</summary>
-        static readonly Color CaveLight = new(0.42f, 0.5f, 0.66f), CaveFog = new(0.1f, 0.12f, 0.17f);
-        const float CaveLightEnergy = 0.32f, CaveFogDensity = 0.03f;
+        static readonly Color CaveLight = new(0.47f, 0.52f, 0.64f), CaveFog = new(0.1f, 0.12f, 0.17f);
+        const float CaveLightEnergy = 0.5f, CaveFogDensity = 0.03f;
         /// <summary>The water's own colour near the surface and far down, and how thick it is (fog density) just under the
         /// surface; it thickens with the depth.</summary>
         static readonly Color ShallowWater = new(0.13f, 0.45f, 0.52f), DeepWater = new(0.02f, 0.1f, 0.17f), LagoonWater = new(0.06f, 0.3f, 0.42f);

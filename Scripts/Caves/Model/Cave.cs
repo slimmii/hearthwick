@@ -141,19 +141,23 @@ namespace Hearthwick.Caves
             if (x < MinX - 4f || x > MaxX + 4f || z < MinZ - 4f || z > MaxZ + 4f || y < MinY - 4f || y > MaxY + 4f) return Big;
             var list = Candidates(x, z);
             if (list == null) return Big;
-            float walls = Big, wsum = 0f, fsum = 0f;
+            float walls = Big, wsum = 0f, fsum = 0f, hsum = 0f;
             CaveRoom pit = null;
             foreach (int id in list)
             {
-                float wall, floor;
-                if (id >= 0) { var r = Rooms[id]; wall = RoomWall(r, x, y, z); floor = r.Floor; if (r.Pit != null) pit = r; }
-                else { var t = Tunnels[-id - 1]; float dh = TunnelNearest(t, x, z, out floor); wall = TunnelWall(t, dh, y, floor); }
+                float wall, floor, high;
+                if (id >= 0) { var r = Rooms[id]; wall = RoomWall(r, x, y, z); floor = r.Floor; high = r.Height; if (r.Pit != null) pit = r; }
+                else { var t = Tunnels[-id - 1]; float dh = TunnelNearest(t, x, z, out floor); wall = TunnelWall(t, dh, y, floor); high = t.Height; }
                 walls = walls >= Big ? wall : SMin(walls, wall, JoinK);
                 float wgt = MathF.Exp(-Math.Clamp(wall, -3f, 12f) / 0.7f);
-                wsum += wgt; fsum += wgt * floor;
+                wsum += wgt; fsum += wgt * floor; hsum += wgt * high;
             }
             float fl = fsum / wsum + FloorBump(x, z);
-            float air = SMax(walls + WallNoise(x, y, z) * Fade(y - fl), fl - y, FloorK);
+            float wallAir = walls + WallNoise(x, y, z) * Fade(y - fl);
+            // (the beds show in the walls: a ledge under the ceiling would be a flap of stone in the air)
+            float ledges = MathF.Abs(walls) < 2.4f ? Noise.Smooth(0.5f, 1.4f, y - fl) * Noise.Smooth(0.72f, 0.5f, (y - fl) * wsum / hsum) : 0f;
+            if (ledges > 0f) wallAir -= Beds(x, y, z) * ledges;
+            float air = SMax(wallAir, fl - y, FloorK);
             return pit != null ? PitAir(pit, x, y, z, air) : air;
         }
 
@@ -261,6 +265,46 @@ namespace Hearthwick.Caves
         /// <summary>The walls' and ceiling's lumps: two octaves of 3D value noise, about +-0.7 m.</summary>
         float WallNoise(float x, float y, float z) =>
             (Value3(x / 2.7f, y / 2.2f, z / 2.7f, Seed + 3) - 0.5f) * 1.1f + (Value3(x / 1.05f, y / 1.05f, z / 1.05f, Seed + 4) - 0.5f) * 0.36f;
+
+        /// <summary>The rock lies in beds some two metres thick, which dip and wander: the soft foot of each is worn back into
+        /// the wall under the hard one over it, so the walls stand in ledges. Only ever more air, never
+        /// less (what was clear stays clear), and none at the mouth, whose hole in the ground is cut to fit.</summary>
+        float Beds(float x, float y, float z)
+        {
+            float q = y / 1.9f + Value3(x / 7f, 0.5f, z / 7f, Seed + 31) * 1.8f, f = q - MathF.Floor(q);
+            float worn = 1f - Noise.Smooth(0.3f, 0.65f, f) + Noise.Smooth(0.78f, 1f, f);
+            float hard = 0.55f + 0.45f * Value3(x / 3.1f, MathF.Floor(q) * 3.7f, z / 3.1f, Seed + 32);
+            float mx = x - Foot.X, mz = z - Foot.Z;
+            return worn * hard * 0.5f * Noise.Smooth(9f, 16f, MathF.Sqrt(mx * mx + mz * mz));
+        }
+
+        // ------------------------------------------------------------------ its dripstone
+
+        Dripstone dripstone;
+        readonly object making = new();
+        /// <summary>The stone that has dripped and run down in it (Dripstone.cs), laid out on first use.</summary>
+        public Dripstone Dripstone { get { lock (making) return dripstone ??= Dripstone.Make(this); } }
+
+        /// <summary>From a point of the air along a direction (unit): how far to the rock (`far` at most).</summary>
+        public float Cast(Vector3 from, Vector3 dir, float far)
+        {
+            float t = 0f, was = 0f;
+            for (int i = 0; i < 90 && t < far; i++)
+            {
+                var p = from + dir * t;
+                float a = Air(p.X, p.Y, p.Z);
+                if (a >= 0f)
+                {
+                    float lo = was, hi = t;
+                    for (int k = 0; k < 5; k++) { float m = (lo + hi) * 0.5f; p = from + dir * m; if (Air(p.X, p.Y, p.Z) < 0f) lo = m; else hi = m; }
+                    return (lo + hi) * 0.5f;
+                }
+                was = t;
+                // (the field is only about a distance: a good half of it at a time)
+                t += Math.Clamp(-a * 0.55f, 0.08f, 1f);
+            }
+            return far;
+        }
 
         public static float SMin(float a, float b, float k)
         {

@@ -22,6 +22,9 @@ namespace Hearthwick.Caves
         /// openness (0 a tight crevice .. 1 open air) and its smooth normal (into the air).</summary>
         public readonly List<Vector3> Rock = new(), RockNormal = new();
         public readonly List<float> RockOpen = new();
+        /// <summary>Which point each corner is (0 .. Points - 1): what is worked out for one goes for all its triangles.</summary>
+        public readonly List<int> RockPoint = new();
+        public int Points;
         /// <summary>The ground at the mouth: triangles counter-clockwise seen from above, on the heights.</summary>
         public readonly List<Vector3> Ground = new();
         public long Ms;
@@ -30,7 +33,7 @@ namespace Hearthwick.Caves
 
     public static class CaveMesher
     {
-        public const float Cell = 0.75f;
+        public const float Cell = 0.6f;
         const float Far = 50f;
 
         public static CaveMesh Build(Cave cave, CaveLayout layout)
@@ -197,6 +200,7 @@ namespace Hearthwick.Caves
                     }
 
             // the rock (below the ground: where the air's term of the field rules)
+            mesh.Points = pos.Count;
             var normals = new Vector3[pos.Count];
             var open = new float[pos.Count];
             var done = new bool[pos.Count];
@@ -220,6 +224,7 @@ namespace Hearthwick.Caves
                 }
                 mesh.Rock.Add(pos[a]); mesh.Rock.Add(pos[b]); mesh.Rock.Add(pos[c]);
                 mesh.RockNormal.Add(normals[a]); mesh.RockNormal.Add(normals[b]); mesh.RockNormal.Add(normals[c]);
+                mesh.RockPoint.Add(a); mesh.RockPoint.Add(b); mesh.RockPoint.Add(c);
                 mesh.RockOpen.Add(open[a]); mesh.RockOpen.Add(open[b]); mesh.RockOpen.Add(open[c]);
             }
 

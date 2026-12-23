@@ -423,7 +423,18 @@ README.md has the overview, controls and the extension points.
   the dogs (`NoDogs`, `Indoors`), the snowfall and the plants all do. `CavesFeature` (`caves`) draws them (the face
   round a mouth with the terrain's material, so the cliff runs on), puts in the decor and the crystals' lights, and
   sets `DayNight.Underground` by how far in the camera is (the dark) and the player's lantern. Nothing of a cave is
-  sent or saved. The polar bears (`Ambient/PolarBear.cs`) are ambient animals in the den (`Cave.Den`; `Bears`, `Cubs`):
+  sent or saved. The walls stand in beds (`Cave.Beds`: worn back under the hard ones, only ever more air, none near the mouth
+  nor under a ceiling, where a ledge would be a flap of stone in the air). *Dripstone* (`Model/Dripstone.cs`, engine-free, from the
+  cave's seed: `Cave.Dripstone`; `DripstoneMeshes.cs` its look): stalagmites in groups with the stalactites they drip from,
+  columns, curtains along a crack, flowstone, basins, glow-worms, boulders; a bent per room, a tint per cave
+  (`DripstoneMeshes.Of`), icy near the mouth. It keeps off the lines one walks (`Lane`), the rooms' middles, the chasms and the
+  rune stone, and `Head` over the floor; `Holds` leaves out what came out wrong. What is `Solid` is bumped into (a body of its own on
+  `Terrain.LayerProp`, so the camera passes through), the bears go round it (`Clear`) and the day's crystals lie off it (`Blocks`):
+  ask those before putting something in a cave. Its lime runs over the rock round every root (`CavesFeature.Limes`), or it looks
+  stuck on. The rock is `Shaders/cave.gdshader` (beds, wet runs, puddles, frost by 1 - vertex alpha), the crystals
+  `crystal.gdshader`. Caves are worked out in parallel off the main thread (`Make`, then `Put`), and what is deep in one is hidden
+  (`Inner`) unless the camera is in it or before its mouth. Sketched in `tools/blender_sketch/cavelook.py` (headless; views room,
+  kinds, wall, pool). The polar bears (`Ambient/PolarBear.cs`) are ambient animals in the den (`Cave.Den`; `Bears`, `Cubs`):
   their feet on `Cave.FloorAt`, walks along `Cave.Route`, `AnimalState.Rear` at a player within `NoticeRange`; synced
   like the other animals. Most caves have a chasm (`CaveLayout.AddChasm`, `RoomKind.Chasm`, the room's `Pit`: a `Chasm`):
   a straight tunnel into a long room, its floor cut away into a pit between two ledges (`Cave.PitAir`), pillars standing up
@@ -434,7 +445,8 @@ README.md has the overview, controls and the extension points.
   player's `Faint` / `WakeUp`); deeds `leap` (the grotto beyond) and `tumble`. Sketched in `tools/blender_sketch/animals.py` (scene "PolarBear", `BEAR_ONLY = True`).
   `Tests/ModelTest -- --caves` lays out the caves on 30 seeds and checks the mouths, the floors and head room along
   every route, the chasms (every jump's gap and rise, a floor and head room on every pillar, the ledges, the pit), the den
-  and the meshes' closure (`--no-mesh` skips that); run it after touching the mountains' shape.
+  and the meshes' closure (`--no-mesh` skips that), and the dripstone (nothing in the way, too low or in the air, room for the bears);
+  `--seeds=a-b`; run it after touching the mountains' shape or the caves.
 - **Emberhold** (`Dwarves/`), the dwarves' castle in the north-west, where the northern wall and the western range meet and no
   town stands: a colossal king of stone, enthroned against the mountain, 140 m to the beacon on his crown. The gate stands
   shut between his boots under his plaited beard; his helmet carries a citadel; the throne is the fortress (its back a wall
@@ -734,7 +746,7 @@ README.md has the overview, controls and the extension points.
   - Sketches of this look are `tools/blender_sketch/*look.py` and `seafolk.py` (`blender -b --factory-startup --python <file> --
     OUT.png VIEW SAMPLES W H`; the views are in each file's head): `houselook`, `treelook`, `charlook`, `animallook`, `trainlook`,
     `cablelook`, `sealook`, `ruinlook`, `proplook`, `yardlook`, `decorlook`, `marketlook`, `shorelook`, `fieldlook`, `catchlook` (fish, the
-    clam), `searoomlook`, `igloolook`. They run each other's heads (`marketlook` has all the helpers), and they, not the older sketches, are what the meshes
+    clam), `searoomlook`, `igloolook`, `cavelook` (dripstone). They run each other's heads (`marketlook` has all the helpers), and they, not the older sketches, are what the meshes
     look like now.
   - *Growth and weather* over the triangles of whatever was built (`Art/Crust.cs`): moss and coral (`SeaMoss`), snow and icicles (`HoldSnow`).
   - A prop or a part of a house that changes shape changes its picture in build mode too (`BuildPictures`: what each is framed on).

@@ -1,9 +1,12 @@
 // The caves of the mountains in the game (Model/CaveLayout.cs lays them out, Model/CaveMesher.cs makes their surface):
-// faceted rock, frosted and veined with ice, lumpy walls over flat floors; the piece of ground each mouth brings where
-// the terrain has a hole for it (drawn with the ground's own material and colours, so the seam does not show); and
-// what is in them: glowing crystals (each with its light), icicles from the ceilings, ice spikes and boulders along the
-// walls, a frozen pool, and the polar bears' den (the bears themselves are ambient animals: Ambient/PolarBear.cs).
-// The chasms, jumped across pillar to pillar, and what happens to whoever falls in: CavesFeature.Chasm.cs.
+// faceted rock in beds and ledges over flat floors, frosted near the mouth, wet and stained deeper in (Shaders/cave.gdshader);
+// the piece of ground each mouth brings where the terrain has a hole for it (drawn with the ground's own material and colours,
+// so the seam does not show). What is in them, the dripstone, the crystals, the bears' den: CavesFeature.Decor.cs. The chasms,
+// jumped across pillar to pillar, and what happens to whoever falls in: CavesFeature.Chasm.cs.
+//
+// Each cave is worked out off the main thread (Make: its rock, its dripstone, all but the ground at the mouth), all of them
+// at once, and only put into the world on it (Put). What is deep inside (Inner) is drawn only while the camera is in the
+// cave or stands before its mouth: nobody sees it through the mountain.
 //
 // Inside it is dark: the deeper the camera is in a cave, the more the sun and the sky give way to a dim cave light
 // (DayNight.Underground), and the player carries a lantern's warm glow (it lights up once they are a few metres in).
@@ -40,13 +43,11 @@ namespace Hearthwick.Caves
         /// <summary>A block of rock's mesh is this big (for culling); blocks deep in are drawn within BlockRange.</summary>
         const float BlockSize = 24f, BlockRange = 150f, DecorRange = 90f;
 
-        static ShaderMaterial rockMat, iceMat;
-        static readonly Dictionary<int, ShaderMaterial> glowMats = new();
-
         static Color C(string h) => Palette.Hex(h);
         static readonly Color RockA = C("#8c8f9b"), RockB = C("#6d717f"), RockWarm = C("#958c86"), Gravel = C("#a39d92"), Snow = C("#e4e9ef");
-        static readonly Color Ice = C("#b4d6e8"), IceDeep = C("#86b6d2"), IceSpike = C("#cfe6f2"), Boulder = C("#7d808b");
-        static readonly Color[] Glows = { C("#86dcff"), C("#7cf2d6"), C("#c0a4ff") };
+        static readonly Color Ice = C("#b4d6e8"), IceDeep = C("#86b6d2");
+        /// <summary>What a cave's rock turns to away from the plain grey, by the cave: rust, slate, violet, moss-green.</summary>
+        static readonly Color[] Veins = { C("#9a7a63"), C("#5f7385"), C("#7d6f8f"), C("#6f7f70") };
 
         public void Init(GameWorld w)
         {
@@ -54,29 +55,18 @@ namespace Hearthwick.Caves
             Layout = w.Terrain.Caves;
             if (Layout == null) { GD.Print("[caves] off"); return; }
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            rockMat ??= Toon(0f);
-            iceMat ??= Toon(0.45f);
-            int tris = 0, lights = 0;
-            foreach (var c in Layout.Caves)
+            Materials();
+            // (the dripstone keeps off the rune stones: found before the threads ask for them)
+            Runestones.Model.RuneStones.Get(w.HF);
+            var made = new Made[Layout.Caves.Count];
+            System.Threading.Tasks.Parallel.For(0, made.Length, i => made[i] = Make(Layout.Caves[i]));
+            long ms = sw.ElapsedMilliseconds;
+            int tris = 0, drip = 0, lights = 0;
+            foreach (var m in made)
             {
-                var mesh = CaveMesher.Build(c, Layout);
-                var node = new Node3D { Name = "Cave_" + c.Index };
-                AddChild(node);
-                // (what of the rock lies outside the cave's air is the mountain's own face round the mouth: drawn as
-                // the terrain is, so that the cliff runs on into it)
-                var outer = new List<NV>();
-                var inner = new List<int>();
-                for (int i = 0; i < mesh.Rock.Count; i += 3)
-                {
-                    if (c.Air(mesh.Rock[i].X, mesh.Rock[i].Y, mesh.Rock[i].Z) > Outside && c.Air(mesh.Rock[i + 1].X, mesh.Rock[i + 1].Y, mesh.Rock[i + 1].Z) > Outside
-                        && c.Air(mesh.Rock[i + 2].X, mesh.Rock[i + 2].Y, mesh.Rock[i + 2].Z) > Outside)
-                        outer.AddRange(new[] { mesh.Rock[i], mesh.Rock[i + 1], mesh.Rock[i + 2] });
-                    else inner.Add(i);
-                }
-                tris += Rock(node, c, mesh, inner);
-                Ground(node, mesh.Ground, outer);
-                Collision(node, mesh);
-                lights += Decor(node, c);
+                Put(m);
+                tris += m.Tris; lights += m.Lights.Count;
+                foreach (var p in m.Parts) drip += p.B.TriangleCount;
             }
             lantern = new OmniLight3D
             {
@@ -84,49 +74,158 @@ namespace Hearthwick.Caves
                 ShadowEnabled = false, Position = new Vector3(0.25f, 1.55f, -0.3f), Visible = false,
             };
             w.Player.AddChild(lantern);
-            GD.Print($"[caves] {Layout.Caves.Count} caves, {tris} triangles of rock, {lights} lights, in {sw.ElapsedMilliseconds} ms");
+            GD.Print($"[caves] {Layout.Caves.Count} caves, {tris} triangles of rock, {drip} of what is in them, {lights} lights, in {sw.ElapsedMilliseconds} ms ({ms} off the main thread)");
         }
 
-        static ShaderMaterial Toon(float rim)
+        /// <summary>A cave worked out, not yet in the world.</summary>
+        sealed class Made
         {
-            var m = new ShaderMaterial { Shader = Mat.ToonShader };
-            m.SetShaderParameter(Names.Of("rim"), rim);
+            public Cave Cave;
+            public CaveMesh Mesh;
+            public int Tris;
+            /// <summary>The mountain's own face round the mouth (drawn as the terrain is).</summary>
+            public readonly List<NV> Outer = new();
+            public readonly List<(string Name, Vector3[] V, Vector3[] N, Color[] C, bool Mouth)> Rock = new();
+            public readonly List<(string Name, MeshBuilder B, bool Mouth, float Range)> Parts = new();
+            public readonly List<(string Name, Color C, float Energy, float Range, float Fall, Vector3 At)> Lights = new();
+            /// <summary>What stands in it, to bump into (the camera passes through: LayerProp).</summary>
+            public Vector3[] Solid;
+        }
+
+        Made Make(Cave c)
+        {
+            var m = new Made { Cave = c, Mesh = CaveMesher.Build(c, Layout) };
+            // (what of the rock lies outside the cave's air is the mountain's own face round the mouth: drawn as the terrain is,
+            // so that the cliff runs on into it)
+            var rock = m.Mesh.Rock;
+            var inner = new List<int>();
+            var outs = new sbyte[m.Mesh.Points];
+            bool Out(int i)
+            {
+                ref var o = ref outs[m.Mesh.RockPoint[i]];
+                if (o == 0) o = c.Air(rock[i].X, rock[i].Y, rock[i].Z) > Outside ? (sbyte)1 : (sbyte)-1;
+                return o > 0;
+            }
+            for (int i = 0; i < rock.Count; i += 3)
+                if (Out(i) && Out(i + 1) && Out(i + 2)) m.Outer.AddRange(new[] { rock[i], rock[i + 1], rock[i + 2] });
+                else inner.Add(i);
+            Rock(m, inner);
+            Decor(m);
             return m;
         }
 
-        static ShaderMaterial Glow(int k)
+        readonly List<(Cave C, Node3D Inner)> inners = new();
+
+        void Put(Made m)
         {
-            if (glowMats.TryGetValue(k, out var m)) return m;
-            m = Toon(0.3f);
-            m.SetShaderParameter(Names.Of("emission"), Glows[k] * 0.85f);
-            return glowMats[k] = m;
+            var node = new Node3D { Name = "Cave_" + m.Cave.Index };
+            AddChild(node);
+            var inner = new Node3D { Name = "Inner", Visible = false };
+            node.AddChild(inner);
+            inners.Add((m.Cave, inner));
+            foreach (var r in m.Rock)
+            {
+                var mi = new MeshInstance3D { Name = r.Name, Mesh = Arrays(r.V, r.N, r.C, null, rockMat) };
+                // (the blocks at the mouth are seen from the valley, the rest only from inside; only the mouth's cast the sun's
+                // shadow: inside, the mountain over it does)
+                mi.VisibilityRangeEnd = r.Mouth ? MouthRange : BlockRange;
+                mi.VisibilityRangeEndMargin = r.Mouth ? 0f : 20f;
+                // (never nearer, whatever the graphics level: the sky would show where a hall's far wall is)
+                GraphicsFeature.Keep(mi);
+                mi.CastShadow = r.Mouth ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+                (r.Mouth ? node : inner).AddChild(mi);
+            }
+            Ground(node, m.Mesh.Ground, m.Outer);
+            Collision(node, "Collision", m.Mesh.Rock.Concat(m.Mesh.Ground).Select(p => new Vector3(p.X, p.Y, p.Z)).ToArray(), Terrain.LayerWorld);
+            if (m.Solid.Length > 0) Collision(node, "Dripstone", m.Solid, Terrain.LayerProp);
+            foreach (var p in m.Parts)
+            {
+                if (p.B.IsEmpty) continue;
+                var mi = p.B.ToInstance(p.Name, shadows: p.Mouth);
+                mi.VisibilityRangeEnd = p.Range;
+                (p.Mouth ? node : inner).AddChild(mi);
+            }
+            foreach (var l in m.Lights)
+                inner.AddChild(new OmniLight3D
+                {
+                    Name = l.Name, LightColor = l.C, LightEnergy = l.Energy, OmniRange = l.Range, OmniAttenuation = l.Fall, ShadowEnabled = false,
+                    DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 15f, Position = l.At,
+                });
         }
 
         // ------------------------------------------------------------------ the rock
 
-        /// <summary>The rock's colour at a point: grey-blue stone in bands, veins and frost of ice (thicker overhead), gravel
-        /// on the floors and snow blown in at the mouth; dark in the crevices.</summary>
+        /// <summary>The rock's colour at a point (alpha: 1 - how icy, for the shader): grey stone in beds, each cave with a vein of its
+        /// own, stained where water has run; ice and frost near the mouth, giving out deeper in; gravel on the floors and snow blown
+        /// in at the mouth; dark in the crevices.</summary>
         static Color RockColor(Cave c, NV p, NV n, float open)
         {
             float n1 = Cave.Value3(p.X / 6f, p.Y / 4f, p.Z / 6f, c.Seed + 41), n2 = Cave.Value3(p.X / 1.6f, p.Y / 1.6f, p.Z / 1.6f, c.Seed + 42);
-            var col = RockA.Lerp(RockB, n1);
-            col = col.Lerp(RockWarm, Noise.Smooth(0.55f, 0.8f, Cave.Value3(p.X / 9f, p.Y / 9f, p.Z / 9f, c.Seed + 43)) * 0.5f);
-            // strata
+            float toMouth = new P2(p.X - c.Foot.X, p.Z - c.Foot.Z).Length, cold = Noise.Smooth(42f, 10f, toMouth);
+            var col = RockA.Lerp(RockB, n1).Lerp(Veins[(c.Seed & 0x7fffffff) / 7 % Veins.Length], 0.25f + 0.45f * Noise.Smooth(0.4f, 0.75f, Cave.Value3(p.X / 9f, p.Y / 3f, p.Z / 9f, c.Seed + 43)));
+            // beds: the hard ones paler
             float band = 0.5f + 0.5f * MathF.Sin(p.Y * 2.4f + n1 * 4f);
-            col = col.Lightened(band * 0.06f).Darkened((1f - band) * 0.04f) .Lerp(RockB, (n2 - 0.5f) * 0.3f + 0.15f);
+            col = col.Lerp(RockWarm, band * 0.25f).Darkened((1f - band) * 0.12f + 0.12f * n2);
+            // lime where water has run: cream down the walls, in patches
+            col = col.Lerp(DripstoneMeshes.Of(c).Mid, (1f - cold) * 0.42f * Noise.Smooth(0.58f, 0.8f, Cave.Value3(p.X / 2.2f, p.Y / 7f, p.Z / 2.2f, c.Seed + 45)));
             // ice: in veins, and frosting the ceilings
             float ice = Noise.Smooth(0.6f, 0.72f, Cave.Value3(p.X / 3.4f, p.Y / 2.6f, p.Z / 3.4f, c.Seed + 44)) + Math.Clamp(-n.Y, 0f, 1f) * 0.45f * Noise.Smooth(0.35f, 0.6f, n2);
-            col = col.Lerp(Ice.Lerp(IceDeep, n2), Math.Clamp(ice, 0f, 0.9f));
+            ice = Math.Clamp(ice * cold, 0f, 0.9f);
+            col = col.Lerp(Ice.Lerp(IceDeep, n2), ice);
             // the floor
             float floor = Noise.Smooth(0.55f, 0.85f, n.Y);
-            float toMouth = new P2(p.X - c.Foot.X, p.Z - c.Foot.Z).Length;
-            var fcol = Gravel.Lerp(RockB, n2 * 0.5f).Lerp(Snow, Noise.Smooth(13f, 3f, toMouth + n1 * 4f));
-            col = col.Lerp(fcol, floor * 0.85f);
+            float snow = Noise.Smooth(13f, 3f, toMouth + n1 * 4f);
+            col = col.Lerp(Gravel.Lerp(RockB, 0.15f + n2 * 0.6f).Lerp(Snow, snow), floor * 0.85f);
+            ice = Mathf.Lerp(ice, snow * 0.4f, floor);
             // frost on the pillars' tops and along the ledges' edges over a chasm (seen in the dark)
             if (n.Y > 0.55f && c.PitAt(p.X, p.Z, 0.7f) is CaveRoom pit && p.Y > pit.Floor - 1f)
-                col = col.Lerp(Snow, 0.6f * Noise.Smooth(0.55f, 0.85f, n.Y));
+            {
+                col = col.Lerp(Snow, 0.6f * floor);
+                ice = MathF.Max(ice, 0.6f * floor);
+            }
             // the crevices
-            return col.Darkened((1f - open) * 0.62f);
+            col = col.Darkened((1f - open) * 0.62f);
+            return new Color(col.R, col.G, col.B, 1f - ice);
+        }
+
+        /// <summary>The lime round the root of every piece of dripstone: what drips there has run over the rock too, so the stone
+        /// grows out of the ceiling and the floor and does not stand on them.</summary>
+        sealed class Limes
+        {
+            const float Side = 2f, Spread = 1.1f;
+            readonly Dictionary<(int, int), List<(NV At, float R)>> cells = new();
+            readonly Color lime;
+
+            public Limes(Cave c)
+            {
+                lime = DripstoneMeshes.Of(c).Root;
+                foreach (var d in c.Dripstone.All)
+                {
+                    if (d.R < 0.09f || d.Kind is not (DripKind.Stalagmite or DripKind.Stalactite or DripKind.Column or DripKind.Curtain or DripKind.Basin)) continue;
+                    Add(new NV(d.At.X, d.Y, d.At.Z), d.Kind == DripKind.Curtain ? 0.7f : d.R);
+                    if (d.Kind == DripKind.Column) Add(new NV(d.At.X, d.Y + d.H, d.At.Z), d.R * 1.3f);
+                }
+            }
+
+            void Add(NV at, float r)
+            {
+                int x0 = (int)MathF.Floor((at.X - r - Spread) / Side), x1 = (int)MathF.Floor((at.X + r + Spread) / Side), z0 = (int)MathF.Floor((at.Z - r - Spread) / Side), z1 = (int)MathF.Floor((at.Z + r + Spread) / Side);
+                for (int x = x0; x <= x1; x++)
+                    for (int z = z0; z <= z1; z++)
+                    {
+                        if (!cells.TryGetValue((x, z), out var l)) cells[(x, z)] = l = new();
+                        l.Add((at, r));
+                    }
+            }
+
+            public Color On(Color col, NV p)
+            {
+                if (!cells.TryGetValue(((int)MathF.Floor(p.X / Side), (int)MathF.Floor(p.Z / Side)), out var l)) return col;
+                float bare = 1f;
+                foreach (var (at, r) in l) bare *= 1f - Noise.Smooth(Spread, 0.1f, (p - at).Length() - r) * Math.Clamp(r * 4f, 0.3f, 0.85f);
+                var c = col.Lerp(lime, 1f - bare);
+                return new Color(c.R, c.G, c.B, col.A);
+            }
         }
 
         /// <summary>A triangle of rock this far outside the cave's air (at each corner) is the mountain's face, not the cave's.</summary>
@@ -138,8 +237,12 @@ namespace Hearthwick.Caves
         /// level does not bring it in), or the hole would show from afar.</summary>
         static readonly float MouthRange = Terrain.FarFrom + 100f;
 
-        int Rock(Node3D node, Cave c, CaveMesh m, List<int> tris)
+        static void Rock(Made made, List<int> tris)
         {
+            var c = made.Cave;
+            var m = made.Mesh;
+            var limes = new Limes(c);
+            var colors = new Color?[m.Points];
             var blocks = new Dictionary<(int, int, int), List<int>>();
             foreach (int i in tris)
             {
@@ -164,23 +267,18 @@ namespace Hearthwick.Caves
                     {
                         var p = m.Rock[j];
                         v[k] = new Vector3(p.X, p.Y, p.Z);
-                        nr[k] = new Vector3(fn.X, fn.Y, fn.Z);
-                        col[k] = RockColor(c, p, m.RockNormal[j], m.RockOpen[j]).Lerp(Cliff, Noise.Smooth(-0.05f, Outside + 0.1f, c.Air(p.X, p.Y, p.Z)));
+                        // (soft lumps, with a hint of the facets they are cut in)
+                        var sn = NV.Dot(fn, m.RockNormal[j]) > 0.2f ? NV.Normalize(fn * 0.3f + m.RockNormal[j] * 0.7f) : fn;
+                        nr[k] = new Vector3(sn.X, sn.Y, sn.Z);
+                        col[k] = colors[m.RockPoint[j]] ??= limes.On(RockColor(c, p, m.RockNormal[j], m.RockOpen[j]), p).Lerp(Cliff, Noise.Smooth(-0.05f, Outside + 0.1f, c.Air(p.X, p.Y, p.Z)));
                         lo = NV.Min(lo, p); hi = NV.Max(hi, p);
                         k++;
                     }
                 }
-                var mi = new MeshInstance3D { Name = $"Rock_{key.Item1}_{key.Item2}_{key.Item3}", Mesh = Arrays(v, nr, col, null, rockMat) };
-                // (the blocks at the mouth are seen from the valley, the rest only from inside; only the mouth's cast
-                // the sun's shadow: inside, the mountain over it does)
                 var ctr = (lo + hi) * 0.5f;
-                bool mouth = new P2(ctr.X - c.Foot.X, ctr.Z - c.Foot.Z).Length < BlockSize + 8f;
-                mi.VisibilityRangeEnd = mouth ? MouthRange : BlockRange;
-                mi.VisibilityRangeEndMargin = mouth ? 0f : 20f;
-                mi.CastShadow = mouth ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
-                node.AddChild(mi);
+                made.Rock.Add(($"Rock_{key.Item1}_{key.Item2}_{key.Item3}", v, nr, col, new P2(ctr.X - c.Foot.X, ctr.Z - c.Foot.Z).Length < BlockSize + 8f));
             }
-            return tris.Count;
+            made.Tris = tris.Count;
         }
 
         static ArrayMesh Arrays(Vector3[] v, Vector3[] n, Color[] c, Vector2[] uv, Material mat)
@@ -245,307 +343,13 @@ namespace Hearthwick.Caves
             node.AddChild(mi);
         }
 
-        void Collision(Node3D node, CaveMesh m)
+        static void Collision(Node3D node, string name, Vector3[] faces, uint layer)
         {
-            var faces = new Vector3[m.Rock.Count + m.Ground.Count];
-            int k = 0;
-            foreach (var p in m.Rock) faces[k++] = new Vector3(p.X, p.Y, p.Z);
-            foreach (var p in m.Ground) faces[k++] = new Vector3(p.X, p.Y, p.Z);
             var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
             shape.SetFaces(faces);
-            var body = new StaticBody3D { Name = "Collision", CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
+            var body = new StaticBody3D { Name = name, CollisionLayer = layer, CollisionMask = 0 };
             body.AddChild(new CollisionShape3D { Shape = shape });
             node.AddChild(body);
-        }
-
-        // ------------------------------------------------------------------ what is in them
-
-        /// <summary>The ceiling over (x, z) from a floor (the first rock going up), or NaN.</summary>
-        static float CeilingAt(Cave c, float x, float z, float floor)
-        {
-            for (float y = floor + 1f; y < floor + 14f; y += 0.2f)
-                if (c.Air(x, y, z) > 0f) return y;
-            return float.NaN;
-        }
-
-        /// <summary>Where the wall begins going out from a room's middle along a direction, at a height over the floor.</summary>
-        static P2 WallToward(Cave c, CaveRoom r, P2 d, float up)
-        {
-            float max = MathF.Max(r.RU, r.RV) + 4f;
-            for (float t = 1f; t < max; t += 0.25f)
-            {
-                var q = r.At + d * t;
-                if (c.Air(q.X, r.Floor + up, q.Z) > -0.15f) return r.At + d * MathF.Max(0f, t - 0.25f);
-            }
-            return r.At + d * max;
-        }
-
-        int Decor(Node3D node, Cave c)
-        {
-            var rnd = new Random(c.Seed + 77);
-            var rock = new MeshBuilder(rockMat);
-            var ice = new MeshBuilder(iceMat);
-            var glow = new MeshBuilder[Glows.Length];
-            int lights = 0;
-            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
-            Vector3 V(P2 p, float y) => new(p.X, y, p.Z);
-            // (nothing over or round a rune stone standing in the cave, nor where one stands to touch it)
-            var stones = Runestones.Model.RuneStones.Get(world.HF).Where(s => s.Cave == c.Index).ToList();
-            bool AtStone(P2 q, float m) => stones.Any(s => s.Covers(q.X, q.Z, m) || (s.Stand - q).Length < m + 0.6f);
-
-            foreach (var r in c.Rooms)
-            {
-                float area = MathF.PI * r.RU * r.RV;
-                // icicles from the ceiling, and ice spikes under some of them
-                int icicles = Math.Min(28, (int)(area / 7f));
-                for (int i = 0; i < icicles; i++)
-                {
-                    float a = R(0f, MathF.Tau), f = MathF.Sqrt(R(0.05f, 0.95f));
-                    var q = r.At + new P2(MathF.Cos(a) * r.RU * f * 0.9f, MathF.Sin(a) * r.RV * f * 0.9f);
-                    float floor = c.FloorAt(q.X, q.Z, r.Floor);
-                    if (float.IsNaN(floor) || AtStone(q, 1.2f)) continue;
-                    float ceil = CeilingAt(c, q.X, q.Z, floor);
-                    if (float.IsNaN(ceil) || ceil - floor < 3f) continue;
-                    float len = R(0.35f, 1.5f) * MathF.Min(1f, (ceil - floor - 2.4f) / 1.6f);
-                    if (len < 0.25f) continue;
-                    var top = V(q, ceil + 0.25f);
-                    ice.Cylinder(top, top + new Vector3(R(-0.05f, 0.05f), -len - 0.25f, R(-0.05f, 0.05f)), R(0.07f, 0.16f), 0f, IceSpike, 5, false, false, smooth: false);
-                    // (under some, where they drip, a few spikes of ice grow up from the floor)
-                    if (rnd.NextDouble() < 0.12 && r.Kind != RoomKind.Chasm)
-                        for (int s = 1 + rnd.Next(3), j = 0; j < s; j++)
-                        {
-                            var foot = V(q + new P2(R(-0.35f, 0.35f), R(-0.35f, 0.35f)), floor - 0.05f);
-                            float hgt = R(0.25f, 0.7f) / (1 + j * 0.6f);
-                            ice.Cylinder(foot, foot + new Vector3(R(-0.06f, 0.06f), hgt, R(-0.06f, 0.06f)), hgt * 0.28f, 0f, IceSpike.Darkened(0.06f), 5, false, false, smooth: false);
-                        }
-                }
-                // boulders and spikes along the walls
-                int boulders = 2 + rnd.Next(4);
-                for (int i = 0; i < boulders; i++)
-                {
-                    var d = new P2(MathF.Cos(R(0f, MathF.Tau)), 0f);
-                    d = new P2(d.X, MathF.Sin(MathF.Acos(Math.Clamp(d.X, -1f, 1f))) * (rnd.NextDouble() < 0.5 ? -1f : 1f));
-                    var at = WallToward(c, r, d, 0.6f) - d * R(0.3f, 0.9f);
-                    if (r.Kind == RoomKind.Den && (at - r.At).Length < 3.5f || AtStone(at, 1.4f)) continue;
-                    float floor = c.FloorAt(at.X, at.Z, r.Floor);
-                    if (float.IsNaN(floor)) continue;
-                    float s = R(0.35f, 0.9f);
-                    rock.Lump(V(at, floor + s * 0.45f), new Vector3(s, s * R(0.55f, 0.85f), s * R(0.75f, 1.1f)), Boulder.Lerp(RockB, R(0f, 0.5f)), rnd.Next(), 1, 0.2f);
-                }
-                // crystals: in the grottoes, now and then elsewhere; each cluster lights its corner
-                int clusters = r.Kind switch
-                {
-                    RoomKind.Grotto => 2 + rnd.Next(2), RoomKind.Hoard => 2, RoomKind.Den => 1, RoomKind.Chasm => 0,
-                    _ => rnd.NextDouble() < 0.35 ? 1 : 0,
-                };
-                for (int i = 0; i < clusters; i++)
-                {
-                    float a = R(0f, MathF.Tau);
-                    var d = new P2(MathF.Cos(a), MathF.Sin(a));
-                    var at = WallToward(c, r, d, 0.5f) - d * 0.35f;
-                    float floor = c.FloorAt(at.X, at.Z, r.Floor);
-                    if (float.IsNaN(floor)) continue;
-                    int k = rnd.Next(Glows.Length);
-                    var g = glow[k] ??= new MeshBuilder(Glow(k));
-                    Crystals(g, V(at, floor - 0.1f), d * -1f, rnd, Glows[k]);
-                    var l = new OmniLight3D
-                    {
-                        Name = "CrystalLight", LightColor = Glows[k], LightEnergy = 1.7f, OmniRange = 7.5f, OmniAttenuation = 1.4f, ShadowEnabled = false,
-                        DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 15f,
-                        Position = V(at - d * 0.9f, floor + 1.1f),
-                    };
-                    node.AddChild(l);
-                    lights++;
-                }
-                if (r.Pit != null) lights += ChasmDecor(node, c, r, rnd, glow, rock);
-                // beyond a chasm: a great cluster of crystals in the middle, the prize for getting across
-                if (r.Kind == RoomKind.Hoard)
-                {
-                    float floor = c.FloorAt(r.At.X, r.At.Z, r.Floor);
-                    if (!float.IsNaN(floor))
-                    {
-                        int k = rnd.Next(Glows.Length);
-                        var g = glow[k] ??= new MeshBuilder(Glow(k));
-                        for (int i = 0; i < 3; i++)
-                        {
-                            float a = i * MathF.Tau / 3f + R(-0.3f, 0.3f);
-                            var d = new P2(MathF.Cos(a), MathF.Sin(a));
-                            Crystals(g, V(r.At + d * 0.35f, floor - 0.1f), d, rnd, Glows[k], 1.6f);
-                        }
-                        node.AddChild(new OmniLight3D
-                        {
-                            Name = "HoardLight", LightColor = Glows[k], LightEnergy = 2.2f, OmniRange = 9f, OmniAttenuation = 1.3f, ShadowEnabled = false,
-                            DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 15f, Position = V(r.At, floor + 2.6f),
-                        });
-                        lights++;
-                    }
-                }
-                // a frozen pool
-                if (r.Kind == RoomKind.Pool)
-                {
-                    float floor = c.FloorAt(r.At.X, r.At.Z, r.Floor);
-                    if (!float.IsNaN(floor)) Pool(ice, V(r.At, floor + 0.04f), r, rnd);
-                }
-                // the den: a hollow of packed snow, and what is left of their suppers
-                if (r.Kind == RoomKind.Den)
-                {
-                    float floor = c.FloorAt(r.At.X, r.At.Z, r.Floor);
-                    if (!float.IsNaN(floor))
-                    {
-                        var snow = new MeshBuilder(rockMat);
-                        // (a low rim, lumps of it round the hollow they sleep in)
-                        for (int i = 0; i < 16; i++)
-                        {
-                            float a = i * MathF.Tau / 16f + R(-0.1f, 0.1f), rr = R(2.2f, 2.5f);
-                            var q = r.At + new P2(MathF.Cos(a) * rr, MathF.Sin(a) * rr);
-                            float fy = c.FloorAt(q.X, q.Z, floor);
-                            if (float.IsNaN(fy)) continue;
-                            float along = R(0.5f, 0.65f);
-                            var lump = new Vector3(along * MathF.Abs(MathF.Sin(a)) + 0.3f * MathF.Abs(MathF.Cos(a)), R(0.14f, 0.22f), along * MathF.Abs(MathF.Cos(a)) + 0.3f * MathF.Abs(MathF.Sin(a)));
-                            snow.Lump(V(q, fy - 0.02f), lump, Snow.Darkened(R(0f, 0.08f)), rnd.Next(), 1, 0.15f);
-                        }
-                        for (int i = 0; i < 3; i++)
-                        {
-                            float a = R(0f, MathF.Tau), rr = R(3.2f, 4.2f);
-                            var q = r.At + new P2(MathF.Cos(a) * rr, MathF.Sin(a) * rr);
-                            float fy = c.FloorAt(q.X, q.Z, floor);
-                            if (!float.IsNaN(fy)) FishBones(snow, V(q, fy + 0.03f), R(0f, MathF.Tau));
-                        }
-                        AddMesh(node, snow, "Den", true);
-                    }
-                }
-            }
-            // the mouth: icicles along its arch, drifts blown in on its floor
-            for (int i = 0; i < 14; i++)
-            {
-                var q = c.Foot + c.Dir * R(0.4f, 3.2f) + c.Dir.Right * R(-2f, 2f);
-                float ceil = CeilingAt(c, q.X, q.Z, c.MouthFloor);
-                if (float.IsNaN(ceil) || !c.Holds(q.X, ceil - 0.3f, q.Z, 0.5f)) continue;
-                var top = V(q, ceil + 0.2f);
-                ice.Cylinder(top, top + Vector3.Down * R(0.4f, 1.3f), R(0.06f, 0.13f), 0f, IceSpike, 5, false, false, smooth: false);
-            }
-            var drifts = new MeshBuilder(rockMat);
-            for (int i = 0; i < 6; i++)
-            {
-                var q = c.Foot + c.Dir * R(0.5f, 7f) + c.Dir.Right * ((i % 2 == 0 ? -1f : 1f) * R(1.1f, 1.9f));
-                float fy = c.FloorAt(q.X, q.Z, c.MouthFloor);
-                if (float.IsNaN(fy)) continue;
-                drifts.Lump(V(q, fy - 0.05f), new Vector3(R(0.5f, 0.9f), R(0.2f, 0.35f), R(0.5f, 0.9f)), Snow, rnd.Next(), 1, 0.12f);
-            }
-            AddMesh(node, drifts, "Drifts", true);
-            AddMesh(node, rock, "Boulders", false);
-            AddMesh(node, ice, "Ice", false);
-            for (int k = 0; k < glow.Length; k++) if (glow[k] != null) AddMesh(node, glow[k], "Crystals" + k, false);
-            return lights;
-        }
-
-        void AddMesh(Node3D node, MeshBuilder b, string name, bool mouth)
-        {
-            if (b.IsEmpty) return;
-            var mi = b.ToInstance(name, shadows: mouth);
-            mi.VisibilityRangeEnd = mouth ? Terrain.FarFrom : DecorRange;
-            node.AddChild(mi);
-        }
-
-        /// <summary>A cluster of crystals at a wall's foot, leaning out from it: hexagonal prisms with pointed tips (`size`
-        /// scales them).</summary>
-        static void Crystals(MeshBuilder b, Vector3 at, P2 outward, Random rnd, Color col, float size = 1f)
-        {
-            int n = 4 + rnd.Next(4);
-            for (int i = 0; i < n; i++)
-            {
-                float lean = 0.25f + (float)rnd.NextDouble() * 0.6f, spin = ((float)rnd.NextDouble() - 0.5f) * 1.6f;
-                var d = new Vector3(outward.X, 0, outward.Z).Rotated(Vector3.Up, spin) * MathF.Sin(lean) + Vector3.Up * MathF.Cos(lean);
-                float len = (0.45f + (float)rnd.NextDouble() * (i == 0 ? 1.2f : 0.7f)) * size, r = 0.07f * size + len * 0.09f;
-                var foot = at + new Vector3(((float)rnd.NextDouble() - 0.5f) * 0.6f, 0, ((float)rnd.NextDouble() - 0.5f) * 0.6f) * size;
-                var shoulder = foot + d * len;
-                var c2 = col.Lightened(0.1f * (float)rnd.NextDouble());
-                b.Cylinder(foot, shoulder, r, r * 0.92f, c2, 6, false, false, smooth: false);
-                b.Cylinder(shoulder, shoulder + d * r * 2.2f, r * 0.92f, 0f, c2.Lightened(0.15f), 6, false, false, smooth: false);
-            }
-        }
-
-        /// <summary>A chasm's own: a little cluster of crystals glowing on the side of every pillar just under its top (so
-        /// the next footing is seen in the dark), and down at the bottom of the pit, far below, crystals and their cold
-        /// light (so it is seen how deep it goes) among fallen rocks.</summary>
-        int ChasmDecor(Node3D node, Cave c, CaveRoom r, Random rnd, MeshBuilder[] glow, MeshBuilder rock)
-        {
-            var pit = r.Pit;
-            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
-            int k = rnd.Next(Glows.Length);
-            var g = glow[k] ??= new MeshBuilder(Glow(k));
-            var axis = new P2(r.AxisX, r.AxisZ);
-            foreach (var q in pit.Pillars)
-            {
-                // (on the side away from the way across, so it does not stand in the way of the eye)
-                var (_, v) = r.Local(q.X, q.Z);
-                var out1 = (axis.Right * (v >= 0f ? 1f : -1f) + axis * R(-0.5f, 0.5f)).Normalized;
-                // (its foot sunk in the rock)
-                var foot = new P2(q.X, q.Z) + out1 * (q.R - 0.3f);
-                Crystals(g, new Vector3(foot.X, q.Top - 0.6f, foot.Z), out1, rnd, Glows[k], 0.45f);
-            }
-            float bottom = pit.Bottom + 0.1f;
-            for (int i = 0; i < 3; i++)
-            {
-                var at = r.World(R(-pit.Half, pit.Half) * 0.7f, R(-0.4f, 0.4f) * r.RV);
-                float fy = c.FloorAt(at.X, at.Z, bottom + 1f);
-                if (float.IsNaN(fy)) continue;
-                float a = R(0f, MathF.Tau);
-                Crystals(g, new Vector3(at.X, fy - 0.1f, at.Z), new P2(MathF.Cos(a), MathF.Sin(a)), rnd, Glows[k], 1.2f);
-            }
-            for (int i = 0; i < 6; i++)
-            {
-                var at = r.World(R(-pit.Half, pit.Half), R(-0.6f, 0.6f) * r.RV);
-                float fy = c.FloorAt(at.X, at.Z, bottom + 1f), sz = R(0.5f, 1.2f);
-                if (!float.IsNaN(fy)) rock.Lump(new Vector3(at.X, fy + sz * 0.3f, at.Z), new Vector3(sz, sz * 0.6f, sz * 0.9f), Boulder.Darkened(0.2f), rnd.Next(), 1, 0.2f);
-            }
-            // a cold light high over the middle, so the pillars' frosted tops stand out of the dark
-            node.AddChild(new OmniLight3D
-            {
-                Name = "ChasmLight", LightColor = Glows[k].Lerp(Colors.White, 0.5f), LightEnergy = 1.3f, OmniRange = 14f, OmniAttenuation = 0.9f, ShadowEnabled = false,
-                DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 15f, Position = new Vector3(r.At.X, r.Floor + 4.2f, r.At.Z),
-            });
-            node.AddChild(new OmniLight3D
-            {
-                Name = "PitLight", LightColor = Glows[k], LightEnergy = 1.6f, OmniRange = 9f, OmniAttenuation = 1.2f, ShadowEnabled = false,
-                DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 15f, Position = new Vector3(r.At.X, bottom + 2.5f, r.At.Z),
-            });
-            return 1;
-        }
-
-        /// <summary>A frozen pool: a flat sheet of ice with a ragged shore, in the middle of a room.</summary>
-        static void Pool(MeshBuilder b, Vector3 c, CaveRoom r, Random rnd)
-        {
-            const int n = 18;
-            float ru = r.RU * 0.5f, rv = r.RV * 0.5f;
-            var rim = new Vector3[n];
-            for (int i = 0; i < n; i++)
-            {
-                float a = i * MathF.Tau / n, k = 0.75f + 0.25f * (float)rnd.NextDouble();
-                float u = MathF.Cos(a) * ru * k, v = MathF.Sin(a) * rv * k;
-                rim[i] = c + new Vector3(u * r.AxisX - v * r.AxisZ, 0, u * r.AxisZ + v * r.AxisX);
-            }
-            for (int i = 0; i < n; i++)
-            {
-                var a = rim[i]; var bb = rim[(i + 1) % n];
-                b.Triangle(c, bb, a, (i % 3 == 0 ? Ice : IceSpike).Lerp(IceDeep, 0.25f), Vector3.Up);
-            }
-        }
-
-        /// <summary>A fish's bones: a spine, ribs, a head.</summary>
-        static void FishBones(MeshBuilder b, Vector3 at, float yaw)
-        {
-            var bone = C("#e8e2d2");
-            var f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)); var s = new Vector3(f.Z, 0, -f.X);
-            b.Cylinder(at - f * 0.2f, at + f * 0.2f, 0.012f, 0.012f, bone, 4, false, false);
-            for (int i = -2; i <= 2; i++)
-            {
-                var p = at + f * (i * 0.06f);
-                b.Cylinder(p, p + s * 0.07f + f * 0.02f, 0.008f, 0.004f, bone, 3, false, false);
-                b.Cylinder(p, p - s * 0.07f + f * 0.02f, 0.008f, 0.004f, bone, 3, false, false);
-            }
-            b.Ellipsoid(at + f * 0.24f, new Vector3(0.04f, 0.03f, 0.05f), bone, 4, 6);
-            b.Triangle(at - f * 0.2f, at - f * 0.29f + s * 0.06f, at - f * 0.29f - s * 0.06f, bone, Vector3.Up);
         }
 
         // ------------------------------------------------------------------ the dark, the lantern
@@ -562,6 +366,17 @@ namespace Hearthwick.Caves
                 var cp = cam.GlobalPosition;
                 CameraCave = Layout.At(cp.X, cp.Y, cp.Z, 0.6f);
                 if (CameraCave != null) camDepth = Depth(CameraCave, cp);
+            }
+            // (what is deep in a cave is seen from in it, and from before its mouth)
+            foreach (var (c, inner) in inners)
+            {
+                bool seen = CameraCave == c;
+                if (!seen && cam != null)
+                {
+                    var off = new P2(cam.GlobalPosition.X - c.Foot.X, cam.GlobalPosition.Z - c.Foot.Z);
+                    seen = off.Length < 55f && off.Dot(c.Dir) < 6f;
+                }
+                if (inner.Visible != seen) inner.Visible = seen;
             }
             var pp = world.Player.GlobalPosition;
             PlayerCave = Layout.At(pp.X, pp.Y + 0.6f, pp.Z, 0.6f);

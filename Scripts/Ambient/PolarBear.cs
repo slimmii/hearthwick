@@ -91,14 +91,27 @@ namespace Hearthwick.Ambient
             return float.IsNaN(f) ? Near : f;
         }
 
-        /// <summary>Somewhere on the floor of the room it is in (kept off its walls).</summary>
-        protected override bool OkAt(P2 p) => Cave != null && Cave.Rooms[room].OnFloor(p.X, p.Z, Cub ? 0.8f : 1.4f);
+        /// <summary>Half as wide as it is, going between the stones.</summary>
+        float Wide => Cub ? 0.35f : 0.65f;
+
+        /// <summary>Somewhere on the floor of the room it is in (kept off its walls): it gets there straight, past the stalagmites, and
+        /// from there to the room's middle, where the ways out of it start.</summary>
+        protected override bool OkAt(P2 p)
+        {
+            if (Cave == null || !Cave.Rooms[room].OnFloor(p.X, p.Z, Cub ? 0.8f : 1.4f) || Cave.Dripstone.Blocks(p.X, p.Z, Wide)) return false;
+            var here = new P2(Position.X, Position.Z);
+            return Cave.Dripstone.Clear(p, Cave.Rooms[room].At, Wide) && (!placed || !Cave.Rooms[room].OnFloor(here.X, here.Z, 0f) || Cave.Dripstone.Clear(here, p, Wide));
+        }
 
         /// <summary>Walks along the tunnels to another room.</summary>
         void GoTo(int to)
         {
             route.Clear();
-            foreach (var w in Cave.Route(room, to)) route.Enqueue(new Vector3(w.X, w.Y, w.Z));
+            var way = Cave.Route(room, to);
+            // (by the room's middle when a stone stands between it and the way out)
+            var mid = Cave.Rooms[room];
+            if (way.Count > 0 && !Cave.Dripstone.Clear(new P2(Position.X, Position.Z), new P2(way[0].X, way[0].Z), Wide)) route.Enqueue(new Vector3(mid.At.X, mid.Floor, mid.At.Z));
+            foreach (var w in way) route.Enqueue(new Vector3(w.X, w.Y, w.Z));
             room = to;
             if (route.Count == 0) { NextState(); return; }
             // the last point is the middle of the room: somewhere off it instead
