@@ -311,8 +311,7 @@ namespace Hearthwick.Horses
         bool DeckAt(Vector3 at, float water)
         {
             var from = new Vector3(at.X, Math.Max(GlobalPosition.Y, water) + 1.5f, at.Z);
-            var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, new Vector3(at.X, water - 0.3f, at.Z), HorseWay.Solid));
-            return hit.Count > 0;
+            return Rays.Hit(GetWorld3D().DirectSpaceState, from, new Vector3(at.X, water - 0.3f, at.Z), HorseWay.Solid, out _);
         }
 
         float SteerToward(Vector3 to, float dt)

@@ -147,14 +147,8 @@ namespace Hearthwick.Player
             var dir = Offset(Yaw, Pitch);
             float dist = far;
             // pull in front of walls and hills
-            var space = GetWorld3D().DirectSpaceState;
-            var q = PhysicsRayQueryParameters3D.Create(smoothPivot, smoothPivot + dir * (far + 0.3f), World.Terrain.LayerWorld | World.Terrain.LayerBuilding);
-            var hit = space.IntersectRay(q);
-            if (hit.Count > 0)
-            {
-                float d = ((Vector3)hit["position"]).DistanceTo(smoothPivot) - 0.35f;
-                dist = Mathf.Clamp(d, 0.6f, far);
-            }
+            if (World.Rays.Hit(GetWorld3D().DirectSpaceState, smoothPivot, smoothPivot + dir * (far + 0.3f), World.Terrain.LayerWorld | World.Terrain.LayerBuilding, out var wall))
+                dist = Mathf.Clamp(wall.DistanceTo(smoothPivot) - 0.35f, 0.6f, far);
             smoothDist = dist < smoothDist ? dist : Mathf.Lerp(smoothDist, dist, 1f - Mathf.Exp(-dt * 4f));
             var pos = smoothPivot + dir * smoothDist;
             // never below the ground (but in a cave), and on the same side of the water's surface as the one it follows:

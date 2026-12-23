@@ -742,10 +742,12 @@ README.md has the overview, controls and the extension points.
   `Task` and `MeshBuilder.Prepare`, which shades the creases on that thread), only `ToMesh` and the nodes on it, a part a
   frame (`SeaRuinsFeature`, `SeaGardenFeature`, `SeaCreaturesFeature`); what a place needs is ready before one gets there.
   A string passed every frame where Godot wants a `StringName` (shader and instance parameters, input actions) goes
-  through `Names.Of`: each conversion leaves a native object to finalise, and they made the collector stop the game for
-  20 ms every few seconds. MCP `hitches` (`clear`, `threshold`, `worst`) lists the long frames since: what each phase took,
-  how much of it on the CPU (little means waiting, often on another program), the features' ticks, the garbage, the
-  pipelines compiled; `--hitches[=ms]` writes them to the log as well.
+  through `Names.Of`: each conversion leaves a native object to finalise, and they made the collector stop the game
+  for 20 ms every few seconds. So does what the engine answers with a Dictionary: a ray cast every frame goes through
+  `Rays.Hit` (`World/Rays.cs`), or its answer is let go of at once (`using`). MCP `hitches` (`clear`, `threshold`,
+  `worst`) lists the long frames since: what each phase took, how much of it on the CPU (little means waiting, often
+  on another program), the features' ticks, the garbage, the pipelines compiled; `--hitches[=ms]` writes them to the
+  log as well.
 - **What nobody sees costs next to nothing** (`World/Sight.cs`): `Sight.Sees(at, radius, height)` says whether something is in
   the main camera's view (widened by 20 degrees, so it is ready before it comes into the picture) or throws its shadow into
   it, `Sight.Patience(..., speed)` how long it may go without a step before anybody could tell (till it has moved on by a

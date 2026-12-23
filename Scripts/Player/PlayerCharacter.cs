@@ -232,9 +232,9 @@ namespace Hearthwick.Player
             float drop = 0f;
             if (IsOnFloor() && !Swimming)
             {
-                var from = GlobalPosition + Vector3.Up * 0.3f;
-                var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, GlobalPosition + Vector3.Down * 0.2f, FloorMask));
-                if (hit.Count > 0) drop = Mathf.Clamp(hit["position"].AsVector3().Y - GlobalPosition.Y, -0.15f, 0.03f);
+                var p = GlobalPosition;
+                if (Rays.Hit(GetWorld3D().DirectSpaceState, p + Vector3.Up * 0.3f, p + Vector3.Down * 0.2f, FloorMask, out var floor))
+                    drop = Mathf.Clamp(floor.Y - p.Y, -0.15f, 0.03f);
             }
             rigDrop = Mathf.Lerp(rigDrop, drop, 1f - Mathf.Exp(-dt * 25f));
             Rig.Position = new Vector3(0, rigDrop, 0);

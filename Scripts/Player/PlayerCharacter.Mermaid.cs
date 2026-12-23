@@ -40,8 +40,7 @@ namespace Hearthwick.Player
         void FeelFloor()
         {
             var p = GlobalPosition;
-            var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(p + Vector3.Up * 0.5f, p + Vector3.Down * 1.6f, FloorMask));
-            Rig.TailRoom = hit.Count > 0 ? hit["position"].AsVector3().Y - p.Y : float.NaN;
+            Rig.TailRoom = World.Rays.Hit(GetWorld3D().DirectSpaceState, p + Vector3.Up * 0.5f, p + Vector3.Down * 1.6f, FloorMask, out var floor) ? floor.Y - p.Y : float.NaN;
         }
     }
 }

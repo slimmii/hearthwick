@@ -53,9 +53,7 @@ namespace Hearthwick.Player
             float ground = w.Terrain.HeightAt(p), water = w.Terrain.WaterAt(p.X, p.Z);
             if (!float.IsNaN(water)) ground = Math.Max(ground, water);
             if (p.Y - ground < clear) return "too low";
-            var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(p + Vector3.Up * 0.1f, p + Vector3.Down * clear, FloorMask));
-            if (hit.Count > 0) return "too low";
-            return null;
+            return World.Rays.Hit(GetWorld3D().DirectSpaceState, p + Vector3.Up * 0.1f, p + Vector3.Down * clear, FloorMask, out _) ? "too low" : null;
         }
 
         /// <summary>Opens the wing (when it can be: GlideProblem). True when it did.</summary>

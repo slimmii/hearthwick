@@ -178,7 +178,9 @@ namespace Hearthwick.World
                 if (built)
                 {
                     ray.From = new Vector3(x, h + 1.3f, z); ray.To = new Vector3(x, h + 0.09f, z);
-                    if (space.IntersectRay(ray).Count > 0) continue;
+                    // (let go of at once, as in Rays: there are dozens a frame while one rides)
+                    using var hit = space.IntersectRay(ray);
+                    if (hit.Count > 0) continue;
                 }
                 var up = hf.Normal(x, z);
                 var basis = new Basis(new Quaternion(Vector3.Up, new Vector3(up.X, up.Y, up.Z).Normalized())) * new Basis(Vector3.Up, turn);
