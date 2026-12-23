@@ -1,6 +1,6 @@
-// The ground's meshes (32 x 44 chunks of 64 m, painted with vertex colours: meadow greens, sand at the water and along
+// The ground's meshes (32 x 54 chunks of 64 m, painted with vertex colours: meadow greens, sand at the water and along
 // the beaches, rock on steep slopes and cliffs, snow on the peaks, dirt roads, cobbled plazas and streets, the railway's
-// gravel bed and paved platforms), its collision (one HeightMapShape3D) and the water (a sheet at sea level that runs on
+// gravel bed and paved platforms), its collision (one body of square heightmaps) and the water (a sheet at sea level that runs on
 // to the horizon, and a ribbon along every river). Where a cave of the mountains opens (Caves/Model/CaveLayout.cs) the
 // ground has a hole: its cells are left out of the mesh (a skirt hangs from the hole's rim) and its samples out of the
 // collision, and the cave's own mesh brings the ground back there (Caves/CavesFeature.cs). Far off a chunk is drawn from a
@@ -20,7 +20,7 @@ namespace Hearthwick.World
         public const int ChunkCells = 32;
 
         public Heightfield HF { get; private set; }
-        /// <summary>The ground's collision body (the heightmap).</summary>
+        /// <summary>The ground's collision body: a heightmap for every tile of the world (TileCells).</summary>
         public StaticBody3D Body { get; private set; }
         /// <summary>The ground's material (the caves' mouths draw their piece of ground with it).</summary>
         public ShaderMaterial GroundMaterial => groundMat;
@@ -28,8 +28,15 @@ namespace Hearthwick.World
         public Hearthwick.Caves.CaveLayout Caves { get; private set; }
         ShaderMaterial groundMat, waterMat;
         readonly Dictionary<(int, int), (MeshInstance3D Near, MeshInstance3D Far)> chunkNodes = new();
-        HeightMapShape3D heightShape;
-        float[] heightData;
+        /// <summary>Cells per side of a collision tile (neighbours share their border samples). The physics only takes a square
+        /// heightmap as one; any other it turns into a mesh of all its triangles, and the whole world's (1025 x 1729 samples) took
+        /// it over four seconds, at the start and again for every plot that came or went. A tile takes about a millisecond, and a
+        /// plot lies on four at most. They are shapes of one body, not a body each, so that nobody stumbles where two of them
+        /// meet: the physics evens out the edges between the triangles of one body only.</summary>
+        const int TileCells = 64;
+        HeightMapShape3D[] tiles;
+        int tilesX;
+        readonly HashSet<int> staleTiles = new();
 
         /// <summary>Builds the ground, the sea and the collision at once (the loading screen goes by Prepare, AddRows, Finish).</summary>
         public void Build(Heightfield hf)
@@ -124,20 +131,33 @@ namespace Hearthwick.World
                 }
             RedoBlocks();
             if (groundTex != null) { WriteGround(r.Z0, r.Z1); groundImg.SetData(HF.NX, HF.NZ, false, Image.Format.Rh, groundBytes); groundTex.Update(groundImg); }
-            if (heightShape == null) return;
-            int n = HF.NX;
-            for (int iz = r.Z0; iz <= r.Z1; iz++)
-                for (int ix = r.X0; ix <= r.X1; ix++) heightData[iz * n + ix] = Caves != null && Caves.Marked.Contains(iz * n + ix) ? float.NaN : HF.H[iz * n + ix] * 0.5f;
+            if (tiles == null) return;
+            // (a sample on the border of two tiles is in both)
+            for (int tz = Math.Max(0, r.Z0 - 1) / TileCells; tz <= Math.Min(tiles.Length / tilesX - 1, r.Z1 / TileCells); tz++)
+                for (int tx = Math.Max(0, r.X0 - 1) / TileCells; tx <= Math.Min(tilesX - 1, r.X1 / TileCells); tx++) staleTiles.Add(tz * tilesX + tx);
             if (collision) CommitCollision();
         }
 
-        /// <summary>Hands the heights Refresh copied to the physics (the whole shape is rebuilt: ~0.1 s, so batch it).</summary>
+        /// <summary>Hands the physics the heights of the tiles Refresh found changed.</summary>
         public void CommitCollision()
         {
-            if (heightShape == null) return;
+            if (staleTiles.Count == 0) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            heightShape.MapData = heightData;
-            if (sw.ElapsedMilliseconds > 20) GD.Print($"[terrain] collision updated in {sw.ElapsedMilliseconds} ms");
+            foreach (int t in staleTiles) tiles[t].MapData = TileHeights(t);
+            if (sw.ElapsedMilliseconds > 20) GD.Print($"[terrain] collision of {staleTiles.Count} tiles updated in {sw.ElapsedMilliseconds} ms");
+            staleTiles.Clear();
+        }
+
+        /// <summary>A collision tile's heights, row by row: halved, as a heightmap shape's cells are 1 unit and it is scaled by 2
+        /// every way, and none (NaN: the physics leaves out the triangles there) over the caves' mouths, which bring their own ground.</summary>
+        float[] TileHeights(int t)
+        {
+            const int side = TileCells + 1;
+            var data = new float[side * side];
+            for (int j = 0, a = 0; j < side; j++)
+                for (int i = 0, k = (t / tilesX * TileCells + j) * HF.NX + t % tilesX * TileCells; i < side; i++, k++, a++)
+                    data[a] = Caves != null && Caves.Marked.Contains(k) ? float.NaN : HF.H[k] * 0.5f;
+            return data;
         }
 
         /// <summary>A chunk's mesh. The near one has the roads and the cobbles apart (Edge: GroundLook.Road, Cobble); the far one,
@@ -459,20 +479,21 @@ namespace Hearthwick.World
 
         void BuildCollision()
         {
-            int n = HF.NX, nz = HF.NZ;
-            var data = new float[n * nz];
-            // uniform scale 2 (a heightmap shape's cells are 1 unit): heights halved
-            for (int i = 0; i < data.Length; i++) data[i] = HF.H[i] * 0.5f;
-            // (the caves' mouths: no ground there, the caves bring their own; Jolt leaves out a NaN sample's triangles)
-            if (Caves != null) foreach (int k in Caves.Marked) data[k] = float.NaN;
-            var shape = new HeightMapShape3D { MapWidth = n, MapDepth = nz, MapData = data };
-            heightShape = shape;
-            heightData = data;
-            // (the shape is centred on its body: the world's middle lies off the origin, by half the mountains less half the open sea)
-            var body = new StaticBody3D { Name = "TerrainBody", CollisionLayer = LayerWorld, CollisionMask = 0, Position = new Vector3(0, 0, (WorldLayout.MinZ + WorldLayout.MaxZ) * 0.5f) };
+            int nx = HF.NX - 1, nz = HF.NZ - 1;
+            if (nx % TileCells != 0 || nz % TileCells != 0) throw new InvalidOperationException($"{nx} x {nz} cells of ground are not a whole number of collision tiles of {TileCells}");
+            tilesX = nx / TileCells;
+            tiles = new HeightMapShape3D[tilesX * (nz / TileCells)];
+            var body = new StaticBody3D { Name = "TerrainBody", CollisionLayer = LayerWorld, CollisionMask = 0 };
+            for (int t = 0; t < tiles.Length; t++)
+            {
+                tiles[t] = new HeightMapShape3D { MapWidth = TileCells + 1, MapDepth = TileCells + 1, MapData = TileHeights(t) };
+                // (a heightmap shape is centred on where it is put)
+                var mid = new Vector3(Heightfield.WorldX(t % tilesX * TileCells + TileCells / 2), 0f, Heightfield.WorldZ(t / tilesX * TileCells + TileCells / 2));
+                uint owner = body.CreateShapeOwner(body);
+                body.ShapeOwnerSetTransform(owner, new Transform3D(Basis.FromScale(Vector3.One * WorldLayout.Cell), mid));
+                body.ShapeOwnerAddShape(owner, tiles[t]);
+            }
             Body = body;
-            var cs = new CollisionShape3D { Shape = shape, Scale = new Vector3(WorldLayout.Cell, WorldLayout.Cell, WorldLayout.Cell) };
-            body.AddChild(cs);
             AddChild(body);
         }
 

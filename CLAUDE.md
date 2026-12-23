@@ -301,6 +301,9 @@ README.md has the overview, controls and the extension points.
   Their pads are stamped into the heights from `Heightfield.Pristine`, `Terrain.Refresh` redraws only the touched chunks,
   and `Events.GroundChanged` (a `GroundChange`) tells features to lift, lower or hide what they put on the ground
   (`Instancer.Adjust`, `StaticShapes.Adjust`). Anything new standing on the ground should listen to it.
+  The ground's collision (`Terrain.Body`) is one body of square heightmaps (`TileCells`, 64 cells a side: the world must stay a
+  whole number of them), of which only the touched ones are made again: the physics turns a heightmap that is not square into a
+  mesh, and the whole world's took over four seconds for every plot.
 - Look at a seed without the game: `cd Tests/ModelTest && dotnet run -c Release -- --world-only --seed=N --map=x.png`
   (`--sites` lists towns, set pieces, roads and bridges).
 
