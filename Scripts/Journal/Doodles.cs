@@ -528,6 +528,28 @@ namespace Hearthwick.Journal
                     k.L(0.1f, 0.86f, 0.3f, 0.74f, 0.46f, 0.84f, 0.66f, 0.7f, 0.9f, 0.86f);
                     break;
                 }
+                case "moon_dance":
+                {
+                    // a water lily open on its leaf, an elf turning on one toe in the middle of it, the full moon behind
+                    k.E(0.72f, 0.26f, 0.17f, 0.17f);
+                    k.E(0.46f, 0.32f, 0.075f, 0.075f);
+                    k.L(0.46f, 0.4f, 0.4f, 0.55f, 0.45f, 0.58f, 0.49f, 0.55f, 0.54f, 0.58f, 0.46f, 0.4f);
+                    k.L(0.44f, 0.44f, 0.34f, 0.36f, 0.33f, 0.24f); k.L(0.48f, 0.44f, 0.58f, 0.4f, 0.64f, 0.33f);
+                    k.L(0.46f, 0.57f, 0.46f, 0.72f); k.L(0.5f, 0.57f, 0.57f, 0.63f, 0.48f, 0.66f);
+                    k.C(0.46f, 0.76f, 0.38f, 0.7f, 0.38f, 0.6f); k.C(0.38f, 0.6f, 0.3f, 0.64f, 0.27f, 0.74f);
+                    k.C(0.3f, 0.66f, 0.18f, 0.64f, 0.12f, 0.68f, 0.22f, 0.8f, 0.46f, 0.84f, 0.7f, 0.8f, 0.8f, 0.68f, 0.74f, 0.64f, 0.62f, 0.66f);
+                    k.C(0.46f, 0.76f, 0.54f, 0.7f, 0.56f, 0.64f); k.C(0.55f, 0.61f, 0.62f, 0.65f, 0.65f, 0.74f);
+                    if (!done) break;
+                    // her wings, her ear, a smile, a wreath
+                    k.C(0.42f, 0.46f, 0.26f, 0.42f, 0.2f, 0.48f, 0.28f, 0.55f, 0.42f, 0.49f); k.C(0.5f, 0.47f, 0.64f, 0.45f, 0.7f, 0.51f, 0.63f, 0.56f, 0.5f, 0.5f);
+                    k.L(0.39f, 0.33f, 0.33f, 0.3f, 0.4f, 0.29f); k.L(0.53f, 0.33f, 0.59f, 0.3f, 0.52f, 0.29f);
+                    k.C(0.43f, 0.35f, 0.46f, 0.37f, 0.49f, 0.35f); k.C(0.4f, 0.28f, 0.46f, 0.26f, 0.52f, 0.28f);
+                    k.C(0.04f, 0.88f, 0.24f, 0.84f, 0.5f, 0.9f, 0.76f, 0.85f, 0.96f, 0.89f);
+                    foreach (var (x, y) in new[] { (0.14f, 0.2f), (0.22f, 0.36f), (0.88f, 0.52f) }) { k.L(x - 0.025f, y, x + 0.025f, y); k.L(x, y - 0.025f, x, y + 0.025f); }
+                    k.Fill(gold, -40f, true, 0.55f, 0.26f, 0.6f, 0.14f, 0.72f, 0.09f, 0.84f, 0.14f, 0.89f, 0.26f, 0.84f, 0.38f, 0.72f, 0.43f, 0.6f, 0.38f);
+                    k.Fill(Palette.Hex("#d77fa3"), 35f, true, 0.12f, 0.68f, 0.38f, 0.62f, 0.46f, 0.74f, 0.56f, 0.64f, 0.8f, 0.68f, 0.7f, 0.8f, 0.46f, 0.84f, 0.22f, 0.8f);
+                    break;
+                }
                 case "rainbow":
                 {
                     // the bow, a line for each colour, out of a cloud and down behind a hill

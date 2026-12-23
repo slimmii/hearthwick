@@ -9,6 +9,20 @@ namespace Hearthwick.UI
 {
     public static class Icons
     {
+        /// <summary>The icon of a phase of the moon (Moonlight/Model/Moon.cs).</summary>
+        public static string Moon(int phase) => "moon" + phase;
+
+        static string Phase(int p)
+        {
+            const string ring = "<circle cx='12' cy='12' r='8'/>";
+            if (p == 0) return "<circle cx='12' cy='12' r='8' %/>";
+            if (p == 4) return ring + "<circle cx='9.5' cy='10' r='1.7' ~/><circle cx='14.5' cy='13.5' r='2.2' ~/><circle cx='13.7' cy='8' r='.6' %/>";
+            // from the top down the dark side's rim, and back up along the edge of the light
+            bool wax = p < 4, most = p is 1 or 7;
+            string rx = p is 2 or 6 ? "0.01" : most ? "2.6" : "4.8";     // (fatter than they are: they are drawn small)
+            return ring + $"<path d='M12 4A8 8 0 0 {(wax ? 0 : 1)} 12 20A{rx} 8 0 0 {(wax == most ? 0 : 1)} 12 4z' %/>";
+        }
+
         static readonly Dictionary<string, string> All = new()
         {
             // the pages and what one can do
@@ -35,6 +49,8 @@ namespace Hearthwick.UI
             // the time of day
             ["sun"] = "<circle cx='12' cy='12' r='4' ~/><path d='M12 2.800v2M12 19.200v2M2.8 12h2M19.2 12h2M5.5 5.500l1.4 1.400M17.1 17.100l1.4 1.400M5.5 18.500l1.4-1.400M17.1 6.900l1.4-1.4'/>",
             ["moon"] = "<path d='M19.5 14.500A8 8 0 0 1 9.5 4.500a8 8 0 1 0 10 10z' ~/><path d='M16.5 5v3M15 6.500h3'/>",
+            // (the moon's phases: what is dark of it is inked)
+            ["moon0"] = Phase(0), ["moon1"] = Phase(1), ["moon2"] = Phase(2), ["moon3"] = Phase(3), ["moon4"] = Phase(4), ["moon5"] = Phase(5), ["moon6"] = Phase(6), ["moon7"] = Phase(7),
             ["dusk"] = "<path d='M7.5 16a4.5 4.5 0 0 1 9 0z' ~/><path d='M3 16h18M7 19.500h10M12 6.500v2M4.8 9.300l1.4 1.300M19.2 9.300l-1.4 1.3'/>",
             // the weather
             ["cloud"] = "<path d='M7 18.500a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 9.200a4.700 4.700 0 0 1 0 9.300z' ~/>",

@@ -46,6 +46,9 @@ namespace Hearthwick.Characters
         /// <summary>Worn as a mermaid now (only in the copy a rig builds from, CharacterRig.Mermaid; never saved or sent): the
         /// hat and the outfit are the mermaid's.</summary>
         public bool AsMermaid;
+        /// <summary>An elf of the water lilies (CharacterParts.Elf.cs): what it wears in place of the outfit and the hat, and its ears
+        /// (only in the look a rig is built from; never saved, sent or cloned).</summary>
+        public ElfLook Elf;
 
         public Appearance Clone() => FromJson(ToJson());
 

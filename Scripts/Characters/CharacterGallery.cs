@@ -124,6 +124,21 @@ namespace Hearthwick.Characters
                     }
                     break;
                 }
+                case "elves":
+                {
+                    // the elves of the water lilies, and what they dance (elves:dance)
+                    if (ids == "dance")
+                    {
+                        for (int k = 0; k < 10; k++)
+                        {
+                            float at = Hearthwick.Moonlight.Model.LilyNight.Dance + (1.3f + k * 2.75f) / 60f;
+                            l.Add(new Item($"{k * 2.75f + 1.3f:0.0} s", Hearthwick.Moonlight.LilyElves.Look(k), r => { r.Pose = RigPose.Dance; r.Dance = Hearthwick.Moonlight.Model.LilyNight.At(at, 1, 6).Pose; Hearthwick.Moonlight.LilyElves.AddWings(r); }));
+                        }
+                        break;
+                    }
+                    for (int k = 0; k < 7; k++) l.Add(new Item("elf " + k, Hearthwick.Moonlight.LilyElves.Look(k), r => Hearthwick.Moonlight.LilyElves.AddWings(r)));
+                    break;
+                }
                 case "poses":
                 {
                     var poses = new (string name, string outfit, string hair, string extra, Action<CharacterRig> setup)[]

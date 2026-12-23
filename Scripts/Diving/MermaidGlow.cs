@@ -101,7 +101,7 @@ namespace Hearthwick.Diving
             Wake(dt, eye);
         }
 
-        // ---------------------------------------------------------------- who glows
+        // ---------------------------------------------------------------- who glows (the plankton of a trail the brighter, the less moon there is)
 
         void Gather(float dt, Vector3 eye)
         {
@@ -191,7 +191,7 @@ namespace Hearthwick.Diving
                     Add(new Speck
                     {
                         At = at, Vel = Any(0.16f) + (behind ? (now - was) / Mathf.Max(dt, 0.001f) * 0.05f : default), Life = Mathf.Lerp(1.8f, 5f, Rnd()),
-                        Size = Mathf.Lerp(0.022f, 0.06f, Rnd() * Rnd()), Phase = Rnd(), Bright = Mathf.Lerp(0.3f, 1.5f, g.Dark), C = c,
+                        Size = Mathf.Lerp(0.022f, 0.06f, Rnd() * Rnd()), Phase = Rnd(), Bright = Mathf.Lerp(0.3f, 1.5f, g.Dark) * Mathf.Lerp(1.4f, 0.85f, world.Time.MoonLit), C = c,
                     });
                 }
             }

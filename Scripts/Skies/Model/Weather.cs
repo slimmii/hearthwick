@@ -5,9 +5,11 @@
 //
 // The days fall into spells of about five hours, each of a kind drawn from the seed, one running into the next. Rain only
 // falls out of a closed sky: the clouds gather first and break up after. Some mornings mist lies over the land till the
-// sun has burnt it off. A new world begins on a fair day.
+// sun has burnt it off. A new world begins on a fair day, and the night of a full moon is always clear (what comes out for
+// one, the lilies of Mirror Lake, is only there every eighth night: Moonlight/Model/Moon.cs).
 using System;
 using System.Collections.Generic;
+using Hearthwick.Moonlight.Model;
 
 namespace Hearthwick.Skies.Model
 {
@@ -80,10 +82,22 @@ namespace Hearthwick.Skies.Model
 
         static bool IsWet(SkyKind k) => k >= SkyKind.Drizzle;
 
-        /// <summary>The kind of spell k. After two wet spells it clears up, whatever was drawn.</summary>
+        /// <summary>From when to when the sky is clear on the night of a full moon (hours on the clock of the day it begins on).</summary>
+        const float ClearFrom = 21.5f, ClearTo = 27.5f;
+
+        /// <summary>Whether a spell (or its turn into the next) reaches into the night of a full moon.</summary>
+        static bool Moonlit(float from, float to)
+        {
+            for (int n = (int)MathF.Floor(from / 24f) - 1; n * 24f + ClearFrom < to + Turn; n++)
+                if (Moon.PhaseOf(n) == Moon.FullMoon && from - Turn < n * 24f + ClearTo) return true;
+            return false;
+        }
+
+        /// <summary>The kind of spell k. After two wet spells it clears up, whatever was drawn, and so it does for a full moon.</summary>
         static SkyKind KindOf(int seed, int k)
         {
             if (Start(seed, k) < FairUntil) return SkyKind.Fair;
+            if (Moonlit(Start(seed, k), Start(seed, k + 1))) return SkyKind.Sunny;
             var kind = Drawn(seed, k);
             return IsWet(kind) && IsWet(Drawn(seed, k - 1)) && IsWet(Drawn(seed, k - 2)) ? SkyKind.Sunny : kind;
         }

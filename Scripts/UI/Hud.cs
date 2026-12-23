@@ -111,7 +111,7 @@ namespace Hearthwick.UI
             if (!on) return;
             clock.Text = w.Time.Clock;
             day.Text = Loc.F("Day {0}", w.Time.Day);
-            string icon = w.Time.Hour is < 5.5f or >= 21f ? "moon" : w.Time.Hour is < 8f or >= 18f ? "dusk" : "sun";
+            string icon = w.Time.Hour is < 5.5f or >= 21f ? Icons.Moon(w.Time.MoonPhase) : w.Time.Hour is < 8f or >= 18f ? "dusk" : "sun";
             if (icon != hourShown) { hourShown = icon; hourIcon.Texture = Icons.Get(icon, 22, UiTheme.Brown); }
             // (beside it the weather, when there is any)
             string sky = w.Feature<Skies.WeatherFeature>()?.Icon;
@@ -119,8 +119,8 @@ namespace Hearthwick.UI
             if (sky != null && sky != skyShown) { skyShown = sky; skyIcon.Texture = Icons.Get(sky, 22, UiTheme.Brown); }
         }
 
-        /// <summary>The day, the hour and the place, for the menu.</summary>
-        public static string When(GameWorld w) => $"{Loc.F("Day {0}", w.Time.Day)}  ·  {w.Time.Clock}{(w.Feature<Skies.WeatherFeature>() is { } sky && Skies.WeatherFeature.Shown ? $"  ·  {Loc.T(sky.Named)}" : "")}\n{UiRoot.Instance?.Hud.region.Text}";
+        /// <summary>The day, the hour, the weather, at night the moon, and the place, for the menu.</summary>
+        public static string When(GameWorld w) => $"{Loc.F("Day {0}", w.Time.Day)}  ·  {w.Time.Clock}{(w.Feature<Skies.WeatherFeature>() is { } sky && Skies.WeatherFeature.Shown ? $"  ·  {Loc.T(sky.Named)}" : "")}{(w.Time.Night > 0.5f ? $"  ·  {Loc.T(Moonlight.Model.Moon.Name(w.Time.MoonPhase))}" : "")}\n{UiRoot.Instance?.Hud.region.Text}";
 
         /// <summary>The name of a place (or an arrival) at the top of the window, for a few seconds.</summary>
         public void ShowBanner(string text) => banner.Show(text);

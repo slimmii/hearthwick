@@ -346,7 +346,7 @@ namespace Hearthwick.Characters
         }
 
         // the head sampled along each meridian depends only on the crown's tilt, the bald top and the column count: cached
-        static readonly Dictionary<(int, int, int, int), (Vector3[] H, Vector3[] N)> meridians = new();
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int, int, int), (Vector3[] H, Vector3[] N)> meridians = new();
         const int K = 64;
 
         (Vector3[] H, Vector3[] N) Meridians(int cols, Basis basis, float th0)
@@ -365,7 +365,7 @@ namespace Hearthwick.Characters
                     (H[j * (K + 1) + k], N[j * (K + 1) + k]) = HeadShape.AtDir(d);
                 }
             }
-            lock (meridians) meridians[key] = (H, N);
+            meridians[key] = (H, N);
             return (H, N);
         }
 

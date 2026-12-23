@@ -208,6 +208,12 @@ namespace Hearthwick.World
         /// <summary>0 by day .. 1 at night.</summary>
         public float Night { get; private set; }
 
+        /// <summary>The moon this night (Moonlight/Model/Moon.cs: 0 new, 4 full), and how much of its disc is lit (0..1).</summary>
+        public int MoonPhase => MoonForce >= 0 ? MoonForce : Moonlight.Model.Moon.Phase(Day, Hour);
+        public float MoonLit => Moonlight.Model.Moon.Lit(MoonPhase);
+        /// <summary>The look of this phase every night (--moon=0..7); the lilies go by the real one. Negative: as the day has it.</summary>
+        public int MoonForce = Args.Has("moon") ? Mathf.Clamp((int)Args.GetFloat("moon", 4f), 0, 7) : -1;
+
         /// <summary>How bright the northern lights stand in the sky the camera sees (0 none .. 1): at night only, on the
         /// nights they play, and only from the north.</summary>
         public float Aurora { get; private set; }
@@ -252,6 +258,10 @@ namespace Hearthwick.World
             float sunAz = Mathf.Lerp(-100f, 100f, Mathf.Clamp(dayT, -0.2f, 1.2f));
             bool day = Hour >= 5.6f && Hour <= 20.4f;
             Night = day ? Mathf.Clamp(1f - Mathf.Min(Hour - 5.6f, 20.4f - Hour) / 1.2f, 0f, 1f) : 1f;
+            // (a full moon throws shadows, without one the night is the stars' own: darker, never too dark to walk about in)
+            float moonLit = MoonLit;
+            energy *= Mathf.Lerp(1f, Mathf.Lerp(0.5f, 1.4f, moonLit), Night);
+            ambE *= Mathf.Lerp(1f, Mathf.Lerp(0.87f, 1.06f, moonLit), Night);
             float nightT = Hour >= 20f ? (Hour - 20f) / 10f : (Hour + 4f) / 10f;
             float moonEl = Mathf.Sin(Mathf.Clamp(nightT, 0f, 1f) * Mathf.Pi) * 50f + 10f;
             float moonAz = Mathf.Lerp(-80f, 80f, nightT);
@@ -279,6 +289,8 @@ namespace Hearthwick.World
                 CloudLit = CloudLit.Lerp(Tone(Slate, bright * (1f - 0.3f * dark)), grey * 0.9f);
                 CloudShade = CloudShade.Lerp(Tone(Slate, bright * 0.7f * (1f - 0.36f * dark)), grey * 0.9f);
             }
+            float onClouds = Mathf.Lerp(1f, Mathf.Lerp(0.8f, 1.12f, moonLit), Night);
+            CloudLit *= new Color(onClouds, onClouds, onClouds);
             // rims glow in the colour of the light: warm from the sun, silvery from the moon
             CloudRim = light.Lightened(0.2f) * Mathf.Clamp(energy * 1.1f, 0.6f, 1f);
             SunDir = sunDir; MoonDir = moonDir;
@@ -422,6 +434,8 @@ namespace Hearthwick.World
             skyMat.SetShaderParameter(Names.Of("night"), Night);
             skyMat.SetShaderParameter(Names.Of("sun_dir"), SunDir);
             skyMat.SetShaderParameter(Names.Of("moon_dir"), MoonDir);
+            skyMat.SetShaderParameter(Names.Of("moon_phase"), MoonPhase / (float)Moonlight.Model.Moon.Nights);
+            skyMat.SetShaderParameter(Names.Of("starlight"), Mathf.Lerp(1.4f, 0.8f, MoonLit));
             skyMat.SetShaderParameter(Names.Of("light_dir"), LightDir);
             Dome?.Show(skyMat, Drift);
             skyMat.SetShaderParameter(Names.Of("sky_clock"), (float)skyClock);

@@ -279,6 +279,7 @@ README.md has the overview, controls and the extension points.
     Fog, Drizzle, Rain, Thunder; how often is `Odds`), passing from one to the next over a while; the first day is fair, two wet
     spells are followed by the sun, mist lies on some mornings, the ground dries over `Drying` hours, and `Rainbow` is rain just gone by
     under clouds that break up. `Tests/ModelTest -- --weather` prints a week and the shares over 30 seeds.
+  - The night of a full moon is always clear (`Weather.Moonlit`).
   - `WeatherFeature` (`weather`) turns it into what is over the camera (`Here`; the valley's is `Valley`, whatever is shown): in the
     snowy north the snowfall makes the sky (`Weather.Snowy`), it does not rain there. `DayNight.Weather` is where others read it. It
     is a look: nothing in play depends on it, so each player may turn it off (`GraphicsPreset.Weather`: off is always a fair sky,
@@ -297,6 +298,22 @@ README.md has the overview, controls and the extension points.
     (`Model/RainSounds.cs`; *Weather sounds* in the menu's settings). *The rainbow* (`Rainbow.cs`) is a ring opposite the sun, in front of the mountains;
     seeing one is the deed `rainbow`. The plaque with the hour has an icon for the weather (`WeatherFeature.Icon`).
   - What is see-through is drawn in this order: the water (`RenderPriority` -2), the wall of cloud (-1), the rest (0 and up).
+- **The moon and the water lilies** (`Moonlight/`): `Model/Moon.cs` (engine-free) is the moon's phase, a function of the shared clock
+  (eight nights a round, one phase from dusk till dawn, full on a new world's third night), so nothing is sent or saved. Ask `Moon.Full`
+  / `DayNight.MoonLit` for what goes by it. `DayNight` lights the night by it (brighter at full; at new moon darker, with more stars and,
+  in `MermaidGlow`, brighter plankton), `sky.gdshader` shades the disc, the plaque has an icon a phase (`Icons.Moon`).
+  Water lilies (`LilyMeshes.cs`; `Shaders/lily.gdshader`: one mesh bent between shut and open by the hour alone, its `opened` in step with
+  `LilyNight.Open`) lie on the lily pads (`Vegetation.Pads`), and seven great ones, solid, in the lee of a bank of Mirror Lake
+  (`Model/LilyGrove.cs`, engine-free, from the seed and the generated ground; the world plan keeps off its `Bank`, plants off both). They
+  are shut except on the night of a full moon, when they open at midnight and seven elves dance (`Model/LilyNight.cs`: the timeline and
+  every figure, a function of the hour, so all games see the same; the waltz is `Model/MoonWaltz.cs`, made in code). To have watched them is the
+  deed `moon_dance`. The elves are ordinary rigs (`LilyElves.cs`, `RigPose.Dance`, `CharacterRig.Dance`) in petals: `Appearance.Elf` (an `ElfLook`,
+  in no save and no registry; the parts in `CharacterParts.Elf.cs`). They are there only on such a night with the camera near, and their
+  parts are built off the main thread: `CharacterRig.Bake(look)`, then `Build(look, parts)` (3 ms in place of 200; for anybody who turns
+  up in play). A part of the figure is a case of `CharacterRig.BuildPart`. Sketched in `tools/blender_sketch/lilyelves.py`.
+  `Tests/ModelTest -- --lilies` (`--seeds=a-b`) puts the grove down on 30 seeds; the default run checks the dance (nobody jumps or shares a
+  lily). `--moon=0..7` holds the moon's look for a run, `--character-gallery=elves[:dance]`. MCP `moon` (`phase`: on to the next night with it,
+  `hour`, `go`: the bank, `look`, `open`), `game_state.moon`.
 - Player plots (`Plots.cs`, `Building/PlotsFeature.cs`) are lots added at runtime (`WorldLayout.AddLot`, `LotSite.Custom`).
   Their pads are stamped into the heights from `Heightfield.Pristine`, `Terrain.Refresh` redraws only the touched chunks,
   and `Events.GroundChanged` (a `GroundChange`) tells features to lift, lower or hide what they put on the ground

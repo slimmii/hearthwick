@@ -33,6 +33,7 @@ namespace Hearthwick.Characters
         {
             var sleeve = o.Sleeve(a);
             var fore = o.Forearm?.Invoke(a);
+            if (a.Elf != null) BuildElfSleeve(b, a, wrist: false);
             Patterned(b, o.SleevePattern, () => b.Sphere(Vector3.Zero, ArmR + 0.004f, sleeve, 10, 16));
             if (o.Pauldrons)
             {
@@ -77,6 +78,7 @@ namespace Hearthwick.Characters
             var sleeve = o.Sleeve(a);
             var fore = o.WideSleeves ? sleeve : o.Forearm?.Invoke(a) ?? sleeve;
             var wrist = new Vector3(0, -ForearmLen, 0);
+            if (a.Elf != null) BuildElfSleeve(b, a, wrist: true);
             Patterned(b, o.Forearm == null ? o.SleevePattern : null, () =>
             {
                 b.Sphere(Vector3.Zero, ElbowR, fore, 10, 16);
@@ -206,6 +208,7 @@ namespace Hearthwick.Characters
         /// <summary>A shoe under the ankle pivot: a rounded upper on a darker sole, by style.</summary>
         public static void BuildFoot(MeshBuilder b, Appearance a, OutfitPart o, int side)
         {
+            if (o.Shoes == "leaf") { BuildLeafShoe(b); return; }
             var shoe = a.ShoeC;
             float sy = SoleY;
             string style = o.Shoes;

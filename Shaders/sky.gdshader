@@ -21,6 +21,8 @@ uniform vec3 cloud_rim : source_color = vec3(1.0, 0.95, 0.85);
 uniform float night = 0.0;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec3 moon_dir = vec3(0.0, -1.0, 0.0);
+uniform float moon_phase = 0.5;				// 0 new, 0.25 the first quarter, 0.5 full, 0.75 the last (Moonlight/Model/Moon.cs)
+uniform float starlight = 1.0;				// the stars stand out the more, the less moon there is
 uniform vec3 light_dir = vec3(0.3, 0.85, 0.4);	// what lights the clouds: the sun, or the moon at night
 uniform float sky_clock = 0.0;				// seconds, wrapped at an hour (twinkling)
 uniform float grey = 0.0;					// a closed sky: neither sun nor stars come through its haze
@@ -125,7 +127,7 @@ void sky() {
 
 	// night: stars and a moon with soft grey seas
 	if (night > 0.01) {
-		if (h > -0.02 && !AT_CUBEMAP_PASS) col += stars(d) * night * smoothstep(0.0, 0.3, h);
+		if (h > -0.02 && !AT_CUBEMAP_PASS) col += stars(d) * night * starlight * smoothstep(0.0, 0.3, h);
 		float mang = sqrt(2.0 * max(1.0 - dot(d, moon), 0.0));
 		float mdisc = (1.0 - smoothstep(0.034, 0.038, mang)) * above;
 		vec3 mx = normalize(cross(moon, vec3(0.0, 1.0, 0.0)));
@@ -133,9 +135,16 @@ void sky() {
 		vec2 muv = vec2(dot(d, mx), dot(d, my)) / 0.036;
 		float seas = hw_vnoise(muv * 1.6 + 3.0) * 0.6 + hw_vnoise(muv * 3.4 + 8.0) * 0.4;
 		vec3 mcol = mix(vec3(1.0, 0.97, 0.88), vec3(0.64, 0.67, 0.8), smoothstep(0.42, 0.68, seas));
-		mcol *= 0.82 + 0.18 * sqrt(max(1.0 - dot(muv, muv), 0.0));
-		col = mix(col, mcol * 1.05, mdisc * night);
-		col += vec3(0.55, 0.65, 1.0) * (exp(-mang * 25.0) * 0.22 + exp(-mang * 5.0) * 0.06) * night * above;
+		float mz = sqrt(max(1.0 - dot(muv, muv), 0.0));
+		mcol *= 0.82 + 0.18 * mz;
+		// a ball in the sun's light, which comes round it from one night to the next: waxing it is the right side that is lit (its
+		// west), the whole of it leaning a little; the rest is as dark as the sky, with a breath of the earth's own light on it
+		float turn = moon_phase * TAU, share = 0.5 - 0.5 * cos(turn);
+		vec2 lean = vec2(muv.x * 0.94 + muv.y * 0.34, muv.y * 0.94 - muv.x * 0.34);
+		float mlit = smoothstep(-0.05, 0.2, dot(vec3(lean, mz), vec3(sin(turn), 0.0, -cos(turn))));
+		vec3 unlit = base + mcol * vec3(0.035, 0.045, 0.075) * (1.0 - 0.5 * share);
+		col = mix(col, mix(unlit, mcol * 1.05, mlit), mdisc * night);
+		col += vec3(0.55, 0.65, 1.0) * (exp(-mang * 25.0) * 0.22 + exp(-mang * 5.0) * 0.06) * night * above * (0.04 + 0.96 * share) * mix(1.0, 1.35, smoothstep(0.9, 1.0, share));
 		// the northern lights (behind the clouds; the fog's radiance map makes do with a breath of their green)
 		if (aurora > 0.005) {
 			if (AT_CUBEMAP_PASS) col += vec3(0.02, 0.1, 0.06) * aurora * smoothstep(0.1, -0.6, d.z) * above;

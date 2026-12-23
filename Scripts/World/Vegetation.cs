@@ -246,7 +246,7 @@ namespace Hearthwick.World
             // the water's edge
             Add("reeds", NatureMeshes.Reeds(2, true), 150f, 64f, false).MaxScale = 1.2f;
             Add("reeds_dry", NatureMeshes.Reeds(2, true, NatureMeshes.ReedDry), 150f, 64f, false).MaxScale = 1.2f;
-            Add("lilypads", NatureMeshes.LilyPads(1), 140f, 64f, false).OnWater = true;
+            Add("lilypads", NatureMeshes.LilyPads(1, flower: false), 140f, 64f, false).OnWater = true;
         }
 
         /// <summary>Every kind's id, mesh and first tint, far versions included (the nature gallery).</summary>
@@ -348,6 +348,9 @@ namespace Hearthwick.World
         /// What would stand on them stays away (tall plants within R, low ones within Low); every other plant stands where it did.</summary>
         Dictionary<(int, int), List<(P2 At, float R, float Low)>> finds;
 
+        /// <summary>Where lily pads float (x, y, z, and how large): a flower grows in many of them (Moonlight/LilyElvesFeature.cs).</summary>
+        public readonly List<Vector4> Pads = new();
+
         bool OnFind(Spot s)
         {
             if (finds == null)
@@ -377,6 +380,12 @@ namespace Hearthwick.World
             if (Hearthwick.Dwarves.Model.HoldPlan.Get(world.HF)?.Keeps(s.X, s.Z, s.K.CollideRadius > 0f ? 4.5f : tall ? 1.5f : 0.2f) == true) return true;
             // (and off what the nereids built on their rock)
             if (Hearthwick.Nereids.Model.PalacePlan.Get(world.HF)?.Keeps(s.X, s.Z, s.K.CollideRadius > 0f ? 4.5f : tall ? 1.5f : 0.2f) == true) return true;
+            // (nothing of the reeds and the bushes stands between the great water lilies and the bank one watches them from)
+            if (Hearthwick.Moonlight.Model.LilyGrove.Get(world.HF) is { } grove)
+            {
+                var p = new P2(s.X, s.Z);
+                if (s.K.OnWater ? grove.Near(p, 1.2f) : (p - grove.Bank).Length < (tall ? 7f : 0f) || s.K.Id.StartsWith("reeds") && ((p - grove.Bank).Length < 6f || grove.Near(p, 1f))) return true;
+            }
             if (!finds.TryGetValue(((int)MathF.Floor(s.X / 8f), (int)MathF.Floor(s.Z / 8f)), out var near)) return false;
             foreach (var (at, r, low) in near) if ((at - new P2(s.X, s.Z)).Length < (tall ? r : low)) return true;
             return false;
@@ -394,6 +403,7 @@ namespace Hearthwick.World
                 y = w + 0.065f;                 // over the water's highest wave (0.06): under it they would show as foam
             }
             else y = world.HF.Height(s.X, s.Z) - 0.05f;
+            if (k.OnWater) Pads.Add(new Vector4(s.X, y, s.Z, s.Scale));
             Vector3? n = k.AlignToSlope ? world.Terrain.NormalAt(s.X, s.Z) : null;
             var t = Instancer.Stand(s.X, y, s.Z, s.Yaw, s.Scale, n);
             var tint = new Color(s.Tint.R, s.Tint.G, s.Tint.B, 1f);

@@ -250,6 +250,8 @@ namespace Hearthwick.World
                 Reserve(st.At.X, st.At.Z, Hearthwick.Runestones.Model.RuneStone.Clear);
                 Reserve(st.Stand.X, st.Stand.Z, 1.2f);
             }
+            // the bank one watches the great water lilies from (Moonlight/Model/LilyGrove.cs)
+            if (Hearthwick.Moonlight.Model.LilyGrove.Get(hf) is { } lilies) Reserve(lilies.Bank.X, lilies.Bank.Z, 4f);
             // the dwarves' hold and its grounds (World/WorldLayout.Hold.cs)
             if (WorldLayout.Hold is DwarfHold hold) Reserve(hold.At.X, hold.At.Z, DwarfHold.Grounds);
             // the caves' mouths (Caves/Model/CaveLayout.cs)

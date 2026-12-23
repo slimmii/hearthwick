@@ -1,5 +1,5 @@
 // Dutch: the world and the caves (World/Storm.cs, World/Seats.cs, World/WorldDressing.cs, World/WorldLayout*.cs,
-// Caves/CavesFeature.Chasm.cs, Dwarves/DwarfHoldFeature.cs, Nereids/NereidsFeature.cs, Skies/WeatherFeature.cs).
+// Caves/CavesFeature.Chasm.cs, Dwarves/DwarfHoldFeature.cs, Nereids/NereidsFeature.cs, Skies/WeatherFeature.cs, Moonlight/Model/Moon.cs).
 namespace Hearthwick
 {
     public static partial class Loc
@@ -9,6 +9,9 @@ namespace Hearthwick
             // the weather (Skies/WeatherFeature.cs)
             ("Sunny", "Zonnig"), ("Clear", "Helder"), ("Fair", "Mooi weer"), ("Cloudy", "Bewolkt"), ("Overcast", "Betrokken"),
             ("Fog", "Mist"), ("Drizzle", "Motregen"), ("Rain", "Regen"), ("Thunderstorm", "Onweer"), ("Snow", "Sneeuw"),
+            // the moon (Moonlight/Model/Moon.cs)
+            ("New moon", "Nieuwe maan"), ("Waxing crescent", "Wassende sikkel"), ("First quarter", "Eerste kwartier"), ("Waxing moon", "Wassende maan"),
+            ("Full moon", "Volle maan"), ("Waning moon", "Afnemende maan"), ("Last quarter", "Laatste kwartier"), ("Waning crescent", "Afnemende sikkel"),
             // the storm at the world's end (World/Storm.cs)
             ("The mist closes in out here. Nobody swims further and comes back: turn round!", "De mist sluit zich hier om je heen. Niemand zwemt verder en komt terug: keer om!"),
             ("A storm is rising ahead: the world ends there. Nobody walks into it and comes back on their own feet!", "Verderop steekt een storm op: daar houdt de wereld op. Niemand loopt erin en komt op eigen benen terug!"),

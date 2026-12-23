@@ -121,6 +121,7 @@ namespace Hearthwick.Characters
         /// <summary>Small round ears on the sides of the head.</summary>
         public static void BuildEars(MeshBuilder b, Appearance a)
         {
+            if (a.Elf != null) { BuildElfEars(b, a); return; }
             var skin = a.SkinC;
             foreach (float s in Sides)
             {

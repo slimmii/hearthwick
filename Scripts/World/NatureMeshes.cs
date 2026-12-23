@@ -610,12 +610,13 @@ namespace Hearthwick.World
             return Done(b);
         }
 
-        public static Mesh LilyPads(int seed)
+        /// <summary>A few lily pads (flower: with the flower among them, open; the lake's own are drawn by Moonlight/, to open by themselves).</summary>
+        public static Mesh LilyPads(int seed, bool flower = true)
         {
             var b = new MeshBuilder(Mat.Toon);
             var rnd = new Random(seed);
             int n = rnd.Next(3, 6);
-            bool flower = rnd.NextDouble() < 0.55;
+            flower &= rnd.NextDouble() < 0.55;
             for (int i = 0; i < n; i++)
             {
                 float a = Rf(rnd, 0, Mathf.Tau), d = i == 0 ? 0 : Rf(rnd, 0.5f, 1.1f);

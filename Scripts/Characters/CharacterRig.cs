@@ -16,7 +16,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch, Dance }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show; a
     /// snowball carried in both arms, or pushed along the ground in front (Snowmen/: its size in HoldSize).</summary>
     public enum RigHold { None, Rod, RodBack, RodPull, Show, Carry, Push }
@@ -35,6 +35,8 @@ namespace Hearthwick.Characters
         /// (1 none, more: taller and thinner, less: squashed), about the feet.</summary>
         public float Whirl, Stretch = 1f;
         public RigPose Pose = RigPose.Normal;
+        /// <summary>How a dancer holds itself (RigPose.Dance), given anew every frame.</summary>
+        public Hearthwick.Moonlight.Model.DancePose Dance;
         /// <summary>Something held in the hands (the arms only, over whatever the rest of the pose is: standing or
         /// sitting): a fishing rod, a fish one caught (Fishing/FishingFeature.cs).</summary>
         public RigHold Hold = RigHold.None;
@@ -116,13 +118,15 @@ namespace Hearthwick.Characters
             unposed = true;
             freeY = HipY; freeZ = 0f;
             flipWas = 0f; whirlWas = 0f; stretchWas = 1f;
-            tw = TorsoW * Mathf.Clamp(a.Build, 0.8f, 1.3f);
-            float td = TorsoD * Mathf.Lerp(1f, a.Build, 0.5f);
+            (tw, float td) = Torso(a);
             legX = 0.085f * Mathf.Clamp(a.Build, 0.8f, 1.3f);
             Scale = Vector3.One * Mathf.Clamp(a.Height, 0.85f, 1.15f);
             var outfit = OutfitOf(a);
-            var extra = Extras.GetOrFirst(a.Extra);
-            if (Mermaid && extra.Bone != Bone.Head) extra = Extras.GetOrFirst("none");
+            var extra = ExtraOf(a);
+            var made = baked;
+            baked = null;
+            // (built already, off the main thread, or here and now)
+            MeshBuilder Geo(string part, Action<string> mark = null) => made != null && made.TryGetValue(part, out var g) ? g : BuildPart(part, a, mark);
 
             MeshInstance3D Mesh(MeshBuilder mb, string name, Node3D parent, bool shadows = true)
             {
@@ -148,11 +152,7 @@ namespace Hearthwick.Characters
             }
 
             // torso (+ neck, + extras on the torso)
-            var tb = Sculpt(a, Finish.Cloth);
-            tb.Coarse = 1;   // (clothing layers are offset from the torso's surface: coarser, they cut through each other)
-            outfit.Build(tb, a, tw, td);
-            tb.Cylinder(new Vector3(0, TorsoH - 0.03f, 0), new Vector3(0, TorsoH + 0.06f, 0), 0.056f, 0.054f, a.SkinC, 14, false, false);
-            if (extra.Bone == Bone.Torso) extra.Build(tb, a, tw, td);
+            var tb = Geo("Torso");
             Mark("torso-geo");
             Mesh(tb, "Torso", body);
             Mark("torso-mesh");
@@ -183,66 +183,36 @@ namespace Hearthwick.Characters
             body.AddChild(back);
             if (extra.Bone == Bone.Back)
             {
-                var bb = Sculpt(a, Finish.Cloth);
-                extra.Build(bb, a, tw, td);
-                Mesh(bb, "BackMesh", back);
+                Mesh(Geo("Back"), "BackMesh", back);
             }
 
             // head: pivot at the neck, the head's centre above it
             head = new Node3D { Name = "Head", Position = new Vector3(0, TorsoH, 0), Scale = Vector3.One * Mathf.Clamp(a.HeadSize, 0.85f, 1.2f) };
             body.AddChild(head);
             var center = new Vector3(0, HH + HeadLift, 0);
-            var hair = Hair.GetOrFirst(a.Hair);
-            var hat = HatOf(a);
-            var hb = Sculpt(a, Finish.Cloth);
-            using (hb.PushXf(center))
-            {
-                using (hb.Of(Finish.Skin)) HeadShape.Build(hb, a.SkinC, Rich ? Complexion(a) : null);
-                Mark("head");
-                // (the face stays fine: its features are small and lie on the head's true curve)
-                int coarse = hb.Coarse;
-                hb.Coarse = 1;
-                using (hb.Of(Finish.Skin))
-                {
-                    if (!hair.HidesEars && !hat.Encloses) BuildEars(hb, a);
-                    if (a.Blush) BuildBlush(hb, a);
-                    Noses.GetOrFirst(a.Nose).Build(hb, a);
-                }
-                using (hb.Of(Finish.Plain)) Mouths.GetOrFirst(a.Mouth).Build(hb, a);
-                using (hb.Of(Finish.Hair)) Brows.GetOrFirst(a.Brows).Build(hb, a);
-                hb.Coarse = coarse;
-                Mark("face");
-                using (hb.Of(Finish.Hair)) hair.Build(hb, a);
-                Mark("hair");
-                hat.Build(hb, a);
-                Mark("hat");
-                if (extra.Bone == Bone.Head) extra.Build(hb, a, tw, td);
-            }
-            Mesh(hb, "HeadMesh", head);
+            Mesh(Geo("Head", Mark), "HeadMesh", head);
             Mark("head-mesh");
             eyes = new Node3D { Name = "Eyes", Position = center + new Vector3(0, EyeY, 0) };
             head.AddChild(eyes);
-            Node3D EyeSet(string name, Action<MeshBuilder> build, bool visible)
+            Node3D EyeSet(string name, bool visible)
             {
                 var n = new Node3D { Name = name, Visible = visible };
                 eyes.AddChild(n);
-                var eb = new MeshBuilder { Finish = Finish.Gloss, Shade = 0f };
-                using (eb.PushXf(new Vector3(0, -EyeY, 0))) build(eb);
-                Mesh(eb, name + "Mesh", n, false);
+                Mesh(Geo("Eyes" + name), name + "Mesh", n, false);
                 return n;
             }
-            eyesOpen = EyeSet("Open", eb => Eyes.GetOrFirst(a.Eyes).Build(eb, a), true);
-            eyesClosed = EyeSet("Closed", eb => BuildClosedEyes(eb, a, false), false);
-            eyesHappy = EyeSet("Happy", eb => BuildClosedEyes(eb, a, true), false);
+            eyesOpen = EyeSet("Open", true);
+            eyesClosed = EyeSet("Closed", false);
+            eyesHappy = EyeSet("Happy", false);
             Mark("eyes");
 
             // arms
-            (armL, elbowL) = MakeArm(a, outfit, -1, Mesh);
-            (armR, elbowR) = MakeArm(a, outfit, 1, Mesh);
+            (armL, elbowL) = MakeArm(-1, p => Geo(p), Mesh);
+            (armR, elbowR) = MakeArm(1, p => Geo(p), Mesh);
             Mark("arms");
             // legs (a mermaid's are joints alone: the tail is in their place)
-            (legL, kneeL, ankleL) = MakeLeg(a, outfit, -1, Mesh);
-            (legR, kneeR, ankleR) = MakeLeg(a, outfit, 1, Mesh);
+            (legL, kneeL, ankleL) = MakeLeg(-1, p => Geo(p), Mesh);
+            (legR, kneeR, ankleR) = MakeLeg(1, p => Geo(p), Mesh);
             if (Mermaid) BuildMermaid(a, td, Mesh);
             else tail = null;
             Mark("legs");
@@ -252,23 +222,19 @@ namespace Hearthwick.Characters
             LastBuildMs = sw.Elapsed.TotalMilliseconds;
         }
 
-        (Node3D Shoulder, Node3D Elbow) MakeArm(Appearance a, OutfitPart outfit, int side, Func<MeshBuilder, string, Node3D, bool, MeshInstance3D> mesh)
+        (Node3D Shoulder, Node3D Elbow) MakeArm(int side, Func<string, MeshBuilder> geo, Func<MeshBuilder, string, Node3D, bool, MeshInstance3D> mesh)
         {
             var n = new Node3D { Name = side < 0 ? "ArmL" : "ArmR", Position = new Vector3(side * (tw * 0.5f + 0.042f), TorsoH - 0.07f, 0) };
             body.AddChild(n);
-            var ub = Sculpt(a, Finish.Cloth);
-            BuildUpperArm(ub, a, outfit, side);
-            mesh(ub, "UpperArm", n, true);
+            mesh(geo(Sided("UpperArm", side)), "UpperArm", n, true);
             var e = new Node3D { Name = "Elbow", Position = new Vector3(0, -UpperArmLen, 0) };
             n.AddChild(e);
-            var fb = Sculpt(a, Finish.Cloth);
-            BuildForearm(fb, a, outfit, side);
-            mesh(fb, "Forearm", e, true);
+            mesh(geo(Sided("Forearm", side)), "Forearm", e, true);
             return (n, e);
         }
 
         /// <summary>A leg in three parts: hip (thigh), knee (shin), ankle (foot), so steps lift the feet.</summary>
-        (Node3D Hip, Node3D Knee, Node3D Ankle) MakeLeg(Appearance a, OutfitPart outfit, int side, Func<MeshBuilder, string, Node3D, bool, MeshInstance3D> mesh)
+        (Node3D Hip, Node3D Knee, Node3D Ankle) MakeLeg(int side, Func<string, MeshBuilder> geo, Func<MeshBuilder, string, Node3D, bool, MeshInstance3D> mesh)
         {
             var hip = new Node3D { Name = side < 0 ? "LegL" : "LegR", Position = new Vector3(side * legX, 0.02f, 0) };
             body.AddChild(hip);
@@ -277,17 +243,11 @@ namespace Hearthwick.Characters
             var ankle = new Node3D { Name = "Ankle", Position = new Vector3(0, -ShinLen, 0) };
             knee.AddChild(ankle);
             if (Mermaid) return (hip, knee, ankle);
-            var tb = Sculpt(a, Finish.Cloth);
-            BuildThigh(tb, a, outfit, side);
-            var th = mesh(tb, "Thigh", hip, true);
+            var th = mesh(geo(Sided("Thigh", side)), "Thigh", hip, true);
             if (side < 0) thighL = th; else thighR = th;
-            var sb = Sculpt(a, Finish.Cloth);
-            BuildShin(sb, a, outfit, side);
-            var sh = mesh(sb, "Shin", knee, true);
+            var sh = mesh(geo(Sided("Shin", side)), "Shin", knee, true);
             if (side < 0) shinL = sh; else shinR = sh;
-            var fb = Sculpt(a, Finish.Leather);
-            BuildFoot(fb, a, outfit, side);
-            mesh(fb, "Foot", ankle, true);
+            mesh(geo(Sided("Foot", side)), "Foot", ankle, true);
             return (hip, knee, ankle);
         }
 
@@ -319,7 +279,7 @@ namespace Hearthwick.Characters
             if (swimW <= 0f) { SwimStyle = -1; SwimSurge = 1f; swimMove = 0f; }
 
             // ---- the gait: the feet's steps from the speed (Model/Stride.cs), the legs bent to reach them
-            bool canWalk = Grounded && !Mermaid && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && Pose != RigPose.Row && Pose != RigPose.Trance && !Swimming && Climb <= 0f;
+            bool canWalk = Grounded && !Mermaid && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && Pose != RigPose.Row && Pose != RigPose.Trance && Pose != RigPose.Dance && !Swimming && Climb <= 0f;
             // on rock, the way travelled turns the climb's cycle
             var here = GlobalPosition;
             float went = here.DistanceTo(cliffWas);
@@ -491,6 +451,18 @@ namespace Hearthwick.Characters
 
             switch (Pose)
             {
+                case RigPose.Dance:
+                {
+                    // (all of it is the dance's: Moonlight/Model/LilyNight.cs)
+                    static Vector3 V(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+                    ref readonly var d = ref Dance;
+                    (aL, aLy, aLz) = V(d.ArmL); (aR, aRy, aRz) = V(d.ArmR); eL = d.ElbowL; eR = d.ElbowR; eLz = eRz = 0f;
+                    lL = d.LegL.X; lLz = d.LegL.Z; lR = d.LegR.X; lRz = d.LegR.Z; kL = d.KneeL; kR = d.KneeR; kLz = kRz = 0f; fL = d.AnkleL; fR = d.AnkleR; fLz = fRz = 0f;
+                    (bodyPitch, bodyYaw, bodyRoll) = V(d.Body); (headPitch, headYaw, headRoll) = V(d.Head);
+                    bodyY = HipY + d.Lift;
+                    happy = d.Happy;
+                    break;
+                }
                 case RigPose.Ride:
                 {
                     // astride the saddle: sitting on top of it (the horse's seat height is its back), thighs out over the
@@ -749,7 +721,7 @@ namespace Hearthwick.Characters
             Drive(6, armL, gArmL, new Vector3(aL, aLy, aLz), k); Drive(7, armR, gArmR, new Vector3(aR, aRy, aRz), k);
             Drive(8, elbowL, gElbowL, new Vector3(eL, 0, eLz), k); Drive(9, elbowR, gElbowR, new Vector3(eR, 0, eRz), k);
             Drive(10, body, gBody, new Vector3(bodyPitch, bodyYaw, bodyRoll), k);
-            Lerp(head, headPitch, headYaw, Pose == RigPose.Normal ? headRoll : 0f, k);
+            Lerp(head, headPitch, headYaw, Pose is RigPose.Normal or RigPose.Dance ? headRoll : 0f, k);
             if (drape != null)
             {
                 // (seated and riding it is lifted by its pivot, as those poses have it; swimming it floats)
@@ -777,7 +749,7 @@ namespace Hearthwick.Characters
             // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
             // a wave mid-stride); in the air, riding or sitting the pose places the hips
             // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
-            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer or RigPose.Trance or RigPose.Touch) && swimW <= 0.02f && climbW <= 0.02f;
+            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer or RigPose.Trance or RigPose.Touch || Pose == RigPose.Dance && Dance.Planted) && swimW <= 0.02f && climbW <= 0.02f;
             plant = Mathf.MoveToward(plant, planted ? 1f : 0f, ease * 8f);
             freeY = Mathf.Lerp(freeY, bodyY, k);
             freeZ = Mathf.Lerp(freeZ, bodyZ, k);
@@ -834,7 +806,7 @@ namespace Hearthwick.Characters
         bool Watched(Vector3 at, float size)
         {
             if (Always || Still || stage || swimW > 0f || climbW > 0f || Hold != RigHold.None || Flip > 0f || Whirl != 0f || Stretch != 1f) return true;
-            if (Pose is not (RigPose.Normal or RigPose.Sit or RigPose.Sleep or RigPose.Wave or RigPose.Cheer or RigPose.Hammer or RigPose.Ladder)) return true;
+            if (Pose is not (RigPose.Normal or RigPose.Sit or RigPose.Sleep or RigPose.Wave or RigPose.Cheer or RigPose.Hammer or RigPose.Ladder or RigPose.Dance)) return true;
             return !Hearthwick.World.Sight.Blind && IsVisibleInTree() && Hearthwick.World.Sight.Sees(at, 1.7f * size, 1.5f * size);
         }
 

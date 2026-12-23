@@ -92,6 +92,10 @@ away from the sun when it clears up after rain: a rainbow may stand over the val
 same weather. How much of it you see is up to you: *Graphics* has a row for the weather (off, simple, full) and one for how finely the
 clouds are drawn, and the menu's settings turn the sound of rain and thunder off.
 
+The **moon** goes through its phases in eight nights (the plaque with the hour shows which it is): a full one lights the land, without
+one the nights are darker and full of stars. On Mirror Lake grow water lilies that never open, but for one night in eight: at midnight
+under a full moon. Stand on the bank by the great ones then, and see who comes out to dance.
+
 Everything you see is generated in code (no imported models or textures): characters, horses, houses, furniture,
 trees and the terrain are built from rounded shapes with a soft toon shader.
 
@@ -384,7 +388,7 @@ goat and the polar bear you met, the dolphin you petted and the dogs that became
 you found. *Trade* draws everything there is to find and sell, with what it is worth and who pays double (until you found it: a
 hint where to look), and the traders you met with what each of them paid you so far. *Runes* has a rubbing of every rune
 you woke, with what it means and what it said (until then: the stone's outline and a hint where it stands). *Deeds* is the list of things done (a first
-catch, fishing by moonlight, a ride on the train, a ride in the cable car, the northern lights, a rainbow, a first cliff climbed, a summit, every summit of
+catch, fishing by moonlight, a ride on the train, a ride in the cable car, the northern lights, a rainbow, elves dancing under a full moon, a first cliff climbed, a summit, every summit of
 the range, deep into a cave, face to face with a polar bear, a dolphin petted, over a chasm in a cave (or down it), waking up in town after the storm at the world's end...), ticked off with the day. Whatever is new since you last looked scribbles
 itself in while you watch (Space hurries the pencil), and a slip of paper in the corner of the screen shows each new
 entry as it happens. A / D turn the page, W / S change chapter, J or Esc shuts the book. The journal is yours, not the
@@ -435,6 +439,7 @@ tools/run.sh                          # the game (finds the desktop display, als
 tools/run.sh -- --new --hour=19       # straight into a new game at sunset (flags: Scripts/Core/Main.cs)
 tools/run.sh -- --world-seed=42       # another generated world (default 1207; saves remember theirs)
 tools/run.sh -- --new --pos=-150,-640 --hour=23 --aurora   # the snowy north at night, the northern lights playing
+tools/run.sh -- --new --hour=23 --moon=4   # a night by full moon (0 new, 2 first quarter, 4 full, 6 last quarter)
 tools/run.sh -- --new --weather=rain  # rain (or sunny, fair, cloudy, overcast, fog, drizzle, thunder; --rainbow for a rainbow)
 tools/run.sh -- --new --pos=-700,-330 --storm=0.8          # the look of the storm at the world's end (the real one stands a walk west of here)
 tools/run.sh -- --new --host          # a new game, open to the network (multiplayer, below)
@@ -624,6 +629,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Core` | entry (`Main`), world, features, input, save |
 | `Scripts/Art` | `MeshBuilder` (all geometry), materials, procedural textures, palette |
 | `Scripts/Skies` | the weather, the clouds in the sky, the rain and the rainbow |
+| `Scripts/Moonlight` | the moon's phases, the water lilies of Mirror Lake and the elves that dance on them under a full moon |
 | `Scripts/World` | layout (authored + generated, with a spatial index: `GeoIndex.cs`), terrain generation, the mountains and what a cliff is, terrain meshes and water, sky and day / night, the wall of cloud, vegetation, town dressing and decor |
 | `Scripts/Railway` | the railway feature, the train and its meshes |
 | `Scripts/CableCar` | the cable car up the highest peak: its line (engine-free, `Model/`), the feature (riding, the bell), its meshes |

@@ -235,6 +235,24 @@ static partial class Program
             Console.WriteLine(bad == 0 ? "every town has its shop" : $"{bad} seeds do not");
             return bad == 0 ? 0 : 1;
         }
+        if (args.Contains("--lilies"))
+        {
+            // the moon and the elves' dance, and where the great water lilies grow on the lake (--seeds=a-b, 1 to 30)
+            MoonChecks();
+            int from = 1, to = 30, bad = failed;
+            foreach (var a in args)
+                if (a.StartsWith("--seeds=")) { var ab = a["--seeds=".Length..].Split('-'); from = int.Parse(ab[0]); to = int.Parse(ab[^1]); }
+                else if (a.StartsWith("--seed=")) from = to = seed;
+            for (int sd = from; sd <= to; sd++)
+            {
+                WorldLayout.Build(sd);
+                var wrong = LilyProblems(WorldGen.Generate(), out string report);
+                if (wrong.Count > 0) bad++;
+                Console.WriteLine($"seed {sd}: {report}" + (wrong.Count > 0 ? "  WRONG: " + string.Join("; ", wrong) : ""));
+            }
+            Console.WriteLine(bad == 0 ? "the lilies grow on every seed" : $"{bad} wrong");
+            return bad == 0 ? 0 : 1;
+        }
         if (args.Contains("--glide"))
         {
             // the paraglider from every summit: the best way down, and how far out into the valley it lands
@@ -379,6 +397,7 @@ static partial class Program
         BagTest();
         MarketChecks();
         FriendChecks();
+        MoonChecks();
         SwapChecks();
         RuneChecks();
         SkyChecks();
@@ -1566,6 +1585,9 @@ static partial class Program
             Check(true, "the seabed");
             Console.WriteLine($"  seabed: {seaReport}");
         }
+        var lilies = LilyProblems(hf, out string lilyReport);
+        foreach (var why in lilies) Check(false, "the water lilies: " + why);
+        Console.WriteLine($"  water lilies: {lilyReport}");
         // the cable car up the highest peak (CableCar/Model/CableLine.cs)
         var cable = CableLine.Get(hf);
         Check(cable != null, $"there is a cable car up the highest peak ({CableLine.Report})");

@@ -126,6 +126,8 @@ namespace Hearthwick
             ("Watched the sky dance.", "De hemel zien dansen."),
             ("Over the rainbow", "Voorbij de regenboog"),
             ("Saw a rainbow after the rain.", "Een regenboog gezien na de regen."),
+            ("The midnight dance", "De middernachtsdans"),
+            ("Saw elves dance on the lake under a full moon.", "Elfjes zien dansen op het meer bij volle maan."),
             ("Up the rock", "De rots op"),
             ("Climbed a cliff, hand over hand.", "Een rotswand beklommen, hand over hand."),
             ("Off the ground", "Los van de grond"),

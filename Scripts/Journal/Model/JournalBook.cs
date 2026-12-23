@@ -225,6 +225,7 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "traveller", Name = Loc.N("Traveller"), How = Loc.N("Set foot in every town."), Doodle = "signpost" });
             All.Add(new Deed { Id = "northern_lights", Name = Loc.N("Northern lights"), How = Loc.N("Watched the sky dance."), Doodle = "aurora" });
             All.Add(new Deed { Id = "rainbow", Name = Loc.N("Over the rainbow"), How = Loc.N("Saw a rainbow after the rain."), Doodle = "rainbow" });
+            All.Add(new Deed { Id = "moon_dance", Name = Loc.N("The midnight dance"), How = Loc.N("Saw elves dance on the lake under a full moon."), Doodle = "moon_dance" });
             All.Add(new Deed { Id = "climber", Name = Loc.N("Up the rock"), How = Loc.N("Climbed a cliff, hand over hand."), Doodle = "cliff" });
             All.Add(new Deed { Id = "summit", Name = Loc.N("On top of the world"), How = Loc.N("Stood on a summit of the mountains."), Doodle = "peak" });
             All.Add(new Deed { Id = "every_peak", Name = Loc.N("Every peak"), How = Loc.N("Stood on every summit of the range."), Doodle = "flag" });
