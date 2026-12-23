@@ -19,7 +19,7 @@ namespace Hearthwick.World
         /// <summary>The storm keeps this far from anything the seed laid out.</summary>
         public const float StormClear = 30f;
         /// <summary>At sea the storm throws one down about this far off the coast (a fifth more or less): the open sea, out
-        /// past the seabed's deep water (WorldLayout.Seabed.cs), and round Tidecoil's grounds (WorldLayout.Naga.cs).</summary>
+        /// past the seabed's deep water (WorldLayout.Seabed.cs), and round Pearlspire's grounds (WorldLayout.Palace.cs).</summary>
         public const float OffCoast = 600f;
         /// <summary>Where the storm stood at sea before the sea was made larger (a quarter more or less; the world ended at
         /// HalfSize then): what the seed lays out along the coast and in the sea off it keeps to that storm (ShoreStorm),
@@ -50,8 +50,8 @@ namespace Hearthwick.World
 
         /// <summary>The storm at the world's end: 0 where the weather is the valley's, rising to 1 where nobody goes on
         /// (Lost). It thickens over StormWidth metres. The summits of the mountains stand clear of it, and so does
-        /// everything the seed laid out; the sea's own storm stands back from Tidecoil's grounds as well.</summary>
-        public static float Storm(float x, float z) => StormOf(x, z, MaxZ, OffCoast, 0.2f, 380f, Naga);
+        /// everything the seed laid out; the sea's own storm stands back from Pearlspire's grounds as well.</summary>
+        public static float Storm(float x, float z) => StormOf(x, z, MaxZ, OffCoast, 0.2f, 380f, Palace);
 
         /// <summary>The storm as it stood before the sea was made larger: the world's south edge at HalfSize, the storm at
         /// sea ShoreOffCoast off the coast (and no rock out there). Everything the seed lays out along the coast, in the
@@ -61,8 +61,8 @@ namespace Hearthwick.World
         public static float ShoreStorm(float x, float z) => StormOf(x, z, HalfSize, ShoreOffCoast, 0.25f, 210f);
 
         /// <summary>The storm of a world whose south edge is at `south`, at sea offCoast off the coast (`wander` of that
-        /// more or less, by a noise of `scale` metres), the sea's part kept off the nagas' castle's grounds (naga).</summary>
-        static float StormOf(float x, float z, float south, float offCoast, float wander, float scale, NagaHold naga = null)
+        /// more or less, by a noise of `scale` metres), the sea's part kept off the nereids' palace's grounds (palace).</summary>
+        static float StormOf(float x, float z, float south, float offCoast, float wander, float scale, NereidPalace palace = null)
         {
             float reach = StormReach(x, z);
             float off = z - CoastZ(x);
@@ -75,8 +75,8 @@ namespace Hearthwick.World
             {
                 float far = offCoast * (1f + wander * Noise.Fbm(x / scale, z / scale, Seed + 321, 2));
                 float sea = Noise.Smooth(far - StormWidth, far, off);
-                // (it stands back from Tidecoil's grounds; the storm along the world's edge does not: the castle keeps off that)
-                if (sea > 0f && naga != null) sea *= Noise.Smooth(NagaHold.StormKeep, NagaHold.StormKeep + StormWidth, naga.Outside(x, z));
+                // (it stands back from Pearlspire's grounds; the storm along the world's edge does not: the palace keeps off that)
+                if (sea > 0f && palace != null) sea *= Noise.Smooth(NereidPalace.StormKeep, NereidPalace.StormKeep + StormWidth, palace.Outside(x, z));
                 s = MathF.Max(s, sea);
             }
             // and it stands on nothing the seed laid out (a town, a road, a farm near the world's edge): clear within

@@ -870,4 +870,4 @@ def build():
         sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = W_, H_, 100
         sc.render.filepath = OUT; bpy.ops.render.render(write_still=True, scene=sc.name)
 
-build()
+if not globals().get('NAGA_LIB'): build()          # (nereids.py execs this file for its helpers, the ground and the views)

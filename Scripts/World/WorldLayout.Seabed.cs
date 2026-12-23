@@ -200,7 +200,7 @@ namespace Hearthwick.World
             return Noise.Smooth(half, half * 0.45f, d) * Noise.Smooth(lip - 25f, lip + 5f, o);
         }
 
-        /// <summary>How much of the trench there is at (x, z): 1 on its floor, 0 off it (Tidecoil keeps its rock off it, and
+        /// <summary>How much of the trench there is at (x, z): 1 on its floor, 0 off it (Pearlspire keeps its rock off it, and
         /// lets it cut through its reef).</summary>
         public static float TrenchAt(float x, float z)
         {

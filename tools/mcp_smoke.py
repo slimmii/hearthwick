@@ -205,7 +205,7 @@ def main():
         check(text(call("journal_open", {"open": False}))["unseen"] < j["unseen"], "reading the journal's page marks its new entries as seen")
 
         # the two castles are as solid as they look, their gates above all (World/WallsCheck.cs)
-        for castle in ("hold", "naga"):
+        for castle in ("hold", "nereids"):
             r = text(call(castle, {"check": 3000}))
             w = r["check"]
             check(w["rays"] > 2000 and w["holes"] < w["rays"] / 500 and w["walls"] < w["rays"] / 250,

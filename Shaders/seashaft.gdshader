@@ -1,4 +1,4 @@
-// Shafts of daylight standing down through deep water (Nagas/NagaShafts.cs). A vertex lies on the shaft's axis and is moved
+// Shafts of daylight standing down through deep water (Nereids/PalaceShafts.cs). A vertex lies on the shaft's axis and is moved
 // out sideways, across the way one looks at it, so a shaft has a width from everywhere. UV.x: which side (0, 1), UV.y: how far
 // down (0 at the surface); UV2.x: half its width at the top, UV2.y: a phase; NORMAL: the axis, downward. They come and go
 // slowly, each at its own pace, as the waves over them do.

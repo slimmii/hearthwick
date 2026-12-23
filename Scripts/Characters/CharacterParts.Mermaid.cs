@@ -56,7 +56,7 @@ namespace Hearthwick.Characters
             (-0.60f, 0.075f, 0.070f), (-0.76f, 0.049f, 0.045f), (-0.88f, 0.036f, 0.028f),
         };
 
-        static (float rx, float rz) TailAt(float y)
+        internal static (float rx, float rz) TailAt(float y)
         {
             var k = tailKeys;
             if (y >= k[0].y) return (k[0].rx, k[0].rz);
@@ -150,7 +150,7 @@ namespace Hearthwick.Characters
 
         /// <summary>A fin: a sheet between its leading and its trailing edge (beziers from the root out), in rays, ruffled more
         /// toward the tip, its hem scalloped between the rays. thick: a solid one (a dolphin's).</summary>
-        static void Fin(MeshBuilder b, Vector3[] lead, Vector3[] trail, int rays, Color fin, Color edge, float ruff = 0.02f, float scallop = 0f,
+        internal static void Fin(MeshBuilder b, Vector3[] lead, Vector3[] trail, int rays, Color fin, Color edge, float ruff = 0.02f, float scallop = 0f,
             int rows = 14, int cols = 20, float thick = 0f, float seed = 0f)
         {
             var g = new Vector3[rows + 1, cols + 1];

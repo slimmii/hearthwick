@@ -153,7 +153,7 @@ namespace Hearthwick.World
         /// Nothing is built there: the towns, roads, rivers and the railway all stay in the square.</summary>
         public const float NorthSize = 768f;
         /// <summary>The open sea: the world runs on this far south of the valley's square, all of it sea (the storm stands
-        /// OffCoast out in it, and Tidecoil, the nagas' castle, on a rock out there: WorldLayout.Naga.cs). Nothing the
+        /// OffCoast out in it, and Pearlspire, the nereids' palace, on a rock out there: WorldLayout.Palace.cs). Nothing the
         /// seed lays out along the coast goes there (it keeps to ShoreStorm).</summary>
         public const float SouthSize = 640f;
         /// <summary>The world's north and south edges (x spans [-HalfSize, HalfSize], z spans [MinZ, MaxZ]).</summary>
@@ -217,7 +217,7 @@ namespace Hearthwick.World
             Roads.Clear(); Lots.Clear(); Fields.Clear(); Sites.Clear(); Rivers.Clear(); Towns.Clear();
             Rail = new Railway();
             AddHearthwick();
-            Hold = null; Naga = null;
+            Hold = null; Palace = null;
             PlaceMountains();
             laidOut = null;
             Generate();
@@ -226,7 +226,7 @@ namespace Hearthwick.World
             WindSides();
             PlaceSea();
             PlaceHold();
-            PlaceNaga();
+            PlacePalace();
             PlaceSnowLine();
             Index();
         }
@@ -622,7 +622,7 @@ namespace Hearthwick.World
             var lot = NearestLot(p, out float ld);
             if (lot != null && lot.Region != "Hearthwick" && ld < 24f) return lot.Region;
             float dc = CoastDist(p.X, p.Z);
-            if (Naga != null && Naga.Near(p.X, p.Z)) return NagaHold.Name;
+            if (Palace != null && Palace.Near(p.X, p.Z)) return NereidPalace.Name;
             if (dc < -40f) return Loc.N("The Sea");
             if (RiverDist(p, out var river, out _) < 25f) return river.Name;
             if (dc < 90f) return CoastName;

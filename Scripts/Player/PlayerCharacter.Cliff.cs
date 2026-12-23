@@ -106,7 +106,7 @@ namespace Hearthwick.Player
         }
 
         /// <summary>No rock to hold at (x, z): a cave's mouth, or the dwarves' walls stand over it.</summary>
-        static bool NoRock(float x, float z) => Caves.Caverns.Covered(x, z) || Dwarves.Model.HoldPlan.Current?.Built(x, z) == true || Nagas.Model.NagaPlan.Current?.Built(x, z) == true;
+        static bool NoRock(float x, float z) => Caves.Caverns.Covered(x, z) || Dwarves.Model.HoldPlan.Current?.Built(x, z) == true || Nereids.Model.PalacePlan.Current?.Built(x, z) == true;
 
         /// <summary>On the rock: climbs with the stick, leaps, lets go, gets up where the ground eases.</summary>
         void CliffStep(float dt, Vector2 input, bool jump, bool letGo)

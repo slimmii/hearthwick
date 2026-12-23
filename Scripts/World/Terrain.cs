@@ -83,7 +83,7 @@ namespace Hearthwick.World
                 groundMat = new ShaderMaterial { Shader = Mat.Surface("res://Shaders/terrain.gdshader") };
                 groundMat.SetShaderParameter(Names.Of("noise_tex"), ProcTex.Get("noise"));
                 groundMat.SetShaderParameter(Names.Of("ground_tex"), ProcTex.Ground);
-                if (WorldLayout.Naga is NagaHold naga) groundMat.SetShaderParameter(Names.Of("drowned"), new Vector4(naga.Rock.X, naga.Rock.Z, NagaHold.BlackR, NagaHold.BlackR + 30f));
+                if (WorldLayout.Palace is NereidPalace palace) groundMat.SetShaderParameter(Names.Of("pale_isle"), new Vector4(palace.Rock.X, palace.Rock.Z, NereidPalace.PaleR, NereidPalace.PaleR + 30f));
             }
             for (int i = Math.Max(0, z0) * prepChunks; i < Math.Min(ChunkRows, z1 + 1) * prepChunks; i++)
             {
@@ -269,7 +269,7 @@ namespace Hearthwick.World
         // trees, trodden slush on the roads, ice at the water's edge
         // (not painted pure white: the noon sun would burn it out, and the drifts would not show)
         static readonly Color SnowA = C("#d9dbdc"), SnowB = C("#c9d2dc"), SnowHollow = C("#b3c3d6"), SnowWood = C("#b9c6d4");
-        static readonly Color DrownedMoss = C("#5b7a3c"), DrownedMossDark = C("#41603a"), Shingle = C("#4d5a55"), Silt = C("#7e8674");
+        static readonly Color IsleSand = C("#ddd2b6"), IsleSandDark = C("#c9bc9a"), IsleShell = C("#ece3d0"), IsleSilt = C("#bdb89c");
         static readonly Color Slush = C("#aaa398"), Trampled = C("#c2c1bd"), Ice = C("#a9c8dc");
 
         /// <summary>The painted colour of the ground at a point; alpha &lt; 1 = cobbles.</summary>
@@ -449,13 +449,13 @@ namespace Hearthwick.World
             // what is steep is rock)
             if (h > 48f) { float w = Noise.Smooth(48f, 62f, h + n2 * 6f) * (1f - MathF.Max(cover, WorldLayout.Mountains(x, z)) * (1f - rock)); c = c.Lerp(Rock.Lerp(RockDark, n1), w); b = b.Lerp(Rock.Lerp(RockDark, n1), w); grass *= 1f - w; gb *= 1f - w; }
             if (h > 72f) Lay(Snow, Noise.Smooth(72f, 80f, h + n1 * 8f) * (1f - rock * 0.6f), false);
-            // the nagas' island: moss on whatever is level, wet black shingle at the waterline, dark silt under the water
-            if (WorldLayout.Naga is NagaHold naga && naga.Black(x, z) is > 0f and float black)
+            // the nereids' island: pale sand on whatever is level, a strand of white shell at the waterline, light silt under the water
+            if (WorldLayout.Palace is NereidPalace palace && palace.Pale(x, z) is > 0f and float pale)
             {
-                var d = DrownedMoss.Lerp(DrownedMossDark, Noise.Smooth(0.35f, 0.65f, n3));
-                d = d.Lerp(Shingle, Noise.Smooth(1.8f, 0.7f, h));
-                d = d.Lerp(Silt.Lerp(DrownedMossDark, 0.5f * Noise.Smooth(0.5f, 0.75f, n3)), Noise.Smooth(-1f, -4f, h));
-                Lay(d, 0.85f * black, false);
+                var d = IsleSand.Lerp(IsleSandDark, Noise.Smooth(0.35f, 0.65f, n3));
+                d = d.Lerp(IsleShell, Noise.Smooth(1.8f, 0.7f, h));
+                d = d.Lerp(IsleSilt.Lerp(IsleSandDark, 0.5f * Noise.Smooth(0.5f, 0.75f, n3)), Noise.Smooth(-1f, -4f, h));
+                Lay(d, 0.85f * pale, false);
             }
             snow = cover * open;
             grassy = grass;

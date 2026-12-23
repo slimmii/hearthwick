@@ -1,28 +1,28 @@
-// Tidecoil, the nagas' fortress, under the sea in the south-east of it, where the eastern range comes down to the water
+// Pearlspire, the nereids' palace, under the sea in the south-east of it, where the eastern range comes down to the water
 // (Emberhold, the dwarves' castle, stands in the opposite corner of the world). An island rises out of a deep of its own
 // there: a reef forty metres down all round it (the apron), over a moat dug deeper still, a massif standing up out of that
-// and out of the sea, two shoulders on it either side of where the great serpent's neck rises, rock spurs at its flanks.
-// The fortress is cut into the island's front, far down under the water: a paved court with the gate in a serpent's jaws
-// at its back (it is shut), and over it the wards (Wards), level terraces stepping up the island, each walled where the
-// ground falls away before it, the high one, awash, under the great tower. Steps go down from the court to the reef, and an
-// avenue of flagstones runs out over it between stone cobras. What is built there is Nagas/ (NagaHoldFeature, NagaPlan,
-// GreatSerpent, NagaMeshes); this is the part the world is generated from: the site (PlaceNaga) and the shape of the island
-// (NagaHold.Shape, asked by WorldGen.BaseHeight).
+// and out of the sea, two shoulders on it either side of where the great trident stands, rock spurs at its flanks. The
+// palace is cut into the island's front, far down under the water: a paved court with the gate at its back (it is shut),
+// and over it the wards (Wards), level terraces stepping up the island, each walled where the ground falls away before it,
+// the high one, awash, under the keep round the trident's shaft. Steps go down from the court to the reef, and an avenue of
+// flagstones runs out over it between marble nereids. What is built there is Nereids/ (NereidsFeature, PalacePlan,
+// PalaceMeshes); this is the part the world is generated from: the site (PlacePalace) and the shape of the island
+// (NereidPalace.Shape, asked by WorldGen.BaseHeight).
 //
 // Like the winding rim it is put down only once the seed has laid out the valley, and only in the open sea, out past
 // where the storm stood before the sea was made larger: the coast, the shelf and the deep near it, and everything the
-// seed laid out there, are what they were (WorldLayout.StraightRim builds without it; Tests/ModelTest -- --naga,
+// seed laid out there, are what they were (WorldLayout.StraightRim builds without it; Tests/ModelTest -- --nereids,
 // --coast-hash). Engine-free and a pure function of the seed.
 using System;
 using System.Collections.Generic;
 
 namespace Hearthwick.World
 {
-    /// <summary>The nagas' castle: its place and frame (x across, z into the rock; the gate's threshold is its origin, its
+    /// <summary>The nereids' palace: its place and frame (x across, z into the rock; the gate's threshold is its origin, its
     /// front looks along -z toward the shore), and the ground about it. Heights are over the sea.</summary>
-    public sealed class NagaHold
+    public sealed class NereidPalace
     {
-        public const string Name = "Tidecoil";
+        public const string Name = "Pearlspire";
         /// <summary>The court's height (far under the sea: a diver gets there and back on one breath, if only just); how deep
         /// the apron, the reef the avenue lies on, is under the sea; how deep the moat round it is dug at the least.</summary>
         public const float Ground = -34.5f, ApronDepth = 40f, MoatDepth = 54f;
@@ -33,20 +33,20 @@ namespace Hearthwick.World
         public const float StairHalf = 7.5f, StairSlope = 0.45f;
         /// <summary>The foot of the steps, on the apron.</summary>
         public const float StairFoot = -CourtDeep - 1.5f - (Ground + ApronDepth) / StairSlope;
-        /// <summary>The avenue over the apron: half its width (the cobras stand along its edges), and where it ends.</summary>
+        /// <summary>The avenue over the apron: half its width (the statues stand along its edges), and where it ends.</summary>
         public const float AvenueHalf = 6.5f, AvenueEnd = -78f;
         /// <summary>The rock's middle, this far in behind the gate.</summary>
         public const float RockBack = 34f;
         /// <summary>The apron's rim: about this far from its middle, which lies this far in behind the gate.</summary>
         public const float ApronR = 64f, ApronMid = 18f;
-        /// <summary>The castle's grounds (the ground is shaped there, and nothing else is put down): this far round the apron's
+        /// <summary>The palace's grounds (the ground is shaped there, and nothing else is put down): this far round the apron's
         /// middle, and TongueHalf either side of the avenue out to TongueEnd (and round its end). The moat comes back up to
         /// the deep floor over the last MoatRise of them.</summary>
         public const float Grounds = ApronR + 46f, TongueHalf = 52f, TongueEnd = AvenueEnd - 8f, MoatRise = 20f;
         /// <summary>The sea's storm keeps this far off the grounds (and is as thick as elsewhere only StormWidth further out).</summary>
         public const float StormKeep = 20f;
 
-        /// <summary>A ward of the fortress: its footprint in the frame (where its walls' faces stand) and its level over the
+        /// <summary>A ward of the palace: its footprint in the frame (where its walls' faces stand) and its level over the
         /// sea. It is level Skirt in from the edges of the wards' footprints; in that band its walls stand where the ground
         /// before it is lower (as deep as the band), or the rock it is cut into rises where that is higher.</summary>
         public readonly record struct Ward(float X0, float X1, float Z0, float Z1, float Y)
@@ -62,6 +62,10 @@ namespace Hearthwick.World
         public const float WardStep = 2.9f;
         /// <summary>The wards' levels: either side of the court and the gatehouse, behind them, and under the great tower.</summary>
         public const float LowWard = -28f, MidWard = -17f, HighWard = -6f;
+        /// <summary>The ledges either side of the high ward: their middles, how far they reach, their level.</summary>
+        public const float LedgeX = 38f, LedgeZ = 43.5f, LedgeR = 11f, LedgeY = HighWard - 0.4f;
+        /// <summary>The pools the queens' cascades fall into (PalacePlan.PourFoot): their middles, how wide, how deep.</summary>
+        public const float PoolX = 42.4f, PoolZ = 22.4f, PoolR = 8f, PoolY = -8f;
         /// <summary>The wards, low to high. (A lower ward runs on under the wall of a higher one, further than WardStep, so
         /// nothing is left between.)</summary>
         public static readonly Ward[] Wards =
@@ -102,17 +106,17 @@ namespace Hearthwick.World
         public float Yaw => MathF.Atan2(In.X, In.Z);
         public P2 Front => new(-In.X, -In.Z);
 
-        /// <summary>A point of the castle's own frame in the world.</summary>
+        /// <summary>A point of the palace's own frame in the world.</summary>
         public P2 ToWorld(float x, float z) => new(At.X + x * In.Z + z * In.X, At.Z - x * In.X + z * In.Z);
 
-        /// <summary>A point of the world in the castle's frame.</summary>
+        /// <summary>A point of the world in the palace's frame.</summary>
         public (float X, float Z) Local(float x, float z)
         {
             float dx = x - At.X, dz = z - At.Z;
             return (dx * In.Z - dz * In.X, dx * In.X + dz * In.Z);
         }
 
-        /// <summary>How far (x, z) lies outside the castle's grounds (negative: within them).</summary>
+        /// <summary>How far (x, z) lies outside the palace's grounds (negative: within them).</summary>
         public float Outside(float x, float z)
         {
             var (lx, lz) = Local(x, z);
@@ -121,15 +125,15 @@ namespace Hearthwick.World
             return MathF.Min(MathF.Sqrt(lx * lx + dz * dz) - Grounds, MathF.Sqrt(lx * lx + tz * tz) - TongueHalf);
         }
 
-        /// <summary>Is (x, z) within r of the castle's grounds (the rock, its apron, the avenue)?</summary>
+        /// <summary>Is (x, z) within r of the palace's grounds (the rock, its apron, the avenue)?</summary>
         public bool Near(float x, float z, float r = 0f) => Outside(x, z) < r;
 
-        /// <summary>Up to how far from the rock's middle its cliffs are black and overgrown (the ground's shader).</summary>
-        public const float BlackR = 85f;
-        /// <summary>How much of the ground's look here is the nagas', 0..1: dark, wet and mossy, from where the reef begins.</summary>
-        public float Black(float x, float z) => Noise.Smooth(-18f, -44f, Outside(x, z));
+        /// <summary>Up to how far from the rock's middle its cliffs are pale limestone (the ground's shader).</summary>
+        public const float PaleR = 85f;
+        /// <summary>How much of the ground's look here is the palace's, 0..1: pale sand and white rock, from where the reef begins.</summary>
+        public float Pale(float x, float z) => Noise.Smooth(-18f, -44f, Outside(x, z));
 
-        /// <summary>How far a point of the castle's frame is from the level ground (the court, and under the gatehouse).</summary>
+        /// <summary>How far a point of the palace's frame is from the level ground (the court, and under the gatehouse).</summary>
         public static float OffLevel(float lx, float lz)
         {
             float Rect(float half, float z0, float z1)
@@ -154,7 +158,7 @@ namespace Hearthwick.World
         // the rock: the middle, the height over the sea, how far it reaches across and in, how pointed it is (under 1: a
         // broad top), how much the noise bends it. It rises out of the apron.
         // (+x is on the left hand of whoever stands before the gate. The island's massif, its two shoulders either side of the
-        // great serpent's neck; its arms either side of the wards, so the fortress lies in a cove of it; a rock behind it)
+        // trident; its arms either side of the wards, so the palace lies in a cove of it; a rock behind it)
         static readonly (float X, float Z, float H, float RX, float RZ, float Pow, float Bend)[] Crags =
         {
             (0f, 66f, 25f, 80f, 50f, 0.4f, 1f),      // the massif, the island over the sea
@@ -165,15 +169,14 @@ namespace Hearthwick.World
             (28f, 108f, 6f, 26f, 16f, 0.7f, 1f),     // the rock behind
         };
 
-        /// <summary>Where the great serpent goes down into the reef and comes up out of it (Nagas/Model/GreatSerpent.cs): the
-        /// trench keeps off that too.</summary>
-        static readonly (float X, float Z)[] Roots = { (-41f, -30f), (-46f, -41f), (-34f, -61f), (-26.5f, -57f), (26.5f, -43f), (35f, -24f) };
+        /// <summary>Points on the reef the trench keeps off too, the sea gate's piers among them (Nereids/Model/PalacePlan.ColX).</summary>
+        static readonly (float X, float Z)[] Roots = { (-41f, -30f), (-46f, -41f), (-34f, -61f), (-24f, -50f), (24f, -50f), (35f, -24f) };
 
-        /// <summary>Points of the frame the trench must not come to (the rock, the wards, the court, the steps, the avenue, the serpent's roots:
+        /// <summary>Points of the frame the trench must not come to (the rock, the wards, the court, the steps, the avenue, the sea gate's feet:
         /// it may cut through the reef round them), and points round the edge of the grounds.</summary>
         internal static readonly List<(float X, float Z)> Core = new(), Outline = new();
 
-        static NagaHold()
+        static NereidPalace()
         {
             foreach (var c in Crags)
             {
@@ -242,7 +245,7 @@ namespace Hearthwick.World
             return h + ((k + g) * step - phase - h) * 0.7f * Noise.Smooth(3f, 10f, up) * (1f - 0.6f * Noise.Smooth(55f, 90f, h));
         }
 
-        /// <summary>The ground at (x, z) with the castle there, where the world's own (the deep seabed) is h.</summary>
+        /// <summary>The ground at (x, z) with the palace there, where the world's own (the deep seabed) is h.</summary>
         public float Shape(float x, float z, float world)
         {
             float outside = Outside(x, z);
@@ -297,62 +300,70 @@ namespace Hearthwick.World
                 o = MathF.Min(o, lv + 60f * (1f - Noise.Smooth(0f, 1.6f, u)));
                 o = MathF.Max(o, lv - 60f * (1f - Noise.Smooth(WardStep, WardStep + 0.6f, u)));
             }
+            // a ledge out from the high ward on either side, which the queens' tails lie on
+            float ex = MathF.Abs(lx) - LedgeX, ez = lz - LedgeZ, ledge = MathF.Sqrt(ex * ex + ez * ez) - LedgeR + 1.6f * Noise.Fbm(lx / 6f, lz / 6f, seed + 376, 2);
+            // (it begins under the ward's edge, not before the wall at its front)
+            if (MathF.Abs(lx) <= Wards[^1].X1) ledge += 3f * MathF.Max(0f, Wards[^1].Z0 + Skirt + 0.6f - lz);
+            if (ledge < 9f && MathF.Abs(lx) > Wards[^1].X1 - Skirt - 1f) o = MathF.Max(o, LedgeY - 34f * MathF.Pow(Noise.Smooth(0f, 9f, ledge), 0.8f));
+            // where the queens' cascades come down the rock is worn away: a pool, deep enough for all that water
+            float px = MathF.Abs(lx) - PoolX, pz = lz - PoolZ, pool = MathF.Sqrt(px * px + pz * pz) - PoolR;
+            if (pool < 20f) o = MathF.Min(o, PoolY + 2.6f * MathF.Max(0f, pool + 1.2f * Noise.Fbm(lx / 5f, lz / 5f, seed + 377, 2)));
             return world + (o - world) * Noise.Smooth(0f, 8f, -outside);
         }
     }
 
     public static partial class WorldLayout
     {
-        /// <summary>The nagas' castle (null: this seed has no place for it, or the world is built with a straight rim).</summary>
-        public static NagaHold Naga { get; private set; }
+        /// <summary>The nereids' palace (null: this seed has no place for it, or the world is built with a straight rim).</summary>
+        public static NereidPalace Palace { get; private set; }
         /// <summary>The rock's middle stands about this far off the coast (to an eighth more): all of its grounds out past where
         /// the storm stood before the sea was made larger (ShoreStorm), and so out of the way of everything laid out along
         /// the coast.</summary>
-        public const float NagaOff = 460f;
+        public const float PalaceOff = 460f;
         /// <summary>What finding its place came to (the tests print it).</summary>
-        public static string NagaReport = "";
+        public static string PalaceReport = "";
 
-        /// <summary>Finds the castle's place, once the seed has laid out the valley and the seabed: as far into the sea's
+        /// <summary>Finds the palace's place, once the seed has laid out the valley and the seabed: as far into the sea's
         /// south-east corner as it goes (the opposite corner to Emberhold's), its grounds clear of the storm along the
         /// world's edge, its rock off the trench, on the deep floor (its moat it digs itself).</summary>
-        static void PlaceNaga()
+        static void PlacePalace()
         {
-            Naga = null; NagaReport = "";
+            Palace = null; PalaceReport = "";
             if (StraightRim) return;
             float best = float.MinValue;
-            NagaHold found = null;
+            NereidPalace found = null;
             for (float x = -600f; x <= 900f; x += 10f)
-                foreach (float o in new[] { NagaOff, NagaOff + 30f, NagaOff + 60f })
+                foreach (float o in new[] { PalaceOff, PalaceOff + 30f, PalaceOff + 60f })
                 {
-                    var h = NagaAt(x, o, out float uneven);
+                    var h = PalaceAt(x, o, out float uneven);
                     if (h == null) continue;
                     float score = x + 0.5f * o - 0.5f * uneven;
                     if (score > best) { best = score; found = h; }
                 }
-            Naga = found;
-            NagaReport = Naga == null ? "no place for the castle" : $"the castle's rock at ({Naga.Rock.X:0}, {Naga.Rock.Z:0}), {-CoastDist(Naga.Rock.X, Naga.Rock.Z):0} m off the coast, score {best:0}";
+            Palace = found;
+            PalaceReport = Palace == null ? "no place for the palace" : $"the palace's rock at ({Palace.Rock.X:0}, {Palace.Rock.Z:0}), {-CoastDist(Palace.Rock.X, Palace.Rock.Z):0} m off the coast, score {best:0}";
         }
 
-        /// <summary>The castle whose rock stands o metres off the coast at x, and how uneven the deep round it is; null where
+        /// <summary>The palace whose rock stands o metres off the coast at x, and how uneven the deep round it is; null where
         /// it may not.</summary>
-        static NagaHold NagaAt(float x, float o, out float uneven)
+        static NereidPalace PalaceAt(float x, float o, out float uneven)
         {
             uneven = 0f;
             const float e = 30f;
             // (the way into the rock: straight out from the coast there)
             var seaward = new P2(-(CoastZ(x + e) - CoastZ(x - e)) / (2f * e), 1f).Normalized;
             var rock = new P2(x, CoastZ(x)) + seaward * o;
-            var h = new NagaHold { At = rock - seaward * NagaHold.RockBack, In = seaward };
+            var h = new NereidPalace { At = rock - seaward * NereidPalace.RockBack, In = seaward };
             if (-CoastDist(rock.X, rock.Z) < o - 25f) return null;
             // its grounds out past the shore's storm's water and everything laid out, and clear of the storm along the
             // world's edge (it keeps back only the sea's own: Storm)
-            foreach (var (lx, lz) in NagaHold.Outline)
+            foreach (var (lx, lz) in NereidPalace.Outline)
             {
                 var q = h.ToWorld(lx, lz);
                 if (-CoastDist(q.X, q.Z) < 290f || LaidOutDist(q.X, q.Z) < 200f || EdgeDist(q.X, q.Z) < StormReachMin + StormWidth + 8f) return null;
             }
             // the trench may pass by, through the reef, but not through the rock, the court or the avenue
-            foreach (var (lx, lz) in NagaHold.Core)
+            foreach (var (lx, lz) in NereidPalace.Core)
             {
                 var q = h.ToWorld(lx, lz);
                 if (TrenchAt(q.X, q.Z) > 0f) return null;
@@ -362,7 +373,7 @@ namespace Hearthwick.World
             for (int k = 0; k < 32; k++)
             {
                 float a = MathF.Tau * k / 32f;
-                var q = h.ToWorld(MathF.Sin(a) * NagaHold.Grounds, NagaHold.ApronMid + MathF.Cos(a) * NagaHold.Grounds);
+                var q = h.ToWorld(MathF.Sin(a) * NereidPalace.Grounds, NereidPalace.ApronMid + MathF.Cos(a) * NereidPalace.Grounds);
                 if (TrenchAt(q.X, q.Z) > 0f) continue;
                 float g = WorldGen.BaseHeight(q.X, q.Z);
                 lo = MathF.Min(lo, g); hi = MathF.Max(hi, g);

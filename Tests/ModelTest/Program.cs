@@ -92,7 +92,7 @@ static partial class Program
         if (args.Contains("--hold")) return HoldMain(args);
         if (args.Contains("--weather")) return WeatherMain(args);
         if (args.Contains("--coast-hash")) return CoastHashMain(args);
-        if (args.Contains("--naga")) return NagaMain(args);
+        if (args.Contains("--nereids")) return PalaceMain(args);
         if (args.Contains("--layout-hash"))
         {
             // with the rim and the front straight, and winding as they are: the same valley either way
@@ -1815,9 +1815,9 @@ static partial class Program
                 if (a == b) continue;
                 if (off < 0f) landMoved = MathF.Max(landMoved, MathF.Abs(a - b));
                 if ((off >= 0f && off <= WorldLayout.Shallows) || WorldLayout.LaidOutDist(x, z) < 60f) moved++;
-                // (the naga castle's rock rises out of the sea on purpose)
+                // (the nereids' island rises out of the sea on purpose)
                 else if (off > 0f && a > WorldLayout.WaterLevel - 2f && a > b
-                         && WorldLayout.Naga?.Near(x, z) != true) risen++;
+                         && WorldLayout.Palace?.Near(x, z) != true) risen++;
             }
         if (moved > 0) o.Add($"{moved} samples of the shallows, the land or near what is laid out moved");
         // (the land moves only where a side range's foot comes down to the sea, and only a little)

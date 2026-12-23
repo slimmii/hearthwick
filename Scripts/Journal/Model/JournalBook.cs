@@ -81,8 +81,9 @@ namespace Hearthwick.Journal
         public static string PeakId(string name) => "peak:" + name;
         /// <summary>The dwarves' castle among the places (Dwarves/DwarfHoldFeature.cs).</summary>
         public const string HoldId = "hold:emberhold";
-        /// <summary>The nagas' castle at sea among the places (Nagas/NagaHoldFeature.cs).</summary>
-        public const string NagaId = "hold:tidecoil";
+        /// <summary>The nereids' palace at sea among the places (Nereids/NereidsFeature.cs).</summary>
+        public const string PalaceId = "hold:pearlspire";
+        const string OldPalaceId = "hold:tidecoil", OldPalace = "Tidecoil";
 
         /// <summary>What there is to find and sell, in the trade chapter's order (a fish has a chapter of its own).</summary>
         public static readonly BagItem[] Finds = BagItems.All.All.Where(i => i.Price > 0 && i.Fish == null).ToArray();
@@ -172,10 +173,15 @@ namespace Hearthwick.Journal
             foreach (var o in arr)
             {
                 if (o is not JsonObject || (string)o["kind"] is not string kind || (string)o["id"] is not string id) continue;
+                string name = (string)o["name"] ?? id, place = (string)o["place"] ?? "";
+                // (the palace at sea was once the nagas' castle, Tidecoil: a book written then finds it under its new name)
+                if (id == OldPalaceId) { id = PalaceId; name = World.NereidPalace.Name; }
+                if (place == OldPalace) place = World.NereidPalace.Name;
+                if (name == OldPalace) name = World.NereidPalace.Name;
                 b.Entries.Add(new JournalEntry
                 {
-                    Kind = kind, Id = id, Name = (string)o["name"] ?? id, Count = (int?)o["count"] ?? 1, Best = (float?)o["best"] ?? 0f,
-                    Day = (int?)o["day"] ?? 1, Hour = (float?)o["hour"] ?? 12f, Place = (string)o["place"] ?? "", Look = (string)o["look"], Seen = (bool?)o["seen"] ?? true,
+                    Kind = kind, Id = id, Name = name, Count = (int?)o["count"] ?? 1, Best = (float?)o["best"] ?? 0f,
+                    Day = (int?)o["day"] ?? 1, Hour = (float?)o["hour"] ?? 12f, Place = place, Look = (string)o["look"], Seen = (bool?)o["seen"] ?? true,
                 });
             }
             return b;

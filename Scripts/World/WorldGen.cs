@@ -216,11 +216,11 @@ namespace Hearthwick.World
         public static int Seed => WorldLayout.Seed;
 
         /// <summary>The terrain before the roads, rivers, the lake and the flat pads (the coast, the mountains and the
-        /// dwarves' hold in them included, and the nagas' rock out at sea).</summary>
+        /// dwarves' hold in them included, and the nereids' rock out at sea).</summary>
         public static float BaseHeight(float x, float z, bool withHold = true)
         {
             float h = Mountains(x, z, Lowland(x, z), true);
-            if (WorldLayout.Naga is NagaHold naga) h = naga.Shape(x, z, h);
+            if (WorldLayout.Palace is NereidPalace palace) h = palace.Shape(x, z, h);
             return withHold && WorldLayout.Hold is DwarfHold hold ? hold.Shape(x, z, h) : h;
         }
 

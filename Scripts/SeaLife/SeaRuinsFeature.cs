@@ -226,19 +226,19 @@ namespace Hearthwick.SeaLife
                 case SeaPartKind.Grotto: SeaRuinMeshes.Grotto(b); if (!plain) SeaRuinMeshes.Grotto(look = new MeshBuilder(SeaMat.Ruin), true); SeaRuinMeshes.GrottoDress(d); moss = 0.8f; cell = 0.8f; size = 0.55f; break;
             }
             var xf = new Transform3D(turn, at);
-            // (weathered and overgrown as Tidecoil is: the deeper the darker and greener)
+            // (weathered and overgrown: the deeper the darker and greener)
             float up = at.Y - place.Surface;
             foreach (var m in new[] { b, d, look })
             {
                 if (m == null) continue;
                 m.Split(SeaMat.Ruin, SeaMat.Still, c => c.A < 0.4f);
-                if (moss > 0f) Nagas.NagaMoss.Weather(m, SeaMat.Still, up, SeaRuinMeshes.Leaves);
+                if (moss > 0f) SeaMoss.Weather(m, SeaMat.Still, up, SeaRuinMeshes.Leaves);
             }
             MeshBuilder green = null;
             if (moss > 0f && grow)
             {
                 bool Under(Vector3 p) { var q = xf * p; return q.Y < hf.Height(q.X, q.Z) - 0.15f; }
-                green = Nagas.NagaMoss.Grow(b, SeaMat.Still, SeaMat.Still, 700 + part.Seed + (i + 1) * 13, new Nagas.NagaMoss.Growth(moss, cell, false, size), plain, Under, up);
+                green = SeaMoss.Grow(b, SeaMat.Still, SeaMat.Still, 700 + part.Seed + (i + 1) * 13, new SeaMoss.Growth(moss, cell, false, size), plain, Under, up);
                 if (green.IsEmpty) green = null;
             }
             var made = new Made { Part = part, Xf = xf, Shown = look ?? b, Dress = d.IsEmpty ? null : d, Moss = green, Faces = b.Faces() };

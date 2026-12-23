@@ -1,5 +1,5 @@
 // Is what one sees what one bumps into? For the great buildings whose collision is made apart from their meshes (Emberhold,
-// Tidecoil; `check` of the MCP tools `hold` and `naga`): thousands of rays from the open air (or water) round a building, each
+// Pearlspire; `check` of the MCP tools `hold` and `nereids`): thousands of rays from the open air (or water) round a building, each
 // against its meshes and against the collision. What a ray sees that nothing solid is near is a hole one walks through, what it
 // bumps into that nothing drawn is near an invisible wall. A test: nothing of it runs in play.
 using System;

@@ -26,9 +26,9 @@ uniform float rock_from = 0.26;
 uniform float rock_to = 0.36;
 uniform vec3 rock_dark : source_color = vec3(0.37, 0.38, 0.42);
 uniform vec3 rock_light : source_color = vec3(0.60, 0.58, 0.56);
-// the nagas' island (WorldLayout.Naga): x, z of its middle, up to how far from it its rock is black and overgrown, and how
+// the nereids' island (WorldLayout.Palace): x, z of its middle, up to how far from it its rock is pale limestone, and how
 // far beyond that it is plain again (0: there is none)
-uniform vec4 drowned = vec4(0.0);
+uniform vec4 pale_isle = vec4(0.0);
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -89,12 +89,13 @@ void fragment() {
 		float crack = texture(noise_tex, vec2(along / 3.1, world_pos.y / 37.0)).r;
 		vec3 rc = mix(rock_dark, rock_light, smoothstep(0.76, 0.93, layer * 0.7 + fine * 0.3));
 		rc *= 0.88 + 0.3 * (crack - 0.7);
-		float black = drowned.w > 0.0 ? 1.0 - smoothstep(drowned.z, drowned.w, length(world_pos.xz - drowned.xy)) : 0.0;
-		if (black > 0.001) {
-			// moss running down it from its ledges
+		float pale = pale_isle.w > 0.0 ? 1.0 - smoothstep(pale_isle.z, pale_isle.w, length(world_pos.xz - pale_isle.xy)) : 0.0;
+		if (pale > 0.001) {
+			// white limestone in its beds, a little green running down it from its ledges
 			float run = texture(noise_tex, vec2(along / 9.0, world_pos.y / 70.0)).r * 0.65 + layer * 0.35;
-			vec3 moss = mix(vec3(0.045, 0.1, 0.03), vec3(0.09, 0.16, 0.035), smoothstep(0.75, 0.95, fine));
-			rc = mix(rc, mix(rc * vec3(0.22, 0.3, 0.31), moss, 0.8 * smoothstep(0.86, 0.93, run)), black);
+			vec3 lime = mix(vec3(0.46, 0.42, 0.35), vec3(0.72, 0.68, 0.6), smoothstep(0.74, 0.93, layer * 0.7 + fine * 0.3));
+			lime *= 0.92 + 0.2 * (crack - 0.7);
+			rc = mix(rc, mix(lime, vec3(0.14, 0.26, 0.11), 0.35 * smoothstep(0.86, 0.93, run)), pale);
 		}
 		c = mix(c, rc, rock);
 	}

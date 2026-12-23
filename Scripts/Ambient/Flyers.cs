@@ -223,8 +223,8 @@ namespace Hearthwick.Ambient
             if (!float.IsNaN(world.HF.WaterAt(x, z))) return false;
             if (WorldLayout.PlazaEdgeDist(p, out _) < 2f) return false;
             if (WorldLayout.NearLot(p, 1f)) return false;
-            // (no meadow on the naga castle's rock, far out at sea)
-            if (WorldLayout.Naga?.Near(x, z, 40f) == true) return false;
+            // (no meadow on the nereids' island, far out at sea)
+            if (WorldLayout.Palace?.Near(x, z, 40f) == true) return false;
             return true;
         }
 

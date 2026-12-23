@@ -1,21 +1,27 @@
-// What the sea has done to Tidecoil (sketched in tools/blender_sketch/nagahold.py: weathered, overgrow): its stone is darker
-// and greener the deeper it lies, with a band of weed at the waterline (Weather), and moss and algae grow over all of it
-// (Grow): cushions on what faces up, the thickest along its rims, and ragged tongues of weed hanging from the rims down the
-// faces under them; none over what is lit or in the ground, less of it out of the water, an anemone that glows here and
-// there. It works on the triangles a MeshBuilder has built, whatever they are, and is pure arithmetic (any thread: the
-// materials are handed in).
+// What the sea has done to what lies in it (the sunken places; sketched in tools/blender_sketch/nagahold.py: weathered,
+// overgrow): stone darker and greener the deeper it lies, with a band of weed at the waterline (Weather), and moss and algae
+// grow over all of it (Grow): cushions on what faces up, the thickest along its rims, and ragged tongues of weed hanging from
+// the rims down the faces under them; none over what is lit or in the ground, less of it out of the water, an anemone that
+// glows here and there. On the marble of Pearlspire (tools/blender_sketch/nereids.py: the garden) it is as thick but softer
+// (Soft): the cushions clumps of downy domes, the weed over the rims in locks with round ends, and now and
+// then a coral in its colours or an anemone opened like a flower, a pearl at its heart. It works on the triangles a
+// MeshBuilder has built, whatever they are, and is pure arithmetic (any thread: the materials are handed in).
 using System;
 using System.Collections.Generic;
 using Godot;
 using Hearthwick.Art;
 
-namespace Hearthwick.Nagas
+namespace Hearthwick.SeaLife
 {
-    public static class NagaMoss
+    public static class SeaMoss
     {
         // the moss: lit tops, the body of it, in shade, far down; the weed; the algae's film on the stone; the anemones' glow
         static readonly Color Light = Palette.Hex("#a3c452"), Moss = Palette.Hex("#739f40"), Dark = Palette.Hex("#4d7533"), Black = Palette.Hex("#36603a"), Dry = Palette.Hex("#4f6a2f");
         static readonly Color Weed = Palette.Hex("#3f6c4c"), Film = Palette.Hex("#56717c"), Glim = Palette.Hex("#8ff0ff");
+        static readonly Color[] Soft = { Palette.Hex("#93ad58"), Palette.Hex("#6c8e48"), Palette.Hex("#4c6d3c"), Palette.Hex("#355a48"), Palette.Hex("#5f7440") };
+        // (a soft one's corals, a pearl at an anemone's heart)
+        static readonly Color[] Corals = { Palette.Hex("#ee8a8a"), Palette.Hex("#f4a66a"), Palette.Hex("#b996dc"), Palette.Hex("#f2d27a"), Palette.Hex("#e77a9a"), Palette.Hex("#7ec8c0") };
+        static readonly Color Bead = Palette.Hex("#f6f0f2");
 
         static float H(int a, int b) => Faceted.H(a, b);
         static float Smooth(float a, float b, float x) { float t = Mathf.Clamp((x - a) / (b - a), 0f, 1f); return t * t * (3f - 2f * t); }
@@ -38,8 +44,9 @@ namespace Hearthwick.Nagas
         }, but, but2);
 
         /// <summary>How it grows on a part: how thick (1: over most of it), at most one cushion to a cell of so many metres (so it
-        /// costs what the surface is large, not how finely it is made), Walked: a few patches only, on what one walks on; Size: of the cushions and the weed (1: Tidecoil's).</summary>
-        public readonly record struct Growth(float Thick, float Cell = 1.6f, bool Walked = false, float Size = 1f);
+        /// costs what the surface is large, not how finely it is made), Walked: a few patches only, on what one walks on; Size: of the cushions and the weed (1: a wreck's);
+        /// Soft: round and downy, with a coral now and then.</summary>
+        public readonly record struct Growth(float Thick, float Cell = 1.6f, bool Walked = false, float Size = 1f, bool Soft = false);
 
         /// <summary>The moss over what src built, in a builder of its own; under: is this point in the ground?; up: the height over
         /// the sea of the shape's own y 0.</summary>
@@ -47,6 +54,9 @@ namespace Hearthwick.Nagas
         {
             var dst = new MeshBuilder(stone);
             float thick = how.Thick * (plain ? 0.75f : 1f), cell = how.Cell * (plain ? 1.5f : 1f), size = (plain ? 1.3f : 1f) * how.Size;
+            Color light = Light, moss = Moss, dark = Dark, black = Black, dry = Dry, weed = Weed;
+            // (on marble a quieter green: it is not to outshine it)
+            if (how.Soft) (light, moss, dark, black, dry) = (Soft[0], Soft[1], Soft[2], Soft[3], Soft[4]);
             int detail = plain ? -1 : 0;
 
             var crust = new Crust(src, glow);
@@ -56,10 +66,10 @@ namespace Hearthwick.Nagas
             static float Wet(float h) => 1f - 0.5f * Smooth(-0.5f, 5f, h);
             Color Colour(float h, int k, bool top)
             {
-                var c = top ? Light.Lerp(Moss, H(seed, k + 1)) : Moss.Lerp(Dark, H(seed, k + 2));
-                if (H(seed, k + 3) < 0.16f) c = Weed;
-                c = c.Lerp(Dry, 0.62f * Smooth(-1f, 3f, h));
-                return c.Lerp(Black, 0.5f * Smooth(-8f, -36f, h));
+                var c = top ? light.Lerp(moss, H(seed, k + 1)) : moss.Lerp(dark, H(seed, k + 2));
+                if (H(seed, k + 3) < 0.16f) c = weed;
+                c = c.Lerp(dry, 0.62f * Smooth(-1f, 3f, h));
+                return c.Lerp(black, 0.5f * Smooth(-8f, -36f, h));
             }
             var taken = new HashSet<Vector3I>();
             var hung = new HashSet<Vector3I>();
@@ -73,15 +83,97 @@ namespace Hearthwick.Nagas
                 taken.Add(c);
                 var axis = Vector3.Up.Cross(n);
                 using (dst.PushXf(new Transform3D(axis.LengthSquared() > 1e-10f ? new Basis(axis.Normalized(), Mathf.Acos(Mathf.Clamp(n.Y, -1f, 1f))) : Basis.Identity, p)))
-                    dst.Lump(new Vector3(0f, r * 0.04f, 0f), new Vector3(r * 1.2f, r * 0.42f, r), Colour(up + p.Y, k, true), seed + k, detail, 0.25f, shade: 0.14f, buried: q => q.Y < 0f);
+                {
+                    var lc = new Vector3(0f, r * 0.04f, 0f);
+                    if (!how.Soft) dst.Lump(lc, new Vector3(r * 1.2f, r * 0.42f, r), Colour(up + p.Y, k, true), seed + k, detail, 0.25f, shade: 0.14f, buried: q => q.Y < 0f);
+                    else if (H(seed + 3, k) < 0.1f)
+                    {
+                        var cc = Corals[(int)(H(seed + 1, k) * Corals.Length) % Corals.Length];
+                        if (H(seed + 2, k) < 0.45f) dst.Petals(lc + new Vector3(0f, r * 0.18f, 0f), r * 0.8f, 7, cc, Bead, 0.5f, H(seed + 4, k) * Mathf.Tau);
+                        else dst.Lump(lc, new Vector3(r * 0.7f, r * 0.6f, r * 0.66f), cc, seed + k, detail, 0.3f, shade: 0.14f, buried: q => q.Y < 0f);
+                    }
+                    else
+                    {
+                        // (a clump of them, the smaller ones leaning on the largest)
+                        Color top = Colour(up + p.Y, k, true), low = Colour(up + p.Y, k, false);
+                        Dome(Vector3.Zero, r * 0.72f, top, low, k);
+                        float turn = H(seed + 6, k) * Mathf.Tau;
+                        for (int j = 0, n1 = plain ? 1 : 2 + (int)(H(seed + 5, k) * 2.5f); j < n1; j++)
+                        {
+                            float a = turn + j * 2.1f + H(seed + 7, k + j), d = r * (0.62f + 0.22f * H(seed + 8, k * 3 + j));
+                            Dome(new Vector3(Mathf.Cos(a) * d, -0.03f, Mathf.Sin(a) * d), r * (0.3f + 0.26f * H(seed + 18, k * 3 + j)), top.Lerp(low, 0.5f * H(seed + 19, k * 3 + j)), low, k * 5 + 31 + j);
+                        }
+                    }
+                }
                 if (H(seed, k + 7) >= 0.02f || up + p.Y > -3f) return;
                 dst.Use(glow);
                 dst.Lump(p + n * r * 0.55f, new Vector3(0.14f, 0.14f, 0.14f), glow == stone ? SeaLife.SeaMat.Lit(Glim) : Glim, k, 0, 0.1f, shade: 0f);
                 dst.Use(stone);
             }
+            // a downy cushion: a low dome, a little uneven, darker toward its hem
+            void Dome(Vector3 at, float r, Color top, Color low, int j)
+            {
+                int seg = plain ? 5 : 7;
+                float tall = r * (0.62f + 0.24f * H(seed + 9, j)), turn = H(seed + 10, j) * Mathf.Tau;
+                using var _ = dst.Of(Finish.Fur);
+                int tip = dst.Vert(at + new Vector3(0f, tall, 0f), Vector3.Up, top, Vector2.Zero), first = tip + 1;
+                for (int ring = 0; ring < 2; ring++)
+                    for (int i = 0; i < seg; i++)
+                    {
+                        float a = turn + i * Mathf.Tau / seg, rag = 0.9f + 0.2f * H(seed + 11 + ring, j * 9 + i), d = r * (ring == 0 ? 0.68f : 1.06f) * rag;
+                        var o = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                        dst.Vert(at + o * d + new Vector3(0f, ring == 0 ? tall * 0.72f : -0.06f, 0f), (o * (ring == 0 ? 0.55f : 1f) + Vector3.Up * (ring == 0 ? 0.85f : 0.45f)).Normalized(), ring == 0 ? top.Lerp(low, 0.35f) : low.Darkened(0.12f), new Vector2(o.X, o.Z) * d);
+                    }
+                for (int i = 0; i < seg; i++)
+                {
+                    int n = (i + 1) % seg;
+                    dst.Tri(tip, first + i, first + n);
+                    dst.Tri(first + i, first + seg + i, first + seg + n); dst.Tri(first + i, first + seg + n, first + n);
+                }
+            }
+            // weed lying over a rim at p and hanging down the face: locks of it side by side, each round and with a round end, some longer
+            void Drape(Vector3 p, Vector3 e, Vector3 o, float w, float fall)
+            {
+                k++;
+                var c = Crust.Cell(p, cell * 0.72f);
+                if (hung.Contains(c) || H(seed, k + 5) > Wet(up + p.Y) || under(p) || crust.ByLit(p - new Vector3(0f, fall * 0.5f, 0f), Mathf.Min(0.6f, w))) return;
+                hung.Add(c);
+                using var _ = dst.Of(Finish.Fur);
+                int locks = plain ? Math.Max(2, Mathf.RoundToInt(w / 0.3f)) : Math.Max(3, Mathf.RoundToInt(w / 0.16f));
+                float each = 2f * w / locks;
+                for (int j = 0; j < locks; j++)
+                {
+                    float x = -w + each * (j + 0.5f + 0.3f * (H(seed + 12, k * 11 + j) - 0.5f)), u = x / w, half = each * (0.62f + 0.3f * H(seed + 13, k * 11 + j));
+                    float len = fall * (0.35f + 0.65f * Mathf.Sqrt(Mathf.Max(0f, 1f - 0.8f * u * u))) * (0.5f + 0.6f * H(seed + 14, k * 11 + j)), lean = 0.12f * (H(seed + 15, k * 11 + j) - 0.5f) * len, off = 0.03f + 0.07f * H(seed + 16, k * 11 + j);
+                    Color top = Colour(up + p.Y, k * 3 + j, true), low = Colour(up + p.Y - len, k * 3 + j, false).Darkened(0.14f);
+                    // (over the rim, its shoulder, down, near its end)
+                    int first = -1, rows = plain ? 2 : 3;
+                    for (int i = 0; i <= rows; i++)
+                    {
+                        float t = i == 0 ? 0f : i == 1 ? 0.16f : i == rows ? 0.86f : 0.55f, ww = half * (i == rows ? 0.72f : i == 2 ? 1.08f : 1f);
+                        var mid = p + e * (x + lean * t) + (i == 0 ? Vector3.Up * 0.05f - o * 0.14f : o * (off + 0.05f * Mathf.Sin(Mathf.Pi * t)) - Vector3.Up * (len * t));
+                        var way = (o * (i == 0 ? 0.25f : 1f) + Vector3.Up * (i == 0 ? 1f : 0.35f - 0.5f * t)).Normalized();
+                        var col = top.Lerp(low, Mathf.Min(1f, t * 1.15f));
+                        for (int q = -1; q <= 1; q++)
+                        {
+                            int v = dst.Vert(mid + e * (q * ww) + way * (q == 0 ? half * 0.55f : 0f), (way + e * (0.85f * q)).Normalized(), q == 0 ? col : col.Darkened(0.1f), new Vector2(x + q * ww, len * t));
+                            if (first < 0) first = v;
+                        }
+                    }
+                    for (int i = 0; i < rows; i++)
+                        for (int q = 0; q < 2; q++)
+                        {
+                            int a = first + i * 3 + q;
+                            dst.Tri(a, a + 1, a + 4); dst.Tri(a, a + 4, a + 3);
+                        }
+                    int last = first + rows * 3, tip = dst.Vert(p + e * (x + lean) + o * off - Vector3.Up * (len * 0.86f + half * 0.75f), (o - Vector3.Up * 0.6f).Normalized(), low, new Vector2(x, len));
+                    dst.Tri(last, last + 1, tip); dst.Tri(last + 1, last + 2, tip);
+                }
+            }
             // a ragged tongue of weed down a face from its rim at p: e along the rim, o off the face
             void Curtain(Vector3 p, Vector3 e, Vector3 o, float w, float fall)
             {
+                if (how.Soft) { Drape(p, e, o, w * 1.15f, fall); return; }
                 k++;
                 var c = Crust.Cell(p, cell * 0.72f);
                 if (hung.Contains(c) || H(seed, k + 5) > Wet(up + p.Y) || under(p)) return;

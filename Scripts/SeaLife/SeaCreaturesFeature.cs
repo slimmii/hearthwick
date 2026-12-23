@@ -64,7 +64,7 @@ namespace Hearthwick.SeaLife
         bool made;
 
         /// <summary>The shared clock, in seconds (it goes on while the time of day is stopped).</summary>
-        double Clock => (world.Time.Day * 24.0 + world.Time.Hour) * 60.0 * world.Time.MinutesPerHour + frozenT;
+        public double Clock => (world.Time.Day * 24.0 + world.Time.Hour) * 60.0 * world.Time.MinutesPerHour + frozenT;
 
         public void Init(GameWorld w)
         {

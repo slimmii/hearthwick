@@ -11,7 +11,7 @@ using Hearthwick.World;
 namespace Hearthwick.UI
 {
     /// <summary>What a mark looks like: a pet's paw, a little house, a twinkle, another player.</summary>
-    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint, Hold, Player, Naga }
+    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint, Hold, Player, Palace }
 
     /// <summary>Something a feature marks on the map (a pet: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.
     /// Area: the mark only says it is somewhere within that many metres (the map draws a dashed ring of it).
@@ -216,11 +216,11 @@ namespace Hearthwick.UI
                             c = c.Lerp(new Color("#dfe7f0"), mnt * 0.7f * Mathf.SmoothStep(60f, 300f, h));
                             c = c.Lerp(new Color("#b4ada3"), mnt * 0.8f * Mathf.SmoothStep(38f, 56f, hf.Steepness(wx, wz)));
                         }
-                        // the naga castle's island out at sea: bare rock, its court and its wards paved
-                        if (WorldLayout.Naga is NagaHold naga && naga.Near(wx, wz))
+                        // the nereids' island out at sea: pale rock, its court and its wards paved
+                        if (WorldLayout.Palace is NereidPalace palace && palace.Near(wx, wz))
                         {
-                            var (lx, lz) = naga.Local(wx, wz);
-                            c = NagaHold.OffLevel(lx, lz) <= 0f && lz < 0f ? new Color("#d9d2c2") : NagaHold.InWard(lx, lz) ? new Color("#cfc8b6") : c.Lerp(new Color("#b4ada3"), 0.8f);
+                            var (lx, lz) = palace.Local(wx, wz);
+                            c = NereidPalace.OffLevel(lx, lz) <= 0f && lz < 0f ? new Color("#d9d2c2") : NereidPalace.InWard(lx, lz) ? new Color("#cfc8b6") : c.Lerp(new Color("#d8d0bd"), 0.8f);
                         }
                         // the same light on all of it, soft enough that a cliff's shadow side stays paper
                         var n = hf.Normal(wx, wz);
@@ -372,17 +372,20 @@ namespace Hearthwick.UI
                     ci.DrawCircle(m + k * new Vector2(0f, 1.4f), 1.9f * k, new Color("#e08a2e"));
                     break;
                 }
-                case MapSign.Naga:
+                case MapSign.Palace:
                 {
-                    // (a gatehouse of sea stone with a pointed gold gate, a fan of heads over it, waves under it)
-                    var stone = new Color("#4f8a7c");
-                    for (int i = 0; i < 5; i++)
+                    // (a gold trident standing out of the waves, a pearl before its crossbar)
+                    var gold = new Color("#c99a2e");
+                    ci.DrawLine(m + k * new Vector2(0f, 6f), m + k * new Vector2(0f, -7.5f), gold, 1.8f * k, true);
+                    ci.DrawArc(m + k * new Vector2(0f, -6.4f), 4.2f * k, 0.1f, Mathf.Pi - 0.1f, 12, gold, 1.7f * k, true);
+                    foreach (int sd in new[] { -1, 1 })
                     {
-                        float a = (i - 2) * 0.5f;
-                        ci.DrawCircle(m + k * new Vector2(Mathf.Sin(a) * 5f, -3.2f - Mathf.Cos(a) * 5f), 1.3f * k, stone);
+                        ci.DrawLine(m + k * new Vector2(sd * 4.2f, -5.8f), m + k * new Vector2(sd * 4.4f, -10f), gold, 1.6f * k, true);
+                        ci.DrawColoredPolygon(new[] { m + k * new Vector2(sd * 4.4f - 1.3f, -9.4f), m + k * new Vector2(sd * 4.4f, -12f), m + k * new Vector2(sd * 4.4f + 1.3f, -9.4f) }, gold);
                     }
-                    ci.DrawRect(new Rect2(m + k * new Vector2(-5f, -3.6f), k * new Vector2(10f, 8.4f)), stone);
-                    ci.DrawColoredPolygon(new[] { m + k * new Vector2(-2.2f, 4.8f), m + k * new Vector2(-2.2f, 0.6f), m + k * new Vector2(0f, -2.2f), m + k * new Vector2(2.2f, 0.6f), m + k * new Vector2(2.2f, 4.8f) }, new Color("#d8b04c"));
+                    ci.DrawColoredPolygon(new[] { m + k * new Vector2(-1.5f, -10.6f), m + k * new Vector2(0f, -13.6f), m + k * new Vector2(1.5f, -10.6f) }, gold);
+                    ci.DrawCircle(m + k * new Vector2(0f, -3.6f), 1.5f * k, new Color("#fdf8f0"));
+                    ci.DrawArc(m + k * new Vector2(0f, -3.6f), 1.5f * k, 0f, Mathf.Tau, 10, new Color("#4fb5b3"), 0.8f * k, true);
                     foreach (float x in new[] { -3f, 3f }) ci.DrawArc(m + k * new Vector2(x, 9.2f), 3f * k, Mathf.Pi * 1.15f, Mathf.Pi * 1.85f, 8, new Color("#2f7fa8"), 1.8f * k, true);
                     break;
                 }

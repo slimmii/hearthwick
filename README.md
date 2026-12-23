@@ -60,17 +60,18 @@ metal runs out of the forges into the depths. The court lies at his feet, a ring
 boots, under the plaits of his beard, stand the bronze gates. They are shut. You can knock (E), and somebody answers, but
 **they are not open yet**. Once you have stood in his court it is in your journal and on your map.
 
-Far out in the south-east corner of the open sea, some 500 m off the coast, a stone serpent stands out of the water:
-seven heads before a spread hood, 70 m over an island of black, mossy rock, behind a tiered tower with a pearl that
-shines after dark. This is **Tidecoil**, the fortress of the nagas, all of it carved out of one kind of old stone,
-cracked, its horns broken off, grown over with moss and weed. Her body lies coiled round the tower's foot, runs down
-into the reef and comes up out of the sea again and again, once as an arch you row under. Most of it is under the water.
-Dive, and in dark green water, where shafts of daylight come down, walled terraces with towers and shrines step down the
-island, and on a reef 40 m under the sea an avenue of flagstones runs between stone cobras with glowing pearls in their
-jaws. Two colossal nagas cross their tridents over the steps; behind them lies a court with sea-green fires, and the gate
-stands in a serpent's open jaws, under her burning eyes. A diver gets there and back on one breath; a mermaid has all the
-time in the world. The gate is shut: knock (E) and a hissing voice answers that **they are not open yet**. Once you have
-been in its court it is in your journal and on your map.
+Far out in the south-east corner of the open sea, some 500 m off the coast, a great trident of marble and gold stands
+out of the water, 128 m tall, a pearl before its crest; at night its inlays of sea-glass and the pearl shine, and you
+see it from far along the coast. This is **Pearlspire**, the palace of the nereids, the sea folk: white marble,
+mother-of-pearl, domes of glazed tiles with gold ribs, soft moss growing over it all. Round the trident's shaft a keep
+steps up on the island. Two marble queens, sixty metres of them, sit beside it with a hand on the shaft and pour the sea
+out of great shells, two waterfalls that you hear and see boil from your boat; two colossi stand in the water and carry
+the arch of the sea gate on their heads, and you row under it. Most of the palace is under the water. Dive, and in clear
+blue water, where shafts of daylight come down, fish go round the towers and far voices sing, walled terraces with towers
+and temples step down the island, and on a reef 40 m under the sea an avenue of flagstones runs between marble nereids
+holding pearls that shine. Two great nereids blow their conches over the steps; behind them lies a court with pearl lamps, and the gate of mother-of-pearl under a great scallop shell. A diver gets there and
+back on one breath; a mermaid has all the time in the world. The gate is shut: knock (E), shells chime, and a soft voice
+answers that **they are not open yet**. Once you have been in its court it is in your journal and on your map.
 
 The world has no edge to walk to. All round the world, behind the mountains and far out at sea, stands **a storm**: from the valley and from the peaks you see
 it as a wall of cloud. Walk, ride, climb or swim toward it and the mist closes in, snow drives across, and the wind

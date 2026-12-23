@@ -1,13 +1,13 @@
-// The daylight over Tidecoil as a diver sees it: a few shafts standing down through the dark water onto what it has to show
-// (the avenue, the guardians, the gate, the wards, the great serpent's coils), leaning the way the sun does. Only under
+// The daylight over Pearlspire as a diver sees it: a few shafts standing down through the water onto what it has to show
+// (the avenue, the guardians, the gate, the wards, the keep), leaning the way the sun does. Only under
 // water, only by day (Shaders/seashaft.gdshader).
 using System.Collections.Generic;
 using Godot;
 using Hearthwick.Art;
 
-namespace Hearthwick.Nagas
+namespace Hearthwick.Nereids
 {
-    public sealed partial class NagaShafts : MeshInstance3D
+    public sealed partial class PalaceShafts : MeshInstance3D
     {
         // where they come down (x, z of the castle's frame), how far (the height they end at), half their width at the top
         static readonly (float X, float Z, float Foot, float R)[] Shafts =
@@ -29,7 +29,7 @@ namespace Hearthwick.Nagas
             Visible = false;
         }
 
-        /// <summary>Stands them the way the sun does (its direction in the castle's frame; in the water it is steeper).</summary>
+        /// <summary>Stands them the way the sun does (its direction in the palace's frame; in the water it is steeper).</summary>
         void Lean(Vector3 sun)
         {
             var axis = new Vector3(-sun.X * 0.45f, -Mathf.Max(0.5f, sun.Y), -sun.Z * 0.45f).Normalized();
@@ -61,7 +61,7 @@ namespace Hearthwick.Nagas
 
         Vector3 leant;
 
-        /// <summary>sun: the way to it, in the castle's frame; day: how bright it is, 0..1; murk: the water's fog.</summary>
+        /// <summary>sun: the way to it, in the palace's frame; day: how bright it is, 0..1; murk: the water's fog.</summary>
         public void Step(Vector3 sun, float day, float murk)
         {
             Visible = day > 0.01f;

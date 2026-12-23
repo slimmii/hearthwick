@@ -1,4 +1,4 @@
-// The surface a MeshBuilder has built, as what grows on it or lies on it asks for it (Tidecoil's moss, Nagas/NagaMoss.cs;
+// The surface a MeshBuilder has built, as what grows on it or lies on it asks for it (the sea's moss and coral, SeaLife/SeaMoss.cs;
 // Emberhold's snow, Dwarves/HoldSnow.cs): its faces, where they end and what goes on under the edge, what is lit nearby.
 // Pure arithmetic: any thread.
 using System;

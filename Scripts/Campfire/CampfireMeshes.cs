@@ -124,7 +124,7 @@ namespace Hearthwick.Campfire
         /// <summary>The flames (for Shaders/flame.gdshader: UV.x the tongue's phase, UV.y how far up it).</summary>
         public static Mesh Flames => flames ??= Build(b => Tongues(b, Red, Orange, Yellow, Tip), null);
 
-        /// <summary>The same flames burning sea-green, as the fires under the sea do (Tidecoil's bowls: Nagas/NagaHoldFeature.cs).</summary>
+        /// <summary>The same flames burning sea-green, as the fires under the sea do.</summary>
         public static Mesh SeaFlames => seaFlames ??= Build(b => Tongues(b, Palette.Hex("#1f9c94"), Palette.Hex("#2fc4b4"), Palette.Hex("#8ff0da"), Palette.Hex("#d6fff4")), null);
         static Mesh seaFlames;
 

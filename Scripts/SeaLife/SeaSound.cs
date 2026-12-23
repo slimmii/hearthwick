@@ -21,6 +21,13 @@ namespace Hearthwick.SeaLife
             return t.IsCompleted ? t.Result : null;
         }
 
+        /// <summary>The same sound, going round and round.</summary>
+        public static AudioStreamWav Looped(AudioStreamWav wav)
+        {
+            wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward; wav.LoopBegin = 0; wav.LoopEnd = wav.Data.Length / 2;
+            return wav;
+        }
+
         static AudioStreamWav ToStream(float[] s)
         {
             var data = new byte[s.Length * 2];

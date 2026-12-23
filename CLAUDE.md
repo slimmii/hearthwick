@@ -37,7 +37,7 @@ README.md has the overview, controls and the extension points.
   it: `Storm(x, z)` is 0 where the weather is the valley's and 1 where it throws one down (`Lost`), thickening over
   `StormWidth`. It follows the world's outline (`EdgeDist`: the rectangle with its corners rounded off) `StormReach`
   in (22 to 150 m, by a noise, so its front winds), stands off the coast as well (`OffCoast`, 600 m), never on a summit and
-  never within `StormClear` of anything the seed laid out (and `NagaHold.StormKeep` off the nagas' castle's grounds). `World/Storm.cs` (`storm`) is what the player gets of it:
+  never within `StormClear` of anything the seed laid out (and `NereidPalace.StormKeep` off the nereids' palace's grounds). `World/Storm.cs` (`storm`) is what the player gets of it:
   mist (`DayNight.Mist`), driving snow, a wind that holds them back (`PlayerCharacter.Hindered`), and where they are
   `Lost` they faint (`Player/PlayerCharacter.Faint.cs`: `Faint`, `WakeUp`, `Down`; off their horse first, a led animal
   runs off) and wake up on the plaza of `NearestTown`, their horse brought after (`HorsesFeature.Bring`), with a deed
@@ -444,66 +444,93 @@ README.md has the overview, controls and the extension points.
   the court, the causeway; `.King.cs`: the king; `.Throne.cs`: the fortress, the wardens, the metal, drawn by
   `Shaders/molten.gdshader`), each with a clustered far stand-in, flames in the bowls and on the crown, lamps after dark.
   `HoldSnow.cs` lays snow on whatever faces the open sky and hangs icicles under the ledges, over the triangles of the
-  parts, off the main thread after the start (`Art/Crust.cs` is what it shares with the nagas' moss). It writes itself into
+  parts, off the main thread after the start (`Art/Crust.cs` is what it shares with the sea's moss and coral). It writes itself into
   the journal once somebody is at the court (a place `hold:emberhold`, from then on a `MapSign.Hold` on the map). Nothing is
   sent or saved. The knock is made in code (`Model/HoldSounds.cs`). Sketched in `tools/blender_sketch/dwarfhold.py` (renders
   headless, on the game's own ground: `--hold --ground=FILE`). `Tests/ModelTest -- --hold` (`--seeds=a-b`) puts it down on 30
   seeds and says what is wrong (the court level, the way walked, the causeway over the ground, the gorge, the basins, the
   terraces, the walls seen, the king not buried); run it after touching the mountains, the side ranges or the hold. MCP
   `hold` (`go`: way, causeway, court, gate; `knock`; `check`), `game_state.hold`.
-- **What one sees is what one bumps into**, at both castles: their collision is built from the same code as their meshes,
-  without what lies on them (`HoldMeshes.Solid`; for the nagas a `Part`'s own faces), always at `Coarse = 1`, and the gates
+- **What one sees is what one bumps into**, at both castles (Emberhold and Pearlspire): their collision is built from the same code as their meshes,
+  without what lies on them (`HoldMeshes.Solid`; for the nereids a `Part`'s own faces), always at `Coarse = 1`, and the gates
   are boxes as well as faces, thick enough that nobody gets through (they were once left out, and one swam in). After
-  changing a mesh of theirs, or adding a part, run `check` of the MCP tools `hold` and `naga` (`World/WallsCheck.cs`: so many
+  changing a mesh of theirs, or adding a part, run `check` of the MCP tools `hold` and `nereids` (`World/WallsCheck.cs`: so many
   rays, against what is drawn and against what is solid; it lists the holes and the invisible walls in the castle's own
   frame; the lids over the fire and the metal are the few walls it finds at Emberhold). `tools/mcp_smoke.py` runs it and
   runs at both gates.
-- **Tidecoil** (`Nagas/`), the nagas' fortress under the sea, in its south-east corner (Emberhold's opposite), some 500 m
-  off the coast: one colossal stone serpent holds an island. Her seven heads stand before their spread hood on the
-  cliff, 70 m over the sea, behind a tiered tower with a pearl; she lies coiled round the tower's foot, runs down into
-  the reef and comes up out of the sea again as an arch one rows under, a hump and the tip of a tail. The rest is far
-  down: walled wards with towers and shrines stepping down the island, an avenue of cobras with pearls in their jaws,
-  steps between two colossal guardians with crossed tridents, the court, and the gate in a serpent's open jaws.
-  All of the serpents are statues, never beasts: blocks of the walls' own stone (`NagaMeshes`' `Scale`...), weathered,
-  cracked, horns broken off, no tongues, a lit slit for an eye; keep it so.
-  Emberhold's sister: its gate is shut too (`NagaGate`, a hissing voice says they are not open yet), and nothing is
-  behind it. `World/WorldLayout.Naga.cs` (engine-free): `WorldLayout.Naga` (null with a straight rim; put down once the
-  valley is laid out, as far into the south-east as its `Outline` keeps out of the storm along the world's edge, out past
-  where the shore's storm stood and off the trench's `Core`, the serpent's `Roots` in it), a `NagaHold` with its own
-  frame (`At` the gate's threshold, `In` into the rock: `ToWorld`, `Local`; x across, z into the rock, heights over the
-  sea), whose `Shape` is asked by `WorldGen.BaseHeight`: a level court `Ground` (34.5 m) under the sea, steps down to a
-  reef `ApronDepth` (40 m) down, a tongue of reef under the avenue, a moat dug to `MoatDepth` (54 m) round the reef that
-  comes back up to the deep floor at the grounds' edge, the island (`Crags`, heights over the sea: the massif, its
-  shoulders, the arms, a rock behind) and the `Wards`: walled terraces stepping up from the court (`LowWard`, `MidWard`,
-  `HighWard`), the rock cut down to each right to its edge and what is lower built up under its wall (a ward is level
-  `Skirt` in from its edge; where a lower one runs on under a higher one's wall, up to `WardStep` from its face). A diver
-  gets to the gate and back on one breath; a mermaid easily. `Nagas/Model/` (engine-free): `GreatSerpent.cs` is where
-  the serpent lies (her `Runs`, the hood, the necks, as `Section`s along splines), `NagaPlan.cs` the rest: the `Great`
-  tower and the wards' (`NagaTower`: tiers on a drum), the walls in stretches (`NagaWall`: only where the ground before a
-  ward lies lower), the `Shrines`, the guardians' bastions, the `Cobras`, the avenue's flagstones; `Keeps` for what grows
-  (plants, the sea garden), `Built` for climbing. Put nothing down within its `Grounds`: ask `NagaHold.Near` (plots,
-  rune stones, the storm, the map's rock colour and the insects do); `Black(x, z)` is where the ground is mossy and wet
-  (`Terrain.GroundColor`; the cliffs black, `terrain.gdshader`'s `drowned`). `NagaHoldFeature` (`naga`) draws it in
-  `Part`s (`NagaMeshes.cs`: the gatehouse, court, towers, walls, shrines; `NagaMeshes.Serpent.cs`: the serpents, the
-  guardians, the cobras; the collision is their own faces, the gate, the court and the steps boxes), each with a clustered far
-  stand-in from 320 m. `NagaMoss.cs` is what the sea has done to it: `Weather` paints the stone (darker and greener the
-  deeper, a coat of moss on what faces up, algae in runs), `Grow` lays cushions on the rims and hangs weed under them,
-  over the triangles of whatever a part built, off the main thread after the start (`GrowMoss`; put in a part a frame,
-  no shadows, none without a screen). A new part needs no moss of its own: `Add` it with a `Growth`. The mood is the
-  feature's too: within the grounds the water is darker and greener but clearer (`DayNight.Gloom`, so what stands in it
-  looms; elsewhere a diver's water stays murky), shafts of daylight stand in it (`NagaShafts.cs`,
-  `Shaders/seashaft.gdshader`), above it a thin sea mist hangs round the island (`DayNight.Haze`). Sea-green flames in
-  the bowls (`CampfireMeshes.SeaFlames`); the eyes, slit windows, pearls and lamps are lit at night and whenever the
-  camera is under water. It names the region and writes it into the journal once somebody is in the court, on the paving
-  or swimming over it (a place `hold:tidecoil`, then a `MapSign.Naga`; the map paves the court and the wards). Nothing is
-  sent or saved. The knock and the hiss are made in code (`Model/NagaSounds.cs`); a diver floating at the door reaches the
-  knocker. Sketched in `tools/blender_sketch/nagahold.py` (renders headless, on the game's own ground and plan:
-  `--naga --ground=FILE --plan=FILE`; views under the water in a murk, and from the surface; `NAGA_MOSS=0` without the
-  moss). `Tests/ModelTest -- --naga` (`--seeds=a-b`) puts it down on 30 seeds and says what is wrong (the court, the
-  wards and the shrines level, the walls on the ground, the towers neither floating nor buried, the serpent's runs in the
-  reef and out of the sea, room for a boat under the arch, the island out of the sea, the moat); run it after touching the
-  coast, the seabed, the storm or the castle. MCP `naga` (`go`: surface, tower, avenue, steps, court, gate, ward: all but
-  surface and tower dive the player in; `knock`; `check`; its triangles and how long building it took), `game_state.naga`.
+- **Pearlspire** (`Nereids/`), the palace of the nereids (a mermaid-like folk) under the sea, in its south-east corner
+  (Emberhold's opposite), some 500 m off the coast. It is built round a great trident of marble and gold standing out of
+  the island's top, 128 m to its middle tip (`PalaceMeshes.Trident.cs`: a fluted shaft wound with sea-glass, a gold
+  collar, a crescent crossbar, leaf blades, a scallop crest with the great pearl before it on either face), so that it is
+  seen from far along the coast; its sea-glass (`Tide`) and the pearl shine at night, and it is drawn whole at any distance
+  (not in the far stand-in: its inlays are too thin for the clusters). A keep steps up round its shaft on the high ward
+  (`Keep`); two marble queens, 60 m of them, sit either side of it, a hand on the shaft, and pour the sea out of their
+  shells; two colossi standing on piers in the sea bear the sea gate's arch on their heads, and one rows under it
+  (`SeaGate`, along `PalacePlan.Arch`). The rest is far down: walled wards with domed towers and temples stepping down the
+  island, an avenue of marble nereids holding pearls that shine, steps between two great nereids blowing conches on
+  bastions, the court with a star of the sea in its paving and pearl lamps, and the gate of mother-of-pearl under a great
+  scallop. Not scary and not childish: a classical palace of white marble, nacre, gold and glazed tiles under soft moss.
+  The nereids are statues, never living folk, and **they are the game's own people in stone** (the large soft head, thick
+  locks, a small sturdy body, hardly any anatomy), statelier, their eyes closed: the user turned down both realistic
+  anatomy and a toy; keep it so. Emberhold's sister: its gate is shut too (`PalaceGate`: soft knocks, a shimmer of shell
+  chimes, a gentle voice says they are not open yet; never a hiss), and nothing is behind it.
+  - *The ground*: `World/WorldLayout.Palace.cs` (engine-free): `WorldLayout.Palace` (null with a straight rim; put down once
+    the valley is laid out, as far into the south-east as its `Outline` keeps out of the storm along the world's edge, out
+    past where the shore's storm stood and off the trench's `Core`), a `NereidPalace` with its own frame (`At` the gate's
+    threshold, `In` into the rock: `ToWorld`, `Local`; x across, z into the rock, heights over the sea), whose `Shape` is
+    asked by `WorldGen.BaseHeight`: a level court `Ground` (34.5 m) under the sea, steps down to a reef `ApronDepth` (40 m)
+    down, a tongue of reef under the avenue, a moat dug to `MoatDepth` (54 m) round the reef that comes back up to the deep
+    floor at the grounds' edge, the island (`Crags`, heights over the sea: the massif, its shoulders, the arms, a rock
+    behind), the `Wards`: walled terraces stepping up from the court (`LowWard`, `MidWard`, `HighWard`), the rock cut down to
+    each right to its edge and what is lower built up under its wall (a ward is level `Skirt` in from its edge; where a lower
+    one runs on under a higher one's wall, up to `WardStep` from its face), a ledge beside the high ward for each queen's
+    tail (`LedgeX`...) and a pool where her cascade comes down (`PoolX`..., 8 m deep: on some seeds it fell on rock). A diver
+    gets to the gate and back on one breath; a mermaid easily.
+  - *What stands where*: `Nereids/Model/PalacePlan.cs` (engine-free): the keep and the trident (`TridentZ`, `Cross`, `Tip`...),
+    the queens (`QueenX`...), the wards' towers (`PalaceTower`), the walls in stretches (`PalaceWall`: only where the ground
+    before a ward lies lower), the `Temples`, the guardians' bastions, the `Statues`, the sea gate and its bearers (`ColX`...),
+    the avenue's flagstones; `Keeps` for what grows (plants, the sea garden), `Built` for climbing. Put nothing down within its
+    `Grounds`: ask `NereidPalace.Near` (plots, rune stones, the storm, the map's rock colour and the insects do); `Pale(x, z)`
+    is where the ground is the island's pale sand and white shell (`Terrain.GroundColor`; the cliffs pale limestone,
+    `terrain.gdshader`'s `pale_isle`).
+  - *The stone*: `NereidsFeature` (`nereids`) draws it in `Part`s (`PalaceMeshes.cs`: the gatehouse, gate, court, steps, towers,
+    walls, temples, sea gate; `.Trident.cs`; the collision is their own faces, the gate, the court and the steps boxes), each
+    with a clustered far stand-in from 320 m but the trident. `PalaceMeshes.Weather` is what the sea has done to it (greener
+    on what faces up and the deeper it lies); `SeaLife/SeaMoss.cs` grows soft moss over it (`Growth` with `Soft`: clumps of
+    downy domes, locks of weed with round ends, now and then a coral or an anemone; the sunken places have the ragged kind),
+    over the triangles of whatever a part built, off the main thread after the start (`GrowMoss`; put in a part a frame, no
+    shadows, none without a screen). A new part needs no growth of its own: `Add` it with a `Growth` (null: none).
+  - *The nereids* are sculpted, not built of parts: `NereidSculpt.cs` is a field (pure arithmetic; body, fluke, head, hands and
+    rock apart) for each `NereidPose` (`Lamp`, `Conch`, `Gate`, `Bearer`), `NereidCarving.cs` its skin (`Art/SurfaceNets.cs`),
+    thinned to 46k triangles with three simpler versions inside (`Targets`; `Art/Quadrics.cs`: edges collapsed by quadric error, each
+    point then drawn back onto the field), painted (veins, creases, scales, gilt, moss) and shared by all who sit so.
+    `PalaceMeshes.Statues.cs` says who stands where (`Figures`) and what they hold (`Held`). It takes some 5 s of every core
+    in the background at the first start, so the result is kept in `user://carved` by the build of the game; `Peopled` says
+    when all of them stand (put up one a frame). With `PlainShapes` the finest version is left out, two for the avenue's.
+    `--nereid-gallery[=lamp,conch,bearer,gate]` (`-view=front|face|back|side|hands`, `-version=0..3`) lines them up.
+  - *The mood* (`Mood`; nothing of it in a headless game): within the grounds the water is clearer and bluer
+    (`DayNight.Lagoon`, so the palace is seen across its grounds; elsewhere a diver's water stays murky), above it a thin
+    pearly mist hangs round the island (`DayNight.Haze`). `PalaceShafts.cs` (`seashaft.gdshader`): shafts of daylight.
+    `PalaceCascades.cs`: the queens' falling sheets (`cascade.gdshader`, UV.y is how long it has fallen), mist, spray and
+    bubbles (`spray.gdshader`), their roar, and `hw_pour`, where the water's surface boils (`water.gdshader`). `PalaceMotes.cs`
+    (`seamotes.gdshader`): specks round the camera, some aglow at night. `PalaceShoals.cs`: seven rings of fish round the towers,
+    by the shared clock. Far voices sing in the water within `SongTo` of the gate. The windows, pearls, the trident's
+    sea-glass and the lamps (`PalaceMeshes.Lamps`, the statues' pearls by `PearlOf`) are lit at night and whenever the camera
+    is under water. All sounds are made in code (`Model/PalaceSounds.cs`: the knock and the chimes, `RenderFall`, `RenderSong`).
+  - It names the region and writes it into the journal once somebody is in the court, on the paving or swimming over it (a
+    place `hold:pearlspire`, then a `MapSign.Palace`, a trident; the map paves the court and the wards; a book that has
+    `hold:tidecoil`, its old name, reads it as Pearlspire). Nothing is sent or saved. A diver floating at the door reaches the
+    knocker.
+  - Sketched in `tools/blender_sketch/nereids.py` (renders headless, on the game's own ground and plan: `--nereids
+    --ground=FILE --plan=FILE`; views under the water and from the surface, `NEREID_NIGHT=1` by night; it execs `nagahold.py`
+    for its helpers) and `nereidstatue.py` (the figures: `NereidSculpt.cs` mirrors it field for field).
+  - `Tests/ModelTest -- --nereids` (`--seeds=a-b`) puts it down on 30 seeds and says what is wrong (the court, the wards, the
+    keep and the temples level, the queens on their ledges, the walls on the ground, the towers neither floating nor buried,
+    the sea gate's piers in the reef and room for a boat under it, the cascades clear of rock and into deep enough water, the
+    trident clear of the rock, the island out of the sea, the moat); run it after touching the coast, the seabed, the storm or
+    the palace. MCP `nereids` (`go`: surface, tower, avenue, steps, court, gate, ward: all but surface and tower dive the
+    player in; `knock`; `check`, which waits till the statues stand; its triangles and how long building it took),
+    `game_state.nereids`.
 - **Seats** (`World/Seats.cs`, places from `Building/Model/Seating.cs`): every chair, stool, bench and picnic table
   someone puts in the world registers its places (`Seats.AddProp`, a lot's with `Seats.AddLot`; `Seats.RemoveOf` takes
   them away). One sitter per place, claimed by whoever sits (player, resident, a remote copy), so nobody sits on anyone.
@@ -601,7 +628,7 @@ README.md has the overview, controls and the extension points.
   are). `Horse.Motion.cs`, `BeastRig.cs` (cow, sheep, pig, goat, bear, dog) and `CharacterRig` place them every frame, on the slope they are
   on, less often far away; all of it follows from place and speed, so nothing is sent or saved. What bends is one skin:
   `MeshBuilder.Skin` says which bones each point goes along with, `Art/BoneMesh.cs` sends the bones straight to the renderer (no
-  `Skeleton3D`); the horse's skin is a field of its muscles (`AnimalMeshes.HorseSkin.cs`, meshed by `Art/SurfaceNets.cs`), the
+  `Skeleton3D`); the horse's skin is a field of its muscles (`AnimalMeshes.HorseSkin.cs`, meshed by `Art/SurfaceNets.cs`, as the nereids' marble is: `--gait` and `--nereid-gallery` after touching that), the
   others' legs are `AnimalMeshes.Limbs.cs`. A long skirt goes with the legs (`Characters/Model/SkirtDrape.cs`: four panels on
   hinges, pushed out by knees and heels; `Stride`'s `held` keeps the heels lower in one; an outfit has it by its `BuildSkirt`).
   A jump has its moments (off one leg, tucked, reaching for the ground, giving in the knees). Hand the rig how fast one
@@ -652,13 +679,13 @@ README.md has the overview, controls and the extension points.
   `Pencil` (`Scribble.cs`: wobbly strokes, hatching, its own single-stroke letters): what is drawn is counted in
   lead, and a limit on the lead is what scribbles a new entry in, so draw new page content through the pen, in the
   order it should appear.
-- **How things are made to look made** (the art kit; the measure is Tidecoil: carved detail, growth, wear, a silhouette of its
+- **How things are made to look made** (the art kit; the measure is the castles: carved detail, growth, wear, a silhouette of its
   own, never a bare box):
   - *Finishes* (`Art/Finish.cs`): a toon mesh says in each vertex's alpha what it is made of (wood, metal, cloth, fur, stone,
     straw...), and `Shaders/toon.gdshader` gives it its highlight, grain and share of the sky, all in one material and one draw
     call. The palette's colours know what they are of (their shades too); `using (b.Of(Finish.Cloth))` says it where a colour
     cannot, and must wherever the colours are mixed as one goes (mother-of-pearl): a shade that happens to be a palette colour's
-    would show as a patch. What is as large as a hill (both castles: `HoldMeshes.Stone()`, `NagaMeshes.Masonry()`) takes a coarser
+    would show as a patch. What is as large as a hill (both castles: `HoldMeshes.Stone()`, `PalaceMeshes.Masonry()`) takes a coarser
     grain (`MeshBuilder.Grain`), or its repeats show as a grid; whoever paints a mesh over (`Recolour`) keeps each colour's
     alpha. Low and Lowest (`PlainSurfaces`) get the shader with
     `SURFACE_SIMPLE` defined (`Mat.Surface`): no grain, no faint highlights. `Shaders/shade.gdshaderinc` is the light all models share (toon, foliage, sealife, terrain): arithmetic only, no
@@ -683,7 +710,7 @@ README.md has the overview, controls and the extension points.
     namespace is `Hearthwick.Trains`); the cable car's stations `CableCarMeshes.Station.cs`; what stands in the valley
     `DecorMeshes*.cs`, `WorldDecor.MillLook.cs`; fields `CropMeshes.cs`; the wild `WildMeshes.cs`; wagons `Vardo.cs`, stalls
     `GiftStall.cs`; the shack `ShackDress.cs`; stones `RuneCarving.cs`; the reef `SeaGardenMeshes.Reef.cs`; the sunken places
-    `SeaRuinMeshes.Dress.cs` (to look at only: one bumps into `SeaRuinMeshes.cs`), overgrown by `NagaMoss` as Tidecoil is; the sea
+    `SeaRuinMeshes.Dress.cs` (to look at only: one bumps into `SeaRuinMeshes.cs`), overgrown by `SeaMoss`; the sea
     room's furniture `PropMeshes.SeaRoom.cs`, its roof's crest and pearls `BuildingMesher.Sea.cs`; igloos `BuildingMesher.IglooLook.cs`.
   - *The lawn* (`World/Lawn.cs`, `Shaders/lawn.gdshader`): short grass round the camera in the ground's own colour
     (`Terrain.GroundLook`), its density `GraphicsPreset.Lawn` (0 on Lowest), a row of its own on the graphics screen.
@@ -692,7 +719,7 @@ README.md has the overview, controls and the extension points.
     `cablelook`, `sealook`, `ruinlook`, `proplook`, `yardlook`, `decorlook`, `marketlook`, `shorelook`, `fieldlook`, `catchlook` (fish, the
     clam), `searoomlook`, `igloolook`. They run each other's heads (`marketlook` has all the helpers), and they, not the older sketches, are what the meshes
     look like now.
-  - *Growth and weather* over the triangles of whatever was built (`Art/Crust.cs`): moss (`NagaMoss`), snow and icicles (`HoldSnow`).
+  - *Growth and weather* over the triangles of whatever was built (`Art/Crust.cs`): moss and coral (`SeaMoss`), snow and icicles (`HoldSnow`).
   - A prop or a part of a house that changes shape changes its picture in build mode too (`BuildPictures`: what each is framed on).
   - Look at it: `--prop-gallery[=ids]` (`--prop-gallery-color=n`, `--prop-gallery-snow`), `--nature-gallery[=prefixes]` (`crop_` lists the
     fields' plants), `--animal-gallery`, `--character-gallery`; then at `--graphics=lowest`, and `world_perf` (`creases_ms`,
@@ -837,7 +864,7 @@ README.md has the overview, controls and the extension points.
   shapes in Blender first: `tools/blender_sketch/vegetation.py` mirrors `NatureMeshes.cs` plant by plant and
   `animals.py` mirrors `Ambient/AnimalMeshes.cs` (but for the legs and the horse: `beastgait.py`, `horserun.py`; the dolphin in a scene of its own, "Dolphin", on sea-blue ground; the mountain goat in a scene of its own, "Goat", on white ground: set `GOAT_ONLY = True` before the exec to build only that) and `summit.py` the summit cairn of `World/WorldDecor.Summits.cs` and `cablecar.py` the cabin, towers and stations of `CableCar/CableCarMeshes.cs` and `tower.py` the round rooms of `BuildingMesher.Arcs.cs` and `igloo.py` the igloo of `BuildingMesher.Igloo.cs` (scene "Igloo", on white ground) and `house.py` the pudgy walls and roofs of `BuildingMesher.cs` / `BuildingMesher.Pudgy.cs` and `windmill.py` the walk-in windmill of `World/WorldDecor.Windmill.cs` and `ladder.py` the ladder prop and `school.py` / `practice.py` the classroom's and the doctor's practice's furniture of `Building/PropMeshes.School.cs` / `PropMeshes.Practice.cs` and `fishing.py` the rod, the float and the fish of `Fishing/FishMeshes.cs` and `campfire.py` the campfire of `Campfire/CampfireMeshes.cs` and `snowman.py` the snowball and the snowmen's decorations of
   `Snowmen/SnowmanMeshes.cs` (on white ground) and `paraglider.py` the glider of
-  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes*.cs` and `nagahold.py` the fortress of `Nagas/NagaMeshes.cs` and `NagaMoss.cs` and `footprints.py` the sole print of `World/Footprints.cs` (each
+  `Paragliding/GliderMeshes.cs` and `guitar.py` the guitar of `Campfire/GuitarMeshes.cs` and `rowboat.py` the rowboat, its oars and its mooring post of `Boats/BoatMeshes.cs` and `dwarfhold.py` the castle of `Dwarves/HoldMeshes*.cs` and `nereids.py` the palace of `Nereids/PalaceMeshes*.cs` and `footprints.py` the sole print of `World/Footprints.cs` (each
   builds its own scene; `faceted.py` is the shared shapes), then port them. What belongs to the snowy north is sketched
   on white ground in scenes of its own: "North" (`vegetation.py`), "HouseSnow" (`house.py`), "TowerSnow" (`tower.py`).
 - Weather and sky: `--weather=rain` (any `SkyKind`) and `--rainbow[=0..1]` hold them for a run; MCP `weather` (`kind`, `auto` gives

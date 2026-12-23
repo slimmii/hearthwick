@@ -20,7 +20,7 @@ namespace Hearthwick.Core
             "cablecar" or "climbing" or "hold" or "runestones" => Loc.N("Raising the mountains"),
             "villagers" or "residents" => Loc.N("Waking the villagers"),
             "horses" or "ambient" or "dogs" or "herding" => Loc.N("Letting out the animals"),
-            "dolphins" or "boats" or "diving" or "sea_crystal" or "shack" or "sea_ruins" or "sea_creatures" or "naga" or "fishing" => Loc.N("Filling the sea"),
+            "dolphins" or "boats" or "diving" or "sea_crystal" or "shack" or "sea_ruins" or "sea_creatures" or "nereids" or "fishing" => Loc.N("Filling the sea"),
             "harvest" or "traders" or "notices" or "shops" => Loc.N("Opening the market"),
             "weather" or "clouds" => Loc.N("Gathering the clouds"),
             "map" or "minimap" => Loc.N("Drawing the map"),
@@ -40,7 +40,7 @@ namespace Hearthwick.Core
             ["feature:lots"] = 230, ["feature:caves"] = 1500, ["feature:railway"] = 680, ["feature:cablecar"] = 180,
             ["feature:boats"] = 80, ["feature:villagers"] = 1430, ["feature:ambient"] = 390, ["feature:dogs"] = 120,
             ["feature:shack"] = 120, ["feature:traders"] = 350, ["feature:shops"] = 280, ["feature:runestones"] = 160,
-            ["feature:hold"] = 280, ["feature:naga"] = 470, ["ready"] = 100,
+            ["feature:hold"] = 280, ["feature:nereids"] = 470, ["ready"] = 100,
         };
         static Dictionary<string, double> last;
 

@@ -123,8 +123,8 @@ namespace Hearthwick.Agents
                 l.Add(new Place("landmark", "Nerissa's shack", "shack", G(sh.Spot.Foot), "on the beach; Nerissa knows about the sea: walk up the stairs and interact; once you have met her she buys things too (trader_list)"));
             if (w.Feature<Dwarves.DwarfHoldFeature>() is { Plan: not null } dh)
                 l.Add(new Place("landmark", DwarfHold.Name, "hold", dh.Spot(0f, 0.6f), "the dwarves' castle in the north-west mountains; its gate is shut: interact knocks on it"));
-            if (w.Feature<Nagas.NagaHoldFeature>() is { Plan: not null } nh)
-                l.Add(new Place("landmark", NagaHold.Name, "naga", nh.OverGate, "the nagas' castle under the sea in its south-east corner, its towers on crags out of the water: row or swim there and dive (Ctrl) some 35 m down to its gate; it is shut: interact knocks on it"));
+            if (w.Feature<Nereids.NereidsFeature>() is { Plan: not null } nh)
+                l.Add(new Place("landmark", NereidPalace.Name, "nereids", nh.OverGate, "the nereids' palace under the sea in its south-east corner, round a great trident that stands out of the water on its island: row or swim there and dive (Ctrl) some 35 m down to its gate; it is shut: interact knocks on it"));
             foreach (var t in Trade.Model.TraderSpots.Get(w.HF))
                 l.Add(new Place("trader", t.Trader.Name, "trader_" + t.Trader.Id, G(t.ToWorld(Trade.Model.TraderSpot.Customer)), $"{t.Trader.Trade}: buys what you find (trader_list, trader_sell)"));
             foreach (var gs in Friends.Model.Shops.Get(w.HF))

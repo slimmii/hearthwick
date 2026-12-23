@@ -188,7 +188,7 @@ namespace Hearthwick.SeaLife
                 if (Plots.Covers(new P2(x, z), wide ? 1.2f : 0.5f)) continue;
                 if (AtStone(x, z, wide ? 1.6f : 0.4f)) continue;
                 if (SeaPlaces.Taken(hf, x, z, wide ? 0.8f : 0.1f)) continue;
-                if (Nagas.Model.NagaPlan.Get(hf)?.Keeps(x, z, wide ? 1.6f : 0.4f) == true) continue;
+                if (Nereids.Model.PalacePlan.Get(hf)?.Keeps(x, z, wide ? 1.6f : 0.4f) == true) continue;
                 bool buried = false;
                 foreach (var m in mounds) buried |= new Vector2(m.Xf.Origin.X - x, m.Xf.Origin.Z - z).Length() < m.Size * 1.45f;
                 if (buried) continue;
@@ -261,7 +261,7 @@ namespace Hearthwick.SeaLife
             if (s < 0.55f) return list;
             if (crystal != Vector3.Zero && new Vector2(x - crystal.X, z - crystal.Z).Length() < 7f) return list;
             float r = 2f * s;
-            if (Plots.Covers(new P2(x, z), r + 0.6f) || AtStone(x, z, r + 1.4f) || SeaPlaces.Taken(hf, x, z, r + 1f) || Nagas.Model.NagaPlan.Get(hf)?.Keeps(x, z, r + 1f) == true) return list;
+            if (Plots.Covers(new P2(x, z), r + 0.6f) || AtStone(x, z, r + 1.4f) || SeaPlaces.Taken(hf, x, z, r + 1f) || Nereids.Model.PalacePlan.Get(hf)?.Keeps(x, z, r + 1f) == true) return list;
             foreach (var o in Model.SeaRoutes.Get(hf).Homes) if (new Vector2(x - o.X, z - o.Z).Length() < r + (o.Kind == Model.SeaCreature.Jellyfish ? 0f : 2.5f)) return list;
             // (what one dives for stays in sight: the oysters' beds, the great clams)
             foreach (var o in Trade.Model.Harvest.AllBeds(hf)) if ((o - new P2(x, z)).Length < r + 3f) return list;

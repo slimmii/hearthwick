@@ -1,5 +1,5 @@
 // Dutch: the world and the caves (World/Storm.cs, World/Seats.cs, World/WorldDressing.cs, World/WorldLayout*.cs,
-// Caves/CavesFeature.Chasm.cs, Dwarves/DwarfHoldFeature.cs, Nagas/NagaHoldFeature.cs, Skies/WeatherFeature.cs).
+// Caves/CavesFeature.Chasm.cs, Dwarves/DwarfHoldFeature.cs, Nereids/NereidsFeature.cs, Skies/WeatherFeature.cs).
 namespace Hearthwick
 {
     public static partial class Loc
@@ -119,13 +119,13 @@ namespace Hearthwick
             ("When these gates open there will be horns. Big ones. You won't miss it.", "Als deze poort opengaat, klinken er hoorns. Grote. Je kunt het niet missen."),
             ("Yes, there is a key. No, you can't have it.", "Ja, er is een sleutel. Nee, die krijg je niet."),
             ("{0}, the castle of the dwarves. The gates are not open yet.", "{0}, het kasteel van de dwergen. De poort is nog niet open."),
-            // the castle of the nagas (Nagas/NagaHoldFeature.cs)
-            ("Ssso. Someone from the dry world knocks. We are not open yet.", "Zzzo. Iemand van het droge land klopt aan. We zijn nog niet open."),
-            ("The tide is not right for guests. Come back when it turns. Not that tide. A later one.", "Het tij is niet goed voor gasten. Kom terug als het keert. Niet dit tij. Een later."),
-            ("Hush, air-breather. The queen is sleeping. Not yet.", "Ssst, luchthapper. De koningin slaapt. Nog niet."),
-            ("We heard you. The fish heard you. The whole sea heard you. Not yet!", "We hebben je gehoord. De vissen hebben je gehoord. De hele zee heeft je gehoord. Nog niet!"),
-            ("You knock well, for one without gills. Still: not yet.", "Je klopt goed, voor iemand zonder kieuwen. Toch: nog niet."),
-            ("{0}, the castle of the nagas. The gates are not open yet.", "{0}, het kasteel van de naga's. De poort is nog niet open."),
+            // the palace of the nereids (Nereids/NereidsFeature.cs)
+            ("Welcome to Pearlspire, traveller. Forgive us: our gates are not open yet.", "Welkom in Pearlspire, reiziger. Vergeef ons: onze poort is nog niet open."),
+            ("The halls are not ready for guests. Come back another tide.", "De zalen zijn nog niet klaar voor gasten. Kom terug bij een ander tij."),
+            ("We heard you in the lowest hall. Not yet, but we will remember your knock.", "We hoorden je tot in de onderste zaal. Nog niet, maar we zullen je klop onthouden."),
+            ("The queens are not receiving yet. Swim well, and come again.", "De koninginnen ontvangen nog niet. Zwem voorzichtig, en kom nog eens terug."),
+            ("Patience, friend of the sea. These gates open in their own time.", "Geduld, vriend van de zee. Deze poort gaat open wanneer het haar tijd is."),
+            ("{0}, the palace of the nereids. Its gates are not open yet.", "{0}, het paleis van de nereïden. De poort is nog niet open."),
         };
     }
 }

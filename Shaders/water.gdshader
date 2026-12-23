@@ -22,6 +22,8 @@ global uniform float hw_night;
 global uniform float hw_waves;
 // the rowboats nearest the camera (Boats/BoatsFeature.cs): x, z, yaw, 1 when there is one. Their hulls' floors lie under
 // the waterline, so the water is cut away inside them.
+// where the queens' cascades fall into the sea (Nereids/PalaceCascades.cs): x and z of the one, x and z of the other
+global uniform vec4 hw_pour;
 global uniform vec4 hw_boat0;
 global uniform vec4 hw_boat1;
 global uniform vec4 hw_boat2;
@@ -61,8 +63,8 @@ uniform sampler2D ground_tex : filter_linear, repeat_disable;
 // the first sample's world x and z, the spacing of the samples, the height the texture's values are measured from
 uniform vec4 ground_map = vec4(0.0, 0.0, 2.0, 0.0);
 #else
-uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D depth_tex : hint_depth_texture, filter_linear, repeat_disable;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 #endif
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 // Waves.Build: r how big the waves are, g the depth / DEPTH_SCALE, b how much it is the sea; over x in [-1024, 1024] and z
@@ -239,6 +241,13 @@ void fragment() {
 		// foam along the shore
 		float foam = 1.0 - smoothstep(0.0, 0.35 + n * 0.25 + 0.25 * sea * size, thickness);
 		foam = max(foam, max(cap * 0.8, max(surf, fleck * 0.5)));
+		// under a queen's cascade it boils white, and rings run out from it
+		float pour = min(distance(world_pos.xz, hw_pour.xy), distance(world_pos.xz, hw_pour.zw));
+		if (pour < 34.0) {
+			float boil = 1.0 - smoothstep(4.5, 11.0, pour + (0.5 - nn) * 6.0);
+			float ring = smoothstep(0.35, 0.95, sin(pour * 1.15 - hw_waves * 3.2 + nn * 2.6)) * (1.0 - smoothstep(9.0, 34.0, pour)) * (0.4 + 0.6 * nn);
+			foam = max(foam, max(boil, ring * 0.6));
+		}
 		col = mix(col, vec3(0.97, 0.99, 1.0), foam * 0.85);
 
 		// the sky's sheen on the faces turned away from the eye, so the swell shows when looked across
