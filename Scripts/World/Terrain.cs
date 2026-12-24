@@ -17,6 +17,8 @@ namespace Hearthwick.World
         public const uint LayerWorld = 1, LayerBuilding = 2, LayerPlayer = 4, LayerCreature = 8, LayerProp = 16;
         /// <summary>Building parts that are hidden (the floors above the player inside a house): solid for walkers, not for the camera.</summary>
         public const uint LayerHidden = 32;
+        /// <summary>What only the camera stops at: a doorway into the rock (it would look on the mountain from within).</summary>
+        public const uint LayerCurtain = 64;
         public const int ChunkCells = 32;
 
         public Heightfield HF { get; private set; }
@@ -704,7 +706,7 @@ namespace Hearthwick.World
             waveClock += delta;
             RenderingServer.GlobalShaderParameterSet(Names.Of("hw_waves"), (float)waveClock);
             // the water sheet's fine middle stays under the camera
-            if (seaSheet == null) return;
+            if (seaSheet == null || !seaSheet.Visible) return;
             var cam = GetViewport()?.GetCamera3D();
             if (cam == null) return;
             var p = cam.GlobalPosition;
@@ -714,7 +716,16 @@ namespace Hearthwick.World
         // ---- queries
 
         public float HeightAt(float x, float z) => HF.Height(x, z);
-        public float HeightAt(Vector3 p) => HF.Height(p.X, p.Z);
+        /// <summary>The ground under a point: the heightfield's, or in the dwarves' halls (deep under it) the floor there.</summary>
+        public float HeightAt(Vector3 p)
+        {
+            if (Hearthwick.Dwarves.Model.HallsPlan.Current is { } halls && halls.Holds(p.X, p.Y, p.Z, 1f))
+            {
+                float f = halls.FloorAt(p.X, p.Y, p.Z);
+                return float.IsNaN(f) ? halls.Floor : f;
+            }
+            return HF.Height(p.X, p.Z);
+        }
         public Vector3 OnGround(float x, float z) => new(x, HF.Height(x, z), z);
         public Vector3 NormalAt(float x, float z) { var n = HF.Normal(x, z); return new Vector3(n.X, n.Y, n.Z); }
         public float WaterAt(float x, float z) => HF.WaterAt(x, z);

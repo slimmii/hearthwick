@@ -163,7 +163,7 @@ namespace Hearthwick.Building
             ["campfire"] = new PropLight(new Vector3(0, 0.55f, 0), new Color(1f, 0.65f, 0.35f), 2.2f, 7f),
         };
 
-        static PropMeshes() => RegisterSea();
+        static PropMeshes() { RegisterSea(); RegisterDwarf(); }
 
         public static bool Has(string id) => id != null && builders.ContainsKey(id);
 

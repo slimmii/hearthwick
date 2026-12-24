@@ -68,7 +68,7 @@ namespace Hearthwick.Building.Model
                 int room = m.RoomAt(p.Level, tiles[0].X, tiles[0].Z);
                 float floor = room != 0 ? HomeNav.FloorY(p.Level) : 0f;
                 float yaw = MathF.Atan2(-fx, -fz);
-                bool dbl = p.Id == "bed_double";
+                bool dbl = p.Id is "bed_double" or "dwarf_bed";
                 var along = dbl ? new[] { -0.53f, 0.53f } : new[] { 0f };
                 for (int i = 0; i < along.Length; i++)
                 {
@@ -96,6 +96,10 @@ namespace Hearthwick.Building.Model
                 case "chair": return Chair;
                 // a round stool: sat on its front half, the feet forward over the edge
                 case "stool": return Stool;
+                // the dwarves' own, low (Building/PropMeshes.Dwarf.cs)
+                case "dwarf_chair": return DwarfChair;
+                case "dwarf_stool": return DwarfStool;
+                case "dwarf_bench": return DwarfBench;
                 // two planks on trestles (cushions when coloured), a place at each end; backless
                 case "bench": return color >= 0 ? BenchCushioned : Bench;
                 // a log on two stumps, a plank on top
@@ -122,6 +126,9 @@ namespace Hearthwick.Building.Model
             "chair" => (0.62f, 0.6f, 0.6f),
             "stool" => (0.56f, 0.56f, 0.52f),
             "bench" => (2.4f, 0.54f, 0.6f),
+            "dwarf_chair" => (0.8f, 0.66f, 0.6f),
+            "dwarf_stool" => (0.5f, 0.5f, 0.42f),
+            "dwarf_bench" => (2.1f, 0.48f, 0.4f),
             "log_bench" => (2.25f, 0.44f, 0.65f),
             "camp_log" => (0.95f, 0.36f, 0.36f),
             "picnic_table" => (2.3f, 1.42f, 0.78f),
@@ -133,6 +140,9 @@ namespace Hearthwick.Building.Model
         static readonly SeatPlace[] Stool = { new(0f, -0.09f, 0.508f, 0.155f, TwoSided: true) };
         static readonly SeatPlace[] Bench = { new(-0.57f, -0.13f, 0.495f, 0.11f, TwoSided: true), new(0.57f, -0.13f, 0.495f, 0.11f, TwoSided: true) };
         static readonly SeatPlace[] BenchCushioned = { new(-0.57f, -0.11f, 0.585f, 0.11f, TwoSided: true), new(0.57f, -0.11f, 0.585f, 0.11f, TwoSided: true) };
+        static readonly SeatPlace[] DwarfChair = { new(0f, 0.02f, 0.425f, 0.27f) };
+        static readonly SeatPlace[] DwarfStool = { new(0f, -0.07f, 0.41f, 0.14f, TwoSided: true) };
+        static readonly SeatPlace[] DwarfBench = { new(-0.5f, -0.11f, 0.38f, 0.11f, TwoSided: true), new(0.5f, -0.11f, 0.38f, 0.11f, TwoSided: true) };
         static readonly SeatPlace[] LogBench = { new(-0.55f, -0.08f, 0.625f, 0.12f, TwoSided: true), new(0.55f, -0.08f, 0.625f, 0.12f, TwoSided: true) };
         static readonly SeatPlace[] CampLog = { new(0f, 0.02f, 0.36f, 0.12f) };
         static readonly SeatPlace[] MillBench = { new(-0.25f, -0.06f, 0.455f, 0.11f, TwoSided: true) };

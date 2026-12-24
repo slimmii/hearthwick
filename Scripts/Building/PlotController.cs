@@ -40,7 +40,7 @@ namespace Hearthwick.Building
         /// <summary>How far from the player's place one can look (the camera's reach), and choose a plot.</summary>
         const float Reach = 180f;
         public float Metres(LotSite s) { var c = W.Cam.OrbitCenter; return new Vector2(s.Center.X - c.X, s.Center.Z - c.Z).Length(); }
-        public bool InSight(LotSite s) => Metres(s) <= Reach;
+        public bool InSight(LotSite s) => s.Halls == Rock && (Rock || Metres(s) <= Reach);
 
         (int X, int Z)? dragStart;
         (int X0, int Z0, int X1, int Z1) rect;
@@ -85,6 +85,7 @@ namespace Hearthwick.Building
             Active = true;
             ResetSelection();
             w.SetMode(GameMode.Plot);
+            if (EnterRock()) { panel.Open(); return; }
             var cam = w.Cam;
             var p = w.Player.GlobalPosition;
             cam.OrbitCenter = new Vector3(p.X, w.HF.Height(p.X, p.Z), p.Z);
@@ -103,6 +104,7 @@ namespace Hearthwick.Building
             if (!Active) return;
             var w = W;
             Active = false;
+            ExitRock();
             ResetSelection();
             HidePreview();
             mine.Visible = false;
@@ -130,7 +132,7 @@ namespace Hearthwick.Building
         /// <summary>Turns the candidate's front a quarter turn.</summary>
         public void Turn()
         {
-            if (Candidate == null) return;
+            if (Candidate == null || Rock) return;
             turns = (turns + 1) & 3;
             turnsSet = true;
             Recheck();
@@ -141,7 +143,7 @@ namespace Hearthwick.Building
         {
             if (Candidate == null || Problem != null) return;
             var lot = plots.Create(Candidate, name, out var why);
-            if (lot == null) { reason = why; RebuildPreview(); panel.Refresh(); return; }
+            if (lot == null) { reason = why; if (Rock) RockPreview(); else RebuildPreview(); panel.Refresh(); return; }
             ResetSelection();
             Claimed = lot;
             ShowMine();
@@ -158,7 +160,7 @@ namespace Hearthwick.Building
             Exit();
             var f = WorldLayout.FrontDir(lot.Site.Turns);
             var at = lot.InteractPoint + new Vector3(f.X, 0, f.Z) * 1.6f;
-            w.Player.Teleport(w.Terrain.OnGround(at.X, at.Z) + Vector3.Up * 0.1f, Mathf.Atan2(f.X, f.Z) + Mathf.Pi);
+            w.Player.Teleport((lot.Rock ? at : w.Terrain.OnGround(at.X, at.Z)) + Vector3.Up * 0.1f, Mathf.Atan2(f.X, f.Z) + Mathf.Pi);
             if (lot.Sea) w.Player.DiveNow();   // (a mermaid stays under)
             w.Feature<LotsFeature>()?.EnterBuild(lot);
         }
@@ -168,11 +170,11 @@ namespace Hearthwick.Building
             var s = Selected;
             if (s == null) return;
             var lot = W.Feature<LotsFeature>()?.Find(s.Id);
-            if (lot != null && !lot.Model.IsEmpty) return;
+            if (lot != null && !lot.Bare) return;
             plots.Remove(s);
             ResetSelection();
             ShowMine();
-            W.Toast(Loc.F("{0} is open land again", s.Name));
+            W.Toast(Loc.F(s.Halls ? "{0} is filled in again" : "{0} is open land again", s.Name));
             SaveSystem.Save(W);
         }
 
@@ -182,6 +184,7 @@ namespace Hearthwick.Building
             ResetSelection();
             Selected = s;
             ShowSelected(s);
+            if (Rock) { panel.Refresh(); return; }
             var c = W.Cam.OrbitCenter;
             W.Cam.OrbitPan = new Vector2(s.Center.X - c.X, s.Center.Z - c.Z);
             panel.Refresh();
@@ -238,7 +241,7 @@ namespace Hearthwick.Building
         LotSite OwnPlotAt(Vector3 g)
         {
             var p = new P2(g.X, g.Z);
-            foreach (var s in plots.Sites) if (WorldLayout.InLot(p, s, 0f)) return s;
+            foreach (var s in plots.Sites) if (!s.Halls && WorldLayout.InLot(p, s, 0f)) return s;
             return null;
         }
 
@@ -248,6 +251,7 @@ namespace Hearthwick.Building
             var w = W;
             if (w.Mode != GameMode.Plot) { Exit(); return; }
             if (GetTree().Paused) return;
+            if (Rock) { RockProcess(); return; }
             // the camera's pivot rides on the ground as it moves
             var cam = w.Cam;
             var oc = cam.OrbitCenter;
@@ -292,6 +296,7 @@ namespace Hearthwick.Building
             if (e.IsActionPressed(Names.Of(GameInput.Plot)) && !e.IsEcho() && !Dragging) { Exit(); GetViewport().SetInputAsHandled(); return; }
             if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
             {
+                if (Rock) { RockMouse(mb); GetViewport().SetInputAsHandled(); return; }
                 if (panel.PointerOverUi()) return;
                 var g = PointerGround();
                 if (mb.Pressed)
@@ -438,7 +443,8 @@ namespace Hearthwick.Building
         /// <summary>The player's plots, outlined thinly while the mode is open: those there are to click.</summary>
         void ShowMine()
         {
-            var near = plots.Sites.FindAll(InSight);
+            if (Rock) { ShowMineRock(); return; }
+            var near = plots.Sites.FindAll(s => !s.Halls && InSight(s));
             mine.Visible = near.Count > 0;
             if (near.Count == 0) return;
             var line = new MeshBuilder(Overlay(0.5f, noDepth: true));
@@ -449,6 +455,7 @@ namespace Hearthwick.Building
         /// <summary>One of the player's plots, picked: outlined in blue with its name over it.</summary>
         void ShowSelected(LotSite s)
         {
+            if (Rock) { ShowSelectedRock(s); return; }
             var (x0, z0, x1, z1) = Plots.Bounds(s);
             var line = new MeshBuilder(Overlay(0.92f, noDepth: true));
             Outline(line, s, 0.3f);

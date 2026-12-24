@@ -23,7 +23,8 @@ namespace Hearthwick.Building
 
         public override void Suit()
         {
-            if (RoomTypes.All.Get(C.RoomType)?.Sea != Lot.Sea) C.RoomType = Lot.Sea ? SeaStyle.Room : "living";
+            if (RoomTypes.All.Get(C.RoomType) is not { } t || t.Sea != Lot.Sea || t.Rock != Lot.Rock) C.RoomType = Lot.Sea ? SeaStyle.Room : Lot.Rock ? RockStyle.Room : "living";
+            if (Lot.Rock) C.RoundRoom = false;   // (no towers in the rock)
         }
 
         /// <summary>Upstairs, over a tower: the square of its next floor, exactly on top. Whatever shape is picked, a room
@@ -97,13 +98,14 @@ namespace Hearthwick.Building
 
         public override void Page(ModePage p)
         {
-            p.Section(Loc.T("Shape"));
-            p.Choices((Loc.T("Square"), !C.RoundRoom, () => C.RoundRoom = false), (Loc.T("Round (a tower)"), C.RoundRoom, () => C.RoundRoom = true));
+            if (!Lot.Rock) p.Section(Loc.T("Shape"));
+            if (!Lot.Rock) p.Choices((Loc.T("Square"), !C.RoundRoom, () => C.RoundRoom = false), (Loc.T("Round (a tower)"), C.RoundRoom, () => C.RoundRoom = true));
             p.Section(Loc.T("Room type"));
             var grid = p.Cards(3);
-            foreach (var rt in RoomTypes.All.All.Where(t => t.Sea == Lot.Sea))
+            foreach (var rt in RoomTypes.All.All.Where(t => t.Sea == Lot.Sea && t.Rock == Lot.Rock))
                 grid.Card(Loc.T(rt.Name), BuildPictures.Room(rt), rt.Id == C.RoomType, () => C.RoomType = rt.Id);
-            p.Note(Loc.T(C.RoundRoom ? "A tower joins a house: where a room meets it, that quarter gets straight walls and the rest stays round. For another floor go up and click the tower."
+            p.Note(Loc.T(Lot.Rock ? "Rooms next to each other get doors between them. Only the rooms on the street have windows and a door out. For a floor upstairs, go up a floor on the right and draw on top of a room."
+                : C.RoundRoom ? "A tower joins a house: where a room meets it, that quarter gets straight walls and the rest stays round. For another floor go up and click the tower."
                 : "Rooms next to each other get doors between them. For a floor upstairs, go up a floor on the right and draw on top of a room."));
         }
 

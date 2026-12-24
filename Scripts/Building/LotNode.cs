@@ -28,6 +28,7 @@ namespace Hearthwick.Building
             set
             {
                 model = value;
+                if (model != null) model.Rock = Rock;
                 if (model == null || !Sea) return;
                 model.Sea = true;
                 model.WaterOver = (GameWorld.Current?.HF?.LakeLevel ?? 100f) - GroundY;
@@ -36,6 +37,8 @@ namespace Hearthwick.Building
         }
         /// <summary>On the seabed: its house is full of water, and only a mermaid builds here.</summary>
         public bool Sea { get; private set; }
+        /// <summary>Carved out of the rock of the dwarves' halls (LotNode.Rock.cs).</summary>
+        public bool Rock { get; private set; }
         /// <summary>This deep the lamps burn by day too.</summary>
         const float DarkBelow = 16f;
         public float GroundY { get; private set; }
@@ -58,7 +61,7 @@ namespace Hearthwick.Building
         public bool Editing;
         bool interior;
         /// <summary>Does the lot lie in the snow of the north? (Roofs under snow; snow blocks and igloos are built here only.)</summary>
-        public bool Snowy => WorldLayout.Snowy(Site.Center);
+        public bool Snowy => !Rock && WorldLayout.Snowy(Site.Center);
 
         /// <summary>How far a lot's furniture and floors are drawn (metres).</summary>
         static readonly float InsideReach = GraphicsFeature.Started.SimpleAfar ? 130f : 260f;
@@ -86,7 +89,8 @@ namespace Hearthwick.Building
         {
             Site = site;
             GroundY = groundY;
-            Sea = Plots.AtSea(site);
+            Rock = site.Halls;
+            Sea = !Rock && Plots.AtSea(site);
             Name = "Lot_" + site.Id;
             Model = new LotModel(site.Width, site.Depth);
             var (ex, ez) = WorldLayout.LotExtent(site);
@@ -94,9 +98,15 @@ namespace Hearthwick.Building
             var basis = new Basis(Vector3.Up, yaw);
             var origin = new Vector3(site.Center.X, groundY, site.Center.Z) + basis * new Vector3(-site.Width * Tile * 0.5f, 0, -site.Depth * Tile * 0.5f);
             Transform = new Transform3D(basis, origin);
-            toWorld = GlobalTransform;
+            toWorld = Transform;   // (what lots hang under stands at the world's origin)
             toLocal = toWorld.AffineInverse();
             reach = 0.5f * Tile * Mathf.Sqrt(site.Width * site.Width + site.Depth * site.Depth);
+            if (!Rock) MakeNodes();
+        }
+
+        /// <summary>All it draws with and is bumped into by, empty yet.</summary>
+        void MakeNodes()
+        {
             far = new MeshInstance3D { Name = "Far", Visible = false, VisibilityRangeBegin = FarFrom, VisibilityRangeBeginMargin = FarFrom * 0.08f };
             AddChild(far);
             // (after the far one: a lot taken away lets go of its children from the last to the first, and Godot complains when
@@ -126,8 +136,10 @@ namespace Hearthwick.Building
                 AddChild(b);
                 bodies.Add(b);
             }
+            if (Rock) MakeCurtain();
             fenceBody = new StaticBody3D { Name = "Fences", CollisionLayer = Terrain.LayerProp, CollisionMask = 0 };
             AddChild(fenceBody);
+            if (Rock) { BuildTablet(); BuildGrid(); return; }
             BuildSign();
             BuildStakes();
         }
@@ -157,13 +169,15 @@ namespace Hearthwick.Building
 
         public void Rebuild()
         {
+            if (Asleep) { Revision++; return; }
             ownLook = null;   // (a look tried on ends: the lot's own meshes are built anew)
             hidden = 0;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildingMeshes meshes;
             // (in the snowy north the roofs lie under snow)
-            try { meshes = BuildingMesher.Build(Model, Snowy); }
+            try { meshes = ready ?? BuildingMesher.Begin(Model, Snowy); meshes.Finish(); }
             catch (Exception e) { GD.PrintErr($"[lot] {Site.Id}: mesher failed: {e}"); return; }
+            ready = null;
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = meshes.Levels[l];
@@ -171,7 +185,7 @@ namespace Hearthwick.Building
                 w.Mesh = lm.Walls; c.Mesh = lm.WallsCut; f.Mesh = lm.Floor; p.Mesh = lm.Props; r.Mesh = lm.Roof;
             }
             // (while building, every change rebuilds and the stand-in is not shown: it is made once building ends)
-            built = NoFar ? null : meshes;
+            built = NoFar || Rock ? null : meshes;
             if (Editing) farStale = true; else MakeFar();
             // collision
             foreach (var body in bodies)
@@ -323,6 +337,7 @@ namespace Hearthwick.Building
 
         public void ApplyView()
         {
+            if (Asleep) return;
             bool inside = interior && !Editing;
             int maxLevel = Editing ? ViewLevel : inside ? insideLevel : LotModel.MaxLevels - 1;
             for (int l = 0; l < LotModel.MaxLevels; l++)
@@ -330,7 +345,7 @@ namespace Hearthwick.Building
                 bool vis = l <= maxLevel;
                 levelNodes[l].Visible = vis;
                 // hidden floors stay solid for walkers but let the camera through
-                bodies[l].CollisionLayer = vis ? Terrain.LayerBuilding : Terrain.LayerHidden;
+                bodies[l].CollisionLayer = vis && !Ghosted ? Terrain.LayerBuilding : Terrain.LayerHidden;
                 var (w, c, f, p, r) = levelMeshes[l];
                 bool cutNow = Editing && Cutaway && l == ViewLevel;
                 w.Visible = !cutNow;
@@ -340,8 +355,12 @@ namespace Hearthwick.Building
                 if (Editing && ShowRoof) roofHere = true;
                 // (and with the roofs off none at all: upstairs, the tiles over the rooms below show where a floor can go)
                 if (Editing && !ShowRoof) roofHere = false;
+                if (Rock && Editing) roofHere = false;   // (under its ceilings nothing could be seen)
                 r.Visible = roofHere && (!inside || l < insideLevel);
+                // (nobody sees into a home in the rock but through its door)
+                if (Rock) f.Visible = p.Visible = Open;
             }
+            if (curtain != null) curtain.CollisionLayer = Laid || Ghosted ? 0 : Terrain.LayerCurtain;
             if (grid != null) grid.Visible = Editing;
             if (!Editing && farStale) { farStale = false; MakeFar(); }
             // from afar the stand-in, unless one is building or inside (then the house as it is, at any distance)
@@ -379,7 +398,7 @@ namespace Hearthwick.Building
 
         /// <summary>Is this floor shown right now? (Inside, the floors above the player's are hidden; in build mode the
         /// ones above the floor being worked on.)</summary>
-        public bool LevelShown(int level) => level < 0 || level >= levelNodes.Count || levelNodes[level].Visible;
+        public bool LevelShown(int level) => level < 0 || !Asleep && (!Rock || Open) && (level >= levelNodes.Count || levelNodes[level].Visible);
 
         // ---- per frame
 
@@ -394,6 +413,7 @@ namespace Hearthwick.Building
         /// close, gates, the lamps. here: the player, eye: the camera, night: are lamps lit?</summary>
         public void Step(float dt, GameWorld w, Vector3 here, Vector3 eye, bool night)
         {
+            if (Asleep) return;
             // inside a room? (hide the roof and the floors above)
             if (interior || Within(here, 0f))
             {
@@ -411,11 +431,13 @@ namespace Hearthwick.Building
             }
             // lights at night
             // (in the deep of the sea also by day)
-            bool on = night || (Sea && w.Time.Submerged > 0f && GroundY < w.HF.LakeLevel - DarkBelow);
+            // (in the rock there is no day)
+            if (Rock && was != Open) { was = Open; ApplyView(); }
+            bool on = Rock ? Open : night || (Sea && w.Time.Submerged > 0f && GroundY < w.HF.LakeLevel - DarkBelow);
             if (on == lit && !relight) return;
             lit = on;
             relight = false;
-            foreach (var (light, level) in lights) light.Visible = on && levelNodes[level].Visible;
+            foreach (var (light, level) in lights) light.Visible = on && levelNodes[level].Visible;   // (a hidden floor's go with it)
         }
 
         /// <summary>Doors swing open for anyone close (the player, villagers, horses).</summary>
@@ -456,7 +478,7 @@ namespace Hearthwick.Building
             gates.Clear();
         }
 
-        public override void _ExitTree() { ClearGates(); Ladders.RemoveOf(this); Seats.RemoveOf(this); }
+        public override void _ExitTree() { if (Asleep) return; ClearGates(); Ladders.RemoveOf(this); Seats.RemoveOf(this); }
 
         /// <summary>Opens or shuts a gate (open: null flips it). It swings away from whoever stands at from. Not an undo step:
         /// it is playing, not building.</summary>
@@ -477,7 +499,7 @@ namespace Hearthwick.Building
         // ---- the sign and the stakes
 
         // at the front, a little left of the middle (where you walk up to the lot)
-        Vector3 SignLocal => new(Site.Width * Tile * 0.5f - 2.6f, 0, -0.75f);
+        Vector3 SignLocal => Rock ? TabletLocal : new(Site.Width * Tile * 0.5f - 2.6f, 0, -0.75f);
 
         // The sign: a framed board on a post (the post behind it, so nothing crosses the lettering) with the lot's name
         // painted on it, sized to fit, and while the lot is empty its size under the name and a red plank hanging below
@@ -561,7 +583,7 @@ namespace Hearthwick.Building
 
         void UpdateSign()
         {
-            if (titleLabel == null) return;
+            if (titleLabel == null || Rock) return;
             bool empty = Model.IsEmpty;
             // one line of name: in the middle of the board, or above the size while the lot is free
             bool twoLines = titleLabel.Font.GetStringSize(Site.Name, HorizontalAlignment.Left, -1, titleLabel.FontSize).X * LetterSize > titleLabel.Width * LetterSize;
@@ -582,7 +604,12 @@ namespace Hearthwick.Building
             }
             near.AddChild(b.ToInstance("Stakes"));
             signFar.AddRange(Simple(new() { (b, Transform3D.Identity) }, SmallCell));
-            // the build grid (shown in build mode)
+            BuildGrid();
+        }
+
+        /// <summary>The build grid (shown in build mode).</summary>
+        void BuildGrid()
+        {
             grid = new MeshInstance3D { Name = "Grid", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
             AddChild(grid);
             RefreshGrid();
@@ -594,7 +621,7 @@ namespace Hearthwick.Building
         public void SetGridLevel(int level)
         {
             gridLevel = Math.Clamp(level, 0, LotModel.MaxLevels - 1);
-            RefreshGrid();
+            if (!Asleep) RefreshGrid();
         }
 
         /// <summary>The build grid of the level being worked on. On the ground it covers the lot. Upstairs it only covers
@@ -673,6 +700,7 @@ namespace Hearthwick.Building
 
         public Vector3 InteractPoint => LocalToWorld(SignLocal);
         public float InteractRadius => 2.8f;
+        public bool CanInteract(PlayerCharacter p) => !Asleep;
         public string InteractPrompt => NeedsTail ? Loc.F("{0}: only a mermaid can build here", Site.Name) : Busy is string who ? Loc.F("{0} is building on {1}", who, Site.Name) : Model.IsEmpty ? Loc.F("Build on {0}", Site.Name) : Loc.F("Build: {0}", Site.Name);
         public string InteractTitle => Site.Name;
         public string InteractVerb => NeedsTail ? Loc.T("Only a mermaid can build here") : Busy is string who ? Loc.F("{0} is building here", who) : Loc.T("Build");

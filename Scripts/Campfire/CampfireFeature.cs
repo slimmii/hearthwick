@@ -84,7 +84,8 @@ namespace Hearthwick.Campfire
 
         bool PlayerFree(PlayerCharacter p) =>
             world.Mode == GameMode.Play && p.ControlsEnabled && !p.Fainted && p.Riding == null && !p.Swimming && p.OnLadder == null && !p.Climbing
-            && !p.OnCliff && p.Seated == null && (p.IsOnFloor() || Mathf.Abs(p.Velocity.Y) < 0.01f);
+            && !p.OnCliff && p.Seated == null && (p.IsOnFloor() || Mathf.Abs(p.Velocity.Y) < 0.01f)
+            && !Caves.Caverns.InHalls(p.GlobalPosition.X, p.GlobalPosition.Y, p.GlobalPosition.Z);   // (the dwarves see to the fires in their halls)
 
         /// <summary>Why no fire can be lit at (x, z), or null: it can. The logs lie to either side of the way `yaw` faces.</summary>
         public string Problem(float x, float z, float yaw)

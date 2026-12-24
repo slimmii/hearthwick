@@ -32,14 +32,14 @@ namespace Hearthwick.Characters
         public Transform3D BodyTransform => body?.GlobalTransform ?? GlobalTransform;
 
         Vector4 ikL = new(0.9f, 0.3f, 0.2f, 1.2f), ikR = new(0.9f, -0.3f, -0.2f, 1.2f);
-        const float HandReach = ForearmLen + 0.035f;
+        float HandReach => foreLen + 0.035f;
 
         Vector3 HandFk(int side, Vector4 p)
         {
             var sh = (side < 0 ? armL : armR).Position;
             var arm = Basis.FromEuler(new Vector3(p.X, p.Y, p.Z));
             var fore = Basis.FromEuler(new Vector3(p.W, 0, 0));
-            return sh + arm * (new Vector3(0, -UpperArmLen, 0) + fore * new Vector3(0, -HandReach, 0));
+            return sh + arm * (new Vector3(0, -upperLen, 0) + fore * new Vector3(0, -HandReach, 0));
         }
 
         /// <summary>The arm's turns (x, y, z) and elbow bend that bring this hand to its spot on the guitar.</summary>

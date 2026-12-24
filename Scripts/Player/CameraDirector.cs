@@ -147,7 +147,7 @@ namespace Hearthwick.Player
             var dir = Offset(Yaw, Pitch);
             float dist = far;
             // pull in front of walls and hills
-            if (World.Rays.Hit(GetWorld3D().DirectSpaceState, smoothPivot, smoothPivot + dir * (far + 0.3f), World.Terrain.LayerWorld | World.Terrain.LayerBuilding, out var wall))
+            if (World.Rays.Hit(GetWorld3D().DirectSpaceState, smoothPivot, smoothPivot + dir * (far + 0.3f), World.Terrain.LayerWorld | World.Terrain.LayerBuilding | World.Terrain.LayerCurtain, out var wall))
                 dist = Mathf.Clamp(wall.DistanceTo(smoothPivot) - 0.35f, 0.6f, far);
             smoothDist = dist < smoothDist ? dist : Mathf.Lerp(smoothDist, dist, 1f - Mathf.Exp(-dt * 4f));
             var pos = smoothPivot + dir * smoothDist;

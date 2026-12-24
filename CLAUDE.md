@@ -454,8 +454,10 @@ README.md has the overview, controls and the extension points.
   a hammer, one under a bowl of fire, its wings terraces with a hall and a tower behind battlements). The court lies high
   over a gorge, a causeway climbs to it between six stone wardens, and molten metal runs out of the forges in the
   bastions into basins in the depths. He is a statue, never a giant: blocks and joints, cracks, runes and slits with the
-  forge's light in them; keep it so. Its gates are shut: knocking (E, `HoldGate`) gets a voice from behind them that says
-  they are not open yet, and there is nothing behind them so far. The site and the rock are the world's:
+  forge's light in them; keep it so. Its gate is shut till one knocks (E, `HoldGate`): horns answer, somebody
+  calls out, the wheel turns and the leaves slide into the wall; it stays open while anybody is near and shuts by itself (whether it is
+  open is the authority's: request `hold_knock`, events `hold_knock`, `hold_gate`; not saved). Behind it lie the Halls (below); in a
+  world without them (`HallsPlan.Get` null, a straight rim) it never opens. The site and the rock are the world's:
   `World/WorldLayout.Hold.cs` (engine-free): `WorldLayout.Hold` (null with a straight rim: like the winding rim it is put
   down once the valley is laid out, `HoldClear` off everything laid out, so `--layout-hash` stays equal), a `DwarfHold` with
   its own frame (`ToWorld`, `Local`: the gate's threshold is the origin, x across, on the left hand of whoever faces the
@@ -480,6 +482,43 @@ README.md has the overview, controls and the extension points.
   seeds and says what is wrong (the court level, the way walked, the causeway over the ground, the gorge, the basins, the
   terraces, the walls seen, the king not buried); run it after touching the mountains, the side ranges or the hold. MCP
   `hold` (`go`: way, causeway, court, gate; `knock`; `check`), `game_state.hold`.
+- **The Halls of Emberhold** (`Dwarves/Halls*`), the dwarves' city in the mountain behind that gate: a passage to a round hall, a tunnel
+  down to a landing, a grand stair, a hall 130 m long and 50 high with a plaza (the first anvil), two arms of molten metal under grates,
+  pillars one can live in, a bridge, the great forge between the two founders (24 m, asleep on their feet: statues of the game's own dwarves,
+  `CharacterParts.DwarfStatue`), and three streets over each other on either side with homes in the rock along them.
+  - *The plan* (`Model/HallsPlan.cs`, engine-free, from the seed and the generated ground: `Get`, `Current`; null where it does not fit, `Why`):
+    its own frame (`Local`, `ToWorld`: x across, z in along the hall, y over `Floor`), the terraces (`Face`, `Street`), bays of
+    `BayTiles`, `Kinds` (what is in each; free is rock anybody may carve), what is its air (`Holds`), the floor (`FloorAt`), the dwarves' own
+    lots (`Homes`), the net people stroll along (`Stops`) and the way from anywhere in it to anywhere (`HallsPlan.Way.cs`). It is
+    placed after everything else and moves nothing. **The heightfield knows nothing of it**: ask `Caverns.InHalls`, `HallsFeature.In` or
+    `HallsPlan.Holds` before going by `Terrain.HeightAt`, `RegionAt`, the snow or the storm for somebody who may be under the mountain.
+    `GateCells` are left out of the terrain, as at a cave's mouth.
+  - *It costs the valley nothing*, and must not: `HallsFeature` (`halls`) builds none of it before somebody nears the gate, then off the
+    main thread, put in a part a frame, its collision by `Some` (3 ms a frame); nothing of it is drawn, lit or stepped
+    while the camera is outside (but the passage through the open gate), and while it is in the city (`CameraDeep`) the whole valley is
+    taken away (`ShowOutside`). A new part is an entry in `HoldMeshes.HallsParts` (`HoldMeshes.Halls.cs`; `Kit`: blocks, runes, rock; `Fronts`: the
+    homes' faces). After changing one run `halls` `check` in MCP: what one sees is what one bumps into, the ceiling aside (nobody gets there).
+  - *Carving*: a plot in the halls (P there; `PlotController.Halls.cs`, `HallsPlan.Problem`, `LotSite.Halls`) is a stretch of a street's face, 4 to
+    16 tiles long, up to 7 deep. The dwarves take `DigTime` over it (dust, picks, a heap; nobody waits who goes in to build). It is a lot like any other
+    (saved, sent, built on, lived in) with `LotModel.Rock` set (`Model/RockStyle.cs`, engine-free): rooms are hollows of the dwarves'
+    kinds (`RoomType.Rock`), two floors at most, doors and windows on the street's edge alone, no roof, no garden, furniture `PropInfo.Rock`
+    (`PropMeshes.Dwarf.cs`), templates and rolls of its own (`Styles`, `Offered`; as with the sea's, random buildings on land never pick
+    them). `BuildingMesher.Rock.cs` draws it, `LotNode.Rock.cs` lets it sleep (`Asleep`: a model and nothing else) till `HallsFeature.Homes.cs`
+    wakes it. While one is in a home or builds, that side's rock over it is taken away and a cut laid round it (`Laid`; neighbours `Ghosted`); the
+    camera never goes in at an open door (`Terrain.LayerCurtain`, which only the camera stops at). The dwarves' own 24 homes are such lots, never in
+    `WorldLayout.Lots`: look in `HallsFeature.Rooms` as well.
+  - *The dwarves* (`CharacterParts.Dwarf.cs`): `Appearance.Kin` (`dwarf_m`, `dwarf_f`; with a `Trade` and a `Beard`), the ordinary rig at
+    `DwarfScale` with their own body, heads as large as everybody's. They are in no registry: the creator offers a dwarf's own pages to who
+    is one, and `Appearance.With` / `Another` never change anybody's kin. **A player is a dwarf only by becoming one** (B); keep it so. 42 of
+    them live in the homes (`ResidentsFeature.Halls.cs`: `Settle`, `Roll`; who moves in on rock is one), are ordinary residents
+    (friends, gifts, beds) and stroll the streets by day (`Resident.Halls.cs`). Their rigs are baked off the main thread, once somebody comes.
+  - The minimap shows a plan of the street one is on (`HallsFeature.Sheet.cs`). The city writes itself into the journal (place
+    `JournalBook.HallsId`). An agent knocks, then `walk_to` finds its way by `HallsPlan.Way` (`Agents/Navigator.cs`: `heights`).
+  - Sketched in `tools/blender_sketch/dwarfhalls.py` (`_scenes`, `_city`) and `dwarffolk.py`. `Tests/ModelTest -- --halls` (`--seeds=a-b`) lays it
+    out on 30 seeds (rock over it, the homes, every way walked), `-- --carve` rolls homes in the rock; run both, `--hold` and `--caves`
+    after touching the mountains or the plan. `--character-gallery=dwarves[:poses|:random|:trades]`. MCP `halls` (`go`: gate, hub, tunnel,
+    landing, avenue, plaza, terrace1, terrace2, bridge, forge; `gate`; `check`), `plot_create` with `halls` (`side`, `terrace`, `along`, `tiles`,
+    `deep`), `player_teleport` `lot`, `game_state.halls`.
 - **What one sees is what one bumps into**, at both castles (Emberhold and Pearlspire): their collision is built from the same code as their meshes,
   without what lies on them (`HoldMeshes.Solid`; for the nereids a `Part`'s own faces), always at `Coarse = 1`, and the gates
   are boxes as well as faces, thick enough that nobody gets through (they were once left out, and one swam in). After
@@ -867,6 +906,11 @@ README.md has the overview, controls and the extension points.
 - `tools/dev.sh start|stop` runs a test session with MCP on 8768 (the stream session, which someone may be playing, uses 8767: never drive that one for tests). Drive it with `tools/mcp_call.py <tool> '<json>'
   --out shot.png`, then Read the PNG. Kill sessions by PID (`dev.sh stop`), never with a `pkill -f` pattern: it can
   match your own shell.
+- `tools/film.sh SHOTS.json OUTDIR [flags]` shoots footage in the game itself (`Scripts/World/FilmFeature.cs`, feature `film`,
+  `--film=<file>`: its head says what a shots file holds; the MCP tools set a shot up): drawn frame by frame, so it runs smoothly
+  at 1440p60 however slow the card, an mp4 a shot with the game's sound. `STRIP=1 EVERY=n FPS=8` gives strips of stills to try
+  shots out. What flickers by the clock on the wall must go by `FilmFeature.Seconds`, or it races in a film. It writes an
+  `override.cfg` in the checkout while it runs (gone after): never run it in a checkout somebody plays from.
 - `tools/run.sh -- --new --save=memory --screenshot=<png> --screenshot-delay=5 --quit` takes a one-off screenshot.
   `--prop-gallery[=ids]` lays out every prop; `--character-gallery[=hair|hats|outfits|eyes|random:n|poses...]` lines up
   characters. `--disable=clouds,ambient,...` turns features off; `--plan-debug` prints decor the world plan dropped.

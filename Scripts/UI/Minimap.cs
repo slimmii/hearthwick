@@ -108,6 +108,9 @@ namespace Hearthwick.UI
         /// <summary>The size of the marks' texts (px).</summary>
         const int Small = 11;
         double since = 1e9;
+        (Texture2D Sheet, Vector2 Corner, float Side)? plan;
+        /// <summary>How far it sees in the halls at most: the city is some 100 m across.</summary>
+        const float PlanRange = 62f;
         Vector3 here;
         float fwdX, fwdZ = -1f;
 
@@ -182,7 +185,9 @@ namespace Hearthwick.UI
                         }
                 Pins.Sort((a, b) => a.Metres.CompareTo(b.Metres));
             }
-            var tex = World.Feature<MapFeature>()?.Glance;
+            // (in the dwarves' halls a plan of the city, not the mountain over it: looked for a few times a second)
+            if (since == 0) plan = World.Feature<Dwarves.HallsFeature>()?.SheetFor(here);
+            var tex = plan?.Sheet ?? World.Feature<MapFeature>()?.Glance;
             all.Visible = tex != null;
             if (tex != null) Lay(tex);
         }
@@ -200,7 +205,7 @@ namespace Hearthwick.UI
 
         void Lay(Texture2D tex)
         {
-            float range = Feature.Range;
+            float range = plan == null ? Feature.Range : Math.Min(Feature.Range, PlanRange * (Feature.Mode + 1));
             var c = new Vector2(GetViewportRect().Size.X - Right - R, Top + R);
             if (c != middle) { middle = c; foreach (var p in fixedTo) p.Position = c; }
             // (the interface grew with the window: letters are drawn at the size they show)
@@ -212,9 +217,10 @@ namespace Hearthwick.UI
                 foreach (var t in names.Made) t.QueueRedraw();
             }
             // the sheet, where one stands in its middle
-            float w = 2 * WorldLayout.HalfSize, tall = WorldLayout.MaxZ - WorldLayout.MinZ;
+            float w = plan?.Side ?? 2 * WorldLayout.HalfSize, tall = plan?.Side ?? WorldLayout.MaxZ - WorldLayout.MinZ;
+            var corner = plan?.Corner ?? new Vector2(-WorldLayout.HalfSize, WorldLayout.MinZ);
             if (tex != shown) sheet.SetShaderParameter(Names.Of("sheet"), shown = tex);
-            sheet.SetShaderParameter(Names.Of("view"), new Vector4((here.X + WorldLayout.HalfSize) / w, (here.Z - WorldLayout.MinZ) / tall, fwdX, fwdZ));
+            sheet.SetShaderParameter(Names.Of("view"), new Vector4((here.X - corner.X) / w, (here.Z - corner.Y) / tall, fwdX, fwdZ));
             sheet.SetShaderParameter(Names.Of("span"), new Vector2(range / w, range / tall));
             // north on the rim
             var n = c + ToView(here.X, here.Z - 1f, 1f).Normalized() * (R + 0.5f);

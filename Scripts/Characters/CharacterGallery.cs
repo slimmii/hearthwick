@@ -5,6 +5,7 @@
 //           mouths, noses, extras, skin, random[:count], poses (rigs walking / running in place, jumping, emotes, sitting,
 //           riding, swimming in a pool of water, climbing out); add ":id+id" for a few (e.g. hair:bob+long,
 //           poses:walk+ride_armor, poses:tread+swim+crawl, poses:trance)
+//           dwarves (Emberhold's folk, a trade each; dwarves:poses, dwarves:random)
 //           mermaids (tails, tops and headpieces hanging over the stage; mermaids:poses)
 //   --character-gallery-views=front,34,side,back   (default front,34)
 //   --character-gallery-cols=N                       (looks per row, default 5; 9 with one view)
@@ -121,6 +122,25 @@ namespace Hearthwick.Characters
                         a.Tail = tails[k % tails.Length]; a.TailPattern = pats[(k + k / 4) % pats.Length]; a.MerTop = tops[k % tops.Length]; a.MerHead = heads[(k + 1) % heads.Length];
                         a.Hair = hairs[k % hairs.Length];
                         l.Add(new Item($"{a.Tail} {a.TailPattern} {a.MerTop} {a.MerHead}", a, Hang, Lift: 1f));
+                    }
+                    break;
+                }
+                case "dwarves":
+                {
+                    // the folk of Emberhold: each trade, a man and a woman; dwarves:poses (what they do), dwarves:random
+                    var dice = new Random(5);
+                    if (ids == "poses")
+                    {
+                        void Do(string label, string trade, bool w, Action<CharacterRig> set) => l.Add(new Item(label, CharacterParts.RandomDwarf(dice, trade, w), set));
+                        Do("walk", "smith", false, r => { r.Grounded = true; r.Speed = 1.4f; }); Do("run", "brewer", true, r => { r.Grounded = true; r.Speed = 5f; }); Do("cliff", "miner", false, r => r.Pose = RigPose.Cliff);
+                        Do("sit", "elder", false, r => r.Pose = RigPose.Sit); Do("ride", "warden", true, r => r.Pose = RigPose.Ride); Do("carry", "baker", true, r => r.Pose = RigPose.Guitar);
+                        break;
+                    }
+                    if (ids == "random") { for (int k = 0; k < 10; k++) { var look = CharacterParts.RandomDwarf(dice); l.Add(new Item(look.Name, look)); } break; }
+                    foreach (var t in CharacterParts.TradeIds) foreach (bool w in new[] { false, true })
+                    {
+                        var look = CharacterParts.RandomDwarf(new Random(3), t, w);
+                        if (Pick(t)) l.Add(new Item($"{t} {(w ? "f" : "m")}", look));
                     }
                     break;
                 }

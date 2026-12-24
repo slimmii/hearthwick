@@ -39,6 +39,8 @@ namespace Hearthwick.Building.Model
         public bool Light { get; init; }
         /// <summary>For gardens under water: build mode offers it on the seabed only.</summary>
         public bool Sea { get; init; }
+        /// <summary>The dwarves' own: build mode offers it in their halls only (with whatever else stands in a room).</summary>
+        public bool Rock { get; init; }
         /// <summary>Tall: kept away from windows by the furnisher.</summary>
         public bool Tall { get; init; }
     }
@@ -171,6 +173,31 @@ namespace Hearthwick.Building.Model
             Add(new PropInfo { Id = "milestone", Name = Loc.N("Milestone"), Place = PropPlace.Outdoor, Height = 0.7f, Category = Loc.N("Village") });
             Add(new PropInfo { Id = "rowboat", Name = Loc.N("Rowboat"), D = 2, Place = PropPlace.Outdoor, Height = 0.6f, Category = Loc.N("Village") });
             Add(new PropInfo { Id = "fishing_gear", Name = Loc.N("Fishing Gear"), Place = PropPlace.Any, Height = 0.5f, Solid = false, Category = Loc.N("Decor") });
+            // the dwarves' furniture (Building/PropMeshes.Dwarf.cs), low as they are
+            Add(new PropInfo { Id = "dwarf_bed", Name = Loc.N("Dwarven Bed"), W = 2, D = 2, Place = PropPlace.Wall, Height = 0.65f, Rock = true });
+            Add(new PropInfo { Id = "dwarf_cot", Name = Loc.N("Miner's Cot"), W = 1, D = 2, Place = PropPlace.Wall, Height = 0.65f, Rock = true });
+            Add(new PropInfo { Id = "dwarf_table", Name = Loc.N("Dwarven Table"), W = 2, D = 1, Height = 0.68f, Rock = true });
+            Add(new PropInfo { Id = "dwarf_chair", Name = Loc.N("Rune Chair"), Height = 0.5f, Rock = true });
+            Add(new PropInfo { Id = "dwarf_stool", Name = Loc.N("Dwarven Stool"), Height = 0.42f, Rock = true });
+            Add(new PropInfo { Id = "dwarf_bench", Name = Loc.N("Dwarven Bench"), W = 2, D = 1, Height = 0.4f, Rock = true });
+            Add(new PropInfo { Id = "dwarf_chest", Name = Loc.N("Strongbox"), Place = PropPlace.Wall, Height = 0.75f, Rock = true });
+            Add(new PropInfo { Id = "dwarf_shelf", Name = Loc.N("Book Niche"), Place = PropPlace.Wall, Height = 2.0f, Tall = true, Rock = true });
+            Add(new PropInfo { Id = "dwarf_hearth", Name = Loc.N("Great Hearth"), W = 2, D = 1, Place = PropPlace.Wall, Height = 2.1f, Light = true, Tall = true, Rock = true });
+            Add(new PropInfo { Id = "dwarf_stove", Name = Loc.N("Dwarven Stove"), W = 2, D = 1, Place = PropPlace.Wall, Height = 1.0f, Light = true, Tall = true, Rock = true, Category = Loc.N("Kitchen") });
+            Add(new PropInfo { Id = "dwarf_larder", Name = Loc.N("Larder Niche"), Place = PropPlace.Wall, Height = 2.0f, Tall = true, Rock = true, Category = Loc.N("Kitchen") });
+            Add(new PropInfo { Id = "dwarf_hams", Name = Loc.N("Hanging Hams"), Place = PropPlace.Wall, Height = 0.5f, Solid = false, Tall = true, Rock = true, Category = Loc.N("Kitchen") });
+            Add(new PropInfo { Id = "dwarf_counter", Name = Loc.N("Stone Counter"), W = 2, D = 1, Height = 0.95f, Rock = true, Category = Loc.N("Kitchen") });
+            Add(new PropInfo { Id = "dwarf_kegs", Name = Loc.N("Great Kegs"), W = 2, D = 1, Place = PropPlace.Wall, Height = 2.0f, Tall = true, Rock = true, Category = Loc.N("Storage") });
+            Add(new PropInfo { Id = "ore_cart", Name = Loc.N("Ore Cart"), Height = 1.0f, Rock = true, Category = Loc.N("Storage") });
+            Add(new PropInfo { Id = "dwarf_forge", Name = Loc.N("Dwarven Forge"), W = 2, D = 1, Place = PropPlace.Wall, Height = 1.6f, Light = true, Tall = true, Rock = true, Category = Loc.N("Work") });
+            Add(new PropInfo { Id = "dwarf_anvil", Name = Loc.N("Dwarven Anvil"), Height = 0.9f, Rock = true, Category = Loc.N("Work") });
+            Add(new PropInfo { Id = "dwarf_ingots", Name = Loc.N("Ingot Niche"), Place = PropPlace.Wall, Height = 2.0f, Tall = true, Rock = true, Category = Loc.N("Work") });
+            Add(new PropInfo { Id = "dwarf_rack", Name = Loc.N("Axes & Shield"), Place = PropPlace.Wall, Height = 1.9f, Solid = false, Tall = true, Rock = true, Category = Loc.N("Work") });
+            Add(new PropInfo { Id = "crystal_lamp", Name = Loc.N("Crystal Lamp"), Height = 1.4f, Solid = false, Light = true, Rock = true, Category = Loc.N("Lighting") });
+            Add(new PropInfo { Id = "dwarf_rug", Name = Loc.N("Woven Rug"), W = 2, D = 2, Flat = true, Solid = false, Height = 0.02f, Rock = true, Category = Loc.N("Decor") });
+            Add(new PropInfo { Id = "dwarf_banner", Name = Loc.N("Clan Banner"), Place = PropPlace.Wall, Height = 0.4f, Solid = false, Tall = true, Rock = true, Category = Loc.N("Decor") });
+            Add(new PropInfo { Id = "mushroom_tub", Name = Loc.N("Mushroom Tub"), Height = 0.7f, Rock = true, Category = Loc.N("Decor") });
+            Add(new PropInfo { Id = "gold_heap", Name = Loc.N("Heap of Gold"), Height = 0.6f, Rock = true, Category = Loc.N("Decor") });
             // the pig pens (Scripts/World/WorldPlan.Places.cs)
             Add(new PropInfo { Id = "pig_sty", Name = Loc.N("Pig Sty"), W = 2, D = 2, Place = PropPlace.Outdoor, Height = 1.5f, Category = Loc.N("Farm") });
             Add(new PropInfo { Id = "feed_trough", Name = Loc.N("Feeding Trough"), Place = PropPlace.Outdoor, Height = 0.4f, Category = Loc.N("Farm") });

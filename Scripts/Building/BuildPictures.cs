@@ -149,8 +149,8 @@ namespace Hearthwick.Building
 
         public static Texture2D Room(RoomType t) => Get($"room|{t.Id}", () => new Shot(() =>
         {
-            var m = new LotModel(6, 5) { Sea = t.Sea };
-            int id = m.AddRoom(0, new Rect(1, 1, 4, 3), t.Id);
+            var m = new LotModel(6, 5) { Sea = t.Sea, Rock = t.Rock };
+            int id = m.AddRoom(0, new Rect(1, t.Rock ? 0 : 1, 4, 3), t.Id);   // (in the rock a room opens onto the street alone)
             Furnisher.Furnish(m, id, 11);
             return Stage(m, true, true, true, false);
         }, new Vector3(0.35f, 1.25f, -1f), 1.02f));
@@ -158,32 +158,33 @@ namespace Hearthwick.Building
         public static Texture2D House(Template t, LotNode lot)
         {
             int w = lot.Model.W, d = lot.Model.D;
-            bool sea = lot.Sea, snow = lot.Snowy;
+            bool sea = lot.Sea, snow = lot.Snowy, rock = lot.Rock;
             float over = lot.Model.WaterOver;
             Aabb on = default;
             return Get($"house|{t.Id}|{w}x{d}|{sea}|{snow}", () => new Shot(() =>
             {
-                var m = new LotModel(w, d) { Sea = sea, WaterOver = over };
+                var m = new LotModel(w, d) { Sea = sea, WaterOver = over, Rock = rock };
                 Templates.Apply(m, t.Id, 7);
                 // (framed on the house, its garden running out of the picture; what stands inside is not seen)
                 var tiles = Enumerable.Range(0, LotModel.MaxLevels).SelectMany(l => m.Rooms.Keys.SelectMany(r => m.TilesOf(r, l))).ToList();
                 if (tiles.Count > 0)
                     on = new Aabb(new Vector3(tiles.Min(x => x.X), 0, tiles.Min(x => x.Z)) * BuildingDims.Tile, Vector3.Zero)
-                        .Expand(new Vector3((tiles.Max(x => x.X) + 1) * BuildingDims.Tile, BuildingDims.FloorY(m.TopLevel + 1) + 1.6f, (tiles.Max(x => x.Z) + 1) * BuildingDims.Tile));
+                        .Expand(new Vector3((tiles.Max(x => x.X) + 1) * BuildingDims.Tile, rock ? Dwarves.HoldMeshes.FrontTop : BuildingDims.FloorY(m.TopLevel + 1) + 1.6f, (tiles.Max(x => x.Z) + 1) * BuildingDims.Tile));
                 m.Props.RemoveAll(p => m.RoomAt(p.Level, p.X, p.Z) != 0);
                 return Stage(m, true, false, true, true, snow);
             }, new Vector3(0.55f, 0.5f, -1f), 1.1f, Part: all => on.Size == Vector3.Zero ? all : on));
         }
 
         /// <summary>A corner of a house to show a wall or a roof on.</summary>
-        static LotModel Sample(bool sea, string wall, int color, bool door = true)
+        static LotModel Sample(bool sea, string wall, int color, bool door = true, bool rock = false)
         {
-            var m = new LotModel(5, 4) { Sea = sea };
-            int id = m.AddRoom(0, new Rect(1, 1, 3, 2), sea ? SeaStyle.Room : "living", autoOpenings: false);
+            var m = new LotModel(5, 4) { Sea = sea, Rock = rock };
+            int z = rock ? 0 : 1;
+            int id = m.AddRoom(0, new Rect(1, z, 3, 2), sea ? SeaStyle.Room : rock ? RockStyle.Room : "living", autoOpenings: false);
             var r = m.Rooms[id];
             if (wall != null) (r.WallStyle, r.WallColor) = (wall, color);
-            if (door) m.SetOpening(new Edge(0, 2, 1, false), "door");
-            m.SetOpening(new Edge(0, 3, 1, false), "window");
+            if (door) m.SetOpening(new Edge(0, 2, z, false), "door");
+            m.SetOpening(new Edge(0, 3, z, false), "window");
             return m;
         }
 
@@ -191,20 +192,21 @@ namespace Hearthwick.Building
         {
             bool sea = lot.Sea;
             // (a stretch of bare wall and a window: a door's hood would hide what the wall is of)
-            return Get($"wall|{style}|{color}", () => new Shot(() => Stage(Sample(sea, style, color, door: false), true, false, false, false), new Vector3(-0.45f, 0.28f, -1f), 1.18f,
-                new Aabb(new Vector3(1.7f, 0.1f, 1.4f), new Vector3(4f, 2.7f, 0.4f))));
+            return Get($"wall|{style}|{color}", () => new Shot(() => Stage(Sample(sea, style, color, door: false, rock: lot.Rock), true, false, false, false), new Vector3(-0.45f, 0.28f, -1f), 1.18f,
+                new Aabb(new Vector3(1.7f, 0.1f, lot.Rock ? -0.1f : 1.4f), new Vector3(4f, 2.7f, 0.4f))));
         }
 
         public static Texture2D Opening(string kind, int color, LotNode lot)
         {
             bool sea = lot.Sea;
-            return Get($"opening|{kind}|{color}|{sea}", () => new Shot(() =>
+            bool rock = lot.Rock;
+            return Get($"opening|{kind}|{color}|{sea}|{rock}", () => new Shot(() =>
             {
-                var m = Sample(sea, null, 0);
+                var m = Sample(sea, null, 0, rock: rock);
                 m.Openings.Clear();
-                m.SetOpening(new Edge(0, 2, 1, false), kind, null, color);
+                m.SetOpening(new Edge(0, 2, rock ? 0 : 1, false), kind, null, color);
                 return Stage(m, true, false, false, false);
-            }, new Vector3(-0.3f, 0.2f, -1f), 1.02f, new Aabb(new Vector3(2.7f, 0.1f, 1.2f), new Vector3(2.1f, 2.75f, 0.5f))));
+            }, new Vector3(-0.3f, 0.2f, -1f), 1.02f, new Aabb(new Vector3(2.7f, 0.1f, rock ? -0.3f : 1.2f), new Vector3(2.1f, 2.75f, 0.5f))));
         }
 
         public static Texture2D Inside(string style, int color) => Get($"inside|{style}|{color}", () => new Shot(() =>

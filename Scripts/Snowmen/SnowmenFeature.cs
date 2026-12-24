@@ -119,7 +119,7 @@ namespace Hearthwick.Snowmen
 
         bool PlayerFree(PlayerCharacter p) =>
             world.Mode == GameMode.Play && p.ControlsEnabled && !p.Fainted && p.Riding == null && !p.Swimming && p.OnLadder == null && !p.Climbing
-            && !p.OnCliff && !p.Gliding && p.Seated == null;
+            && !p.OnCliff && !p.Gliding && p.Seated == null && !Caves.Caverns.InHalls(p.GlobalPosition.X, p.GlobalPosition.Y, p.GlobalPosition.Z);
 
         /// <summary>Whatever the player holds, they let go of to swim, ride, climb, fly, sit, faint or build.</summary>
         bool MustLetGo(PlayerCharacter p) =>

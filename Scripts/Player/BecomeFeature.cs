@@ -212,7 +212,8 @@ namespace Hearthwick.Player
                         var q = who.Body.GlobalPosition;
                         float yaw = who.Rig?.Rotation.Y ?? 0f;
                         var front = q + new Vector3(-Mathf.Sin(yaw), 0, -Mathf.Cos(yaw)) * 1.3f;
-                        p.Teleport(world.Terrain.OnGround(front.X, front.Z) + Vector3.Up * 0.05f, Mathf.Atan2(-(q.X - front.X), -(q.Z - front.Z)));
+                        bool inHalls = Dwarves.Model.HallsPlan.Get(world.HF)?.Holds(q.X, q.Y + 0.3f, q.Z, 0f) == true;   // (under the mountain)
+                        p.Teleport((inHalls ? new Vector3(front.X, q.Y, front.Z) : world.Terrain.OnGround(front.X, front.Z)) + Vector3.Up * 0.05f, Mathf.Atan2(-(q.X - front.X), -(q.Z - front.Z)));
                         who.Hold(p, 2.0);
                     }
                 }

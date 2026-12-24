@@ -57,8 +57,17 @@ is a wall of lit windows between two great pillars, its wings are terraces with 
 king carries a citadel with a beacon that is seen from far off after dark. One hand rests on a hammer as big as a house,
 the other holds up a bowl of fire. A causeway climbs to him over a gorge, between six stone wardens; on both sides molten
 metal runs out of the forges into the depths. The court lies at his feet, a ring of runes in its paving, and between his
-boots, under the plaits of his beard, stand the bronze gates. They are shut. You can knock (E), and somebody answers, but
-**they are not open yet**. Once you have stood in his court it is in your journal and on your map.
+boots, under the plaits of his beard, stand the bronze gates. Knock (E): horns answer from the depths, and the leaves slide
+away into the wall. Once you have stood in his court it is in your journal and on your map.
+
+Behind the gates a tunnel goes down into the mountain, to **the Halls of Emberhold**, the city of the dwarves: a hall 130 m
+long, with pillars full of lit windows, rivers of molten metal under grates, the first anvil on its plaza and the great
+forge at the end, between the two founders in stone. Three streets lie over each other on either side, with the dwarves'
+homes, shops, forges and taverns in the rock along them. Forty-two dwarves live here, men and women, sturdy and
+hospitable: they stroll the streets, have a word for you, like a gift and go to bed at night. The rock between their
+homes is free: press P and drag along the face, and the dwarves carve it out for you while you wait. Furnish it with
+their furniture, room by room or all at once, pick a home ready-made or roll one, and let a dwarf move in. And if you
+want to know what it is like to be one: stand in front of a dwarf and press B.
 
 Far out in the south-east corner of the open sea, some 500 m off the coast, a great trident of marble and gold stands
 out of the water, 128 m tall, a pearl before its crest; at night its inlays of sea-glass and the pearl shine, and you
@@ -112,7 +121,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | B | become the villager (or resident) in front of you: you swap bodies; in front of an animal: hop into it (B again: back) |
 | K | light a campfire in front of you (by a fire: put it out, or light it again) |
 | N | in the snowy north: roll a snowball, let go of it (by a lone ball: roll it on; by a stack: decorate the snowman) |
-| P | mark out a new plot (as a mermaid also on the seabed) |
+| P | mark out a new plot (as a mermaid also on the seabed, in the dwarves' halls in the rock) |
 | H | whistle for your horse |
 | L | your pets: every dog and horse of yours, where each is and what it is doing; call them, tell them to stay, rename them, show them on the map, let a dog go |
 | U | in the sea, with its crystal in your bag: become a mermaid, and U again to turn back |

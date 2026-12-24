@@ -206,9 +206,9 @@ def main():
 
         # the two castles are as solid as they look, their gates above all (World/WallsCheck.cs)
         for castle in ("hold", "nereids"):
-            r = text(call(castle, {"check": 3000}))
+            r = text(call(castle, {"check": 12000}))
             w = r["check"]
-            check(w["rays"] > 2000 and w["holes"] < w["rays"] / 500 and w["walls"] < w["rays"] / 250,
+            check(w["rays"] > 8000 and w["holes"] < w["rays"] / 500 and w["walls"] < w["rays"] / 250,
                   f"{r['name']}: what one sees is what one bumps into ({w['holes']} of {w['rays']} rays find a hole, {w['walls']} an invisible wall; {w['worst_holes'][:3]})")
             call(castle, {"go": "gate"})
             call("input_hold", {"actions": ["move_forward", "sprint"], "seconds": 4})
@@ -216,6 +216,38 @@ def main():
             yaw = math.radians(g["yaw_facing_gate"])
             into = -math.sin(yaw) * (g["position"][0] - g["at"][0]) - math.cos(yaw) * (g["position"][2] - g["at"][1])
             check(-1 < into < 3.2, f"{r['name']}'s gate holds ({into:.1f} m past its threshold after running at it)")
+
+        # the dwarves' city behind Emberhold's gate: knocking opens it, one walks in, carves a home, furnishes it and becomes a dwarf
+        call("hold", {"go": "gate"})
+        call("hold", {"knock": True})
+        for _ in range(30):
+            if text(call("hold"))["gate"] == "open":
+                break
+            call("wait", {"seconds": 1})
+        call("input_hold", {"actions": ["move_forward", "sprint"], "seconds": 3})
+        h = text(call("halls"))
+        check(h["gate"] != "shut" and h["in"] and h["where"] in ("passage", "round hall"), f"a knock opens Emberhold's gate and one walks in ({h['gate']}, {h['where']})")
+        h = text(call("halls", {"go": "plaza"}))
+        check(h["built"] and h["homes"] >= 20 and h["asleep"] == 0 and h["position"][1] < 0, f"the city lies under the mountain with {h['homes']} homes of the dwarves")
+        # (the ceiling is not solid: nobody gets up there)
+        w = text(call("halls", {"check": 4000}))["check"]
+        check(w["rays"] > 3000 and w["holes"] < w["rays"] / 100, f"its rock and streets are solid ({w['holes']} of {w['rays']} rays find a hole; {w['worst_holes'][:3]})")
+        lot = text(call("plot_create", {"halls": {"side": 1, "terrace": 1, "along": 1, "tiles": 6, "deep": 6}}))
+        r = call("plot_create", {"halls": {"side": 1, "terrace": 1, "along": 3, "tiles": 6, "deep": 6}})
+        check(lot.get("halls") and r.get("isError"), f"rock is carved out, and not twice ({lot.get('name')})")
+        call("build_furnish", {"lot": lot["id"]})
+        call("resident_add", {"lot": lot["id"]})
+        furnished = text(call("lot_get", {"lot": lot["id"]}))
+        n = furnished["props"] if isinstance(furnished["props"], int) else len(furnished["props"])
+        check(n > 4, f"it furnishes itself ({n} pieces)")
+        call("player_teleport", {"lot": lot["id"]})
+        call("wait", {"seconds": 2})
+        call("get_screenshot", {"max_width": 1280}, "04f_halls.png")
+        dwarf = next(d for d in text(call("resident_list"))["residents"] if d["lot"].startswith("halls_"))
+        call("become", {"name": dwarf["name"], "teleport": True})
+        call("wait", {"seconds": 5})
+        me = text(call("player_appearance", {"set": {}}))
+        check(me["name"] == dwarf["name"] and str(me.get("kin")).startswith("dwarf"), f"swapping makes one a dwarf ({me['name']}, {me.get('kin')})")
 
         call("player_teleport", {"point": [6, -4], "facing_deg": 0})
         call("time_set", {"hour": 21.5, "frozen": True})

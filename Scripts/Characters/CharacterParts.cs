@@ -108,8 +108,10 @@ namespace Hearthwick.Characters
         }
 
         /// <summary>The worn hat's part (for hair that has to fit under it).</summary>
-        public static Part HatOf(Appearance a) => a.Elf != null ? a.Elf.Cap ? ElfCap : Hats.Get("flowers") : a.AsMermaid && a.MerHead != "own" ? MerHeads.GetOrFirst(a.MerHead) : Hats.GetOrFirst(a.Hat);
+        public static Part HatOf(Appearance a) => a.Dwarf ? Hats.Get("none") : a.Elf != null ? a.Elf.Cap ? ElfCap : Hats.Get("flowers") : a.AsMermaid && a.MerHead != "own" ? MerHeads.GetOrFirst(a.MerHead) : Hats.GetOrFirst(a.Hat);
+        /// <summary>Has it a dwarf's body? (One of them as a mermaid keeps the head and the beard and swims as everybody does.)</summary>
+        public static bool DwarfBody(Appearance a) => a.Dwarf && !a.AsMermaid;
         /// <summary>What is worn on the body: the outfit, or a mermaid's top.</summary>
-        public static OutfitPart OutfitOf(Appearance a) => a.Elf != null ? ElfDress : a.AsMermaid && a.MerTop != "own" ? MerTops.GetOrFirst(a.MerTop) : Outfits.GetOrFirst(a.Outfit);
+        public static OutfitPart OutfitOf(Appearance a) => DwarfBody(a) ? DwarfWear : a.Elf != null ? ElfDress : a.AsMermaid && a.MerTop != "own" ? MerTops.GetOrFirst(a.MerTop) : Outfits.GetOrFirst(a.Outfit);
     }
 }

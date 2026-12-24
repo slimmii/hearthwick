@@ -79,7 +79,7 @@ namespace Hearthwick.Player
             var dir = wish.Normalized();
             var p = GlobalPosition;
             // (a cave's rock is not climbed: only the heights are)
-            if (Caves.Caverns.Around(p.X, p.Y, p.Z) != null) { cliffPush = 0f; return false; }
+            if (Caves.Caverns.Around(p.X, p.Y, p.Z) != null || Caves.Caverns.InHalls(p.X, p.Y, p.Z)) { cliffPush = 0f; return false; }
             // rock in reach, facing us
             P2 up = default; bool face = false;
             for (float reach = 0.35f; reach <= 1.0f && !face; reach += 0.3f)

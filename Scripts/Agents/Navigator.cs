@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Godot;
 using Hearthwick.Agents.Model;
 using Hearthwick.Core;
+using Hearthwick.Dwarves.Model;
 using Hearthwick.Player;
 using Hearthwick.World;
 
@@ -39,6 +40,14 @@ namespace Hearthwick.Agents
         List<P2> coarse = new();
         bool coarseReached;
         Task<(List<P2>, bool)> planning;
+        /// <summary>In the dwarves' halls, under the mountain: how high each of the way's points lies (null: out in the world, where the
+        /// ground says). What is on the way is measured on the floor at about that height.</summary>
+        List<float> heights;
+        /// <summary>The way ends at the hold's gate, but the goal lies on the other side of it: on through it, or till it opens.</summary>
+        enum Gated { No, Out, Through }
+        Gated gated;
+        float gateWait;
+        bool passing;   // (on its way through the gate)
         readonly List<Vector3> fine = new();
         int fineIdx;
         bool fineFinal;           // the fine way ends at the goal itself
@@ -117,6 +126,12 @@ namespace Hearthwick.Agents
             var a = new P2(Me.X, Me.Z); var b = new P2(Goal.X, Goal.Z);
             float flat = (b - a).Length;
             Remaining = flat;
+            heights = null; gated = Gated.No; gateWait = 0f; passing = false;
+            if (Halls?.Plan is { } city)
+            {
+                bool inside = InHalls(Me), into = InHalls(Goal);
+                if (inside || into) { PlanHalls(city, inside, into); if (inside) return; b = coarse[^1]; flat = (b - a).Length; }
+            }
             if (flat < Ahead * 1.2f) { coarse = new List<P2> { a, b }; coarseReached = true; planning = null; return; }
             var w = world;
             var extra = detour.Count == 0 ? null : new Dictionary<long, float>(detour);
@@ -126,6 +141,83 @@ namespace Hearthwick.Agents
                 var r = m.Route(a, b, out bool reached, extra == null ? null : (x, z) => extra.TryGetValue(((long)x << 32) | (uint)z, out float e) ? e : 0f);
                 return (r, reached);
             });
+        }
+
+        // ---- the dwarves' halls: a way along the city's streets, and through the gate
+
+        Dwarves.HallsFeature Halls => world.Feature<Dwarves.HallsFeature>();
+        Dwarves.HoldGate Gate => world.Feature<Dwarves.DwarfHoldFeature>()?.Gate;
+        bool InHalls(Vector3 p) => Halls is { } h && h.In(p);
+
+        void PlanHalls(HallsPlan city, bool inside, bool into)
+        {
+            (float, float, float) T(Vector3 v) => (v.X, v.Y, v.Z);
+            coarse = new List<P2>();
+            coarseReached = true; planning = null;
+            if (!inside)
+            {
+                // (to the gate first, over the ground)
+                gated = Gated.Through;
+                coarse.Add(new P2(Me.X, Me.Z)); coarse.Add(new P2(city.Knock.X, city.Knock.Z));
+                return;
+            }
+            if (!into) gated = Gated.Out;
+            heights = new List<float>();
+            foreach (var (x, y, z) in city.Way(T(Me), into ? T(Goal) : city.GateIn)) { coarse.Add(new P2(x, z)); heights.Add(y); }
+        }
+
+        /// <summary>At the gate, on the way through it: straight on if it stands open. From within it opens by itself; from without
+        /// one knocks.</summary>
+        void AtGate(float dt)
+        {
+            if (Gate is { Along: >= 1f } && Halls?.Plan is { } city)
+            {
+                var (a, b) = gated == Gated.Out ? (city.GateIn, city.GateOut) : (city.GateOut, city.GateIn);
+                var to = new Vector3(b.X, b.Y, b.Z);
+                if (Flat(to - Me) < 2.5f) { Plan(); return; }
+                Steer(Me, to, dt);
+                Unstick(Me, dt);
+                return;
+            }
+            Input.ActionRelease(Names.Of(GameInput.Forward));
+            lastSample = Me; sampleT = 0;
+            if (gated == Gated.Through && Gate is not { Along: > 0f }) { Finish(NavState.Arrived, "at Emberhold's gate, which is shut: interact to knock, then walk_to again once it opens"); return; }
+            if ((gateWait += dt) > 25f) Finish(NavState.Failed, "the gate does not open");
+        }
+
+        /// <summary>The stretch of the way the fine plan is for (in the halls), and how high it lies near a point: the streets lie over
+        /// each other's homes, so what is at a place depends on which of them one is on or going up to.</summary>
+        readonly List<(P2 P, float Y)> stretch = new();
+
+        void Stretch(Vector3 me)
+        {
+            probes.Clear();
+            stretch.Clear();
+            stretch.Add((new P2(me.X, me.Z), me.Y));
+            float left = Ahead + 2f;
+            for (int i = NearestCoarse(me) + 1; i < coarse.Count && left > 0f; i++)
+            {
+                var from = stretch[^1];
+                float len = (coarse[i] - from.P).Length;
+                if (len < 0.01f) continue;
+                float k = Math.Min(1f, left / len);
+                stretch.Add((from.P + (coarse[i] - from.P) * k, from.Y + (heights[i] - from.Y) * k));
+                left -= len;
+            }
+        }
+
+        float HeightBy(float x, float z)
+        {
+            var p = new P2(x, z);
+            float best = float.MaxValue, y = stretch[0].Y;
+            for (int i = 0; i + 1 < stretch.Count; i++)
+            {
+                var (a, b) = (stretch[i], stretch[i + 1]);
+                var ab = b.P - a.P; float l2 = ab.Dot(ab);
+                float t = l2 < 1e-6f ? 0f : Math.Clamp((p - a.P).Dot(ab) / l2, 0f, 1f), d = (p - (a.P + ab * t)).Length;
+                if (d < best) { best = d; y = a.Y + (b.Y - a.Y) * t; }
+            }
+            return y;
         }
 
         void Finish(NavState s, string why)
@@ -191,8 +283,13 @@ namespace Hearthwick.Agents
             }
 
             var me = Me;
+            if (gated != Gated.No && Halls?.Plan is { } halls)
+            {
+                var (gx, _, gz) = gated == Gated.Out ? halls.GateIn : halls.Knock;
+                if (passing || Flat(new Vector3(gx, me.Y, gz) - me) < (gated == Gated.Out ? 2.6f : 0.9f)) { passing = true; AtGate(dt); return; }
+            }
             float toGoal = Flat(Goal - me);
-            if (toGoal <= Within && (coarseReached || fineFinal)) { Finish(NavState.Arrived, "arrived"); return; }
+            if (gated == Gated.No && toGoal <= Within && (coarseReached || fineFinal) && (heights == null || MathF.Abs(Goal.Y - me.Y) < 2.5f)) { Finish(NavState.Arrived, "arrived"); return; }
 
             if (P.OnCliff)
             {
@@ -223,8 +320,9 @@ namespace Hearthwick.Agents
             // the next point: skip those already passed
             while (fineIdx < fine.Count - 1 && Flat(fine[fineIdx] - me) < 0.8f) fineIdx++;
             var target = fine[fineIdx];
-            if (fineIdx == fine.Count - 1 && Flat(target - me) < (fineFinal ? Within : 1.2f))
+            if (fineIdx == fine.Count - 1 && Flat(target - me) < (gated != Gated.No ? 0.8f : fineFinal ? Within : 1.2f))
             {
+                if (fineFinal && gated != Gated.No) { passing = true; return; }
                 fineIdx = fine.Count;
                 if (fineFinal && coarseReached) { Finish(NavState.Arrived, "arrived"); return; }
                 if (fineFinal && fineReachedSub) { Finish(NavState.Arrived, "as near as one can walk"); return; }
@@ -295,7 +393,7 @@ namespace Hearthwick.Agents
         void Detour(Vector3 me)
         {
             escalate = 0;
-            if (++detours > 4) { Finish(NavState.Failed, Blocked(me)); return; }
+            if (++detours > (heights != null ? 1 : 4)) { Finish(NavState.Failed, Blocked(me)); return; }
             var a = new P2(me.X, me.Z);
             var d = lastSub - a;
             float len = d.Length;
@@ -334,6 +432,7 @@ namespace Hearthwick.Agents
             for (int i = 0; i < coarse.Count - 1; i++)
             {
                 float d = SegDist(p, coarse[i], coarse[i + 1]);
+                if (heights != null) d += MathF.Max(0f, MathF.Max(MathF.Min(heights[i], heights[i + 1]) - me.Y, me.Y - MathF.Max(heights[i], heights[i + 1])) - 0.6f) * 4f;
                 if (d < bd) { bd = d; best = i; }
             }
             return best;
@@ -371,7 +470,7 @@ namespace Hearthwick.Agents
         bool PlanFine(Vector3 me, float margin)
         {
             var (sub, end) = coarse.Count >= 2 ? SubGoal(me) : (new P2(Goal.X, Goal.Z), true);
-            if (end) sub = new P2(Goal.X, Goal.Z);
+            if (end && gated == Gated.No) sub = new P2(Goal.X, Goal.Z);
             lastSub = sub;
             subIsGoal = end;
             float x0 = MathF.Min(me.X, sub.X) - margin, z0 = MathF.Min(me.Z, sub.Z) - margin;
@@ -379,6 +478,7 @@ namespace Hearthwick.Agents
             int gx0 = (int)MathF.Floor(x0 / FineCell), gz0 = (int)MathF.Floor(z0 / FineCell);
             int w = (int)MathF.Ceiling((x1 - x0) / FineCell) + 1, h = (int)MathF.Ceiling((z1 - z0) / FineCell) + 1;
             refY = me.Y;
+            if (heights != null) Stretch(me);
             float Cost(int x, int z) => Probe(gx0 + x, gz0 + z).Cost;
             bool Step(int ax, int az, int bx, int bz)
             {
@@ -405,7 +505,7 @@ namespace Hearthwick.Agents
                 fine.Add(new Vector3(wx, Probe(gx0 + cx, gz0 + cz).Floor, wz));
             }
             fineFinal = end && reached;
-            if (end && reached && fine.Count > 0) fine[^1] = new Vector3(Goal.X, fine[^1].Y, Goal.Z);
+            if (end && reached && fine.Count > 0 && gated == Gated.No) fine[^1] = new Vector3(Goal.X, fine[^1].Y, Goal.Z);
             return true;
         }
 
@@ -438,6 +538,13 @@ namespace Hearthwick.Agents
         (float, float) Measure(float x, float z)
         {
             var t = world.Terrain;
+            if (heights != null)
+            {
+                // (under the mountain: the floor about as high as the way goes there, a home's in the rock too)
+                float y = HeightBy(x, z);
+                if (!Rays.Hit(world.GetWorld3D().DirectSpaceState, new Vector3(x, y + 1.5f, z), new Vector3(x, y - 1f, z), Solid, out var on)) return (y, -1f);
+                return (on.Y, Free(x, on.Y, z) ? 1f : -1f);
+            }
             if (!WorldLayout.Inside(x, z, WorldLayout.EdgeMargin + 1f) || WorldLayout.Storm(x, z) > 0.1f) return (0f, -1f);
             float h = t.HeightAt(x, z);
             float water = t.WaterAt(x, z);
@@ -448,13 +555,18 @@ namespace Hearthwick.Agents
             var ray = PhysicsRayQueryParameters3D.Create(new Vector3(x, top, z), new Vector3(x, h - 0.6f, z), Solid);
             var hit = space.IntersectRay(ray);
             float floor = hit.Count > 0 ? hit["position"].AsVector3().Y : h;
+            return (floor, !Free(x, floor, z) ? -1f : depth > 0.2f ? CoarseMap.Wade : 1f);
+        }
+
+        /// <summary>Is there room for a body over this floor?</summary>
+        bool Free(float x, float floor, float z)
+        {
             var q = new PhysicsShapeQueryParameters3D
             {
                 Shape = body, CollisionMask = Solid,
                 Transform = new Transform3D(Basis.Identity, new Vector3(x, floor + 1.05f, z)),
             };
-            if (space.IntersectShape(q, 1).Count > 0) return (floor, -1f);
-            return (floor, depth > 0.2f ? CoarseMap.Wade : 1f);
+            return world.GetWorld3D().DirectSpaceState.IntersectShape(q, 1).Count == 0;
         }
 
         void MarkBlocked(Vector3 at, float r)

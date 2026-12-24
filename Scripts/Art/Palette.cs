@@ -47,6 +47,17 @@ namespace Hearthwick.Art
             Hex("#5a5f6e"), Hex("#2f3340"),
         };
 
+        /// <summary>What the dwarves of Emberhold wear, and their hair (Characters/CharacterParts.Dwarf.cs).</summary>
+        public static readonly Color[] DwarfCloth =
+        {
+            Hex("#2f5d6b"), Hex("#d9a441"), Hex("#9c3a34"), Hex("#b5722c"), Hex("#54407c"), Hex("#5b6f3c"), Hex("#3f6f94"), Hex("#8c4a2a"),
+            Hex("#52667a"), Hex("#7a3550"), Hex("#c9b48a"), Hex("#efe0ba"), Hex("#4a3a30"), Hex("#5a3a2c"), Hex("#3f4650"),
+        };
+        public static readonly Color[] DwarfHair =
+        {
+            Hex("#b4531f"), Hex("#c9702b"), Hex("#3a2a22"), Hex("#e0b15a"), Hex("#6b3f22"), Hex("#2b2026"), Hex("#8a3a1c"), Hex("#a98a5c"), Hex("#e9e6df"),
+        };
+
         /// <summary>A mermaid's tail, fins, top and headpiece.</summary>
         public static readonly Color[] Sea =
         {
@@ -65,6 +76,8 @@ namespace Hearthwick.Art
             Hex("#f2c14e"), Hex("#e3a07a"), Hex("#a7a59f"), Hex("#c8915e"), Hex("#9a6640"),
             // the sea's: shell pink, coral, sea glass, lilac pearl, sand
             Hex("#ffe2d2"), Hex("#ffb8a6"), Hex("#b5e0d6"), Hex("#d9ccf2"), Hex("#ecd9b0"),
+            // the dwarves': ash, red granite, slate, serpentine, warm dressed stone
+            Hex("#a3978d"), Hex("#b08a76"), Hex("#8f95a3"), Hex("#8f9d86"), Hex("#b9a797"),
         };
 
         public static readonly Color[] RoofPaint =

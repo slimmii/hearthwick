@@ -6,6 +6,8 @@
 //
 // Multiplayer: like the villagers, one game walks them (SharedWorld) and the others' copies follow
 // (EntityKind.Resident, Net/EntitySync.cs); talking to one asks that game, and what they say comes back to everyone.
+//
+// The dwarves in the halls under the mountain are residents too (ResidentsFeature.Halls.cs, Resident.Halls.cs).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,6 +17,7 @@ using Hearthwick.Building;
 using Hearthwick.Building.Model;
 using Hearthwick.Characters;
 using Hearthwick.Core;
+using Hearthwick.Dwarves;
 using Hearthwick.Mcp;
 using Hearthwick.Player;
 using Hearthwick.World;
@@ -184,15 +187,18 @@ namespace Hearthwick.Villagers
         {
             if (needSync) { needSync = false; SyncAll(); }
             var pp = world.Player.Here;   // (where the player's eyes are: in an animal they hopped into, Hopping/)
+            var halls = world.Feature<HallsFeature>();
+            StepHalls(halls);
             foreach (var r in All)
             {
                 if (r.Rig == null || !IsInstanceValid(r.Lot)) continue;
                 float d = new Vector2(r.GlobalPosition.X - pp.X, r.GlobalPosition.Z - pp.Z).Length();
-                bool show = d < 200f && r.Lot.LevelShown(r.Level);
+                bool rock = r.Lot.Rock;
+                bool show = rock ? halls is { CameraDeep: true } && (r.Away ? !halls.TakenAway(r.GlobalPosition) : !r.Lot.Ghosted && r.Lot.LevelShown(r.Level)) : d < 200f && r.Lot.LevelShown(r.Level);
                 if (r.Visible != show) r.Visible = show;
                 r.Rig.Animate = d < 100f;
                 if (SharedWorld.Follower) { if (show) r.FollowNet(dt); }
-                else r.Sim(dt, this);
+                else if (!rock || halls is { AnyoneIn: true }) r.Sim(dt, this);
             }
         }
 
@@ -261,7 +267,7 @@ namespace Hearthwick.Villagers
                 var lot = LotArg(a);
                 if (lot.Sea) throw new McpToolException("nobody can live under water (the lot lies on the seabed)");
                 if (lot.Model.Residents.Count >= LotModel.MaxResidents) throw new McpToolException($"the house is full ({LotModel.MaxResidents} residents)");
-                var look = Appearance.Random(new Random(a.OptInt("seed") ?? (int)GD.Randi()));
+                var look = Roll(lot, new Random(a.OptInt("seed") ?? (int)GD.Randi()));
                 if (a.Str("name") is string n && n.Length > 0) look.Name = n;
                 Resident added = null;
                 long uid = 0;
@@ -290,13 +296,8 @@ namespace Hearthwick.Villagers
                 var look = LookOf(lot.Site.Id, m);
                 string name = a.Str("name") is string n && n.Trim().Length > 0 ? n.Trim() : m.Name;
                 if (name.Length > 20) name = name[..20].TrimEnd();
-                if (a.Bool("random", false)) look = Appearance.Random(new Random(a.OptInt("seed") ?? (int)GD.Randi()));
-                if (a.Obj("set") is JsonObject set)
-                {
-                    var j = look.ToJson();
-                    foreach (var kv in set) j[kv.Key] = kv.Value?.DeepClone();
-                    look = Appearance.FromJson(j);
-                }
+                if (a.Bool("random", false)) look = look.Another(new Random(a.OptInt("seed") ?? (int)GD.Randi()));
+                if (a.Obj("set") is JsonObject set) look = look.With(set);
                 look.Name = name;
                 var json = look.ToJson();
                 Edit(lot, mm => mm.SetResidentLook(uid, json) | mm.RenameResident(uid, name));

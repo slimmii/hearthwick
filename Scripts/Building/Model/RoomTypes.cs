@@ -28,6 +28,8 @@ namespace Hearthwick.Building.Model
         public int FloorColor { get; init; } = 10;
         /// <summary>Built on the seabed: the only kind offered there, and never on land (LotModel.Sea).</summary>
         public bool Sea { get; init; }
+        /// <summary>One of the dwarves' rooms: the only kinds offered in their halls, and nowhere else (LotModel.Rock).</summary>
+        public bool Rock { get; init; }
         public List<FurnishItem> Recipe { get; init; } = new();
     }
 
@@ -43,6 +45,7 @@ namespace Hearthwick.Building.Model
             ("planks", Loc.N("Wood Planks"), "planks", false),
             ("stone_timber", Loc.N("Stone & Timber"), "stone", true),
             ("seastone", Loc.N("Sea Stones"), "plaster", false),
+            (Hewn, Loc.N("Hewn Stone"), "ashlar", false),
         };
 
         /// <summary>The roof of shells: scallops for tiles, a snail shell on a tower.</summary>
@@ -54,8 +57,16 @@ namespace Hearthwick.Building.Model
         /// <summary>What a room on the seabed may be painted with, and what one on land may (the one never offers the other's).</summary>
         public static bool ForSea(string id) => id is SeaStone or Nacre or ShellSand or Shells;
         public static readonly string[] SeaInteriors = { Nacre, "stone" }, SeaFloors = { ShellSand, "stone", "cobble" };
-        /// <summary>Offered to a lot on the seabed (sea) or on land: walls, inside finishes, floors, roofs.</summary>
-        public static bool Offered(string id, bool sea, string[] seaToo = null) => sea ? ForSea(id) || (seaToo != null && Array.IndexOf(seaToo, id) >= 0) : !ForSea(id);
+        /// <summary>The dwarves' own: hewn stone outside, dressed stone inside, slabs on the floor. What else a room in their halls may
+        /// be painted with is the land's (RockInteriors, RockFloors).</summary>
+        public const string Hewn = "hewn", Dressed = "dressed", Slabs = "slabs";
+        public static bool ForRock(string id) => id is Hewn or Dressed or Slabs;
+        public static readonly string[] RockInteriors = { "stone", "panelling", "boards", "limewash", PlainInside }, RockFloors = { "boards", "cobble", "carpet", "stone" };
+        /// <summary>Offered to a lot on the seabed (sea), in the dwarves' halls (rock) or on land: walls, inside finishes, floors, roofs.</summary>
+        public static bool Offered(string id, bool sea, string[] seaToo = null, bool rock = false, string[] rockToo = null) =>
+            sea ? ForSea(id) || (seaToo != null && Array.IndexOf(seaToo, id) >= 0)
+            : rock ? ForRock(id) || (rockToo != null && Array.IndexOf(rockToo, id) >= 0)
+            : !ForSea(id) && !ForRock(id);
         /// <summary>The walls and roofs a building on land comes in by itself (RandomBuilding rolls from these, so a seed
         /// stays the same building when the sea gets a new material).</summary>
         public static readonly string[] LandWalls = { "timber", "plaster", "stone", "brick", "planks", "stone_timber" };
@@ -73,6 +84,7 @@ namespace Hearthwick.Building.Model
             ("stone", Loc.N("Bare Stone"), "stone"),
             ("brick", Loc.N("Bare Brick"), "brick"),
             (Nacre, Loc.N("Mother-of-Pearl"), Nacre),
+            (Dressed, Loc.N("Dressed Stone"), "ashlar"),
         };
 
         public static readonly (string Id, string Name, string Pattern)[] Floors =
@@ -84,6 +96,7 @@ namespace Hearthwick.Building.Model
             ("carpet", Loc.N("Carpet"), "plaster"),
             ("straw", Loc.N("Straw"), "thatch"),
             (ShellSand, Loc.N("Shell Sand"), ShellSand),
+            (Slabs, Loc.N("Stone Slabs"), Slabs),
         };
 
         public static readonly (string Id, string Name)[] RoofShapes = { ("gable", Loc.N("Gable")), ("hip", Loc.N("Hipped")), ("flat", Loc.N("Flat")) };
@@ -204,6 +217,30 @@ namespace Hearthwick.Building.Model
                            new("shell_mirror", 0, 1, FurnishMode.Wall), new("clam_chest", 0, 1, FurnishMode.Wall), new("jelly_lantern", 0, 1, FurnishMode.Corner),
                            new("sea_anemone", 0, 1, FurnishMode.Corner) },
             });
+            // the dwarves' rooms, carved out of the rock (RockStyle.cs)
+            RoomType Carved(string id, string name, int inside, int floor, params FurnishItem[] recipe) => new()
+            {
+                Id = id, Name = name, Rock = true, WallStyle = Styles.Hewn, WallColor = 17, InteriorStyle = Styles.Dressed, InteriorColor = inside, FloorStyle = Styles.Slabs, FloorColor = floor,
+                Recipe = new List<FurnishItem>(recipe),
+            };
+            Add(Carved("dwarf_hall", Loc.N("Hearth Hall"), 21, 17, new("dwarf_hearth", 1, 1, FurnishMode.WallMiddle), new("dwarf_rug", 1, 1, FurnishMode.Center), new("dwarf_table", 1, 1, FurnishMode.Center),
+                new("dwarf_chair", 2, 3, FurnishMode.NextTo, "dwarf_table"), new("dwarf_shelf", 1, 2, FurnishMode.Wall), new("dwarf_rack", 0, 1, FurnishMode.Wall), new("crystal_lamp", 1, 1, FurnishMode.Corner),
+                new("dwarf_chest", 0, 1, FurnishMode.Wall), new("mushroom_tub", 0, 1, FurnishMode.Corner), new("dwarf_banner", 1, 2, FurnishMode.Wall)));
+            Add(Carved("dwarf_chamber", Loc.N("Sleeping Chamber"), 21, 17, new("dwarf_bed", 1, 1, FurnishMode.Wall), new("dwarf_rug", 0, 1, FurnishMode.Center), new("dwarf_chest", 1, 1, FurnishMode.Wall),
+                new("crystal_lamp", 1, 1, FurnishMode.Corner), new("dwarf_cot", 0, 1, FurnishMode.Wall), new("dwarf_shelf", 0, 1, FurnishMode.Wall), new("dwarf_stool", 0, 1, FurnishMode.Corner), new("dwarf_banner", 0, 1, FurnishMode.Wall)));
+            Add(Carved("dwarf_kitchen", Loc.N("Dwarven Kitchen"), 21, 17, new("dwarf_stove", 1, 1, FurnishMode.Wall), new("dwarf_larder", 1, 2, FurnishMode.Wall), new("dwarf_hams", 1, 1, FurnishMode.Wall),
+                new("dwarf_table", 0, 1, FurnishMode.Center), new("dwarf_stool", 1, 2, FurnishMode.NextTo, "dwarf_table"), new("sacks", 0, 1, FurnishMode.Corner), new("mushroom_tub", 1, 1, FurnishMode.Corner)));
+            Add(Carved("dwarf_cellar", Loc.N("Keg Cellar"), 21, 17, new("dwarf_kegs", 1, 2, FurnishMode.Wall), new("barrel", 1, 2, FurnishMode.Corner), new("crystal_lamp", 1, 1, FurnishMode.Corner), new("dwarf_stool", 0, 1, FurnishMode.Anywhere)));
+            Add(Carved("dwarf_smithy", Loc.N("Forge Room"), 21, 17, new("dwarf_forge", 1, 1, FurnishMode.WallMiddle), new("dwarf_anvil", 1, 1, FurnishMode.Center), new("dwarf_ingots", 1, 2, FurnishMode.Wall),
+                new("dwarf_rack", 1, 2, FurnishMode.Wall), new("ore_cart", 0, 1, FurnishMode.Corner), new("washtub", 0, 1, FurnishMode.Corner), new("dwarf_stool", 0, 1, FurnishMode.Anywhere)));
+            Add(Carved("dwarf_tavern", Loc.N("Drinking Hall"), 21, 17, new("dwarf_kegs", 1, 2, FurnishMode.Wall), new("dwarf_hearth", 1, 1, FurnishMode.Wall), new("dwarf_counter", 1, 1, FurnishMode.Anywhere),
+                new("dwarf_table", 1, 2, FurnishMode.Center), new("dwarf_bench", 1, 2, FurnishMode.NextTo, "dwarf_table"), new("dwarf_stool", 1, 3, FurnishMode.NextTo, "dwarf_table"), new("dwarf_banner", 1, 2, FurnishMode.Wall), new("crystal_lamp", 1, 1, FurnishMode.Corner)));
+            Add(Carved("dwarf_shop", Loc.N("Dwarven Shop"), 21, 17, new("dwarf_counter", 1, 1, FurnishMode.Center), new("dwarf_larder", 1, 2, FurnishMode.Wall), new("dwarf_ingots", 1, 2, FurnishMode.Wall), new("dwarf_rack", 0, 1, FurnishMode.Wall),
+                new("crystal_lamp", 1, 2, FurnishMode.Corner), new("crate", 1, 2, FurnishMode.Corner), new("dwarf_banner", 0, 1, FurnishMode.Wall)));
+            Add(Carved("dwarf_vault", Loc.N("Treasure Vault"), 21, 17, new("gold_heap", 1, 2, FurnishMode.Corner), new("dwarf_chest", 1, 3, FurnishMode.Wall), new("dwarf_ingots", 1, 1, FurnishMode.Wall), new("dwarf_rack", 0, 1, FurnishMode.Wall),
+                new("crystal_lamp", 1, 1, FurnishMode.Corner), new("ore_cart", 0, 1, FurnishMode.Anywhere)));
+            Add(Carved("dwarf_study", Loc.N("Rune Study"), 21, 17, new("dwarf_shelf", 2, 3, FurnishMode.Wall), new("dwarf_table", 1, 1, FurnishMode.Center), new("dwarf_chair", 1, 1, FurnishMode.NextTo, "dwarf_table"), new("dwarf_rug", 0, 1, FurnishMode.Center),
+                new("crystal_lamp", 1, 1, FurnishMode.Corner), new("dwarf_banner", 0, 1, FurnishMode.Wall)));
         }
     }
 }

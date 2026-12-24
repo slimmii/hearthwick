@@ -37,7 +37,7 @@ namespace Hearthwick.Building.Model
         /// <summary>A fence can stand on an edge of the ground level with open ground on both sides.</summary>
         public bool CanFence(Edge e)
         {
-            if (!EdgeInGrid(e)) return false;
+            if (!EdgeInGrid(e) || Rock) return false;
             var (a, b) = Sides(e);
             return a == 0 && b == 0;
         }

@@ -34,6 +34,8 @@ namespace Hearthwick.UI
 
         // (ids of the tabs, and their labels: shown through Loc.T)
         static readonly string[] Tabs = { Loc.N("Body"), Loc.N("Face"), Loc.N("Hair"), Loc.N("Outfit"), Loc.N("Extras") };
+        /// <summary>Somebody who is a dwarf (by becoming one) has a dwarf's choices.</summary>
+        static readonly string[] DwarfTabs = { Loc.N("Body"), Loc.N("Hair"), Loc.N("Outfit") };
         static readonly string[] TailTabs = { Loc.N("Tail"), Loc.N("Top and crown") };
         /// <summary>Choosing a mermaid's tail (OpenTail): the rest of the look stays.</summary>
         bool tail;
@@ -201,7 +203,7 @@ namespace Hearthwick.UI
             else
             {
                 var old = a;
-                a = Appearance.Random(rnd);
+                a = old.Another(rnd);
                 // (who they are, and the tail they chose, stay)
                 if (editing) { a.Name = old.Name; a.CopyTail(old); }
             }
@@ -218,9 +220,10 @@ namespace Hearthwick.UI
 
         public void ShowTab(string t)
         {
+            if (!tail && a.Dwarf && Array.IndexOf(DwarfTabs, t) < 0) t = DwarfTabs[0];
             if (tail) tailTab = t; else tab = t;
             UiTheme.Clear(tabs);
-            foreach (var name in tail ? TailTabs : Tabs)
+            foreach (var name in tail ? TailTabs : a.Dwarf ? DwarfTabs : Tabs)
             {
                 var n = name;
                 var b = UiTheme.Button(Loc.T(n), () => ShowTab(n), 17);
@@ -229,6 +232,7 @@ namespace Hearthwick.UI
                 tabs.AddChild(b);
             }
             UiTheme.Clear(rows);
+            if (!tail && a.Dwarf) { DwarfRows(t); return; }
             switch (t)
             {
                 case "Tail":
@@ -274,6 +278,30 @@ namespace Hearthwick.UI
                     ColorRow(Loc.T("Hat colour"), Palette.Fabric, () => a.HatColor, v => a.HatColor = v);
                     StyleRow(Loc.T("Accessory"), CharacterParts.Extras.Ids, id => CharacterParts.Extras.Get(id)?.Name, () => a.Extra, v => a.Extra = v);
                     ColorRow(Loc.T("Accessory colour"), Palette.Fabric, () => a.ExtraColor, v => a.ExtraColor = v);
+                    break;
+            }
+        }
+
+        void DwarfRows(string t)
+        {
+            void Pick(string label, (string Id, string Name)[] of, Func<string> get, Action<string> set) =>
+                StyleRow(label, Array.ConvertAll(of, x => x.Id), id => Array.Find(of, x => x.Id == id).Name, get, set);
+            switch (t)
+            {
+                case "Body":
+                    ColorRow(Loc.T("Skin"), Palette.Skin, () => a.Skin, v => a.Skin = v);
+                    ColorRow(Loc.T("Eye colour"), Palette.Eyes, () => a.EyeColor, v => a.EyeColor = v);
+                    SliderRow(Loc.T("Height"), 0.9f, 1.1f, () => a.Height, v => a.Height = v);
+                    break;
+                case "Hair":
+                    if (a.Woman) Pick(Loc.T("Hairstyle"), CharacterParts.DwarfDos, () => a.Beard, v => a.Beard = v);
+                    else Pick(Loc.T("Beard"), CharacterParts.Beards, () => a.Beard, v => a.Beard = v);
+                    ColorRow(Loc.T("Hair colour"), Palette.DwarfHair, () => a.HairColor, v => a.HairColor = v);
+                    break;
+                case "Outfit":
+                    Pick(Loc.T("Trade"), CharacterParts.TradeNames, () => a.Trade, v => { CharacterParts.TakeUp(a, v); });
+                    ColorRow(Loc.T("Main colour"), Palette.DwarfCloth, () => a.OutfitColor, v => a.OutfitColor = v);
+                    ColorRow(Loc.T("Accent colour"), Palette.DwarfCloth, () => a.OutfitColor2, v => a.OutfitColor2 = v);
                     break;
             }
         }

@@ -72,6 +72,22 @@ namespace Hearthwick.Building
         /// <summary>The roofs of a house under water (BuildingMesher.SolidRoofs).</summary>
         public readonly List<BoxShapeSpec> RoofBoxes = new();
         public readonly List<GateLeaf> Gates = new();
+
+        readonly List<(MeshBuilder Shape, Action<ArrayMesh> To)> later = new();
+        public void Later(MeshBuilder b, Action<ArrayMesh> to) { if (b is { IsEmpty: false }) later.Add((b, to)); }
+        /// <summary>Does what can be done of the meshes before they are made, on any thread.</summary>
+        public BuildingMeshes Prepare() { foreach (var (b, _) in later) b.Prepare(); return this; }
+        /// <summary>Makes the meshes (the main thread).</summary>
+        public void Finish() { while (!FinishNext()) { } }
+        /// <summary>Makes one of them; is that all?</summary>
+        public bool FinishNext()
+        {
+            if (later.Count == 0) return true;
+            var (b, to) = later[^1];
+            later.RemoveAt(later.Count - 1);
+            to(b.ToMesh());
+            return later.Count == 0;
+        }
     }
 
     public static partial class BuildingMesher
@@ -85,24 +101,32 @@ namespace Hearthwick.Building
         /// snow.</summary>
         public static BuildingMeshes Build(LotModel m, bool snow = false)
         {
+            var r = Begin(m, snow);
+            r.Finish();
+            return r;
+        }
+
+        /// <summary>The same up to the meshes themselves, on any thread (the materials must be there: Ready); Finish makes them, on
+        /// the main one.</summary>
+        public static BuildingMeshes Begin(LotModel m, bool snow)
+        {
             var r = new BuildingMeshes();
-            ArrayMesh Seen(MeshBuilder b)
+            MeshBuilder Seen(MeshBuilder b)
             {
-                if (b == null) return null;
-                r.Shell.Add((b, Transform3D.Identity));
-                return b.ToMesh();
+                if (b != null) r.Shell.Add((b, Transform3D.Identity));
+                return b;
             }
             PropMeshes.UnderSea = m.Sea;   // (its fires burn sea-green)
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 var lm = new LevelMeshes();
-                if (m.HasAnyRoom(l) || m.Props.Any(p => p.Level == l) || (l == 0 && m.Fences.Count > 0))
+                if (m.HasAnyRoom(l) || m.Props.Any(p => p.Level == l) || (l == 0 && m.Fences.Count > 0) || (m.Rock && l < RockStyle.Floors))
                 {
-                    lm.Walls = Seen(Walls(m, l, cut: false, r, snow));
-                    lm.WallsCut = Walls(m, l, cut: true, null, snow)?.ToMesh();
-                    lm.Floor = Floors(m, l, r);
-                    lm.Props = Props(m, l, r, snow);
-                    lm.Roof = Seen(Roofs(m, l, snow));
+                    r.Later(Seen(Walls(m, l, cut: false, r, snow)), x => lm.Walls = x);
+                    r.Later(Walls(m, l, cut: true, null, snow), x => lm.WallsCut = x);
+                    r.Later(Floors(m, l, r), x => lm.Floor = x);
+                    r.Later(Props(m, l, r, snow), x => lm.Props = x);
+                    r.Later(Seen(Roofs(m, l, snow)), x => lm.Roof = x);
                     if (m.Sea) SolidRoofs(m, l, r);
                 }
                 r.Levels.Add(lm);
@@ -120,7 +144,7 @@ namespace Hearthwick.Building
             return new LevelMeshes
             {
                 Walls = Walls(m, level, cut: false, scratch, snow)?.ToMesh(), WallsCut = cut ? Walls(m, level, cut: true, null, snow)?.ToMesh() : null,
-                Floor = Floors(m, level, scratch), Roof = Roofs(m, level, snow)?.ToMesh(),
+                Floor = Floors(m, level, scratch)?.ToMesh(), Roof = Roofs(m, level, snow)?.ToMesh(),
             };
         }
 
@@ -135,10 +159,11 @@ namespace Hearthwick.Building
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 if (!m.HasAnyRoom(l) && !m.Props.Any(p => p.Level == l) && (l > 0 || m.Fences.Count == 0)) continue;
-                foreach (var mesh in new[] { walls || cut ? Walls(m, l, cut, cut ? null : r, snow)?.ToMesh() : null, Floors(m, l, r), props ? Props(m, l, r, snow) : null, roof ? Roofs(m, l, snow)?.ToMesh() : null })
+                foreach (var mesh in new[] { walls || cut ? Walls(m, l, cut, cut ? null : r, snow)?.ToMesh() : null, Floors(m, l, r)?.ToMesh(), props ? Props(m, l, r, snow)?.ToMesh() : null, roof ? Roofs(m, l, snow)?.ToMesh() : null })
                     if (mesh != null) list.Add((mesh, Transform3D.Identity));
             }
             PropMeshes.UnderSea = false;
+            r.Finish();
             foreach (var d in r.Doors) list.Add((d.Mesh, d.Hinge));
             foreach (var g in r.Gates) list.Add((g.Mesh, g.Hinge));
             return list;
@@ -241,9 +266,9 @@ namespace Hearthwick.Building
                 if (rd.Level != level) continue;
                 else if (m.IsIgloo(rd)) IglooWalls(b, m, rd, cut, r, y0, y1);   // (BuildingMesher.Igloo.cs)
                 else RoundWalls(b, m, rd, cut, r, y0, y1, snow);
-            Corners(b, m, level, y0, y1);
-            if (level == 0) Plinths(b, m);
-            if (Rich && !cut && !m.Sea) Climbers(b, m, level, snow);
+            if (!m.Rock) Corners(b, m, level, y0, y1);
+            if (level == 0 && !m.Rock) Plinths(b, m);
+            if (Rich && !cut && !m.Sea && !m.Rock) Climbers(b, m, level, snow);
             foreach (var e in m.Walls(level))
             {
                 if (m.ArcCovers(e)) continue;   // (a round room's wall is its circle)
@@ -275,7 +300,8 @@ namespace Hearthwick.Building
                 m.Openings.TryGetValue(e, out var op);
                 // the solid pieces of this edge: (s0, s1, ya, yb)
                 var pieces = new List<(float S0, float S1, float Ya, float Yb)>();
-                if (op == null) pieces.Add((s0, s1, y0, y1));
+                bool rock = m.Rock && exterior;   // (in the rock a window is a pane on either face: no hole)
+                if (op == null || (rock && op.Kind != "door")) pieces.Add((s0, s1, y0, y1));
                 else
                 {
                     // (in a sea room a window is a porthole in a square hole)
@@ -295,13 +321,15 @@ namespace Hearthwick.Building
                 // (the top of a wall under a floor or a wall upstairs is hidden, and in the floor's plane it would flicker
                 // through it: left out)
                 bool capped = !cut && WallTopCovered(m, e, holesAbove);
+                // (in the rock one looks down on it from over the ceilings: it has its top, a hair under the floor's plane)
+                float lower = capped && m.Rock ? 0.012f : 0f;
                 foreach (var pc in pieces)
                 {
-                    EdgeBox(b, e, pc.S0, pc.S1, pc.Ya, pc.Yb, -h, h, core, bottom: false, top: !(capped && pc.Yb >= yTop - 0.001f));
+                    EdgeBox(b, e, pc.S0, pc.S1, pc.Ya, pc.Yb - (pc.Yb >= yTop - 0.001f ? lower : 0f), -h, h, core, bottom: false, top: m.Rock || !(capped && pc.Yb >= yTop - 0.001f));
                     if (r != null) r.Boxes.Add(EdgeShape(e, pc.S0, pc.S1, pc.Ya, pc.Yb, -h, h));
                 }
                 // glass in windows blocks walking through
-                if (r != null && op != null && op.Kind == "window")
+                if (r != null && op != null && op.Kind == "window" && !rock)
                     r.Boxes.Add(sea ? EdgeShape(e, T * 0.5f - PortHalf, T * 0.5f + PortHalf, y0 + PortC - PortHalf, y0 + PortC + PortHalf, -0.05f, 0.05f)
                         : EdgeShape(e, (T - WindowW) * 0.5f, (T + WindowW) * 0.5f, y0 + WindowSill, y0 + WindowTop, -0.05f, 0.05f));
                 // a sea room's outside: its stones, the band at the top with a scallop, what has settled on it
@@ -336,6 +364,8 @@ namespace Hearthwick.Building
                     float k0 = perp0 ? h : 0, k1 = perp1 ? T - h : T;
                     UseInside(b, room);
                     bool nacre = room.InteriorStyle == Styles.Nacre;
+                    // (some of the dwarves' paints are a shade of a colour of wood: plain plaster has no grain)
+                    using var smooth = m.Rock && Styles.InteriorPattern(room.InteriorStyle) == null ? b.Of(Finish.Plain) : null;
                     foreach (var pc in pieces)
                     {
                         float a = Math.Max(pc.S0, k0), d = Math.Min(pc.S1, k1);
@@ -386,11 +416,13 @@ namespace Hearthwick.Building
                     }
                 }
 
-                if (Rich && exterior && !sea && !cut) DressEdge(b, m, e, op, inner, outsideSide, y0, y1, yTop);
+                if (Rich && exterior && !sea && !rock && !cut) DressEdge(b, m, e, op, inner, outsideSide, y0, y1, yTop);
 
                 // door and window frames
-                if (op != null) Opening(b, m, e, op, y0, y1, outsideSide, roomA, roomB, r, cut, snow);
+                if (op != null && rock) RockOpening(b, e, op, y0, y1, r, cut);
+                else if (op != null) Opening(b, m, e, op, y0, y1, outsideSide, roomA, roomB, r, cut, snow);
             }
+            if (m.Rock && !cut) RockFront(b, m, level, r);
             MadeFor(null);
             return b.IsEmpty ? null : b;
         }
@@ -573,8 +605,13 @@ namespace Hearthwick.Building
         /// <summary>A door leaf on its hinge, for the lot to swing (and shut in what one sees of the house from afar).</summary>
         static void HangDoor(BuildingMeshes r, Opening op, Transform3D hinge, float openSign, Vector3 center, int level)
         {
-            var b = Leaf(op);
-            r.Doors.Add(new DoorLeaf { Hinge = hinge, Mesh = b.ToMesh(), OpenSign = openSign, Center = center, Level = level });
+            Hang(r, Leaf(op), hinge, openSign, center, level);
+        }
+        static void Hang(BuildingMeshes r, MeshBuilder b, Transform3D hinge, float openSign, Vector3 center, int level)
+        {
+            var leaf = new DoorLeaf { Hinge = hinge, OpenSign = openSign, Center = center, Level = level };
+            r.Doors.Add(leaf);
+            r.Later(b, x => leaf.Mesh = x);
             r.Shut.Add((b, hinge));
         }
 
@@ -600,7 +637,7 @@ namespace Hearthwick.Building
 
         // ------------------------------------------------------------------ floors
 
-        static ArrayMesh Floors(LotModel m, int level, BuildingMeshes r)
+        static MeshBuilder Floors(LotModel m, int level, BuildingMeshes r)
         {
             var b = new MeshBuilder();
             var holes = m.StairHoles(level);
@@ -659,7 +696,7 @@ namespace Hearthwick.Building
                     r.Boxes.Add(new BoxShapeSpec { Center = new Vector3((sx + w * 0.5f) * T, (ya + y) * 0.5f, (sz + d * 0.5f) * T), Size = new Vector3(w * T, y - ya, d * T), Level = level });
                 }
             }
-            return b.IsEmpty ? null : b.ToMesh();
+            return b.IsEmpty ? null : b;
         }
 
         // ------------------------------------------------------------------ props
@@ -677,12 +714,12 @@ namespace Hearthwick.Building
         public static ArrayMesh Furniture(LotModel m, int level, long without, bool snow)
         {
             PropMeshes.UnderSea = m.Sea;
-            var mesh = Props(m, level, new BuildingMeshes(), snow, without);
+            var mesh = Props(m, level, new BuildingMeshes(), snow, without)?.ToMesh();
             PropMeshes.UnderSea = false;
             return mesh;
         }
 
-        static ArrayMesh Props(LotModel m, int level, BuildingMeshes r, bool snow, long without = -1)
+        static MeshBuilder Props(LotModel m, int level, BuildingMeshes r, bool snow, long without = -1)
         {
             var b = new MeshBuilder();
             foreach (var p in m.Props.Where(p => p.Level == level && p.Uid != without))
@@ -749,13 +786,14 @@ namespace Hearthwick.Building
                     r.Lights.Add(new LightSpec { Position = xf * light.Offset, Color = light.Color, Energy = light.Energy, Range = light.Range, Level = level });
             }
             if (level == 0) Fences(b, m, r);
-            return b.IsEmpty ? null : b.ToMesh();
+            return b.IsEmpty ? null : b;
         }
 
         // ------------------------------------------------------------------ roofs
 
         static MeshBuilder Roofs(LotModel m, int level, bool snow)
         {
+            if (m.Rock) return RockTop(m, level);
             var rects = m.RoofRects(level);
             var rounds = m.RoofRounds(level);
             if (rects.Count == 0 && rounds.Count == 0) return null;

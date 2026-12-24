@@ -118,7 +118,15 @@ namespace Hearthwick.Mcp
                     float? facing = a.OptNum("facing_deg") is double fd ? Mathf.DegToRad((float)fd) : null;
                     if (a.Has("lot"))
                     {
-                        var site = World.WorldLayout.FindLot(a.Str("lot")) ?? throw new McpToolException("unknown lot " + a.Str("lot"));
+                        var site = World.WorldLayout.FindLot(a.Str("lot")) ?? w.Feature<Building.LotsFeature>()?.Find(a.Str("lot"))?.Site ?? throw new McpToolException("unknown lot " + a.Str("lot"));
+                        if (site.Halls && Dwarves.Model.HallsPlan.Get(w.HF) is { } halls && w.Feature<Building.LotsFeature>()?.Find(site.Id) is { } home)
+                        {
+                            // (in the dwarves' halls, under the mountain)
+                            p = home.ToGlobal(new Vector3(site.Width * World.WorldLayout.Tile * 0.5f - 1.6f, 0.1f, -2.2f));
+                            if (w.Player.Riding != null) throw new McpToolException("not on horseback");
+                            w.Player.Teleport(p, facing ?? home.GlobalRotation.Y + Mathf.Pi);
+                            return McpToolResult.Json(new JsonObject { ["position"] = McpCtx.V3(w.Player.GlobalPosition) });
+                        }
                         var fr = World.WorldLayout.FrontDir(site.Turns);
                         var (ex, ez) = World.WorldLayout.LotExtent(site);
                         float off = ((site.Turns & 1) == 0 ? ez : ex) * 0.5f + 2.2f;
@@ -164,13 +172,8 @@ namespace Hearthwick.Mcp
                 {
                     var p = c.W.Player;
                     if (a.Bool("random", false))
-                        p.SetAppearance(Appearance.Random(a.OptInt("seed") is int sd ? new Random(sd) : new Random()));
-                    if (a.Obj("set") is JsonObject set)
-                    {
-                        var j = p.Appearance.ToJson();
-                        foreach (var kv in set) j[kv.Key] = kv.Value?.DeepClone();
-                        p.SetAppearance(Appearance.FromJson(j));
-                    }
+                        p.SetAppearance(p.Appearance.Another(a.OptInt("seed") is int sd ? new Random(sd) : new Random()));
+                    if (a.Obj("set") is JsonObject set) p.SetAppearance(p.Appearance.With(set));
                     return McpToolResult.Json(p.Appearance.ToJson());
                 }, mutates: true);
 

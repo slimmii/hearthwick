@@ -42,7 +42,7 @@ namespace Hearthwick.Agents
         {
             "player_teleport", "time_set", "game_new", "game_save", "get_screenshot", "camera_set", "camera_focus",
             "ui_list", "ui_click", "pointer", "plot_mode", "plot_pointer", "build_pointer", "build_tool", "sky_debug",
-            "snowfall", "weather", "footprints", "world_perf", "hitches", "graphics", "journal_note", "journal_open", "bag_put", "bag_open", "trade_open", "crystal_state", "shack", "hold", "nereids", "sea_places", "sea_life", "cave_go", "resident_nav",
+            "snowfall", "weather", "footprints", "world_perf", "hitches", "graphics", "journal_note", "journal_open", "bag_put", "bag_open", "trade_open", "crystal_state", "shack", "hold", "halls", "nereids", "sea_places", "sea_life", "cave_go", "resident_nav",
             "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state", "pets_open", "boat_home",
             "shop_open", "friend_note", "moon",
         };
@@ -134,11 +134,16 @@ namespace Hearthwick.Agents
                 case "resident_edit":
                 case "resident_remove":
                 {
-                    var site = WorldLayout.FindLot(a.Str("lot") ?? "") ?? WorldLayout.Lots.FirstOrDefault(l => string.Equals(l.Id, a.Str("lot"), StringComparison.OrdinalIgnoreCase));
+                    var site = WorldLayout.FindLot(a.Str("lot") ?? "") ?? WorldLayout.Lots.FirstOrDefault(l => string.Equals(l.Id, a.Str("lot"), StringComparison.OrdinalIgnoreCase))
+                               ?? w.Feature<Dwarves.HallsFeature>()?.Rooms.FirstOrDefault(l => string.Equals(l.Site.Id, a.Str("lot"), StringComparison.OrdinalIgnoreCase))?.Site;
                     if (site == null) return null;   // (the tool says what is wrong)
                     float d = WorldLayout.LotDist(here, site);
+                    // (in the dwarves' halls: on another street, or over it on the mountain)
+                    if (site.Halls && w.Feature<Dwarves.HallsFeature>().Plan is { } city) d = Math.Max(d, MathF.Abs(me.Y - city.StreetOf(site)) * 3f);
                     return d > 12f ? $"{tool}: {site.Name} is {d:0} m away: walk to it first (walk_to {{\"to\": \"{site.Id}\"}})" : null;
                 }
+                case "plot_create" when a.Obj("halls") != null:
+                    return w.Feature<Dwarves.HallsFeature>() is { PlayerIn: true } ? null : "plot_create: the dwarves carve for whoever stands in their city: go there first (walk_to halls)";
                 case "gate_set":
                 {
                     var site = WorldLayout.FindLot(a.Str("lot") ?? "");

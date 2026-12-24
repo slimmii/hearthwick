@@ -87,7 +87,16 @@ namespace Hearthwick.Dwarves
         public static void ThroneBack(MeshBuilder b)
         {
             // (behind the gate's arch and his seat: what closes the wall)
-            Plain(b, (-14f, 14f, 6f, 30f, -1f), (-14f, 14f, 6f, 30f, 34f), RockD);
+            // (open where the passage runs in; its back is in the rock, where the round hall lies)
+            const float wx = 14f, wz = 6f, top0 = 34f, hx = Model.HallsPlan.PassHalf + 0.3f, hy = Model.HallsPlan.PassH + 0.3f;
+            var core = V(0f, 16f, 20f);
+            foreach (int s in Sides)
+            {
+                Quad(b, V(s * hx, -1f, wz), V(s * wx, -1f, wz), V(s * wx, top0, wz), V(s * hx, top0, wz), RockD, core);
+                Quad(b, V(s * wx, -1f, wz), V(s * wx, -1f, 30f), V(s * wx, top0, 30f), V(s * wx, top0, wz), RockD, core);
+            }
+            Quad(b, V(-hx, hy, wz), V(hx, hy, wz), V(hx, top0, wz), V(-hx, top0, wz), RockD, core);
+            Quad(b, V(-wx, top0, wz), V(wx, top0, wz), V(wx, top0, 30f), V(-wx, top0, 30f), RockD.Lightened(0.08f), core);
             foreach (int s in Sides)
             {
                 for (int k = 0; k < 2; k++)

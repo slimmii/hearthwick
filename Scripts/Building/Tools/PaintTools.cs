@@ -78,9 +78,9 @@ namespace Hearthwick.Building
 
         public override void Suit()
         {
-            if (Styles.Offered(C.WallStyle, Lot.Sea) && (C.WallStyle != Styles.SnowWall || Lot.Snowy)) return;
-            C.WallStyle = Lot.Sea ? Styles.SeaStone : "timber";
-            C.WallColor = Lot.Sea ? 12 : 0;
+            if (Styles.Offered(C.WallStyle, Lot.Sea, rock: Lot.Rock) && (C.WallStyle != Styles.SnowWall || Lot.Snowy)) return;
+            C.WallStyle = Lot.Sea ? Styles.SeaStone : Lot.Rock ? Styles.Hewn : "timber";
+            C.WallColor = Lot.Sea ? 12 : Lot.Rock ? 17 : 0;
         }
 
         protected override string Brush => $"{C.WallStyle}|{C.WallColor}";
@@ -90,7 +90,7 @@ namespace Hearthwick.Building
         public override void Page(ModePage p)
         {
             var grid = p.Cards(3);
-            var walls = Styles.Walls.Where(w => Styles.Offered(w.Id, Lot.Sea)).Select(w => (w.Id, w.Name)).ToList();
+            var walls = Styles.Walls.Where(w => Styles.Offered(w.Id, Lot.Sea, rock: Lot.Rock)).Select(w => (w.Id, w.Name)).ToList();
             // (snow blocks in the snow only: a round room of them on its own is an igloo)
             if (Lot.Snowy) walls.Add((Styles.SnowWall, Styles.SnowWallName));
             foreach (var (id, name) in walls) grid.Card(Loc.T(name), BuildPictures.Wall(id, C.WallColor, Lot), id == C.WallStyle, () => C.WallStyle = id);
@@ -108,7 +108,7 @@ namespace Hearthwick.Building
             Hint = Loc.N("Pick a finish and a colour, then click a room. A wall between two rooms gets each room's own on its side.");
         }
 
-        public override void Suit() { if (!Styles.Offered(C.InteriorStyle, Lot.Sea, Styles.SeaInteriors)) C.InteriorStyle = Lot.Sea ? Styles.Nacre : Styles.PlainInside; }
+        public override void Suit() { if (!Styles.Offered(C.InteriorStyle, Lot.Sea, Styles.SeaInteriors, Lot.Rock, Styles.RockInteriors)) C.InteriorStyle = Lot.Sea ? Styles.Nacre : Lot.Rock ? Styles.Dressed : Styles.PlainInside; }
 
         protected override string Brush => $"{C.InteriorStyle}|{C.InteriorColor}";
         protected override void Dip(Room r)
@@ -120,7 +120,7 @@ namespace Hearthwick.Building
         public override void Page(ModePage p)
         {
             var grid = p.Cards(3);
-            foreach (var w in Styles.Interiors.Where(w => Styles.Offered(w.Id, Lot.Sea, Styles.SeaInteriors)))
+            foreach (var w in Styles.Interiors.Where(w => Styles.Offered(w.Id, Lot.Sea, Styles.SeaInteriors, Lot.Rock, Styles.RockInteriors)))
                 grid.Card(Loc.T(w.Name), BuildPictures.Inside(w.Id, C.InteriorColor), w.Id == C.InteriorStyle, () => C.InteriorStyle = w.Id);
             p.Section(Loc.T("Colour"));
             p.Swatches(Palette.WallPaint, C.InteriorColor, i => C.InteriorColor = i, own: Loc.T("The colour the room's type comes with"));
@@ -138,9 +138,9 @@ namespace Hearthwick.Building
 
         public override void Suit()
         {
-            if (Styles.Offered(C.FloorStyle, Lot.Sea, Styles.SeaFloors)) return;
-            C.FloorStyle = Lot.Sea ? Styles.ShellSand : "boards";
-            C.FloorColor = Lot.Sea ? 16 : 10;
+            if (Styles.Offered(C.FloorStyle, Lot.Sea, Styles.SeaFloors, Lot.Rock, Styles.RockFloors)) return;
+            C.FloorStyle = Lot.Sea ? Styles.ShellSand : Lot.Rock ? Styles.Slabs : "boards";
+            C.FloorColor = Lot.Sea ? 16 : Lot.Rock ? 17 : 10;
         }
 
         protected override string Brush => $"{C.FloorStyle}|{C.FloorColor}";
@@ -149,7 +149,7 @@ namespace Hearthwick.Building
         public override void Page(ModePage p)
         {
             var grid = p.Cards(3);
-            foreach (var f in Styles.Floors.Where(f => Styles.Offered(f.Id, Lot.Sea, Styles.SeaFloors)))
+            foreach (var f in Styles.Floors.Where(f => Styles.Offered(f.Id, Lot.Sea, Styles.SeaFloors, Lot.Rock, Styles.RockFloors)))
                 grid.Card(Loc.T(f.Name), BuildPictures.Floor(f.Id, C.FloorColor), f.Id == C.FloorStyle, () => C.FloorStyle = f.Id);
             p.Section(Loc.T("Colour"));
             p.Swatches(Palette.WallPaint, C.FloorColor, i => C.FloorColor = i);
@@ -160,6 +160,8 @@ namespace Hearthwick.Building
     /// <summary>The building's roof: one for the whole of it, so what is picked is built at once.</summary>
     public sealed class RoofTool : BuildTool
     {
+        public override bool Offered(LotNode lot) => !lot.Rock;
+
         public RoofTool(BuildController c) : base(c)
         {
             Id = "Roof"; Name = Loc.N("Roof"); Tab = Name; Icon = "roof"; Group = BuildTools.Paint;

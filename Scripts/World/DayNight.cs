@@ -45,6 +45,12 @@ namespace Hearthwick.World
         /// where the sun and the sky give way to the cave's own dim, cold light and the dark closes in.</summary>
         public float Underground;
         bool wasUnder;
+        /// <summary>How far the camera is into the dwarves' halls (Dwarves/HallsFeature.cs sets it), 0..1: a city lit by its own
+        /// lamps and molten metal, whatever the hour; the sun and the sky are not there at all.</summary>
+        public float Halls;
+        bool wasHalls;
+        static readonly Color HallsLight = new(0.86f, 0.74f, 0.72f), HallsFog = new(0.17f, 0.125f, 0.14f);
+        const float HallsLightEnergy = 0.8f, HallsFogDensity = 0.0032f;
         /// <summary>How far under water the camera is (Diving/DivingFeature.cs sets both): 0 above the surface .. 1 under
         /// it, and how deep (metres). The light comes down teal from the surface and dims with the depth, and the water
         /// closes in a few tens of metres off.</summary>
@@ -360,6 +366,21 @@ namespace Hearthwick.World
                 if (!misty) env.FogDensity = Mathf.Lerp(clearFog, CaveFogDensity, u);
                 env.FogAerialPerspective = Mathf.Lerp(env.FogAerialPerspective, 0f, u);
             }
+            // the dwarves' halls: no sun (nor its shadows to draw), a dusk of their own between the lamps, their haze
+            if (Halls > 0f || wasHalls)
+            {
+                wasHalls = Halls > 0f;
+                float u = Halls;
+                Sun.LightEnergy *= 1f - u;
+                Sun.Visible = u < 1f;
+                env.AmbientLightColor = env.AmbientLightColor.Lerp(HallsLight, u);
+                env.AmbientLightEnergy = Mathf.Lerp(env.AmbientLightEnergy, HallsLightEnergy, u);
+                env.FogLightColor = env.FogLightColor.Lerp(HallsFog, u);
+                env.FogLightEnergy = Mathf.Lerp(env.FogLightEnergy, 1f, u);
+                env.FogDensity = Mathf.Lerp(env.FogDensity, HallsFogDensity, u);
+                env.FogAerialPerspective = Mathf.Lerp(env.FogAerialPerspective, 0f, u);
+                env.FogSkyAffect = Mathf.Lerp(env.FogSkyAffect, 1f, u);
+            }
             // under water: the daylight that is left at this depth, teal; the water closes in (from what the fog would be
             // this frame without it)
             if (Submerged > 0f || wasSubmerged)
@@ -384,8 +405,8 @@ namespace Hearthwick.World
             if (Flash > 0f || flashed) { flashed = Flash > 0f; sinceSkyPush = double.MaxValue; }
             if (sinceSkyPush >= SkyPushInterval) { sinceSkyPush = 0; PushSky(top, hor, light.Lightened(0.3f)); }
             PushShade(hor, light, energy);
-            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_night"), Night);
-            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_time"), (float)Time.GetTicksMsec() / 1000f);
+            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_night"), Mathf.Max(Night, Halls));   // (down there the windows and lamps shine all day)
+            RenderingServer.GlobalShaderParameterSet(Names.Of("hw_time"), (float)FilmFeature.Seconds);
 
             int hr = (int)Hour;
             if (hr != lastHour) { lastHour = hr; Core.Events.Emit(Core.Events.HourChanged, hr); }
@@ -406,7 +427,7 @@ namespace Hearthwick.World
         {
             var at = IsInsideTree() ? GetViewport()?.GetCamera3D()?.GlobalPosition : null;
             float snow = at is { } p ? WorldLayout.North(p.X, p.Z) : 0f;
-            float open = 1f - Underground, dry = 1f - Submerged;
+            float open = (1f - Underground) * (1f - Halls), dry = 1f - Submerged;
             var sky = hor.Lerp(new Color(1f, 1f, 1f), 0.12f).SrgbToLinear() * (0.95f * (0.15f + 0.85f * open));
             var ground = (Turf.Lerp(SnowLit, snow) * light).SrgbToLinear() * (energy * 0.62f * open);
             if (Submerged > 0f)

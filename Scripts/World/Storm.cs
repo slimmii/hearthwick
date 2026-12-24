@@ -110,7 +110,7 @@ namespace Hearthwick.World
             var p = world.Player;
             // (in an animal, Hopping/: the storm round the animal; it throws nobody down, the hop ends there instead)
             var at = p.Here;
-            float here = WorldLayout.Storm(at.X, at.Z);
+            float here = Caves.Caverns.InHalls(at.X, at.Y, at.Z) ? 0f : WorldLayout.Storm(at.X, at.Z);   // (none of it gets down into the rock)
             bool play = world.Mode == GameMode.Play;
             bool sea = at.Z - WorldLayout.CoastZ(at.X) > 40f;
 

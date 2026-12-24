@@ -16,9 +16,21 @@ namespace Hearthwick.Characters
         public const float A = HW, B = HH, C = HD;
         const float E = 2.7f, M = 2.5f;      // horizontal / vertical squareness
 
+        /// <summary>How much the head narrows toward the chin (a dwarf's jaw is broad); set on the thread that builds one (Jaw).</summary>
+        const float Chin = 0.12f;
+        [ThreadStatic] static float broader;
+        static float J => Chin - broader;
+        public static IDisposable Jaw(float narrows) => new Jawed(narrows);
+        sealed class Jawed : IDisposable
+        {
+            readonly float was = broader;
+            public Jawed(float narrows) { broader = Chin - narrows; }
+            public void Dispose() => broader = was;
+        }
+
         // a touch wider at the temples, narrower and flatter toward the chin
-        static float Sx(float y) { float t = Mathf.Clamp(y / B, -1f, 1f); return 1f + 0.02f * t - (t < 0 ? 0.12f * t * t : 0f); }
-        static float Sxd(float y) { float t = Mathf.Clamp(y / B, -1f, 1f); return (0.02f - (t < 0 ? 0.24f * t : 0f)) / B; }
+        static float Sx(float y) { float t = Mathf.Clamp(y / B, -1f, 1f); return 1f + 0.02f * t - (t < 0 ? J * t * t : 0f); }
+        static float Sxd(float y) { float t = Mathf.Clamp(y / B, -1f, 1f); return (0.02f - (t < 0 ? 2f * J * t : 0f)) / B; }
         static float Sz(float y) { float t = Mathf.Clamp(y / B, -1f, 1f); return 1f - (t < 0 ? 0.06f * t * t : 0f); }
         static float Szd(float y) { float t = Mathf.Clamp(y / B, -1f, 1f); return (t < 0 ? -0.12f * t : 0f) / B; }
         static float P(float v, float e) => Mathf.Pow(Mathf.Abs(v), e);
@@ -96,13 +108,13 @@ namespace Hearthwick.Characters
             return new Transform3D(new Basis(xa, ya, z), s.p + s.n * lift);
         }
 
-        static Vector3[,] meshCache;
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<float, Vector3[,]> meshCache = new();
 
         /// <summary>The head itself (shared positions, built once).</summary>
         public static void Build(MeshBuilder b, Color c, Func<Vector3, Color> colorAt = null)
         {
             const int lat = 30, lon = 48;
-            if (meshCache == null)
+            if (!meshCache.TryGetValue(J, out var m))
             {
                 var g = new Vector3[lat + 1, lon];
                 for (int i = 0; i <= lat; i++)
@@ -114,9 +126,8 @@ namespace Hearthwick.Characters
                         g[i, j] = AtDir(new Vector3(Mathf.Sin(th) * Mathf.Sin(ph), Mathf.Cos(th), -Mathf.Sin(th) * Mathf.Cos(ph))).p;
                     }
                 }
-                meshCache = g;
+                meshCache[J] = m = g;
             }
-            var m = meshCache;
             b.Grid(m, c, wrapU: true, colorAt: colorAt == null ? null : (i, j) => colorAt(m[i, j]), inside: (i, j) => Vector3.Zero);
         }
     }

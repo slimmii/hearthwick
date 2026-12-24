@@ -239,7 +239,7 @@ namespace Hearthwick.Building
         void RoomPage(ModePage p, Room r)
         {
             int id = r.Id;
-            var types = RoomTypes.All.All.Where(x => x.Sea == Lot.Sea).ToList();
+            var types = RoomTypes.All.All.Where(x => x.Sea == Lot.Sea && x.Rock == Lot.Rock).ToList();
             if (types.Count > 1)
             {
                 p.Section(Loc.T("What kind of room it is"));

@@ -96,6 +96,7 @@ namespace Hearthwick.Journal
         {
             var p = world.Player.GlobalPosition;
             if (world.Feature<Caves.CavesFeature>()?.PlayerCave is Caves.Cave cave) return cave.Name;
+            if (Caves.Caverns.InHalls(p.X, p.Y + 0.5f, p.Z)) return Dwarves.Model.HallsPlan.Name;
             return WorldLayout.RegionAt(new P2(p.X, p.Z));
         }
 

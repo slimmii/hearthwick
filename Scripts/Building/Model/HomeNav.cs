@@ -63,7 +63,7 @@ namespace Hearthwick.Building.Model
         public bool Indoors(int n) => kind[n] is NavKind.Room or NavKind.Stair or NavKind.Ladder || (kind[n] == NavKind.Door && pos[n].Level > 0);
         public int TileNode(int level, int x, int z) => level < 0 || level >= LotModel.MaxLevels || !Model.InBounds(x, z) ? -1 : tileNode[level][z * Model.W + x];
 
-        public static bool IsBed(string propId) => propId is "bed" or "bed_double";
+        public static bool IsBed(string propId) => propId is "bed" or "bed_double" or "dwarf_bed" or "dwarf_cot";
 
         HomeNav(LotModel m)
         {

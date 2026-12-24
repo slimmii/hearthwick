@@ -40,7 +40,7 @@ namespace Hearthwick.Characters
         float treadU, breastU, crawlU;
 
         /// <summary>A hand's position in the world (the middle of the mitten).</summary>
-        public Vector3 HandPosition(int side) => (side < 0 ? elbowL : elbowR).GlobalTransform * new Vector3(0, -ForearmLen - 0.03f, 0);
+        public Vector3 HandPosition(int side) => (side < 0 ? elbowL : elbowR).GlobalTransform * new Vector3(0, -foreLen - 0.03f, 0);
         /// <summary>The mouth's position in the world (where a diver's bubbles come from).</summary>
         public Vector3 MouthPosition => head.GlobalTransform * new Vector3(0, HH * 0.8f, FaceZ * 0.95f);
         /// <summary>Under water as a diver (deeper than a swimmer floats): 0 .. 1.</summary>

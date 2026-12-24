@@ -71,7 +71,7 @@ namespace Hearthwick.Skies
             var time = World.Time;
             var at = cam.GlobalPosition;
             float want = time.Weather.Rain;
-            bool cave = want > 0f && Caves.Caverns.At(at.X, at.Y, at.Z, 0.6f) != null, room = want > 0f && InRoom();
+            bool cave = want > 0f && (Caves.Caverns.At(at.X, at.Y, at.Z, 0.6f) != null || Caves.Caverns.InHalls(at.X, at.Y, at.Z)), room = want > 0f && InRoom();
             bool hidden = cave || room || time.Submerged > 0f;
             Falling = hidden ? 0f : want;
             quiet = Falling > 0.02f ? 0 : quiet + delta;

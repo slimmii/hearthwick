@@ -96,13 +96,16 @@ namespace Hearthwick.Characters
         readonly Vector3[] gaitWas = new Vector3[11];
         readonly Random rnd = new();
         float tw, legX;
+        Vector2 shoulder;                                                   // (where the arms hang)
+        float upperLen = UpperArmLen, foreLen = ForearmLen, sitR = ThighR;  // the arm's two halves, how thick a thigh one sits on
+        float armOut;                                                       // arms held off a broad body
         SkirtDrape drape;       // a long skirt, bent by the legs (null: none)
         BoneMesh skirtMesh;
         MeshInstance3D thighL, thighR, shinL, shinR;
         float airT, fellAt, landT = 9f, landing;   // how long in the air and how fast it came down last; since it landed, and how hard
         bool leadLeft, gaitHeld;                    // the leg that goes first over what it jumps; the gait's own change is not followed this frame
         bool unposed = true, stage;                 // out of sight till now, its joints where they were; it stands in a viewport of its own
-        const float HeadLift = 0.016f;
+        internal const float HeadLift = 0.016f;
         /// <summary>How far the hips rise above SeatHeight when riding, to sit on top of the saddle.</summary>
         const float RideLift = 0.15f;
         static readonly bool Profile = OS.GetEnvironment("HW_RIG_PROFILE") == "1";
@@ -120,7 +123,18 @@ namespace Hearthwick.Characters
             flipWas = 0f; whirlWas = 0f; stretchWas = 1f;
             (tw, float td) = Torso(a);
             legX = 0.085f * Mathf.Clamp(a.Build, 0.8f, 1.3f);
-            Scale = Vector3.One * Mathf.Clamp(a.Height, 0.85f, 1.15f);
+            shoulder = new Vector2(tw * 0.5f + 0.042f, TorsoH - 0.07f);
+            (upperLen, foreLen, sitR, armOut) = (UpperArmLen, ForearmLen, ThighR, 0f);
+            // (a dwarf: the same rig, smaller, its joints further apart, the head as large as everybody's)
+            bool dwarf = DwarfBody(a);
+            float small = dwarf ? DwarfScale : 1f;
+            if (dwarf)
+            {
+                legX = DwarfHipX / small;
+                shoulder = new Vector2(DwarfShoulderX(a), DwarfShoulderY) / small;
+                (upperLen, foreLen, sitR, armOut) = (DwarfUpper / small, DwarfFore / small, DwarfThighR / small, 0.16f);
+            }
+            Scale = Vector3.One * Mathf.Clamp(a.Height, 0.85f, 1.15f) * small;
             var outfit = OutfitOf(a);
             var extra = ExtraOf(a);
             var made = baked;
@@ -187,7 +201,7 @@ namespace Hearthwick.Characters
             }
 
             // head: pivot at the neck, the head's centre above it
-            head = new Node3D { Name = "Head", Position = new Vector3(0, TorsoH, 0), Scale = Vector3.One * Mathf.Clamp(a.HeadSize, 0.85f, 1.2f) };
+            head = new Node3D { Name = "Head", Position = new Vector3(0, TorsoH, 0), Scale = Vector3.One * Mathf.Clamp(a.HeadSize, 0.85f, 1.2f) / small };
             body.AddChild(head);
             var center = new Vector3(0, HH + HeadLift, 0);
             Mesh(Geo("Head", Mark), "HeadMesh", head);
@@ -224,10 +238,10 @@ namespace Hearthwick.Characters
 
         (Node3D Shoulder, Node3D Elbow) MakeArm(int side, Func<string, MeshBuilder> geo, Func<MeshBuilder, string, Node3D, bool, MeshInstance3D> mesh)
         {
-            var n = new Node3D { Name = side < 0 ? "ArmL" : "ArmR", Position = new Vector3(side * (tw * 0.5f + 0.042f), TorsoH - 0.07f, 0) };
+            var n = new Node3D { Name = side < 0 ? "ArmL" : "ArmR", Position = new Vector3(side * shoulder.X, shoulder.Y, 0) };
             body.AddChild(n);
             mesh(geo(Sided("UpperArm", side)), "UpperArm", n, true);
-            var e = new Node3D { Name = "Elbow", Position = new Vector3(0, -UpperArmLen, 0) };
+            var e = new Node3D { Name = "Elbow", Position = new Vector3(0, -upperLen, 0) };
             n.AddChild(e);
             mesh(geo(Sided("Forearm", side)), "Forearm", e, true);
             return (n, e);
@@ -260,7 +274,7 @@ namespace Hearthwick.Characters
 
         /// <summary>Sitting, how far the rig's origin is below the seat it sits on: the undersides of the thighs rest on it
         /// (sunk in a centimetre, as into a cushion).</summary>
-        public float SitDrop => (HipY + 0.02f - ThighR + 0.01f) * Scale.Y;
+        public float SitDrop => (HipY + 0.02f - sitR + 0.01f) * Scale.Y;
 
         public override void _Process(double delta)
         {
@@ -350,7 +364,7 @@ namespace Hearthwick.Characters
             // the arms swing against the legs, bent and pumping at a run
             float armAmp = (Mathf.Lerp(0.44f, 0.78f, st.Run) + 0.15f * st.Sprint) * gait * Mathf.Clamp(pace / 0.9f, 0.15f, 1f) * (1f - 0.5f * wadeW);
             float armSwing = Mathf.Cos(tau + 0.3f + 0.35f * st.Run), aL = -armAmp * armSwing - 0.08f * run1, aR = armAmp * armSwing - 0.08f * run1;
-            float aLz = -0.1f - 0.1f * run1 + 0.16f * run1 * Mathf.Max(0f, aL) - 0.5f * land, aRz = 0.1f + 0.1f * run1 - 0.16f * run1 * Mathf.Max(0f, aR) + 0.5f * land;
+            float aLz = -armOut - 0.1f - 0.1f * run1 + 0.16f * run1 * Mathf.Max(0f, aL) - 0.5f * land, aRz = armOut + 0.1f + 0.1f * run1 - 0.16f * run1 * Mathf.Max(0f, aR) + 0.5f * land;
             float lLz = -bodyX / 0.3f - rock, lRz = lLz;     // (the legs stay upright under the swaying hips)
             float kLz = 0f, kRz = 0f, fLz = 0f, fRz = 0f;   // knees and ankles bend sideways only when straddling a horse
             if (drape != null) { lLz += 0.09f * gait; lRz -= 0.09f * gait; }     // (under a long skirt they go closer together)

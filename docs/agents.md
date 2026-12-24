@@ -153,7 +153,7 @@ An agent hears the chat without asking for it, and people get an answer while it
 | tool | what it does |
 | --- | --- |
 | `look` | the agent itself, the time, what the interact key would do (`focus`), and what is near: players, villagers, animals, things to use, with distance and direction ("ahead, a little left") |
-| `places` | towns, stations, peaks, caves, the cable car, the dwarves' castle, the set pieces, nearest first |
+| `places` | towns, stations, peaks, caves, the cable car, the dwarves' castle and their city, the set pieces, nearest first |
 | `walk_to` | x, z or `to` (a place, a lot, a player, a villager, a horse…); `pace`, `within`, `wait_s` |
 | `stop` / `face` | stop walking; turn to something or a compass bearing (turning takes a few frames) |
 | `climb` | on the rock (after `cliff_find go`), holds up, down, left or right for some seconds; keeps some breath back |

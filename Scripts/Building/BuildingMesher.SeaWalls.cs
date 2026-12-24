@@ -36,7 +36,7 @@ namespace Hearthwick.Building
         static float H(int a, int b) => Faceted.H(a, b);
 
         /// <summary>The skirting board: pale shell in a sea room.</summary>
-        static Color SkirtOf(Room room) => room != null && Styles.IsSeaWall(room.WallStyle) ? SeaSkirt : Palette.Wood;
+        static Color SkirtOf(Room room) => room != null && Styles.IsSeaWall(room.WallStyle) ? SeaSkirt : room?.WallStyle == Styles.Hewn ? RockSkirt : Palette.Wood;
 
         // ------------------------------------------------------------------ mother-of-pearl
 

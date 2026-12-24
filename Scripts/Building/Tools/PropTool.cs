@@ -32,8 +32,11 @@ namespace Hearthwick.Building
             Hint = stairs ? Loc.N("They come up through an opening in the floor above.") : Loc.N("Pick something, then click where it goes. It turns its back to a wall by itself.");
         }
 
-        /// <summary>What the lot can have at all: on the seabed what is made for it, and the stairs; on land never that.</summary>
-        bool Fits(PropInfo p) => Lot.Sea ? p.Sea || p.Stairs : !p.Sea;
+        /// <summary>What the lot can have at all: on the seabed what is made for it, and the stairs; on land never that; in the rock of the halls the dwarves' own as well, and nothing of a garden.</summary>
+        bool Fits(PropInfo p) => Lot.Sea ? p.Sea || p.Stairs : Lot.Rock ? !p.Sea && p.Place != PropPlace.Outdoor : !p.Sea && !p.Rock;
+
+        /// <summary>(nothing grows in the rock)</summary>
+        public override bool Offered(LotNode lot) => !lot.Rock || Group != BuildTools.Garden;
 
         /// <summary>Does this tool place it?</summary>
         public bool Takes(PropInfo p) => p != null && BuildTools.ShelfOf(p).Group == Group;
@@ -139,7 +142,7 @@ namespace Hearthwick.Building
             if (shelves.Count > 1)
                 p.Chips(shelves.Select(s => (s.Icon, Loc.T(s.Name), s.Id == shelf, (System.Action)(() => { shelf = s.Id; p.Top(); }))));
             var grid = p.Cards(3);
-            foreach (var i in stock.Where(i => i.Category == shelf))
+            foreach (var i in stock.Where(i => i.Category == shelf).OrderByDescending(i => i.Rock))   // (in the halls the dwarves' own first)
                 grid.Card(Loc.T(i.Name), BuildPictures.Prop(i.Id, C.PropColor), i.Id == Held, () => Hold(i.Id), hint: $"{Loc.T(i.Name)}\n{i.W} × {i.D}, {Where(i)}");
             if (Group == BuildTools.Rooms) StairNotes(p);
             p.Foot();

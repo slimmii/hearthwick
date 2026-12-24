@@ -72,6 +72,7 @@ namespace Hearthwick.Building
         {
             var w = GameWorld.Current;
             if (Lot != null) Exit(save: false);
+            if (lot.Rock) w.Feature<Dwarves.HallsFeature>()?.DoneDigging(lot);   // (nobody waits for the dwarves who wants to go in)
             Lot = lot;
             lot.Editing = true;
             Level = 0;
@@ -208,10 +209,11 @@ namespace Hearthwick.Building
         }
 
         /// <summary>The highest floor one can go to: the one over the top one, to draw it.</summary>
-        public int TopFloor => Math.Max(0, Math.Min(LotModel.MaxLevels - 1, Lot.Model.TopLevel + 1));
+        public int TopFloor => Math.Max(0, Math.Min(Lot.Rock ? RockStyle.Floors - 1 : LotModel.MaxLevels - 1, Lot.Model.TopLevel + 1));
 
         public void ShowRoof(bool on)
         {
+            if (Lot == null || Lot.Rock) on = false;   // (it has none: one looks down into it)
             if (Lot == null || Lot.ShowRoof == on) return;
             Lot.ShowRoof = on;
             Look();

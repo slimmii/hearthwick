@@ -266,6 +266,8 @@ namespace Hearthwick.Horses
             {
                 var ahead = GlobalPosition + forward * 2.5f * Math.Sign(speed == 0 ? 1 : speed);
                 float wa = w.Terrain.WaterAt(ahead.X, ahead.Z);
+                // (nor do they go in at the dwarves' gate)
+                if (Caves.Caverns.InHalls(ahead.X, ahead.Y + 0.5f, ahead.Z, 0f)) { v.X = 0; v.Z = 0; speed = 0; }
                 if (!float.IsNaN(wa) && wa - w.Terrain.HeightAt(ahead) > Wading.Limit(ahead.X, ahead.Z) + Wading.Spare && !DeckAt(ahead, wa)) { v.X = 0; v.Z = 0; speed = 0; }
             }
             Velocity = v;

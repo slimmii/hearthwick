@@ -21,7 +21,7 @@ namespace Hearthwick.Characters
 
         /// <summary>A cartoon eye: a soft dark oval (coloured eyes: a dark rim, an iris lighter toward the bottom and a
         /// pupil) with a big highlight and a small one. Returns its surface (for lids and lashes on top).</summary>
-        static Func<Vector2, float> IrisEye(MeshBuilder b, Appearance a, float s, float rx, float ry, float hl = 1f, bool sparkle = false, float dy = 0f)
+        internal static Func<Vector2, float> IrisEye(MeshBuilder b, Appearance a, float s, float rx, float ry, float hl = 1f, bool sparkle = false, float dy = 0f)
         {
             var c = new Vector2(s * EyeX, EyeY + dy);
             var eye = a.EyeC;

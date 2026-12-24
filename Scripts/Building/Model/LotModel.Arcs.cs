@@ -148,7 +148,7 @@ namespace Hearthwick.Building.Model
         /// is not wholly above rooms.</summary>
         public int AddRoundRoom(int level, Rect rect, string type, bool autoOpenings = true)
         {
-            if (level < 0 || level >= MaxLevels) return 0;
+            if (level < 0 || level >= MaxLevels || Rock) return 0;   // (nobody carves a tower out of the inside of a mountain)
             var sq = RoundSquare(rect);
             if (sq.X < 0 || sq.Z < 0 || sq.X + sq.W > W || sq.Z + sq.D > D) return 0;
             var rd = new Round(level, sq.X + sq.W / 2, sq.Z + sq.W / 2, sq.W / 2);

@@ -32,7 +32,7 @@ namespace Hearthwick.Building
             Refresh();
         }
 
-        public void NewName() => plotName = plots.NewName();
+        public void NewName() => plotName = plots.NewName(c.Rock);
 
         /// <summary>What is at hand changed.</summary>
         public void Refresh()
@@ -53,7 +53,8 @@ namespace Hearthwick.Building
         {
             if (c.Claimed is LotNode claimed)
             {
-                p.Title(Loc.F("{0} is yours!", claimed.Site.Name), Loc.T(claimed.Sea ? "Its sign stands on the seabed. Swim up to it and press E to build, whenever you like."
+                p.Title(Loc.F("{0} is yours!", claimed.Site.Name), Loc.T(claimed.Rock ? "The dwarves are at it with their picks. Its tablet will stand by the door: press E there to furnish it, or go in and build at once."
+                    : claimed.Sea ? "Its sign stands on the seabed. Swim up to it and press E to build, whenever you like."
                     : "Its sign stands at the front. Walk up to it and press E to build, whenever you like."));
                 p.Foot();
                 p.Button("hammer", Loc.T("Build on it"), () => c.BuildOn(claimed), look: UiTheme.ButtonLook.Main);
@@ -63,44 +64,54 @@ namespace Hearthwick.Building
             if (c.Selected is LotSite sel)
             {
                 var lot = Lot(sel);
-                bool empty = lot == null || lot.Model.IsEmpty;
-                p.Title(sel.Name, Loc.T("One of your plots."));
+                bool empty = lot == null || lot.Bare;
+                p.Title(sel.Name, Loc.T(sel.Halls ? "Your own home in the rock." : "One of your plots."));
                 p.Fact("size", Loc.T("Tiles"), Size(sel));
-                p.Fact("rotate", Loc.T("Its front faces"), Side(sel.Turns));
+                if (!sel.Halls) p.Fact("rotate", Loc.T("Its front faces"), Side(sel.Turns));
                 p.Fact("house", Loc.T("Built on it"), empty ? Loc.T("nothing yet") : Loc.F("{0} rooms", lot.Model.Rooms.Count));
                 p.Foot();
                 if (lot != null) p.Button("hammer", Loc.T("Build on it"), () => c.BuildOn(lot), look: UiTheme.ButtonLook.Main);
-                p.Button("trash", Loc.T("Give the land back"), c.RemoveSelected, look: UiTheme.ButtonLook.Danger, enabled: empty);
-                if (!empty) p.Note(Loc.T("Only an empty plot goes back: empty it in build mode first (Houses)."));
+                p.Button("trash", Loc.T(sel.Halls ? "Give the rock back" : "Give the land back"), c.RemoveSelected, look: UiTheme.ButtonLook.Danger, enabled: empty);
+                if (!empty) p.Note(Loc.T(sel.Halls ? "Only with nothing in it and nobody living there: empty it in build mode first (Houses)." : "Only an empty plot goes back: empty it in build mode first (Houses)."));
                 return true;
             }
             if (c.Candidate is LotSite cand)
             {
-                p.Title(Loc.T("A new plot"));
+                p.Title(Loc.T(c.Rock ? "A new home in the rock" : "A new plot"));
                 if (!c.Dragging)
                     p.Field(plotName, t => plotName = t, () => c.Claim(plotName), 28, p.Side("dice", Loc.T("New name"), NewName));
                 p.Fact("size", Loc.T("Tiles"), Size(cand));
-                p.Fact("rotate", Loc.T("Its front faces"), Side(cand.Turns));
+                if (!c.Rock) p.Fact("rotate", Loc.T("Its front faces"), Side(cand.Turns));
                 if (c.Dragging) { Limits(p); return true; }
-                p.Button("rotate", Loc.T("Turn the front"), c.Turn);
+                if (!c.Rock) p.Button("rotate", Loc.T("Turn the front"), c.Turn);
                 if (c.Problem != null) p.Check(false, c.ProblemShown + ". " + Loc.T("Drag out another one."));
                 p.Foot();
-                p.Button("check", Loc.T("Claim this plot"), () => c.Claim(plotName), look: UiTheme.ButtonLook.Main, enabled: c.Problem == null);
+                p.Button("check", Loc.T(c.Rock ? "Carve it out" : "Claim this plot"), () => c.Claim(plotName), look: UiTheme.ButtonLook.Main, enabled: c.Problem == null);
                 p.Button("undo", Loc.T("Start over"), c.ResetSelection);
                 return true;
             }
-            p.Title(Loc.T("Mark out a plot"), Loc.T("Drag over open ground: that becomes your land, to build on as you like. Everything on it is levelled and cleared."));
-            Limits(p);
-            p.Section(Loc.T("Your plots"));
-            if (plots.Sites.Count == 0) p.Note(Loc.T("None yet."));
+            if (c.Street is (int side, int terrace))
+            {
+                p.Title(Loc.T("Carve out a home"), Loc.T("Drag along the rock face: the dwarves hollow it out for you, to furnish as you like. What is yellow is lived in."));
+                p.Section(Loc.T("Side of the hall"));
+                // (as one comes down the grand stair: x above 0 is on the right hand of whoever looks out of it)
+                p.Choices((Loc.T("Left"), side > 0, () => c.GoTo(1, terrace)), (Loc.T("Right"), side < 0, () => c.GoTo(-1, terrace)));
+                p.Section(Loc.T("Street"));
+                p.Choices((Loc.T("Lower"), terrace == 0, () => c.GoTo(side, 0)), (Loc.T("Middle"), terrace == 1, () => c.GoTo(side, 1)), (Loc.T("Upper"), terrace == 2, () => c.GoTo(side, 2)));
+                Limits(p);
+            }
+            else p.Title(Loc.T("Mark out a plot"), Loc.T("Drag over open ground: that becomes your land, to build on as you like. Everything on it is levelled and cleared."));
+            if (!c.Rock) Limits(p);
+            p.Section(Loc.T(c.Rock ? "Your homes in the rock" : "Your plots"));
+            if (!plots.Sites.Exists(s => s.Halls == c.Rock)) p.Note(Loc.T("None yet."));
             // (those further off than one can look from here: only where they are)
-            foreach (var s in plots.Sites.OrderBy(c.Metres))
+            foreach (var s in plots.Sites.Where(s => s.Halls == c.Rock).OrderBy(c.Metres))
                 if (c.InSight(s)) p.Row("plot", s.Name, Size(s), false, () => c.Show(s));
                 else p.Fact("plot", s.Name, Loc.F("{0} m away", Mathf.RoundToInt(c.Metres(s) / 10f) * 10));
             return true;
         }
 
-        static void Limits(ModePage p) => p.Note(Loc.F("A plot is {0} to {1} tiles a side, clear of roads, water and what others built.", Plots.MinTiles, Plots.MaxTiles));
+        void Limits(ModePage p) => p.Note(c.Rock ? Loc.F("A home in the rock is {0} to {1} tiles along the street and up to {2} deep.", Dwarves.Model.HallsPlan.PlotMin, Dwarves.Model.HallsPlan.PlotMax, Dwarves.Model.HallsPlan.Deep) : Loc.F("A plot is {0} to {1} tiles a side, clear of roads, water and what others built.", Plots.MinTiles, Plots.MaxTiles));
 
         void Another() { NewName(); c.ResetSelection(); }
 
@@ -110,11 +121,11 @@ namespace Hearthwick.Building
             {
                 var lot = Lot(sel);
                 if (lot != null) yield return new QuickButton("hammer", Loc.T("Build on it"), () => c.BuildOn(lot));
-                if (lot == null || lot.Model.IsEmpty) yield return new QuickButton("trash", Loc.T("Give the land back"), c.RemoveSelected, Danger: true);
+                if (lot == null || lot.Bare) yield return new QuickButton("trash", Loc.T(sel.Halls ? "Give the rock back" : "Give the land back"), c.RemoveSelected, Danger: true);
                 yield break;
             }
-            yield return new QuickButton("rotate", Loc.T("Turn the front"), c.Turn);
-            if (c.Problem == null) yield return new QuickButton("check", Loc.T("Claim this plot"), () => c.Claim(plotName));
+            if (!c.Rock) yield return new QuickButton("rotate", Loc.T("Turn the front"), c.Turn);
+            if (c.Problem == null) yield return new QuickButton("check", Loc.T(c.Rock ? "Carve it out" : "Claim this plot"), () => c.Claim(plotName));
             yield return new QuickButton("close", Loc.T("Start over"), c.ResetSelection);
         }
 
@@ -125,21 +136,22 @@ namespace Hearthwick.Building
             if (c.Selected is LotSite s)
             {
                 var acts = new List<PlayerAction> { PlayerAction.Key(GameInput.Accept, Loc.T("Build on it")) };
-                if (Lot(s)?.Model.IsEmpty != false) acts.Add(PlayerAction.Key(GameInput.Delete, Loc.T("Give the land back")));
+                if (Lot(s)?.Bare != false) acts.Add(PlayerAction.Key(GameInput.Delete, Loc.T(s.Halls ? "Give the rock back" : "Give the land back")));
                 acts.Add(Esc("Let go of it"));
                 return (s.Name, acts);
             }
             if (c.Dragging && c.Candidate is LotSite d)
-                return (Loc.T("A new plot"), new() { PlayerAction.Key("=" + Loc.T("Let go"), Loc.F("That is it: {0} × {1}", d.Width, d.Depth)), Esc("Never mind") });
+                return (Loc.T(c.Rock ? "A new home in the rock" : "A new plot"), new() { PlayerAction.Key("=" + Loc.T("Let go"), Loc.F("That is it: {0} × {1}", d.Width, d.Depth)), Esc("Never mind") });
             if (c.Candidate != null)
             {
-                var acts = new List<PlayerAction> { PlayerAction.Key(GameInput.Rotate, Loc.T("Turn the front")) };
-                if (c.Problem == null) acts.Add(PlayerAction.Key(GameInput.Accept, Loc.T("Claim this plot")));
+                var acts = new List<PlayerAction>();
+                if (!c.Rock) acts.Add(PlayerAction.Key(GameInput.Rotate, Loc.T("Turn the front")));
+                if (c.Problem == null) acts.Add(PlayerAction.Key(GameInput.Accept, Loc.T(c.Rock ? "Carve it out" : "Claim this plot")));
                 acts.Add(Esc("Start over"));
-                return (Loc.T("A new plot"), acts);
+                return (Loc.T(c.Rock ? "A new home in the rock" : "A new plot"), acts);
             }
             if (c.Over is LotSite o) return (o.Name, new() { PlayerAction.Key("=" + Loc.T("Click"), Loc.T("Choose this plot")), Esc("Done") });
-            return (Loc.T("Mark out a plot"), new() { PlayerAction.Key("=" + Loc.T("Drag"), Loc.T("Draw a plot")), Esc("Done") });
+            return (Loc.T(c.Rock ? "Carve out a home" : "Mark out a plot"), new() { PlayerAction.Key("=" + Loc.T("Drag"), Loc.T(c.Rock ? "Along the rock" : "Draw a plot")), Esc("Done") });
         }
 
         public override void _Process(double delta)

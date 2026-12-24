@@ -89,6 +89,7 @@ static partial class Program
             return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--gait")) return GaitMain();
+        if (args.Contains("--halls")) return HallsMain(args);
         if (args.Contains("--hold")) return HoldMain(args);
         if (args.Contains("--weather")) return WeatherMain(args);
         if (args.Contains("--coast-hash")) return CoastHashMain(args);
@@ -378,6 +379,7 @@ static partial class Program
             return 0;
         }
         if (args.Contains("--world-only")) { World(); Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed"); return failed == 0 ? 0 : 1; }
+        if (args.Contains("--carve")) { RockStyles(true); Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed"); return failed == 0 ? 0 : 1; }
         Gaits();
         Rooms();
         Openings();
@@ -391,6 +393,7 @@ static partial class Program
         Residents();
         Seats();
         SeaStyles();
+        RockStyles();
         CampfireChecks();
         SnowmanChecks();
         GuitarChecks();
@@ -1003,7 +1006,7 @@ static partial class Program
         foreach (var w in Styles.LandWalls) Check(!Styles.Offered(w, true), $"the land's wall {w} is not offered at sea");
         foreach (var f in sea.Recipe)
             Check(PropInfos.Get(f.Prop) is { Sea: true }, $"the sea room's {f.Prop} is sea furniture");
-        foreach (var tpl in Templates.All.All)
+        foreach (var tpl in Templates.All.All.Where(t => !t.Rock))
             for (int seed = 1; seed <= (tpl.Id == RandomBuilding.Id ? 60 : 3); seed++)
             {
                 var s = new LotModel(16, 14) { Sea = true, WaterOver = 9.5f };
@@ -1068,7 +1071,7 @@ static partial class Program
 
     static void Furnishing()
     {
-        foreach (var rt in RoomTypes.All.All)
+        foreach (var rt in RoomTypes.All.All.Where(r => !r.Rock))
         {
             var m = new LotModel(14, 12);
             int id = m.AddRoom(0, new Rect(3, 3, 6, 5), rt.Id);
@@ -1133,7 +1136,7 @@ static partial class Program
 
     static void TemplatesOnEveryLot()
     {
-        foreach (var t in Templates.All.All)
+        foreach (var t in Templates.All.All.Where(t => !t.Rock))
             foreach (var size in WorldLayout.Lots.Select(l => (l.Width, l.Depth)).Distinct())
             {
                 var m = new LotModel(size.Width, size.Depth);
@@ -1151,7 +1154,7 @@ static partial class Program
                 Check(round.ToJson().ToJsonString() == m.ToJson().ToJsonString(), $"{tag}: save round trip");
             }
         // residents get into every room of every ready-made house and to every bed, whatever the furnisher put where
-        foreach (var t in Templates.All.All)
+        foreach (var t in Templates.All.All.Where(t => !t.Rock))
             foreach (var size in WorldLayout.Lots.Select(l => (l.Width, l.Depth)).Distinct())
                 for (int seed = 1; seed <= 6; seed++)
                 {
@@ -1274,7 +1277,8 @@ static partial class Program
         Check(towers > n / 10 && towers < n, $"some random buildings have a tower ({towers} of {n})");
         Check(stairs > 0 && ladders > 0, $"they use stairs and ladders ({stairs}, {ladders})");
         Check(fenced > n / 4 && fenced < n, $"some have a fence or a hedge ({fenced} of {n})");
-        Check(types.Count == RoomTypes.All.Count, $"every room type turns up ({types.Count} of {RoomTypes.All.Count})");
+        int landRooms = RoomTypes.All.All.Count(r => !r.Rock);
+        Check(types.Count == landRooms, $"every room type turns up ({types.Count} of {landRooms})");
         Check(walls.Count == Styles.LandWalls.Length && Styles.LandWalls.All(w => Styles.Walls.Any(x => x.Id == w)), $"every wall style of the land turns up ({walls.Count} of {Styles.LandWalls.Length})");
         Check(roofs.Count == Styles.RoofShapes.Length * Styles.LandRoofs.Length, $"every roof turns up ({roofs.Count})");
         // a lot too small for a house still gets something, and nothing breaks
@@ -1615,6 +1619,10 @@ static partial class Program
             var hp = HoldProblems(hf, Cliffs.Explore(hf), out string report);
             foreach (var why in hp) Check(false, "the dwarves' castle: " + why);
             Check(hp.Count == 0, "the dwarves' castle");
+            var hw = HallsProblems(hf, out string halls);
+            foreach (var why in hw) Check(false, "the dwarves' halls: " + why);
+            Check(hw.Count == 0, "the dwarves' halls");
+            Console.WriteLine($"  the dwarves' halls: {halls}");
             Console.WriteLine($"  the dwarves' castle: {report}");
         }
         // the rim of the valley and the front of the mountains wind, but not under anything laid out: with both
@@ -1722,8 +1730,10 @@ static partial class Program
         foreach (var c in caves.Caves) DripProblems(c, o);
         // holes in the ground only at the mouths
         int cw = hf.NX - 1;
+        var gate = Hearthwick.Dwarves.Model.HallsPlan.GateCells(hf).ToHashSet();   // (and where the way in to the dwarves' halls is)
         foreach (int k in caves.Hidden)
         {
+            if (gate.Contains(k) || Enumerable.Range(0, 25).Any(q => gate.Contains(k + (q / 5 - 2) * cw + q % 5 - 2))) continue;
             float x = Heightfield.WorldX(k % cw) + 1f, z = Heightfield.WorldZ(k / cw) + 1f;
             if (!caves.Caves.Any(c => (c.Foot - new P2(x, z)).Length < 18f)) { o.Add($"a hole in the ground at ({x:0}, {z:0}), away from every mouth"); break; }
         }

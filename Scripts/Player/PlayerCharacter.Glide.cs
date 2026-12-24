@@ -45,7 +45,7 @@ namespace Hearthwick.Player
             if (IsOnFloor()) return "on the ground: jump off something high first";
             if (glideCool > 0f) return "just folded";
             var p = GlobalPosition;
-            if (Caves.Caverns.Around(p.X, p.Y, p.Z) != null) return "not in a cave";
+            if (Caves.Caverns.Around(p.X, p.Y, p.Z) != null || Caves.Caverns.InHalls(p.X, p.Y, p.Z)) return "not in a cave";
             var w = GameWorld.Current;
             if (w == null) return "no world";
             // room below: over a fire's heat a double jump will do, elsewhere the ground (or the water) well down

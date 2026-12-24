@@ -31,6 +31,26 @@ namespace Hearthwick.Characters
         public float Build = 1f;    // 0.85 .. 1.2
         public float HeadSize = 1f; // 0.9 .. 1.15
 
+        // a dwarf of Emberhold's halls (CharacterParts.Dwarf.cs; Kin "": one of the valley's people, "dwarf_m", "dwarf_f"): the trade says
+        // what they wear, the beard is a plait, a fork or a spade, a woman's hair plaits or a bun. Written only for them. Nobody is one by
+        // the creator or by chance: a player is a dwarf only by becoming one of them.
+        public string Kin = "";
+        public string Trade = "smith";
+        public string Beard = "plait";
+        public bool Dwarf => Kin.Length > 0;
+        public bool Woman => Kin == "dwarf_f";
+
+        /// <summary>A whole new look for the same person: a dwarf stays one, and nobody else becomes one.</summary>
+        public Appearance Another(Random r) => Dwarf ? CharacterParts.RandomDwarf(r, null, Woman) : Random(r);
+
+        /// <summary>This look with some of its fields changed (as ToJson names them): one's kin is not among them.</summary>
+        public Appearance With(JsonObject set)
+        {
+            var j = ToJson();
+            foreach (var kv in set) if (kv.Key != "kin") j[kv.Key] = kv.Value?.DeepClone();
+            return FromJson(j);
+        }
+
         // as a mermaid (CharacterParts.Mermaid.cs; colours from Palette.Sea): the tail in place of the legs, what is worn
         // on top and on the head ("own": what they wear on land)
         public string Tail = "flowing";
@@ -63,7 +83,14 @@ namespace Hearthwick.Characters
             return n;
         }
 
-        public JsonObject ToJson() => new()
+        public JsonObject ToJson()
+        {
+            var o = Plain();
+            if (Dwarf) { o["kin"] = Kin; o["trade"] = Trade; o["beard"] = Beard; }
+            return o;
+        }
+
+        JsonObject Plain() => new()
         {
             ["name"] = Name, ["skin"] = Skin, ["hair"] = Hair, ["hair_color"] = HairColor, ["eyes"] = Eyes, ["eye_color"] = EyeColor,
             ["brows"] = Brows, ["mouth"] = Mouth, ["nose"] = Nose, ["blush"] = Blush, ["outfit"] = Outfit, ["outfit_color"] = OutfitColor,
@@ -81,6 +108,7 @@ namespace Hearthwick.Characters
             int I(string k, int d) => Num(o[k], out double x) ? (int)Math.Round(x) : d;
             float F(string k, float d) => Num(o[k], out double x) ? (float)x : d;
             bool B(string k, bool d) => o[k] is JsonValue v && v.TryGetValue(out bool x) ? x : d;
+            a.Kin = S("kin", "") is "dwarf_m" or "dwarf_f" ? S("kin", "") : ""; a.Trade = S("trade", a.Trade); a.Beard = S("beard", a.Beard);
             a.Name = S("name", a.Name); a.Skin = I("skin", a.Skin); a.Hair = S("hair", a.Hair); a.HairColor = I("hair_color", a.HairColor);
             a.Eyes = S("eyes", a.Eyes); a.EyeColor = I("eye_color", a.EyeColor); a.Brows = S("brows", a.Brows); a.Mouth = S("mouth", a.Mouth);
             a.Nose = S("nose", a.Nose); a.Blush = B("blush", a.Blush); a.Outfit = S("outfit", a.Outfit); a.OutfitColor = I("outfit_color", a.OutfitColor);
@@ -203,11 +231,12 @@ namespace Hearthwick.Characters
 
         // palette lookups (indices wrap so old saves never break)
         public Godot.Color SkinC => Palette.Skin[Mod(Skin, Palette.Skin.Length)];
-        public Godot.Color HairC => Palette.Hair[Mod(HairColor, Palette.Hair.Length)];
+        Godot.Color Of(Godot.Color[] theirs, Godot.Color[] dwarves, int i) { var p = Dwarf ? dwarves : theirs; return p[Mod(i, p.Length)]; }
+        public Godot.Color HairC => Of(Palette.Hair, Palette.DwarfHair, HairColor);
         public Godot.Color EyeC => Palette.Eyes[Mod(EyeColor, Palette.Eyes.Length)];
-        public Godot.Color OutfitC => Palette.Fabric[Mod(OutfitColor, Palette.Fabric.Length)];
-        public Godot.Color Outfit2C => Palette.Fabric[Mod(OutfitColor2, Palette.Fabric.Length)];
-        public Godot.Color PantsC => Palette.Fabric[Mod(PantsColor, Palette.Fabric.Length)];
+        public Godot.Color OutfitC => Of(Palette.Fabric, Palette.DwarfCloth, OutfitColor);
+        public Godot.Color Outfit2C => Of(Palette.Fabric, Palette.DwarfCloth, OutfitColor2);
+        public Godot.Color PantsC => Of(Palette.Fabric, Palette.DwarfCloth, PantsColor);
         public Godot.Color ShoeC => Palette.Fabric[Mod(ShoeColor, Palette.Fabric.Length)];
         public Godot.Color HatC => Palette.Fabric[Mod(HatColor, Palette.Fabric.Length)];
         public Godot.Color ExtraC => Palette.Fabric[Mod(ExtraColor, Palette.Fabric.Length)];

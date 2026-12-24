@@ -271,6 +271,7 @@ namespace Hearthwick.UI
         {
             var p = w.Player.GlobalPosition;
             if (w.Feature<Caves.CavesFeature>()?.PlayerCave is Caves.Cave cave) return cave.Name;
+            if (Caves.Caverns.InHalls(p.X, p.Y + 0.5f, p.Z)) return Loc.T(Dwarves.Model.HallsPlan.Name);
             // (in the language now: WorldLayout.ShowRegion; names of places stay)
             return World.WorldLayout.ShowRegion(World.WorldLayout.RegionAt(new World.P2(p.X, p.Z)));
         }

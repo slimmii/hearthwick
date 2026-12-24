@@ -36,14 +36,14 @@ namespace Hearthwick.Building
 
         public override void Page(ModePage p)
         {
-            bool sea = Lot.Sea;
-            p.Button("dice", Loc.T("Roll a random building"), Roll,
-                Loc.T("All of it is left to chance: the shape, the floors and towers, the rooms, the colours, the roof, the furniture and the garden. Every roll is another building."), UiTheme.ButtonLook.On);
-            p.Section(Loc.T("Ready-made buildings"));
+            bool sea = Lot.Sea, rock = Lot.Rock;
+            p.Button("dice", Loc.T(rock ? "Carve a home by chance" : "Roll a random building"), Roll,
+                Loc.T(rock ? "Its rooms, what they are for, its stone and its furniture are all left to chance. Every roll is another home." : "All of it is left to chance: the shape, the floors and towers, the rooms, the colours, the roof, the furniture and the garden. Every roll is another building."), UiTheme.ButtonLook.On);
+            p.Section(Loc.T(rock ? "Homes in the rock" : "Ready-made buildings"));
             var grid = p.Cards(2);
             foreach (var t in Templates.All.All)
             {
-                if (t.Id == RandomBuilding.Id || (sea && t.SeaName == null) || (t.NeedsSnow && !Lot.Snowy)) continue;
+                if (t.Id == RandomBuilding.Id || (sea && t.SeaName == null) || t.Rock != rock || (t.NeedsSnow && !Lot.Snowy)) continue;
                 string name = Loc.T(sea ? t.SeaName : t.Name);
                 grid.Card(name, BuildPictures.House(t, Lot), false, () =>
                 {
@@ -51,9 +51,9 @@ namespace Hearthwick.Building
                         Built(Loc.F("Built a {0}! Change anything you like.", name));
                 });
             }
-            if (!Lot.Snowy && !sea) p.Note(Loc.T("An igloo is built only in the snow of the north."));
+            if (!Lot.Snowy && !sea && !rock) p.Note(Loc.T("An igloo is built only in the snow of the north."));
             p.Foot();
-            p.Button("trash", Loc.T("Empty the lot"), () => C.Apply(m => { if (m.IsEmpty) return false; m.Clear(); return true; }), null, UiTheme.ButtonLook.Danger, enabled: !M.IsEmpty);
+            p.Button("trash", Loc.T(rock ? "Empty it" : "Empty the lot"), () => C.Apply(m => { if (m.IsEmpty) return false; m.Clear(); return true; }), null, UiTheme.ButtonLook.Danger, enabled: !M.IsEmpty);
         }
 
         public override IEnumerable<PlayerAction> Actions()
@@ -183,7 +183,7 @@ namespace Hearthwick.Building
             if (m.Residents.Count < LotModel.MaxResidents)
                 p.Button("plus", Loc.T("Someone new moves in"), () =>
                 {
-                    var a = Characters.Appearance.Random(dice);
+                    var a = Villagers.ResidentsFeature.Roll(Lot, dice);
                     if (C.Apply(mm => mm.AddResident(a.Name, a.ToJson()) != null)) GameWorld.Current.Toast(Loc.F("{0} moves in!", a.Name));
                 });
             else p.Note(Loc.F("The house is full ({0} at most).", LotModel.MaxResidents));

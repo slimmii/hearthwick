@@ -68,9 +68,17 @@ namespace Hearthwick.Villagers
 
         public override void _Ready()
         {
+            DoorOpeners.Add(this);
+            // (in the dwarves' halls: not before somebody comes there, Resident.Halls.cs)
+            if (Waits = Rock) { Visible = false; Position = Lot.CenterWorld; }
+            else MakeBody(null);
+        }
+
+        void MakeBody(Dictionary<string, MeshBuilder> parts)
+        {
             Rig = new CharacterRig { Name = "Rig" };
             AddChild(Rig);
-            Rig.Build(Look);
+            if (parts != null) Rig.Build(Look, parts); else Rig.Build(Look);
             bubble = new Label3D
             {
                 Position = new Vector3(0, 2.15f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40,
@@ -90,7 +98,15 @@ namespace Hearthwick.Villagers
                 OutlineSize = 10, Modulate = Palette.Hex("#6a7fc4"), OutlineModulate = Palette.Hex("#f4f1ff"), Visible = false, VisibilityRangeEnd = 30f,
             };
             AddChild(zzz);
-            DoorOpeners.Add(this);
+            LabelUp();
+        }
+
+        /// <summary>The name and the words over their head (a dwarf's is lower down).</summary>
+        void LabelUp()
+        {
+            float low = Look.Dwarf ? 0.32f : 0f;
+            nameLabel.Position = new Vector3(0, 1.75f - low, 0);
+            bubble.Position = new Vector3(0, 2.15f - low, 0);
         }
 
         /// <summary>A new look (or name): the rig is built again.</summary>
@@ -101,6 +117,7 @@ namespace Hearthwick.Villagers
             if (Rig == null) return;
             Rig.Build(a);
             nameLabel.Text = ResidentName;
+            LabelUp();
         }
 
         /// <summary>The floor they are on (0 out of the house).</summary>
@@ -118,6 +135,7 @@ namespace Hearthwick.Villagers
 
         public void Say(string text, double seconds = 4)
         {
+            if (Rig == null) return;
             // (text: a SpokenLine, packed; the bubble shows it in this game's language, the rest hears it in English)
             var line = SpokenLine.Unpack(text);
             bubble.Text = line.Shown;
@@ -144,6 +162,7 @@ namespace Hearthwick.Villagers
         {
             net.Set(pos, yaw, spd);
             netPose = pose;
+            if (Rig == null) return;
             if (GlobalPosition.DistanceTo(pos) > 6f) { GlobalPosition = pos; Yaw = yaw; }
         }
 
@@ -218,11 +237,15 @@ namespace Hearthwick.Villagers
         public void Place(ResidentsFeature feature, bool newcomer)
         {
             f = feature;
+            if (Rig == null) { Newcomer = newcomer; return; }
             var nav = Nav;
+            Seats.Release(this);
+            onLadder = false; useBlend = 0f; leaving = false; stepIn = false;
             Away = false; Act = ResidentAct.Idle; goal = GoalNone(); timer = 0.5 + rnd.NextDouble();
             Rig.Pose = RigPose.Normal;
             int n = -1;
             if (newcomer) n = nav.Street[nav.Street.Count / 2];
+            else if (PlaceOut()) return;
             else
             {
                 var fromStreet = nav.Search(nav.Street[nav.Street.Count / 2]);
@@ -252,7 +275,7 @@ namespace Hearthwick.Villagers
         /// <summary>The house changed (built on, furniture moved): the way they were going may be gone.</summary>
         public void HomeChanged()
         {
-            if (f == null || Away || SharedWorld.Follower || !IsInstanceValid(Lot)) return;
+            if (f == null || Rig == null || Away || SharedWorld.Follower || !IsInstanceValid(Lot)) return;
             var nav = Nav;
             if (Spot != null)
             {
@@ -358,7 +381,7 @@ namespace Hearthwick.Villagers
 
             double r = rnd.NextDouble();
             bool evening = Evening(h);
-            float outChance = 0.22f * (1.25f - Homebody);
+            float outChance = (Rock ? 0.6f : 0.22f) * (1.25f - Homebody);
             if (!evening && h >= WakeTime + 0.75f && h < HomeBy - 1.2f && f.Clock >= outAgain && r < outChance && nav.Street.Count > 0)
             {
                 // the nearest way out to the street
@@ -366,7 +389,7 @@ namespace Hearthwick.Villagers
                 foreach (var s in nav.Street) if (search.Cost[s] < bc) { bc = search.Cost[s]; best = s; }
                 if (best >= 0)
                 {
-                    if (rnd.NextDouble() < 0.3) Say(rnd.Next(3) switch { 0 => Loc.N("I think I'll go for a walk."), 1 => Loc.N("Off to see the neighbours!"), _ => Loc.N("Such a lovely day to be out!") }, 3);
+                    if (rnd.NextDouble() < 0.3) Say(rnd.Next(3) switch { 0 => Loc.N("I think I'll go for a walk."), 1 => Loc.N("Off to see the neighbours!"), _ => Rock ? Loc.N("Let's see what they're up to at the forge.") : Loc.N("Such a lovely day to be out!") }, 3);
                     GoTo(search, best, Goal.Out, null, "heading out");
                     return;
                 }
@@ -619,6 +642,7 @@ namespace Hearthwick.Villagers
             Away = true;
             homeward = false;
             hops = 3 + rnd.Next(5);
+            if (Rock) { hops = 8 + rnd.Next(16); stop = stopWas = -1; legs.Clear(); }
             Act = ResidentAct.Stroll;
             Doing = "out for a stroll";
             NextHop();
@@ -629,6 +653,7 @@ namespace Hearthwick.Villagers
         void NextHop()
         {
             strollWaiting = false;
+            if (Rock) { NextLeg(); return; }
             if (!homeward && (hops <= 0 || Evening(Hour))) { homeward = true; Doing = "heading home"; }
             var wps = f.TownWaypoints(Lot);
             var here = GlobalPosition;
@@ -665,13 +690,12 @@ namespace Hearthwick.Villagers
 
         void StepStroll(float dt)
         {
-            var w = GameWorld.Current;
-            if (!homeward && Evening(Hour)) { homeward = true; Doing = "heading home"; NextHop(); }
+            if (!homeward && Evening(Hour)) { if (!Rock) { homeward = true; Doing = "heading home"; } NextHop(); }
             var to = strollTo - GlobalPosition; to.Y = 0;
             float d = to.Length();
             if (strollWaiting || d < 0.5f)
             {
-                Speed = Mathf.MoveToward(Speed, 0, dt * 6f);
+                if (!(Rock && passing && legs.Count + hops > 0)) Speed = Mathf.MoveToward(Speed, 0, dt * 6f);
                 if (!strollWaiting)
                 {
                     // home: in through the garden
@@ -679,13 +703,13 @@ namespace Hearthwick.Villagers
                     {
                         Away = false;
                         goal = GoalNone();
-                        outAgain = f.Clock + 1.5 + rnd.NextDouble() * 2.5;
+                        outAgain = f.Clock + (Rock ? 0.4 : 1.5) + rnd.NextDouble() * (Rock ? 1.2 : 2.5);
                         if (rnd.NextDouble() < 0.25) Say(rnd.Next(2) == 0 ? Loc.N("Home sweet home!") : Loc.N("Back home again."), 2.5);
                         Idle(0.2, "coming home");
                         return;
                     }
                     strollWaiting = true;
-                    timer = homeward ? 0.3 : 2 + rnd.NextDouble() * 5;
+                    timer = Rock && passing ? 0 : homeward ? 0.3 : 2 + rnd.NextDouble() * 5;
                 }
                 timer -= dt;
                 if (timer <= 0) NextHop();
@@ -700,7 +724,7 @@ namespace Hearthwick.Villagers
                 GlobalPosition += dir * Mathf.Min(Speed * dt, d);
             }
             var p = GlobalPosition;
-            p.Y = Mathf.Lerp(p.Y, w.Terrain.HeightAt(p), 1f - Mathf.Exp(-dt * 15f));
+            p.Y = Mathf.Lerp(p.Y, Ground(p), 1f - Mathf.Exp(-dt * 15f));
             GlobalPosition = p;
         }
 
@@ -723,6 +747,7 @@ namespace Hearthwick.Villagers
             get
             {
                 var p = new P2(GlobalPosition.X, GlobalPosition.Z);
+                if (Rock) return Bags.Area.Mountains;
                 if (WorldLayout.Snowy(p)) return Bags.Area.Snow;
                 var town = WorldLayout.Towns.OrderBy(t => (t.Center - p).Length).FirstOrDefault();
                 return town is { Port: true } && (town.Center - p).Length < town.Radius + 40f ? Bags.Area.Sea : Bags.Area.Farm;
@@ -748,7 +773,7 @@ namespace Hearthwick.Villagers
         /// <summary>A chat with a player: a wave (unless sitting down) and a line about their home.</summary>
         public void Talk(IAvatar who)
         {
-            if (Sleeping || f == null) return;
+            if (Sleeping || f == null || Rig == null) return;
             talkTo = who;
             if (Act != ResidentAct.Use)
             {
@@ -763,11 +788,13 @@ namespace Hearthwick.Villagers
                 (Loc.N("Welcome to {0}! Make yourself at home."), home), (Loc.N("I do love this little house."), null), (Loc.N("Mind the floor, I've just swept it."), null),
                 (Loc.N("Do come round for tea some time!"), null), (Loc.N("It's so cosy in here when the fire's going."), null),
             };
+            if (Rock) lines = SaidInHalls();
             var props = Lot.Model.Props.Select(pr => PropInfos.Get(pr.Id)).Where(pi => pi != null && pi.Place != PropPlace.Outdoor && !pi.Stairs).ToList();
             if (props.Count > 0) lines.Add((Loc.N("Isn't my {0} lovely?"), SpokenLine.Thing + props[rnd.Next(props.Count)].Name));
             if (f.BedFor(this) == null) lines.AddRange(new[] { (Loc.N("There's no bed for me here... could you build me one?"), (string)null), (Loc.N("I'd sleep so much better with a bed of my own."), null) });
             if (Act == ResidentAct.Use) lines.AddRange(new[] { (Loc.N("Just having a little sit down."), (string)null), (Loc.N("Ooh, my feet needed this."), null) });
-            if (Away) lines = new List<(string, string)> { (Loc.N("Just out for a stroll. {0} is my home, you know!"), home), (Loc.N("I'll be home before dark!"), null), (Loc.N("Lovely day for a walk!"), null) };
+            if (Away && Rock) lines = SaidInHalls();
+            else if (Away) lines = new List<(string, string)> { (Loc.N("Just out for a stroll. {0} is my home, you know!"), home), (Loc.N("I'll be home before dark!"), null), (Loc.N("Lovely day for a walk!"), null) };
             else if (Evening(Hour)) lines.Add((Loc.N("It's getting late. Nearly time for bed!"), null));
             var (template, arg) = lines[rnd.Next(lines.Count)];
             string greet = rnd.NextDouble() < 0.25 ? who.DisplayName : null;

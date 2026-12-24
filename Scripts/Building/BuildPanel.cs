@@ -182,7 +182,7 @@ namespace Hearthwick.Building
                 floors.AddChild(b);
             }
             floors.AddChild(UiTheme.Rule());
-            floors.AddChild(UiTheme.IconButton("roof", Loc.T(c.Lot.ShowRoof ? "Take the roof off" : "Put the roof on"), () => c.ShowRoof(!c.Lot.ShowRoof), 42, c.Lot.ShowRoof));
+            if (!c.Lot.Rock) floors.AddChild(UiTheme.IconButton("roof", Loc.T(c.Lot.ShowRoof ? "Take the roof off" : "Put the roof on"), () => c.ShowRoof(!c.Lot.ShowRoof), 42, c.Lot.ShowRoof));
             floors.AddChild(UiTheme.IconButton(c.Lot.Cutaway ? "wallscut" : "wallsup", Loc.T(c.Lot.Cutaway ? "Whole walls" : "Low walls, to look in"), () => c.CutWalls(!c.Lot.Cutaway), 42, c.Lot.Cutaway));
             floorPanel.ResetSize();
         }

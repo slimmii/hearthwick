@@ -21,8 +21,9 @@ namespace Hearthwick.World
         const float Gap = 0.45f, Bump = 0.6f, Far = 28f, Spot = 5f;
 
         /// <summary>Shoots `rays` rays at the parts of a building. The places in the answer are in its own frame; within: only
-        /// where a point of it is of interest.</summary>
-        public static async Task<JsonObject> Run(McpCtx c, Node3D building, IEnumerable<MeshInstance3D> parts, int rays, int seed = 1, Func<Vector3, bool> within = null)
+        /// where a point of it is of interest. under: it lies under the mountain, where within alone says what is its air; leave: what is
+        /// found there is somebody else's.</summary>
+        public static async Task<JsonObject> Run(McpCtx c, Node3D building, IEnumerable<MeshInstance3D> parts, int rays, int seed = 1, Func<Vector3, bool> within = null, bool under = false, Func<Vector3, bool> leave = null)
         {
             var body = new StaticBody3D { Name = "WallsCheck", CollisionLayer = Drawn, CollisionMask = 0 };
             var names = new List<string>();
@@ -70,6 +71,7 @@ namespace Hearthwick.World
             // (in the open: some way out of there leads far off)
             bool Open(Vector3 p)
             {
+                if (under) return true;
                 var g = to * p;
                 if (g.Y < hf.Height(g.X, g.Z) + 0.3f) return false;
                 for (int k = 0; k < 14; k++)
@@ -109,12 +111,12 @@ namespace Hearthwick.World
                     {
                         // (what is drawn in the ground is no hole: the ray began over it)
                         var p = eye + way * seen.At;
-                        if (seen.P.Y > hf.Height(seen.P.X, seen.P.Z) + 0.2f && !Near(p, Gap, solid)) Note(holes, p, names[seen.Shape], Mathf.Min(felt.At, Far + 6f) - seen.At);
+                        if ((under || seen.P.Y > hf.Height(seen.P.X, seen.P.Z) + 0.2f) && leave?.Invoke(p) != true && !Near(p, Gap, solid)) Note(holes, p, names[seen.Shape], Mathf.Min(felt.At, Far + 6f) - seen.At);
                     }
                     else if (felt.At < Far && felt.At < seen.At - Bump && !felt.Ground)
                     {
                         var p = eye + way * felt.At;
-                        if (!Near(p, Bump, Drawn)) Note(walls, p, null, Mathf.Min(seen.At, Far) - felt.At);
+                        if (leave?.Invoke(p) != true && !Near(p, Bump, Drawn)) Note(walls, p, null, Mathf.Min(seen.At, Far) - felt.At);
                     }
                 }
             }

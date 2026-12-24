@@ -3,8 +3,8 @@
 // It is a king of stone, as high as the crags, enthroned against the mountain: the citadel is his crown, with a beacon that
 // is seen from far off after dark, the fortress his throne. Molten metal runs out of the forges in its arms into the gorge
 // before it, a causeway leads over that between stone wardens to the court, and the gate stands between his boots, under
-// his beard. It is shut: one may knock (E), three blows go round the halls behind it, and somebody in there says that they
-// are not open yet. The gate is a node of its own (Gate), so that a later day can open it.
+// his beard. One knocks (E), horns answer from the depths and it goes open (HoldGate.cs); behind it lies the dwarves' city
+// (HallsFeature.cs).
 //
 // Whoever has stood in its court has it in their journal (a place, JournalBook.HoldId) and on their map. All of it follows
 // from the seed, and the knock is heard by the one who knocks, so nothing is sent or saved.
@@ -29,81 +29,6 @@ using S = Hearthwick.Mcp.McpSchema;
 
 namespace Hearthwick.Dwarves
 {
-    /// <summary>The shut gate: one knocks, and is answered from behind it.</summary>
-    public sealed partial class HoldGate : Node3D, IInteractable
-    {
-        public const string Voice = "a voice behind the gate";
-        /// <summary>How long after the first blow the answer comes.</summary>
-        const float AnswerAfter = 2.6f;
-
-        static readonly string[] Answers =
-        {
-            Loc.N("We're not open yet! Come back another day."),
-            Loc.N("Still not open. The hinges want another hundred years of oil. Well, weeks."),
-            Loc.N("We heard you. The whole mountain heard you. Not yet!"),
-            Loc.N("When these gates open there will be horns. Big ones. You won't miss it."),
-            Loc.N("Yes, there is a key. No, you can't have it."),
-        };
-
-        Label3D bubble;
-        AudioStreamPlayer3D sound;
-        float bubbleT, answerIn = -1f;
-        int knocks;
-        static Task<AudioStreamWav> knock;
-        static AudioStreamWav Knocking => SeaSound.Get(ref knock, HoldSounds.RenderKnock);
-
-        public string Saying => bubbleT > 0f ? bubble.Text : null;
-        public int Knocks => knocks;
-
-        public override void _Ready()
-        {
-            bubble = new Label3D
-            {
-                Position = new Vector3(0f, 3.1f, HoldMeshes.DoorZ - 0.9f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40, OutlineSize = 14,
-                Modulate = Palette.Hex("#4a2f20"), OutlineModulate = Palette.Hex("#fff8ea"), Visible = false, Width = 720,
-                AutowrapMode = TextServer.AutowrapMode.WordSmart, VerticalAlignment = VerticalAlignment.Bottom, NoDepthTest = true, RenderPriority = 5,
-            };
-            AddChild(bubble);
-            sound = new AudioStreamPlayer3D { Name = "Knock", UnitSize = 14f, MaxDistance = 160f, AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance, Position = new Vector3(0f, 1.5f, HoldMeshes.DoorZ) };
-            AddChild(sound);
-        }
-
-        public Vector3 InteractPoint => ToGlobal(new Vector3(0f, 1f, HoldMeshes.DoorZ - 0.6f));
-        public float InteractRadius => 2.6f;
-        public Vector3 MarkerPoint => ToGlobal(new Vector3(0f, 2f, HoldMeshes.DoorZ - 0.6f));
-        public string InteractPrompt => Loc.T("Knock on the gate");
-        public string InteractTitle => Loc.T("Gate");
-        public string InteractVerb => Loc.T("Knock");
-        public bool CanInteract(PlayerCharacter p) => p.Riding == null && answerIn < 0f;
-        public void Interact(PlayerCharacter p) => Knock();
-
-        public void Knock()
-        {
-            if (answerIn >= 0f) return;
-            if (Knocking is AudioStreamWav s) { sound.Stream = s; sound.Play(); }
-            bubbleT = 0f;
-            bubble.Visible = false;
-            answerIn = AnswerAfter;
-        }
-
-        /// <summary>Makes the knock's sound beforehand (it takes a moment).</summary>
-        public static void Prepare() => _ = Knocking;
-
-        public void Hush() { answerIn = -1f; bubbleT = 0f; knocks = 0; if (bubble != null) bubble.Visible = false; }
-
-        public void Step(float dt)
-        {
-            if (bubbleT > 0f && (bubbleT -= dt) <= 0f) bubble.Visible = false;
-            if (answerIn < 0f || (answerIn -= dt) > 0f) return;
-            answerIn = -1f;
-            var line = SpokenLine.Unpack(SpokenLine.Pack(null, Answers[knocks++ % Answers.Length]));
-            bubble.Text = line.Shown;
-            bubble.Visible = true;
-            bubbleT = Mathf.Clamp(1.8f + line.Shown.Length * 0.062f, 3.5f, 16f);
-            Events.Emit(Events.Spoke, new Speech(this, Voice, line.English));
-        }
-    }
-
     [GameFeature("hold", 348)]
     public sealed partial class DwarfHoldFeature : Node3D, IGameFeature, IMapMarks, IMcpState
     {
@@ -159,6 +84,8 @@ namespace Hearthwick.Dwarves
             }
             var leaves = HoldMeshes.Stone();
             HoldMeshes.Gate(leaves);
+            var head = HoldMeshes.Stone();
+            HoldMeshes.GateHead(head);
             // (with its mesh from the start: the near ones are its visibility children. The snow is added to it when it has
             // been laid)
             far = new MeshInstance3D { Name = "Far", VisibilityRangeBegin = FarFrom, VisibilityRangeBeginMargin = FarFrom * 0.08f, Mesh = MeshClusters.Make(Afar(parts.Select(p => p.Stone).Append(leaves))) };
@@ -173,9 +100,10 @@ namespace Hearthwick.Dwarves
             }
             foreach (var p in parts) Put(this, p.Name, p.Stone.ToMesh());
             AddChild(new MeshInstance3D { Name = "Way", Mesh = HoldMeshes.Make(b => HoldMeshes.Way(b, plan)), VisibilityRangeEnd = WaySight });
-            Gate = new HoldGate { Name = "Gate" };
+            Gate = new HoldGate { Name = "Gate", Opens = HallsPlan.Get(w.HF) != null };
             AddChild(Gate);
-            Put(Gate, "Leaves", leaves.ToMesh());
+            Put(Gate, "Lintel", head.ToMesh());
+            Gate.Hang(Put);
             w.Interactables.Add(Gate);
             HoldGate.Prepare();
             Fires();
@@ -311,14 +239,14 @@ namespace Hearthwick.Dwarves
             const float pave = HoldMeshes.Paving, half = DwarfHold.CourtHalf;
             Box(-half - 0.6f, half + 0.6f, pave - 1f, pave, -DwarfHold.CourtDeep - 2.6f, 0.1f);
             Box(-HoldMeshes.ArchHalf, HoldMeshes.ArchHalf, pave - 1f, pave, 0f, HoldMeshes.DoorZ + 0.2f);
-            // (the gate, shut: the leaves by their faces below, and nothing behind them)
-            Box(-HoldMeshes.ArchHalf, HoldMeshes.ArchHalf, -1f, HoldMeshes.ArchTop, HoldMeshes.DoorZ, HoldMeshes.DoorZ + 3f);
+            // (the leaves of the gate are its own: HoldGate. With nothing behind them: a wall)
+            if (!Gate.Opens) Box(-HoldMeshes.ArchHalf, HoldMeshes.ArchHalf, -1f, HoldMeshes.ArchTop, HoldMeshes.LeafBack, HoldMeshes.DoorZ + 3f);
             foreach (var p in Plan.Posts) Post(p.X, p.Y - 0.3f, p.Z, 0.5f, HoldMeshes.PostH + 0.3f);
             // (nobody sinks into the metal)
             for (int i = 0; i < 2; i++) if (Plan.Pours(i)) Post(i == 0 ? -HoldPlan.BasinX : HoldPlan.BasinX, Plan.BasinY[i] - 4f, HoldPlan.BasinZ, HoldPlan.BasinR + 0.3f, 4f + HoldMeshes.MetalUp);
             var body = new StaticBody3D { Name = "Stone", CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
             void Faces(Action<MeshBuilder> shape) => body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = HoldMeshes.Solid(shape), BackfaceCollision = true } });
-            Faces(b => { HoldMeshes.GateArch(b); HoldMeshes.Gate(b); });
+            Faces(b => { HoldMeshes.GateArch(b); HoldMeshes.GateHead(b); });
             Faces(HoldMeshes.KingLegs);
             Faces(b => { HoldMeshes.KingBody(b); HoldMeshes.KingArms(b); HoldMeshes.EmberBowl(b); HoldMeshes.KingHammer(b); });
             Faces(b => { HoldMeshes.KingHead(b); HoldMeshes.KingBeard(b); HoldMeshes.KingCrown(b); });
@@ -328,13 +256,13 @@ namespace Hearthwick.Dwarves
             AddChild(body);
         }
 
-        public void NewGame() => Gate?.Hush();
-        public void Load(JsonNode data) => Gate?.Hush();
+        public void NewGame() => Gate?.Reset();
+        public void Load(JsonNode data) => Gate?.Reset();
 
         public void Tick(double delta)
         {
             if (Plan == null || world.Player == null) return;
-            Gate.Step((float)delta);
+            Gate.Step((float)delta, world);
             Snowed();
             float night = world.Time.Night;
             var eye = world.Cam?.Camera?.GlobalPosition ?? world.Player.GlobalPosition;
@@ -351,7 +279,7 @@ namespace Hearthwick.Dwarves
             var (lx, lz) = Hold.Local(p.X, p.Z);
             if (Mathf.Abs(lx) > DwarfHold.CourtHalf + 2f || lz < -DwarfHold.CourtDeep - 3f || lz > 6f || Mathf.Abs(p.Y - Hold.Ground) > 8f) return;
             if (Journal?.Note(JournalFeature.Place, JournalBook.HoldId, DwarfHold.Name, DwarfHold.Name).New == true)
-                world.Toast(Loc.F("{0}, the castle of the dwarves. The gates are not open yet.", DwarfHold.Name));
+                world.Toast(Loc.F(Gate.Opens ? "{0}, the castle of the dwarves. The gates are shut: knock." : "{0}, the castle of the dwarves. The gates are not open yet.", DwarfHold.Name));
         }
 
         // ---------------------------------------------------------------- the map
@@ -371,20 +299,20 @@ namespace Hearthwick.Dwarves
         }
 
         /// <summary>Its stone as it is drawn from close by (not the snow on it).</summary>
-        IEnumerable<MeshInstance3D> Drawn => GetChildren().Concat(Gate.GetChildren()).OfType<MeshInstance3D>().Where(m => m.VisibilityParent != null && !m.VisibilityParent.IsEmpty && !m.Name.ToString().EndsWith("Snow"));
+        IEnumerable<MeshInstance3D> Drawn => GetChildren().Concat(Gate.Drawn).OfType<MeshInstance3D>().Where(m => m.VisibilityParent != null && !m.VisibilityParent.IsEmpty && !m.Name.ToString().EndsWith("Snow"));
 
         public string StateKey => "hold";
         public JsonNode McpState() => Plan == null ? null : new JsonObject
         {
             ["name"] = DwarfHold.Name, ["at"] = new JsonArray(Math.Round(Hold.At.X, 1), Math.Round(Hold.At.Z, 1)),
-            ["distance"] = Math.Round(world.Player.GlobalPosition.DistanceTo(GlobalPosition), 1), ["been"] = Been, ["gate"] = "shut", ["knocks"] = Gate.Knocks, ["saying"] = Gate.Saying,
+            ["distance"] = Math.Round(world.Player.GlobalPosition.DistanceTo(GlobalPosition), 1), ["been"] = Been, ["gate"] = Gate.State, ["knocks"] = Gate.Knocks, ["saying"] = Gate.Saying,
         };
 
         public void RegisterMcp(McpRegistry r)
         {
             r.Add("hold", "Emberhold, the dwarves' castle in the north-west mountains (for tests): where it is, whether the player has found it, its triangles. " +
                 "go: 'way' stands the player where the lantern posts begin, 'causeway' on it between the wardens, 'court' at the court's outer edge, 'gate' before the gate, all facing it. " +
-                "knock: knocks on the gate, as the interact key does there (the answer, 'saying', comes after some three seconds).", S.Object(
+                "knock: knocks on the gate, as the interact key does there (the answer, 'saying', comes after some two seconds, then the gate goes open in some seven; behind it: the tool halls).", S.Object(
                     ("go", S.Str("where to put the player", "way", "causeway", "court", "gate")), ("knock", S.Bool("Knock on the gate.")),
                     ("check", S.Int("Compares what is drawn with what one bumps into (WallsCheck), with rays from this many places (8000 is a good look): holes and invisible walls, their places in the castle's own frame."))), async (c, a) =>
                 {

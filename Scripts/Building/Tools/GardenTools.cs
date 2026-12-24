@@ -15,6 +15,8 @@ namespace Hearthwick.Building
     /// <summary>Drag out a pen of fence or hedge; a click puts up or takes away one piece.</summary>
     public sealed class FenceTool : BuildTool
     {
+        public override bool Offered(LotNode lot) => !lot.Rock;
+
         Edge? pressed;
 
         public FenceTool(BuildController c) : base(c)
@@ -94,6 +96,8 @@ namespace Hearthwick.Building
     /// <summary>Makes a piece of fence a gate, and a gate a piece of fence.</summary>
     public sealed class GateTool : BuildTool
     {
+        public override bool Offered(LotNode lot) => !lot.Rock;
+
         public GateTool(BuildController c) : base(c)
         {
             Id = "Gate"; Name = Loc.N("Gates"); Tab = Loc.N("Gate"); Icon = "gate"; Group = BuildTools.Garden; GroundOnly = true;

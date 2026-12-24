@@ -16,6 +16,8 @@ namespace Hearthwick.Building.Model
         public readonly Action<LotModel, int> Build;
         /// <summary>Built only on a lot in the snow of the north (WorldLayout.Snowy): the igloo.</summary>
         public bool NeedsSnow { get; init; }
+        /// <summary>A home in the rock of the dwarves' halls (RockStyle), and built nowhere else.</summary>
+        public bool Rock { get; init; }
         public Template(string id, string name, Action<LotModel, int> build) { Id = id; Name = name; Build = build; }
     }
 
@@ -28,7 +30,7 @@ namespace Hearthwick.Building.Model
         public static bool Apply(LotModel m, string id, int seed)
         {
             var t = All.Get(id);
-            if (t == null) return false;
+            if (t == null || (id != RandomBuilding.Id && t.Rock != m.Rock)) return false;
             m.Clear();
             t.Build(m, seed);
             if (m.Sea) SeaStyle.Dress(m, seed);
@@ -199,6 +201,7 @@ namespace Hearthwick.Building.Model
             }));
             // the igloo, for lots in the snow only (Model/LotModel.Igloo.cs)
             Add(new Template(Igloo.Id, Loc.N("Igloo"), Igloo.Build) { NeedsSnow = true });
+            foreach (var t in RockStyle.Templates()) Add(t);
             // not ready-made at all: a new building for every seed (the build menu has it apart, on top)
             Add(new Template(RandomBuilding.Id, Loc.N("Random Building"), RandomBuilding.Build));
         }

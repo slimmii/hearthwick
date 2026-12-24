@@ -9,7 +9,8 @@ namespace Hearthwick.Art
     public static class Mat
     {
         static Shader toon;
-        static readonly Dictionary<string, ShaderMaterial> cache = new();
+        // (meshes are made off the main thread too, and look their materials up here)
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ShaderMaterial> cache = new();
 
         public static Shader ToonShader => toon ??= Surface("res://Shaders/toon.gdshader");
 
@@ -44,7 +45,7 @@ namespace Hearthwick.Art
             lock (patterns) patterns.TryGetValue(k, out pattern);
             var finish = pattern switch
             {
-                "stone" or "brick" or "cobble" or "slate" => Finish.Stone, "planks" or "boards" or "shingles" => Finish.Wood, "rooftiles" => Finish.Clay,
+                "stone" or "brick" or "cobble" or "slate" or "ashlar" or "slabs" => Finish.Stone, "planks" or "boards" or "shingles" => Finish.Wood, "rooftiles" => Finish.Clay,
                 "chainmail" => Finish.Metal, "weave" or "quilt" => Finish.Cloth, "scales" => Finish.Wet, "thatch" => Finish.Straw, _ => Finish.Auto,
             };
             return new Traits(isToon, isToon && Num("pattern_mix") <= 0f, finish, !shines && (isToon || file is "res://Shaders/foliage.gdshader" or "res://Shaders/sealife.gdshader"));

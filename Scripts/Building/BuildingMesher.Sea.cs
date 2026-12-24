@@ -32,7 +32,7 @@ namespace Hearthwick.Building
         [ThreadStatic] static Trim trimNow;
         static Trim Made => trimNow ?? LandTrim;
         /// <summary>From here on build with what goes with this room's outside walls (null: the land's).</summary>
-        static void MadeFor(Room room) => trimNow = room != null && Styles.IsSeaWall(room.WallStyle) ? SeaTrim : LandTrim;
+        static void MadeFor(Room room) => trimNow = room != null && Styles.IsSeaWall(room.WallStyle) ? SeaTrim : room?.WallStyle == Styles.Hewn ? RockTrim : LandTrim;
 
         static Color Beam => Made.Beam;
         static Color FoundationC => Made.Stone;

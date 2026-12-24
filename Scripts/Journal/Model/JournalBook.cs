@@ -81,6 +81,8 @@ namespace Hearthwick.Journal
         public static string PeakId(string name) => "peak:" + name;
         /// <summary>The dwarves' castle among the places (Dwarves/DwarfHoldFeature.cs).</summary>
         public const string HoldId = "hold:emberhold";
+        /// <summary>The dwarves' city behind its gate, once one has been down in it.</summary>
+        public const string HallsId = "hold:halls";
         /// <summary>The nereids' palace at sea among the places (Nereids/NereidsFeature.cs).</summary>
         public const string PalaceId = "hold:pearlspire";
         const string OldPalaceId = "hold:tidecoil", OldPalace = "Tidecoil";

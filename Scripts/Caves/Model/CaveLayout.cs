@@ -570,6 +570,8 @@ namespace Hearthwick.Caves
                 });
                 foreach (var l in local) pierced.AddRange(l);
             }
+            // (and where the dwarves' passage runs in from their gate, under the throne: Dwarves/Model/HallsPlan.cs)
+            pierced.AddRange(Hearthwick.Dwarves.Model.HallsPlan.GateCells(Hf));
             foreach (int cell in pierced)
             {
                 int ix = cell % cw, iz = cell / cw;
@@ -608,6 +610,9 @@ namespace Hearthwick.Caves
                 if (x > c.MinX - 1f && x < c.MaxX + 1f && z > c.MinZ - 1f && z < c.MaxZ + 1f && y > c.MinY - 6f && y < c.MaxY + 1f && y < l.Hf.Height(x, z) - 0.2f) return c;
             return null;
         }
+
+        /// <summary>Is (x, y, z) in the dwarves' halls behind their gate (Dwarves/Model/HallsPlan.cs), or within margin of their air?</summary>
+        public static bool InHalls(float x, float y, float z, float margin = 0.4f) => Hearthwick.Dwarves.Model.HallsPlan.Current?.Holds(x, y, z, margin) ?? false;
 
         /// <summary>Is the ground at (x, z) a cave mouth's, not the heightfield's (climbing and the goats keep off it)?</summary>
         public static bool Covered(float x, float z) => CaveLayout.Current?.Covered(x, z) ?? false;

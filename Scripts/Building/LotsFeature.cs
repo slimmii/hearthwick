@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Godot;
 using Hearthwick.Building.Model;
 using Hearthwick.Core;
+using Hearthwick.Dwarves.Model;
 using Hearthwick.Mcp;
 using Hearthwick.World;
 using S = Hearthwick.Mcp.McpSchema;
@@ -30,15 +31,25 @@ namespace Hearthwick.Building
         {
             world = w;
             foreach (var site in WorldLayout.Lots) AddLot(site, rebuild: false);
+            // (the dwarves' homes in the rock: they sleep until somebody comes there, LotNode.Rock.cs)
+            w.AddChild(Halls = new Node3D { Name = "HallsLots", Visible = false });
+            if (HallsPlan.Get(w.HF) is { } plan)
+                foreach (var site in plan.Homes) AddLot(site, rebuild: false);
             Build = new BuildController { Name = "BuildController" };
             AddChild(Build);
         }
 
-        /// <summary>Puts a lot in the world (its pad height in HF.LotHeight), empty.</summary>
+        /// <summary>What the lots in the dwarves' halls hang under: shown while the camera is in there (Dwarves/HallsFeature.cs), stepped
+        /// while a player is.</summary>
+        public Node3D Halls { get; private set; }
+        public bool StepHalls;
+
+        /// <summary>Puts a lot in the world (its pad height in HF.LotHeight; one in the halls lies at its street's), empty.</summary>
         public LotNode AddLot(LotSite site, bool rebuild = true)
         {
             var lot = new LotNode();
-            AddChild(lot);
+            if (site.Halls) world.HF.LotHeight[site.Id] = HallsPlan.Get(world.HF)?.StreetOf(site) ?? 0f;
+            (site.Halls ? Halls : this).AddChild(lot);
             lot.Setup(site, world.HF.LotHeight[site.Id]);
             if (rebuild) lot.Rebuild();
             Lots.Add(lot);
@@ -65,6 +76,7 @@ namespace Hearthwick.Building
                 if (lot.Site.Template != null) Templates.Apply(lot.Model, lot.Site.Template, seed++);
                 lot.Rebuild();
             }
+            Villagers.ResidentsFeature.Settle(Lots.Where(l => l.Rock && l.Site.Template != null));
         }
 
         public JsonNode Save()
@@ -77,6 +89,8 @@ namespace Hearthwick.Building
         public void Load(JsonNode data)
         {
             int seed = 1;
+            // (a world from before the dwarves opened their gate: they live in there too)
+            var settle = Lots.Where(l => l.Rock && l.Site.Template != null && data?[l.Site.Id] is not JsonObject).ToList();
             foreach (var lot in Lots)
             {
                 seed++;
@@ -93,6 +107,7 @@ namespace Hearthwick.Building
                 }
                 lot.Rebuild();
             }
+            Villagers.ResidentsFeature.Settle(settle);
         }
 
         public void EnterBuild(LotNode lot) => Build.Enter(lot);
@@ -154,7 +169,7 @@ namespace Hearthwick.Building
             }
             return new JsonObject
             {
-                ["id"] = lot.Site.Id, ["name"] = lot.Site.Name, ["w"] = m.W, ["d"] = m.D, ["snowy"] = lot.Snowy, ["far_triangles"] = lot.FarTriangles, ["rooms"] = rooms,
+                ["id"] = lot.Site.Id, ["name"] = lot.Site.Name, ["w"] = m.W, ["d"] = m.D, ["snowy"] = lot.Snowy, ["halls"] = lot.Rock, ["far_triangles"] = lot.FarTriangles, ["rooms"] = rooms,
                 ["doors"] = m.Openings.Count(o => o.Value.Kind == "door") + m.ArcOpenings.Count(o => o.Value.Kind == "door"),
                 ["windows"] = m.Openings.Count(o => o.Value.Kind == "window") + m.ArcOpenings.Count(o => o.Value.Kind == "window"),
                 ["props"] = m.Props.Count, ["fences"] = m.Fences.Count, ["gates"] = m.Fences.Count(f => f.Value.Gate), ["pens"] = m.Pens().Count, ["roof"] = $"{m.RoofShape} {m.RoofMaterial} {m.RoofColor}", ["top_level"] = m.TopLevel,
@@ -163,7 +178,7 @@ namespace Hearthwick.Building
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("lot_list", "Every building lot: id, name, region, world centre, size in tiles (1 tile = 1.5 m), which way its front faces, " +
+            r.AddSync("lot_list", "Every building lot (halls=true: carved out of the rock in the dwarves' halls): id, name, region, world centre, size in tiles (1 tile = 1.5 m), which way its front faces, " +
                 "what is built, and custom=true for plots the player marked out. Lot coordinates: tiles (x, z) with z = 0 the front edge at the road.", S.Object(), (c, a) =>
             {
                 var arr = new JsonArray();
@@ -404,6 +419,8 @@ namespace Hearthwick.Building
                     bool random = string.Equals(id, RandomBuilding.Id, StringComparison.OrdinalIgnoreCase);
                     int seed = a.OptInt("seed") ?? (random ? System.Environment.TickCount : 1);
                     if (Templates.All.Get(id) is { NeedsSnow: true } && !lot.Snowy) throw new McpToolException($"the template '{id}' is built only in the snow of the north: pick a lot there (lot_list 'snowy', or a plot north of the snow line)");
+                    if (!random && Templates.All.Get(id) is { } known && known.Rock != lot.Rock) throw new McpToolException(lot.Rock ? $"in the rock of the halls only the dwarves' homes are carved: {string.Join(", ", Templates.All.All.Where(t => t.Rock).Select(t => t.Id))}, or random"
+                        : $"the template '{id}' is carved only out of the rock of the dwarves' halls (lot_list 'halls')");
                     return Edit(lot, m => !Templates.Apply(m, id, seed) ? throw new McpToolException("unknown template")
                         : random ? new JsonObject { ["template"] = id, ["seed"] = seed, ["built"] = RandomBuilding.Describe(m) } : (JsonNode)id);
                 }, mutates: true);
@@ -523,7 +540,7 @@ namespace Hearthwick.Building
             if (world.Player == null) return;
             Vector3 here = world.Player.GlobalPosition, eye = world.Cam.Camera.GlobalPosition;
             bool night = world.Time.Night > 0.35f;
-            foreach (var lot in Lots) lot.Step((float)dt, world, here, eye, night);
+            foreach (var lot in Lots) if (!lot.Rock || StepHalls || lot.PlayerInside) lot.Step((float)dt, world, here, eye, night);
         }
     }
 }

@@ -31,6 +31,7 @@ namespace Hearthwick.Characters
         /// <summary>The upper arm, hanging from the shoulder pivot: a shoulder ball and the sleeve down to the elbow.</summary>
         public static void BuildUpperArm(MeshBuilder b, Appearance a, OutfitPart o, int side)
         {
+            if (o == DwarfWear) { DwarfUpperArm(b, a, side); return; }
             var sleeve = o.Sleeve(a);
             var fore = o.Forearm?.Invoke(a);
             if (a.Elf != null) BuildElfSleeve(b, a, wrist: false);
@@ -75,6 +76,7 @@ namespace Hearthwick.Characters
         /// <summary>The forearm from the elbow pivot: the elbow ball, the forearm, a cuff and the hand.</summary>
         public static void BuildForearm(MeshBuilder b, Appearance a, OutfitPart o, int side)
         {
+            if (o == DwarfWear) { DwarfForearm(b, a, side); return; }
             var sleeve = o.Sleeve(a);
             var fore = o.WideSleeves ? sleeve : o.Forearm?.Invoke(a) ?? sleeve;
             var wrist = new Vector3(0, -ForearmLen, 0);
@@ -125,6 +127,7 @@ namespace Hearthwick.Characters
         /// <summary>The thigh from the hip pivot: a hip ball (inside the body) and the thigh down to the knee.</summary>
         public static void BuildThigh(MeshBuilder b, Appearance a, OutfitPart o, int side)
         {
+            if (o == DwarfWear) { DwarfThigh(b, a); return; }
             var c = o.Legs(a);
             Patterned(b, o.LegPattern, () =>
             {
@@ -137,6 +140,7 @@ namespace Hearthwick.Characters
         /// <summary>The shin from the knee pivot: the knee ball, the shin, and the top of the footwear (boot shafts, cuffs).</summary>
         public static void BuildShin(MeshBuilder b, Appearance a, OutfitPart o, int side)
         {
+            if (o == DwarfWear) { DwarfShin(b, a, side); return; }
             var legs = o.Legs(a);
             var c = o.Shin?.Invoke(a) ?? legs;
             var ankle = new Vector3(0, -ShinLen, 0);
@@ -208,6 +212,7 @@ namespace Hearthwick.Characters
         /// <summary>A shoe under the ankle pivot: a rounded upper on a darker sole, by style.</summary>
         public static void BuildFoot(MeshBuilder b, Appearance a, OutfitPart o, int side)
         {
+            if (o == DwarfWear) { DwarfFoot(b, a, side); return; }
             if (o.Shoes == "leaf") { BuildLeafShoe(b); return; }
             var shoe = a.ShoeC;
             float sy = SoleY;

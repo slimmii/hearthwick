@@ -73,6 +73,7 @@ namespace Hearthwick.Agents
         static string GroundAt(GameWorld w, float x, float z)
         {
             var p = new P2(x, z);
+            if (InHalls(w)) return "the stone floor of the dwarves' halls";
             float h = w.Terrain.HeightAt(x, z), water = w.Terrain.WaterAt(x, z);
             float depth = float.IsNaN(water) ? 0 : water - h;
             if (depth > 0.9f) return "deep water";
@@ -84,6 +85,10 @@ namespace Hearthwick.Agents
             if (WorldLayout.NearestLot(p, out float ld) is LotSite l && ld < 0.3f) return $"the lot {l.Id} ({l.Name})";
             return WorldLayout.Snow(x, z) > 0.5f ? "snow" : "grass";
         }
+
+        /// <summary>Is the agent in the dwarves' halls, under the mountain (where the ground and the region say nothing)?</summary>
+        static bool InHalls(GameWorld w) => w.Feature<Dwarves.HallsFeature>()?.In(w.Player.GlobalPosition) ?? false;
+        static string RegionOf(GameWorld w, Vector3 p) => w.Feature<Dwarves.HallsFeature>() is { } h && h.In(p) ? $"{Dwarves.Model.HallsPlan.Name}: {h.Where(p)}" : WorldLayout.RegionAt(new P2(p.X, p.Z));
 
         // ---- the named places of the world
 
@@ -122,7 +127,12 @@ namespace Hearthwick.Agents
             if (w.Feature<Shack.ShackFeature>() is { Spot: not null } sh)
                 l.Add(new Place("landmark", "Nerissa's shack", "shack", G(sh.Spot.Foot), "on the beach; Nerissa knows about the sea: walk up the stairs and interact; once you have met her she buys things too (trader_list)"));
             if (w.Feature<Dwarves.DwarfHoldFeature>() is { Plan: not null } dh)
-                l.Add(new Place("landmark", DwarfHold.Name, "hold", dh.Spot(0f, 0.6f), "the dwarves' castle in the north-west mountains; its gate is shut: interact knocks on it"));
+                l.Add(new Place("landmark", DwarfHold.Name, "hold", dh.Spot(0f, 0.6f), "the dwarves' castle in the north-west mountains; its gate is shut: interact knocks on it and it opens onto their city in the mountain"));
+            if (w.Feature<Dwarves.HallsFeature>() is { Plan: not null } hs)
+            {
+                l.Add(new Place("landmark", Dwarves.Model.HallsPlan.Name, "halls", hs.At(0f, 0f, Dwarves.Model.HallsPlan.PlazaZ - 14f), "the dwarves' city in the mountain, behind Emberhold's gate (knock); its free rock can be carved into homes (plot_create with halls) and furnished; lot_list has the dwarves' homes"));
+                l.Add(new Place("landmark", "the great forge", "halls_forge", hs.At(0f, 0f, 106f), "at the far end of the dwarves' city"));
+            }
             if (w.Feature<Nereids.NereidsFeature>() is { Plan: not null } nh)
                 l.Add(new Place("landmark", NereidPalace.Name, "nereids", nh.OverGate, "the nereids' palace under the sea in its south-east corner, round a great trident that stands out of the water on its island: row or swim there and dive (Ctrl) some 35 m down to its gate; it is shut: interact knocks on it"));
             foreach (var t in Trade.Model.TraderSpots.Get(w.HF))
@@ -160,6 +170,13 @@ namespace Hearthwick.Agents
                     }
                 }
             // lots: in front of the lot, by its sign
+            var rooms = w.Feature<Dwarves.HallsFeature>()?.Rooms.ToList();
+            if ((rooms?.FirstOrDefault(l => Is(l.Site.Id) || Is(l.Site.Name)) ?? rooms?.FirstOrDefault(l => Has(l.Site.Name) && q.Length > 3)) is { } home)
+            {
+                var fr = WorldLayout.FrontDir(home.Site.Turns);
+                var at = home.InteractPoint + new Vector3(fr.X, 0f, fr.Z) * 0.9f;
+                return (() => at, $"the home {home.Site.Id} ({home.Site.Name})", 1.5f);
+            }
             var site = WorldLayout.Lots.FirstOrDefault(l => Is(l.Id) || Is(l.Name)) ?? WorldLayout.Lots.FirstOrDefault(l => Has(l.Name) && q.Length > 3);
             if (site != null)
             {
@@ -200,7 +217,7 @@ namespace Hearthwick.Agents
                         ["position"] = McpCtx.V3(me),
                         ["facing"] = CompassName(YawBearing(facing)),
                         ["facing_bearing"] = R(YawBearing(facing), 0),
-                        ["where"] = WorldLayout.RegionAt(new P2(me.X, me.Z)),
+                        ["where"] = RegionOf(w, me),
                         ["ground"] = GroundAt(w, me.X, me.Z),
                         ["mode"] = w.Mode.ToString(),
                     };
@@ -342,7 +359,13 @@ namespace Hearthwick.Agents
                         else
                         {
                             float x = (float)a.ReqNum("x"), z = (float)a.ReqNum("z");
+                            // (under the mountain: the floor at the walker's own height, or the highest one there)
                             var at = w.Terrain.OnGround(x, z);
+                            if (InHalls(w) && w.Feature<Dwarves.HallsFeature>().Plan is { } city)
+                            {
+                                float y = city.FloorAt(x, w.Player.GlobalPosition.Y, z);
+                                if (!float.IsNaN(y)) at = new Vector3(x, y, z);
+                            }
                             t = (() => at, $"({x:0}, {z:0})", 1.5f);
                         }
                         f.Nav.Go(t.At, (float)a.Num("within", t.Within), PaceArg(a), t.Name);
@@ -360,7 +383,7 @@ namespace Hearthwick.Agents
                         ["state"] = f.Nav.State.ToString().ToLowerInvariant(),
                         ["to"] = f.Nav.TargetName,
                         ["at"] = McpCtx.V3(me),
-                        ["where"] = WorldLayout.RegionAt(new P2(me.X, me.Z)),
+                        ["where"] = RegionOf(w, me),
                         ["walked_m"] = R(Flat(me - start), 0),
                         ["seconds"] = R((Godot.Time.GetTicksMsec() - t0) / 1000f),
                     };
@@ -530,12 +553,7 @@ namespace Hearthwick.Agents
                         catch (Exception e) { GD.PrintErr($"[agent] {file}: {e.Message}"); }
                     }
                     look ??= Appearance.Random(new Random(a.OptInt("look_seed") ?? StableHash(name)));
-                    if (a.Obj("appearance") is JsonObject ap)
-                    {
-                        var j = look.ToJson();
-                        foreach (var kv in ap) j[kv.Key] = kv.Value?.DeepClone();
-                        look = Appearance.FromJson(j);
-                    }
+                    if (a.Obj("appearance") is JsonObject ap) look = look.With(ap);
                     look.Name = name;
                     f.IdentityFile = file;
                     SaveSystem.PathOverride = file;
@@ -554,7 +572,7 @@ namespace Hearthwick.Agents
                     return McpToolResult.Compact(new JsonObject
                     {
                         ["joined"] = net.ServerName, ["name"] = net.MyName, ["position"] = McpCtx.V3(me),
-                        ["where"] = WorldLayout.RegionAt(new P2(me.X, me.Z)),
+                        ["where"] = RegionOf(w, me),
                         ["players"] = new JsonArray(net.Others.Select(o => (JsonNode)o.PlayerName).ToArray()),
                         ["look"] = look.ToJson(),
                         ["next"] = "look around (look), see the world (places), walk (walk_to), say hello (say)",

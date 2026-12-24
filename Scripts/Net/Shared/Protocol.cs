@@ -17,8 +17,9 @@ namespace Hearthwick.Net
 {
     public static class NetInfo
     {
-        /// <summary>Bumped whenever a message changes shape; the server refuses another version.</summary>
-        public const int ProtocolVersion = 10;
+        /// <summary>Bumped whenever a message changes shape, or the world two games share is another one (11: the halls of
+        /// Emberhold and their lots); the server refuses another version.</summary>
+        public const int ProtocolVersion = 11;
         /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;

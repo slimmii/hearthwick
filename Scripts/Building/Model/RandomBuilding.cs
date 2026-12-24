@@ -19,12 +19,15 @@ namespace Hearthwick.Building.Model
 
         // the sizes of the palettes (Art/Palette.cs, which the model cannot see; the mesher wraps an index past the end)
         const int WallPaints = 12, RoofPaints = 10, Fabrics = 16;
+        /// <summary>(the floors a roll picks from: what came later stays out, so a seed stays the same building)</summary>
+        static readonly string[] LandFloors = Styles.Floors.Select(f => f.Id).Where(id => !Styles.ForRock(id)).ToArray();
         /// <summary>A roll that comes out wrong (shut in, or nothing left of it) is rolled again, this often at most.</summary>
         const int Attempts = 12;
 
         /// <summary>Builds on the lot (emptied first). The same seed gives the same building on the same lot.</summary>
         public static void Build(LotModel m, int seed)
         {
+            if (m.Rock) { RockStyle.Roll(m, seed); return; }
             if (m.W >= 4 && m.D >= 4)
                 for (int attempt = 0; attempt < Attempts; attempt++)
                 {
@@ -286,7 +289,7 @@ namespace Hearthwick.Building.Model
             /// <summary>What a room is for: any type, the ones the house has already a little less likely.</summary>
             string RoomType(int level, int tiles)
             {
-                var all = RoomTypes.All.All;
+                var all = RoomTypes.All.All.Where(t => !t.Rock).ToList();   // (a seed stays the same building)
                 var w = new double[all.Count];
                 for (int i = 0; i < all.Count; i++)
                 {
@@ -642,7 +645,7 @@ namespace Hearthwick.Building.Model
                 {
                     if (owner.TryGetValue(id, out var o)) { room.WallStyle = o.B.Wall[o.Level]; room.WallColor = o.B.Color[o.Level]; }
                     if (Chance(0.5)) room.InteriorColor = rnd.Next(WallPaints);
-                    if (Chance(0.35)) { room.FloorStyle = Pick(Styles.Floors).Id; room.FloorColor = rnd.Next(WallPaints); }
+                    if (Chance(0.35)) { room.FloorStyle = Pick(LandFloors); room.FloorColor = rnd.Next(WallPaints); }
                 }
                 m.RoofShape = Styles.RoofShapes[Weighted(Styles.RoofShapes.Select(s => s.Id == "gable" ? 0.45 : s.Id == "hip" ? 0.35 : 0.2).ToArray())].Id;
                 m.RoofMaterial = Pick(Styles.LandRoofs);

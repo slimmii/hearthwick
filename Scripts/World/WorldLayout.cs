@@ -33,6 +33,9 @@ namespace Hearthwick.World
         public string Region = "Hearthwick";
         /// <summary>Marked out by the player (Plots.cs), not part of the generated world.</summary>
         public bool Custom;
+        /// <summary>Carved into the rock of the dwarves' halls (Dwarves/Model/HallsPlan.cs), deep under the mountains' ground: never in
+        /// WorldLayout.Lots.</summary>
+        public bool Halls;
     }
 
     public sealed class Road

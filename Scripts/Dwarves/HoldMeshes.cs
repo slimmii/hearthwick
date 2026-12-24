@@ -129,7 +129,7 @@ namespace Hearthwick.Dwarves
 
         /// <summary>What one bumps into is being built: the same surfaces without their courses, and without what lies on them
         /// (windows, runes, cracks).</summary>
-        static bool solid;
+        [ThreadStatic] static bool solid;
 
         /// <summary>The faces of a part, for the collision.</summary>
         public static Vector3[] Solid(Action<MeshBuilder> shape)
@@ -379,63 +379,28 @@ namespace Hearthwick.Dwarves
         /// <summary>The gate, shut: two bronze leaves, the lock's wheel over the seam with its bolts run home, a medallion over it.</summary>
         public static void Gate(MeshBuilder b)
         {
+            GateHead(b);
+            foreach (int s in Sides) { GateLeaf(b, s); GateWheel(b, s); }
+        }
+
+        const float LeafTop = Spring - 0.35f, WheelUp = 5.4f;
+        /// <summary>How high the lock's wheel sits, how far a leaf slides into the wall to open the gate.</summary>
+        public const float WheelY = WheelUp * GateScale, LeafAway = R2 * GateScale + 0.1f;
+        /// <summary>A leaf as a box one bumps into: its height, its front and its back.</summary>
+        public const float LeafHigh = LeafTop * GateScale, LeafFront = DoorZ - 0.5f, LeafBack = DoorZ + 0.62f;
+
+        /// <summary>What of the gate stays: the field under the arch with its medallion, the lintel over the leaves.</summary>
+        public static void GateHead(MeshBuilder b)
+        {
             using var large = b.PushXf(Transform3D.Identity.Scaled(Vector3.One * GateScale));
-            const float z = GateZ, top = Spring - 0.35f;
+            const float z = GateZ, top = LeafTop;
             var pts = Arch(R2);
-            Vector3 heart = V(0f, Spring * 0.6f, z), behind = V(0f, Spring * 0.6f, z + 9f);
-            for (int k = 0; k + 1 < pts.Count; k++) Tri(b, heart, At(pts[k], z), At(pts[k + 1], z), Bronze, behind);
-            Tri(b, heart, V(-R2, 0f, z), V(R2, 0f, z), Bronze, behind);
-            b.Box(V(0f, top + 0.2f, z - 0.15f), V(2f * R2, 0.55f, 0.4f), BronzeL);               // the lintel over the leaves
-            b.Box(V(0f, top / 2f, z - 0.02f), V(0.14f, top, 0.12f), Deep);                      // the seam
-            foreach (int s in new[] { -1, 1 })
-            {
-                float cx = s * R2 / 2f;
-                b.Box(V(s * (R2 - 0.2f), top / 2f, z - 0.1f), V(0.4f, top, 0.3f), BronzeD);
-                b.Box(V(s * 0.28f, top / 2f, z - 0.1f), V(0.36f, top, 0.3f), BronzeD);
-                foreach (var (y, h) in new[] { (0.35f, 0.7f), (3.25f, 0.42f), (7.5f, 0.42f), (top - 0.2f, 0.4f) })
-                {
-                    b.Box(V(cx, y, z - 0.12f), V(R2 - 0.1f, h, 0.32f), BronzeD);
-                    for (int i = 0; i < 5; i++) b.Cylinder(V(s * (0.55f + i * 0.86f), y, z - 0.26f), V(s * (0.55f + i * 0.86f), y, z - 0.38f), 0.12f, 0.05f, Gold, 6);
-                }
-                // a panel between the straps: a lozenge, and two runes whose strokes glow after dark
-                foreach (var (y0, y1) in new[] { (0.7f, 3.04f), (7.71f, top - 0.4f) })
-                {
-                    float m = (y0 + y1) / 2f, h = (y1 - y0) / 2f - 0.25f;
-                    Vector3[] q = { V(cx - 1.5f, m, z - 0.06f), V(cx, m - h, z - 0.06f), V(cx + 1.5f, m, z - 0.06f), V(cx, m + h, z - 0.06f) };
-                    for (int i = 0; i < 4; i++) Tri(b, q[i], q[(i + 1) % 4], V(cx, m, z - 0.3f), Shade(BronzeL, -0.06f * (i % 3)), V(cx, m, z + 3f));
-                }
-                b.Use(Mat.NightGlow);
-                foreach (float sx in new[] { -0.95f, 0.95f })
-                {
-                    float x = cx + s * 0.35f + sx * 0.75f;
-                    b.Box(V(x, 5.4f, z - 0.05f), V(0.12f, 2.9f, 0.08f), Lit);
-                    b.Beam(V(x, 6.2f, z - 0.05f), V(x - 0.5f, 5.7f, z - 0.05f), 0.12f, 0.08f, Lit);
-                    b.Beam(V(x, 5.1f, z - 0.05f), V(x + 0.5f, 4.6f, z - 0.05f), 0.12f, 0.08f, Lit);
-                }
-                b.Use(Mat.Toon);
-                // a ring to knock with, at the height of those who do
-                b.Cylinder(V(s * 0.28f, 1.5f, z - 0.24f), V(s * 0.28f, 1.5f, z - 0.4f), 0.17f, 0.13f, Gold, 8);
-                var ring = new List<Vector3>();
-                for (int j = 0; j <= 10; j++) ring.Add(V(s * 0.28f + 0.2f * Mathf.Sin(Mathf.Tau * j / 10f), 1.28f - 0.2f * Mathf.Cos(Mathf.Tau * j / 10f), z - 0.4f));
-                b.Tube(ring, 0.035f, Gold, 5, false);
-            }
-            // the lock: a wheel over the seam, its bolts run out into the frame on both sides
-            const float ly = 5.4f;
-            foreach (int s in new[] { -1, 1 })
-                foreach (float dy in new[] { -0.62f, 0.62f })
-                {
-                    b.Box(V(s * 2.7f, ly + dy, z - 0.36f), V(3.8f, 0.3f, 0.26f), Palette.Iron);
-                    b.Box(V(s * (R2 - 0.15f), ly + dy, z - 0.36f), V(0.5f, 0.62f, 0.5f), BronzeL);
-                }
-            b.Cylinder(V(0f, ly, z - 0.1f), V(0f, ly, z - 0.55f), 1.45f, 1.45f, BronzeD, 16, smooth: false);
-            b.Cylinder(V(0f, ly, z - 0.5f), V(0f, ly, z - 0.68f), 1.2f, 1.1f, BronzeL, 16, smooth: false);
-            for (int k = 0; k < 12; k++) { float a = Mathf.Tau * k / 12f; b.Box(V(Mathf.Cos(a) * 1.52f, ly + Mathf.Sin(a) * 1.52f, z - 0.33f), V(0.34f, 0.34f, 0.4f), BronzeD); }
-            b.Cylinder(V(0f, ly, z - 0.66f), V(0f, ly, z - 0.8f), 0.5f, 0.42f, Gold, 8, smooth: false);
-            for (int k = 0; k < 6; k++)
-            {
-                float a = Mathf.Tau * k / 6f, c = Mathf.Cos(a), s = Mathf.Sin(a);
-                b.Beam(V(c * 0.5f, ly + s * 0.5f, z - 0.7f), V(c * 1.08f, ly + s * 1.08f, z - 0.7f), 0.16f, 0.12f, BronzeD);
-            }
+            Vector3 heart = V(0f, Spring + 1.5f, z), behind = V(0f, Spring, z + 9f);
+            Vector3 was = V(-R2, top, z);
+            for (int k = 2; k + 2 < pts.Count; k++) { var p = At(pts[k], z); Tri(b, heart, was, p, Bronze, behind); was = p; }
+            Tri(b, heart, was, V(R2, top, z), Bronze, behind);
+            Tri(b, heart, V(-R2, top, z), V(R2, top, z), Bronze, behind);
+            b.Box(V(0f, top + 0.2f, z - 0.05f), V(2f * R2, 0.55f, 0.6f), BronzeL);               // the lintel over the leaves
             // the medallion under the arch: rings, rays, a hammer upright in the middle
             const float my = Spring + 1.95f, mr = 1.95f;
             b.Cylinder(V(0f, my, z - 0.02f), V(0f, my, z - 0.4f), mr, mr, BronzeL, 20, smooth: false);
@@ -448,6 +413,96 @@ namespace Hearthwick.Dwarves
             b.Cylinder(V(0f, my, z - 0.42f), V(0f, my, z - 0.54f), mr * 0.48f, mr * 0.48f, Bronze, 12, smooth: false);
             b.Box(V(0f, my - 0.1f, z - 0.6f), V(0.18f, 1.2f, 0.16f), Gold);
             b.Box(V(0f, my + 0.42f, z - 0.62f), V(0.95f, 0.42f, 0.24f), Gold);
+        }
+
+        /// <summary>One of its leaves (s: its side), with its half of the bolts. It slides away into the wall.</summary>
+        public static void GateLeaf(MeshBuilder b, int s)
+        {
+            using var large = b.PushXf(Transform3D.Identity.Scaled(Vector3.One * GateScale));
+            const float z = GateZ, top = LeafTop, back = GateZ + 0.36f;
+            float cx = s * R2 / 2f;
+            var mid = V(cx, top / 2f, (z + back) / 2f);
+            Quad(b, V(0f, 0f, z), V(s * R2, 0f, z), V(s * R2, top, z), V(0f, top, z), Bronze, mid);
+            Quad(b, V(0f, 0f, back), V(s * R2, 0f, back), V(s * R2, top, back), V(0f, top, back), Bronze, mid);
+            Quad(b, V(0f, 0f, z), V(0f, 0f, back), V(0f, top, back), V(0f, top, z), BronzeD, mid);
+            b.Box(V(s * 0.035f, top / 2f, z - 0.02f), V(0.07f, top, 0.12f), Deep);                      // the seam
+            b.Box(V(s * (R2 - 0.2f), top / 2f, z - 0.1f), V(0.4f, top, 0.3f), BronzeD);
+            b.Box(V(s * 0.28f, top / 2f, z - 0.1f), V(0.36f, top, 0.3f), BronzeD);
+            foreach (var (y, h) in new[] { (0.35f, 0.7f), (3.25f, 0.42f), (7.5f, 0.42f), (top - 0.2f, 0.4f) })
+            {
+                b.Box(V(cx, y, z - 0.12f), V(R2 - 0.1f, h, 0.32f), BronzeD);
+                b.Box(V(cx, y, back + 0.04f), V(R2 - 0.1f, h, 0.16f), BronzeD);
+                for (int i = 0; i < 5; i++) b.Cylinder(V(s * (0.55f + i * 0.86f), y, z - 0.26f), V(s * (0.55f + i * 0.86f), y, z - 0.38f), 0.12f, 0.05f, Gold, 6);
+            }
+            // a panel between the straps: a lozenge, and two runes whose strokes glow after dark
+            foreach (var (y0, y1) in new[] { (0.7f, 3.04f), (7.71f, top - 0.4f) })
+            {
+                float m = (y0 + y1) / 2f, h = (y1 - y0) / 2f - 0.25f;
+                foreach (int f in Sides)
+                {
+                    float zf = f > 0 ? z - 0.06f : back + 0.02f, zp = f > 0 ? z - 0.3f : back + 0.2f;
+                    Vector3[] q = { V(cx - 1.5f, m, zf), V(cx, m - h, zf), V(cx + 1.5f, m, zf), V(cx, m + h, zf) };
+                    for (int i = 0; i < 4; i++) Tri(b, q[i], q[(i + 1) % 4], V(cx, m, zp), Shade(BronzeL, -0.06f * (i % 3)), V(cx, m, f > 0 ? z + 3f : z - 3f));
+                }
+            }
+            b.Use(Mat.NightGlow);
+            foreach (float sx in new[] { -0.95f, 0.95f })
+            {
+                float x = cx + s * 0.35f + sx * 0.75f;
+                b.Box(V(x, 5.4f, z - 0.05f), V(0.12f, 2.9f, 0.08f), Lit);
+                b.Beam(V(x, 6.2f, z - 0.05f), V(x - 0.5f, 5.7f, z - 0.05f), 0.12f, 0.08f, Lit);
+                b.Beam(V(x, 5.1f, z - 0.05f), V(x + 0.5f, 4.6f, z - 0.05f), 0.12f, 0.08f, Lit);
+            }
+            b.Use(Mat.Toon);
+            // a ring to knock with, at the height of those who do
+            b.Cylinder(V(s * 0.28f, 1.5f, z - 0.24f), V(s * 0.28f, 1.5f, z - 0.4f), 0.17f, 0.13f, Gold, 8);
+            var ring = new List<Vector3>();
+            for (int j = 0; j <= 10; j++) ring.Add(V(s * 0.28f + 0.2f * Mathf.Sin(Mathf.Tau * j / 10f), 1.28f - 0.2f * Mathf.Cos(Mathf.Tau * j / 10f), z - 0.4f));
+            b.Tube(ring, 0.035f, Gold, 5, false);
+            // the bolts, run out into the frame
+            foreach (float dy in new[] { -0.62f, 0.62f })
+            {
+                b.Box(V(s * 2.7f, WheelUp + dy, z - 0.36f), V(3.8f, 0.3f, 0.26f), Palette.Iron);
+                b.Box(V(s * (R2 - 0.15f), WheelUp + dy, z - 0.36f), V(0.5f, 0.62f, 0.5f), BronzeL);
+            }
+        }
+
+        /// <summary>A leaf's half of the lock's wheel, which turns before the leaves part.</summary>
+        public static void GateWheel(MeshBuilder b, int s)
+        {
+            using var large = b.PushXf(Transform3D.Identity.Scaled(Vector3.One * GateScale));
+            const float z = GateZ, ly = WheelUp;
+            void Half(float z0, float z1, float r0, float r1, Color c, int seg)
+            {
+                var mid = V(s * r0 * 0.4f, ly, z0);
+                Vector3 P(int k, float r, float at) { float a = Mathf.Pi * (k / (float)seg - 0.5f); return V(s * Mathf.Cos(a) * r, ly + Mathf.Sin(a) * r, at); }
+                for (int k = 0; k < seg; k++)
+                {
+                    Quad(b, P(k, r0, z0), P(k + 1, r0, z0), P(k + 1, r1, z1), P(k, r1, z1), c, mid);
+                    Tri(b, V(0f, ly, z1), P(k, r1, z1), P(k + 1, r1, z1), c, V(0f, ly, z1 + 9f));
+                }
+                Quad(b, V(0f, ly - r0, z0), V(0f, ly + r0, z0), V(0f, ly + r1, z1), V(0f, ly - r1, z1), c.Darkened(0.2f), mid);
+            }
+            Half(z - 0.1f, z - 0.55f, 1.45f, 1.45f, BronzeD, 8);
+            Half(z - 0.5f, z - 0.68f, 1.2f, 1.1f, BronzeL, 8);
+            Half(z - 0.66f, z - 0.8f, 0.5f, 0.42f, Gold, 4);
+            for (int k = 0; k < 12; k++) { float a = Mathf.Tau * (k + 0.5f) / 12f; if (Mathf.Cos(a) * s > 0f) b.Box(V(Mathf.Cos(a) * 1.52f, ly + Mathf.Sin(a) * 1.52f, z - 0.33f), V(0.34f, 0.34f, 0.4f), BronzeD); }
+            for (int k = 0; k < 6; k++)
+            {
+                float a = Mathf.Tau * k / 6f, c = Mathf.Cos(a), q = Mathf.Sin(a);
+                if (c * s > 0f) b.Beam(V(c * 0.5f, ly + q * 0.5f, z - 0.7f), V(c * 1.08f, ly + q * 1.08f, z - 0.7f), 0.16f, 0.12f, BronzeD);
+            }
+        }
+
+        /// <summary>The corners of what one bumps into of that half.</summary>
+        public static IEnumerable<Vector3> WheelHull(int s)
+        {
+            foreach (var (r, z) in new[] { (1.6f, GateZ), (1.6f, GateZ - 0.55f), (1.1f, GateZ - 0.68f), (0.45f, GateZ - 0.8f) })
+                for (int k = 0; k <= 8; k++)
+                {
+                    float a = Mathf.Pi * (k / 8f - 0.5f);
+                    yield return V(s * Mathf.Cos(a) * r, WheelUp + Mathf.Sin(a) * r, z) * GateScale;
+                }
         }
 
         // ---------------------------------------------------------------- the court, the causeway, the way up

@@ -74,7 +74,10 @@ namespace Hearthwick.Building.Model
         /// <summary>Under water: new rooms and ready-made buildings come in the sea's materials (SeaStyle). Set by whoever keeps
         /// the lot (LotNode: it follows from where the lot lies), so it is in no save.</summary>
         public bool Sea;
-        /// <summary>There: how deep the water over the ground is (a rolled building stays under it; one may build higher).</summary>
+        /// <summary>Carved out of the rock of the dwarves' halls (RockStyle: openings on the street alone, two floors, no garden). Set
+        /// like Sea, and as little saved.</summary>
+        public bool Rock;
+        /// <summary>At sea: how deep the water over the ground is (a rolled building stays under it; one may build higher).</summary>
         public float WaterOver = 100f;
         public string RoofShape = "gable";      // gable | hip | flat
         public string RoofMaterial = "rooftiles";
@@ -180,7 +183,7 @@ namespace Hearthwick.Building.Model
         /// above a room are used. Returns the new room's id, or 0 when no tile could be used.</summary>
         public int AddRoom(int level, Rect r, string type, bool autoOpenings = true)
         {
-            if (level < 0 || level >= MaxLevels) return 0;
+            if (level < 0 || level >= (Rock ? RockStyle.Floors : MaxLevels)) return 0;
             var rt = RoomTypes.GetOrDefault(type);
             int id = nextRoom++;
             int count = 0;
@@ -205,6 +208,7 @@ namespace Hearthwick.Building.Model
                 if (below != null) { Rooms[id].WallStyle = below.WallStyle == "stone" ? "timber" : below.WallStyle; Rooms[id].WallColor = below.WallColor; }
             }
             if (Sea) SeaStyle.NewRoom(this, Rooms[id]);
+            if (Rock) RockStyle.NewRoom(this, Rooms[id]);
             Cleanup();
             RoundLikeBelow(id, level);
             if (autoOpenings) AutoOpenings(id);
@@ -249,6 +253,7 @@ namespace Hearthwick.Building.Model
             {
                 if (!IsWall(e)) Openings.Remove(e);
                 else if (Openings[e].Kind == "window" && !IsExterior(e)) Openings.Remove(e);
+                else if (Rock && IsExterior(e) && !RockStyle.Opens(e, Openings[e].Kind)) Openings.Remove(e);
             }
             Props.RemoveAll(p => !PropFits(p, ignoreOverlap: true));
             CleanupFences();
@@ -269,6 +274,7 @@ namespace Hearthwick.Building.Model
         {
             if (!IsWall(e) || ArcCovers(e)) return false;
             if (kind == "window" && !IsExterior(e)) return false;
+            if (Rock && IsExterior(e) && !RockStyle.Opens(e, kind)) return false;
             // no openings where a wall meets the lot's edge sideways (not needed) - any wall edge works
             return true;
         }
@@ -292,7 +298,7 @@ namespace Hearthwick.Building.Model
             var round = RoundOf(roomId);
             if (round is Round rnd) AutoArcOpenings(rnd);
             var walls = WallsOfRoom(roomId).Where(e => !ArcCovers(e)).ToList();
-            var ext = walls.Where(IsExterior).ToList();
+            var ext = walls.Where(IsExterior).Where(e => !Rock || RockStyle.Front(e)).ToList();
             bool HasDoorOut() => ext.Any(e => Openings.TryGetValue(e, out var o) && o.Kind == "door")
                 || (round is Round rr && ArcOpenings.Any(o => o.Value.Kind == "door" && o.Key.Level == rr.Level && o.Key.Cx == rr.Cx && o.Key.Cz == rr.Cz));
             if (level == 0 && !HasDoorOut() && ext.Count > 0 && !BuildingHasDoorOut(roomId))
@@ -400,7 +406,7 @@ namespace Hearthwick.Building.Model
             {
                 if (!InBounds(x, z)) return false;
                 int r = RoomAt(p.Level, x, z);
-                if (r == 0 && (p.Level > 0 || info.Place == PropPlace.Indoor || info.Place == PropPlace.Wall)) return false;
+                if (r == 0 && (p.Level > 0 || Rock || info.Place == PropPlace.Indoor || info.Place == PropPlace.Wall)) return false;
                 if (r != 0 && info.Place == PropPlace.Outdoor) return false;
                 if (room == -1) room = r; else if (room != r && info.Place != PropPlace.Outdoor) return false;
             }
@@ -604,7 +610,12 @@ namespace Hearthwick.Building.Model
             return m;
         }
 
-        public LotModel Clone() => FromJson(ToJson());
+        public LotModel Clone()
+        {
+            var m = FromJson(ToJson());
+            (m.Sea, m.WaterOver, m.Rock) = (Sea, WaterOver, Rock);   // (what the lot says of it, in no save)
+            return m;
+        }
 
         /// <summary>Roof regions: tiles of a level with a room and nothing above, split into rectangles (greedy, largest
         /// rows first) so each gets its own roof; adjacent rectangles of one building cross like real roofs.</summary>

@@ -15,7 +15,7 @@ namespace Hearthwick.Characters
 
         static string Sided(string part, int side) => part + (side < 0 ? "L" : "R");
 
-        static (float W, float D) Torso(Appearance a) => (TorsoW * Mathf.Clamp(a.Build, 0.8f, 1.3f), TorsoD * Mathf.Lerp(1f, a.Build, 0.5f));
+        internal static (float W, float D) Torso(Appearance a) => (TorsoW * Mathf.Clamp(a.Build, 0.8f, 1.3f), TorsoD * Mathf.Lerp(1f, a.Build, 0.5f));
 
         static ExtraPart ExtraOf(Appearance a)
         {
@@ -47,6 +47,7 @@ namespace Hearthwick.Characters
         /// <summary>One part of a look (any thread, once its materials exist).</summary>
         static MeshBuilder BuildPart(string part, Appearance a, Action<string> mark = null)
         {
+            using var jaw = a.Dwarf ? HeadShape.Jaw(a.Woman ? 0.075f : 0.035f) : null;
             var outfit = OutfitOf(a);
             var extra = ExtraOf(a);
             var (tw, td) = Torso(a);
@@ -68,6 +69,7 @@ namespace Hearthwick.Characters
                     var tb = Sculpt(a, Finish.Cloth);
                     tb.Coarse = 1;   // (clothing layers are offset from the torso's surface: coarser, they cut through each other)
                     outfit.Build(tb, a, tw, td);
+                    if (DwarfBody(a)) return tb;
                     tb.Cylinder(new Vector3(0, TorsoH - 0.03f, 0), new Vector3(0, TorsoH + 0.06f, 0), 0.056f, 0.054f, a.SkinC, 14, false, false);
                     if (extra.Bone == Bone.Torso) extra.Build(tb, a, tw, td);
                     return tb;
@@ -84,6 +86,7 @@ namespace Hearthwick.Characters
                     {
                         using (hb.Of(Finish.Skin)) HeadShape.Build(hb, a.SkinC, Rich ? Complexion(a) : null);
                         mark?.Invoke("head");
+                        if (a.Dwarf) { hb.Coarse = 1; BuildDwarfHead(hb, a); return hb; }
                         // (the face stays fine: its features are small and lie on the head's true curve)
                         int coarse = hb.Coarse;
                         hb.Coarse = 1;
@@ -104,6 +107,7 @@ namespace Hearthwick.Characters
                         if (extra.Bone == Bone.Head) extra.Build(hb, a, tw, td);
                     }
                     return hb;
+                case "EyesOpen" when a.Dwarf && !a.Woman: return Eye(b => { foreach (float s in new[] { -1f, 1f }) IrisEye(b, a, s, 0.039f, 0.05f); });
                 case "EyesOpen": return Eye(b => Eyes.GetOrFirst(a.Eyes).Build(b, a));
                 case "EyesClosed": return Eye(b => BuildClosedEyes(b, a, false));
                 case "EyesHappy": return Eye(b => BuildClosedEyes(b, a, true));
