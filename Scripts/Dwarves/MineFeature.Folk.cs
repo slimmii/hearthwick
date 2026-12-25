@@ -171,13 +171,25 @@ namespace Hearthwick.Dwarves
             world.Toast(Loc.F("Hold {0} or the left mouse button to break the block before you. Little crystals in the rock mean a gem is near.", GameInput.KeyName(GameInput.Interact)));
         }
 
+        /// <summary>For the minimap; on the map they are the pages' own (HallsFeature.Places).</summary>
         public IEnumerable<MapMark> MapMarks(GameWorld w)
         {
             if (plan == null || !halls.PlayerIn) yield break;
-            yield return new MapMark(At(MP.LiftX, PlayerIn ? MP.StationY : 0f, MP.LiftZ), Loc.T("The mine's lift"), "mine_lift", MapSign.Twinkle);
-            if (PlayerIn) yield break;
-            yield return new MapMark(At(MP.SmithX, 0f, MP.SmithZ), $"{Toolsmith}, {Loc.T(tinna.Trade)}", "mine_smith", MapSign.Shop);
-            yield return new MapMark(At(MP.DealerX, 0f, MP.DealerZ), $"{kaupi.Look.Name}, {Loc.T(kaupi.Trade)}", TradersFeature.MarkOf(Market.Traders.Get(Market.Provisioner)), MapSign.Wagon);
+            foreach (var p in PlayerIn ? PlacesBelow() : PlacesAbove())
+                if (p.Sign is MapSign sign) yield return new MapMark(At(p.At.Y, PlayerIn ? MP.StationY : 0f, p.At.X), p.Label, p.Id, sign);
+        }
+
+        /// <summary>What of the mine stands in the city, and what is down there (HallsFeature.Places).</summary>
+        public IEnumerable<HallsFeature.Place> PlacesAbove()
+        {
+            if (plan == null) yield break;
+            yield return new(new Vector2(MP.LiftZ, MP.LiftX), Loc.T("The mine's lift"), MapSign.Twinkle, "mine_lift");
+            if (tinna != null) yield return new(new Vector2(MP.SmithZ, MP.SmithX), $"{Toolsmith}, {Loc.T(tinna.Trade)}", MapSign.Shop, "mine_smith");
+            if (kaupi != null) yield return new(new Vector2(MP.DealerZ, MP.DealerX), $"{kaupi.Look.Name}, {Loc.T(kaupi.Trade)}", MapSign.Wagon, TradersFeature.MarkOf(Market.Traders.Get(Market.Provisioner)));
+        }
+        public IEnumerable<HallsFeature.Place> PlacesBelow()
+        {
+            if (plan != null) yield return new(new Vector2(MP.LiftZ, MP.LiftX), Loc.T("The mine's lift"), MapSign.Twinkle, "mine_lift");
         }
     }
 }

@@ -438,7 +438,8 @@ namespace Hearthwick.Dwarves
 
         public IEnumerable<MapMark> MapMarks(GameWorld w)
         {
-            if (Plan != null && Been) yield return new MapMark(At(0f, 0f, HP.PlazaZ), Loc.T(HP.Name), "halls", MapSign.Hold);
+            // (the hold's own mark says where it is: one sign in the mountains, not two over each other)
+            if (Plan != null && Been && world.Feature<DwarfHoldFeature>()?.Been != true) yield return new MapMark(At(0f, 0f, HP.PlazaZ), Loc.T(HP.Name), "halls", MapSign.Hold);
         }
 
         public override void _ExitTree() { stop?.Cancel(); }

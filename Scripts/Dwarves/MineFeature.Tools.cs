@@ -79,6 +79,83 @@ namespace Hearthwick.Dwarves
             return bytes;
         }
 
+        // ---- the map's (UI/MapFeature.Halls.cs): the level one stands on, and faintly behind it all that is hollow over and under it
+
+        /// <summary>What the page shows: along the hall, across it.</summary>
+        static readonly Rect2 Page = new(-16f, -64f, 82f, 68f);
+        const float PagePx = 11f;
+        ImageTexture page;
+        Task<byte[]> paging;
+        (int, int) paged = (-1, -1), pagingOf;
+
+        /// <summary>How far under the city's floor the player is.</summary>
+        public float Depth => Math.Max(0f, -Local(world.Player.Here).Y);
+
+        public (Texture2D Sheet, Rect2 Shows)? MapPlan()
+        {
+            if (plan == null) return null;
+            int level = PlayerIn ? Math.Clamp((int)MathF.Floor((Local(world.Player.Here).Y - MP.Y0) / MP.B + 0.35f), 0, MP.NY - 1) : MP.Level;
+            int w = (int)(Page.Size.X * PagePx), h = (int)(Page.Size.Y * PagePx);
+            if (paging is { IsCompleted: true })
+            {
+                if (paging.IsCompletedSuccessfully) page = HallsFeature.PageTexture(paging.Result, w, h); else GD.PushError("the mine's map: " + paging.Exception);
+                paged = pagingOf; paging = null;
+            }
+            if (paging == null && (page == null || paged != (plan.Revision, level)))
+            {
+                pagingOf = (plan.Revision, level);
+                var now = new MP(plan);
+                paging = Task.Run(() => DrawPage(now, level, w, h));
+            }
+            return page == null ? null : (page, Page);
+        }
+
+        static byte[] DrawPage(MP p, int level, int w, int h)
+        {
+            Color rock = new("#5d5058"), edge = new("#3d3238"), floor = new("#eadfca"), low = new("#b9a994"), lift = new("#f2c76a"), other = new("#7d6f75");
+            // (what is hollow anywhere over or under a column)
+            var any = new bool[MP.NX * MP.NZ];
+            for (int k = 0; k < MP.NZ; k++) for (int i = 0; i < MP.NX; i++) for (int j = 0; j < MP.NY && !any[k * MP.NX + i]; j++) any[k * MP.NX + i] = p.Air(i, j, k);
+            bool station = level >= MP.Level - 1;
+            // 0 rock, 1 hollow on another level, 2 lower down, 3 floor, 4 the lift
+            int Kind(int px, int py)
+            {
+                float z = Page.Position.X + (px + 0.5f) / PagePx, x = Page.End.Y - (py + 0.5f) / PagePx;
+                if (MathF.Abs(x - MP.LiftX) < MP.ShaftHalf && MathF.Abs(z - MP.LiftZ) < MP.ShaftHalf) return 4;
+                if (z < MP.Z0) return x > MP.StationX0 && x < MP.StationX1 && z > MP.StationZ0 ? station ? 3 : 1 : 0;
+                var (i, _, k) = MP.CellAt(x, 0f, z);
+                if (!MP.Inside(i, level, k)) return 0;
+                if (!p.Air(i, level, k)) return any[k * MP.NX + i] ? 1 : 0;
+                return level == 0 || p.Solid(i, level - 1, k) ? 3 : 2;
+            }
+            var kinds = new int[w * h];
+            Parallel.For(0, h, py => { for (int px = 0; px < w; px++) kinds[py * w + px] = Kind(px, py); });
+            var bytes = new byte[w * h * 3];
+            Parallel.For(0, h, py =>
+            {
+                for (int px = 0; px < w; px++)
+                {
+                    int kind = kinds[py * w + px];
+                    var c = kind switch { 1 => other, 2 => low, 3 => floor, 4 => lift, _ => rock };
+                    float z = Page.Position.X + (px + 0.5f) / PagePx, x = Page.End.Y - (py + 0.5f) / PagePx;
+                    if (kind == 0)
+                    {
+                        c = rock.Lerp(edge, 0.8f * HallsFeature.Strata(x, z));
+                        // (dashed: as far as the pickaxe gets, the outermost blocks stay)
+                        const float lo = MP.X0 + MP.B, hi = MP.X0 + (MP.NX - 1) * MP.B, near = MP.Z0 + MP.B, far = MP.Z0 + (MP.NZ - 1) * MP.B;
+                        bool onX = (MathF.Abs(x - lo) < 0.14f || MathF.Abs(x - hi) < 0.14f) && z > near && z < far, onZ = (MathF.Abs(z - near) < 0.14f || MathF.Abs(z - far) < 0.14f) && x > lo && x < hi;
+                        if (onX && Mathf.PosMod(z, 2f) < 1.2f || onZ && Mathf.PosMod(x, 2f) < 1.2f) c = low;
+                    }
+                    if (kind > 1)
+                        foreach (var (dx, dy) in new[] { (2, 0), (-2, 0), (0, 2), (0, -2) })
+                            if (px + dx >= 0 && px + dx < w && py + dy >= 0 && py + dy < h && kinds[(py + dy) * w + px + dx] < 2) { c = edge; break; }
+                    int q = (py * w + px) * 3;
+                    bytes[q] = (byte)c.R8; bytes[q + 1] = (byte)c.G8; bytes[q + 2] = (byte)c.B8;
+                }
+            });
+            return bytes;
+        }
+
         // ---------------------------------------------------------------- MCP
 
         public string StateKey => "mine";

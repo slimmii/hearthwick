@@ -512,7 +512,9 @@ README.md has the overview, controls and the extension points.
     is one, and `Appearance.With` / `Another` never change anybody's kin. **A player is a dwarf only by becoming one** (B); keep it so. 42 of
     them live in the homes (`ResidentsFeature.Halls.cs`: `Settle`, `Roll`; who moves in on rock is one), are ordinary residents
     (friends, gifts, beds) and stroll the streets by day (`Resident.Halls.cs`). Their rigs are baked off the main thread, once somebody comes.
-  - The minimap shows a plan of the street one is on (`HallsFeature.Sheet.cs`). The city writes itself into the journal (place
+  - The minimap shows a plan of the street one is on (`HallsFeature.Sheet.cs`). In the halls M opens a plan too (`UI/MapFeature.Halls.cs`): tabs for the three streets, the mine (`MineFeature.MapPlan`:
+    the level one stands on, what is hollow elsewhere behind it) and the valley. What has a name or a sign on a page is a `Place` (`HallsFeature.Places`; the mine's `PlacesAbove`, `PlacesBelow`, which the
+    minimap has too); the valley's page leaves out what stands in the city, but for the players. The plans are painted off the main thread, along the hall, the gate on the left. The city writes itself into the journal (place
     `JournalBook.HallsId`). An agent knocks, then `walk_to` finds its way by `HallsPlan.Way` (`Agents/Navigator.cs`: `heights`).
   - Sketched in `tools/blender_sketch/dwarfhalls.py` (`_scenes`, `_city`) and `dwarffolk.py`. `Tests/ModelTest -- --halls` (`--seeds=a-b`) lays it
     out on 30 seeds (rock over it, the homes, every way walked), `-- --carve` rolls homes in the rock; run both, `--hold` and `--caves`

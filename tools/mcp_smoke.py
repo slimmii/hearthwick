@@ -268,6 +268,17 @@ def main():
         mined = [i for i in text(call("bag_list"))["items"] if i["id"] in ("garnet", "rose_quartz", "amethyst", "topaz", "emerald", "sapphire", "ruby", "diamond", "ember_opal")]
         check(not r.get("isError") and m["blocks_gone"] > gone and mined, f"a gem is dug out of the rock ({m['blocks_gone'] - gone} blocks, {[i['id'] for i in mined]})")
         call("get_screenshot", {"max_width": 1280}, "04g_mine.png")
+        # the map opens on a plan of the mine there, with tabs for the streets over it and the valley
+        call("input_tap", {"actions": ["map"]})
+        time.sleep(1)
+        ui = str(text(call("ui_list")))
+        r = call("ui_click", {"text": "Lower street"})
+        time.sleep(1)
+        call("get_screenshot", {"max_width": 1280}, "04h_halls_map.png")
+        call("input_tap", {"actions": ["cancel"]})
+        time.sleep(0.3)
+        shut = str(text(call("ui_list")))
+        check("Upper street" in ui and "The valley" in ui and not r.get("isError") and "Upper street" not in shut, "the map shows the dwarves' city, a page a street")
         # at six the bell rings, and half a minute later whoever is below is brought up and the rock is whole again
         call("time_set", {"hour": 23.995, "frozen": False, "time_scale": 4})
         time.sleep(1.5)

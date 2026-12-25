@@ -1,7 +1,8 @@
 // The world map (M): the whole world painted from the heights (water, hills, roads, fields, the houses, and in the north
 // the mountains: snow on the ledges, rock on the cliffs), the railway with its stations, the names of the towns, the range
 // and its peaks, where the train is and where you are, and the features' marks (IMapMarks: the other players in a game are
-// Net/NetFeature.Map.cs). Painted the first time it opens (again after a plot came or went).
+// Net/NetFeature.Map.cs). Painted the first time it opens (again after a plot came or went). In the dwarves' halls it opens on a plan
+// of the city instead, a page a street and one for the mine: MapFeature.Halls.cs.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -71,6 +72,7 @@ namespace Hearthwick.UI
             if (screen == null) return;
             screen.Highlight = highlight;
             if (!screen.Visible) screen.Toggle();
+            screen.TurnTo(world.Feature<Dwarves.HallsFeature>()?.PageOfMark(highlight) ?? MapScreen.Valley);
         }
     }
 
@@ -105,7 +107,7 @@ namespace Hearthwick.UI
 
         public void Toggle()
         {
-            if (!Visible && dirty) Paint();
+            if (!Visible) TurnTo(HerePage);
             Visible = !Visible;
         }
 
@@ -118,6 +120,7 @@ namespace Hearthwick.UI
             canvas = new MapCanvas { Screen = this, MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.LinearWithMipmaps };
             canvas.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(canvas);
+            MakeTabs();
         }
 
         public override void _UnhandledInput(InputEvent e)
@@ -127,7 +130,7 @@ namespace Hearthwick.UI
 
         public override void _Process(double delta)
         {
-            if (Visible) canvas.QueueRedraw();
+            if (Visible) { canvas.QueueRedraw(); StepPages(); }
             // (a sheet painted in the background is done)
             if (painting != null && painting.IsCompleted)
             {
@@ -399,12 +402,15 @@ namespace Hearthwick.UI
 
         public override void _Draw()
         {
+            if (Screen.Page != MapScreen.Valley) { DrawPlan(); return; }
             var tex = Screen.Texture;
             if (tex == null) return;
             var vp = GetViewportRect().Size;
             // (side: the map's width on screen; it is taller than wide)
             float side = Mathf.Min(vp.X - 90f, (vp.Y - 150f) / MapScreen.Aspect), tall = side * MapScreen.Aspect;
-            var origin = new Vector2((vp.X - side) * 0.5f, (vp.Y - tall) * 0.5f - 14f);
+            // (under the halls' tabs, while they are there)
+            var origin = new Vector2((vp.X - side) * 0.5f, (vp.Y - tall) * 0.5f - (Screen.HerePage == MapScreen.Valley ? 14f : 6f));
+            var sheet = new Rect2(origin - new Vector2(10, 10), new Vector2(side + 20, tall + 20));
             Vector2 ToMap(float x, float z) => origin + new Vector2((x + WorldLayout.HalfSize) / (2 * WorldLayout.HalfSize), (z - WorldLayout.MinZ) / (2 * WorldLayout.HalfSize)) * side;
             // a frame, the painted world
             DrawRect(new Rect2(origin - new Vector2(10, 10), new Vector2(side + 20, tall + 20)), UiTheme.Cream);
@@ -502,10 +508,13 @@ namespace Hearthwick.UI
             // kind that stand together share a sign and a label (but not players: each keeps their own colour and name)
             var marks = new List<(Vector2 At, List<string> Names, bool Ringed, MapSign Sign, Color? Tint, Vector2? Facing)>();
             float perMetre = side / (2f * WorldLayout.HalfSize);
+            var halls = Screen.World.Feature<Dwarves.HallsFeature>();
             foreach (var f in Screen.World.Features)
                 if (f is IMapMarks mm)
                     foreach (var mk in mm.MapMarks(Screen.World))
                     {
+                        // (what stands in the dwarves' city is on its own pages; here it is all under one sign)
+                        if (mk.Sign is not (MapSign.Player or MapSign.Hold) && halls?.In(mk.At) == true) continue;
                         var m = ToMap(mk.At.X, mk.At.Z);
                         // (somewhere within a ring: dashed round it)
                         if (mk.Area > 0f)
@@ -541,7 +550,8 @@ namespace Hearthwick.UI
                 foreach (var mid in middles)
                 {
                     var r = new Rect2(mid - new Vector2(sz.X * 0.5f, size * 0.6f), new Vector2(sz.X, size * 1.2f));
-                    float over = 0f;
+                    // (rather over something than off the sheet)
+                    float over = sheet.Encloses(r) ? 0f : 500f;
                     foreach (var t in taken) { var x = t.Intersection(r); over += x.Size.X * x.Size.Y; }
                     if (over < best) { best = over; at = r; }
                     if (over <= 0f) break;
