@@ -127,11 +127,11 @@ namespace Hearthwick.Dwarves
             gruvar.Say((chatG++ % 6) switch
             {
                 0 => Loc.N("Now that's a pickaxe. Into the cage with you, and pull the lever. Mind your beard. Well, mind your head."),
-                1 => Loc.N("Rose quartz and amethyst lie high up, in the grey stone. The deeper you dig, the harder the rock, and the dearer what's in it."),
+                1 => Loc.N("Rose quartz and amethyst lie high up, in the grey stone. The deeper the gallery, the harder the rock, and the dearer what's in it."),
                 2 => Loc.N("Look for little crystals poking out of the stone. Where there are small ones, the big one is next door."),
                 3 => Loc.N("Every morning at six the mountain closes up again. New rock, new gems. When you hear the bell, finish up: half a minute later we haul everybody out."),
                 4 => Loc.N("Right at the bottom the stone is black and warm. That's emberstone. If you ever see an opal down there, sit down first."),
-                _ => Loc.N("Dug yourself into a hole? Follow the rope: it always leads back to the lift."),
+                _ => Loc.N("Never carry what you can cart. The rails lay themselves behind you, don't ask me how, and a cart rolls along: hop in and it takes you back to the lift."),
             });
         }
 

@@ -38,6 +38,8 @@ namespace Hearthwick
             ("Light: the floor at this depth", "Licht: de vloer op deze diepte"),
             ("Dashed: as far as you can dig", "Stippellijn: tot hier kun je graven"),
             ("Grey: hollow, higher up or deeper down", "Grijs: uitgehakt, hoger of dieper"),
+            ("Paler rock: hollow, higher up or deeper down", "Lichtere rots: uitgehakt, hoger of dieper"),
+            ("Dashed: rock to carve a home in", "Gestippeld: rots om een huis in uit te hakken"),
             ("Your own home in the rock.", "Je eigen huis in de rots."),
             ("The dwarves are at it with their picks. Its tablet will stand by the door: press E there to furnish it, or go in and build at once.", "De dwergen zijn bezig met hun houwelen. Straks staat er een steen met de naam bij de deur: druk daar op E om het in te richten, of begin meteen te bouwen."),
             ("The rock is no good here: the dwarves only carve along their streets", "De rots deugt hier niet: de dwergen hakken alleen langs hun straten"),

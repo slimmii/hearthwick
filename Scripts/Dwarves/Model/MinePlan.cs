@@ -2,7 +2,9 @@
 // frame, HallsPlan: x across, y over its floor, z in along the hall) a shaft goes down to a station, and from the station's mouth
 // galleries run into a body of rock that is mined block by block: NX by NY by NZ blocks of B metres, square to the city and
 // under it. What a block is made of goes by how deep it lies (MineStone: the deeper, the harder); gems lie in veins of a few
-// blocks, the dear ones deep down. The outermost blocks and what the timber stands on stay where they are (Fixed).
+// blocks, the dear ones deep down. One digs along, never up or down: from the galleries on three levels (Floors), each reached from the
+// one over it by a ramp (Ramps), two blocks high, so nobody ever stands in a hole. All the rest stays where it is (Fixed): floors
+// and ceilings, the outermost blocks, what the timber stands on. The rails that lie in whatever is dug: MinePlan.Rails.cs.
 //
 // What is in the rock follows from the seed and the day it was last made anew (Epoch); what was taken out of it is a bit per block
 // (Dug), which is all there is to send and to save (Dwarves/MineFeature.cs). Engine-free.
@@ -19,6 +21,15 @@ namespace Hearthwick.Dwarves.Model
     /// <summary>Two props and a cap that hold up a gallery: the middle of its foot (the city's frame), how wide and high it is, whether it
     /// spans x (else z), and whether a lantern hangs from it.</summary>
     public readonly record struct MineFrame(float X, float Y, float Z, float Wide, float High, bool AlongX, bool Lamp);
+
+    /// <summary>A ramp between two levels: the block it begins at, how many it runs, the row it comes from and the one it goes down to.</summary>
+    public readonly record struct MineRamp(int K, int Run, int From, int To)
+    {
+        public float Z0 => MinePlan.Z0 + K * MinePlan.B;
+        public float Z1 => Z0 + Run * MinePlan.B;
+        public float Y0 => MinePlan.Y0 + From * MinePlan.B;
+        public float Y1 => MinePlan.Y0 + To * MinePlan.B;
+    }
 
     /// <summary>A gem and in which stone it lies: how likely in each (MineStone), how large its veins are.</summary>
     public readonly record struct MineGem(string Item, float Grey, float Slate, float Granite, float Ember, int Min, int Max)
@@ -40,20 +51,29 @@ namespace Hearthwick.Dwarves.Model
         public const int NX = 40, NY = 16, NZ = 40, Count = NX * NY * NZ;
         /// <summary>A block; the corner of the first one.</summary>
         public const float B = 1.5f, X0 = -60f, Y0 = StationY - Level * B, Z0 = 2f;
-        /// <summary>The row the station's floor is level with (its blocks are air there), the lower gallery's.</summary>
-        public const int Level = 10, Lower = 5;
+        /// <summary>The row the station's floor is level with (its blocks are air there), the lower gallery's, the deep one's.</summary>
+        public const int Level = 10, Lower = 5, Deep = 1;
+        /// <summary>The rows of the three levels' floors: one digs in each and in the row over it.</summary>
+        public static readonly int[] Floors = { Level, Lower, Deep };
+        public static bool Worked(int j) => j is Level or Level + 1 or Lower or Lower + 1 or Deep or Deep + 1;
         /// <summary>The mouth: its first and last column.</summary>
         const int M0 = 18, M1 = 21;
-        /// <summary>The ramp down to the lower gallery: the block it begins at, how many it runs, its columns.</summary>
-        const int RampK = 15, RampRun = 8, RampI = 19;
-        public const float RampX = X0 + (RampI + 1) * B, RampZ0 = Z0 + RampK * B, RampZ1 = RampZ0 + RampRun * B, RampY1 = Y0 + Lower * B;
+        /// <summary>The ramps, under each other's ends: their first column (they are two wide), their middle.</summary>
+        const int RampI = 19;
+        public const float RampX = X0 + (RampI + 1) * B;
+        public static readonly MineRamp[] Ramps = { new(15, 8, Level, Lower), new(27, 7, Lower, Deep) };
+        /// <summary>On each level: where the gallery that crosses begins and ends (columns; it is two wide, from CrossK on), the chamber there (rows).</summary>
+        static readonly (int I0, int I1, int K)[] Cross = { (9, 30, 11), (11, 28, 23), (11, 28, 34) };
+        static readonly (int K0, int K1)[] Chamber = { (9, 14), (23, 26), (34, 36) };
 
-        /// <summary>How likely a block is to have a gem in it, about.</summary>
-        const float Rich = 0.055f;
+        /// <summary>So many blocks of every gem there are at the least.</summary>
+        const int Least = 4;
+        /// <summary>How likely a block is to have a gem in it, about, by its stone: the way down pays (Tests/ModelTest -- --mine says what).</summary>
+        static readonly float[] Rich = { 0.021f, 0.026f, 0.030f, 0.029f };
 
         public static readonly MineGem[] Gems =
         {
-            new(BagItems.RoseQuartz, 5f, 1f, 0f, 0f, 3, 5), new(BagItems.Amethyst, 4f, 3f, 0f, 0f, 3, 5), new(BagItems.Garnet, 1.6f, 4f, 0.6f, 0f, 2, 5), new(BagItems.Topaz, 0.4f, 3.4f, 1.8f, 0f, 2, 4),
+            new(BagItems.RoseQuartz, 5f, 1f, 0f, 0f, 2, 4), new(BagItems.Amethyst, 4f, 3f, 0f, 0f, 2, 4), new(BagItems.Garnet, 1.2f, 4f, 0.6f, 0f, 2, 4), new(BagItems.Topaz, 0.2f, 3.4f, 1.8f, 0f, 2, 3),
             new(BagItems.Emerald, 0f, 0.9f, 4f, 1.4f, 2, 3), new(BagItems.Sapphire, 0f, 0.9f, 4f, 1.4f, 2, 3), new(BagItems.Ruby, 0f, 0f, 1.8f, 4.5f, 2, 3), new(BagItems.Diamond, 0f, 0f, 0.35f, 1.5f, 1, 2), new(BagItems.EmberOpal, 0f, 0f, 0f, 1.3f, 1, 2),
         };
 
@@ -109,13 +129,14 @@ namespace Hearthwick.Dwarves.Model
         public static readonly MineFrame[] Frames = MakeFrames();
         static MineFrame[] MakeFrames()
         {
-            const float mid = X0 + (M0 + M1 + 1) * 0.5f * B, up = StationY, low = Y0 + Lower * B;
+            const float mid = X0 + (M0 + M1 + 1) * 0.5f * B, up = StationY, low = Y0 + Lower * B, deep = Y0 + Deep * B;
             float X(float i) => X0 + i * B; float Z(float k) => Z0 + k * B;
             return new MineFrame[]
             {
                 new(mid, up, Z(2.5f), 5.5f, 2.72f, true, true), new(mid, up, Z(6.5f), 5.5f, 2.72f, true, true),
                 new(X(13.5f), up, Z(12f), 2.6f, 2.72f, false, true), new(X(26.5f), up, Z(12f), 2.6f, 2.72f, false, true),
                 new(RampX, low, Z(24f) + 1.4f, 5.6f, 2.72f, true, true), new(X(14.5f), low, Z(24f), 2.6f, 2.72f, false, true), new(X(25.5f), low, Z(24f), 2.6f, 2.72f, false, true),
+                new(RampX, deep, Z(35f) + 1.4f, 5.6f, 2.72f, true, true), new(X(14.5f), deep, Z(35f), 2.6f, 2.72f, false, true), new(X(25.5f), deep, Z(35f), 2.6f, 2.72f, false, true),
             };
         }
 
@@ -123,18 +144,22 @@ namespace Hearthwick.Dwarves.Model
         void Galleries()
         {
             void Hollow(int i0, int i1, int j0, int j1, int k0, int k1) { for (int i = i0; i <= i1; i++) for (int j = j0; j <= j1; j++) for (int k = k0; k <= k1; k++) open[At(i, j, k)] = true; }
-            // from the mouth to a chamber where a gallery crosses, the ramp down out of it, the lower gallery
+            // from the mouth to a chamber where a gallery crosses, the ramp down out of it to the next one, and so once more
             Hollow(M0, M1, Level, Level + 1, 0, 9);
-            Hollow(M0 - 1, M1 + 1, Level, Level + 1, 9, 14); Hollow(M0, M1, Level + 2, Level + 2, 10, 14);
-            Hollow(9, 30, Level, Level + 1, 11, 12);
-            for (int s = 0; s < RampRun; s++)
+            for (int f = 0; f < Floors.Length; f++)
             {
-                float y = StationY + (RampY1 - StationY) * (s + 1f) / RampRun;
-                int j = (int)MathF.Floor((y - Y0) / B + 0.001f);
-                Hollow(RampI, RampI + 1, j, Math.Min(j + 3, Level + 2), RampK + s, RampK + s);
+                int j = Floors[f];
+                Hollow(M0 - 1, M1 + 1, j, j + 1, Chamber[f].K0, Chamber[f].K1);
+                Hollow(Cross[f].I0, Cross[f].I1, j, j + 1, Cross[f].K, Cross[f].K + 1);
             }
-            Hollow(M0 - 1, M1 + 1, Lower, Lower + 1, 23, 26);
-            Hollow(11, 28, Lower, Lower + 1, 23, 24);
+            Hollow(M0, M1, Level + 2, Level + 2, 10, 14);
+            foreach (var r in Ramps)
+                for (int s = 0; s < r.Run; s++)
+                {
+                    float y = r.Y0 + (r.Y1 - r.Y0) * (s + 1f) / r.Run;
+                    int j = (int)MathF.Floor((y - Y0) / B + 0.001f);
+                    Hollow(RampI, RampI + 1, j, Math.Min(j + 3, r.From + 2), r.K + s, r.K + s);
+                }
 
             void Shore(float x0, float x1, float y0, float y1, float z0, float z1)
             {
@@ -147,10 +172,22 @@ namespace Hearthwick.Dwarves.Model
                     float x = f.X + (f.AlongX ? s * f.Wide * 0.5f : 0f), z = f.Z + (f.AlongX ? 0f : s * f.Wide * 0.5f);
                     Shore(x - 0.2f, x + 0.2f, f.Y - 0.5f, f.Y - 0.1f, z - 0.2f, z + 0.2f);
                 }
-            // (the track, the ramp)
-            Shore(LiftX - 0.8f, LiftX + 0.8f, StationY - 0.5f, StationY - 0.1f, Z0, Z0 + 9f * B);
-            for (int s = 0; s < RampRun; s++) { float y = StationY + (RampY1 - StationY) * (s + 0.5f) / RampRun; Shore(RampX - 1.4f, RampX + 1.4f, y - B * 1.1f, y, RampZ0 + s * B, RampZ0 + (s + 0.9f) * B); }
-            Shore(RampX - 1.4f, RampX + 1.4f, StationY - 0.5f, StationY - 0.1f, RampZ0 - 0.5f, RampZ0 - 0.1f);
+            void Stay(int i, int f, int k) { for (int j = Floors[f]; j <= Floors[f] + 1; j++) if (!open[At(i, j, k)]) shored[At(i, j, k)] = true; }
+            // (the wall behind a prop: no tunnel begins there)
+            foreach (var f in Frames)
+                foreach (int s in new[] { -1, 1 })
+                {
+                    float o = s * (f.Wide * 0.5f + 0.5f);
+                    var (i, j, k) = CellAt(f.X + (f.AlongX ? o : 0f), f.Y + 0.1f, f.Z + (f.AlongX ? 0f : o));
+                    Stay(i, Array.IndexOf(Floors, j), k);
+                }
+            // (the corners by the ramps and the end of the deepest gallery: no room for rails to turn in)
+            for (int f = 0; f < Floors.Length; f++)
+                foreach (int i in new[] { M0, M1 }) { if (f > 0) Stay(i, f, Chamber[f].K0 - 1); Stay(i, f, Chamber[f].K1 + 1); }
+            foreach (int i in new[] { RampI, RampI + 1 }) Stay(i, Floors.Length - 1, Chamber[^1].K1 + 1);
+            // (what the ramps lie on)
+            foreach (var r in Ramps)
+                for (int k = r.K; k < r.K + r.Run; k++) for (int i = RampI; i <= RampI + 1; i++) for (int j = r.To; j <= r.From; j++) if (!open[At(i, j, k)]) shored[At(i, j, k)] = true;
         }
 
         /// <summary>A copy as it is now (what builds the rock's meshes reads one, off the main thread).</summary>
@@ -169,31 +206,54 @@ namespace Hearthwick.Dwarves.Model
             Taken = 0;
             Revision++;
             var dice = new Random(unchecked(Seed * 486187739 + epoch * 92821 + 77));
-            int left = (int)(Rich * (NX - 2) * (NY - 2) * (NZ - 2));
-            // (a few where one sees them from the galleries, so there is something to begin with)
-            var sides = new List<int>();
+            // (the dwarves have picked their galleries clean, but for a small vein in the upper one and one in the lower, to show what one is after)
+            var upper = new List<int>(); var lower = new List<int>();
+            var left = new float[Rich.Length];
             for (int at = 0; at < Count; at++)
             {
+                if (!Breakable(at)) continue;
+                left[(int)StoneAt(at)] += Rich[(int)StoneAt(at)];
                 var (i, j, k) = Cell(at);
-                if (Breakable(at) && j >= Lower && (Air(i + 1, j, k) || Air(i - 1, j, k) || Air(i, j + 1, k) || Air(i, j, k + 1) || Air(i, j, k - 1))) sides.Add(at);
+                if (k > 1 && (j == Level || j == Level + 1) && k < Ramps[0].K && (open[At(i + 1, j, k)] || open[At(i - 1, j, k)])) upper.Add(at);
+                if ((j == Lower || j == Lower + 1) && k > Ramps[0].K + Ramps[0].Run - 1 && open[At(i, j, k - 1)]) lower.Add(at);
             }
-            for (int n = 0; n < 14 && sides.Count > 0; n++) left -= Vein(dice, sides[dice.Next(sides.Count)]);
-            for (int n = 0; n < 4000 && left > 0; n++) left -= Vein(dice, At(1 + dice.Next(NX - 2), 1 + dice.Next(NY - 2), 1 + dice.Next(NZ - 2)));
+            Vein(dice, upper[dice.Next(upper.Count)], 3, true); Vein(dice, lower[dice.Next(lower.Count)], 2, true);
+            for (int n = 0; n < 20000 && (left[0] > 0f || left[1] > 0f || left[2] > 0f || left[3] > 0f); n++)
+            {
+                int at = At(1 + dice.Next(NX - 2), 1 + dice.Next(NY - 2), 1 + dice.Next(NZ - 2)), s = (int)StoneAt(at);
+                if (left[s] > 0f) left[s] -= Vein(dice, at, 99, false);
+            }
+            // (and there are always some of each to be found, the rarest too)
+            for (int g = 0; g < Gems.Length; g++)
+            {
+                int there = 0;
+                foreach (byte x in gem) if (x == g + 1) there++;
+                for (int n = 0; n < 20000 && there < Least; n++)
+                    if (At(1 + dice.Next(NX - 2), 1 + dice.Next(NY - 2), 1 + dice.Next(NZ - 2)) is var at && Gems[g].In(StoneAt(at)) > 0f) there += Vein(dice, at, 99, false, g);
+            }
         }
 
-        int Vein(Random dice, int from)
+        /// <summary>Does a block lie bare in the dwarves' own galleries, or right behind one that does?</summary>
+        bool Picked(int at)
         {
-            if (!Breakable(from) || gem[from] != 0) return 0;
+            var (i, j, k) = Cell(at);
+            for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int c = -1; c <= 1; c++) if (Inside(i + a, j + b, k + c) && open[At(i + a, j + b, k + c)]) return true;
+            return k == 0 && i >= M0 - 1 && i <= M1 + 1 && j >= Level - 1 && j <= Level + 2;
+        }
+
+        /// <summary>A vein from a block on, of so many at the most; shown: one in a gallery's wall, else it keeps off those. How many blocks have it.</summary>
+        int Vein(Random dice, int from, int most, bool shown, int which = -1)
+        {
+            if (!Breakable(from) || gem[from] != 0 || !shown && Picked(from)) return 0;
             var s = StoneAt(from);
             float all = 0f;
             foreach (var g in Gems) all += g.In(s);
             float r = (float)dice.NextDouble() * all;
-            int which = 0;
-            while (which < Gems.Length - 1 && (r -= Gems[which].In(s)) > 0f) which++;
-            int size = dice.Next(Gems[which].Min, Gems[which].Max + 1), n = 0, at = from;
+            if (which < 0) for (which = 0; which < Gems.Length - 1 && (r -= Gems[which].In(s)) > 0f; which++) { }
+            int size = Math.Min(most, dice.Next(Gems[which].Min, Gems[which].Max + 1)), n = 0, at = from;
             for (int tries = 0; n < size && tries < 24; tries++)
             {
-                if (gem[at] == 0 && Breakable(at) && Gems[which].In(StoneAt(at)) > 0f) { gem[at] = (byte)(which + 1); n++; }
+                if (gem[at] == 0 && Breakable(at) && Gems[which].In(StoneAt(at)) > 0f && (shown || !Picked(at))) { gem[at] = (byte)(which + 1); n++; }
                 var (i, j, k) = Cell(at);
                 int d = dice.Next(6);
                 if (d < 2) i += d * 2 - 1; else if (d < 4) k += (d - 2) * 2 - 1; else j += (d - 4) * 2 - 1;
@@ -210,8 +270,8 @@ namespace Hearthwick.Dwarves.Model
         public bool IsDug(int at) => (dug[at >> 6] >> (at & 63) & 1) != 0;
         public bool Air(int i, int j, int k) => Inside(i, j, k) ? open[At(i, j, k)] || IsDug(At(i, j, k)) : k == -1 && i >= M0 && i <= M1 && (j == Level || j == Level + 1);
         public bool Solid(int i, int j, int k) => !Air(i, j, k);
-        /// <summary>Is a block one that stays (the outermost, what the timber stands on)?</summary>
-        public bool Fixed(int at) { var (i, j, k) = Cell(at); return i == 0 || j == 0 || k == 0 || i == NX - 1 || j == NY - 1 || k == NZ - 1 || shored[at]; }
+        /// <summary>Is a block one that stays (floors and ceilings, the outermost, what the timber stands on)?</summary>
+        public bool Fixed(int at) { var (i, j, k) = Cell(at); return i == 0 || j == 0 || k == 0 || i == NX - 1 || j == NY - 1 || k == NZ - 1 || shored[at] || !Worked(j); }
         public bool Breakable(int at) => at >= 0 && at < Count && !open[at] && !IsDug(at) && !Fixed(at);
         /// <summary>Does it hold up a prop, the track or the ramp (what one is told)?</summary>
         public bool Shored(int at) => shored[at];
@@ -269,7 +329,7 @@ namespace Hearthwick.Dwarves.Model
             while (j > 0 && Air(i, j - 1, k)) j--;
             float floor = Y0 + j * B;
             // (over the ramp the steps are the floor)
-            if (MathF.Abs(x - RampX) < B && z > RampZ0 && z < RampZ1 && RampAt(z) is var steps && steps <= y + step) return MathF.Max(floor, steps);
+            if (MathF.Abs(x - RampX) < B) foreach (var r in Ramps) if (z > r.Z0 && z < r.Z1 && RampAt(z) is var steps && steps <= y + step && steps > floor) return steps;
             return floor;
         }
 

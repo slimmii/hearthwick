@@ -74,7 +74,10 @@ down with bare hands: go and see Tinna first, the toolsmith at the forge beside 
 Then step into the cage and pull the lever (E). Down there the rock comes out block by block: hold E (or the left mouse button) and swing. The
 deeper you go the harder the stone, and the better what is in it: rose quartz and amethyst near the top, garnet and topaz
 in the slate, emeralds and sapphires in the granite, and rubies, diamonds and the rare ember opal at the very bottom.
-Crystals sticking out of a wall give a vein away. T takes you back to the lift. The rock is shared by everyone in a game,
+Crystals sticking out of a wall give a vein away. Dwarves dig along, never up or down: there are three levels, a ramp from
+each to the next, so nobody digs themselves into a hole. Rails lay themselves in every tunnel you dig, and a cart rolls
+along after you: T hops in and it rides you back to the lift, however far you went, and from the lift T rides you back to
+where you were digging (Space hops out on the way). The rock is shared by everyone in a game,
 and closes again every morning at six, with new gems in it: a bell rings, and half a minute later the dwarves haul up
 whoever is still below.
 
@@ -136,9 +139,9 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | U | in the sea, with its crystal in your bag: become a mermaid, and U again to turn back |
 | I | your bag: what you found on your way, what it is, where you found it and what it is worth, and your coins |
 | G | wave (sitting by a campfire, or adrift in a rowboat: play the guitar, and again to put it away) |
-| T | in a bed or by a campfire: sleep (with others: once everyone sleeps); on the train or in the cable car: skip ahead; in a rowboat: let it drift, or take the oars again |
+| T | in a bed or by a campfire: sleep (with others: once everyone sleeps); on the train or in the cable car: skip ahead; in the dwarves' mine: ride the cart back to the lift, or from the lift back to your dig; in a rowboat: let it drift, or take the oars again |
 | C | change your look |
-| M | world map: one sheet with height lines over valley and mountains alike (every 5 m, every fifth heavier), towns, roads, the railway, the peaks with their heights, where you are, and in a multiplayer game where the others are. In the Halls of Emberhold it is a plan of the city: a page for each of the three streets, one for the mine with the tunnels you dug, one for the valley |
+| M | world map: one sheet with height lines over valley and mountains alike (every 5 m, every fifth heavier), towns, roads, the railway, the peaks with their heights, where you are, and in a multiplayer game where the others are. In the Halls of Emberhold it is a picture of the city from above, the mountain cut open: a page for each of the three streets, one for the mine with the tunnels you dug, one for the valley |
 | O | minimap under the clock: near, far, off (remembered). Turned with the camera; traders' wagons, Nerissa's shack, sunken places, pets and the other players on it, those beyond its edge on its rim with how far |
 | J | your journal |
 | Right-drag, Q / Z, wheel | camera |
@@ -628,7 +631,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the world's end: where the storm stands, what it does to a player, how the land's rim winds | `Scripts/World/WorldLayout.Edge.cs` (engine-free: `Storm`, `Lost`, `EdgeDist`, the rim's `RimOut`), `Scripts/World/Storm.cs` (`storm`: the mist, the snow, the fall and the waking in town), `Scripts/Player/PlayerCharacter.Faint.cs` (lying down and getting up), `Scripts/World/Clouds.Wall.cs` (the wall of cloud) |
 | the sea floor: the shelf, the drop-off, the deep, the reaches and the trench | `Scripts/World/WorldLayout.Seabed.cs` (engine-free: `SeabedHeight`, `SeaReaches`, `SeaFloorAt`, `DropOff`, `TrenchX`), asked by `WorldGen.Coast`; `Tests/ModelTest -- --sea` checks it on 30 seeds |
 | diving: going under, the breath, the look under water, running out of air | `Scripts/Player/PlayerCharacter.Dive.cs` (the dive and the breath), `Scripts/Diving/DivingFeature.cs` (`diving`: the underwater look, the air ring, the bubbles, waking up on a beach), `Scripts/World/Beach.cs` (engine-free: where somebody is laid down by the water), `Shaders/caustics.gdshaderinc` (the light on the seabed), `water.gdshader` (its underside) |
-| the mine under Emberhold: its rock, gems, lift and folk | `Scripts/Dwarves/Model/MinePlan.cs` (engine-free: which stone and gem is where, `Gems`), `MineFeature*.cs` (`mine`), `MineRock.cs` and `HoldMeshes.Mine.cs` (the looks) |
+| the mine under Emberhold: its rock, gems, lift and folk | `Scripts/Dwarves/Model/MinePlan.cs` (engine-free: which stone and gem is where, `Gems`), `MinePlan.Rails.cs` (where its rails lie), `MineFeature*.cs` (`mine`; `.Rails.cs`: the track and the carts), `MineRock.cs`, `HoldMeshes.Mine.cs` and `.Rails.cs` (the looks) |
 | the bag: what one carries, its page, things to pick up | `Scripts/Bag/Model/Bag.cs` (engine-free: `BagItems.All`, a new thing is one entry), `BagArt.cs` (its looks), `BagFeature.cs` (`bag`: the file, the key, `Put`), `BagScreen.cs` (the page), `Pickup.cs` (a thing lying in the world: E takes it) |
 | what one finds and sells | `Scripts/Trade/Model/` (engine-free: `Market.cs` the traders and the prices, a new trader is one entry in `Market.Traders`; `Harvest.cs` what lies where on a day, `Harvest.Wild.cs` outside the fields; `TraderSpots.cs` where the wagons stand; `Orchard.cs`), `Scripts/Trade/HarvestFeature.cs` (`harvest`: the finds in the world, who took what), `TradersFeature.cs` (`traders`: the traders, their marks on the map), `TraderFolk.cs` (their looks and what they say), `TradeScreen.cs` (their page), `NoticeFeature.cs` (`notices`) and `NoticeScreen.cs` (what is wanted today, on the notice boards), `TradeMeshes.cs`, `.Finds.cs`, `.Wagons.cs`, `.Notice.cs`; sketched in `tools/blender_sketch/trade.py` |
 | the Crystal of the Sea | `Scripts/Diving/Model/CrystalSpot.cs` (engine-free: where it lies), `Scripts/Diving/SeaCrystalFeature.cs` (`sea_crystal`: the clam, the glint), `SeaCrystalMeshes.cs`; sketched in `tools/blender_sketch/seacrystal.py` |

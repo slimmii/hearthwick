@@ -340,7 +340,7 @@ namespace Hearthwick.Dwarves
         {
             if ((lots ??= world.Feature<LotsFeature>()) == null) return;
             lots.StepHalls = PlayerIn;
-            if (lots.Halls.Visible != Shown) lots.Halls.Visible = Shown;
+            if (lots.Halls.Visible != (Shown || Posing)) lots.Halls.Visible = Shown || Posing;
             if (!Solid) return;
             if (Built || PlayerIn) WakeHomes(here, dt);
             StepDigs(dt);

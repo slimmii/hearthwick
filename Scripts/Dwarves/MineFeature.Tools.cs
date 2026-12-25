@@ -85,7 +85,7 @@ namespace Hearthwick.Dwarves
         static readonly Rect2 Page = new(-16f, -64f, 82f, 68f);
         const float PagePx = 11f;
         ImageTexture page;
-        Task<byte[]> paging;
+        Task<Image> paging;
         (int, int) paged = (-1, -1), pagingOf;
 
         /// <summary>How far under the city's floor the player is.</summary>
@@ -95,19 +95,67 @@ namespace Hearthwick.Dwarves
         {
             if (plan == null) return null;
             int level = PlayerIn ? Math.Clamp((int)MathF.Floor((Local(world.Player.Here).Y - MP.Y0) / MP.B + 0.35f), 0, MP.NY - 1) : MP.Level;
-            int w = (int)(Page.Size.X * PagePx), h = (int)(Page.Size.Y * PagePx);
+            bool photo = halls.Pictured && Built;
+            var key = (plan.Revision, photo ? level + 100 : level);
             if (paging is { IsCompleted: true })
             {
-                if (paging.IsCompletedSuccessfully) page = HallsFeature.PageTexture(paging.Result, w, h); else GD.PushError("the mine's map: " + paging.Exception);
+                if (paging.IsCompletedSuccessfully) page = ImageTexture.CreateFromImage(paging.Result); else GD.PushError("the mine's map: " + paging.Exception);
                 paged = pagingOf; paging = null;
             }
-            if (paging == null && (page == null || paged != (plan.Revision, level)))
+            if (paging == null && (page == null || paged != key))
             {
-                pagingOf = (plan.Revision, level);
+                pagingOf = key;
                 var now = new MP(plan);
-                paging = Task.Run(() => DrawPage(now, level, w, h));
+                int w = (int)(Page.Size.X * PagePx), h = (int)(Page.Size.Y * PagePx);
+                paging = photo ? Picture(now, level) : Task.Run(() => HallsFeature.PageImage(DrawPage(now, level, w, h), w, h));
             }
             return page == null ? null : (page, Page);
+        }
+
+        const float PicturePx = 20f;
+
+        /// <summary>The page as a picture (MapPicture): the rock cut open just under the ceilings of the level.</summary>
+        async Task<Image> Picture(MP p, int level)
+        {
+            const float cut = 2f * MP.B - 0.35f;
+            float floor = MP.Y0 + level * MP.B;
+            var photo = await halls.Photograph(Page, PicturePx, floor + cut, cut + level * MP.B + 0.5f);
+            return await Task.Run(() =>
+            {
+                var pic = new MapPicture(Page) { Cut = cut };
+                Parallel.For(0, pic.H, j =>
+                {
+                    for (int i = 0; i < pic.W; i++)
+                    {
+                        var at = pic.At(i, j);
+                        int c = j * pic.W + i;
+                        pic.Floor[c] = float.NaN;
+                        float z = at.X, x = at.Y;
+                        if (MathF.Abs(x - MP.LiftX) < MP.ShaftHalf && MathF.Abs(z - MP.LiftZ) < MP.ShaftHalf || z < MP.Z0 && x > MP.StationX0 && x < MP.StationX1 && z > MP.StationZ0)
+                        {
+                            if (level >= MP.Level - 1) pic.Floor[c] = 0f; else pic.Tint[c] = 1.6f;
+                            continue;
+                        }
+                        var (a, _, k) = MP.CellAt(x, 0f, z);
+                        if (z < MP.Z0 || !MP.Inside(a, level, k)) continue;
+                        if (p.Air(a, level, k))
+                        {
+                            int under = level;
+                            while (under > 0 && p.Air(a, under - 1, k)) under--;
+                            pic.Floor[c] = (under - level) * MP.B;
+                            pic.Light[c] = 1f - 0.5f * Mathf.SmoothStep(0.5f, 5f, (level - under) * MP.B);
+                            continue;
+                        }
+                        // (hollow on another level: the rock over it lighter; dashed: as far as the pickaxe gets)
+                        for (int l = 0; l < MP.NY; l++) if (p.Air(a, l, k)) { pic.Tint[c] = 1.6f; break; }
+                        const float lo = MP.X0 + MP.B, hi = MP.X0 + (MP.NX - 1) * MP.B, near = MP.Z0 + MP.B, far = MP.Z0 + (MP.NZ - 1) * MP.B;
+                        bool onX = (MathF.Abs(x - lo) < 0.13f || MathF.Abs(x - hi) < 0.13f) && z > near && z < far, onZ = (MathF.Abs(z - near) < 0.13f || MathF.Abs(z - far) < 0.13f) && x > lo && x < hi;
+                        if (onX && Mathf.PosMod(z, 2f) < 1.2f || onZ && Mathf.PosMod(x, 2f) < 1.2f) pic.Tint[c] = 2.4f;
+                    }
+                });
+                int w = photo.GetWidth(), h = photo.GetHeight();
+                return HallsFeature.PageImage(pic.Lay(photo.GetData(), null, null, PicturePx, w, h), w, h);
+            });
         }
 
         static byte[] DrawPage(MP p, int level, int w, int h)
@@ -161,7 +209,7 @@ namespace Hearthwick.Dwarves
         public string StateKey => "mine";
         public JsonNode McpState() => plan == null ? null : new JsonObject
         {
-            ["in"] = PlayerIn, ["pickaxe"] = HasPick, ["lift"] = LiftState, ["riding"] = riding, ["target"] = target < 0 ? null : BlockJson(target), ["dug"] = Dug, ["gems"] = GemsFound, ["closing_in"] = Closing ? Math.Round(closeIn, 1) : null,
+            ["in"] = PlayerIn, ["pickaxe"] = HasPick, ["lift"] = LiftState, ["riding"] = riding, ["target"] = target < 0 ? null : BlockJson(target), ["dug"] = Dug, ["cart"] = CartState, ["gems"] = GemsFound, ["closing_in"] = Closing ? Math.Round(closeIn, 1) : null,
         };
 
         JsonNode BlockJson(int at)
@@ -200,7 +248,7 @@ namespace Hearthwick.Dwarves
             }
         }
 
-        static readonly string[] Spots = { "yard", "smith", "overseer", "stall", "cage", "station", "gallery", "crossing", "lower" };
+        static readonly string[] Spots = { "yard", "smith", "overseer", "stall", "cage", "station", "gallery", "crossing", "lower", "deep" };
 
         (Vector3 At, float Yaw) Spot(string go)
         {
@@ -210,7 +258,7 @@ namespace Hearthwick.Dwarves
             {
                 "smith" => (P(MP.SmithX - 0.8f, 0f, MP.SmithZ + 3.4f), into + Mathf.Pi), "overseer" => (P(MP.OverseerX, 0f, MP.OverseerZ + 1.9f), into + Mathf.Pi), "stall" => (P(MP.DealerX, 0f, MP.DealerZ + 3.3f), into + Mathf.Pi),
                 "cage" => (P(MP.LiftX, liftAt == 0 ? 0f : MP.StationY, MP.LiftZ), into), "station" => (P(MP.LiftX, MP.StationY, -2.4f), into), "gallery" => (P(MP.LiftX, MP.StationY, MP.Z0 + 5f), into),
-                "crossing" => (P(MP.LiftX, MP.StationY, MP.Z0 + 11.5f * MP.B), into), "lower" => (P(MP.RampX, MP.RampY1, MP.RampZ1 + 1.4f), into), _ => (P(MP.LiftX, 0f, 6f), into + Mathf.Pi),
+                "crossing" => (P(MP.LiftX, MP.StationY, MP.Z0 + 11.5f * MP.B), into), "lower" => (P(MP.RampX, MP.FloorY(1), MP.Ramps[0].Z1 + 1.4f), into), "deep" => (P(MP.RampX, MP.FloorY(2), MP.Ramps[1].Z1 + 1.4f), into), _ => (P(MP.LiftX, 0f, 6f), into + Mathf.Pi),
             };
         }
 
@@ -267,7 +315,7 @@ namespace Hearthwick.Dwarves
                 else
                 {
                     int end = me.Y > MP.StationY * 0.5f ? 0 : 1;
-                    if (new Vector2(me.X - MP.LiftX, me.Z - MP.LiftZ).Length() > 7f) throw new McpToolException("walk to the lift first" + (PlayerIn ? ", or follow the rope back to it: input_tap skip" : ""));
+                    if (new Vector2(me.X - MP.LiftX, me.Z - MP.LiftZ).Length() > 7f) throw new McpToolException("walk to the lift first" + (PlayerIn ? ", or ride the cart back to it: input_tap skip" : ""));
                     if (liftAt == end) throw new McpToolException("it is here: walk into the cage, then mine_lift again");
                     Ring(end);
                 }

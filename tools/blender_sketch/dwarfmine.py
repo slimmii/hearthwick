@@ -3,7 +3,7 @@
 # Scripts/Dwarves/MineMeshes*.cs mirrors it. Everything looks along -z, in game metres; the kit is dwarfhalls.py's.
 # Renders by itself, headless:
 #   blender -b --factory-startup --python tools/blender_sketch/dwarfmine.py -- OUT.png VIEW SAMPLES W H
-#   VIEW: yard, lift, smith (the yard) | stall | dig, deep (the mine) | gems, pick. Several of one scene, comma separated.
+#   VIEW: yard, lift, smith (the yard) | stall | dig, deep (the mine) | ride (the cart one rides home in, on the rails that lay themselves) | gems, pick. Several of one scene, comma separated.
 import sys, os
 exec(open(os.path.dirname(os.path.abspath(__file__)) + '/dwarfhalls.py').read().rsplit("exec(open(S + 'dwarfhalls_scenes.py')", 1)[0])
 Steel, SteelL = hexc('#9aa3ad'), hexc('#cfd6dc')
@@ -259,7 +259,49 @@ def prop_frame(b, x, z, w, h, along='x'):
     for s in (-1, 1): b.cyl((s * w / 2, 0, 0), (s * (w / 2 - 0.06), h, 0), 0.13, 0.12, Wood, 9); b.cyl((s * (w / 2 - 0.05), h - 0.36, 0), (s * (w / 2 - 0.05), h - 0.26, 0), 0.155, 0.155, Iron, 9); b.beam((s * (w / 2 - 0.05), h - 0.62, 0), (s * (w / 2 - 0.6), h - 0.06, 0), 0.1, 0.1, WoodD)
     b.beam((-w / 2 - 0.25, h + 0.02, 0), (w / 2 + 0.25, h + 0.02, 0), 0.24, 0.26, WoodL); b.pop()
 
+def ride_cart(b):
+    """The cart one rides in (looking along -z): a tub of boards bound in iron, short enough for the bends, a red cushion, a brake, a lantern."""
+    L = lambda x, z, t: V(x * (0.35 + 0.13 * t), 0.27 + 0.5 * t, z * (0.44 + 0.14 * t)); C = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for i in range(4):
+        a, c = C[i], C[(i + 1) % 4]
+        for k in range(3):
+            t0, t1 = k / 3 + 0.02, (k + 1) / 3 - 0.02; q = [L(*a, t0), L(*c, t0), L(*c, t1), L(*a, t1)]; o = (sum(q, Vector()) / 4 - V(0, 0.52, 0)); o.y = 0; o = o.normalized() * (0.02 + 0.012 * hv(i, k)); inn = [p - o * 1.6 for p in q]; col = shade(Wood if (i + k) % 2 else WoodL, (hv(i * 3 + k, 5) - 0.5) * 0.16)
+            b.quad(*[p + o for p in q], col); b.quad(*inn, dark(col, 0.25)); b.quad(q[3] + o, q[2] + o, inn[2], inn[3], light(col, 0.06))
+        b.beam(L(*a, -0.05), L(*a, 1.04), 0.075, 0.075, Iron); b.beam(L(*a, 1.0), L(*c, 1.0), 0.07, 0.06, Bronze); b.sphere(tuple(L(*a, 1.1)), 0.05, Gold)
+        for t in (0.17, 0.83):
+            for u in (0.14, 0.86): b.sphere(tuple(L(*a, t).lerp(L(*c, t), u) * 1.0 + (V(*(((a[0] + c[0]) / 2), 0, ((a[1] + c[1]) / 2)))) * 0.045), 0.02, Gold)
+    b.box((0, 0.27, 0), (0.74, 0.06, 0.92), WoodD); b.box((0, 0.215, 0), (0.4, 0.07, 1.06), Iron)
+    b.round_box((0, 0.36, 0.2), (0.6, 0.12, 0.4), 0.045, hexc('#a8322f')) if hasattr(b, 'round_box') else b.box((0, 0.36, 0.2), (0.6, 0.12, 0.4), hexc('#a8322f'))
+    # a rune of bronze on the front, a lantern over it, the brake at the right hand
+    b.cyl((0, 0.55, -0.545), (0, 0.55, -0.585), 0.13, 0.13, Bronze, 10); b.beam((0, 0.47, -0.6), (0, 0.63, -0.6), 0.025, 0.02, Gold); b.beam((0, 0.61, -0.6), (0.06, 0.55, -0.6), 0.025, 0.02, Gold); b.beam((0, 0.57, -0.6), (0.06, 0.51, -0.6), 0.025, 0.02, Gold)
+    b.beam((0.52, 0.3, 0.05), (0.6, 0.98, -0.1), 0.04, 0.05, Iron); b.sphere((0.605, 1.0, -0.105), 0.05, hexc('#a8322f'))
+    lantern(b, -0.34, 0.86, -0.6, 0.86, 0.45)
+    for z in (-0.33, 0.33):
+        b.cyl((-0.42, 0.33, z), (0.42, 0.33, z), 0.035, 0.035, Iron, 6) if False else None
+        for s in (-1, 1): b.cyl((s * 0.36, 0.31, z), (s * 0.45, 0.31, z), 0.145, 0.145, Iron, 12); b.cyl((s * 0.35, 0.31, z), (s * 0.375, 0.31, z), 0.175, 0.175, Iron, 12); b.cyl((s * 0.45, 0.31, z), (s * 0.48, 0.31, z), 0.06, 0.045, Gold, 7)
+def track(b, pts, seed=0):
+    """Rails and sleepers along points on the floor."""
+    P_ = [Vector(p) for p in pts]; T = [(P_[min(i + 1, len(P_) - 1)] - P_[max(i - 1, 0)]).normalized() for i in range(len(P_))]; S = [V(t.z, 0, -t.x) for t in T]
+    for i in range(len(P_) - 1):
+        for q in (-1, 1): b.beam(P_[i] + S[i] * 0.41 * q + V(0, 0.115, 0), P_[i + 1] + S[i + 1] * 0.41 * q + V(0, 0.115, 0), 0.06, 0.1, Iron); b.beam(P_[i] + S[i] * 0.41 * q + V(0, 0.17, 0), P_[i + 1] + S[i + 1] * 0.41 * q + V(0, 0.17, 0), 0.035, 0.02, SteelL)
+    d = 0.25
+    for i in range(len(P_) - 1):
+        l = (P_[i + 1] - P_[i]).length
+        while d < l:
+            p = P_[i].lerp(P_[i + 1], d / l); s = S[i].lerp(S[i + 1], d / l); h = hv(int(p.x * 97 + p.z * 31), seed); b.beam(p - s * (0.58 + 0.06 * h) + V(0, 0.045, 0), p + s * (0.6 + 0.05 * h) + V(0, 0.045, 0), 0.17, 0.08, shade(WoodD, (h - 0.5) * 0.24)); d += 0.5
+        d -= l
+def bumper(b, z):
+    for s in (-1, 1): b.beam((s * 0.41, 0.0, z), (s * 0.41, 0.52, z), 0.12, 0.12, WoodD); b.beam((s * 0.41, 0.06, z - 0.42), (s * 0.41, 0.42, z - 0.04), 0.08, 0.08, WoodD)
+    b.beam((-0.62, 0.42, z - 0.05), (0.62, 0.42, z - 0.05), 0.16, 0.12, hexc('#a8322f')); [b.sphere((s * 0.41, 0.42, z - 0.12), 0.035, Gold) for s in (-1, 1)]
+
 # ------------------------------------------------------------------ the scenes
+def scene_ride():
+    global MAT
+    MAT = new_toon(120, hexc('#2a2430')); b = FB(); flags(b, -5, 5, -4, 6, 0, 1.6, hexc('#81726b'), 5); put('floor', b)
+    b = FB(); arc = [(0.75 - 0.75 * math.cos(math.pi / 2 * i / 8), 0, 0.75 + 0.75 * math.sin(math.pi / 2 * i / 8)) for i in range(9)]; track(b, [(0, 0, -3.5), (0, 0, 0.75)] + arc[1:] + [(3.5, 0, 1.5)], 3); track(b, [(-2.2, 0, -3.5), (-2.2, 0, 1.5)], 4); b.push((-2.2, 0, 1.3)); bumper(b, 0.0); b.pop(); put('rails', b)
+    b = FB(); ride_cart(b); put('cart', b, (0, 0.0, -1.6)); b = FB(); ride_cart(b); put('cart2', b, (-2.2, 0.0, 0.1))
+    world('#5a5060', 0.6); area((3, 7, -7), (0, 0, 0), '#ffd0a0', 420, 5); area((-6, 5, -4), (0, 0, 0), '#9fb4ff', 140, 5)
+    shoot({'ride': ((-0.7, 0.5, -0.6), (3.0, 2.9, -5.6), 38)}, 0.0)
 def scene_yard():
     global MAT
     MAT = new_toon(240, hexc('#2a2430')); b = FB(); flags(b, -14, 14, -16, 5.2, 0, 1.6, hexc('#756a64'), 5); b.quad(V(-SH, 0.0, -SH), V(SH, 0, -SH), V(SH, 0, SH), V(-SH, 0, SH), hexc('#17131a')) if False else None; put('floor', b)
@@ -299,4 +341,4 @@ def scene_gems():
     b = FB(); b.stack.append(b.xf @ Matrix.Translation((0, 0.62, 0.75)) @ Matrix.Rotation(math.radians(72), 4, 'Z') @ Matrix.Translation(V(0, -0.45, 0))); pickaxe(b, 1.25); b.stack.pop(); put('pick', b)
     world('#8a8694', 0.7); area((-2, 3, -3), (0, 0.1, 0), '#ffe6c4', 90, 1.2); area((3, 2.4, -1.5), (0, 0.2, 0), '#bcd2ff', 60, 1.0); area((0, 2.5, 3), (0, 0.2, 0), '#ffffff', 60, 1.5)
     shoot({'gems': ((0, 0.24, 0.05), (0, 1.5, -3.1), 40), 'pick': ((0, 0.62, 0.75), (0, 0.8, -1.6), 40)}, 0.0)
-{'yard': scene_yard, 'lift': scene_yard, 'smith': scene_yard, 'stall': scene_stall, 'dig': scene_dig, 'deep': scene_dig, 'gems': scene_gems, 'pick': scene_gems}[VS[0]]()
+{'yard': scene_yard, 'lift': scene_yard, 'smith': scene_yard, 'stall': scene_stall, 'dig': scene_dig, 'deep': scene_dig, 'ride': scene_ride, 'gems': scene_gems, 'pick': scene_gems}[VS[0]]()

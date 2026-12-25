@@ -90,6 +90,7 @@ static partial class Program
         }
         if (args.Contains("--gait")) return GaitMain();
         if (args.Contains("--halls")) return HallsMain(args);
+        if (args.Contains("--mine")) return MineMain(args);
         if (args.Contains("--hold")) return HoldMain(args);
         if (args.Contains("--weather")) return WeatherMain(args);
         if (args.Contains("--coast-hash")) return CoastHashMain(args);

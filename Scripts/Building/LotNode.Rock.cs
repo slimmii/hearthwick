@@ -52,6 +52,21 @@ namespace Hearthwick.Building
             ApplyView();
         }
 
+        bool posed;
+        float insideReach;
+        /// <summary>Shown as a photograph from above wants it: its insides drawn, whoever sees in (Dwarves/HallsFeature.Photo.cs).</summary>
+        public void Pose(bool on)
+        {
+            if (posed == on || Asleep) return;
+            posed = on;
+            near.Visible = on || !Ghosted;
+            // (the camera hangs over the middle of the city: what is far from it is wanted as well)
+            var (_, _, f, p, _) = levelMeshes[0];
+            if (on) insideReach = f.VisibilityRangeEnd;
+            f.VisibilityRangeEnd = p.VisibilityRangeEnd = on ? 0f : insideReach;
+            ApplyView();
+        }
+
         // ---- the curtain: the camera stays on the street when a door stands open, or it would go in under the ceilings, where only
         // half of what is there is drawn, and lose who it follows behind the front
 

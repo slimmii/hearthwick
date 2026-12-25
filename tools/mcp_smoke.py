@@ -261,6 +261,14 @@ def main():
         call("mine_lift", {"go": True})
         m = text(call("mine_state", {"within": 40}))
         check(m["where"] in ("mine", "the mine", "the mine's station", "station") or m["in_the_city"][1] < -20, f"the lift goes down to the mine ({m['where']}, {m['in_the_city'][1]} m)")
+        # (walked into, not put into: the threshold is the shaft's)
+        call("mine_state", {"go": "station"})
+        call("camera_set", {"follow": True, "yaw_deg": 180})
+        call("input_hold", {"actions": ["move_forward"], "seconds": 1})
+        r = call("mine_lift", {"wait": True})
+        m = text(call("mine_state"))
+        check(not r.get("isError") and m["in_the_city"][1] > -2, f"one walks back into the cage and rides up ({m['in_the_city']})")
+        call("mine_lift", {"go": True})
         call("mine_state", {"go": "gallery"})
         gone = text(call("mine_state"))["blocks_gone"]
         r = call("mine_dig", {"gem": "any", "go": True})
@@ -268,6 +276,32 @@ def main():
         mined = [i for i in text(call("bag_list"))["items"] if i["id"] in ("garnet", "rose_quartz", "amethyst", "topaz", "emerald", "sapphire", "ruby", "diamond", "ember_opal")]
         check(not r.get("isError") and m["blocks_gone"] > gone and mined, f"a gem is dug out of the rock ({m['blocks_gone'] - gone} blocks, {[i['id'] for i in mined]})")
         call("get_screenshot", {"max_width": 1280}, "04g_mine.png")
+        # floors stay; the rails come along in a tunnel, and the cart takes one back to the lift, and to the tunnel again
+        r = call("mine_dig", {"block": [24, 9, 13]})
+        check(r.get("isError"), "nobody digs down through a floor")
+        call("mine_dig", {"block": [24, 11, 13], "go": True})
+        call("mine_dig", {"ahead": 5})
+        dug = text(call("mine_state"))["in_the_city"]
+        call("input_tap", {"actions": ["skip"]})
+        call("input_hold", {"actions": ["walk"], "seconds": 1.2})
+        m = text(call("mine_state"))
+        check(m["cart"] == "to the lift", f"the cart takes one along ({m['cart']})")
+        call("get_screenshot", {"max_width": 1280}, "04g_cart.png")
+        for _ in range(12):
+            call("input_hold", {"actions": ["walk"], "seconds": 1})
+            m = text(call("mine_state"))
+            if not m["cart"]:
+                break
+        at = m["in_the_city"]
+        check(not m["cart"] and at[2] < 1 and abs(at[0] + 30) < 1, f"... to the lift ({at})")
+        call("input_tap", {"actions": ["skip"]})
+        for _ in range(14):
+            call("input_hold", {"actions": ["walk"], "seconds": 1})
+            m = text(call("mine_state"))
+            if not m["cart"]:
+                break
+        at = m["in_the_city"]
+        check(not m["cart"] and abs(at[0] - dug[0]) + abs(at[2] - dug[2]) < 3, f"... and back to the tunnel ({at}, dug at {dug})")
         # the map opens on a plan of the mine there, with tabs for the streets over it and the valley
         call("input_tap", {"actions": ["map"]})
         time.sleep(1)

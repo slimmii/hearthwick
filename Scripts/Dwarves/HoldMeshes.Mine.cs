@@ -689,15 +689,26 @@ namespace Hearthwick.Dwarves
         /// <summary>Where a frame's lantern hangs, in its own frame.</summary>
         internal static Vector3 LampOf(MineFrame f) => V(f.Wide > 4f ? f.Wide * 0.3f : 0f, f.High - 0.72f, 0f);
 
-        /// <summary>The timber and the track in the galleries, the ramp of planks down to the lower one.</summary>
+        /// <summary>The timber and the dwarves' own rails in the galleries, the ramps between them.</summary>
         internal static void Galleries(MeshBuilder b)
         {
             foreach (var f in MP.Frames) MineTimber(b, f);
-            using (b.PushXf(V(MP.LiftX, MP.StationY, 0f))) Track(b, MP.Z0, MP.Z0 + 8.6f * MP.B);
-            // the ramp
+            foreach (var way in MP.DwarvenRails()) Rails(b, way);
+            using (b.PushXf(V(MP.RampX, MP.FloorY(2), MP.RailZ1))) Bumper(b);
+            for (int f = 0; f < MP.Floors.Length; f++)
+            {
+                var (z, x0, x1) = MP.Crossing(f);
+                using (b.PushXf(V(x0, MP.FloorY(f), z), 90f)) Bumper(b);
+                using (b.PushXf(V(x1, MP.FloorY(f), z), -90f)) Bumper(b);
+            }
+            foreach (var r in MP.Ramps) Ramp(b, V(MP.RampX, r.Y0, r.Z0), V(MP.RampX, r.Y1, r.Z1));
+        }
+
+        /// <summary>A ramp of planks from one gallery down to the next, a rail on either hand.</summary>
+        static void Ramp(MeshBuilder b, Vector3 a, Vector3 c)
+        {
             const float half = 1.36f;
-            Vector3 a = V(MP.RampX, MP.StationY, MP.RampZ0), c = V(MP.RampX, MP.RampY1, MP.RampZ1);
-            Quad(b, a + V(-half, 0.02f, 0f), a + V(half, 0.02f, 0f), c + V(half, 0.02f, 0f), c + V(-half, 0.02f, 0f), WoodD, V(MP.RampX, MP.RampY1 - 9f, (a.Z + c.Z) / 2f));
+            Quad(b, a + V(-half, 0.02f, 0f), a + V(half, 0.02f, 0f), c + V(half, 0.02f, 0f), c + V(-half, 0.02f, 0f), WoodD, V(MP.RampX, c.Y - 9f, (a.Z + c.Z) / 2f));
             foreach (int s in Sides) Quad(b, a + V(s * half, 0.02f, 0f), c + V(s * half, 0.02f, 0f), c + V(s * half, -0.3f, 0f), a + V(s * half, -1.6f, 0f), WoodD.Darkened(0.2f), a + V(0f, -1f, 3f));
             if (solid) return;
             float len = (c - a).Length();
@@ -706,8 +717,7 @@ namespace Hearthwick.Dwarves
             for (int i = 0; i < n; i++)
             {
                 var p = a + d * (len * (i + 0.5f) / n) + up * 0.045f;
-                b.Beam(p - V(half, 0f, 0f), p + V(half, 0f, 0f), 0.05f, len / n - 0.03f, Shade(WoodM, (H(i, 21) - 0.5f) * 0.28f));
-                if (i % 2 == 1) b.Beam(p + up * 0.04f - V(half * 0.8f, 0f, 0f), p + up * 0.04f + V(half * 0.8f, 0f, 0f), 0.04f, 0.06f, WoodD);
+                using (b.PushXf(new Transform3D(new Basis(Vector3.Right, up, Vector3.Right.Cross(up)), p))) b.Box(Vector3.Zero, V(2f * half, 0.05f, len / n - 0.03f), Shade(WoodM, (H(i, 21) - 0.5f) * 0.28f));
             }
             foreach (int s in Sides)
             {

@@ -5,6 +5,7 @@
 //   MineFeature.cs           the mine itself: built, shown, shared, saved
 //   MineFeature.Lift.cs      the cage, its gates, the bells and the lever
 //   MineFeature.Digging.cs   the pickaxe: what it hits, the swing, what breaks
+//   MineFeature.Rails.cs     the rails that lay themselves in what is dug, and the cart back to the lift
 //   MineFeature.Folk.cs      Gruvar, Tinna, Kaupi
 //   MineFeature.Tools.cs     the MCP's tools, the minimap's sheet
 //
@@ -195,6 +196,7 @@ namespace Hearthwick.Dwarves
         void ComeUp()
         {
             if (!PlayerIn || riding && liftTo == 0) return;
+            HopOut();
             Board(false);
             int n = Math.Abs(SharedWorld.MyId) % 9;
             Stand(0, -2.9f + n / 3 * 0.9f, (n % 3 - 1) * 1.1f);
@@ -209,6 +211,7 @@ namespace Hearthwick.Dwarves
             asked.Clear(); hits.Clear(); target = -1;
             if (chunks == null) return;
             foreach (var c in chunks) c.Loose = c.Dirty = true;
+            laidAnew = true;
         }
 
         // ---------------------------------------------------------------- building it
@@ -373,9 +376,9 @@ namespace Hearthwick.Dwarves
             halls.Below = deep && e.Y < -4f;
             float dark = deep ? 1f - World.Noise.Smooth(-13f, -2f, e.Y) : 0f;
             world.Time.Mine = dark;
-            bool seen = deep && (e.Y < -1.5f || new Vector2(e.X - MP.LiftX, e.Z - MP.LiftZ).Length() < 26f);
+            bool seen = halls.Posing || deep && (e.Y < -1.5f || new Vector2(e.X - MP.LiftX, e.Z - MP.LiftZ).Length() < 26f);
             if (below.Visible != seen) below.Visible = seen;
-            if (yard.Visible != deep) yard.Visible = deep;
+            if (yard.Visible != (deep || halls.Posing)) yard.Visible = deep || halls.Posing;
             if (!unseen)
             {
                 PutParts();
@@ -386,6 +389,7 @@ namespace Hearthwick.Dwarves
             else Built = Solid;
             StepFolk(dt);
             if (PlayerIn && Solid) Rescue(here);
+            StepRails(dt, here);
             StepDigging(dt, here);
             StepGear(dt);
         }
@@ -397,7 +401,8 @@ namespace Hearthwick.Dwarves
         {
             if (world.Player.Carried != null || world.Player.Fainted) return;
             bool shaft = Mathf.Abs(p.X - MP.LiftX) < MP.ShaftHalf + 0.1f && Mathf.Abs(p.Z - MP.LiftZ) < MP.ShaftHalf + 0.1f;
-            if (shaft && !InCage(p)) { Stand(p.Y > MP.StationY + 4f ? 0 : 1); return; }
+            // (with the cage standing there one is on its threshold or in it: that is how one walks in)
+            if (shaft && Mathf.Abs(p.Y - CageY) > 1.6f) { Stand(p.Y > MP.StationY + 4f ? 0 : 1); return; }
             if (p.Z > MP.Z0 + 0.05f)
             {
                 var (i, j, k) = MP.CellAt(p.X, p.Y + 0.7f, p.Z);

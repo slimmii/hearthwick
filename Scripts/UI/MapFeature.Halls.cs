@@ -75,7 +75,10 @@ namespace Hearthwick.UI
             Vector2 Way(float dx, float dz) { var (x0, z0) = halls.Plan.Local(0f, 0f); var (x, z) = halls.Plan.Local(dx, dz); return new Vector2(z - z0, x0 - x); }
 
             var font = GetThemeDefaultFont();
-            var paper = new Color("#fbf3e0");
+            // (light letters with a dark edge on a picture, dark ones on a drawing)
+            bool picture = halls.Pictured;
+            var paper = picture ? new Color("#1d1416") : new Color("#fbf3e0");
+            var ink = picture ? new Color("#fff4dc") : UiTheme.Ink;
             var taken = new List<Rect2>();
             void Write(string text, Vector2 mid, int px, Color ink, Font f, Color? edge)
             {
@@ -103,10 +106,10 @@ namespace Hearthwick.UI
                     // (no room for it, on a small sheet with large letters: a player's own goes behind the home, a dwarf's is left out)
                     if (!Fits())
                     {
-                        if (x.Own) Write(x.Label, m + new Vector2(0f, -Mathf.Sign(x.At.Y) * (x.Room.Y * k * 0.5f + 10f)), 12, UiTheme.Ink, f, paper);
+                        if (x.Own) Write(x.Label, m + new Vector2(0f, -Mathf.Sign(x.At.Y) * (x.Room.Y * k * 0.5f + 10f)), 12, ink, f, paper);
                         continue;
                     }
-                    for (int i = 0; i < lines.Count; i++) Write(lines[i], m + new Vector2(0f, (i - (lines.Count - 1) * 0.5f) * px * 1.15f), px, UiTheme.Ink, f, null);
+                    for (int i = 0; i < lines.Count; i++) Write(lines[i], m + new Vector2(0f, (i - (lines.Count - 1) * 0.5f) * px * 1.15f), px, picture && x.Own ? new Color("#ffd27a") : ink, f, picture ? paper : null);
                 }
                 else if (x.Up != 0)
                 {
@@ -121,7 +124,7 @@ namespace Hearthwick.UI
                     DrawSign(this, m, sign, 1.1f);
                     taken.Add(new Rect2(m - Vector2.One * 13f, Vector2.One * 26f));
                 }
-                else Write(x.Label, m, title, UiTheme.Ink, UiTheme.Bold, paper);
+                else Write(x.Label, m, title, ink, UiTheme.Bold, paper);
             }
             if (!mine)
             {
@@ -129,7 +132,7 @@ namespace Hearthwick.UI
                 var m = ToPlan(new Vector2(shows.Position.X + 7f, 0f));
                 DrawColoredPolygon(new[] { m + new Vector2(-22f, 0f), m + new Vector2(-8f, -8f), m + new Vector2(-8f, 8f) }, UiTheme.Brown);
                 DrawLine(m + new Vector2(-9f, 0f), m + new Vector2(12f, 0f), UiTheme.Brown, 4f, true);
-                Write(Loc.T("To the gate"), m + new Vector2(24f, -6.6f * k - (k < 4f ? 6f : 0f)), Math.Min(14, title), UiTheme.Ink, UiTheme.Bold, paper);
+                Write(Loc.T("To the gate"), m + new Vector2(24f, -6.6f * k - (k < 4f ? 6f : 0f)), Math.Min(14, title), ink, UiTheme.Bold, paper);
             }
 
             // the other players who are on this page, and you
@@ -164,7 +167,7 @@ namespace Hearthwick.UI
                     if (over <= 0f) break;
                 }
                 taken.Add(best);
-                Write(label, best.GetCenter(), 14, UiTheme.Ink, font, paper);
+                Write(label, best.GetCenter(), 14, ink, font, paper);
             }
             if (here)
             {
@@ -194,16 +197,16 @@ namespace Hearthwick.UI
             if (mine)
             {
                 if (here) parts.Add(Loc.F("You are {0:0} m under the city", Screen.World.Feature<MineFeature>().Depth));
-                parts.Add(Loc.T("Light: the floor at this depth"));
-                parts.Add(Loc.T("Grey: hollow, higher up or deeper down"));
+                if (!picture) parts.Add(Loc.T("Light: the floor at this depth"));
+                parts.Add(picture ? Loc.T("Paler rock: hollow, higher up or deeper down") : Loc.T("Grey: hollow, higher up or deeper down"));
                 parts.Add(Loc.T("Dashed: as far as you can dig"));
             }
             else
             {
                 parts.Add(Loc.T("Stairs: triangles, up or down"));
-                parts.Add(Loc.T("Brown: the dwarves' homes"));
+                if (!picture) parts.Add(Loc.T("Brown: the dwarves' homes"));
                 if (own) parts.Add(Loc.T("Gold: homes players carved out"));
-                parts.Add(Loc.T("Light grey: rock to carve a home in"));
+                parts.Add(picture ? Loc.T("Dashed: rock to carve a home in") : Loc.T("Light grey: rock to carve a home in"));
             }
             var rows = new List<string>();
             foreach (var part in parts)

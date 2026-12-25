@@ -1,5 +1,5 @@
-// The pickaxe in the mine: which block it would hit (under the pointer when the mouse was used last, else right ahead: at the chest, at
-// the feet, over the head; looking steeply down or up, there), marked by its corners; the swing (E or the left mouse button held:
+// The pickaxe in the mine: which block it would hit (under the pointer when the mouse was used last, else right ahead: over the head, at
+// the chest; one digs along, never up or down, so pointing at the floor is as good as pointing ahead), marked by its corners; the swing (E or the left mouse button held:
 // RigPose.Mine, which is all the others get), so many blows a block (MinePlan.Blows), cracks after the first; and what happens as one
 // goes: chips, dust, and a gem into the bag of whoever broke it. A gem there is no room for stays where it is.
 using System;
@@ -72,26 +72,32 @@ namespace Hearthwick.Dwarves
             target = -1;
             var chest = here + Vector3.Up * Chest;
             if (told >= 0) { if (plan.Breakable(told) && Off(told, chest) < Reach + 0.4f) { target = told; targetFace = Facing(told, chest); } return; }
+            int stays = -1;
+            (int, int, int) stayFace = default;
             bool locked = GameInput.WantsPointerLock && !GameInput.RemoteViewing;
             if (!unseen && !driven && (locked || mouseHeld || Clock - mouseAt < 4.0))
             {
                 var (o, d) = world.Cam.Ray(locked ? GetViewport().GetVisibleRect().Size * 0.5f : GameInput.Pointer);
                 if (Cast(toCity * o, toCity.Basis * d, 40f, out int at, out var face, out var hit))
                 {
-                    if (Off(at, chest) < Reach) { target = at; targetFace = face; return; }
-                    if (Cast(chest, (hit - chest).Normalized(), Reach, out at, out face, out _)) { target = at; targetFace = face; return; }
+                    if (Off(at, chest) < Reach || Cast(chest, (hit - chest).Normalized(), Reach, out at, out face, out _))
+                    {
+                        if (!plan.Fixed(at)) { target = at; targetFace = face; return; }
+                        (stays, stayFace) = (at, face);
+                    }
                 }
             }
             var f = toCity.Basis * world.Player.FacingDir;
-            float pitch = world.Cam?.Pitch ?? 0.3f;
-            Vector3 way = pitch > 0.95f ? (f * 0.5f + Vector3.Down).Normalized() : pitch < -0.12f ? (f * 0.7f + Vector3.Up).Normalized() : f;
-            foreach (float y in way == f ? new[] { Chest, 0.4f, 1.9f } : new[] { Chest })
+            float best = float.MaxValue;
+            foreach (float y in new[] { 1.9f, Chest, 0.4f })
             {
                 var from = here + Vector3.Up * y;
                 var (ci, cj, ck) = MP.CellAt(from.X, from.Y, from.Z);
                 if (MP.Inside(ci, cj, ck) && !plan.Air(ci, cj, ck)) continue;   // (over the head is rock)
-                if (Cast(from, way, y == Chest ? 1.9f : 1.6f, out int at, out var face, out _) && !plan.Fixed(at)) { target = at; targetFace = face; return; }
+                // (the nearest; of two as near the upper one first, so a tunnel is as high as the galleries before one can walk into it)
+                if (Cast(from, f, 1.9f, out int at, out var face, out var hit) && !plan.Fixed(at) && from.DistanceTo(hit) < best - 0.05f) { best = from.DistanceTo(hit); target = at; targetFace = face; }
             }
+            if (target < 0 && stays >= 0) { target = stays; targetFace = stayFace; }
         }
 
         /// <summary>The open face of a block that looks at a point.</summary>
@@ -129,7 +135,6 @@ namespace Hearthwick.Dwarves
                 if (!Input.IsActionPressed(Names.Of(GameInput.Interact)) || GameInput.Typing) keyHeld = false;
                 if (mouseHeld && !unseen && !Input.IsMouseButtonPressed(MouseButton.Left)) mouseHeld = false;
                 Aim(here);
-                if (GameInput.JustPressed(GameInput.Skip)) { Stand(1); world.Toast(Loc.T("You follow the rope back to the lift.")); return; }
             }
             bool want = may && (keyHeld || mouseHeld || told >= 0 || driven) && target >= 0 && p.IsOnFloor() || may && swinging && swing < CharacterRig.SwingHit;
             if (want && !swinging) { swinging = true; swing = 0f; }
@@ -155,7 +160,7 @@ namespace Hearthwick.Dwarves
         {
             var stone = plan.StoneAt(at);
             Strike(city * FaceAt(at, targetFace), city.Basis * new Vector3(targetFace.X, targetFace.Y, targetFace.Z), stone);
-            if (plan.Fixed(at)) { Tell(plan.Shored(at) ? Loc.T("That one holds the gallery up. Better leave it.") : Loc.T("The mountain itself. The pickaxe only rings on it.")); return; }
+            if (plan.Fixed(at)) { Tell(targetFace.Y != 0 ? Loc.T("Dwarves dig along, never up or down. Floors and ceilings stay.") : plan.Shored(at) ? Loc.T("That one holds the gallery up. Better leave it.") : Loc.T("The mountain itself. The pickaxe only rings on it.")); return; }
             int n = hits[at] = hits.GetValueOrDefault(at) + 1;
             if (n < MP.Blows(stone)) return;
             if (Break(at) is string why) { hits[at] = MP.Blows(stone) - 1; Tell(why); }
@@ -376,12 +381,12 @@ ShaderMaterial Flat(Color c) { var m = new ShaderMaterial { Shader = GD.Load<Sha
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
             if (!PlayerIn || plan == null) yield break;
+            foreach (var a in CartActions(w)) yield return a;
             if (HasPick && w.Player.Carried == null)
             {
                 bool gem = target >= 0 && plan.GemAt(target) >= 0;
                 string what = target < 0 ? Loc.T("Swing your pickaxe") : gem ? Loc.F("Dig out the gem: {0}", Loc.T(BagItems.All.Get(MP.Gems[plan.GemAt(target)].Item).Name)) : Loc.F("Break the block: {0}", StoneName(plan.StoneAt(target)));
                 if (w.Focus == null) yield return PlayerAction.Key(GameInput.Interact, what, ActionSlot.Context, 5, target < 0 ? Loc.T("no rock within reach") : plan.Fixed(target) ? Loc.T("this one stays") : null) with { Short = gem ? Loc.T("Dig out the gem") : Loc.T("Dig (hold)") };
-                if (Local(w.Player.GlobalPosition).Z > MP.Z0 + 2f) yield return PlayerAction.Key(GameInput.Skip, Loc.T("Follow the rope back to the lift"), ActionSlot.Context, 40) with { Short = Loc.T("Back to the lift") };
             }
         }
     }

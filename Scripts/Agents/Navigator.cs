@@ -185,7 +185,7 @@ namespace Hearthwick.Agents
             }
             if (!down) return false;
             var way = mine.Way(Me, Goal);
-            if (way == null) { Finish(NavState.Failed, "no way there through the rock but by digging (mine_dig). In a hole too deep to climb out of, input_tap skip follows the rope back to the lift"); return true; }
+            if (way == null) { Finish(NavState.Failed, "no way there through the rock but by digging (mine_dig). input_tap skip rides the cart back to the lift"); return true; }
             heights = new List<float>();
             foreach (var p in way) { coarse.Add(new P2(p.X, p.Z)); heights.Add(p.Y); }
             return true;

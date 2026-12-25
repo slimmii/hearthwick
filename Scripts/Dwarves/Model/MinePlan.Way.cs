@@ -1,5 +1,5 @@
 // The way from one place in the mine to another, for who finds their way there (Agents/Navigator.cs): over the floors of the galleries
-// and of what was dug, down (never up) a block or two, along the ramp, through the station. Engine-free; Tests/ModelTest walks it.
+// and of what was dug, down (never up) off a ledge, along the ramps, through the station. Engine-free; Tests/ModelTest walks it.
 using System;
 using System.Collections.Generic;
 
@@ -7,8 +7,20 @@ namespace Hearthwick.Dwarves.Model
 {
     public sealed partial class MinePlan
     {
-        static bool OnRamp(int i, int j, int k) => i is RampI or RampI + 1 && k >= RampK && k < RampK + RampRun && j >= Lower;
-        static float RampAt(float z) => StationY + (RampY1 - StationY) * Math.Clamp((z - RampZ0) / (RampZ1 - RampZ0), 0f, 1f);
+        /// <summary>The ramp a cell belongs to (what is over its planks), -1: none.</summary>
+        static int RampOf(int i, int j, int k)
+        {
+            if (i is not (RampI or RampI + 1)) return -1;
+            for (int r = 0; r < Ramps.Length; r++) if (k >= Ramps[r].K && k < Ramps[r].K + Ramps[r].Run && j >= Ramps[r].To && j <= Ramps[r].From + 2) return r;
+            return -1;
+        }
+        /// <summary>The height of the way straight on from the station's mouth: along the galleries and down the ramps.</summary>
+        public static float RampAt(float z)
+        {
+            float y = StationY;
+            foreach (var r in Ramps) if (z > r.Z0) y = r.Y0 + (r.Y1 - r.Y0) * Math.Clamp((z - r.Z0) / (r.Z1 - r.Z0), 0f, 1f);
+            return y;
+        }
 
         /// <summary>The way between two points of the mine (the city's frame, both on a floor), the points themselves its ends. Null: only
         /// by digging, or by climbing out of a hole.</summary>
@@ -26,7 +38,7 @@ namespace Hearthwick.Dwarves.Model
             int Foot(int i, int j, int k)
             {
                 if (!Air(i, j, k)) return -1;
-                if (OnRamp(i, j, k)) return At(i, Lower, k) is var foot && j > Level + 2 ? -1 : foot;
+                if (RampOf(i, j, k) is >= 0 and int r) return At(i, Ramps[r].To, k);
                 while (j > 0 && Air(i, j - 1, k)) j--;
                 return At(i, j, k);
             }
@@ -34,7 +46,7 @@ namespace Hearthwick.Dwarves.Model
             {
                 var (i, j, k) = Cell(at);
                 float x = X0 + (i + 0.5f) * B, z = Z0 + (k + 0.5f) * B;
-                return OnRamp(i, j, k) ? (RampX, RampAt(z), z) : (x, Y0 + j * B, z);
+                return RampOf(i, j, k) >= 0 ? (RampX, RampAt(z), z) : (x, Y0 + j * B, z);
             }
             int a = Of(from), b = Of(to);
             if (a < 0 || b < 0) return null;
@@ -47,18 +59,18 @@ namespace Hearthwick.Dwarves.Model
             {
                 if (at == Station) { for (int i = M0; i <= M1; i++) if (Foot(i, Level, 0) is >= 0 and int f && came.TryAdd(f, at)) open.Enqueue(f); continue; }
                 var (ci, cj, ck) = Cell(at);
-                bool ramp = OnRamp(ci, cj, ck);
+                int ramp = RampOf(ci, cj, ck);
                 if (ck == 0 && cj == Level && ci >= M0 && ci <= M1 && came.TryAdd(Station, at)) open.Enqueue(Station);
                 foreach (var (di, dk) in new[] { (0, 1), (0, -1), (1, 0), (-1, 0) })
                 {
                     int i = ci + di, k = ck + dk, j = cj;
                     if (!Inside(i, j, k)) continue;
-                    bool there = i is RampI or RampI + 1 && k >= RampK && k < RampK + RampRun;
-                    if (ramp && !there) { if (dk == 0) continue; j = k < RampK ? Level : Lower; }
-                    // (onto the ramp at either end of it only)
-                    if (!ramp && there && !(dk == 1 && cj == Level && k == RampK || dk == -1 && cj == Lower && k == RampK + RampRun - 1)) { if (j >= Lower) continue; there = false; }
-                    int n = there ? At(i, Lower, k) : Foot(i, j, k);
-                    if (n < 0 || !there && Cell(n).J < cj - 2 && !ramp) continue;
+                    // (off a ramp at either end of it only, and onto it)
+                    if (ramp >= 0 && (i is not (RampI or RampI + 1) || k < Ramps[ramp].K || k >= Ramps[ramp].K + Ramps[ramp].Run)) { if (dk == 0) continue; j = k < Ramps[ramp].K ? Ramps[ramp].From : Ramps[ramp].To; }
+                    int there = RampOf(i, j, k);
+                    if (there >= 0 && there != ramp && !(dk == 1 && cj == Ramps[there].From && k == Ramps[there].K || dk == -1 && cj == Ramps[there].To && k == Ramps[there].K + Ramps[there].Run - 1)) continue;
+                    int n = there >= 0 ? At(i, Ramps[there].To, k) : Foot(i, j, k);
+                    if (n < 0) continue;
                     if (came.TryAdd(n, at)) open.Enqueue(n);
                 }
             }

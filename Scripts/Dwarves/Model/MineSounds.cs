@@ -74,6 +74,38 @@ namespace Hearthwick.Dwarves.Model
             return SeaSounds.Echo(s, 3000f, 0.22f, 0.7f);
         }
 
+        /// <summary>A piece of track drops into place: two rails, a knock of wood.</summary>
+        public static float[] RenderRail()
+        {
+            var s = new float[Rate];
+            foreach (double at in new[] { 0.0, 0.085 }) foreach (var (hz, amp, life) in new[] { (940.0, 0.32, 0.13), (1530.0, 0.2, 0.09), (2710.0, 0.12, 0.05), (165.0, 0.6, 0.04) }) Ring(s, (int)(at * Rate), hz * (at > 0 ? 1.07 : 1.0), amp * (at > 0 ? 0.7 : 1.0), life);
+            return SeaSounds.Echo(s, 2200f, 0.24f, 0.75f);
+        }
+
+        /// <summary>The cart rolling: iron wheels on iron, a joint every so often (goes round).</summary>
+        public static float[] RenderCart()
+        {
+            const int secs = 2;
+            int n = Rate * secs, lap = Rate / 4;
+            var s = new float[n];
+            var rnd = new Random(31);
+            float a = 0f, b = 0f, c = 0f;
+            var bed = new float[n + lap];
+            for (int i = 0; i < bed.Length; i++) { float x = (float)rnd.NextDouble() * 2f - 1f; a += (x - a) * 0.03f; b += (x - b) * 0.16f; c += (b - c) * 0.1f; bed[i] = a * 2.2f + (b - c) * 0.35f; }
+            for (int i = 0; i < n; i++) s[i] = i < lap ? bed[i] * i / lap + bed[n + i] * (1f - i / (float)lap) : bed[i];
+            for (int k = 0; k < secs * 4; k++)
+                foreach (double late in new[] { 0.0, 0.07 })
+                {
+                    int at = (int)((k / 4.0 + late) * Rate);
+                    foreach (var (hz, m, life) in new[] { (190.0, 0.5, 0.03), (820.0, 0.16, 0.03), (1410.0, 0.08, 0.02) })
+                        for (int i = 0; i < Rate / 5; i++) { double t = i / (double)Rate; s[(at + i) % n] += (float)(m * Math.Exp(-t / life) * Math.Sin(2 * Math.PI * hz * t)); }
+                }
+            float peak = 0f;
+            foreach (float v in s) peak = Math.Max(peak, Math.Abs(v));
+            for (int i = 0; i < n; i++) s[i] *= 0.6f / Math.Max(peak, 1e-4f);
+            return s;
+        }
+
         /// <summary>The cage under way: the winch's low hum and the chain over its wheels, link by link (goes round).</summary>
         public static float[] RenderLift()
         {

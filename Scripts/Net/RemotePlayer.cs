@@ -186,7 +186,8 @@ namespace Hearthwick.Net
                 seat = Seats.Under(GlobalPosition, Rig.Rotation.Y, Rig);
                 if (seat != null) Seats.Claim(seat, this); else Seats.Release(this);
             }
-            Rig.SitReach = seat?.Reach ?? 0.11f;
+            // (in a mine cart: the legs along its floor)
+            Rig.SitReach = seat?.Reach ?? (Dwarves.MineFeature.InCart(GlobalPosition) ? Dwarves.MineFeature.CartReach : 0.11f);
         }
 
         /// <summary>On the train: in their seat of our copy of it (driving: standing in the cab, or at a cabin's controls).</summary>

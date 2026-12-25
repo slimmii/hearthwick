@@ -514,7 +514,11 @@ README.md has the overview, controls and the extension points.
     (friends, gifts, beds) and stroll the streets by day (`Resident.Halls.cs`). Their rigs are baked off the main thread, once somebody comes.
   - The minimap shows a plan of the street one is on (`HallsFeature.Sheet.cs`). In the halls M opens a plan too (`UI/MapFeature.Halls.cs`): tabs for the three streets, the mine (`MineFeature.MapPlan`:
     the level one stands on, what is hollow elsewhere behind it) and the valley. What has a name or a sign on a page is a `Place` (`HallsFeature.Places`; the mine's `PlacesAbove`, `PlacesBelow`, which the
-    minimap has too); the valley's page leaves out what stands in the city, but for the players. The plans are painted off the main thread, along the hall, the gate on the left. The city writes itself into the journal (place
+    minimap has too); the valley's page leaves out what stands in the city, but for the players. The plans lie along the hall, the gate on the left, and are
+    pictures: `HallsFeature.Photo.cs` photographs what really stands there from straight above, cut open at the height of the page (three frames in which the city, the homes' insides and the mine
+    are drawn whoever is where, people left out by a layer of their own; asked for only by the open map, again when a home on the page or the mine's rock changes), `MapPicture.cs` lays that off the
+    main thread into the cut rock with its shadows, walls and what lies deeper in the half-dark. What a page is to show must be true of `FloorOn` too, which says where the photograph shows and where rock
+    is. Without a screen, or while the city is still being built, the plain drawing stands in (`Draw`, `DrawPage`; the minimap always has it). The city writes itself into the journal (place
     `JournalBook.HallsId`). An agent knocks, then `walk_to` finds its way by `HallsPlan.Way` (`Agents/Navigator.cs`: `heights`).
   - Sketched in `tools/blender_sketch/dwarfhalls.py` (`_scenes`, `_city`) and `dwarffolk.py`. `Tests/ModelTest -- --halls` (`--seeds=a-b`) lays it
     out on 30 seeds (rock over it, the homes, every way walked), `-- --carve` rolls homes in the rock; run both, `--hold` and `--caves`
@@ -526,21 +530,29 @@ README.md has the overview, controls and the extension points.
   goes 36 m down to a station, and from there galleries run into rock that is mined block by block (1.5 m each) for nine kinds of gems.
   - *The plan* (`Model/MinePlan.cs`, engine-free, in the city's frame: `HallsPlan.Mine`): `NX` by `NY` by `NZ` blocks, what a block
     is made of by its depth (`MineStone`: greystone, slate, granite, emberstone; two to five `Blows`), veins by `Gems` (how likely each is in each stone: the dear
-    ones deep), from the seed and the `Epoch` (the day the rock last closed). What was taken out is a bit per block (`Pack` / `Unpack`), the one thing sent and saved. The
-    outermost blocks and what the timber stands on never go (`Fixed`). `MinePlan.Way.cs` is the way walked to anywhere in it.
+    ones deep) and `Rich` (how much there is), none in the open in the dwarves' galleries but a small one in either (`Picked`): gems are dug for, and the deeper, the better it pays (`Tests/ModelTest -- --mine`
+    measures it: run it after touching prices, blows or veins), from the seed and the `Epoch` (the day the rock last closed). What was taken out is a bit per block (`Pack` / `Unpack`), the one thing sent and saved. The
+    outermost blocks and what the timber stands on never go (`Fixed`). One digs along, never up or down: on three levels (`Floors`: `Level`, `Lower`, `Deep`), each two blocks high (`Worked`),
+    with a ramp from one to the next (`Ramps`); everything between them is `Fixed` too, so nobody gets stuck in a hole, and `Aim` takes the nearest block ahead (the upper first, so a tunnel
+    comes out two high). `MinePlan.Way.cs` is the way walked to anywhere in it.
+  - *Rails and carts*: where the rails lie follows from what is dug (`Model/MinePlan.Rails.cs`, engine-free: `Rails`, a `MineRail` a block of a tunnel, none all over a wide room; `Home` the way along them to
+    the lift, a `MineWay`; `DwarvenRails` those in the galleries), so every game lays the same and nothing is sent. `MineFeature.Rails.cs` drops the pieces in (`StepTrack`), lets a cart roll after everybody below
+    (`Follow`) and carries who rides (`HopIn`, `PlayerCharacter.Carried`): T home to the lift, from there back to the dig, Space out. Another player in `RigPose.Sit` down there sits in a cart: put no seats in the mine.
+    On a ramp the rails lie on its planks: keep those flat (`HoldMeshes.Mine.cs`, `Ramp`), and `MineWay`, rails and wheels at one height (`HoldMeshes.Rails.cs`).
   - *The rock* (`MineRock.cs`) is drawn in chunks off the main thread, a chunk anew when a block of it goes; one bumps into the plain grid. The marker and the cracks
     (`Shaders/mine_mark.gdshader`) lie on the rock, never over the player. The yard, smithy, stall, shaft, cage and station are parts (`HoldMeshes.Mine.cs`), so `halls`
     `check` holds for them too.
   - *Digging* (`MineFeature.Digging.cs`): E or the left mouse button held swings (`RigPose.Mine`, `RigHold.Pick`: others see it from the pose); the game that keeps the shared world breaks the block (request
     `mine_break`, events `mine_broke`, `mine_gone`, `mine` with all of it). Who breaks a gem's block has the gem; with a full bag the block stays. The rock closes, with new gems, at six in the
-    morning (`Keep`): with somebody below a bell rings first (event `mine_bell`), and after `Notice` seconds each game brings its own player up (`mine_up`, said again till nobody is left), so nobody holds it up. T goes back to the lift. The cage (`MineFeature.Lift.cs`) is run by each game itself from the event `mine_lift`: a bell at either end, a lever in it.
+    morning (`Keep`): with somebody below a bell rings first (event `mine_bell`), and after `Notice` seconds each game brings its own player up (`mine_up`, said again till nobody is left), so nobody holds it up. The cage (`MineFeature.Lift.cs`) is run by each game itself from the event `mine_lift`: a bell at either end, a lever in it. `Rescue` takes
+    whoever is in the shaft without the cage out of it: the cage's threshold is the shaft's as well, so it goes by the cage's height alone (it once threw out all who walked in).
   - It costs nothing while nobody is in the city; down there the city is not drawn, up there the mine is not. Whoever asks what is under or over somebody in the city must mind that the mine
     lies 36 m under it (`MineFeature.PlayerIn`).
   - Gems are `BagItem.Mined`: sold to the traders above (each is wanted by one of them), never on a notice, nor among the day's finds. **Kaupi**, the provisioner (`Market.Provisioner`, `Trader.Home`), has a
     stall in the city's other front corner and pays double for what cannot be had under a mountain (honey, pumpkins, blackberries, mother-of-pearl, cockles, mackerel, carp), half for gems.
     A new gem is an entry in `BagItems`, in `MinePlan.Gems`, in `BagArt`, `MineRock` and `Doodles.GemOf`, and a trader who wants it.
   - Deeds `pickaxe`, `first_gem`, `deep_mine`, `every_gem`. Sounds in code (`Model/MineSounds.cs`). Sketched in `tools/blender_sketch/dwarfmine.py` (headless, see its head). `Tests/ModelTest -- --halls` checks the mine on
-    every seed too. MCP `mine_state` (`go`: yard, smith, overseer, stall, cage, station, gallery, crossing, lower; `pickaxe`, `renew`, `within`), `mine_lift` (`go`, `wait`), `mine_dig` (`block`,
+    every seed too. MCP `mine_state` (`go`: yard, smith, overseer, stall, cage, station, gallery, crossing, lower, deep; `cart` says where one rides; the cart itself is `input_tap` skip; `pickaxe`, `renew`, `within`), `mine_lift` (`go`, `wait`), `mine_dig` (`block`,
     `gem`, `ahead`, `go`), `trade_open` with Kaupi, `game_state.mine`. Agents walk to the places `mine`, `mine_smith`, `mine_gallery`, `trader_provisioner`.
 - **What one sees is what one bumps into**, at both castles (Emberhold and Pearlspire): their collision is built from the same code as their meshes,
   without what lies on them (`HoldMeshes.Solid`; for the nereids a `Part`'s own faces), always at `Coarse = 1`, and the gates

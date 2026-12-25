@@ -393,7 +393,8 @@ namespace Hearthwick.Dwarves
             world.Time.Halls = dark < world.Time.Halls && !CameraIn ? 0f : Mathf.MoveToward(world.Time.Halls, dark, dt * 1.6f + (Outside ? 0f : 1f));
             bool sees = CameraIn || !shut && eye.DistanceTo(gate) < Glimpse;
             if (front.Visible != sees) front.Visible = sees;
-            if (deep.Visible != Shown) deep.Visible = Shown;
+            StepPhoto();
+            if (deep.Visible != (Shown || Posing)) deep.Visible = Shown || Posing;
             ShowOutside(!CameraIn || !CameraDeep && !shut);
             if (CameraIn && !Below && Built && !unseen) Flicker();
             Hum(dt);

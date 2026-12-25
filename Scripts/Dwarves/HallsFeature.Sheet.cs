@@ -4,8 +4,10 @@
 // The map's own are larger and lie along the city (MapPlan), with what is where on them (Places).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using Hearthwick.Building;
 using Hearthwick.Core;
 using Hearthwick.UI;
 using HP = Hearthwick.Dwarves.Model.HallsPlan;
@@ -83,6 +85,17 @@ namespace Hearthwick.Dwarves
             return Draw(street, hollows, SheetPx, SheetPx, m, (px, py) => Plan.Local(mid.X - SheetHalf + (px + 0.5f) * m, mid.Z - SheetHalf + (py + 0.5f) * m), 1);
         }
 
+        /// <summary>The floor a street's plan shows at a place (the city's frame, over its floor); NaN: rock.</summary>
+        float FloorOn(int street, float cx, float cz)
+        {
+            var p = Plan.ToWorld(cx, cz);
+            // (the way in lies higher than any street; in the city what is over this one is left out, and the rock its homes are in is no floor)
+            float y = cz < HP.StairTo ? 90f : HP.Street(street) + 2.5f, ax = MathF.Abs(cx);
+            // (all of a flight up from this street, to its top)
+            if (street < HP.FlightBay.Length && ax > HP.Face(street) - HP.FlightW && ax < HP.Face(street) - 0.05f && HP.BayZ + (HP.FlightBay[street] + 1) * HP.BayW - cz is > 0f and < HP.FlightTop + HP.FlightRun) y = HP.Street(street) + HP.Rise + 0.5f;
+            return ax > HP.Face(street) && cz > HP.BayZ - 2f && cz < HP.BaysEnd + 4f || cz > HP.LandTo && cz < HP.BayZ && ax > HP.HalfAt(cz) ? float.NaN : Plan.FloorAt(p.X, Plan.Floor + y, p.Z, 0f) - Plan.Floor;
+        }
+
         /// <summary>A street painted, so many metres a pixel: at tells where a pixel is in the city's frame, line is how many pixels an edge is wide.</summary>
         byte[] Draw(int street, List<Hollow> hollows, int w, int h, float m, Func<int, int, (float X, float Z)> at, int line)
         {
@@ -93,13 +106,7 @@ namespace Hearthwick.Dwarves
                 for (int px = 0; px < w; px++)
                 {
                     var (cx, cz) = at(px, py);
-                    var p = Plan.ToWorld(cx, cz);
-                    // (the way in lies higher than any street; in the city what is over this one is left out, and the rock its homes are in is no floor)
-                    float y = cz < HP.StairTo ? 90f : HP.Street(street) + 2.5f, ax = MathF.Abs(cx);
-                    // (all of a flight up from this street, to its top)
-                    if (street < HP.FlightBay.Length && ax > HP.Face(street) - HP.FlightW && ax < HP.Face(street) - 0.05f && HP.BayZ + (HP.FlightBay[street] + 1) * HP.BayW - cz is > 0f and < HP.FlightTop + HP.FlightRun) y = HP.Street(street) + HP.Rise + 0.5f;
-                    float f = ax > HP.Face(street) && cz > HP.BayZ - 2f && cz < HP.BaysEnd + 4f ? float.NaN : Plan.FloorAt(p.X, Plan.Floor + y, p.Z, 0f) - Plan.Floor;
-                    floor[py * w + px] = f;
+                    floor[py * w + px] = FloorOn(street, cx, cz);
                 }
             });
             var bytes = new byte[w * h * 3];
@@ -162,7 +169,7 @@ namespace Hearthwick.Dwarves
 
         readonly ImageTexture[] pages = new ImageTexture[HP.Terraces];
         readonly int[] paged = new int[HP.Terraces];
-        Task<byte[]> paging;
+        Task<Image> paging;
         int pagingStreet, pagingOf;
 
         /// <summary>The page somebody is on, -1: they are not in the halls.</summary>
@@ -180,28 +187,116 @@ namespace Hearthwick.Dwarves
         public (Texture2D Sheet, Rect2 Shows)? MapPlan(int page)
         {
             if (page == MinePage) return world.Feature<MineFeature>()?.MapPlan();
+            // (a picture is another one when something is furnished too; the drawing knows the rock alone)
+            bool photo = Pictured;
             var hollows = Hollows(out int now);
+            if (photo)
+            {
+                var hash = new HashCode();
+                hash.Add(now); hash.Add(true);
+                foreach (var l in Rooms) if (Plan.Find(l.Site, out _, out int t, out _) && t == page) { hash.Add(l.Revision); hash.Add(l.Asleep); }
+                now = hash.ToHashCode();
+            }
             if (paging is { IsCompleted: true })
             {
-                int w = (int)(CityPage.Size.X * PagePx), h = (int)(CityPage.Size.Y * PagePx);
-                if (paging.IsCompletedSuccessfully) pages[pagingStreet] = PageTexture(paging.Result, w, h); else GD.PushError("the halls' map: " + paging.Exception);
+                if (paging.IsCompletedSuccessfully) pages[pagingStreet] = ImageTexture.CreateFromImage(paging.Result); else GD.PushError("the halls' map: " + paging.Exception);
                 paged[pagingStreet] = pagingOf;
                 paging = null;
             }
             if (paging == null && (pages[page] == null || paged[page] != now))
             {
                 pagingStreet = page; pagingOf = now;
-                paging = Task.Run(() => Draw(page, hollows, (int)(CityPage.Size.X * PagePx), (int)(CityPage.Size.Y * PagePx), 1f / PagePx,
-                    (px, py) => (CityPage.End.Y - (py + 0.5f) / PagePx, CityPage.Position.X + (px + 0.5f) / PagePx), 2));
+                if (photo) paging = Picture(page, hollows, Rooms.Where(l => Plan.Find(l.Site, out _, out int t, out _) && t == page && !l.Asleep).SelectMany(Carving).ToList());
+                else
+                {
+                    int w = (int)(CityPage.Size.X * PagePx), h = (int)(CityPage.Size.Y * PagePx);
+                    paging = Task.Run(() => PageImage(Draw(page, hollows, w, h, 1f / PagePx, (px, py) => (CityPage.End.Y - (py + 0.5f) / PagePx, CityPage.Position.X + (px + 0.5f) / PagePx), 2), w, h));
+                }
             }
             return pages[page] == null ? null : (pages[page], CityPage);
         }
 
-        internal static ImageTexture PageTexture(byte[] px, int w, int h)
+        // ---- as a picture
+
+        const float PicturePx = 10f, CutOver = 2.5f;
+        /// <summary>The whole city from high up, for what is not cut: the grand stair, the two founders.</summary>
+        byte[] tall;
+        readonly float[][] floors = new float[HP.Terraces][];
+
+        static bool Tall(Vector2 at) => at.X < HP.StairTo || MathF.Abs(at.X - HP.FounderZ) < 8f && MathF.Abs(MathF.Abs(at.Y) - HP.FounderX) < 7f;
+
+        /// <summary>A home's rooms and the walls between them (the city's frame, X along the hall): Rock again where Height is NaN.</summary>
+        IEnumerable<(Vector2 A, Vector2 B, float Height)> Carving(LotNode l)
         {
-            var img = Image.CreateFromData(w, h, false, Image.Format.Rgb8, px);
+            const float t = World.WorldLayout.Tile, half = 0.19f;
+            Vector2 P(float x, float z) { var w = l.LocalToWorld(new Vector3(x, 0f, z)); var (cx, cz) = Plan.Local(w.X, w.Z); return new Vector2(cz, cx); }
+            var m = l.Model;
+            for (int z = 0; z < m.D; z++) for (int x = 0; x < m.W; x++) if (m.RoomAt(0, x, z) != 0) yield return (P(x * t, z * t), P((x + 1) * t, (z + 1) * t), 0.25f);
+            foreach (var e in m.Walls(0))
+            {
+                bool door = m.Openings.TryGetValue(e, out var o) && o.Kind == "door";
+                foreach (var (a, b) in door ? new[] { (-half, 0.3f), (t - 0.3f, t + half) } : new[] { (-half, t + half) })
+                    yield return e.Vertical ? (P(e.X * t - half, e.Z * t + a), P(e.X * t + half, e.Z * t + b), float.NaN) : (P(e.X * t + a, e.Z * t - half), P(e.X * t + b, e.Z * t + half), float.NaN);
+            }
+        }
+
+        async Task<Image> Picture(int street, List<Hollow> hollows, List<(Vector2 A, Vector2 B, float Height)> homes)
+        {
+            tall ??= (await Photograph(CityPage, PicturePx, HP.Top - 7f, HP.Top - 5f)).GetData();
+            var photo = await Photograph(CityPage, PicturePx, HP.Street(street) + CutOver, HP.Street(street) + CutOver + 2f);
+            return await Task.Run(() =>
+            {
+                var pic = new MapPicture(CityPage) { Cut = CutOver };
+                floors[street] ??= Floors(street, pic);
+                Array.Copy(floors[street], pic.Floor, pic.Floor.Length);
+                foreach (var (a, b, y) in homes) if (!float.IsNaN(y)) pic.Fill(a, b, HP.Street(street) + y);
+                foreach (var (a, b, y) in homes) if (float.IsNaN(y)) pic.Fill(a, b, y);
+                var walls = new MapPicture(CityPage);
+                foreach (var (a, b, y) in homes) walls.Fill(a, b, float.IsNaN(y) ? 1f : 2f);
+                foreach (var (a, b, y) in homes) if (float.IsNaN(y)) walls.Fill(a, b, 1f);
+                Parallel.For(0, pic.H, j =>
+                {
+                    for (int i = 0; i < pic.W; i++)
+                    {
+                        var at = pic.At(i, j);
+                        int c = j * pic.W + i;
+                        float ax = MathF.Abs(at.Y), into = ax - HP.Face(street), under = HP.Street(street) - pic.Floor[c];
+                        // (one's own street stands out from what lies under it)
+                        if (!float.IsNaN(under) && (at.X > HP.StairTo || ax > HP.StairHalf + 0.6f && at.X > HP.LandTo)) pic.Light[c] = 1f - 0.62f * Mathf.SmoothStep(1f, 13f, under);
+                        // (the molten metal shines as brightly from up there)
+                        if (at.X > -14f && at.X < HP.End && MathF.Abs(ax - HP.RiverX) < HP.RiverHalf + 0.1f && pic.Floor[c] < 1.5f || new Vector2(at.X - 126.6f, at.Y).Length() < 6f) pic.Light[c] = MathF.Max(pic.Light[c], 0.88f);
+                        // rock one may carve: lighter, a dashed line round it
+                        const float deep = HP.Deep * World.WorldLayout.Tile;
+                        if (into > 0f && into < deep && at.X > HP.BayZ && at.X < HP.BaysEnd)
+                        {
+                            float edge = MathF.Min(deep - into, MathF.Min(at.X - HP.BayZ, HP.BaysEnd - at.X));
+                            // (the walls of a home dark, its floor in a light of its own)
+                            if (walls.Floor[c] == 1f) pic.Tint[c] = 0.3f;
+                            else if (walls.Floor[c] == 2f) pic.Light[c] = 1.05f;
+                            else pic.Tint[c] = edge < 0.25f && Mathf.PosMod(at.X + into, 2f) < 1.2f ? 1.9f : 1.28f;
+                        }
+                    }
+                });
+                int w = photo.GetWidth(), h = photo.GetHeight();
+                return PageImage(pic.Lay(photo.GetData(), tall, Tall, PicturePx, w, h), w, h);
+            });
+        }
+
+        /// <summary>The floors a street's page shows, cell by cell; NaN: rock.</summary>
+        float[] Floors(int street, MapPicture pic)
+        {
+            var f = new float[pic.W * pic.H];
+            Parallel.For(0, pic.H, j => { for (int i = 0; i < pic.W; i++) { var at = pic.At(i, j); f[j * pic.W + i] = FloorOn(street, at.Y, at.X); } });
+            return f;
+        }
+
+        /// <summary>A page ready to be handed to the renderer (off the main thread: its smaller versions take a while).</summary>
+        internal static Image PageImage(byte[] rgb, int w, int h)
+        {
+            var img = Image.CreateFromData(w, h, false, Image.Format.Rgb8, rgb);
+            img.Convert(Image.Format.Rgba8);
             img.GenerateMipmaps();
-            return ImageTexture.CreateFromImage(img);
+            return img;
         }
 
         /// <summary>Something on a page: where (the city's frame, X along the hall, Y across it), what it is called; its sign, or a flight's

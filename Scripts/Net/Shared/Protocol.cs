@@ -19,7 +19,7 @@ namespace Hearthwick.Net
     {
         /// <summary>Bumped whenever a message changes shape, or the world two games share is another one (11: the halls of
         /// Emberhold and their lots; 12: the mine under them); the server refuses another version.</summary>
-        public const int ProtocolVersion = 12;
+        public const int ProtocolVersion = 13;
         /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;

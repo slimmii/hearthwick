@@ -358,13 +358,13 @@ namespace Hearthwick.Building
                 if (Rock && Editing) roofHere = false;   // (under its ceilings nothing could be seen)
                 r.Visible = roofHere && (!inside || l < insideLevel);
                 // (nobody sees into a home in the rock but through its door)
-                if (Rock) f.Visible = p.Visible = Open;
+                if (Rock) f.Visible = p.Visible = Open || posed;
             }
             if (curtain != null) curtain.CollisionLayer = Laid || Ghosted ? 0 : Terrain.LayerCurtain;
             if (grid != null) grid.Visible = Editing;
             if (!Editing && farStale) { farStale = false; MakeFar(); }
             // from afar the stand-in, unless one is building or inside (then the house as it is, at any distance)
-            bool farOn = farReady && !Editing && !interior && IsInsideTree();
+            bool farOn = farReady && !Editing && !interior && !posed && IsInsideTree();
             if (far.Visible != farOn) { LinkFar(false); far.Visible = farOn; }
             LinkFar(farOn);
             relight = true;   // (other floors are shown)
