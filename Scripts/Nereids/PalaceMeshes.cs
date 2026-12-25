@@ -309,8 +309,8 @@ namespace Hearthwick.Nereids
         {
             foreach (int s in Sides)
             {
-                Taper(b, s * (HalfW + 0.9f + R0) / 2f, (HalfW + 0.9f - R0) / 2f, (HalfW + 0.6f - R0) / 2f, -1.9f, -1.6f, 10f, -2f, 1f, MarbleD, MarbleL);
-                Taper(b, s * (HalfW + 5.6f) / 2f, (HalfW - 5.6f) / 2f + 0.1f, (HalfW - 5.6f) / 2f, 0f, 0f, 10f, -2f, BodyH, Marble);
+                Taper(b, s * (HalfW + 0.9f + R0) / 2f, (HalfW + 0.9f - R0) / 2f, (HalfW + 0.6f - R0) / 2f, -1.9f, -1.6f, 10.06f, -2f, 1f, MarbleD, MarbleL);
+                Taper(b, s * (HalfW + 5.6f) / 2f, (HalfW - 5.6f) / 2f + 0.1f, (HalfW - 5.6f) / 2f, 0.015f, 0.015f, 10f, -2f, BodyH, Marble);
             }
             ArchWall(b, R0, 5.6f, BodyH, 0f, Marble);
             ArchStrip(b, R0, 0f, R0, 0.7f, _ => MarbleL);
@@ -321,7 +321,7 @@ namespace Hearthwick.Nereids
             b.Box(V(0f, BodyH + 0.6f, 4.5f), V(2f * HalfW + 1f, 1.2f, 9.6f), MarbleL);
             // (between its sides and the low wards' walls beside it, up to their walk)
             const float low = NereidPalace.LowWard - NereidPalace.Ground;
-            foreach (int s in Sides) b.Box(V(s * (HalfW + 0.6f), (low - 2f) / 2f, 4.6f), V(1.2f, low + 2f, 10.8f), Marble, bottom: false);
+            foreach (int s in Sides) b.Box(V(s * (HalfW + 0.6f), (low - 2f) / 2f, 4.63f), V(1.2f, low + 2f, 10.8f), Marble, bottom: false);
             foreach (int s in Sides)
             {
                 foreach (float x in new[] { 6.7f, 10.9f }) Column(b, s * x, -1.3f, 0f, BodyH - 1.9f, 0.78f, 860 + (int)x + s);
@@ -390,7 +390,7 @@ namespace Hearthwick.Nereids
                     b.Box(V(x, G + Paving - t / 2f, z), V(2.3f, t, 1.75f), Shade(Pale.Lerp(PaleD, H(8, k) * 0.4f), (H(9, k) - 0.5f) * 0.06f), bottom: false);
                 }
             }
-            b.Box(V(0f, G + Paving - 0.06f, 1f), V(2f * R0 - 0.1f, 0.12f, 2.6f), PaleD, bottom: false);
+            b.Box(V(0f, G + Paving - 0.052f, 1f), V(2f * R0 - 0.1f, 0.12f, 2.6f), PaleD, bottom: false);
             const float cz = -7.2f, y = G + Paving + 0.01f;
             var c = V(0f, y, cz);
             var below = c - V(0f, 5f, 0f);
@@ -399,8 +399,8 @@ namespace Hearthwick.Nereids
                 for (int k = 0; k < 16; k++)
                 {
                     float a = Mathf.Tau * k / 16f, L = k % 2 == 0 ? 4.6f : 3f, wd = k % 2 == 0 ? 0.62f : 0.45f;
-                    Vector3 d = V(Mathf.Cos(a), 0f, Mathf.Sin(a)), nn = V(-Mathf.Sin(a), 0f, Mathf.Cos(a));
-                    Tri(b, c + d * 0.9f + nn * wd, c + d * 0.9f - nn * wd, c + d * L, k % 2 == 0 ? (k % 4 == 0 ? Aqua : Gold) : AquaL, below);
+                    Vector3 d = V(Mathf.Cos(a), 0f, Mathf.Sin(a)), nn = V(-Mathf.Sin(a), 0f, Mathf.Cos(a)), o = c + V(0f, 0.004f * (k & 3), 0f);      // (the rays overlap at their feet)
+                    Tri(b, o + d * 0.9f + nn * wd, o + d * 0.9f - nn * wd, o + d * L, k % 2 == 0 ? (k % 4 == 0 ? Aqua : Gold) : AquaL, below);
                 }
                 for (int k = 0; k < 40; k++)
                 {
@@ -515,7 +515,8 @@ namespace Hearthwick.Nereids
         {
             using var _ = b.PushXf(V(wl.X0, 0f, wl.Z0), YawOut(wl.Nx, wl.Nz));
             float L = Mathf.Sqrt((wl.X1 - wl.X0) * (wl.X1 - wl.X0) + (wl.Z1 - wl.Z0) * (wl.Z1 - wl.Z0)), foot = wl.Foot, y = wl.Y;
-            float w = y + 0.05f, h = y - foot, bat = Mathf.Min(1.2f, h * 0.07f);
+            // (walls that meet at a corner lie over each other there: each walk at a height of its own, or they flicker)
+            float own = 0.003f * (seed % 32), w = y + 0.05f + own, h = y - foot, bat = Mathf.Min(1.2f, h * 0.07f);
             var behind = V(L / 2f, (foot + y) / 2f, Walk + 5f);
             Quad(b, V(0f, foot, -bat), V(L, foot, -bat), V(L, foot + h * 0.25f, -bat * 0.5f), V(0f, foot + h * 0.25f, -bat * 0.5f), MarbleD, behind);
             Quad(b, V(0f, foot + h * 0.25f, -bat * 0.5f), V(L, foot + h * 0.25f, -bat * 0.5f), V(L, w, 0f), V(0f, w, 0f), Marble, behind);
@@ -528,7 +529,7 @@ namespace Hearthwick.Nereids
             {
                 int m = Math.Max(1, Mathf.RoundToInt(L / 3.4f));
                 float bw = L / m, ah = Mathf.Min(5f, h * 0.55f), top = y - 0.65f, rr = bw * 0.5f - 0.35f;
-                for (int i = 0; i <= m; i++) b.Box(V(i * bw, top - ah / 2f, -0.15f), V(0.5f, ah, 0.5f), MarbleL);
+                for (int i = 0; i <= m; i++) b.Box(V(i * bw, top - ah / 2f, -0.15f - own), V(0.5f, ah, 0.5f), MarbleL);
                 for (int i = 0; i < m; i++)
                 {
                     float cx = (i + 0.5f) * bw, cy = top - rr - 0.15f, lo = top - ah;
@@ -566,7 +567,7 @@ namespace Hearthwick.Nereids
         {
             using var _ = b.PushXf(V(a.X, a.Y, a.Z));
             float hl = a.HalfL, hd = a.HalfD, wall = a.Wall, roof = a.Roof;
-            b.Box(V(0f, -0.5f, 0f), V(2f * hl + 1.6f, 1f, 2f * hd + 1.6f), MarbleD, bottom: false);
+            b.Box(V(0f, -0.47f, 0f), V(2f * hl + 1.6f, 1.06f, 2f * hd + 1.6f), MarbleD, bottom: false);       // (a little over the ward's own ground)
             b.Box(V(0f, 0.1f, 0f), V(2f * hl + 0.8f, 0.4f, 2f * hd + 0.8f), Marble, bottom: false);
             b.Box(V(0f, 0.4f, 0f), V(2f * hl, 0.2f, 2f * hd), MarbleL, bottom: false);
             using (b.Of(Finish.Gloss)) b.Box(V(0f, 0.5f + wall / 2f, 0f), V(2f * hl - 3f, wall, 2f * hd - 3f), NacreB, bottom: false);

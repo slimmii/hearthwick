@@ -126,7 +126,7 @@ namespace Hearthwick.Dwarves
                     b.Turned(V(x, 0f, z), Prof(0.17f, 0f, 0.17f, 0.12f, 0.12f, 0.18f, 0.11f, h - 0.2f, 0.17f, h - 0.14f, 0.17f, h - 0.05f), Ash, 4, 0f, 5);
                     b.Turned(V(x, h - 0.05f, z), Prof(0.16f, 0f, 0.13f, 0.07f, 0f, 0.17f), BronzeL, 4, 0f, 5);
                 }
-            b.Box(V(0f, 0.3f, zm), V(w, 0.26f, len - 0.2f), WoodM);
+            b.Box(V(0f, 0.3f, zm), V(w - 0.012f, 0.26f, len - 0.2f), WoodM);
             if (Fittings.Rich) for (int k = 0; k < (w > 1.5f ? 3 : 1); k++) Gem(b, V((k - (w > 1.5f ? 1 : 0)) * w * 0.3f, 0.3f, zf + 0.1f), 0.1f, 0.08f, 0.03f, BronzeL);
             float hh = 1.36f, hc = Mathf.Min(0.42f, w * 0.22f);
             Plate(b, Cut(w, hh, hc), zb - 0.16f, zb - 0.03f, WoodM, true);
@@ -236,7 +236,7 @@ namespace Hearthwick.Dwarves
                 {
                     // (in two convex pieces)
                     Vector2 P(int i) => new(x + q * blade[i].X, blade[i].Y);
-                    Plate(b, new[] { P(0), P(1), P(5), P(6) }, -0.025f, 0.025f, Palette.Iron.Lightened(0.35f), true);
+                    Plate(b, new[] { P(0), P(1), P(5), P(6) }, -0.034f, 0.034f, Palette.Iron.Lightened(0.35f), true);
                     Plate(b, new[] { P(1), P(2), P(3), P(4), P(5) }, -0.02f, 0.02f, Palette.Iron.Lightened(0.45f), true);
                 }
             }

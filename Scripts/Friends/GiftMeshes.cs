@@ -289,7 +289,7 @@ namespace Hearthwick.Friends
             }
             for (int k = 0; k < 10; k++) b.Triangle(V(0, 0.081f, 0), star[k], star[(k + 1) % 10], Gold, Vector3.Up);
             b.RoundBox(V(0.088f, 0.042f, 0), V(0.012f, 0.03f, 0.04f), 0.003f, Gold, 1);
-            b.RoundBox(V(0.07f, 0.078f, 0), V(0.04f, 0.004f, 0.036f), 0.002f, Gold, 1);
+            b.RoundBox(V(0.07f, 0.0795f, 0), V(0.04f, 0.004f, 0.036f), 0.002f, Gold, 1);
             b.Sweep(new[] { V(0.02f, 0.06f, 0.11f), V(0.03f, 0.04f, 0.13f), V(0.035f, 0.005f, 0.15f) }, new[] { 0.012f, 0.012f, 0.012f }, new[] { 0.002f, 0.002f, 0.002f }, C("#c8453a"), 6, null, 6f);
         }
 

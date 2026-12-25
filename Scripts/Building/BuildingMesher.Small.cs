@@ -40,7 +40,8 @@ namespace Hearthwick.Building
                         for (int k = 0; k < rows + 1; k++)
                         {
                             Vector3 Q(float t) => new(sx * xw * (1f - t), y0 + rise * Sweep01(t, flare) + th * 0.4f, z + s * 0.025f);
-                            b.Beam(Q(k / (rows + 1f)), Q((k + 1f) / (rows + 1f)), 0.05f, 0.12f + th, trim);
+                            // (the pieces run into each other: every other one is a hair thinner, or their faces lie in one plane there and flicker)
+                            b.Beam(Q(k / (rows + 1f)), Q((k + 1f) / (rows + 1f)), (k + (sx > 0 ? 1 : 0)) % 2 == 0 ? 0.05f : 0.044f, 0.12f + th, trim);
                         }
             }
             var top = y0 + rise + th * 0.7f;

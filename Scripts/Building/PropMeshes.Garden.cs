@@ -85,7 +85,7 @@ namespace Hearthwick.Building
         {
             seed &= 0xffff;
             if (Rich) for (int i = 0; i < 4; i++) using (b.PushXf(new Transform3D(new Basis(Y, i * Mathf.Pi * 0.5f), Vector3.Zero))) using (b.PushXf(V(0, 0, -0.56f), 0f)) Wattle(b, 1.12f, 0.18f, 4, 3, seed + i);
-            else foreach (float s in Sides) { b.Box(V(0, 0.09f, s * 0.56f), V(1.18f, 0.18f, 0.07f), Withy); b.Box(V(s * 0.56f, 0.09f, 0), V(0.07f, 0.18f, 1.1f), Withy); }
+            else foreach (float s in Sides) { b.Box(V(0, 0.09f, s * 0.56f), V(1.18f, 0.18f, 0.07f), Withy); b.Box(V(s * 0.56f, 0.088f, 0), V(0.07f, 0.176f, 1.1f), Withy); }
             b.Lump(V(0, 0.05f, 0), V(0.6f, 0.115f, 0.6f), Soil, seed + 4, N(1, 0), 0.05f, box: 0.85f);
             int n = N(18, 9);
             for (int i = 0; i < n; i++)

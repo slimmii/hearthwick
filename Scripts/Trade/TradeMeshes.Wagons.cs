@@ -102,7 +102,7 @@ namespace Hearthwick.Trade
                 }
             }
             foreach (var (x, col) in new[] { (0.02f, C("#4aa3a0")), (0.28f, C("#7fb6e0")) }) b.Lathe(V(x, Hi, 0.28f), new[] { P(0, 0), P(0.08f, 0), P(0.095f, 0.05f), P(0.08f, 0.13f), P(0.035f, 0.17f), P(0.035f, 0.23f), P(0, 0.23f) }, col, 12);
-            b.RoundBox(V(0.78f, Hi + 0.12f, 0.28f), V(0.5f, 0.2f, 0.3f), 0.02f, C("#7a4f36"), 1);                                                                    // a sea chest
+            b.RoundBox(V(0.78f, Hi + 0.12f, 0.28f), V(0.49f, 0.2f, 0.288f), 0.02f, C("#7a4f36"), 1);                                                                    // a sea chest
             b.Cylinder(V(0.53f, Hi + 0.22f, 0.28f), V(1.03f, Hi + 0.22f, 0.28f), 0.15f, 0.15f, C("#8a5a3c"), 12);
             b.RoundBox(V(0.78f, Hi + 0.2f, 0.125f), V(0.07f, 0.08f, 0.02f), 0.008f, Gold, 1);
             foreach (float x in new[] { 0.6f, 0.96f }) b.RoundBox(V(x, Hi + 0.12f, 0.126f), V(0.035f, 0.2f, 0.012f), 0.004f, Iron, 1);

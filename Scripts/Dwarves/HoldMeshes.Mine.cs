@@ -356,7 +356,7 @@ namespace Hearthwick.Dwarves
             foreach (int x in Sides) { b.Box(V(x * s, -0.03f, 0f), V(0.12f, 0.2f, 2f * s + 0.12f), Iron); b.Box(V(0f, -0.03f, x * s), V(2f * s + 0.12f, 0.2f, 0.12f), Iron); }
             foreach (int x in Sides)
             {
-                foreach (int z in Sides) { b.Beam(V(x * s, 0f, z * s), V(x * s, 2.65f, z * s), 0.12f, 0.12f, BronzeD); b.Sphere(V(x * s, 0.95f, z * s), 0.1f, Gold, 5, 8); }
+                foreach (int z in Sides) { b.Beam(V(x * s, 0f, z * s), V(x * s, 2.65f, z * s), 0.13f, 0.13f, BronzeD); b.Sphere(V(x * s, 0.95f, z * s), 0.1f, Gold, 5, 8); }
                 using (b.PushXf(V(x * s, 0f, 0f), 90f)) Lattice(b, -s, s, 0.12f, 0.95f, 0f, 0.4f);
                 b.Beam(V(x * s, 2.65f, -s), V(x * s, 2.65f, s), 0.14f, 0.14f, Bronze); b.Beam(V(x * s, 2.65f, 0f), V(0f, 3.25f, 0f), 0.09f, 0.09f, Iron);
             }

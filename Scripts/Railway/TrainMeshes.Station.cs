@@ -38,26 +38,28 @@ namespace Hearthwick.Trains
             var beam = Palette.WoodDark;
             // the timber frame: rails and posts a little proud of the walls, braces on the ends
             float yMid = y0 + h * 0.62f;
+            // (the rails lie a hair behind the posts they cross: never two of them in one plane)
+            const float rb = 0.012f;
             foreach (float z in new[] { -bo * 0.5f, d + bo * 0.5f })
             {
                 foreach (float x in new[] { -w * 0.25f, 0f, w * 0.25f })
                     b.RoundBox(new Vector3(x, y0 + h * 0.5f, z), new Vector3(bw, h, bo), br, beam, 2);
                 foreach (float y in new[] { y0 + 0.2f, yMid, ry - bw * 0.5f })
-                    b.RoundBox(new Vector3(0, y, z), new Vector3(w, bw, bo), br, beam, 2);
+                    b.RoundBox(new Vector3(0, y, z + (z < 0f ? rb : -rb)), new Vector3(w, bw, bo), br, beam, 2);
             }
             foreach (float sx in new[] { -1f, 1f })
             {
                 float x = sx * (w * 0.5f + bo * 0.5f);
                 b.RoundBox(new Vector3(x, y0 + h * 0.5f, d * 0.5f), new Vector3(bo, h, bw), br, beam, 2);
                 foreach (float y in new[] { y0 + 0.2f, yMid, ry - bw * 0.5f })
-                    b.RoundBox(new Vector3(x, y, d * 0.5f), new Vector3(bo, bw, d), br, beam, 2);
+                    b.RoundBox(new Vector3(x - sx * rb, y, d * 0.5f), new Vector3(bo, bw, d), br, beam, 2);
                 b.RoundBeam(new Vector3(x, y0 + 0.3f, 0.25f), new Vector3(x, yMid - 0.1f, d * 0.5f - 0.15f), bo, bw * 0.85f, beam, br * 0.8f);
                 b.RoundBeam(new Vector3(x, y0 + 0.3f, d - 0.25f), new Vector3(x, yMid - 0.1f, d * 0.5f + 0.15f), bo, bw * 0.85f, beam, br * 0.8f);
                 // fat round posts on the corners, a little outward so they stay out of the walls' faces
                 foreach (float z in new[] { 0f, d })
                 {
                     var c = new Vector3(sx * (w * 0.5f + 0.08f), 0, z + (z > 0 ? 0.08f : -0.08f));
-                    b.Cylinder(c + Vector3.Up * (pt - 0.05f), c + Vector3.Up * ry, BuildingMesher.CornerR, BuildingMesher.CornerR, beam, 14);
+                    b.Cylinder(c + Vector3.Up * (pt - 0.05f), c + Vector3.Up * (ry - 0.01f), BuildingMesher.CornerR, BuildingMesher.CornerR, beam, 14);
                 }
             }
             // the door of planks on strap hinges in a chunky frame, a lantern on each side of it
@@ -179,7 +181,7 @@ namespace Hearthwick.Trains
             if (Rich) BuildingMesher.Tiles(b, At, _ => n, _ => th, "rooftiles", roofCol, seed, !snow);
             b.Beam(At(0, 0) + n * 0.06f, At(1, 0) + n * 0.06f, 0.1f, 0.16f, Palette.Wood);
             foreach (float u in new[] { 0f, 1f }) b.Beam(At(u, 0) + n * 0.09f, At(u, 1) + n * 0.09f, 0.1f, 0.22f, Palette.Wood);
-            b.Valance(At(0, 0) + new Vector3(0, 0.0f, -0.055f), At(1, 0) + new Vector3(0, 0.0f, -0.055f), Vector3.Forward, 0.26f, 0.34f, LocoGreen, Cream);
+            b.Valance(At(0, 0) + new Vector3(0, 0.0f, -0.062f), At(1, 0) + new Vector3(0, 0.0f, -0.062f), Vector3.Forward, 0.26f, 0.34f, LocoGreen, Cream);
         }
 
         /// <summary>A station name board (the label is a Label3D the caller adds at y = 2.15): turned posts on stone feet, a cream field

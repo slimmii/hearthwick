@@ -438,9 +438,9 @@ namespace Hearthwick.Building
                     for (int i = 0; i <= nx; i++) Diamond(new Vector2(Mathf.Lerp(-w * 0.5f + r, w * 0.5f - r, i / (float)Math.Max(1, nx)), s * (d * 0.5f - 0.1f * e0)), 0.055f * e0, 0.038f * e0, 0.0175f, i % 2 == 0 ? c : over);
                     for (int i = 0; i <= nz; i++) Diamond(new Vector2(s * (w * 0.5f - 0.1f * e0), Mathf.Lerp(-d * 0.5f + r, d * 0.5f - r, i / (float)Math.Max(1, nz))), 0.038f * e0, 0.055f * e0, 0.0175f, i % 2 == 0 ? c : over);
                 }
-                Star(Vector2.Zero, big * 0.37f, 0.0235f, cream); Star(Vector2.Zero, big * 0.3f, 0.0255f, dark); Star(Vector2.Zero, big * 0.24f, 0.0275f, over); Star(Vector2.Zero, big * 0.12f, 0.0295f, cream);
-                foreach (int sx in Sides) foreach (int sz in Sides) { var p = new Vector2(sx * (w * 0.5f - big * 0.26f), sz * (d * 0.5f - big * 0.26f)); Star(p, big * 0.085f, 0.0235f, cream, 6); Star(p, big * 0.045f, 0.0255f, over, 6); }
-                if (w > d * 1.15f || w > 2f) foreach (int s in Sides) { Diamond(new Vector2(s * w * 0.3f, 0), big * 0.05f, big * 0.09f, 0.0235f, cream); Diamond(new Vector2(s * w * 0.3f, 0), big * 0.028f, big * 0.055f, 0.0255f, over); }
+                Star(Vector2.Zero, big * 0.37f, 0.0243f, cream); Star(Vector2.Zero, big * 0.3f, 0.0255f, dark); Star(Vector2.Zero, big * 0.24f, 0.0275f, over); Star(Vector2.Zero, big * 0.12f, 0.0295f, cream);
+                foreach (int sx in Sides) foreach (int sz in Sides) { var p = new Vector2(sx * (w * 0.5f - big * 0.26f), sz * (d * 0.5f - big * 0.26f)); Star(p, big * 0.085f, 0.0243f, cream, 6); Star(p, big * 0.045f, 0.0255f, over, 6); }
+                if (w > d * 1.15f || w > 2f) foreach (int s in Sides) { Diamond(new Vector2(s * w * 0.3f, 0), big * 0.05f, big * 0.09f, 0.0243f, cream); Diamond(new Vector2(s * w * 0.3f, 0), big * 0.028f, big * 0.055f, 0.0255f, over); }
             }
             else FlatRound(b, V(0, 0.028f, 0), w * 0.36f, d * 0.36f, big * 0.17f, 0.004f, cream);
             int fr = N(Mathf.RoundToInt((d - 2f * r + 0.1f) / 0.045f), tassels);
@@ -547,7 +547,7 @@ namespace Hearthwick.Building
             foreach (int s in Sides)
             {
                 using (b.PushXf(new Transform3D(new Basis(Vector3.Up, -Mathf.Pi * 0.5f), V(s * 0.7f, 0, 0))))
-                    Extrude(b, poly, 0.1f, side);
+                    Extrude(b, poly, 0.096f, side);
                 if (!Rich) continue;
                 // panels under the string, a moulding along it
                 float x = s * 0.752f; Vector3 o = X * s;
@@ -562,7 +562,7 @@ namespace Hearthwick.Building
                     b.Fan(wood, o, [I(0) + o * 0.02f, I(1) + o * 0.02f, I(2) + o * 0.02f, I(3) + o * 0.02f]);
                 }
                 b.Beam(V(s * 0.735f, rise + 0.07f, z0), V(s * 0.735f, BuildingDims.StoryH, poly[3].X), 0.075f, 0.05f, tread);
-                b.Box(V(s * 0.735f, 0.05f, 0), V(0.07f, 0.1f, 3f * T), dk);
+                b.Box(V(s * 0.735f, 0.05f, 0), V(0.07f, 0.1f, 3f * T - 0.01f), dk, bottom: false);
             }
             // railing on +x: a carved newel, a turned baluster on every step, a rounded rail
             float rx = 0.7f, railH = 0.85f;

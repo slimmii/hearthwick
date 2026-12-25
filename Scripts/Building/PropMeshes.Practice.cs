@@ -87,7 +87,7 @@ namespace Hearthwick.Building
             {
                 Turned(b, V(s * w * 0.5f, 0, back - 0.05f), 1.06f, 0.056f, paint, Brass); Turned(b, V(s * w * 0.5f, 0, front + 0.05f), 0.74f, 0.052f, paint, Brass);
                 b.RoundBox(V(s * w * 0.5f, 0.4f, zc), V(0.07f, 0.14f, len - 0.08f), 0.025f, paint, 1); Post(b, V(s * w * 0.5f, 0.14f, front + 0.08f), V(s * w * 0.5f, 0.14f, back - 0.08f), 0.024f, paint);
-                if (Rich) for (int k = 0; k < 4; k++) b.Fan(blanket.Darkened(0.05f), X * s, [V(s * (w * 0.5f + 0.0355f), 0.37f, front + 0.3f + 0.62f * k), V(s * (w * 0.5f + 0.0355f), 0.4f, front + 0.44f + 0.62f * k), V(s * (w * 0.5f + 0.0355f), 0.43f, front + 0.3f + 0.62f * k), V(s * (w * 0.5f + 0.0355f), 0.4f, front + 0.16f + 0.62f * k)]);
+                if (Rich) for (int k = 0; k < 4; k++) b.Fan(blanket.Darkened(0.05f), X * s, [V(s * (w * 0.5f + 0.038f), 0.37f, front + 0.3f + 0.62f * k), V(s * (w * 0.5f + 0.038f), 0.4f, front + 0.44f + 0.62f * k), V(s * (w * 0.5f + 0.038f), 0.43f, front + 0.3f + 0.62f * k), V(s * (w * 0.5f + 0.038f), 0.4f, front + 0.16f + 0.62f * k)]);
             }
             foreach (var (z, y0, y1, up) in new[] { (back - 0.05f, 0.6f, 0.96f, 0.16f), (front + 0.05f, 0.44f, 0.64f, 0.05f) })
             {

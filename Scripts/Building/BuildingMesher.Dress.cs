@@ -125,15 +125,15 @@ namespace Hearthwick.Building
                     b.Fan(cc, n, [Q(sd * w * 0.5f, h, 0.004f), Q(sd * w * 0.1f, h, 0.004f), Q(sd * w * 0.2f, h * 0.62f, 0.004f), Q(sd * w * 0.36f, h * 0.3f, 0.004f), Q(sd * w * 0.5f, h * 0.24f, 0.004f)]);
                     b.Fan(cc.Darkened(0.2f), n, [Q(sd * w * 0.38f, h * 0.34f, 0.007f), Q(sd * w * 0.5f, h * 0.3f, 0.007f), Q(sd * w * 0.5f, h * 0.24f, 0.007f), Q(sd * w * 0.36f, h * 0.26f, 0.007f)]);
                 }
-            void Bar(float x0, float y0, float x1, float y1, float r, Color c)
+            void Bar(float x0, float y0, float x1, float y1, float r, Color c, float o = 0.01f)
             {
                 float dx = y1 - y0, dy = x0 - x1, l = Mathf.Sqrt(dx * dx + dy * dy);
                 dx *= r / l; dy *= r / l;
-                b.Fan(c, n, [Q(x0 - dx, y0 - dy, 0.01f), Q(x0 + dx, y0 + dy, 0.01f), Q(x1 + dx, y1 + dy, 0.01f), Q(x1 - dx, y1 - dy, 0.01f)]);
+                b.Fan(c, n, [Q(x0 - dx, y0 - dy, o), Q(x0 + dx, y0 + dy, o), Q(x1 + dx, y1 + dy, o), Q(x1 - dx, y1 - dy, o)]);
             }
             if (!lead)
             {
-                Bar(0f, 0f, 0f, h, 0.026f, Made.Frame);
+                Bar(0f, 0f, 0f, h, 0.026f, Made.Frame, 0.012f);
                 Bar(-w * 0.5f, h * 0.64f, w * 0.5f, h * 0.64f, 0.022f, Made.Frame);
                 Bar(-w * 0.5f, h * 0.32f, w * 0.5f, h * 0.32f, 0.018f, Made.Frame);
                 return;

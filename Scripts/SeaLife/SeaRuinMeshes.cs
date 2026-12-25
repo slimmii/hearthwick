@@ -90,7 +90,7 @@ namespace Hearthwick.SeaLife
                     {
                         if (!((i < 3 || (i < 5 && s > 0 && j < 3)) && H(499 + s, i * 5 + j) > 0.14f)) continue;
                         float z0 = -hl + 0.3f + i * 1.55f, t0 = j / 5f, t1 = (j + 1) / 5f + 0.03f;
-                        Vector3 P(float t, float z, float u) => new(s * (hw + 0.35f) * (1f - t), ChapelH - 0.25f + (Ridge + 0.2f - ChapelH + 0.25f) * t + 0.06f * u, z);
+                        Vector3 P(float t, float z, float u) => new(s * (hw + 0.35f) * (1f - t), ChapelH - 0.25f + (Ridge + 0.2f - ChapelH + 0.25f) * t + 0.06f * u + 0.012f * (i & 1), z);
                         var c = Shade(H(500, i * 7 + j) > 0.7f ? Slate.Lerp(Moss, 0.5f) : Slate, (H(501, i * 5 + j + (s > 0 ? 50 : 0)) - 0.5f) * 0.2f);
                         Quad(b, P(t0, z0, 1.6f), P(t0, z0 + 1.6f, 1.6f), P(t1, z0 + 1.6f, 0.4f), P(t1, z0, 0.4f), c, new(s, 1f, 0));
                         Quad(b, P(t0, z0, 0), P(t0, z0 + 1.6f, 0), P(t1, z0 + 1.6f, -0.6f), P(t1, z0, -0.6f), c.Darkened(0.2f), new(-s, -1f, 0));

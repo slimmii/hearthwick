@@ -237,7 +237,7 @@ namespace Hearthwick.Dwarves
             float z2 = first ? p.HubZ + HP.HubR - 1f : za;
             for (int i = 0; z2 < zb - 0.01f; i++)
             {
-                float d = Mathf.Min(tread, zb - z2), h = p.TunnelY(z2 + d * 0.5f) + 0.05f, below = p.TunnelY(z2 + d * 1.5f) + 0.05f;
+                float d = Mathf.Min(tread, zb - z2), h = p.TunnelY(z2 + d * 0.5f) + 0.056f, below = p.TunnelY(z2 + d * 1.5f) + 0.056f;
                 var c = Shade(PaveC, (H(720 + (int)(za * 3f), i) - 0.5f) * 0.16f);
                 float x = first && z2 < From(HP.TunnelHalf) ? 3f : HP.TunnelHalf;
                 b.Quad(V(-x, h, z2), V(x, h, z2), V(x, h, z2 + d), V(-x, h, z2 + d), c, Vector3.Up);
@@ -349,7 +349,7 @@ namespace Hearthwick.Dwarves
                     float x = s * HP.RiverX + q * (HP.RiverHalf + 0.28f);
                     int n = solid ? 1 : Math.Max(1, Mathf.RoundToInt(l / 2.4f));
                     for (int i = 0; i < n; i++) b.Box(V(x, 0.06f, r0 + l * (i + 0.5f) / n), V(0.56f, 0.5f, l / n - (solid ? 0f : 0.03f)), Shade(Ash, (H(110 + k + q, i) - 0.5f) * 0.16f));
-                    if (!solid) b.Quad(V(x - q * 0.28f, 0.1f, r0), V(x - q * 0.28f, 0.1f, r1), V(x - q * 0.28f, -1.2f, r1), V(x - q * 0.28f, -1.2f, r0), RkD, V(-q, 0f, 0f));
+                    if (!solid) b.Quad(V(x - q * 0.268f, 0.1f, r0), V(x - q * 0.268f, 0.1f, r1), V(x - q * 0.268f, -1.2f, r1), V(x - q * 0.268f, -1.2f, r0), RkD, V(-q, 0f, 0f));
                 }
                 // the grating one may walk on
                 if (solid) continue;
@@ -471,7 +471,7 @@ namespace Hearthwick.Dwarves
             using var _ = b.PushXf(V(s * (HP.Face(t) + (50f - HP.Face(t)) / 2f), HP.Street(t), z), z == 6f ? 0f : 180f);
             float hw = (50f - HP.Face(t)) / 2f;
             Blocks(b, V(-hw, 0f, 0f), V(hw, 0f, 0f), V(hw, HP.Rise + (t == 2 ? 1.6f : 0f), 0f), V(-hw, HP.Rise + (t == 2 ? 1.6f : 0f), 0f), Rock, 130 + t, V(0f, 0f, 9f), 1.1f, 2f);
-            if (!solid) b.Box(V(0f, HP.Rise - 0.25f, -0.12f), V(2f * hw, 0.5f, 0.4f), AshL);
+            if (!solid) b.Box(V(0f, HP.Rise - 0.26f, -0.12f), V(2f * hw, 0.5f, 0.4f), AshL);
         }
 
         /// <summary>A street of an upper terrace between za and zb: its flags, the balustrade along its edge with a pier every bay (a
@@ -486,7 +486,7 @@ namespace Hearthwick.Dwarves
             else
             {
                 Paves(b, Mathf.Min(s * (x0 - 0.05f), s * (x1 + 0.5f)), Mathf.Max(s * (x0 - 0.05f), s * (x1 + 0.5f)), za, zb, y, 1.5f, PaveC, 150 + t * 5 + s + (int)za);
-                b.Box(V(s * (x0 - 0.02f), y - 0.2f, (za + zb) / 2f), V(0.44f, 0.5f, zb - za), AshL);
+                b.Box(V(s * (x0 - 0.02f), y - 0.195f, (za + zb) / 2f), V(0.44f, 0.51f, zb - za), AshL);
                 // (its underside, seen from the street below where the rock stands back)
                 Quad(b, V(s * (x0 + 0.1f), y - 0.4f, za), V(s * (x0 + 2.2f), y - 0.4f, za), V(s * (x0 + 2.2f), y - 0.4f, zb), V(s * (x0 + 0.1f), y - 0.4f, zb), RkD, V(s * x0, y + 9f, za));
             }
@@ -636,7 +636,10 @@ namespace Hearthwick.Dwarves
                 Quad(b, At(a, -0.4f), At(c, -0.4f), At(f, -0.4f), At(e, -0.4f), Shade(Ash, (H(180, k) - 0.5f) * 0.1f), V(0f, 10f, 9f));
                 if (Mathf.Abs(e.X - f.X) > 1e-3f && Mathf.Abs(e.Y - f.Y) > 1e-3f) Tri(b, At(e, -0.4f), At(f, -0.4f), V(MathF.CopySign(hw, e.X + f.X), top, -0.4f), Ash, V(0f, 10f, 9f));
                 var back = V(0f, 9f, 3f);
-                Quad(b, At(a, -1.4f), At(c, -1.4f), At(c, 6f), At(a, 6f), AshD, At(a, 3f) * 3f - back * 2f);
+                // (a hair behind the ring of stones that lines its mouth)
+                Vector2 Back(Vector2 p) => p.Y <= spring ? new(p.X + MathF.CopySign(0.015f, p.X), p.Y) : p + (p - new Vector2(0f, spring)).Normalized() * 0.015f;
+                Vector2 ao = Back(a), co = Back(c);
+                Quad(b, At(ao, -1.38f), At(co, -1.38f), At(co, 6f), At(ao, 6f), AshD, At(a, 3f) * 3f - back * 2f);
             }
             Frame(b, Ring(0f), Ring(1.6f), -1.4f, -0.3f, AshL, seed: 5, joint: 1.3f); Frame(b, Ring(-0.6f), Ring(0f), -0.6f, 0f, BronzeL, joint: 0f);
             using (b.Of(Finish.Plain)) Quad(b, V(-10f, 0f, 6f), V(10f, 0f, 6f), V(10f, 24f, 6f), V(-10f, 24f, 6f), ForgeBack, V(0f, 9f, 20f));

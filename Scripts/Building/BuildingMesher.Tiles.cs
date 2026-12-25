@@ -221,7 +221,9 @@ namespace Hearthwick.Building
             b.Fan(trim, way, [P(0, lo, o1), P(1, lo, o1), P(1, hi, o1), P(0, hi, o1)], along);
             b.Fan(trim.Lightened(0.12f), n, [P(0, hi, 0f), P(1, hi, 0f), P(1, hi, o1), P(0, hi, o1)], along);
             b.Fan(trim.Darkened(0.25f), -n, [P(0, lo, -0.02f), P(1, lo, -0.02f), P(1, lo, o1), P(0, lo, o1)], along);
-            b.Fan(trim, e - r, [P(0, lo, -0.02f), P(0, lo, o1), P(0, hi, o1), P(0, hi, -0.02f)]);
+            // (a hair before the eave's board, which runs in behind it)
+            var q = (e - r) * (0.005f / ln);
+            b.Fan(trim, e - r, [P(0, lo, -0.02f) + q, P(0, lo, o1) + q, P(0, hi, o1) + q, P(0, hi, -0.02f) + q]);
             int cnt = Mathf.RoundToInt(ln / 0.27f);
             var c = trim.Darkened(0.08f);
             for (int i = 0; i < cnt; i++)
@@ -251,7 +253,7 @@ namespace Hearthwick.Building
             for (int i = 0; i < cnt; i++)
             {
                 float u = (i + 0.5f) / cnt;
-                b.Beam(at(u, 0.015f) - n * 0.07f, at(u, wall) - n * 0.07f, 0.1f, 0.14f, Tone(Palette.Wood, (H(seed, i) - 0.5f) * 0.12f));
+                b.Beam(at(u, 0.015f) - n * 0.07f, at(u, wall) - n * 0.07f, 0.108f, 0.14f, Tone(Palette.Wood, (H(seed, i) - 0.5f) * 0.12f));
             }
             b.Bevel = was;
         }
@@ -287,9 +289,9 @@ namespace Hearthwick.Building
                 b.Beam(Q(sd * (hw - 0.05f), -0.15f, 0.03f), Q(sd * (hw - 0.05f), h, 0.03f), 0.13f, 0.08f, Beam);
                 b.Beam(Q(sd * 0.33f, 0.1f, 0.04f), Q(sd * 0.33f, 0.88f, 0.04f), 0.07f, 0.07f, Made.Frame);
             }
-            b.Slab(Q(0, h - 0.02f, 0.03f), u, way, new Vector3(w + 0.04f, 0.13f, 0.08f), Beam);
-            b.Slab(Q(0, 0.06f, 0.06f), u, way, new Vector3(w + 0.12f, 0.1f, 0.14f), Made.Frame);
-            b.Slab(Q(0, 0.86f, 0.04f), u, way, new Vector3(0.72f, 0.07f, 0.07f), Made.Frame);
+            b.Slab(Q(0, h - 0.02f, 0.034f), u, way, new Vector3(w + 0.04f, 0.13f, 0.076f), Beam);
+            b.Slab(Q(0, 0.06f, 0.065f), u, way, new Vector3(w + 0.12f, 0.1f, 0.13f), Made.Frame);
+            b.Slab(Q(0, 0.86f, 0.04f), u, way, new Vector3(0.72f, 0.07f, 0.08f), Made.Frame);
             b.Use(Mat.NightGlow);
             using (b.Of(Finish.Glass)) b.Fan(WindowLight(seed), way, [Q(-0.31f, 0.14f, 0.012f), Q(0.31f, 0.14f, 0.012f), Q(0.31f, 0.84f, 0.012f), Q(-0.31f, 0.84f, 0.012f)]);
             UseToon(b);
@@ -331,14 +333,16 @@ namespace Hearthwick.Building
             {
                 Vector3 Q(float x, float yy) => p + along * x + Vector3.Up * (y + yy) + side * (0.012f * s);
                 var way = side * s;
+                // (what lies on the body is a hair out of it)
+                Vector3 O(float x, float yy) => Q(x, yy) + way * 0.003f;
                 b.Fan(gold, way, [Q(-0.6f, 0), Q(-0.4f, 0.09f), Q(-0.44f, 0), Q(-0.4f, -0.09f)]);
                 b.Fan(gold, way, [Q(0.34f, 0), Q(0.5f, 0.1f), Q(0.46f, 0), Q(0.5f, -0.1f)]);
                 b.Fan(gold, way, [Q(-0.02f, 0.2f), Q(0.1f, 0.17f), Q(0.22f, 0.27f), Q(0.2f, 0.42f), Q(0.08f, 0.34f), Q(-0.05f, 0.36f), Q(-0.12f, 0.28f)]);
                 b.Fan(gold, way, [Q(-0.12f, 0.28f), Q(-0.05f, 0.36f), Q(-0.09f, 0.5f), Q(-0.17f, 0.5f), Q(-0.17f, 0.4f)]);
-                b.Fan(comb, way, [Q(-0.17f, 0.47f), Q(-0.26f, 0.43f), Q(-0.17f, 0.41f)]);
-                b.Fan(comb, way, [Q(-0.17f, 0.5f), Q(-0.09f, 0.5f), Q(-0.08f, 0.58f), Q(-0.13f, 0.55f), Q(-0.17f, 0.59f)]);
-                b.Fan(gold.Darkened(0.12f), way, [Q(0.18f, 0.28f), Q(0.3f, 0.3f), Q(0.38f, 0.42f), Q(0.33f, 0.55f), Q(0.22f, 0.5f), Q(0.18f, 0.4f)]);
-                b.Fan(iron, way, [Q(0.02f, 0), Q(0.06f, 0), Q(0.07f, 0.2f), Q(0.03f, 0.2f)]);
+                b.Fan(comb, way, [O(-0.17f, 0.47f), O(-0.26f, 0.43f), O(-0.17f, 0.41f)]);
+                b.Fan(comb, way, [O(-0.17f, 0.5f), O(-0.09f, 0.5f), O(-0.08f, 0.58f), O(-0.13f, 0.55f), O(-0.17f, 0.59f)]);
+                b.Fan(gold.Darkened(0.12f), way, [O(0.18f, 0.28f), O(0.3f, 0.3f), O(0.38f, 0.42f), O(0.33f, 0.55f), O(0.22f, 0.5f), O(0.18f, 0.4f)]);
+                b.Fan(iron, way, [O(0.02f, 0), O(0.06f, 0), O(0.07f, 0.2f), O(0.03f, 0.2f)]);
             }
         }
     }

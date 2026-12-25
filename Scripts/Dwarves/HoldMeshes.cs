@@ -198,9 +198,15 @@ namespace Hearthwick.Dwarves
         static void Frus(MeshBuilder b, R lo, R hi, Color col, int seed = 0, int s = 1, float course = 2.6f, float block = 4f, Color? top = null, bool bottom = false) =>
             Hexa(b, Rect(lo, s), Rect(hi, s), col, seed, course, block, top, bottom);
 
-        /// <summary>The same with plain faces: mouldings, bands, small things.</summary>
+        /// <summary>The same with plain faces: mouldings, bands, small things. It stands a hair out of its rectangles on every side: a band
+        /// often ends where the block it lies on does, and two faces in one plane flicker (MCP planes_check finds them).</summary>
         static void Plain(MeshBuilder b, R lo, R hi, Color col, int s = 1, Color? top = null, bool bottom = false)
         {
+            if (!solid)
+            {
+                float e = Mathf.Clamp(0.01f * Mathf.Max(lo.X1 - lo.X0, Mathf.Max(lo.Z1 - lo.Z0, hi.Y - lo.Y)), 0.002f, 0.03f);
+                lo = (lo.X0 - e, lo.X1 + e, lo.Z0 - e, lo.Z1 + e, lo.Y); hi = (hi.X0 - e, hi.X1 + e, hi.Z0 - e, hi.Z1 + e, hi.Y);
+            }
             Vector3[] a = Rect(lo, s), c = Rect(hi, s);
             var m = (a[0] + a[2] + c[0] + c[2]) * 0.25f;
             for (int i = 0; i < 4; i++) Quad(b, a[i], a[(i + 1) % 4], c[(i + 1) % 4], c[i], i != 2 ? col : col.Darkened(0.1f), m);
@@ -277,9 +283,10 @@ namespace Hearthwick.Dwarves
             b.Box(V(x, y, z - 0.1f), V(w + 2f * f, h + 2f * f, 0.3f), RockD);
             if (H((int)(at.X * 7f + at.Z * 5f) & 0x7FFFFFF, (int)(y * 3f) & 0x7FFFFFF) >= 0.3f) Glow(b, V(x, y, z - 0.2f), V(w, h, 0.2f));
             else b.Box(V(x, y, z - 0.2f), V(w, h, 0.2f), Deep);
-            Tri(b, V(x - w / 2f - f, y + h / 2f + f, z - 0.25f), V(x + w / 2f + f, y + h / 2f + f, z - 0.25f), V(x, y + h / 2f + 0.55f * w + 2f * f, z - 0.25f), RockL, V(x, y, z + 5f));
+            // (its head stands out of the frame, and out of what is behind it: never in the frame's own plane)
+            Tri(b, V(x - w / 2f - f, y + h / 2f + f * 0.9f, z - 0.28f), V(x + w / 2f + f, y + h / 2f + f * 0.9f, z - 0.28f), V(x, y + h / 2f + 0.55f * w + 2f * f, z - 0.28f), RockL, V(x, y, z + 5f));
             b.Box(V(x, y, z - 0.33f), V(0.13f * w, h, 0.08f), Palette.Iron);
-            b.Box(V(x, y - h / 2f - f, z - 0.3f), V(w + 3f * f, 0.7f * f + 0.1f, 0.7f), RockL);
+            b.Box(V(x, y - h / 2f - f, z - 0.32f), V(w + 3f * f, 0.7f * f + 0.1f, 0.66f), RockL);
         }
 
         /// <summary>Battlements along a line on the ground plan at height y: square teeth, one lost here and there.</summary>
@@ -400,7 +407,7 @@ namespace Hearthwick.Dwarves
             for (int k = 2; k + 2 < pts.Count; k++) { var p = At(pts[k], z); Tri(b, heart, was, p, Bronze, behind); was = p; }
             Tri(b, heart, was, V(R2, top, z), Bronze, behind);
             Tri(b, heart, V(-R2, top, z), V(R2, top, z), Bronze, behind);
-            b.Box(V(0f, top + 0.2f, z - 0.05f), V(2f * R2, 0.55f, 0.6f), BronzeL);               // the lintel over the leaves
+            b.Box(V(0f, top + 0.2f, z - 0.05f), V(2f * R2 + 0.03f, 0.55f, 0.6f), BronzeL);               // the lintel over the leaves
             // the medallion under the arch: rings, rays, a hammer upright in the middle
             const float my = Spring + 1.95f, mr = 1.95f;
             b.Cylinder(V(0f, my, z - 0.02f), V(0f, my, z - 0.4f), mr, mr, BronzeL, 20, smooth: false);
@@ -425,12 +432,12 @@ namespace Hearthwick.Dwarves
             Quad(b, V(0f, 0f, z), V(s * R2, 0f, z), V(s * R2, top, z), V(0f, top, z), Bronze, mid);
             Quad(b, V(0f, 0f, back), V(s * R2, 0f, back), V(s * R2, top, back), V(0f, top, back), Bronze, mid);
             Quad(b, V(0f, 0f, z), V(0f, 0f, back), V(0f, top, back), V(0f, top, z), BronzeD, mid);
-            b.Box(V(s * 0.035f, top / 2f, z - 0.02f), V(0.07f, top, 0.12f), Deep);                      // the seam
+            b.Box(V(s * 0.037f, top / 2f, z - 0.02f), V(0.066f, top, 0.12f), Deep);                      // the seam
             b.Box(V(s * (R2 - 0.2f), top / 2f, z - 0.1f), V(0.4f, top, 0.3f), BronzeD);
             b.Box(V(s * 0.28f, top / 2f, z - 0.1f), V(0.36f, top, 0.3f), BronzeD);
             foreach (var (y, h) in new[] { (0.35f, 0.7f), (3.25f, 0.42f), (7.5f, 0.42f), (top - 0.2f, 0.4f) })
             {
-                b.Box(V(cx, y, z - 0.12f), V(R2 - 0.1f, h, 0.32f), BronzeD);
+                b.Box(V(cx, y, z - 0.12f), V(R2 - 0.11f, h, 0.32f), BronzeD);
                 b.Box(V(cx, y, back + 0.04f), V(R2 - 0.1f, h, 0.16f), BronzeD);
                 for (int i = 0; i < 5; i++) b.Cylinder(V(s * (0.55f + i * 0.86f), y, z - 0.26f), V(s * (0.55f + i * 0.86f), y, z - 0.38f), 0.12f, 0.05f, Gold, 6);
             }
@@ -463,7 +470,7 @@ namespace Hearthwick.Dwarves
             foreach (float dy in new[] { -0.62f, 0.62f })
             {
                 b.Box(V(s * 2.7f, WheelUp + dy, z - 0.36f), V(3.8f, 0.3f, 0.26f), Palette.Iron);
-                b.Box(V(s * (R2 - 0.15f), WheelUp + dy, z - 0.36f), V(0.5f, 0.62f, 0.5f), BronzeL);
+                b.Box(V(s * (R2 - 0.15f), WheelUp + dy, z - 0.36f), V(0.53f, 0.62f, 0.5f), BronzeL);
             }
         }
 
@@ -472,7 +479,8 @@ namespace Hearthwick.Dwarves
         {
             using var large = b.PushXf(Transform3D.Identity.Scaled(Vector3.One * GateScale));
             const float z = GateZ, ly = WheelUp;
-            void Half(float z0, float z1, float r0, float r1, Color c, int seg)
+            // (cut: how far short of the seam it ends, each a hair more than the one it lies on)
+            void Half(float z0, float z1, float r0, float r1, Color c, int seg, float cut)
             {
                 var mid = V(s * r0 * 0.4f, ly, z0);
                 Vector3 P(int k, float r, float at) { float a = Mathf.Pi * (k / (float)seg - 0.5f); return V(s * Mathf.Cos(a) * r, ly + Mathf.Sin(a) * r, at); }
@@ -481,11 +489,11 @@ namespace Hearthwick.Dwarves
                     Quad(b, P(k, r0, z0), P(k + 1, r0, z0), P(k + 1, r1, z1), P(k, r1, z1), c, mid);
                     Tri(b, V(0f, ly, z1), P(k, r1, z1), P(k + 1, r1, z1), c, V(0f, ly, z1 + 9f));
                 }
-                Quad(b, V(0f, ly - r0, z0), V(0f, ly + r0, z0), V(0f, ly + r1, z1), V(0f, ly - r1, z1), c.Darkened(0.2f), mid);
+                Quad(b, V(s * cut, ly - r0, z0), V(s * cut, ly + r0, z0), V(s * cut, ly + r1, z1), V(s * cut, ly - r1, z1), c.Darkened(0.2f), mid);
             }
-            Half(z - 0.1f, z - 0.55f, 1.45f, 1.45f, BronzeD, 8);
-            Half(z - 0.5f, z - 0.68f, 1.2f, 1.1f, BronzeL, 8);
-            Half(z - 0.66f, z - 0.8f, 0.5f, 0.42f, Gold, 4);
+            Half(z - 0.1f, z - 0.55f, 1.45f, 1.45f, BronzeD, 8, 0f);
+            Half(z - 0.5f, z - 0.68f, 1.2f, 1.1f, BronzeL, 8, 0.004f);
+            Half(z - 0.66f, z - 0.77f, 0.5f, 0.42f, Gold, 4, 0.008f);
             for (int k = 0; k < 12; k++) { float a = Mathf.Tau * (k + 0.5f) / 12f; if (Mathf.Cos(a) * s > 0f) b.Box(V(Mathf.Cos(a) * 1.52f, ly + Mathf.Sin(a) * 1.52f, z - 0.33f), V(0.34f, 0.34f, 0.4f), BronzeD); }
             for (int k = 0; k < 6; k++)
             {
@@ -579,7 +587,9 @@ namespace Hearthwick.Dwarves
             }
             // (what is under those)
             float foot = plan.Way(z1) + (solid ? 0.13f : 0f), end = plan.Way(z1 - plan.Ramp) + (solid ? 0.13f : 0f);
-            Hexa(b, new[] { V(-deck, end - 2f, z1), V(deck, end - 2f, z1), V(deck, end - 2f, z1 - plan.Ramp), V(-deck, end - 2f, z1 - plan.Ramp) }, new[] { V(-deck, foot, z1), V(deck, foot, z1), V(deck, end, z1 - plan.Ramp), V(-deck, end, z1 - plan.Ramp) }, Rock, 428);
+            // (it ends short of the last slab's face)
+            float last = z1 - plan.Ramp + (solid ? 0f : 0.04f);
+            Hexa(b, new[] { V(-deck, end - 2f, z1), V(deck, end - 2f, z1), V(deck, end - 2f, last), V(-deck, end - 2f, last) }, new[] { V(-deck, foot, z1), V(deck, foot, z1), V(deck, end, last), V(-deck, end, last) }, Rock, 428);
             foreach (int s in Sides)
                 for (int i = 0; i < bays; i++)
                 {

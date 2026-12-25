@@ -66,7 +66,7 @@ namespace Hearthwick.Dwarves
         /// <summary>His belt, breastplate and collar, the pauldrons in three plates, the upper arms.</summary>
         public static void KingBody(MeshBuilder b)
         {
-            Frus(b, (-18.4f, 18.4f, 0.6f, 26f, 30f), (-19f, 19f, 0.2f, 26f, 34.4f), BronzeD, 50, course: 1.6f, block: 3.2f);
+            Frus(b, (-18.4f, 18.4f, 0.6f, 25.9f, 30f), (-19f, 19f, 0.2f, 25.9f, 34.4f), BronzeD, 50, course: 1.6f, block: 3.2f);
             for (int i = -3; i <= 3; i++) if (i != 0) Gem(b, V(i * 4.6f, 32.2f, 0.3f), 1.5f, 1.5f, 0.8f, Bronze);
             Frus(b, (-18.2f, 18.2f, 1.6f, 26f, 34.2f), (-25.5f, 25.5f, -1.6f, 26f, 52f), Ash, 54, course: 2.9f, block: 4.2f);
             Frus(b, (-25.5f, 25.5f, -1.6f, 26f, 52f), (-14f, 14f, 2f, 24f, 59.5f), AshD, 58, course: 2.6f, block: 4f);
@@ -85,7 +85,7 @@ namespace Hearthwick.Dwarves
                     Plain(b, (lo.X0 - 0.4f, lo.X1 + 0.5f, lo.Z0 - 0.6f, lo.Z1, lo.Y - 0.7f), (lo.X0 - 0.3f, lo.X1 + 0.4f, lo.Z0 - 0.5f, lo.Z1, lo.Y + 0.8f), Bronze, s, BronzeL, bottom: true);
                 }
                 for (int i = 0; i < 4; i++) Gem(b, V(s * (22.6f + i * 3.6f), 48.6f, -5.9f + 0.05f * i), 0.9f, 0.9f, 0.7f, Gold);
-                Frus(b, (25.6f, 37.6f, -3.4f, 12f, 27f), (25.6f, 38f, -4.8f, 14f, 42f), AshD, 80 + s, s, 2.8f, 3.4f);
+                Frus(b, (25.6f, 37.6f, -3.4f, 12f, 27f), (25.6f, 38f, -4.8f, 14f, 42.05f), AshD, 80 + s, s, 2.8f, 3.4f);
                 Plain(b, (25.2f, 38.2f, -4.4f, 12f, 35f), (25.2f, 38.2f, -4.7f, 12f, 37.2f), Bronze, s, BronzeL, bottom: true);
             }
             Crack(b, V(-37.6f, 45.4f, -7f), V(-19f, 45.4f, -7f), V(-20f, 52.6f, -4.6f), V(-34.6f, 52.6f, -4.6f), 0.35f, 1f, 0.2f, 0f, 63, V(-28f, 48f, 10f), 0.34f);
@@ -113,7 +113,7 @@ namespace Hearthwick.Dwarves
             }
             // the right fist: its back, four fingers one over the other round the haft, the thumb over them
             float x = HammerX;
-            Frus(b, (x - 4f, x + 4f, -26.4f, -19.8f, 26.2f), (x - 4f, x + 4f, -26.4f, -19.8f, 35.6f), Ash, 110, course: 2.4f, block: 3f);
+            Frus(b, (x - 4f, x + 4f, -26.4f, -19.8f, 26.2f), (x - 4f, x + 4f, -26.4f, -19.8f, 35.55f), Ash, 110, course: 2.4f, block: 3f);
             for (int k = 0; k < 4; k++)
             {
                 float y = 26f + 2.45f * k, w = 0.25f * (k % 2);
@@ -236,7 +236,7 @@ namespace Hearthwick.Dwarves
         public static void KingHead(MeshBuilder b)
         {
             using var large = Headed(b);
-            Frus(b, (-11.4f, 11.4f, -3.4f, 22f, 54f), (-12.6f, 12.6f, -4.4f, 22f, 74f), Ash, 150, course: 2.6f, block: 3.6f);
+            Frus(b, (-11.4f, 11.4f, -3.4f, 21.9f, 54f), (-12.6f, 12.6f, -4.4f, 21.9f, 74f), Ash, 150, course: 2.6f, block: 3.6f);
             // the nose
             Plain(b, (-3.9f, 3.9f, -10.6f, -4f, 57.4f), (-3.5f, 3.5f, -12.6f, -4f, 59f), AshD, bottom: true);
             Frus(b, (-3.5f, 3.5f, -12.6f, -4f, 59f), (-1.7f, 1.7f, -8.4f, -4f, 68.6f), AshL, 154, course: 2.4f, block: 9f);
@@ -333,7 +333,7 @@ namespace Hearthwick.Dwarves
             Frus(b, (-14.8f, 14.8f, -8.6f, 23f, 77.6f), (-13f, 13f, -6.2f, 23f, 84f), AshD, 250, course: 2.2f, block: 3.4f);
             foreach (float x in new[] { -9.5f, -5.2f, 5.2f, 9.5f })
                 Hexa(b, new[] { V(x - 0.7f, 77.6f, -9.3f), V(x + 0.7f, 77.6f, -9.3f), V(x + 0.7f, 77.6f, -8f), V(x - 0.7f, 77.6f, -8f) },
-                    new[] { V(x * 0.9f - 0.6f, 84f, -6.9f), V(x * 0.9f + 0.6f, 84f, -6.9f), V(x * 0.9f + 0.6f, 84f, -5.5f), V(x * 0.9f - 0.6f, 84f, -5.5f) }, Bronze, 254, 20f, 9f);
+                    new[] { V(x * 0.9f - 0.6f, 84.05f, -6.9f), V(x * 0.9f + 0.6f, 84.05f, -6.9f), V(x * 0.9f + 0.6f, 84.05f, -5.5f), V(x * 0.9f - 0.6f, 84.05f, -5.5f) }, Bronze, 254, 20f, 9f);
             // the citadel's curtain
             Corbels(b, -15.6f, 15.6f, 85.6f, -6.6f, 256, 1.1f, 1.8f, 1.7f);
             foreach (int s in Sides)

@@ -799,6 +799,14 @@ README.md has the overview, controls and the extension points.
     `Slab` is a box on a face, `Fan` a flat convex shape, `Split` sends triangles over to another material.
   - A mesh's surface is added with `PlainMeshes.AddSurface`, never `AddSurfaceFromArrays`: a Godot collection handed over in a
     call's last use may be freed by the collector while Godot reads it, only in an exported game (hold on to it: `GC.KeepAlive`).
+  - *Never two faces in one plane* where they overlap, look the same way and differ in colour: the card cannot say which is in front,
+    and they flicker as the camera moves. Give each a depth of its own, a few mm at least (a rail behind the posts it crosses, a floor's
+    slabs over their bed, a panel's field before its frame); what repeats and overlaps goes by its number (`own` in `PalaceMeshes.Wall`).
+    After adding or changing meshes run MCP `planes_check` there (`World/PlanesCheck.cs`; `radius`, `x`/`y`/`z`, `only`, `far`: the
+    stand-ins): it lists the spots one can see, worst first. `--trace-faces=HoldMeshes,PropMeshes` (`Art/FaceTrace.cs`; slow, for a test
+    run) adds the lines of code that drew them; with `--graphics=lowest` it sees that level's plain meshes, without a window too;
+    `--build-unseen` builds Emberhold's city and mine in a game without a window (else they are not there to check). Plants and what a
+    shader moves (the water) it leaves out.
   - *Versions*: every mesh gets simpler versions of itself inside (`Art/PlainMeshes.cs`), whatever the level, so detail costs its
     triangles only from close by. What stands in its hundreds still stays at a few hundred triangles.
   - *Rich or plain*: fine work is built only where `Fittings.Rich` (`Rich`; `N(rich, plain)`), so not on Lowest (`PlainShapes`). What

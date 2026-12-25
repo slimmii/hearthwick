@@ -92,9 +92,9 @@ namespace Hearthwick.World
         }
 
         /// <summary>What was in force when the game started, for what is read only then: the renderer and all that is baked into
-        /// meshes. (Nothing is drawn without a screen, so there every mesh is the whole one. It stands below the presets and
+        /// meshes. (Nothing is drawn without a screen, so there every mesh is the whole one, unless --graphics asks for a level: to check its meshes. It stands below the presets and
         /// Chosen: static fields are set from top to bottom.)</summary>
-        public static readonly GraphicsPreset Started = DisplayServer.GetName() == "headless" ? High : Preset;
+        public static readonly GraphicsPreset Started = DisplayServer.GetName() == "headless" && !Args.Has("graphics") ? High : Preset;
 
         static Dictionary<string, string> own;
         /// <summary>The settings the player chose apart from the level, by key.</summary>

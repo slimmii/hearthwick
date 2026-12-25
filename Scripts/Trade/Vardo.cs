@@ -126,7 +126,7 @@ namespace Hearthwick.Trade
                     Turn(b, V(x, 0.72f, z), Dark, 10, 0.05f, 0, 0.055f, 0.3f, 0.07f, 0.34f, 0.04f, 0.4f, 0.05f, 0.55f, 0.05f, 0.85f, 0.04f, 0.98f, 0.07f, 1.04f, 0.055f, 1.1f, 0.055f, 1.36f);
                     if (Rich) using (b.Of(Finish.Metal)) foreach (float y in new[] { 0.34f, 1.04f }) Turn(b, V(x, 0.72f + y, z), Gold, 10, 0.066f, -0.022f, 0.078f, 0, 0.066f, 0.022f);
                 }
-                b.Beam(V(x, 1.05f, Front), V(x, 1.05f, Back), 0.05f, 0.09f, Dark);
+                b.Beam(V(x, 1.05f, Front), V(x, 1.05f, Back), 0.056f, 0.09f, Dark);
                 if (!Rich) continue;
                 b.Arch(V(x, 1.72f, Front + 0.06f), Z, 0.34f, 0.34f, 0.045f, 0.05f, Wood); b.Arch(V(x - s * 0.04f, 1.72f, Front + 0.02f), -X * s, 0.34f, 0.34f, 0.045f, 0.05f, Wood);
             }

@@ -36,7 +36,8 @@ namespace Hearthwick.Dwarves
                 {
                     var o = p[i].Lerp(p[i + 1], d / l); var s = s0.Lerp(s1, d / l);
                     float h = H((int)(o.X * 97f + o.Z * 31f), 3);
-                    b.Beam(o - s * (0.56f + 0.05f * h) + V(0f, 0.045f, 0f), o + s * (0.61f - 0.05f * h) + V(0f, 0.045f, 0f), 0.17f, 0.08f, Shade(WoodD, (h - 0.5f) * 0.24f));
+                    float up = 0.041f + 0.012f * h;      // (where two ways meet their sleepers lie over each other)
+                    b.Beam(o - s * (0.56f + 0.05f * h) + V(0f, up, 0f), o + s * (0.61f - 0.05f * h) + V(0f, up, 0f), 0.17f, 0.08f, Shade(WoodD, (h - 0.5f) * 0.24f));
                 }
                 d -= l;
             }

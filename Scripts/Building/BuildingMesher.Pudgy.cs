@@ -71,11 +71,11 @@ namespace Hearthwick.Building
                         if (level == 0) Quoins(b, at + outward * 0.06f, outward.X, outward.Z, PlinthFoot, PlinthTop + 0.08f, cs + 3);
                         continue;
                     }
-                    if (Styles.WallTimber(room.WallStyle) && !(stone && level == 0)) { UseToon(b); b.Cylinder(v + outward * 0.08f + Vector3.Up * y0, v + outward * 0.08f + Vector3.Up * y1, CornerR, CornerR, Beam, 14); }
+                    if (Styles.WallTimber(room.WallStyle) && !(stone && level == 0)) { UseToon(b); b.Cylinder(v + outward * 0.08f + Vector3.Up * y0, v + outward * 0.08f + Vector3.Up * (y1 - 0.012f), CornerR, CornerR, Beam, 14); }
                     else
                     {
                         UsePattern(b, Styles.WallPattern(room.WallStyle));
-                        b.Cylinder(v + outward * 0.08f + Vector3.Up * y0, v + outward * 0.08f + Vector3.Up * y1, CornerR, CornerR, WallPaint(room.WallColor), 14);
+                        b.Cylinder(v + outward * 0.08f + Vector3.Up * y0, v + outward * 0.08f + Vector3.Up * (y1 - 0.012f), CornerR, CornerR, WallPaint(room.WallColor), 14);
                     }
                     if (level == 0 && Rich && !snowWall)
                     {
@@ -144,7 +144,7 @@ namespace Hearthwick.Building
                     {
                         // field stones in three courses before a core of mortar
                         UseToon(b);
-                        using (b.Of(Finish.Stone)) EdgeBox(b, pe, s0, s1, PlinthFoot, PlinthTop - 0.02f, side > 0 ? -h + 0.02f : -h - 0.06f, side > 0 ? h + 0.06f : h - 0.02f, StoneMortar);
+                        using (b.Of(Finish.Stone)) EdgeBox(b, pe, s0 + 0.01f, s1 - 0.01f, PlinthFoot, PlinthTop - (vert ? 0.024f : 0.02f), side > 0 ? -h + 0.02f : -h - 0.06f, side > 0 ? h + 0.06f : h - 0.02f, StoneMortar);
                         var (pp, pu, pn) = Frame(pe);
                         var outN = pn * side;
                         StoneRun(b, s => (pp + pu * s + outN * (h + 0.05f), pu, outN), s0, s1, [PlinthFoot, 0.14f, 0.34f, PlinthTop + 0.03f], line * 31 + (int)(s0 * 7) + (vert ? 5 : 0));

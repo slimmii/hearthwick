@@ -325,7 +325,10 @@ namespace Hearthwick.Building
                 float lower = capped && m.Rock ? 0.012f : 0f;
                 foreach (var pc in pieces)
                 {
-                    EdgeBox(b, e, pc.S0, pc.S1, pc.Ya, pc.Yb - (pc.Yb >= yTop - 0.001f ? lower : 0f), -h, h, core, bottom: false, top: m.Rock || !(capped && pc.Yb >= yTop - 0.001f));
+                    // (two carved homes side by side have a wall each in one place: each draws its own half, or they lie in each other's planes)
+                    bool first = m.Rock && e.Vertical && e.X == 0, last = m.Rock && e.Vertical && e.X == m.W;
+                    float c0 = m.Rock && !e.Vertical && e.X == 0 ? Math.Max(pc.S0, 0f) : pc.S0, c1 = m.Rock && !e.Vertical && e.X == m.W - 1 ? Math.Min(pc.S1, T) : pc.S1;
+                    EdgeBox(b, e, c0, c1, pc.Ya, pc.Yb - (pc.Yb >= yTop - 0.001f ? lower : 0f), first ? 0f : -h, last ? 0f : h, core, bottom: false, top: m.Rock || !(capped && pc.Yb >= yTop - 0.001f));
                     if (r != null) r.Boxes.Add(EdgeShape(e, pc.S0, pc.S1, pc.Ya, pc.Yb, -h, h));
                 }
                 // glass in windows blocks walking through
@@ -376,9 +379,9 @@ namespace Hearthwick.Building
                     if (nacre && !cut) NacreFrieze(b, e, side, k0, k1, y1);
                     if (coreSide) continue;   // (that side has never had a skirting board)
                     // a skirting board
-                    float bt = Math.Min(0.14f, y1 - y0);
+                    float bt = Math.Min(0.143f, y1 - y0);
                     foreach (var pc in pieces.Where(p => p.Ya <= y0 + 0.01f))
-                        EdgeBox(b, e, Math.Max(pc.S0, k0), Math.Min(pc.S1, k1), y0, y0 + bt, side > 0 ? h : -h - 0.04f, side > 0 ? h + 0.04f : -h, SkirtOf(room));
+                        EdgeBox(b, e, Math.Max(pc.S0, k0), Math.Min(pc.S1, k1), y0, y0 + bt, side > 0 ? h - 0.01f : -h - 0.04f, side > 0 ? h + 0.04f : -h + 0.01f, SkirtOf(room));
                 }
 
                 // timber framing outside: chunky, rounded, a little proud of the wall
@@ -388,15 +391,21 @@ namespace Hearthwick.Building
                     bool stone = inner.WallStyle == "stone_timber";
                     bool posts = !(stone && level == 0);
                     float rr = posts ? BeamR : 0f;      // (without posts to hide the joints, rails stay square ended)
+                    // (where they cross no two lie in one plane: the posts stand out a hair more than the beams beside a window, these
+                    // than the rails, and all of them end a hair under the wall's top)
+                    (float, float) In(float by) => outsideSide > 0 ? (o0 - by, o1 - by) : (o0 + by, o1 + by);
+                    var (r0, r1) = posts ? In(0.008f) : (o0, o1);
+                    var (w0, w1) = In(0.004f);
+                    float yp = y1 - 0.004f, yr = y1 - 0.008f;
                     float beamBottom = stone ? y0 + 1.0f : y0;
-                    if (posts) EdgeBox(b, e, s0, s1, beamBottom, Math.Min(y1, beamBottom + BeamW), o0, o1, Beam, round: rr);
-                    if (!cut) EdgeBox(b, e, s0, s1, y1 - BeamW, y1, o0, o1, Beam, round: rr);
+                    if (posts) EdgeBox(b, e, s0, s1, beamBottom, Math.Min(yr, beamBottom + BeamW), r0, r1, Beam, round: rr);
+                    if (!cut) EdgeBox(b, e, s0, s1, y1 - BeamW, yr, r0, r1, Beam, round: rr);
                     // posts at both ends
                     float pw = BeamW;
                     if (posts)
                     {
-                        EdgeBox(b, e, s0, s0 + pw, y0, y1, o0, o1, Beam, round: BeamR);
-                        EdgeBox(b, e, s1 - pw, s1, y0, y1, o0, o1, Beam, round: BeamR);
+                        EdgeBox(b, e, s0, s0 + pw, y0, yp, o0, o1, Beam, round: BeamR);
+                        EdgeBox(b, e, s1 - pw, s1, y0, yp, o0, o1, Beam, round: BeamR);
                     }
                     // a diagonal brace on plain walls
                     if (op == null && !cut && posts)
@@ -411,8 +420,8 @@ namespace Hearthwick.Building
                     if (op != null && op.Kind == "window")
                     {
                         float a = (T - WindowW) * 0.5f - 0.15f, d = T - a;
-                        EdgeBox(b, e, a, a + 0.15f, y0, y1, o0, o1, Beam, round: BeamR);
-                        EdgeBox(b, e, d - 0.15f, d, y0, y1, o0, o1, Beam, round: BeamR);
+                        EdgeBox(b, e, a, a + 0.15f, y0, yp - 0.002f, w0, w1, Beam, round: BeamR);
+                        EdgeBox(b, e, d - 0.15f, d, y0, yp - 0.002f, w0, w1, Beam, round: BeamR);
                     }
                 }
 
@@ -554,7 +563,7 @@ namespace Hearthwick.Building
             EdgeBox(b, e, a - 0.12f, a + Lap, sill, vt, -h - 0.06f, h + 0.06f, frame, round: 0.04f);
             EdgeBox(b, e, d - Lap, d + 0.12f, sill, vt, -h - 0.06f, h + 0.06f, frame, round: 0.04f);
             // a fat sill (wider than the timber posts beside the window, which end 0.15 m out)
-            EdgeBox(b, e, a - 0.18f, d + 0.18f, sill - 0.13f, sill + Lap, -h - 0.16f, h + 0.16f, frame, round: 0.06f);
+            EdgeBox(b, e, a - 0.18f, d + 0.18f, sill - 0.13f, sill + Lap, -h - 0.157f, h + 0.157f, frame, round: 0.06f);
             if (vt >= top) EdgeBox(b, e, a - 0.14f, d + 0.14f, top - Lap, top + 0.14f, -h - 0.08f, h + 0.08f, frame, round: 0.06f);
             if (Rich)
             {
@@ -578,7 +587,7 @@ namespace Hearthwick.Building
             EdgeBox(b, e, a, d, sill, vt, -0.02f, 0.02f, Made.Glass);
             UseToon(b);
             EdgeBox(b, e, T * 0.5f - 0.04f, T * 0.5f + 0.04f, sill, vt, -0.05f, 0.05f, frame, round: 0.02f);
-            if (vt >= top) EdgeBox(b, e, a, d, (sill + top) * 0.5f - 0.04f, (sill + top) * 0.5f + 0.04f, -0.05f, 0.05f, frame, round: 0.02f);
+            if (vt >= top) EdgeBox(b, e, a, d, (sill + top) * 0.5f - 0.04f, (sill + top) * 0.5f + 0.04f, -0.046f, 0.046f, frame, round: 0.02f);
             if (op.Style != "plain" && outsideSide != 0 && !cut)
             {
                 // shutters folded open against the outside wall, and a flower box

@@ -37,7 +37,8 @@ namespace Hearthwick.Dwarves
         internal static void HomeDoorway(MeshBuilder b, bool outside, int seed = 0)
         {
             const float w = BuildingDims.DoorW, h = BuildingDims.DoorH, f = 0.25f;
-            Frame(b, Cut(w, h, DoorCut), Cut(w + 2f * f, h + f, DoorCut + f * 0.55f), outside ? -0.24f : -0.1f, 0.12f, AshL, seed: seed, joint: 0.5f);
+            // (a hair into the hole, whose sides are the wall's)
+            Frame(b, Cut(w - 0.008f, h - 0.004f, DoorCut), Cut(w + 2f * f, h + f, DoorCut + f * 0.55f), outside ? -0.24f : -0.1f, 0.12f, AshL, seed: seed, joint: 0.5f);
             if (!outside) return;
             Frame(b, Cut(w - 0.07f, h - 0.035f, DoorCut - 0.015f), Cut(w, h, DoorCut), -0.17f, 0.1f, Bronze, joint: 0f);
             Plain(b, (-0.17f, 0.17f, -0.31f, 0f, h - 0.02f), (-0.26f, 0.26f, -0.35f, 0f, h + f + 0.14f), Ash);
@@ -110,7 +111,9 @@ namespace Hearthwick.Dwarves
                 if (storey == 0) { b.Box(V(px, 0.2f, z - g * 0.55f), V(w * 1.3f, 0.4f, g * 1.5f), AshD); Post(px, w, g, 0.4f, hi); }
                 else if (storey == 1) { Post(px, w, g, lo, hi); if (w > 0.4f) Gem(b, V(px, lo + 0.95f, z - g - 0.01f), w * 0.26f, w * 0.5f, 0.07f, BronzeL); }
                 else { Post(px, w, g, lo, 6.25f); Plain(b, (px - w * 0.5f, px + w * 0.5f, z - g, z, 6.25f), (px - w * 0.68f, px + w * 0.68f, z - g - 0.24f, z, 6.55f), AshL); }
-                Quad(b, V(x, lo, z), V(x, lo, 0.12f), V(x, hi > 7f ? CrownTop : hi, 0.12f), V(x, hi > 7f ? CrownTop : hi, z), tint.Darkened(0.2f), V(mid, lo, 0f));
+                // (the end of the front: a hair in, or the ends of the plinth and the cornice would lie in it)
+                float xe = x + s * 0.005f;
+                Quad(b, V(xe, lo, z), V(xe, lo, 0.12f), V(xe, hi > 7f ? CrownTop : hi, 0.12f), V(xe, hi > 7f ? CrownTop : hi, z), tint.Darkened(0.2f), V(mid, lo, 0f));
             }
             void Post(float px, float w, float g, float ya, float yb)
             {
@@ -131,7 +134,7 @@ namespace Hearthwick.Dwarves
                     if (to - from > 0.02f)
                     {
                         Blocks(b, V(from, 0f, z), V(to, 0f, z), V(to, hi, z), V(from, hi, z), tint, seed * 11 + x, behind, 0.51f, 1.05f);
-                        b.Box(V((from + to) / 2f, 0.19f, z - 0.05f), V(to - from, 0.38f, 0.2f), AshD);
+                        b.Box(V((from + to) / 2f, 0.19f, z - 0.055f), V(to - from, 0.38f, 0.19f), AshD);
                     }
                     if (x == c) break;
                     Blocks(b, V(to, head, z), V(to + 2f * half, head, z), V(to + 2f * half, hi, z), V(to, hi, z), tint, seed * 11 + x + 50, behind, 0.51f, 1.05f);
@@ -249,7 +252,7 @@ namespace Hearthwick.Dwarves
                 case "anvil": Bar(0.03f, 0.14f, 0.76f, 0.2f); Bar(0f, -0.06f, 0.3f, 0.22f); Bar(0f, -0.26f, 0.6f, 0.16f); break;
                 case "mug":
                     Bar(-0.06f, -0.04f, 0.42f, 0.58f); Bar(0.25f, 0.1f, 0.2f, 0.08f); Bar(0.25f, -0.16f, 0.2f, 0.08f); Bar(0.32f, -0.03f, 0.08f, 0.32f);
-                    using (b.Of(Finish.Plain)) Bar(-0.06f, 0.3f, 0.52f, 0.14f, Cream.Lightened(0.4f));
+                    using (b.Of(Finish.Plain)) Bar(-0.06f, 0.324f, 0.52f, 0.14f, Cream.Lightened(0.4f));
                     break;
                 case "gem": On(b, Mat.NightGlow, () => Gem(b, V(x, y, f), 0.33f * s, 0.42f * s, 0.18f * s, Cry)); break;
                 case "loaf":
@@ -292,7 +295,7 @@ namespace Hearthwick.Dwarves
             float x0 = Mathf.Min(-side * a, -side * c), x1 = Mathf.Max(-side * a, -side * c);
             Rough(b, x0, x1, -0.05f, HP.Rise + 0.02f, 40 + terrace * 7 + side, 1.05f, 0.75f, 0.42f);
             // where it ends against a front: the rock's own thickness
-            foreach (float x in new[] { x0, x1 }) Quad(b, V(x, 0f, -0.35f), V(x, 0f, 0.6f), V(x, HP.Rise, 0.6f), V(x, HP.Rise, -0.1f), RkD, V((x0 + x1) / 2f, 3f, 0f));
+            foreach (float x in new[] { x0 + 0.008f, x1 - 0.008f }) Quad(b, V(x, 0f, -0.35f), V(x, 0f, 0.6f), V(x, HP.Rise, 0.6f), V(x, HP.Rise, -0.1f), RkD, V((x0 + x1) / 2f, 3f, 0f));
             if (solid) return;
             int n = Math.Max(1, Mathf.RoundToInt((x1 - x0) / 2.6f)), seed = (int)(a * 3f) + terrace * 31 + side * 11;
             for (int k = 0; k < n; k++)

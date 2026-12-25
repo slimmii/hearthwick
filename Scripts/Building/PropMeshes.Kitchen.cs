@@ -41,7 +41,7 @@ namespace Hearthwick.Building
                 foreach (int sz in Sides) { var o = V(sx * 0.42f, 0, zc + sz * 0.22f); Loft(b, dk, 7, new[] { o + V(sx * 0.03f, 0.015f, sz * 0.03f), o + V(sx * 0.005f, 0.05f, sz * 0.005f), o + V(sx * 0.02f, 0.1f, sz * 0.02f), o + V(0, 0.16f, 0) }, new[] { 0.045f, 0.028f, 0.04f, 0.055f }); }
             using (b.Of(Finish.Metal))
             {
-                b.RoundBox(V(0, 0.5f, zc), V(0.98f, 0.76f, d - 0.02f), 0.05f, body, 2);
+                b.RoundBox(V(0, 0.505f, zc), V(0.98f, 0.75f, d - 0.02f), 0.05f, body, 2);
                 b.RoundBox(V(0, 0.15f, zc), V(1.04f, 0.06f, d + 0.04f), 0.02f, dk, 1);
                 b.RoundBox(V(0, 0.92f, zc), V(1.1f, 0.075f, d + 0.08f), 0.03f, dk, 2);
             }
@@ -341,7 +341,7 @@ namespace Hearthwick.Building
         {
             var wood = Pick(color, Palette.WoodLight); var edge = wood.Darkened(0.28f); seed &= 0xffff;
             const float s = 0.8f, h = s * 0.5f, e = 0.1f, o = h - e * 0.5f;
-            if (!Rich) { b.Box(V(0, h, 0), V(s - 0.04f, s - 0.04f, s - 0.04f), wood); foreach (int sx in Sides) foreach (int sz in Sides) b.Box(V(sx * o, h, sz * o), V(e, s, e), edge); foreach (float y in new[] { e * 0.5f, s - e * 0.5f }) b.Box(V(0, y, 0), V(s, e, s), edge); return; }
+            if (!Rich) { b.Box(V(0, h, 0), V(s - 0.04f, s - 0.04f, s - 0.04f), wood); foreach (int sx in Sides) foreach (int sz in Sides) b.Box(V(sx * o, h - 0.003f, sz * o), V(e, s - 0.006f, e), edge); foreach (float y in new[] { e * 0.5f, s - e * 0.5f }) b.Box(V(0, y, 0), V(s - 0.01f, e, s - 0.01f), edge); return; }
             // boards with gaps between them, a thick frame nailed on, a brace across each side, a brand burnt in
             b.Box(V(0, h, 0), V(s - 0.14f, s - 0.14f, s - 0.14f), wood.Darkened(0.6f));
             for (int i = 0; i < 4; i++)
@@ -422,7 +422,7 @@ namespace Hearthwick.Building
             b.Box(V(hx, 0.2f, fz + 0.015f), V(0.4f, 0.3f, 0.06f), Soot); ArchStones(b, V(hx, 0.22f, 0), 0.19f, 0.11f, 5, fz - 0.02f, fz + 0.1f, 24, tint: tint);
             var slab = tint?.Darkened(0.05f) ?? Palette.Stone.Lightened(0.04f);
             Flags(b, V(hx, 0.86f, fz + 0.12f), 1.64f, 0.12f, 0.24f, 4, slab, 31); Flags(b, V(hx, 0.86f, zb - 0.09f), 1.64f, 0.12f, 0.2f, 4, slab, 32);
-            foreach (int s in Sides) b.RoundBox(V(hx + s * 0.69f, 0.8f, zc + 0.01f), V(0.26f, 0.12f, d - 0.4f), 0.028f, Vary(slab, 33, s + 2, 0.12f), 1);
+            foreach (int s in Sides) b.RoundBox(V(hx + s * 0.69f, 0.796f, zc + 0.01f), V(0.26f, 0.12f, d - 0.4f), 0.028f, Vary(slab, 33, s + 2, 0.12f), 1);
             b.Box(V(hx, 0.8f, zc), V(1.14f, 0.05f, 0.5f), Soot);
             var prev = b.Current; b.Use(Mat.Emissive); b.Cylinder(V(hx, 0.825f, zc), V(hx, 0.835f, zc), 0.36f, 0.34f, UnderSea ? SeaFlameO : Ember, N(12, 7), false, true); b.Use(prev);
             Embers(b, V(hx, 0.835f, zc), 0.46f, 0.2f, 34, seed, 0.055f);
@@ -498,7 +498,7 @@ namespace Hearthwick.Building
             float bz = Back1 - 0.04f, tz = bz - 0.05f;
             Palings(b, V(0, 1.35f, bz), X, Fwd, 2.26f, 0.86f, 0.05f, 9, wood.Darkened(0.1f), 6);
             foreach (int q in Sides) b.RoundBox(V(0, 1.35f + q * 0.44f, bz - 0.01f), V(2.36f, 0.08f, 0.08f), 0.02f, dk, 1);
-            if (Rich) { Cresting(b, 1.6f, 1.83f, bz - 0.04f, bz, wood, 0.12f); foreach (int s in Sides) b.RoundBox(V(s * 1.14f, 1.35f, bz - 0.01f), V(0.08f, 0.94f, 0.08f), 0.02f, dk, 1); }
+            if (Rich) { Cresting(b, 1.6f, 1.83f, bz - 0.04f, bz, wood, 0.12f); foreach (int s in Sides) b.RoundBox(V(s * 1.14f, 1.35f, bz - 0.01f), V(0.08f, 0.94f, 0.088f), 0.02f, dk, 1); }
             using (b.PushXf(V(-0.72f, 1.3f, tz)))
             {
                 // (a saw hung by its handle, its teeth to the right)
@@ -656,7 +656,7 @@ namespace Hearthwick.Building
             {
                 // trestles with a brace
                 foreach (int q in Sides) b.Beam(V(s * 0.78f, 0, q * 0.42f), V(s * 0.78f, 0.3f, q * 0.16f), 0.13f, 0.11f, dk);
-                b.RoundBox(V(s * 0.78f, 0.185f, 0), V(0.13f, 0.08f, 0.74f), 0.02f, dk, 1);
+                b.RoundBox(V(s * 0.78f, 0.185f, 0), V(0.12f, 0.08f, 0.74f), 0.02f, dk, 1);
             }
             b.Box(V(0, 0.255f, 0), V(2.2f, 0.09f, 0.5f), wood.Darkened(0.1f));
             foreach (int s in Sides) TroughSide(b, 1.17f, 0.22f, 0.68f, s * 0.25f, s * 0.38f, N(3, 1), wood, 11 + s, 0.09f);

@@ -74,6 +74,13 @@ namespace Hearthwick.Dwarves
         {
             int n = inn.Length;
             if (!RichCity) joint = 0f;
+            // (a hair wider than it is said to be: the plate it binds has the same outline, and its edges would lie in the frame's)
+            if (!solid)
+            {
+                var m0 = Vector2.Zero;
+                foreach (var p in outer) m0 += p / outer.Length;
+                outer = Array.ConvertAll(outer, p => p + new Vector2(Mathf.Sign(p.X - m0.X), Mathf.Sign(p.Y - m0.Y)) * 0.004f);
+            }
             for (int i = 0; i < (close ? n : n - 1); i++)
             {
                 int j = (i + 1) % n;
@@ -163,7 +170,7 @@ namespace Hearthwick.Dwarves
         internal static void Frieze(MeshBuilder b, float x0, float x1, float y, float z, int seed, float h = 0.42f, bool lit = false)
         {
             float w = x1 - x0, m = (x0 + x1) / 2f;
-            b.Box(V(m, y + h / 2f, z - 0.05f), V(w, h, 0.2f), AshD);
+            b.Box(V(m, y + h / 2f, z - 0.055f), V(w, h, 0.19f), AshD);
             b.Box(V(m, y, z - 0.1f), V(w + 0.1f, 0.21f * h, 0.3f), AshL); b.Box(V(m, y + h, z - 0.1f), V(w + 0.1f, 0.21f * h, 0.3f), AshL);
             int n = Math.Max(1, Mathf.RoundToInt(w / (h * 1.5f)));
             for (int i = 0; i < n; i++) RuneFlat(b, V(x0 + (i + 0.5f) * w / n, y + h / 2f, z - 0.165f), h * 0.33f, RuneOf(seed * 5 + i * 3), lit, 0.24f);
@@ -181,7 +188,7 @@ namespace Hearthwick.Dwarves
             foreach (int s in Sides) { var p = s < 0 ? a0 : a1; var q = s < 0 ? c0 : c1; Quad(b, p, V(p.X, y0, z + 0.1f), V(q.X, y1, z + 0.1f), q, col.Darkened(0.1f), mid); }
             Plain(b, (x - w * 0.42f, x + w * 0.42f, z - 0.28f, z, y1), (x - w * 0.68f, x + w * 0.68f, z - 0.52f, z, y + h - 0.16f), AshL);
             b.Box(V(x, y + h - 0.08f, z - 0.26f), V(w * 1.45f, 0.16f, 0.62f), Ash);
-            if (runes) for (int k = 0; k < 3; k++) RuneFlat(b, V(x, y + h * (0.3f + 0.18f * k), z - 0.37f), w * 0.2f, RuneOf(seed + k * 3), false);
+            if (runes) for (int k = 0; k < 3; k++) RuneFlat(b, V(x, y + h * (0.3f + 0.18f * k), z - 0.402f + 0.08f * (0.3f + 0.18f * k)), w * 0.2f, RuneOf(seed + k * 3), false);
             else Gem(b, V(x, y + h * 0.55f, z - 0.32f), w * 0.26f, w * 0.5f, 0.08f, BronzeL);
         }
 

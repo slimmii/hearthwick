@@ -45,7 +45,7 @@ namespace Hearthwick.Dwarves
             for (int t = 0; t < tiers; t++)
             {
                 float h = (y1 - y0) * TierShare[tiers - 1][t], w1 = w * 0.92f, f = w * 0.2f, f1 = w1 * 0.2f;
-                Frus(b, Round(x, z, w, w, y), Round(x, z, w1, w1, y + h), Rock, seed + t * 11, course: 2.2f, block: Mathf.Max(1.8f, w * 0.7f));
+                Frus(b, Round(x, z, w, w, y), Round(x, z, w1, w1, y + h - 0.05f), Rock, seed + t * 11, course: 2.2f, block: Mathf.Max(1.8f, w * 0.7f));
                 foreach (int sx in Sides)
                     foreach (int sz in Sides)
                     {
@@ -109,7 +109,7 @@ namespace Hearthwick.Dwarves
                     Quad(b, p1, p1 + back, p2 + back, p2, Rock, mid); Quad(b, p0, p0 + back, p3 + back, p3, Rock, mid); Quad(b, p0 + back, p1 + back, p2 + back, p3 + back, RockD, mid);
                     Plain(b, Span(0f, s, a, c, z - 0.8f, 30f, top - 2f), Span(0f, s, a, c, z - 1.6f, 30f, top), RockD, bottom: true);
                     Plain(b, Span(0f, s, a, c, z - 1.8f, 30f, top), Span(0f, s, a, c, z - 1.8f, 30f, top + 1f), RockL, bottom: true);
-                    Merlons(b, Mathf.Min(s * a, s * c), z - 1.3f, Mathf.Max(s * a, s * c), z - 1.3f, top + 1f, 320 + k, 1.6f, 2.2f, 1f);
+                    Merlons(b, Mathf.Min(s * a, s * c), z - 1.24f, Mathf.Max(s * a, s * c), z - 1.24f, top + 1f, 320 + k, 1.6f, 2.2f, 1f);
                     foreach (float x in k == 0 ? new[] { 18.8f, 22f } : new[] { 26.6f, 30.4f, 34.2f })
                         foreach (float y in k == 0 ? new[] { 63.5f, 71.5f } : new[] { 58f, 65.6f }) Slit(b, s * x, y, 15f + 3f * y / top - 0.1f, 1.3f, 4.6f);
                     foreach (float x in k == 0 ? new[] { 24f } : new[] { 28.5f, 32.3f })
@@ -128,7 +128,7 @@ namespace Hearthwick.Dwarves
             for (int t = 0; t < 3; t++)
             {
                 float hh = (top + 6f) * share[t], w1 = w * 0.93f;
-                Frus(b, Round(x, z, w, w, y), Round(x, z, w1, w1, y + hh), Rock, seed + t * 7, course: 2.9f, block: 3.8f);
+                Frus(b, Round(x, z, w, w, y), Round(x, z, w1, w1, y + hh - 0.05f), Rock, seed + t * 7, course: 2.9f, block: 3.8f);
                 foreach (int f in new[] { 0, 1, 3 })
                     using (Facing(b, x, z, f * 90f))
                     {
@@ -234,7 +234,7 @@ namespace Hearthwick.Dwarves
             Frus(b, (17.8f, 39.6f, -39.4f, -21.6f, foot), (18.8f, 37.2f, -37.2f, -21.6f, 20f), Rock, 372 + s, s, 2.8f, 4.2f);
             foreach (float x in new[] { 18.6f, 38f })
                 Hexa(b, new[] { V(s * (x - 1.5f), foot, -40.6f), V(s * (x + 1.5f), foot, -40.6f), V(s * (x + 1.5f), foot, -36f), V(s * (x - 1.5f), foot, -36f) },
-                    new[] { V(s * (x - 1.2f), 20f, -38.2f), V(s * (x + 1.2f), 20f, -38.2f), V(s * (x + 1.2f), 20f, -35f), V(s * (x - 1.2f), 20f, -35f) }, RockL, 380, 2.8f, 9f);
+                    new[] { V(s * (x - 1.2f), 20.05f, -38.2f), V(s * (x + 1.2f), 20.05f, -38.2f), V(s * (x + 1.2f), 20.05f, -35f), V(s * (x - 1.2f), 20.05f, -35f) }, RockL, 380, 2.8f, 9f);
             Corbels(b, Mathf.Min(s * 17.4f, s * 38.6f), Mathf.Max(s * 17.4f, s * 38.6f), 21.8f, -37.4f, 384, 1.1f, 1.8f, 1.5f);
             foreach (int yaw in new[] { 90, -90 })
                 using (Facing(b, yaw * s > 0 ? s * 18.8f : s * 37.4f, 0f, yaw)) Corbels(b, yaw < 0 ? -38f : 22f, yaw < 0 ? -22f : 38f, 21.8f, 0f, 386, 1.1f, 1.8f, 1.3f);
@@ -279,7 +279,7 @@ namespace Hearthwick.Dwarves
         {
             float len = Mathf.Sqrt((w.X1 - w.X0) * (w.X1 - w.X0) + (w.Z1 - w.Z0) * (w.Z1 - w.Z0)), h = w.Y - w.Foot, bat = Mathf.Min(2.2f, h * 0.07f), y = w.Y;
             using var along = b.PushXf(V(w.X0, 0f, w.Z0), Mathf.RadToDeg(Mathf.Atan2(-(w.Z1 - w.Z0), w.X1 - w.X0)));
-            Hexa(b, new[] { V(0f, w.Foot, -bat), V(len, w.Foot, -bat), V(len, w.Foot, 4.5f), V(0f, w.Foot, 4.5f) }, new[] { V(0f, y, 0f), V(len, y, 0f), V(len, y, 4.5f), V(0f, y, 4.5f) }, Rock, seed, 2.6f, 3.8f);
+            Hexa(b, new[] { V(0f, w.Foot, -bat), V(len, w.Foot, -bat), V(len, w.Foot, 4.5f), V(0f, w.Foot, 4.5f) }, new[] { V(0f, y - 0.05f, 0f), V(len, y - 0.05f, 0f), V(len, y - 0.05f, 4.5f), V(0f, y - 0.05f, 4.5f) }, Rock, seed, 2.6f, 3.8f);
             int n = Math.Max(1, Mathf.RoundToInt(len / 7.5f));
             for (int i = 0; i <= n; i++) Rib(b, len * i / n, 1.2f, w.Foot, -bat - 1.3f, len * i / n, 0.9f, y - 1.4f, -0.9f, 0.5f, seed + 7 + i, 2.6f);
             Corbels(b, 0f, len, y, 0f, seed + 20, 0.9f, 1.5f, 1.2f);
@@ -302,7 +302,7 @@ namespace Hearthwick.Dwarves
             for (int i = 0; i <= n; i++)
             {
                 float xx = x - hw + 2f * hw * i / n;
-                Plain(b, (xx - 0.8f, xx + 0.8f, z - hd - 1.1f, z - hd + 0.5f, y), (xx - 0.6f, xx + 0.6f, z - hd - 0.5f, z - hd + 0.5f, eaves), RockL);
+                Plain(b, (xx - 0.8f, xx + 0.8f, z - hd - 1.1f, z - hd + 0.5f, y), (xx - 0.6f, xx + 0.6f, z - hd - 0.5f, z - hd + 0.5f, eaves - 0.06f), RockL);
             }
             for (int i = 0; i < n; i++) Slit(b, x - hw + 2f * hw * (i + 0.5f) / n, y + h.Wall * 0.5f, z - hd + 0.1f, 1.3f, h.Wall * 0.6f);
             const int m = 4;
@@ -333,7 +333,7 @@ namespace Hearthwick.Dwarves
                 if (w.X0 * s < 0f) continue;
                 const int nx = 6, nz = 6;
                 float z0 = w.Z0 + 4f, dx = (w.X1 - w.X0) / nx, dz = (w.Z1 - z0) / nz;
-                Plain(b, (w.X0, w.X1, z0, w.Z1, w.Y - 1.2f), (w.X0, w.X1, z0, w.Z1, w.Y + 0.05f), RockD);
+                Plain(b, (w.X0 + 0.05f, w.X1 - 0.05f, z0, w.Z1, w.Y - 1.2f), (w.X0 + 0.05f, w.X1 - 0.05f, z0, w.Z1, w.Y + 0.05f), RockD);
                 for (int j = 0; j < nz && !solid; j++)
                     for (int i = 0; i < nx; i++)
                         b.Box(V(w.X0 + dx * (i + 0.5f), w.Y + 0.06f, z0 + dz * (j + 0.5f)), V(dx - 0.12f, 0.1f, dz - 0.12f), Shade(Ash, (H(690 + s, j * nx + i) - 0.5f) * 0.16f), bottom: false);

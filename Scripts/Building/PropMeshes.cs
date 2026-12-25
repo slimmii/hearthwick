@@ -356,11 +356,11 @@ namespace Hearthwick.Building
         }
 
         /// <summary>A fence post with its ball cap.</summary>
-        public static void FencePost(MeshBuilder b, int color, Vector3 at)
+        public static void FencePost(MeshBuilder b, int color, Vector3 at, float thin = 0f)
         {
             var wood = Pick(color, Palette.WoodLight).Darkened(0.15f);
-            b.RoundBox(at + V(0, 0.48f, 0), V(0.15f, 0.96f, 0.15f), 0.05f, wood, 2);
-            b.Sphere(at + V(0, 1.0f, 0), 0.075f, wood, 5, 8);
+            b.RoundBox(at + V(0, 0.48f - thin * 0.5f, 0), V(0.15f - thin, 0.96f - thin, 0.15f - thin), 0.05f, wood, 2);
+            b.Sphere(at + V(0, 1.0f, 0), 0.075f - thin * 0.5f, wood, 5, 8);
         }
 
         /// <summary>A gate leaf in the same pickets: it hangs from x = 0 and runs len along +x; two rails with a brace
@@ -387,7 +387,8 @@ namespace Hearthwick.Building
         internal static void Fence(MeshBuilder b, int color, int seed)
         {
             FenceRun(b, color);
-            foreach (float sx in new[] { -1f, 1f }) FencePost(b, color, V(sx * 0.75f, 0, 0));
+            // (in a row the last post of one stands in the first of the next: it is a hair thinner, or the two flicker)
+            foreach (float sx in new[] { -1f, 1f }) FencePost(b, color, V(sx * 0.75f, 0, 0), sx > 0f ? 0.008f : 0f);
         }
 
         // The hedge: leafy mounds that run into each other, with tufts breaking the outline. It is the hedge round the

@@ -48,7 +48,7 @@ namespace Hearthwick.CableCar
                     for (int k = 0; k < 12; k++) b.RoundBox(V(sx * 1.78f, -0.13f, -hl + (k + 0.5f) * hl / 6), V(0.16f, 0.28f, hl / 6 - 0.012f), 0.025f, Shade(Palette.Stone, 5, k * 2 + (int)sx, 0.16f), 1);
                 else b.Box(V(sx * 1.78f, -0.12f, 0), V(0.12f, 0.3f, 2 * hl), Palette.Stone);
                 b.Box(V(sx * (Gauge / 2), -0.62f, 0), V(2.6f, 0.2f, 2 * hl), Palette.Wood.Darkened(0.35f));
-                b.Box(V(sx * hw, -0.2f, 0), V(0.16f, 0.4f, 2 * hl), Palette.Wood.Darkened(0.3f));
+                b.Box(V(sx * hw, -0.205f, 0), V(0.16f, 0.37f, 2 * hl), Palette.Wood.Darkened(0.3f));
                 using (b.Of(Finish.Wood))
                 {
                     for (int k = 0; k < 13; k++) b.Box(V(sx * (Gauge / 2 - 1.3f + 0.2f * (k + 0.5f)), -0.262f, 0), V(0.188f, 0.05f, 2 * hl), Shade(Palette.Wood.Darkened(0.12f), 7, k, 0.14f), bottom: false);
@@ -180,7 +180,7 @@ namespace Hearthwick.CableCar
                     b.Use(Mat.Toon);
                 }
             }
-            foreach (float z in new[] { -hl, hl }) b.RoundBox(V(0, Eaves, z), V(2 * hw + 0.7f, 0.34f, 0.34f), 0.06f, dk, 2);
+            foreach (float z in new[] { -hl, hl }) b.RoundBox(V(0, Eaves, z), V(2 * hw + 0.7f, 0.33f, 0.31f), 0.06f, dk, 2);
         }
 
         /// <summary>The back wall: field stones at its foot, plaster in timbers on both its sides, a window with shutters either side of the
@@ -190,7 +190,7 @@ namespace Hearthwick.CableCar
             const float hw = HallHalfW, hl = HallHalfL, zf = hl + 0.11f, zi = hl - 0.01f;
             Color dk = Palette.WoodDark, wood = Palette.Wood;
             b.Use(Mat.Pattern("plaster")); b.UvScale = ProcTex.Metres("plaster");
-            foreach (float sx in Sides) b.Box(V(sx * (hw + 1.4f) / 2, Eaves / 2 - 0.2f, hl + 0.05f), V(hw - 1.4f, Eaves + 0.4f, 0.12f), Palette.Plaster);
+            foreach (float sx in Sides) b.Box(V(sx * (hw + 1.4f) / 2, Eaves / 2 - 0.18f, hl + 0.05f), V(hw - 1.4f, Eaves + 0.36f, 0.12f), Palette.Plaster);
             b.Box(V(0, (2.9f + Eaves) / 2, hl + 0.05f), V(2.8f, Eaves - 2.9f, 0.12f), Palette.Plaster);
             b.Use(Mat.Toon); b.UvScale = 1f;
             foreach (float sx in Sides)
@@ -311,7 +311,7 @@ namespace Hearthwick.CableCar
             Vector3 On(float x, float y, float o = 0.04f) => m + V(-x, y, -o);
             b.Fan(Palette.Hex("#9aa7b0"), Vector3.Forward, [On(-0.5f, -0.34f), On(0.84f, -0.34f), On(0.84f, 0.02f), On(0.56f, 0.3f), On(0.28f, 0.02f), On(0.02f, 0.06f)]);
             b.Fan(Cream.Lightened(0.6f), Vector3.Forward, [On(0.84f, 0.02f, 0.043f), On(0.56f, 0.3f, 0.043f), On(0.4f, 0.14f, 0.043f), On(0.5f, 0.1f, 0.043f), On(0.6f, 0.16f, 0.043f), On(0.7f, 0.06f, 0.043f)]);
-            b.Fan(Palette.Hex("#8fae62"), Vector3.Forward, [On(-0.84f, -0.4f), On(0.84f, -0.4f), On(0.84f, -0.3f), On(-0.3f, -0.26f), On(-0.84f, -0.3f)]);
+            b.Fan(Palette.Hex("#8fae62"), Vector3.Forward, [On(-0.84f, -0.4f, 0.046f), On(0.84f, -0.4f, 0.046f), On(0.84f, -0.3f, 0.046f), On(-0.3f, -0.26f, 0.046f), On(-0.84f, -0.3f, 0.046f)]);
             b.Beam(On(-0.6f, -0.2f, 0.05f), On(0.52f, 0.32f, 0.05f), 0.014f, 0.01f, Palette.Ink);
             b.Box(On(-0.05f, -0.03f, 0.055f), V(0.12f, 0.1f, 0.01f), Red);
             // two pairs of skis and a sledge

@@ -62,7 +62,7 @@ namespace Hearthwick.Building
         internal static void Panel(MeshBuilder b, Vector3 c, Vector3 u, Vector3 n, float w, float h, Color frame, Color field, float t = 0.07f, float d = 0.03f)
         {
             var v = n.Cross(u); if (v.Y < 0f) v = -v;
-            if (!Rich) { b.Slab(c + n * (d * 0.25f), u, n, new Vector3(w, h, d * 0.5f), frame, true); b.Fan(field, n, [c - u * (w * 0.5f - t) - v * (h * 0.5f - t) + n * d * 0.52f, c + u * (w * 0.5f - t) - v * (h * 0.5f - t) + n * d * 0.52f, c + u * (w * 0.5f - t) + v * (h * 0.5f - t) + n * d * 0.52f, c - u * (w * 0.5f - t) + v * (h * 0.5f - t) + n * d * 0.52f]); return; }
+            if (!Rich) { b.Slab(c + n * (d * 0.25f), u, n, new Vector3(w, h, d * 0.5f), frame, true); b.Fan(field, n, [c - u * (w * 0.5f - t) - v * (h * 0.5f - t) + n * (d * 0.5f + 0.004f), c + u * (w * 0.5f - t) - v * (h * 0.5f - t) + n * (d * 0.5f + 0.004f), c + u * (w * 0.5f - t) + v * (h * 0.5f - t) + n * (d * 0.5f + 0.004f), c - u * (w * 0.5f - t) + v * (h * 0.5f - t) + n * (d * 0.5f + 0.004f)]); return; }
             b.Border(c, u, n, w, h, t, d, frame);
             w = w * 0.5f - t; h = h * 0.5f - t;
             float q = Mathf.Min(w, h) * 0.3f;

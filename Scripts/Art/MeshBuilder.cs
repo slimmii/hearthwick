@@ -7,6 +7,7 @@
 // metres divided by UvScale (patterned materials tile per metre).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Hearthwick.Art
@@ -22,6 +23,8 @@ namespace Hearthwick.Art
             public readonly List<int> I = new();
             /// <summary>Which bones its first so many vertices go along with (Skin).</summary>
             public List<Bones> B;
+            /// <summary>Which line of code drew each triangle (FaceTrace; null but when somebody looks for it).</summary>
+            public List<int> T;
         }
 
         /// <summary>The bones a vertex goes along with, and how much with each (they come to 1).</summary>
@@ -53,6 +56,7 @@ namespace Hearthwick.Art
         readonly Dictionary<Material, Surf> surfs = new();
         readonly List<Material> order = new();
         Surf cur;
+        readonly bool traced = FaceTrace.On && FaceTrace.Wanted();
         Material curMat;
         Transform3D xf = Transform3D.Identity;
         Basis normalBasis = Basis.Identity;
@@ -111,7 +115,7 @@ namespace Hearthwick.Art
             m ??= Mat.Toon;
             curMat = m;
             (toon, plain) = Mat.Kind(m);
-            if (!surfs.TryGetValue(m, out cur)) { cur = new Surf(); surfs[m] = cur; order.Add(m); }
+            if (!surfs.TryGetValue(m, out cur)) { cur = new Surf(); if (traced) cur.T = new(); surfs[m] = cur; order.Add(m); }
             return this;
         }
 
@@ -202,6 +206,7 @@ namespace Hearthwick.Art
             // Godot's front faces are clockwise seen from the front: the geometric cross product points away from the viewer
             if (face.Dot(avg) > 0f) (b, c) = (c, b);
             cur.I.Add(a); cur.I.Add(b); cur.I.Add(c);
+            cur.T?.Add(FaceTrace.Here());
         }
 
         /// <summary>Replaces the normals of vertices already added (local to the current transform), after Tri fixed the
@@ -865,7 +870,7 @@ namespace Hearthwick.Art
         /// <summary>Paints the shade of the creases into what is built so far, once (nobody sees it without a screen).</summary>
         void ShadeCreases()
         {
-            if (shaded || !seen || Shade <= 0f) return;
+            if (shaded || !(seen || traced) || Shade <= 0f) return;
             shaded = true;
             var parts = new List<Occlusion.Part>(order.Count);
             foreach (var m in order) { var s = surfs[m]; parts.Add(new(s.V, s.N, s.C, s.I, Mat.TakesShade(m))); }
@@ -931,6 +936,7 @@ namespace Hearthwick.Art
                 mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
             }
             if (parts != null) PlainMeshes.Later(mesh, parts);
+            if (traced) FaceTrace.Keep(mesh, order.Where(m => surfs[m].I.Count > 0).Select(m => surfs[m].T.ToArray()).ToArray());
             return mesh;
         }
 
@@ -959,11 +965,14 @@ namespace Hearthwick.Art
         {
             if (!surfs.TryGetValue(from, out var s)) return;
             var keep = new List<int>(s.I.Count); var gone = new List<int>();
-            for (int i = 0; i + 2 < s.I.Count; i += 3) { var l = pick(s.C[s.I[i]]) ? gone : keep; l.Add(s.I[i]); l.Add(s.I[i + 1]); l.Add(s.I[i + 2]); }
+            var goneT = new List<int>();
+            var traced = s.T?.ToArray(); s.T?.Clear();
+            for (int i = 0; i + 2 < s.I.Count; i += 3) { if (traced != null) (pick(s.C[s.I[i]]) ? goneT : s.T).Add(traced[i / 3]); var l = pick(s.C[s.I[i]]) ? gone : keep; l.Add(s.I[i]); l.Add(s.I[i + 1]); l.Add(s.I[i + 2]); }
             if (gone.Count == 0) return;
             var was = curMat;
             Use(to);
             foreach (int i in gone) { cur.I.Add(cur.V.Count); cur.V.Add(s.V[i]); cur.N.Add(s.N[i]); cur.C.Add(s.C[i]); cur.UV.Add(s.UV[i]); }
+            cur.T?.AddRange(goneT);
             s.I.Clear(); s.I.AddRange(keep);
             Use(was);
         }

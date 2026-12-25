@@ -313,7 +313,7 @@ namespace Hearthwick.Trains
             }
             // a plank deck behind it, on toward the tender
             b.Use(Mat.Pattern("planks")); b.UvScale = ProcTex.Metres("planks");
-            b.Box(new Vector3(0, 0.93f, z1 + 0.4f), new Vector3(1.8f, 0.06f, 0.82f), Palette.Wood);
+            b.Box(new Vector3(0, 0.936f, z1 + 0.4f), new Vector3(1.8f, 0.06f, 0.82f), Palette.Wood);
             b.Use(Mat.Toon); b.UvScale = 1f;
             // the front wall
             b.Box(new Vector3(0, (y0 + 2.0f) * 0.5f, z0), new Vector3(1.94f, 2.0f - y0, 0.08f), LocoGreen);
@@ -360,7 +360,7 @@ namespace Hearthwick.Trains
                     float t0 = k / (float)rows, t1 = (k + 1f) / rows;
                     b.Quad(At(0, t0), At(1, t0), At(1, t1), At(0, t1), oak.Lightened(0.08f), -n);
                     if (!Rich) b.Quad(At(0, t0) + n * 0.08f, At(1, t0) + n * 0.08f, At(1, t1) + n * 0.08f, At(0, t1) + n * 0.08f, clay, n);
-                    foreach (float u in new[] { 0f, 1f }) b.Beam(At(u, t0) + n * 0.02f, At(u, t1 + 0.01f) + n * 0.02f, 0.07f, 0.17f, oak);
+                    foreach (float u in new[] { 0f, 1f }) b.Beam(At(u, t0) + n * 0.02f, At(u, t1 + 0.01f) + n * 0.02f, 0.07f - 0.003f * (k & 1), 0.17f - 0.006f * (k & 1), oak);
                 }
                 if (Rich) BuildingMesher.Tiles(b, At, _ => n, _ => 0.06f, "rooftiles", clay, 11 + (int)sx, false);
             }

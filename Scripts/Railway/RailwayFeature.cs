@@ -246,7 +246,8 @@ namespace Hearthwick.Trains
                 var f = Fwd(s); var r = Side(s) * side;
                 var basis = Basis.LookingAt(f, Vector3.Up);
                 var center = new Vector3(mid.X, platY, mid.Z) + r * ((StationSite.EdgeOffset + back) * 0.5f);
-                using (b.PushXf(new Transform3D(basis, new Vector3(mid.X, 0, mid.Z))))
+                // (they overlap a little: every other one lies a hair higher)
+                using (b.PushXf(new Transform3D(basis, new Vector3(mid.X, (Mathf.RoundToInt((s - st.Along + half) / 2f) & 1) * 0.003f, mid.Z))))
                 {
                     float x0 = side * StationSite.EdgeOffset, xb = side * back;
                     b.Use(Mat.Pattern("stone")); b.UvScale = ProcTex.Metres("stone");

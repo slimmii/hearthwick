@@ -15,6 +15,7 @@ namespace Hearthwick.World
     public sealed partial class WorldPerf : Node, IGameFeature
     {
         GameWorld world;
+        static double Mb(RenderingServer.RenderingInfo what) => Math.Round(RenderingServer.GetRenderingInfo(what) / 1048576.0);
         Rid viewport;
         double gpuAvg, cpuAvg;
         // averages over a window of frames (requested by the tool)
@@ -75,8 +76,20 @@ namespace Hearthwick.World
                         ["objects"] = Math.Round(sumObj / cnt),
                         ["primitives"] = Math.Round(sumPrim / cnt),
                         ["creases_ms"] = Math.Round(Hearthwick.Art.Occlusion.Spent.Ms), ["versions_ms"] = Math.Round(Hearthwick.Art.PlainMeshes.Ms), ["versions"] = Hearthwick.Art.PlainMeshes.Given, ["creases_vertices"] = Hearthwick.Art.Occlusion.Spent.Vertices,
+                        ["video_mb"] = Mb(RenderingServer.RenderingInfo.VideoMemUsed), ["textures_mb"] = Mb(RenderingServer.RenderingInfo.TextureMemUsed), ["buffers_mb"] = Mb(RenderingServer.RenderingInfo.BufferMemUsed),
                         ["nodes_touched"] = touched,
                     });
+                });
+            r.Add("planes_check", "Looks for faces that lie in one plane, one over the other, in different colours: those flicker as the camera moves (World/PlanesCheck.cs). " +
+                "Goes through what is drawn round the player (or x, y, z); needs no screen.",
+                S.Object(("radius", S.Num("How far round (default 25 m).")), ("x", S.Num("")), ("y", S.Num("")), ("z", S.Num("")), ("tol", S.Num("How far apart two planes still count as one (metres, default 0.0005).")),
+                    ("least", S.Num("The smallest spot told of (square metres, default 0.002).")), ("differ", S.Num("How different the colours must be (0..1, default 0.03).")),
+                    ("only", S.Str("Only nodes whose path has this in it.")), ("hidden", S.Bool("Also what nobody can see.")), ("far", S.Bool("The stand-ins one sees from afar, instead of what stands close by.")), ("most", S.Int("How many to list (default 30)."))),
+                async (c, a) =>
+                {
+                    var p = world.Player?.GlobalPosition ?? Vector3.Zero;
+                    var at = new Vector3((float)a.Num("x", p.X), (float)a.Num("y", p.Y), (float)a.Num("z", p.Z));
+                    return McpToolResult.Json(await PlanesCheck.Run(c, world, at, (float)a.Num("radius", 25), (float)a.Num("tol", 0.0005), (float)a.Num("least", 0.002), (float)a.Num("differ", 0.03), a.Str("only"), a.Bool("hidden", false), a.Int("most", 30), far: a.Bool("far", false)));
                 });
         }
     }

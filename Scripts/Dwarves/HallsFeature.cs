@@ -62,7 +62,7 @@ namespace Hearthwick.Dwarves
         public void Init(GameWorld w)
         {
             world = w;
-            unseen = DisplayServer.GetName() == "headless";
+            unseen = DisplayServer.GetName() == "headless" && !Core.Args.Has("build-unseen");     // (that builds it all the same: to check its meshes)
             Plan = HP.Get(w.HF);
             if (Plan == null) return;
             front = new Node3D { Name = "Front", Visible = false };

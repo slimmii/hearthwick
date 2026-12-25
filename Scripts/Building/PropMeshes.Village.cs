@@ -103,7 +103,7 @@ namespace Hearthwick.Building
                 b.Sweep(new[] { V(1.0f, 0.58f, s * 0.34f), V(0.2f, 0.58f, s * 0.34f), V(-0.55f, 0.6f, s * 0.36f), V(-1.05f, 0.7f, s * 0.4f), V(-1.42f, 0.68f, s * 0.42f) }, new[] { 0.045f, 0.05f, 0.05f, 0.04f, 0.034f }, new[] { 0.06f, 0.065f, 0.06f, 0.045f, 0.036f }, dk, N(8, 4), n: 3f);
                 // the side: a painted board, turned spindles, a rail that sweeps up to its ends
                 float Top(float x) => 1.08f + 0.13f * Mathf.Pow(Mathf.Abs((x - cx) / 0.8f), 2.2f);
-                b.RoundBox(V(cx, 0.76f, s * 0.475f), V(1.62f, 0.16f, 0.05f), 0.015f, paint, 1);
+                b.RoundBox(V(cx, 0.76f, s * 0.477f), V(1.62f, 0.16f, 0.046f), 0.015f, paint, 1);
                 int m = N(9, 3); var rail = new Vector3[m]; for (int k = 0; k < m; k++) { float x = cx + (2f * k / (m - 1f) - 1f) * 0.84f; rail[k] = V(x, Top(x), s * (0.5f + 0.06f * (Top(x) - 0.7f))); }
                 b.Sweep(rail, Same(0.03f, m), Same(0.045f, m), dk, N(7, 4), n: 3f);
                 for (int k = 0; k < N(7, 3); k++) { float x = cx + (k - (N(7, 3) - 1) * 0.5f) * (Rich ? 0.25f : 0.6f), h = Top(x) - 0.82f; Turn(b, V(x, 0.83f, s * 0.49f), li, 6, 0.018f, 0, 0.026f, 0.05f * h, 0.016f, 0.2f * h, 0.03f, 0.5f * h, 0.016f, 0.8f * h, 0.02f, h); }
@@ -459,7 +459,7 @@ namespace Hearthwick.Building
             }
             // a trestle table of goods under it, hung with cloth, a barrel and a sack behind
             b.RoundBox(V(0, 0.8f, -0.55f), V(2.1f, 0.065f, 0.7f), 0.02f, Palette.WoodLight, 1);
-            foreach (float sx in new[] { -0.85f, 0.85f }) foreach (int s in Sides) b.Beam(V(sx, 0, -0.55f + s * 0.28f), V(sx, 0.78f, -0.55f - s * 0.12f), 0.07f, 0.06f, Palette.Wood);
+            foreach (float sx in new[] { -0.85f, 0.85f }) foreach (int s in Sides) b.Beam(V(sx, 0, -0.55f + s * 0.28f), V(sx, 0.78f, -0.55f - s * 0.12f), s > 0 ? 0.07f : 0.062f, 0.06f, Palette.Wood);
             Hanging(b, V(-1.03f, 0.77f, -0.91f), V(1.03f, 0.77f, -0.91f), Fwd, 0.42f, c1, c2, 0.26f, 0.045f, 0.02f);
             int first = rnd.Next(7);
             for (int i = 0; i < 3; i++) MarketGoods(b, -0.62f + i * 0.63f, 0.833f, -0.55f, 0.54f, 0.46f, first + i * 2, rnd);
