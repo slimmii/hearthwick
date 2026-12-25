@@ -73,6 +73,7 @@ namespace Hearthwick.Agents
         static string GroundAt(GameWorld w, float x, float z)
         {
             var p = new P2(x, z);
+            if (w.Feature<Dwarves.MineFeature>() is { PlayerIn: true } mine) return mine.GroundHere;
             if (InHalls(w)) return "the stone floor of the dwarves' halls";
             float h = w.Terrain.HeightAt(x, z), water = w.Terrain.WaterAt(x, z);
             float depth = float.IsNaN(water) ? 0 : water - h;
@@ -132,6 +133,13 @@ namespace Hearthwick.Agents
             {
                 l.Add(new Place("landmark", Dwarves.Model.HallsPlan.Name, "halls", hs.At(0f, 0f, Dwarves.Model.HallsPlan.PlazaZ - 14f), "the dwarves' city in the mountain, behind Emberhold's gate (knock); its free rock can be carved into homes (plot_create with halls) and furnished; lot_list has the dwarves' homes"));
                 l.Add(new Place("landmark", "the great forge", "halls_forge", hs.At(0f, 0f, 106f), "at the far end of the dwarves' city"));
+                if (w.Feature<Dwarves.MineFeature>() is { } mf)
+                {
+                    l.Add(new Place("landmark", "the mine's overseer", "mine", mf.PlaceOf("overseer"), "Gruvar minds the lift down into the mine under the dwarves' city: gems to dig out of the rock and sell (interact talks to him; mine_state, mine_lift, mine_dig)"));
+                    l.Add(new Place("landmark", "Tinna, the toolsmith", "mine_smith", mf.PlaceOf("smith"), "gives you a pickaxe (interact): nobody goes down into the mine without one"));
+                    l.Add(new Place("landmark", "the mine", "mine_gallery", mf.PlaceOf("gallery"), "the galleries under the dwarves' city, by the lift"));
+                    l.Add(new Place("trader", "Kaupi", "trader_provisioner", mf.PlaceOf("stall"), "the provisioner of the dwarves' city: buys what does not grow under a mountain (trader_list, trader_sell)"));
+                }
             }
             if (w.Feature<Nereids.NereidsFeature>() is { Plan: not null } nh)
                 l.Add(new Place("landmark", NereidPalace.Name, "nereids", nh.OverGate, "the nereids' palace under the sea in its south-east corner, round a great trident that stands out of the water on its island: row or swim there and dive (Ctrl) some 35 m down to its gate; it is shut: interact knocks on it"));

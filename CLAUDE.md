@@ -519,6 +519,27 @@ README.md has the overview, controls and the extension points.
     after touching the mountains or the plan. `--character-gallery=dwarves[:poses|:random|:trades]`. MCP `halls` (`go`: gate, hub, tunnel,
     landing, avenue, plaza, terrace1, terrace2, bridge, forge; `gate`; `check`), `plot_create` with `halls` (`side`, `terrace`, `along`, `tiles`,
     `deep`), `player_teleport` `lot`, `game_state.halls`.
+- **The mine under Emberhold** (`Dwarves/Mine*`): in the left front corner of the city stands the head of a shaft. Gruvar, who minds it, lets nobody
+  down with bare hands; Tinna, the toolsmith at the forge beside it, makes one a pickaxe (`BagItems.Pickaxe`, `Bound`, in the bag for good); the lift
+  goes 36 m down to a station, and from there galleries run into rock that is mined block by block (1.5 m each) for nine kinds of gems.
+  - *The plan* (`Model/MinePlan.cs`, engine-free, in the city's frame: `HallsPlan.Mine`): `NX` by `NY` by `NZ` blocks, what a block
+    is made of by its depth (`MineStone`: greystone, slate, granite, emberstone; two to five `Blows`), veins by `Gems` (how likely each is in each stone: the dear
+    ones deep), from the seed and the `Epoch` (the day the rock last closed). What was taken out is a bit per block (`Pack` / `Unpack`), the one thing sent and saved. The
+    outermost blocks and what the timber stands on never go (`Fixed`). `MinePlan.Way.cs` is the way walked to anywhere in it.
+  - *The rock* (`MineRock.cs`) is drawn in chunks off the main thread, a chunk anew when a block of it goes; one bumps into the plain grid. The marker and the cracks
+    (`Shaders/mine_mark.gdshader`) lie on the rock, never over the player. The yard, smithy, stall, shaft, cage and station are parts (`HoldMeshes.Mine.cs`), so `halls`
+    `check` holds for them too.
+  - *Digging* (`MineFeature.Digging.cs`): E or the left mouse button held swings (`RigPose.Mine`, `RigHold.Pick`: others see it from the pose); the game that keeps the shared world breaks the block (request
+    `mine_break`, events `mine_broke`, `mine_gone`, `mine` with all of it). Who breaks a gem's block has the gem; with a full bag the block stays. The rock closes, with new gems, at six in the
+    morning (`Keep`): with somebody below a bell rings first (event `mine_bell`), and after `Notice` seconds each game brings its own player up (`mine_up`, said again till nobody is left), so nobody holds it up. T goes back to the lift. The cage (`MineFeature.Lift.cs`) is run by each game itself from the event `mine_lift`: a bell at either end, a lever in it.
+  - It costs nothing while nobody is in the city; down there the city is not drawn, up there the mine is not. Whoever asks what is under or over somebody in the city must mind that the mine
+    lies 36 m under it (`MineFeature.PlayerIn`).
+  - Gems are `BagItem.Mined`: sold to the traders above (each is wanted by one of them), never on a notice, nor among the day's finds. **Kaupi**, the provisioner (`Market.Provisioner`, `Trader.Home`), has a
+    stall in the city's other front corner and pays double for what cannot be had under a mountain (honey, pumpkins, blackberries, mother-of-pearl, cockles, mackerel, carp), half for gems.
+    A new gem is an entry in `BagItems`, in `MinePlan.Gems`, in `BagArt`, `MineRock` and `Doodles.GemOf`, and a trader who wants it.
+  - Deeds `pickaxe`, `first_gem`, `deep_mine`, `every_gem`. Sounds in code (`Model/MineSounds.cs`). Sketched in `tools/blender_sketch/dwarfmine.py` (headless, see its head). `Tests/ModelTest -- --halls` checks the mine on
+    every seed too. MCP `mine_state` (`go`: yard, smith, overseer, stall, cage, station, gallery, crossing, lower; `pickaxe`, `renew`, `within`), `mine_lift` (`go`, `wait`), `mine_dig` (`block`,
+    `gem`, `ahead`, `go`), `trade_open` with Kaupi, `game_state.mine`. Agents walk to the places `mine`, `mine_smith`, `mine_gallery`, `trader_provisioner`.
 - **What one sees is what one bumps into**, at both castles (Emberhold and Pearlspire): their collision is built from the same code as their meshes,
   without what lies on them (`HoldMeshes.Solid`; for the nereids a `Part`'s own faces), always at `Coarse = 1`, and the gates
   are boxes as well as faces, thick enough that nobody gets through (they were once left out, and one swam in). After

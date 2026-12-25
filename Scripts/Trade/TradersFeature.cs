@@ -53,6 +53,8 @@ namespace Hearthwick.Trade
         public float Yaw;
         /// <summary>Does the player know of them?</summary>
         public Func<bool> Known = () => true;
+        /// <summary>Where they are (whoever is only made once somebody comes near: where one would stand before them).</summary>
+        public Vector3 At => Who.IsInsideTree() ? Who.GlobalPosition : Front;
     }
 
     [GameFeature("traders", 343)]
@@ -86,6 +88,8 @@ namespace Hearthwick.Trade
         /// <summary>The player has read today's notice.</summary>
         public bool Heard => Bag?.NewsOf == DayKey;
         public void Hear() => Bag?.ReadNews(DayKey);
+        /// <summary>Somebody else who buys, at a stall of another feature (Dwarves/MineFeature.cs).</summary>
+        public void Add(Buyer b) => buyers.Add(b);
         public Buyer Find(Trader t) => buyers.FirstOrDefault(b => b.Trader == t);
 
         public PriceKind KindOf(Trader t, BagItem i) => Market.Kind(t, i, Sold(t, i.Id), Today);
@@ -175,7 +179,7 @@ namespace Hearthwick.Trade
 
         /// <summary>What sells to somebody whose interact key does something else.</summary>
         const string SideKey = GameInput.Rotate;
-        Buyer Aside(IInteractable focus) => focus is Stander and not Keeper ? buyers.FirstOrDefault(b => b.Who == focus && b.Known()) : null;
+        Buyer Aside(IInteractable focus) => focus is Stander and not (Keeper or Dwarves.Miner) ? buyers.FirstOrDefault(b => b.Who == focus && b.Known()) : null;
 
         public IEnumerable<PlayerAction> Actions(GameWorld w)
         {
@@ -184,7 +188,7 @@ namespace Hearthwick.Trade
 
         public void Open(Keeper k) => Open(buyers.First(b => b.Who == k));
 
-        void Open(Buyer b)
+        public void Open(Buyer b)
         {
             bool goods = Bag != null && Market.Goods(Bag, b.Trader).Any();
             // (the page is for the eye)
@@ -257,14 +261,14 @@ namespace Hearthwick.Trade
         /// <summary>The notice as far as this trader's prices show it: to whoever has read it, or stands there and asks.</summary>
         Notice Told(Buyer b) => Heard || Nearest(6f) == b ? Today : null;
 
-        Buyer Nearest(float within) => buyers.Where(b => b.Known() && b.Who.GlobalPosition.DistanceTo(world.Player.GlobalPosition) < within)
-            .OrderBy(b => b.Who.GlobalPosition.DistanceTo(world.Player.GlobalPosition)).FirstOrDefault();
+        Buyer Nearest(float within) => buyers.Where(b => b.Known() && b.At.DistanceTo(world.Player.GlobalPosition) < within)
+            .OrderBy(b => b.At.DistanceTo(world.Player.GlobalPosition)).FirstOrDefault();
 
         /// <summary>What they want, and what they pay for what is in the bag (anything else: its plain price, or half of it where it comes from).</summary>
         JsonObject Row(Buyer b) => new()
         {
             ["id"] = b.Trader.Id, ["name"] = b.Trader.Name, ["where"] = b.Place, ["x"] = Math.Round(b.Front.X, 1), ["z"] = Math.Round(b.Front.Z, 1),
-            ["distance"] = Math.Round(b.Who.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1), ["saying"] = b.Who.Saying,
+            ["distance"] = Math.Round(b.At.DistanceTo(world.Player.GlobalPosition), 1), ["saying"] = b.Who.Saying,
             ["wants"] = new JsonObject(b.Trader.Wants.Select(BagItems.All.Get).Select(i => KeyValuePair.Create(i.Id, (JsonNode)new JsonObject
             {
                 ["each"] = Market.Price(b.Trader, i, Sold(b.Trader, i.Id), Told(b)), ["double_for_another"] = Market.WantsMore(b.Trader, i, Sold(b.Trader, i.Id)),

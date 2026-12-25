@@ -88,6 +88,12 @@ static partial class Program
             Walk(doors[i].At, p.GateIn, $"{doors[i].Id} to the gate");
             Walk(doors[i].At, doors[(i * 7 + 5) % doors.Count].At, $"{doors[i].Id} to {doors[(i * 7 + 5) % doors.Count].Id}");
         }
+        // the mine's yard and the stall, from the gate and back
+        foreach (var (x, z, what) in new[] { (MinePlan.SmithX - 0.8f, MinePlan.SmithZ + 3.4f, "the toolsmith"), (MinePlan.OverseerX, MinePlan.OverseerZ + 1.9f, "the overseer"), (MinePlan.LiftX, MinePlan.LiftZ, "the mine's lift"), (MinePlan.DealerX, MinePlan.DealerZ + 3.3f, "the stall") })
+        {
+            var q = p.ToWorld(x, z);
+            Walk(p.GateIn, (q.X, p.Floor, q.Z), $"the gate to {what}"); Walk((q.X, p.Floor, q.Z), p.GateIn, $"{what} to the gate");
+        }
         // everybody walks on a floor from stop to stop, and gets everywhere
         foreach (var a in p.Stops)
             foreach (int n in a.Next)
@@ -126,7 +132,100 @@ static partial class Program
             var s = p.Site(b.Side, b.Terrace, b.Index * HallsPlan.BayTiles, HallsPlan.BayTiles, HallsPlan.Deep);
             if (p.Problem(s, p.Homes) == null != (b.Kind == "free")) bad.Add($"bay {b.Side} {b.Terrace} {b.Index} ({b.Kind}) may {(b.Kind == "free" ? "not " : "")}be carved");
         }
+        MineProblems(hf, p, bad, ref report);
         return bad;
+    }
+
+    /// <summary>The mine under the city: rock round all of it, off the caves, something to begin with in sight, every gem somewhere, and
+    /// what is sent of it comes out as it went in.</summary>
+    static void MineProblems(Heightfield hf, HallsPlan p, List<string> bad, ref string report)
+    {
+        var caves = CaveLayout.Get(hf);
+        const float B = MinePlan.B;
+        for (int i = -1; i <= MinePlan.NX; i += 2)
+            for (int k = -10; k <= MinePlan.NZ; k += 2)
+            {
+                float x = MinePlan.X0 + i * B, z = MinePlan.Z0 + k * B;
+                var q = p.ToWorld(x, z);
+                if (!WorldLayout.Inside(q.X, q.Z, 4f)) { bad.Add($"the mine is out of the world at ({x:0}, {z:0})"); return; }
+                if (hf.Height(q.X, q.Z) < p.Floor + MinePlan.Y0 + MinePlan.NY * B + 4f) { bad.Add($"no rock over the mine at ({x:0}, {z:0})"); return; }
+                for (float y = MinePlan.Y0; y < 0f; y += 6f) if (caves.At(q.X, p.Floor + y, q.Z, 3f) != null) { bad.Add($"the mine is in a cave at ({x:0}, {z:0})"); return; }
+            }
+        var m = new MinePlan(WorldLayout.Seed, 3);
+        int gems = 0, blocks = 0, sight = 0;
+        float worth = 0f;
+        var each = new int[MinePlan.Gems.Length];
+        for (int at = 0; at < MinePlan.Count; at++)
+        {
+            if (!m.Breakable(at)) { if (m.GemAt(at) >= 0) bad.Add("a gem in a block that stays"); continue; }
+            blocks++;
+            if (m.GemAt(at) is not (>= 0 and int g)) continue;
+            gems++; each[g]++;
+            worth += Hearthwick.Bags.BagItems.All.Get(MinePlan.Gems[g].Item).Price;
+            var (i, j, k) = MinePlan.Cell(at);
+            if (m.Air(i + 1, j, k) || m.Air(i - 1, j, k) || m.Air(i, j + 1, k) || m.Air(i, j - 1, k) || m.Air(i, j, k + 1) || m.Air(i, j, k - 1)) sight++;
+        }
+        if (each.Any(n => n == 0)) bad.Add("no " + MinePlan.Gems[Array.IndexOf(each, 0)].Item + " in the mine");
+        if (gems < blocks * 0.035f || gems > blocks * 0.075f) bad.Add($"{gems} gems in {blocks} blocks");
+        if (sight < 8) bad.Add($"only {sight} gems to be seen from the galleries");
+        report += $", the mine: {gems} gems ({string.Join(" ", each)}) in {blocks} blocks, {sight} in sight, {worth / blocks:0.00} coins a block";
+        // the way in: from the station through the mouth, the galleries, down the ramp
+        float was = MinePlan.StationY;
+        foreach (float z in new[] { -4f, 1f, 3f, 12f, 20f, 23.5f })
+            if (MathF.Abs(m.FloorAt(MinePlan.LiftX, MinePlan.StationY, z) - was) > 0.01f || !m.Air(MinePlan.CellAt(MinePlan.LiftX, was + 0.5f, MathF.Max(z, 0.6f)).I, MinePlan.Level, MinePlan.CellAt(0f, 0f, MathF.Max(z, 0.6f)).K)) bad.Add($"the mine's gallery is shut at z {z:0}");
+        for (float z = MinePlan.RampZ0 + 0.2f; z < MinePlan.RampZ1; z += 0.4f)
+        {
+            float y = MinePlan.StationY + (MinePlan.RampY1 - MinePlan.StationY) * (z - MinePlan.RampZ0) / (MinePlan.RampZ1 - MinePlan.RampZ0);
+            foreach (float up in new[] { 0.1f, 1.8f }) { var (i, j, k) = MinePlan.CellAt(MinePlan.RampX, y + up, z); if (!m.Air(i, j, k)) { bad.Add($"rock on the mine's ramp at z {z:0.0}"); z = 999f; break; } }
+        }
+        // the floor under what is in the air lies under it, and next below: from the floor up to the ceiling (where the camera is)
+        for (int at = 0; at < MinePlan.Count; at++)
+        {
+            var (i, j, k) = MinePlan.Cell(at);
+            float cx = MinePlan.X0 + (i + 0.5f) * B, cz = MinePlan.Z0 + (k + 0.5f) * B;
+            if (!m.Air(i, j, k) || MathF.Abs(cx - MinePlan.RampX) < B && cz > MinePlan.RampZ0 && cz < MinePlan.RampZ1) continue;   // (over the ramp the steps are the floor)
+            int low = j; while (m.Air(i, low - 1, k)) low--;
+            foreach (float up in new[] { 0.05f, 0.75f, B - 0.05f })
+            {
+                float f = m.FloorAt(MinePlan.X0 + (i + 0.5f) * B, MinePlan.Y0 + j * B + up, MinePlan.Z0 + (k + 0.5f) * B);
+                if (MathF.Abs(f - (MinePlan.Y0 + low * B)) > 0.01f) { bad.Add($"the mine's floor is said to be at {f:0.0} under block {i}, {j}, {k}"); at = MinePlan.Count; break; }
+            }
+        }
+        // taking some of it out, and there and back again
+        var dice = new Random(5);
+        // one finds the way through the galleries, and into what was dug
+        var foot = (MinePlan.LiftX, MinePlan.StationY, MinePlan.LiftZ);
+        void Ways(string when)
+        {
+            foreach (var (x, y, z, what) in new[] { (MinePlan.LiftX, MinePlan.StationY, MinePlan.Z0 + 5f, "the gallery"), (MinePlan.X0 + 9.5f * B, MinePlan.StationY, MinePlan.Z0 + 12f * B, "the gallery's end"), (MinePlan.RampX, MinePlan.RampY1, MinePlan.RampZ1 + 1.4f, "the lower gallery"), (MinePlan.X0 + 11.5f * B, MinePlan.RampY1, MinePlan.Z0 + 24f * B, "the lower gallery's end") })
+                foreach (var (a, b) in new[] { (foot, (x, y, z)), ((x, y, z), foot) })
+                {
+                    if (m.Way(a, b) is not { } way) { bad.Add($"no way between the lift and {what} {when}"); continue; }
+                    for (int n = 0; n + 1 < way.Count; n++)
+                    {
+                        var (u, v) = (way[n], way[n + 1]);
+                        float len = MathF.Sqrt((u.X - v.X) * (u.X - v.X) + (u.Z - v.Z) * (u.Z - v.Z));
+                        for (float d = 0f; d <= len; d += 0.3f)
+                        {
+                            float t = len < 0.01f ? 0f : d / len, px = u.X + (v.X - u.X) * t, py = u.Y + (v.Y - u.Y) * t, pz = u.Z + (v.Z - u.Z) * t;
+                            if (pz < MinePlan.Z0) continue;
+                            var (i, j, k) = MinePlan.CellAt(px, py + 0.5f, pz);
+                            if (!m.Air(i, j, k)) { bad.Add($"the way between the lift and {what} goes through rock at ({px:0.0}, {py:0.0}, {pz:0.0}) {when}"); n = way.Count; break; }
+                        }
+                    }
+                }
+        }
+        Ways("in fresh rock");
+        for (int n = 0; n < 6000; n++) m.Take(dice.Next(MinePlan.Count));
+        string text = m.Pack();
+        var c = new MinePlan(WorldLayout.Seed, 0);
+        if (!c.Unpack(text) || c.Epoch != 3 || c.Taken != m.Taken || Enumerable.Range(0, MinePlan.Count).Any(at => c.IsDug(at) != m.IsDug(at) || c.GemAt(at) != m.GemAt(at))) bad.Add("the mine does not come out as it went in");
+        if (c.Unpack("3 nonsense") || c.Unpack(null) || c.Taken != m.Taken) bad.Add("the mine takes nonsense for a mine");
+        if (text.Length > 6000) bad.Add($"the mine takes {text.Length} letters to send");
+        c.Renew(4);
+        if (c.Taken != 0) bad.Add("the mine does not close again");
+        // a ray along the main gallery ends on its far wall, one down on the floor
+        if (!c.Cast(MinePlan.LiftX + 0.2f, MinePlan.StationY + 0.9f, 3f, 0f, -1f, 0f, 9f, out int hit, out var face, out float d) || face != (0, 1, 0) || MathF.Abs(d - 0.9f) > 0.01f || MinePlan.Cell(hit).J != MinePlan.Level - 1) bad.Add("a ray misses the mine's floor");
     }
 
     /// <summary>What is carved out of the rock of the dwarves' halls: rooms with openings on the street alone, two floors at most,

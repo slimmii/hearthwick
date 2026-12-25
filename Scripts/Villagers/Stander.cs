@@ -12,6 +12,8 @@ namespace Hearthwick.Villagers
     public abstract partial class Stander : Node3D, IInteractable
     {
         public CharacterRig Rig { get; private set; }
+        /// <summary>Their parts, made before (CharacterRig.Bake); null: built when they are put in the world.</summary>
+        public System.Collections.Generic.Dictionary<string, MeshBuilder> Baked;
         /// <summary>The way they look with nobody about.</summary>
         public float Rest;
         Label3D bubble;
@@ -28,7 +30,8 @@ namespace Hearthwick.Villagers
         {
             Rig = new CharacterRig { Name = "Rig" };
             AddChild(Rig);
-            Rig.Build(Looks);
+            if (Baked != null) Rig.Build(Looks, Baked); else Rig.Build(Looks);
+            Baked = null;
             yaw = Rest;
             Rig.Rotation = new Vector3(0, yaw, 0);
             bubble = new Label3D

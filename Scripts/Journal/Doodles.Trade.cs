@@ -173,8 +173,93 @@ namespace Hearthwick.Journal
                     k.Fill(Palette.Hex("#b9c9d4"), -40f, true, 0.5f, 0.06f, 0.6f, 0.26f, 0.84f, 0.3f, 0.68f, 0.5f, 0.66f, 0.72f, 0.48f, 0.6f, 0.26f, 0.68f, 0.32f, 0.46f, 0.18f, 0.28f, 0.4f, 0.26f);
                     break;
                 }
-                default: k.E(0.5f, 0.5f, 0.3f, 0.3f); break;
+                default: if (!GemOf(k, id, known)) k.E(0.5f, 0.5f, 0.3f, 0.3f); break;
             }
+        }
+
+        // ---- the gems of the mine under Emberhold, each cut by nature its own way
+
+        /// <summary>A stone's outline, its edges, its light side and its dark one.</summary>
+        static void Cut(Sketch k, bool known, Color c, float[] round, float[][] edges, float[] light = null, float[] dark = null)
+        {
+            var shut = new float[round.Length + 2];
+            round.CopyTo(shut, 0); shut[^2] = round[0]; shut[^1] = round[1];
+            k.L(shut);
+            if (!known) return;
+            foreach (var e in edges) k.L(e);
+            k.Fill(c, -40f, false, round);
+            if (dark != null) k.Fill(c.Darkened(0.3f), 35f, false, dark);
+            if (light != null) k.Fill(c.Lightened(0.55f), 80f, false, light);
+        }
+
+        /// <summary>A crystal standing on a point: a prism with a pointed head.</summary>
+        static void Spike(Sketch k, bool known, Color c, float x, float y, float lean, float w, float h)
+        {
+            Vector2 o = new(x, y), d = new(Mathf.Sin(lean), -Mathf.Cos(lean)), n = new(-d.Y, d.X);
+            Vector2 a = o - n * w, b = a + d * h * 0.68f, t = o + d * h, e = o + n * w + d * h * 0.74f, f = o + n * w, m = o + n * w * 0.2f, g = m + d * h * 0.62f;
+            Cut(k, known, c, new[] { a.X, a.Y, b.X, b.Y, t.X, t.Y, e.X, e.Y, f.X, f.Y }, new[] { new[] { b.X, b.Y, g.X, g.Y, e.X, e.Y }, new[] { g.X, g.Y, m.X, m.Y }, new[] { g.X, g.Y, t.X, t.Y } }, null, new[] { g.X, g.Y, e.X, e.Y, f.X, f.Y, m.X, m.Y });
+        }
+
+        static void Glints(Sketch k, bool known, params (float X, float Y)[] at)
+        {
+            if (known) foreach (var (x, y) in at) { k.L(x - 0.04f, y, x + 0.04f, y); k.L(x, y - 0.05f, x, y + 0.05f); }
+        }
+
+        static bool GemOf(Sketch k, string id, bool known)
+        {
+            var c = Dwarves.HoldMeshes.GemColour(id);
+            switch (id)
+            {
+                case BagItems.RoseQuartz:
+                    // lumps of it, grown together
+                    Cut(k, known, c, new[] { 0.3f, 0.34f, 0.46f, 0.2f, 0.66f, 0.24f, 0.76f, 0.44f, 0.64f, 0.6f, 0.4f, 0.58f }, new[] { new[] { 0.3f, 0.34f, 0.5f, 0.38f, 0.76f, 0.44f }, new[] { 0.46f, 0.2f, 0.5f, 0.38f, 0.4f, 0.58f }, new[] { 0.5f, 0.38f, 0.64f, 0.6f } }, new[] { 0.3f, 0.34f, 0.46f, 0.2f, 0.5f, 0.38f });
+                    Cut(k, known, c, new[] { 0.08f, 0.7f, 0.2f, 0.54f, 0.4f, 0.58f, 0.46f, 0.76f, 0.34f, 0.9f, 0.14f, 0.88f }, new[] { new[] { 0.08f, 0.7f, 0.28f, 0.72f, 0.46f, 0.76f }, new[] { 0.2f, 0.54f, 0.28f, 0.72f, 0.34f, 0.9f } }, new[] { 0.08f, 0.7f, 0.2f, 0.54f, 0.28f, 0.72f });
+                    Cut(k, known, c, new[] { 0.5f, 0.76f, 0.64f, 0.6f, 0.84f, 0.62f, 0.94f, 0.78f, 0.8f, 0.92f, 0.58f, 0.9f }, new[] { new[] { 0.5f, 0.76f, 0.72f, 0.76f, 0.94f, 0.78f }, new[] { 0.64f, 0.6f, 0.72f, 0.76f, 0.58f, 0.9f } }, new[] { 0.64f, 0.6f, 0.84f, 0.62f, 0.72f, 0.76f });
+                    return true;
+                case BagItems.Amethyst:
+                    // spikes out of one foot
+                    Spike(k, known, c, 0.3f, 0.82f, -0.5f, 0.075f, 0.5f); Spike(k, known, c, 0.72f, 0.82f, 0.5f, 0.075f, 0.46f); Spike(k, known, c, 0.5f, 0.84f, 0.04f, 0.115f, 0.76f);
+                    k.C(0.16f, 0.84f, 0.34f, 0.92f, 0.52f, 0.88f, 0.7f, 0.93f, 0.86f, 0.84f);
+                    Glints(k, known, (0.16f, 0.2f), (0.82f, 0.26f));
+                    return true;
+                case BagItems.Garnet:
+                    // twelve lozenges
+                    Cut(k, known, c, new[] { 0.5f, 0.1f, 0.84f, 0.3f, 0.84f, 0.7f, 0.5f, 0.9f, 0.16f, 0.7f, 0.16f, 0.3f }, new[] { new[] { 0.5f, 0.1f, 0.33f, 0.4f, 0.5f, 0.7f, 0.67f, 0.4f, 0.5f, 0.1f }, new[] { 0.16f, 0.3f, 0.33f, 0.4f, 0.16f, 0.7f }, new[] { 0.84f, 0.3f, 0.67f, 0.4f, 0.84f, 0.7f }, new[] { 0.5f, 0.7f, 0.5f, 0.9f } }, new[] { 0.5f, 0.1f, 0.33f, 0.4f, 0.16f, 0.3f }, new[] { 0.5f, 0.7f, 0.67f, 0.4f, 0.84f, 0.7f, 0.5f, 0.9f });
+                    return true;
+                case BagItems.Topaz:
+                    // a long prism, a roof on it
+                    Cut(k, known, c, new[] { 0.34f, 0.3f, 0.5f, 0.1f, 0.68f, 0.28f, 0.7f, 0.86f, 0.5f, 0.93f, 0.32f, 0.86f }, new[] { new[] { 0.34f, 0.3f, 0.48f, 0.36f, 0.68f, 0.28f }, new[] { 0.5f, 0.1f, 0.48f, 0.36f, 0.5f, 0.93f }, new[] { 0.37f, 0.46f, 0.44f, 0.48f }, new[] { 0.37f, 0.6f, 0.44f, 0.62f } }, new[] { 0.34f, 0.3f, 0.48f, 0.36f, 0.5f, 0.93f, 0.32f, 0.86f }, new[] { 0.48f, 0.36f, 0.68f, 0.28f, 0.7f, 0.86f, 0.5f, 0.93f });
+                    Glints(k, known, (0.8f, 0.2f), (0.2f, 0.18f));
+                    return true;
+                case BagItems.Emerald:
+                    // the cut that has its name
+                    Cut(k, known, c, new[] { 0.32f, 0.1f, 0.68f, 0.1f, 0.82f, 0.24f, 0.82f, 0.76f, 0.68f, 0.9f, 0.32f, 0.9f, 0.18f, 0.76f, 0.18f, 0.24f }, new[] { new[] { 0.4f, 0.26f, 0.6f, 0.26f, 0.67f, 0.33f, 0.67f, 0.67f, 0.6f, 0.74f, 0.4f, 0.74f, 0.33f, 0.67f, 0.33f, 0.33f, 0.4f, 0.26f }, new[] { 0.32f, 0.1f, 0.4f, 0.26f }, new[] { 0.68f, 0.1f, 0.6f, 0.26f }, new[] { 0.82f, 0.24f, 0.67f, 0.33f }, new[] { 0.82f, 0.76f, 0.67f, 0.67f }, new[] { 0.68f, 0.9f, 0.6f, 0.74f }, new[] { 0.32f, 0.9f, 0.4f, 0.74f }, new[] { 0.18f, 0.76f, 0.33f, 0.67f }, new[] { 0.18f, 0.24f, 0.33f, 0.33f } }, new[] { 0.4f, 0.26f, 0.6f, 0.26f, 0.33f, 0.67f, 0.33f, 0.33f }, new[] { 0.82f, 0.24f, 0.82f, 0.76f, 0.67f, 0.67f, 0.67f, 0.33f });
+                    return true;
+                case BagItems.Sapphire:
+                    // two points, a waist
+                    Cut(k, known, c, new[] { 0.5f, 0.05f, 0.76f, 0.48f, 0.5f, 0.95f, 0.24f, 0.48f }, new[] { new[] { 0.24f, 0.48f, 0.42f, 0.54f, 0.62f, 0.53f, 0.76f, 0.48f }, new[] { 0.5f, 0.05f, 0.42f, 0.54f, 0.5f, 0.95f }, new[] { 0.5f, 0.05f, 0.62f, 0.53f, 0.5f, 0.95f } }, new[] { 0.5f, 0.05f, 0.42f, 0.54f, 0.24f, 0.48f }, new[] { 0.5f, 0.95f, 0.62f, 0.53f, 0.76f, 0.48f });
+                    Glints(k, known, (0.18f, 0.2f), (0.84f, 0.76f));
+                    return true;
+                case BagItems.Ruby:
+                    // a thick tablet of six sides
+                    Cut(k, known, c, new[] { 0.3f, 0.24f, 0.7f, 0.24f, 0.92f, 0.44f, 0.92f, 0.62f, 0.7f, 0.82f, 0.3f, 0.82f, 0.08f, 0.62f, 0.08f, 0.44f }, new[] { new[] { 0.08f, 0.44f, 0.3f, 0.63f, 0.7f, 0.63f, 0.92f, 0.44f }, new[] { 0.3f, 0.63f, 0.3f, 0.82f }, new[] { 0.7f, 0.63f, 0.7f, 0.82f }, new[] { 0.42f, 0.36f, 0.5f, 0.5f, 0.58f, 0.36f } }, new[] { 0.3f, 0.24f, 0.7f, 0.24f, 0.3f, 0.63f, 0.08f, 0.44f }, new[] { 0.3f, 0.63f, 0.7f, 0.63f, 0.7f, 0.82f, 0.3f, 0.82f });
+                    return true;
+                case BagItems.Diamond:
+                    Cut(k, known, c, new[] { 0.28f, 0.22f, 0.72f, 0.22f, 0.93f, 0.42f, 0.5f, 0.92f, 0.07f, 0.42f }, new[] { new[] { 0.07f, 0.42f, 0.93f, 0.42f }, new[] { 0.28f, 0.22f, 0.36f, 0.42f, 0.5f, 0.22f, 0.64f, 0.42f, 0.72f, 0.22f }, new[] { 0.36f, 0.42f, 0.5f, 0.92f, 0.64f, 0.42f } }, new[] { 0.28f, 0.22f, 0.5f, 0.22f, 0.36f, 0.42f, 0.07f, 0.42f }, new[] { 0.64f, 0.42f, 0.93f, 0.42f, 0.5f, 0.92f });
+                    Glints(k, known, (0.12f, 0.14f), (0.86f, 0.12f), (0.86f, 0.76f));
+                    return true;
+                case BagItems.EmberOpal:
+                    // a lump in its rind, broken open: fire in it, and the colours that go over it
+                    k.Loop(0.5f, 0.12f, 0.78f, 0.2f, 0.92f, 0.46f, 0.84f, 0.74f, 0.58f, 0.88f, 0.28f, 0.84f, 0.1f, 0.62f, 0.12f, 0.34f, 0.28f, 0.16f);
+                    k.L(0.3f, 0.3f, 0.46f, 0.24f, 0.62f, 0.3f, 0.78f, 0.38f, 0.76f, 0.58f, 0.64f, 0.72f, 0.44f, 0.74f, 0.28f, 0.64f, 0.22f, 0.46f, 0.3f, 0.3f);
+                    if (!known) return true;
+                    k.C(0.34f, 0.42f, 0.44f, 0.36f, 0.52f, 0.42f, 0.64f, 0.4f); k.C(0.32f, 0.54f, 0.46f, 0.5f, 0.56f, 0.56f, 0.7f, 0.5f); k.C(0.4f, 0.65f, 0.5f, 0.62f, 0.6f, 0.65f);
+                    k.Fill(Palette.Hex("#6b4a50"), 20f, true, 0.5f, 0.13f, 0.78f, 0.21f, 0.91f, 0.46f, 0.83f, 0.73f, 0.58f, 0.87f, 0.28f, 0.83f, 0.11f, 0.62f, 0.13f, 0.34f, 0.28f, 0.17f);
+                    k.Fill(c, -40f, false, 0.3f, 0.3f, 0.46f, 0.24f, 0.62f, 0.3f, 0.78f, 0.38f, 0.76f, 0.58f, 0.64f, 0.72f, 0.44f, 0.74f, 0.28f, 0.64f, 0.22f, 0.46f);
+                    k.Fill(Palette.Hex("#ffd76a"), 50f, true, 0.34f, 0.42f, 0.44f, 0.34f, 0.52f, 0.42f, 0.44f, 0.5f); k.Fill(Palette.Hex("#35c2b0"), 10f, true, 0.54f, 0.52f, 0.7f, 0.46f, 0.68f, 0.6f, 0.58f, 0.64f);
+                    return true;
+            }
+            return false;
         }
 
         static void Pumpkin(Sketch k, bool known)
@@ -233,6 +318,16 @@ namespace Hearthwick.Journal
                     if (!known) break;
                     s.L(0.38f, 0.6f, 0.36f, 0.4f); s.L(0.38f, 0.6f, 0.58f, 0.64f); s.L(0.54f, 0.44f, 0.53f, 0.26f); s.L(0.54f, 0.44f, 0.72f, 0.46f);
                     s.Fill(LeafGreen, -40f, true, 0.16f, 0.86f, 0.12f, 0.5f, 0.35f, 0.22f, 0.84f, 0.12f, 0.82f, 0.5f, 0.6f, 0.8f);
+                    break;
+                case Market.Provisioner:
+                    // the sun over a mountain: whatever comes from out there
+                    s.L(0.06f, 0.84f, 0.34f, 0.42f, 0.46f, 0.58f, 0.62f, 0.34f, 0.94f, 0.84f, 0.06f, 0.84f);
+                    s.E(0.3f, 0.22f, 0.12f, 0.12f);
+                    if (!known) break;
+                    foreach (int i in new[] { 0, 1, 2, 3, 4, 5, 6, 7 }) { var d = Vector2.FromAngle(i * Mathf.Pi / 4f + 0.2f); s.L(0.3f + d.X * 0.16f, 0.22f + d.Y * 0.16f, 0.3f + d.X * 0.22f, 0.22f + d.Y * 0.22f); }
+                    s.L(0.54f, 0.46f, 0.6f, 0.52f, 0.66f, 0.46f, 0.7f, 0.5f);
+                    s.FillE(Coins, 40f, 0.3f, 0.22f, 0.11f, 0.11f);
+                    s.Fill(Palette.Hex("#8f8a96"), -40f, false, 0.06f, 0.84f, 0.34f, 0.42f, 0.46f, 0.58f, 0.62f, 0.34f, 0.94f, 0.84f);
                     break;
                 default: Shell(s, known, PearlPink); break;
             }

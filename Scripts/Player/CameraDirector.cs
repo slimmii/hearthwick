@@ -148,12 +148,16 @@ namespace Hearthwick.Player
             float dist = far;
             // pull in front of walls and hills
             if (World.Rays.Hit(GetWorld3D().DirectSpaceState, smoothPivot, smoothPivot + dir * (far + 0.3f), World.Terrain.LayerWorld | World.Terrain.LayerBuilding | World.Terrain.LayerCurtain, out var wall))
-                dist = Mathf.Clamp(wall.DistanceTo(smoothPivot) - 0.35f, 0.6f, far);
+            {
+                // (with their back right against it, still on this side of it: in the rock of the mine there is nothing to see)
+                float to = wall.DistanceTo(smoothPivot);
+                dist = Mathf.Clamp(to - 0.35f, Mathf.Clamp(to * 0.5f, 0.05f, 0.6f), far);
+            }
             smoothDist = dist < smoothDist ? dist : Mathf.Lerp(smoothDist, dist, 1f - Mathf.Exp(-dt * 4f));
             var pos = smoothPivot + dir * smoothDist;
-            // never below the ground (but in a cave), and on the same side of the water's surface as the one it follows:
+            // never below the ground (but in a cave, or riding the mine's lift), and on the same side of the water's surface as the one it follows:
             // over it looking at a swimmer, under it with a diver
-            if (GameWorld.Current?.Terrain is World.Terrain terrain && Caves.Caverns.At(pos.X, pos.Y, pos.Z, 0.5f) == null)
+            if (Target is not PlayerCharacter { Carried: not null } && GameWorld.Current?.Terrain is World.Terrain terrain && Caves.Caverns.At(pos.X, pos.Y, pos.Z, 0.5f) == null)
             {
                 float g = terrain.HeightAt(pos) + 0.4f;
                 float water = terrain.WaterAt(pos.X, pos.Z);

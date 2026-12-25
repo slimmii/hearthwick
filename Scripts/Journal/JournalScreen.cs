@@ -570,31 +570,31 @@ namespace Hearthwick.Journal
             for (int i = 0; i < all.Count; i++)
             {
                 var t = all[i];
-                float x = i / 3 * PageW + Margin, y = 142f + (i % 3) * 200f, tx = x + 166f;
+                float x = i / 4 * PageW + Margin, y = 136f + (i % 4) * 153f, tx = x + 146f;
                 var e = Book.Find(JournalBook.Trader, t.Id);
                 var b = Feature.Buyers.FirstOrDefault(q => q.Trader == t);
                 int seed = 6600 + i * 31;
                 if (e == null)
                 {
                     pen.Begin();
-                    Doodles.Trader(pen, t.Id, R(x, y, 144f, 144f), seed, false);
-                    pen.Text("?", D(tx, y + 50f), 26f * u, Faint, 2f, seed + 1);
+                    Doodles.Trader(pen, t.Id, R(x, y, 122f, 122f), seed, false);
+                    pen.Text("?", D(tx, y + 40f), 26f * u, Faint, 2f, seed + 1);
                     // (a wagon is on the map; who else there is, one has to find out)
                     string hint = t.Home || b == null ? Loc.T("there must be somebody else who buys things") : Loc.F("{0}, I hear. We have not met.", b.Shown());
-                    float ly = y + 80f;
+                    float ly = y + 68f;
                     foreach (var line in Pencil.Wrap(hint, 13f, 310f)) { pen.Text(line, D(tx, ly), 13f * u, Faint, 1.35f, seed + 2); ly += 18f; }
                     continue;
                 }
                 Entry(e, () =>
                 {
-                    Doodles.Trader(pen, t.Id, R(x, y, 144f, 144f), seed);
-                    pen.Text(b?.Shown() ?? t.Name, D(tx, y + 32f), 19f * u, Lead, 1.9f, seed + 1);
-                    if (!t.Home) pen.Text(Loc.T(t.Trade), D(tx, y + 52f), 13f * u, Soft, 1.4f, seed + 2);
-                    float ly = y + 76f;
+                    Doodles.Trader(pen, t.Id, R(x, y, 122f, 122f), seed);
+                    pen.Text(b?.Shown() ?? t.Name, D(tx, y + 24f), 19f * u, Lead, 1.9f, seed + 1);
+                    if (!t.Home) pen.Text(Loc.T(t.Trade), D(tx, y + 43f), 13f * u, Soft, 1.4f, seed + 2);
+                    float ly = y + 63f;
                     string wants = Loc.F("wants: {0}", string.Join(", ", t.Wants.Select(w => Loc.T(BagItems.All.Get(w).Name).ToLowerInvariant())));
-                    foreach (var line in Pencil.Wrap(wants, 13f, 320f).Take(4)) { pen.Text(line, D(tx, ly), 13f * u, Blue, 1.4f, seed + 3); ly += 18f; }
-                    pen.Text(e.Count > 0 ? Loc.F("paid me {0} coins so far", e.Count) : Loc.T("I have not sold them anything yet"), D(tx, ly + 4f), 13f * u, e.Count > 0 ? Lead : Soft, 1.4f, seed + 4);
-                    if (fresh.Contains(e)) NewMark(D(x + 112f, y + 20f), seed + 6);
+                    foreach (var line in Pencil.Wrap(wants, 12.5f, 340f).Take(4)) { pen.Text(line, D(tx, ly), 12.5f * u, Blue, 1.4f, seed + 3); ly += 16f; }
+                    pen.Text(e.Count > 0 ? Loc.F("paid me {0} coins so far", e.Count) : Loc.T("I have not sold them anything yet"), D(tx, ly + 3f), 13f * u, e.Count > 0 ? Lead : Soft, 1.4f, seed + 4);
+                    if (fresh.Contains(e)) NewMark(D(x + 96f, y + 16f), seed + 6);
                 });
             }
         }

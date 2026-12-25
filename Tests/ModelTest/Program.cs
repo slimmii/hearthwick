@@ -2523,7 +2523,7 @@ static partial class Program
             var run = Enumerable.Range(-20, 400).Select(d => Market.Wanted(seed, d, all)).ToList();
             var kinds = run.Distinct().ToList();
             Check(run.All(n => !n.Trader.Home && n.Trader.Want(n.Item.Id) && n.Item.Fish == null && n.Item.Id != BagItems.BlackPearl), "a notice asks for what its trader wants and anybody can find");
-            Check(kinds.Count == all.Where(t => !t.Home).Sum(t => t.Wants.Count(w => BagItems.All.Get(w).Fish == null && w != BagItems.BlackPearl)), "everything comes round on the notices");
+            Check(kinds.Count == all.Where(t => !t.Home).Sum(t => t.Wants.Count(w => BagItems.All.Get(w) is { Fish: null, Mined: false } && w != BagItems.BlackPearl)), "everything comes round on the notices");
             Check(!run.Zip(run.Skip(1)).Any(p => p.First == p.Second), "never the same notice two days running");
             Check(run.GroupBy(n => n).All(g => g.Count() >= run.Count / kinds.Count - 1 && g.Count() <= run.Count / kinds.Count + 2), "and all as often");
             Check(run.SequenceEqual(Enumerable.Range(-20, 400).Select(d => Market.Wanted(seed, d, all))), "the same notice in every game");
@@ -2585,7 +2585,7 @@ static partial class Program
         foreach (var (day, i) in days.Select((d, i) => (d, i)))
         {
             for (int n = 1; n <= Harvest.MaxPlayers; n++)
-                foreach (var it in BagItems.All.All.Where(x => x.Price > 0 && x.Fish == null))
+                foreach (var it in BagItems.All.All.Where(x => x.Price > 0 && x.Fish == null && !x.Mined))
                 {
                     int there = day.Count(f => f.Item == it.Id && f.Players <= n);
                     // (for every player something, for one a bagful)
@@ -2620,7 +2620,7 @@ static partial class Program
             (BagItems.BlackPearl, places.Deep.Count), (BagItems.Winterberry, Bushes(BagItems.Winterberry)), (BagItems.GlowCrystal, CaveLayout.Get(hf).Caves.Sum(c => c.Rooms.Count)), (BagItems.Edelweiss, places.Summits.Count + places.Ledges.Count) })
             report += $"; {Of(id)} {id}" + (n > 0 ? $" ({n} places)" : "");
         foreach (var s in spots)
-            foreach (var w in s.Trader.Wants.Where(w => BagItems.All.Get(w).Fish == null))
+            foreach (var w in s.Trader.Wants.Where(w => BagItems.All.Get(w) is { Fish: null, Mined: false }))
             {
                 var lie = days[0].Where(f => f.Item == w && f.Players == 1).Select(f => (f.At - s.At).Length).ToList();
                 if (lie.Count > 0 && lie.Max() < 150f) o.Add($"{w} grows at {s.Trader.Id}'s feet ({lie.Max():0} m)");

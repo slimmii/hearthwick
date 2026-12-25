@@ -38,6 +38,8 @@ namespace Hearthwick.Bags
         public FishSpecies Fish { get; init; }
         /// <summary>It stays with whoever found it: no trading it to another player (PlayerTrade/Model/TradeOffer.cs).</summary>
         public bool Bound { get; init; }
+        /// <summary>It comes out of the rock of Emberhold's mine (Dwarves/Model/MinePlan.cs): a gem.</summary>
+        public bool Mined { get; init; }
     }
 
     /// <summary>The parts of the world things come from and traders stand in.</summary>
@@ -48,6 +50,7 @@ namespace Hearthwick.Bags
         public const string SeaCrystal = "sea_crystal", Apple = "apple", Cabbage = "cabbage", Pumpkin = "pumpkin", Nacre = "mother_of_pearl", Pearl = "pearl";
         public const string Beans = "beans", Honey = "honey", Lavender = "lavender", Blackberry = "blackberry", Mushroom = "mushroom", Cockle = "cockle";
         public const string BlackPearl = "black_pearl", Winterberry = "winterberry", GlowCrystal = "glow_crystal", Edelweiss = "edelweiss";
+        public const string Pickaxe = "pickaxe", RoseQuartz = "rose_quartz", Amethyst = "amethyst", Garnet = "garnet", Topaz = "topaz", Emerald = "emerald", Sapphire = "sapphire", Ruby = "ruby", Diamond = "diamond", EmberOpal = "ember_opal";
         /// <summary>The thing a caught fish is in the bag, and how many of a kind fit in.</summary>
         public static string FishId(string species) => "fish_" + species;
         public const int FishMax = 6;
@@ -152,6 +155,23 @@ namespace Hearthwick.Bags
                 Where = Loc.N("on summits and high ledges"),
                 About = Loc.N("A small woolly star from high up, where the goats live. You have to climb for it, which is the point of giving it to someone."),
             });
+            // what the dwarves' mine is worked with and what comes out of it (Dwarves/MineFeature.cs)
+            All.Add(new BagItem
+            {
+                Id = Pickaxe, Name = Loc.N("Pickaxe"), Max = 1, Bound = true,
+                About = Loc.N("Ash wood, good steel and a rune for luck, made to your measure by Tinna, the toolsmith of Emberhold. It is a loan for life, she says."),
+                Use = Loc.N("In the mine under Emberhold: hold {0} or the left mouse button to break the block before you."), UseKey = "interact",
+            });
+            void Gem(string id, string name, int max, int price, string where, string about) => All.Add(new BagItem { Id = id, Name = name, Max = max, Price = price, From = Area.Mountains, Mined = true, Where = where, About = about });
+            Gem(RoseQuartz, Loc.N("Rose quartz"), 12, 8, Loc.N("in the mine under Emberhold, high up in the grey stone"), Loc.N("Pink as a cold cheek. The dwarves throw it out with the rubble, and people in town put it on the windowsill."));
+            Gem(Amethyst, Loc.N("Amethyst"), 12, 12, Loc.N("in the mine under Emberhold, high up in the grey stone"), Loc.N("A dull grey lump, until you see what it has been hiding inside. Apothecaries swear it keeps a head clear."));
+            Gem(Garnet, Loc.N("Garnet"), 10, 18, Loc.N("in the slate of the mine under Emberhold"), Loc.N("Dark as old wine and round as a berry. Hold it up to a lamp and it wakes up."));
+            Gem(Topaz, Loc.N("Topaz"), 8, 25, Loc.N("in the slate of the mine under Emberhold"), Loc.N("The colour of a late afternoon. Handy to have a long way underground."));
+            Gem(Emerald, Loc.N("Emerald"), 6, 36, Loc.N("in the granite of the mine under Emberhold"), Loc.N("Green as a wet meadow, which is odd for something that never saw one."));
+            Gem(Sapphire, Loc.N("Sapphire"), 6, 36, Loc.N("in the granite of the mine under Emberhold"), Loc.N("Blue all the way down. It takes a hard rock to keep one, and patience to get it out."));
+            Gem(Ruby, Loc.N("Ruby"), 5, 48, Loc.N("deep in the mine under Emberhold"), Loc.N("It glows like a coal, and it is quite cold. Old miners still blow on it first."));
+            Gem(Diamond, Loc.N("Diamond"), 2, 90, Loc.N("deep in the mine under Emberhold, with some luck"), Loc.N("Nothing scratches it, and it scratches everything. Keep it away from the pearls."));
+            Gem(EmberOpal, Loc.N("Ember opal"), 1, 130, Loc.N("at the very bottom of the mine under Emberhold"), Loc.N("A brown stone with a fire burning in it. The dwarves say the mountain dreams, and that this is what it dreams of."));
             // what one catches and keeps (a fish's name and what there is to say about it are the journal's)
             foreach (var f in FishKinds.All.All)
                 All.Add(new BagItem

@@ -69,6 +69,15 @@ homes is free: press P and drag along the face, and the dwarves carve it out for
 their furniture, room by room or all at once, pick a home ready-made or roll one, and let a dwarf move in. And if you
 want to know what it is like to be one: stand in front of a dwarf and press B.
 
+**The mine** lies under the city. The lift stands in a corner by the tunnel's end, and Gruvar, who minds it, lets nobody
+down with bare hands: go and see Tinna first, the toolsmith at the forge beside it, who gives you a pickaxe of your own.
+Then step into the cage and pull the lever (E). Down there the rock comes out block by block: hold E (or the left mouse button) and swing. The
+deeper you go the harder the stone, and the better what is in it: rose quartz and amethyst near the top, garnet and topaz
+in the slate, emeralds and sapphires in the granite, and rubies, diamonds and the rare ember opal at the very bottom.
+Crystals sticking out of a wall give a vein away. T takes you back to the lift. The rock is shared by everyone in a game,
+and closes again every morning at six, with new gems in it: a bell rings, and half a minute later the dwarves haul up
+whoever is still below.
+
 Far out in the south-east corner of the open sea, some 500 m off the coast, a great trident of marble and gold stands
 out of the water, 128 m tall, a pearl before its crest; at night its inlays of sea-glass and the pearl shine, and you
 see it from far along the coast. This is **Pearlspire**, the palace of the nereids, the sea folk: white marble,
@@ -268,25 +277,35 @@ yet.
 |---|---|---|---|---|
 | apple | 4 | 12 | the old orchard | the grocer, Nerissa |
 | red cabbage | 6 | 12 | cabbage fields | the grocer |
-| pumpkin | 12 | 6 | pumpkin fields | the grocer |
+| pumpkin | 12 | 6 | pumpkin fields | the grocer, Kaupi |
 | speckled beans | 4 | 12 | bean fields | the grocer |
-| honey | 16 | 6 | by the beehives | the grocer, Nerissa |
+| honey | 16 | 6 | by the beehives | the grocer, Nerissa, Kaupi |
 | lavender | 6 | 12 | lavender fields | the apothecary |
-| blackberries | 4 | 12 | bushes in the woods | the apothecary |
+| blackberries | 4 | 12 | bushes in the woods | the apothecary, Kaupi |
 | chanterelles | 6 | 12 | the forest floor | the ship's merchant |
-| cockles | 4 | 12 | the beach | the innkeeper |
+| cockles | 4 | 12 | the beach | the innkeeper, Kaupi |
 | winterberries | 8 | 12 | bushes in the snow | the innkeeper |
-| mother-of-pearl | 8 | 12 | oysters | the jeweller |
+| mother-of-pearl | 8 | 12 | oysters | the jeweller, Kaupi |
 | pearl | 40 | 6 | some oysters | the jeweller |
 | glow crystal | 40 | 6 | the caves | the ship's merchant |
 | edelweiss | 50 | 4 | summits and high ledges | the apothecary |
 | black pearl | 110 | 2 | the great clams of the deep | the jeweller |
-| fish | 2 to 14 | 6 of a kind | any water | the grocer (carp, pike, catfish), the innkeeper (mackerel, cod, wrasse), the merchant (char, whitefish), the apothecary (lanternfish) |
+| rose quartz | 8 | 12 | the dwarves' mine | the apothecary |
+| amethyst | 12 | 12 | the dwarves' mine | the apothecary |
+| garnet | 18 | 10 | the dwarves' mine, in slate | the innkeeper |
+| topaz | 25 | 8 | the dwarves' mine, in slate | Nerissa |
+| emerald | 36 | 6 | the dwarves' mine, in granite | the ship's merchant |
+| sapphire | 36 | 6 | the dwarves' mine, in granite | the jeweller |
+| ruby | 48 | 5 | the dwarves' mine, deep down | the ship's merchant |
+| diamond | 90 | 2 | the dwarves' mine, deep down | the jeweller |
+| ember opal | 130 | 1 | the very bottom of the dwarves' mine | the jeweller |
+| fish | 2 to 14 | 6 of a kind | any water | the grocer (carp, pike, catfish), the innkeeper (mackerel, cod, wrasse), the merchant (char, whitefish), the apothecary (lanternfish), Kaupi (mackerel, carp) |
 
 Pomona the grocer is up in the snow, where nothing grows. Opaline the jeweller is inland among the farms, where nobody
 can swim. Hopkin the innkeeper has his wagon in Hearthwick, Halyard the ship's merchant on the square of the harbour town,
 Comfrey the apothecary in another town in the green. And whoever has met Nerissa on the beach can sell to her (R): she
-won't hear of buying a fish.
+won't hear of buying a fish. **Kaupi** the provisioner has a stall in the Halls of Emberhold, and pays double for what
+cannot be had under a mountain; gems the dwarves have enough of.
 
 **The train** runs round the loop and waits about 25 seconds at every station. Walk up to it on the platform and press E
 to board: you sit in an open carriage and the camera follows the train. At a stop, E gets you off. T skips ahead to the
@@ -609,6 +628,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the world's end: where the storm stands, what it does to a player, how the land's rim winds | `Scripts/World/WorldLayout.Edge.cs` (engine-free: `Storm`, `Lost`, `EdgeDist`, the rim's `RimOut`), `Scripts/World/Storm.cs` (`storm`: the mist, the snow, the fall and the waking in town), `Scripts/Player/PlayerCharacter.Faint.cs` (lying down and getting up), `Scripts/World/Clouds.Wall.cs` (the wall of cloud) |
 | the sea floor: the shelf, the drop-off, the deep, the reaches and the trench | `Scripts/World/WorldLayout.Seabed.cs` (engine-free: `SeabedHeight`, `SeaReaches`, `SeaFloorAt`, `DropOff`, `TrenchX`), asked by `WorldGen.Coast`; `Tests/ModelTest -- --sea` checks it on 30 seeds |
 | diving: going under, the breath, the look under water, running out of air | `Scripts/Player/PlayerCharacter.Dive.cs` (the dive and the breath), `Scripts/Diving/DivingFeature.cs` (`diving`: the underwater look, the air ring, the bubbles, waking up on a beach), `Scripts/World/Beach.cs` (engine-free: where somebody is laid down by the water), `Shaders/caustics.gdshaderinc` (the light on the seabed), `water.gdshader` (its underside) |
+| the mine under Emberhold: its rock, gems, lift and folk | `Scripts/Dwarves/Model/MinePlan.cs` (engine-free: which stone and gem is where, `Gems`), `MineFeature*.cs` (`mine`), `MineRock.cs` and `HoldMeshes.Mine.cs` (the looks) |
 | the bag: what one carries, its page, things to pick up | `Scripts/Bag/Model/Bag.cs` (engine-free: `BagItems.All`, a new thing is one entry), `BagArt.cs` (its looks), `BagFeature.cs` (`bag`: the file, the key, `Put`), `BagScreen.cs` (the page), `Pickup.cs` (a thing lying in the world: E takes it) |
 | what one finds and sells | `Scripts/Trade/Model/` (engine-free: `Market.cs` the traders and the prices, a new trader is one entry in `Market.Traders`; `Harvest.cs` what lies where on a day, `Harvest.Wild.cs` outside the fields; `TraderSpots.cs` where the wagons stand; `Orchard.cs`), `Scripts/Trade/HarvestFeature.cs` (`harvest`: the finds in the world, who took what), `TradersFeature.cs` (`traders`: the traders, their marks on the map), `TraderFolk.cs` (their looks and what they say), `TradeScreen.cs` (their page), `NoticeFeature.cs` (`notices`) and `NoticeScreen.cs` (what is wanted today, on the notice boards), `TradeMeshes.cs`, `.Finds.cs`, `.Wagons.cs`, `.Notice.cs`; sketched in `tools/blender_sketch/trade.py` |
 | the Crystal of the Sea | `Scripts/Diving/Model/CrystalSpot.cs` (engine-free: where it lies), `Scripts/Diving/SeaCrystalFeature.cs` (`sea_crystal`: the clam, the glint), `SeaCrystalMeshes.cs`; sketched in `tools/blender_sketch/seacrystal.py` |

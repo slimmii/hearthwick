@@ -904,6 +904,50 @@ namespace Hearthwick.Journal
                     k.Fill(blue, 30f, false, 0.04f, 0.72f, 0.24f, 0.72f, 0.44f, 0.72f, 0.64f, 0.72f, 0.94f, 0.7f, 0.94f, 0.82f, 0.04f, 0.82f);
                     break;
                 }
+                case "pickaxe":
+                    // her pickaxe, a rune on it, and the sparks it strikes
+                    k.L(0.2f, 0.88f, 0.62f, 0.3f); k.L(0.26f, 0.92f, 0.68f, 0.35f); k.L(0.2f, 0.88f, 0.26f, 0.92f);
+                    k.C(0.28f, 0.16f, 0.5f, 0.16f, 0.68f, 0.28f, 0.82f, 0.46f, 0.88f, 0.68f); k.C(0.28f, 0.16f, 0.48f, 0.24f, 0.62f, 0.36f, 0.76f, 0.52f, 0.88f, 0.68f);
+                    if (!done) break;
+                    k.L(0.56f, 0.24f, 0.68f, 0.2f, 0.76f, 0.3f, 0.7f, 0.38f);
+                    k.L(0.31f, 0.74f, 0.37f, 0.78f); k.L(0.35f, 0.68f, 0.41f, 0.72f);
+                    k.L(0.12f, 0.2f, 0.2f, 0.19f); k.L(0.15f, 0.08f, 0.21f, 0.13f); k.L(0.14f, 0.32f, 0.21f, 0.27f);
+                    k.Fill(Palette.Hex("#a9b4bf"), -40f, true, 0.28f, 0.16f, 0.5f, 0.16f, 0.68f, 0.28f, 0.82f, 0.46f, 0.88f, 0.68f, 0.76f, 0.52f, 0.62f, 0.36f, 0.48f, 0.24f);
+                    k.Fill(Palette.Hex("#a8713c"), 35f, false, 0.2f, 0.88f, 0.62f, 0.3f, 0.68f, 0.35f, 0.26f, 0.92f);
+                    break;
+                case "gem":
+                    // a crystal in the broken rock
+                    k.L(0.06f, 0.5f, 0.18f, 0.34f, 0.3f, 0.4f, 0.36f, 0.58f, 0.3f, 0.76f, 0.4f, 0.88f, 0.62f, 0.9f, 0.72f, 0.74f, 0.68f, 0.56f, 0.76f, 0.38f, 0.92f, 0.42f);
+                    k.L(0.42f, 0.8f, 0.38f, 0.42f, 0.5f, 0.2f, 0.62f, 0.4f, 0.6f, 0.8f);
+                    if (!done) break;
+                    k.L(0.38f, 0.42f, 0.5f, 0.48f, 0.62f, 0.4f); k.L(0.5f, 0.2f, 0.5f, 0.82f);
+                    k.L(0.08f, 0.7f, 0.2f, 0.66f, 0.24f, 0.82f); k.L(0.8f, 0.62f, 0.9f, 0.7f, 0.84f, 0.84f);
+                    k.L(0.32f, 0.16f, 0.26f, 0.08f); k.L(0.5f, 0.1f, 0.5f, 0.02f); k.L(0.68f, 0.16f, 0.75f, 0.08f);
+                    k.Fill(Palette.Hex("#9a5fd0"), -40f, false, 0.42f, 0.8f, 0.38f, 0.42f, 0.5f, 0.2f, 0.62f, 0.4f, 0.6f, 0.8f);
+                    k.Fill(Palette.Hex("#8a7a70"), 30f, false, 0.06f, 0.5f, 0.18f, 0.34f, 0.3f, 0.4f, 0.36f, 0.58f, 0.3f, 0.76f, 0.4f, 0.88f, 0.08f, 0.9f);
+                    k.Fill(Palette.Hex("#8a7a70"), 30f, false, 0.92f, 0.42f, 0.76f, 0.38f, 0.68f, 0.56f, 0.72f, 0.74f, 0.62f, 0.9f, 0.92f, 0.9f);
+                    break;
+                case "ember":
+                    // blocks of dark stone, the fire of the deep in their cracks
+                    k.L(0.1f, 0.16f, 0.9f, 0.16f, 0.9f, 0.9f, 0.1f, 0.9f, 0.1f, 0.16f);
+                    k.L(0.1f, 0.52f, 0.9f, 0.52f); k.L(0.48f, 0.16f, 0.48f, 0.52f); k.L(0.32f, 0.52f, 0.32f, 0.9f); k.L(0.68f, 0.52f, 0.68f, 0.9f);
+                    if (!done) break;
+                    k.L(0.16f, 0.24f, 0.24f, 0.32f, 0.22f, 0.4f, 0.36f, 0.46f); k.L(0.58f, 0.22f, 0.66f, 0.34f, 0.76f, 0.34f, 0.84f, 0.46f); k.L(0.42f, 0.58f, 0.48f, 0.7f, 0.44f, 0.76f, 0.56f, 0.86f);
+                    k.Fill(Palette.Hex("#5a4d5c"), -40f, false, 0.1f, 0.16f, 0.9f, 0.16f, 0.9f, 0.9f, 0.1f, 0.9f);
+                    foreach (var f in new[] { new[] { 0.16f, 0.22f, 0.27f, 0.32f, 0.25f, 0.39f, 0.37f, 0.45f, 0.33f, 0.48f, 0.19f, 0.41f, 0.21f, 0.33f }, new[] { 0.58f, 0.2f, 0.68f, 0.32f, 0.78f, 0.32f, 0.86f, 0.46f, 0.74f, 0.37f, 0.64f, 0.36f }, new[] { 0.42f, 0.56f, 0.51f, 0.7f, 0.47f, 0.76f, 0.58f, 0.86f, 0.41f, 0.77f, 0.45f, 0.7f } }) k.Fill(Palette.Hex("#ff7a2a"), 60f, false, f);
+                    break;
+                case "gems":
+                    // a chest that does not shut any more
+                    k.L(0.14f, 0.54f, 0.14f, 0.88f, 0.86f, 0.88f, 0.86f, 0.54f, 0.14f, 0.54f);
+                    k.C(0.14f, 0.36f, 0.14f, 0.2f, 0.28f, 0.1f, 0.72f, 0.1f, 0.86f, 0.2f, 0.86f, 0.36f);
+                    k.L(0.2f, 0.54f, 0.3f, 0.4f, 0.4f, 0.54f); k.L(0.36f, 0.48f, 0.42f, 0.34f, 0.56f, 0.34f, 0.62f, 0.48f); k.L(0.58f, 0.54f, 0.7f, 0.38f, 0.8f, 0.54f);
+                    if (!done) break;
+                    k.L(0.14f, 0.36f, 0.24f, 0.48f); k.L(0.86f, 0.36f, 0.78f, 0.5f);
+                    k.L(0.14f, 0.66f, 0.86f, 0.66f); k.E(0.5f, 0.68f, 0.05f, 0.06f); k.L(0.24f, 0.54f, 0.24f, 0.88f); k.L(0.76f, 0.54f, 0.76f, 0.88f);
+                    k.L(0.42f, 0.34f, 0.49f, 0.44f, 0.56f, 0.34f); k.L(0.3f, 0.4f, 0.3f, 0.54f); k.L(0.7f, 0.4f, 0.7f, 0.54f);
+                    k.Fill(Palette.Hex("#a8713c"), -40f, false, 0.14f, 0.54f, 0.86f, 0.54f, 0.86f, 0.88f, 0.14f, 0.88f);
+                    k.Fill(Palette.Hex("#e0263c"), 40f, false, 0.2f, 0.54f, 0.3f, 0.4f, 0.4f, 0.54f); k.Fill(Palette.Hex("#7cc7e6"), -40f, false, 0.38f, 0.5f, 0.42f, 0.34f, 0.56f, 0.34f, 0.6f, 0.5f); k.Fill(Palette.Hex("#23a566"), 40f, false, 0.58f, 0.54f, 0.7f, 0.38f, 0.8f, 0.54f);
+                    break;
                 default:   // a star
                 {
                     var pts = new List<float>();

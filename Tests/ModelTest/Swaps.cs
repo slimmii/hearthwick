@@ -23,8 +23,8 @@ static partial class Program
         Check(junk.Coins == 0 && junk.Count(BagItems.Apple) == 2 && junk.Count(BagItems.Cabbage) == 2 && junk.Items.Count == 2, "a text that does not read is mostly left out");
         Check(TradeOffer.Unpack("-50").Coins == 0 && TradeOffer.Unpack("99999999").Coins == TradeOffer.MaxCoins && TradeOffer.Unpack(null).Empty, "the coins are never negative or beyond the most");
         Check(TradeOffer.Unpack("0;thing_from_the_future=2").Count("thing_from_the_future") == 2, "a thing this version does not know still comes through");
-        Check(!TradeOffer.Tradeable(BagItems.All.Get(BagItems.SeaCrystal)) && BagItems.All.All.Where(i => i.Id != BagItems.SeaCrystal).All(TradeOffer.Tradeable),
-            "everything can be traded but the Crystal of the Sea");
+        Check(!TradeOffer.Tradeable(BagItems.All.Get(BagItems.SeaCrystal)) && BagItems.All.All.Where(i => !i.Bound).All(TradeOffer.Tradeable) && BagItems.All.All.Count(i => i.Bound) == 2,
+            "everything can be traded but the Crystal of the Sea and the pickaxe");
 
         // what goes out is in the bag
         var a = new Bag(); a.Put(BagItems.Apple, 10); a.Put(BagItems.SeaCrystal); a.Earn(30);

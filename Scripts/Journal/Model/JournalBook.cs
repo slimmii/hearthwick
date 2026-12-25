@@ -266,6 +266,10 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "every_trader", Name = Loc.N("Known at every wagon"), How = Loc.N("Sold something to everybody who buys."), Doodle = "wagon" });
             All.Add(new Deed { Id = "black_pearl", Name = Loc.N("The clam said yes"), How = Loc.N("Took a black pearl out of a great clam."), Doodle = "clam" });
             All.Add(new Deed { Id = "every_find", Name = Loc.N("Nothing overlooked"), How = Loc.N("Found every kind of thing the traders ask for."), Doodle = "basket" });
+            All.Add(new Deed { Id = "pickaxe", Name = Loc.N("Swinging along"), How = Loc.N("Got a pickaxe from the toolsmith of Emberhold."), Doodle = "pickaxe" });
+            All.Add(new Deed { Id = "first_gem", Name = Loc.N("A glint in the rock"), How = Loc.N("Broke a gem out of the mine under Emberhold."), Doodle = "gem" });
+            All.Add(new Deed { Id = "deep_mine", Name = Loc.N("Where the mountain is warm"), How = Loc.N("Dug down to the emberstone at the bottom of the mine."), Doodle = "ember" });
+            All.Add(new Deed { Id = "every_gem", Name = Loc.N("The whole treasury"), How = Loc.N("Found every kind of gem the mine has to give."), Doodle = "gems" });
             All.Add(new Deed { Id = "swap", Name = Loc.N("A fair swap"), How = Loc.N("Traded things with another player."), Doodle = "swap" });
             All.Add(new Deed { Id = "hop", Name = Loc.N("Through other eyes"), How = Loc.N("Left your body in a trance and was an animal for a while."), Doodle = "spirit" });
             All.Add(new Deed { Id = "sheepdog", Name = Loc.N("Sheepdog"), How = Loc.N("Sent the sheep running with a bark, as a dog."), Doodle = "paw" });
@@ -297,7 +301,10 @@ namespace Hearthwick.Journal
             If("first_sale", b.Of(JournalBook.Trader).Any(e => e.Count > 0));
             If("every_trader", Market.Traders.All.All(t => b.Find(JournalBook.Trader, t.Id) is { Count: > 0 }));
             If("black_pearl", b.Has(JournalBook.Goods, BagItems.BlackPearl));
-            If("every_find", JournalBook.Finds.All(i => b.Has(JournalBook.Goods, i.Id)));
+            If("every_find", JournalBook.Finds.All(i => i.Mined || b.Has(JournalBook.Goods, i.Id)));
+            var gems = JournalBook.Finds.Where(i => i.Mined).ToList();
+            If("first_gem", gems.Any(i => b.Has(JournalBook.Goods, i.Id)));
+            If("every_gem", gems.All(i => b.Has(JournalBook.Goods, i.Id)));
             int runes = Runes.All.All.Count(r => b.Has(JournalBook.Rune, r.Id));
             If("rune_first", runes > 0);
             If("rune_half", runes * 2 >= Runes.All.All.Count);

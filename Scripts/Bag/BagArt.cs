@@ -32,6 +32,10 @@ namespace Hearthwick.Bags
             [BagItems.Winterberry] = (T.NewWinterberries, 0.34f, 2.5f),
             [BagItems.GlowCrystal] = (T.NewGlowCrystal, 0.35f, 2.6f),
             [BagItems.Edelweiss] = (T.NewEdelweiss, 0.31f, 2.6f),
+            [BagItems.Pickaxe] = (() => Mined(b => Dwarves.HoldMeshes.Pickaxe(b, 0.6f)), 0.57f, 2.1f),
+            [BagItems.RoseQuartz] = (() => Gem(BagItems.RoseQuartz), 0.3f, 2.8f), [BagItems.Amethyst] = (() => Gem(BagItems.Amethyst), 0.32f, 2.8f), [BagItems.Garnet] = (() => Gem(BagItems.Garnet), 0.24f, 3f),
+            [BagItems.Topaz] = (() => Gem(BagItems.Topaz), 0.32f, 2.8f), [BagItems.Emerald] = (() => Gem(BagItems.Emerald), 0.32f, 2.8f), [BagItems.Sapphire] = (() => Gem(BagItems.Sapphire), 0.32f, 2.8f),
+            [BagItems.Ruby] = (() => Gem(BagItems.Ruby), 0.3f, 2.8f), [BagItems.Diamond] = (() => Gem(BagItems.Diamond), 0.3f, 2.8f), [BagItems.EmberOpal] = (() => Gem(BagItems.EmberOpal), 0.3f, 3f),
             [G.PlumJam] = (() => GiftMeshes.New(G.PlumJam), 0.19f, 2.6f),
             [G.HoneyCake] = (() => GiftMeshes.New(G.HoneyCake), 0.13f, 4.2f),
             [G.SilkRibbon] = (() => GiftMeshes.New(G.SilkRibbon), 0.14f, 3.4f),
@@ -45,6 +49,14 @@ namespace Hearthwick.Bags
             [G.Book] = (() => GiftMeshes.New(G.Book), 0.09f, 4.8f),
             [G.ShipBottle] = (() => GiftMeshes.New(G.ShipBottle), 0.11f, 4.6f),
         };
+
+        // what the dwarves' mine is worked with, and what comes out of it (Dwarves/HoldMeshes.Mine.cs), each mesh made once
+        static readonly Dictionary<string, Mesh> gems = new();
+        static Node3D Gem(string id) => Of(gems.TryGetValue(id, out var m) ? m : gems[id] = Made(b => Dwarves.HoldMeshes.Loose(b, id)));
+        static Mesh pick;
+        static Node3D Mined(Action<Art.MeshBuilder> shape) => Of(pick ??= Made(shape));
+        static Mesh Made(Action<Art.MeshBuilder> shape) { _ = Dwarves.HoldMeshes.GemMat; var b = new Art.MeshBuilder(); shape(b); return b.ToMesh(); }
+        static Node3D Of(Mesh m) { var n = new Node3D(); n.AddChild(new MeshInstance3D { Mesh = m }); return n; }
 
         const float FishLen = 0.5f, FishTall = 0.22f;
 

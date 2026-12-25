@@ -249,6 +249,42 @@ def main():
         me = text(call("player_appearance", {"set": {}}))
         check(me["name"] == dwarf["name"] and str(me.get("kin")).startswith("dwarf"), f"swapping makes one a dwarf ({me['name']}, {me.get('kin')})")
 
+        # the mine under the city: no pickaxe, no ride; Tinna gives one, the lift goes down, and gems come out of the rock
+        m = text(call("mine_state", {"go": "cage"}))
+        r = call("mine_lift")
+        check(m["pickaxe"] is False and r.get("isError"), "the lift takes nobody down without a pickaxe")
+        call("mine_state", {"go": "smith"})
+        call("wait", {"seconds": 1})
+        call("input_tap", {"actions": ["interact"]})
+        call("wait", {"seconds": 3})
+        check(text(call("mine_state"))["pickaxe"], "the toolsmith gives a pickaxe")
+        call("mine_lift", {"go": True})
+        m = text(call("mine_state", {"within": 40}))
+        check(m["where"] in ("mine", "the mine", "the mine's station", "station") or m["in_the_city"][1] < -20, f"the lift goes down to the mine ({m['where']}, {m['in_the_city'][1]} m)")
+        call("mine_state", {"go": "gallery"})
+        gone = text(call("mine_state"))["blocks_gone"]
+        r = call("mine_dig", {"gem": "any", "go": True})
+        m = text(call("mine_state"))
+        mined = [i for i in text(call("bag_list"))["items"] if i["id"] in ("garnet", "rose_quartz", "amethyst", "topaz", "emerald", "sapphire", "ruby", "diamond", "ember_opal")]
+        check(not r.get("isError") and m["blocks_gone"] > gone and mined, f"a gem is dug out of the rock ({m['blocks_gone'] - gone} blocks, {[i['id'] for i in mined]})")
+        call("get_screenshot", {"max_width": 1280}, "04g_mine.png")
+        # at six the bell rings, and half a minute later whoever is below is brought up and the rock is whole again
+        call("time_set", {"hour": 23.995, "frozen": False, "time_scale": 4})
+        time.sleep(1.5)
+        call("time_set", {"hour": 6.05})
+        rung = went = None
+        for _ in range(60):
+            m = text(call("mine_state"))
+            rung = rung or m.get("closing_in") is not None
+            if m["blocks_gone"] == 0 and not m["in"]:
+                went = m
+                break
+            time.sleep(0.4)
+        call("time_set", {"time_scale": 1})
+        check(rung and went and went["in_the_city"][1] > -1, "the bell rings at six: the player is brought up, the rock closes")
+        t = text(call("trader_list"))
+        check("Kaupi" in str(t), "Kaupi buys in the city what grows above it")
+
         call("player_teleport", {"point": [6, -4], "facing_deg": 0})
         call("time_set", {"hour": 21.5, "frozen": True})
         call("camera_set", {"yaw_deg": 200, "pitch_deg": 18, "distance": 9})

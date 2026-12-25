@@ -50,6 +50,11 @@ namespace Hearthwick.Dwarves
         /// <summary>Is the camera in the halls (from the leaves of the gate on), and is it past the bend, in the city?</summary>
         public bool CameraIn { get; private set; }
         public bool CameraDeep { get; private set; }
+        /// <summary>The camera is down in the mine (MineFeature): nothing of the city over it is drawn. Is the city?</summary>
+        public bool Below;
+        /// <summary>The player is on their way in the mine's lift: the camera may be in the rock.</summary>
+        public bool Riding;
+        public bool Shown => CameraDeep && !Below;
         /// <summary>Is this game's player in the halls? Is any player (what the authority steps the people for)?</summary>
         public bool PlayerIn { get; private set; }
         public bool AnyoneIn { get; private set; }
@@ -379,18 +384,18 @@ namespace Hearthwick.Dwarves
             if (PlayerIn && !Solid) MakeSolid();
             PutNext();
             // where the camera is: out there, on its way in, in the city
-            CameraIn = In(eye, 0.6f) || Laid;
+            CameraIn = In(eye, 0.6f) || Laid || Riding;
             var (_, cz) = Plan.Local(eye.X, eye.Z);
-            CameraDeep = CameraIn && (cz > Plan.HubZ + 5f || Laid);
+            CameraDeep = CameraIn && (cz > Plan.HubZ + 5f || Laid || Riding);
             var (_, hz) = Plan.Hold.Local(eye.X, eye.Z);
             bool shut = Gate is not { Ajar: true };
             float dark = !CameraIn ? 0f : CameraDeep || shut ? 1f : Smooth(3f, 17f, hz);
             world.Time.Halls = dark < world.Time.Halls && !CameraIn ? 0f : Mathf.MoveToward(world.Time.Halls, dark, dt * 1.6f + (Outside ? 0f : 1f));
             bool sees = CameraIn || !shut && eye.DistanceTo(gate) < Glimpse;
             if (front.Visible != sees) front.Visible = sees;
-            if (deep.Visible != CameraDeep) deep.Visible = CameraDeep;
+            if (deep.Visible != Shown) deep.Visible = Shown;
             ShowOutside(!CameraIn || !CameraDeep && !shut);
-            if (CameraIn && Built && !unseen) Flicker();
+            if (CameraIn && !Below && Built && !unseen) Flicker();
             Hum(dt);
             StepHomes(dt, here, eye);
             Poll(dt, here);
@@ -409,7 +414,7 @@ namespace Hearthwick.Dwarves
             if (unseen || works == null) return;
             var made = SeaSound.Get(ref city, HoldSounds.RenderCity);
             var (_, cz) = Plan.Local(world.Player.GlobalPosition.X, world.Player.GlobalPosition.Z);
-            loud = Mathf.MoveToward(loud, PlayerIn ? 0.12f + 0.88f * Smooth(Plan.HubZ, HP.LandFrom + 10f, cz) : 0f, dt * 0.7f);
+            loud = Mathf.MoveToward(loud, PlayerIn ? (0.12f + 0.88f * Smooth(Plan.HubZ, HP.LandFrom + 10f, cz)) * (Below ? 0.16f : 1f) : 0f, dt * 0.7f);
             if (made == null || loud <= 0f && hum == null) return;
             if (hum == null) { AddChild(hum = new AudioStreamPlayer { Name = "Hum", Stream = SeaSound.Looped(made) }); }
             hum.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.0001f, loud * 0.55f));
@@ -450,9 +455,10 @@ namespace Hearthwick.Dwarves
         public string Where(Vector3 p)
         {
             var (x, z) = Plan.Local(p.X, p.Z);
+            if (p.Y < Plan.Floor - 2.5f && MinePlan.Holds(x, p.Y - Plan.Floor, z, 1f)) return z > MinePlan.Z0 ? "mine" : p.Y - Plan.Floor > MinePlan.StationY + 3f ? "mine shaft" : "mine station";
             if (z < Plan.HubZ + HP.HubR) return new Vector2(x, z - Plan.HubZ).Length() < HP.HubR + 1f ? "round hall" : "passage";
             if (z < HP.LandFrom) return "tunnel";
-            if (z < HP.StairTo) return "grand stair";
+            if (z < HP.StairTo) return p.Y - Plan.Floor < 1f && Mathf.Abs(x) > 13f ? x < 0f ? "the mine's yard" : "Kaupi's stall" : "grand stair";
             float y = p.Y - Plan.Floor;
             for (int t = HP.Terraces - 1; t > 0; t--) if (y > HP.Street(t) - 1f && Mathf.Abs(x) > HP.Face(t) - 13f) return $"terrace {t}";
             return z > HP.BaysEnd ? "forge" : new Vector2(x, z - HP.PlazaZ).Length() < HP.PlazaR ? "plaza" : "avenue";

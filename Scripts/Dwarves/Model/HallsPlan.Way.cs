@@ -36,6 +36,11 @@ namespace Hearthwick.Dwarves.Model
             Then(0f, LandY, LandTo);
             Then(0f, 0f, StairTo);
             foreach (var s in Stops) if (s.Y == 0f && s.Z == 14f && MathF.Abs(s.X) < 6f) { l[last].Item4.Add(s.Index); l[s.Index].Item4.Add(last); }
+            // at the foot of the stair to either side: the mine's yard (its forge, its overseer, the lift), the stall across the hall
+            int foot = last;
+            void From(params (float X, float Z)[] line) { last = foot; Then(0f, 0f, 9f); foreach (var (x, z) in line) Then(x, 0f, z); }
+            From((-14f, 9f), (MinePlan.SmithX - 0.8f, MinePlan.SmithZ + 4.5f), (MinePlan.OverseerX - 0.8f, MinePlan.OverseerZ + 2.6f), (MinePlan.LiftX, MinePlan.LiftZ + 3.2f), (MinePlan.LiftX, MinePlan.LiftZ));
+            From((14f, 9f), (MinePlan.DealerX, MinePlan.DealerZ + 3.4f));
             return net = l;
         }
 

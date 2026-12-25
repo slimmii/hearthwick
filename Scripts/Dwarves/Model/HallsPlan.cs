@@ -86,6 +86,8 @@ namespace Hearthwick.Dwarves.Model
         public readonly List<LotSite> Homes = new();
         public readonly List<HallsStop> Stops = new();
         public string Report = "";
+        /// <summary>The mine under the city, in the city's frame.</summary>
+        public MinePlan Mine;
 
         /// <summary>The yaw that turns a node of the city's frame into the world's.</summary>
         public float Yaw => MathF.Atan2(In.X, In.Z);
@@ -131,6 +133,7 @@ namespace Hearthwick.Dwarves.Model
             float gy = y - Hold.Ground;
             if (hz > 2.4f - margin && hz < HubIn && MathF.Abs(hx) < PassHalf + margin && gy > -1.5f - margin && gy < PassH + margin) return true;
             var (cx, cz) = Local(x, z);
+            if (MinePlan.Holds(cx, over, cz, margin)) return true;
             float hr = MathF.Sqrt(cx * cx + (cz - HubZ) * (cz - HubZ));
             if (hr < HubR + margin && gy > -1.5f - margin && gy < HubH + margin) return true;
             if (cz > HubZ && cz < LandFrom + 1f && MathF.Abs(cx) < TunnelHalf + margin)
@@ -154,6 +157,7 @@ namespace Hearthwick.Dwarves.Model
         {
             var (hx, hz) = Hold.Local(x, z);
             var (cx, cz) = Local(x, z);
+            if (y - Floor < -1f - step && Mine != null && MinePlan.Holds(cx, y - Floor, cz, 1f)) return Mine.FloorAt(cx, y - Floor, cz, step) + Floor;
             float ax = MathF.Abs(cx), feet = y - Floor + step, best = float.NaN;
             void On(float at) { if (at <= feet && !(best >= at)) best = at; }
             float hr = MathF.Sqrt(cx * cx + (cz - HubZ) * (cz - HubZ));
@@ -161,7 +165,7 @@ namespace Hearthwick.Dwarves.Model
             if (cz > HubZ + HubR - 1f && cz <= LandFrom && ax < TunnelHalf + 1f) On(TunnelY(cz));
             if (cz > LandFrom - 0.5f && cz <= LandTo && ax < LandHalf) On(LandY);
             if (cz > LandTo && cz <= StairTo && ax < StairHalf + 0.5f) On(LandY * (StairTo - cz) / (StairTo - LandTo));
-            if (cz > LandTo && cz < End + 2f && ax < Face(0) + 1f) On(0f);
+            if (cz > LandTo && cz < End + 2f && ax < Face(0) + 1f || cz > LandTo && cz < BayZ && ax < HalfAt(cz)) On(0f);
             if (cz > BayZ - 2f && cz < BaysEnd + 4f)
                 for (int t = 0; t < Terraces; t++) if (ax >= Face(t) - 12f && ax < Face(t) + Deep * T + 0.5f) On(Street(t));
             for (int t = 0; t < FlightBay.Length; t++)
@@ -344,6 +348,7 @@ namespace Hearthwick.Dwarves.Model
                 Homes.Add(site);
             }
             LayStops();
+            Mine = new MinePlan(WorldLayout.Seed, 0);
         }
 
         static readonly string[] ForgeNames = { "Bellows & Sons", "The Hot Corner", "The Quiet Anvil", "Spark Alley Forge" };

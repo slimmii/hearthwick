@@ -48,9 +48,11 @@ namespace Hearthwick.World
         /// <summary>How far the camera is into the dwarves' halls (Dwarves/HallsFeature.cs sets it), 0..1: a city lit by its own
         /// lamps and molten metal, whatever the hour; the sun and the sky are not there at all.</summary>
         public float Halls;
+        /// <summary>How far down their mine it is (Dwarves/MineFeature.cs sets it), 0..1: next to no light but the lanterns'.</summary>
+        public float Mine;
         bool wasHalls;
-        static readonly Color HallsLight = new(0.86f, 0.74f, 0.72f), HallsFog = new(0.17f, 0.125f, 0.14f);
-        const float HallsLightEnergy = 0.8f, HallsFogDensity = 0.0032f;
+        static readonly Color HallsLight = new(0.86f, 0.74f, 0.72f), HallsFog = new(0.17f, 0.125f, 0.14f), MineLight = new(0.62f, 0.6f, 0.72f), MineFog = new(0.035f, 0.03f, 0.04f);
+        const float HallsLightEnergy = 0.8f, HallsFogDensity = 0.0032f, MineLightEnergy = 0.34f, MineFogDensity = 0.012f;
         /// <summary>How far under water the camera is (Diving/DivingFeature.cs sets both): 0 above the surface .. 1 under
         /// it, and how deep (metres). The light comes down teal from the surface and dims with the depth, and the water
         /// closes in a few tens of metres off.</summary>
@@ -373,11 +375,11 @@ namespace Hearthwick.World
                 float u = Halls;
                 Sun.LightEnergy *= 1f - u;
                 Sun.Visible = u < 1f;
-                env.AmbientLightColor = env.AmbientLightColor.Lerp(HallsLight, u);
-                env.AmbientLightEnergy = Mathf.Lerp(env.AmbientLightEnergy, HallsLightEnergy, u);
-                env.FogLightColor = env.FogLightColor.Lerp(HallsFog, u);
+                env.AmbientLightColor = env.AmbientLightColor.Lerp(HallsLight.Lerp(MineLight, Mine), u);
+                env.AmbientLightEnergy = Mathf.Lerp(env.AmbientLightEnergy, Mathf.Lerp(HallsLightEnergy, MineLightEnergy, Mine), u);
+                env.FogLightColor = env.FogLightColor.Lerp(HallsFog.Lerp(MineFog, Mine), u);
                 env.FogLightEnergy = Mathf.Lerp(env.FogLightEnergy, 1f, u);
-                env.FogDensity = Mathf.Lerp(env.FogDensity, HallsFogDensity, u);
+                env.FogDensity = Mathf.Lerp(env.FogDensity, Mathf.Lerp(HallsFogDensity, MineFogDensity, Mine), u);
                 env.FogAerialPerspective = Mathf.Lerp(env.FogAerialPerspective, 0f, u);
                 env.FogSkyAffect = Mathf.Lerp(env.FogSkyAffect, 1f, u);
             }

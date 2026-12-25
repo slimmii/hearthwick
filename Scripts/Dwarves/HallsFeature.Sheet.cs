@@ -28,6 +28,7 @@ namespace Hearthwick.Dwarves
         public (Texture2D Sheet, Vector2 Corner, float Side)? SheetFor(Vector3 here)
         {
             if (!PlayerIn) return null;
+            if (world.Feature<MineFeature>()?.SheetFor(here) is { } below) return below;
             var own = new HashSet<string>();
             foreach (var s in Plan.Homes) own.Add(s.Id);
             var hollows = new List<Hollow>();

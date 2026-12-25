@@ -34,7 +34,9 @@ namespace Hearthwick.Friends.Model
             [BagItems.Lavender] = GiftKind.Cosy,
             [BagItems.Edelweiss] = GiftKind.Outdoors, [BagItems.Mushroom] = GiftKind.Outdoors,
             [BagItems.Cabbage] = GiftKind.Hearty, [BagItems.Pumpkin] = GiftKind.Hearty, [BagItems.Beans] = GiftKind.Hearty, [BagItems.Cockle] = GiftKind.Hearty,
-            [BagItems.GlowCrystal] = GiftKind.Curious,
+            [BagItems.GlowCrystal] = GiftKind.Curious, [BagItems.EmberOpal] = GiftKind.Curious,
+            [BagItems.RoseQuartz] = GiftKind.Fancy, [BagItems.Amethyst] = GiftKind.Fancy, [BagItems.Garnet] = GiftKind.Fancy, [BagItems.Topaz] = GiftKind.Fancy,
+            [BagItems.Emerald] = GiftKind.Fancy, [BagItems.Sapphire] = GiftKind.Fancy, [BagItems.Ruby] = GiftKind.Fancy, [BagItems.Diamond] = GiftKind.Fancy,
         };
 
         /// <summary>The shops' gifts (English, Loc.N, as the bag's other things).</summary>

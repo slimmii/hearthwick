@@ -11,6 +11,7 @@ using Godot;
 using Hearthwick.Art;
 using Hearthwick.Dwarves.Model;
 using HP = Hearthwick.Dwarves.Model.HallsPlan;
+using MP = Hearthwick.Dwarves.Model.MinePlan;
 
 namespace Hearthwick.Dwarves
 {
@@ -54,6 +55,7 @@ namespace Hearthwick.Dwarves
                     foreach (float z in new[] { 6f, 108f }) l.Add(new($"End{t}{(s < 0 ? "L" : "R")}{z:0}", b => TerraceEnd(b, s, q, z), true, s, t + 1));
                     if (t < HP.FlightBay.Length) l.Add(new($"Flight{t}{(s < 0 ? "L" : "R")}", b => Flight(b, s, q), true, s, t));
                 }
+            l.AddRange(YardParts());
             l.Add(new("Span", Span, true));
             l.Add(new("Anvil", b => { using (b.PushXf(V(0f, 0f, HP.PlazaZ))) FirstAnvil(b); }, true));
             l.Add(new("Forge", GreatForge, true));
@@ -322,14 +324,23 @@ namespace Hearthwick.Dwarves
             float edge = za < 6f || za >= 108f ? 49f : HP.Face(0) + 0.6f;
             bool Plaza(float x, float z) => x * x + (z - HP.PlazaZ) * (z - HP.PlazaZ) < (HP.PlazaR - 0.3f) * (HP.PlazaR - 0.3f);
             const float inner = HP.RiverX - HP.RiverHalf - 0.55f, outer = HP.RiverX + HP.RiverHalf + 0.55f;
-            // (under everything; under the stair and beside it too)
-            if (!solid) b.Quad(V(-edge, -0.02f, za), V(-inner, -0.02f, za), V(-inner, -0.02f, zb), V(-edge, -0.02f, zb), Joint, Vector3.Up);
             Paves(b, -inner, inner, za, zb, 0f, 1.9f, AvenueC, 91 + k, (x, z) => !Plaza(x, z) && !(z < HP.StairTo && Mathf.Abs(x) < 6.6f) && !(z > 121f && Mathf.Abs(x) < 7f));
             if (!solid) b.Quad(V(-inner, -0.02f, za), V(inner, -0.02f, za), V(inner, -0.02f, zb), V(-inner, -0.02f, zb), Joint, Vector3.Up);
             foreach (int s in Sides)
             {
-                Paves(b, Mathf.Min(s * outer, s * edge), Mathf.Max(s * outer, s * edge), za, zb, 0f, 1.6f, PaveC, 101 + k * 3 + s, (x, z) => Mathf.Abs(x) < HP.HalfAt(z) + 1f && !(z > 106.6f && z < 118.4f && Mathf.Abs(x) < 22.2f));
-                if (!solid) b.Quad(V(s * outer, -0.02f, za), V(s * edge, -0.02f, za), V(s * edge, -0.02f, zb), V(s * outer, -0.02f, zb), Joint, Vector3.Up);
+                void Pave(float x0, float x1, float z0, float z1)
+                {
+                    Paves(b, x0, x1, z0, z1, 0f, 1.6f, PaveC, 101 + k * 3 + s, (x, z) => Mathf.Abs(x) < HP.HalfAt(z) + 1f && !(z > 106.6f && z < 118.4f && Mathf.Abs(x) < 22.2f));
+                    if (!solid) b.Quad(V(x0, -0.02f, z0), V(x1, -0.02f, z0), V(x1, -0.02f, z1), V(x0, -0.02f, z1), Joint, Vector3.Up);
+                }
+                float xa = Mathf.Min(s * outer, s * edge), xb = Mathf.Max(s * outer, s * edge);
+                if (s < 0 && za < 0f)
+                {
+                    // (round the mine's shaft)
+                    const float w = MP.ShaftHalf + 0.3f;
+                    Pave(xa, xb, za, MP.LiftZ - w); Pave(xa, xb, MP.LiftZ + w, zb); Pave(xa, MP.LiftX - w, MP.LiftZ - w, MP.LiftZ + w); Pave(MP.LiftX + w, xb, MP.LiftZ - w, MP.LiftZ + w);
+                }
+                else Pave(xa, xb, za, zb);
                 float r0 = Mathf.Max(za, RiverFrom), r1 = Mathf.Min(zb, RiverTo);
                 if (r1 <= r0) continue;
                 float m = (r0 + r1) / 2f, l = r1 - r0;
@@ -849,6 +860,8 @@ namespace Hearthwick.Dwarves
                 l.Add(new(V(s * 8f, 8f, HP.FounderZ - 14f), "#ffb060", 24f, 3f)); l.Add(new(V(s * 19f, 24f, HP.FounderZ - 15f), "#ffd2a0", 26f, 3f));
                 l.Add(new(V(s * 26f, 30f, 28f), cold, 26f, 1.3f, true)); l.Add(new(V(s * 26f, 30f, 88f), cold, 26f, 1.3f, true));
             }
+            // (the yard: the lift's head, the forge's fire, the stall)
+            l.Add(new(V(MP.LiftX, 2.6f, MP.LiftZ + 3f), warm, 10f, 1.8f)); l.Add(new(V(MP.SmithX + 1.1f, 1.7f, MP.SmithZ - 0.4f), hot, 8f, 2.2f)); l.Add(new(V(MP.SmithX, 2f, MP.SmithZ + 2.8f), warm, 7f, 1.2f, true)); l.Add(new(V(MP.DealerX, 2f, MP.DealerZ + 1.4f), warm, 8f, 1.7f));
             foreach (var c in Chandeliers) l.Add(new(c + V(0f, -1.5f, 0f), warm, 30f, 3.4f));
             foreach (var (y, z) in new[] { (4f, HP.End - 7f), (13f, HP.End - 6f) }) l.Add(new(V(0f, y, z), hot, 26f, 4.5f));
             l.Add(new(V(0f, 10f, HP.End + 3f), hot, 16f, 4f));
@@ -861,7 +874,12 @@ namespace Hearthwick.Dwarves
         /// <summary>The city's floor and its kerbs, as boxes (x0, x1, y0, y1, z0, z1).</summary>
         public static List<(float X0, float X1, float Y0, float Y1, float Z0, float Z1)> HallsBoxes()
         {
-            var l = new List<(float, float, float, float, float, float)> { (-52f, 52f, -1.2f, 0.05f, HP.LandFrom - 2f, HP.End + 2f) };
+            // (the floor, round the mine's shaft)
+            const float x0 = MP.LiftX - MP.ShaftHalf, x1 = MP.LiftX + MP.ShaftHalf, z0 = MP.LiftZ - MP.ShaftHalf, z1 = MP.LiftZ + MP.ShaftHalf;
+            var l = new List<(float, float, float, float, float, float)>
+            {
+                (-52f, 52f, -1.2f, 0.05f, HP.LandFrom - 2f, z0), (-52f, 52f, -1.2f, 0.05f, z1, HP.End + 2f), (-52f, x0, -1.2f, 0.05f, z0, z1), (x1, 52f, -1.2f, 0.05f, z0, z1),
+            };
             foreach (int s in Sides)
             {
                 float x = s * HP.RiverX, w = HP.RiverHalf + 0.56f;

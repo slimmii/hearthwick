@@ -280,10 +280,10 @@ namespace Hearthwick.Dwarves
         }
 
         static Mesh chip;
-        static Mesh Chip { get { if (chip == null) { var b = HoldMeshes.City(); b.Lump(Vector3.Zero, new Vector3(0.09f, 0.07f, 0.08f), Palette.Hex("#8d8179"), 3, 0, 0.3f); chip = b.ToMesh(); } return chip; } }
+        internal static Mesh Chip { get { if (chip == null) { var b = HoldMeshes.City(); b.Lump(Vector3.Zero, new Vector3(0.09f, 0.07f, 0.08f), Palette.Hex("#8d8179"), 3, 0, 0.3f); chip = b.ToMesh(); } return chip; } }
 
         static StandardMaterial3D dust;
-        static CpuParticles3D Dust(Vector3 at, Vector3 box, int n, bool once)
+        internal static CpuParticles3D Dust(Vector3 at, Vector3 box, int n, bool once)
         {
             dust ??= new StandardMaterial3D
             {
@@ -340,7 +340,7 @@ namespace Hearthwick.Dwarves
         {
             if ((lots ??= world.Feature<LotsFeature>()) == null) return;
             lots.StepHalls = PlayerIn;
-            if (lots.Halls.Visible != CameraDeep) lots.Halls.Visible = CameraDeep;
+            if (lots.Halls.Visible != Shown) lots.Halls.Visible = Shown;
             if (!Solid) return;
             if (Built || PlayerIn) WakeHomes(here, dt);
             StepDigs(dt);

@@ -96,6 +96,7 @@ namespace Hearthwick.Agents
             var g = goal();
             if (g == null) { Finish(NavState.Failed, "no such place"); return; }
             Goal = g.Value;
+            byLift = null;
             Within = Math.Max(0.3f, within);
             this.pace = pace;
             this.stopAtWater = stopAtWater;
@@ -154,6 +155,7 @@ namespace Hearthwick.Agents
             (float, float, float) T(Vector3 v) => (v.X, v.Y, v.Z);
             coarse = new List<P2>();
             coarseReached = true; planning = null;
+            if (inside && world.Feature<Dwarves.MineFeature>() is { } mine && (mine.Holds(Me) || into && mine.Holds(Goal)) && PlanMine(mine, city, into)) return;
             if (!inside)
             {
                 // (to the gate first, over the ground)
@@ -164,6 +166,29 @@ namespace Hearthwick.Agents
             if (!into) gated = Gated.Out;
             heights = new List<float>();
             foreach (var (x, y, z) in city.Way(T(Me), into ? T(Goal) : city.GateIn)) { coarse.Add(new P2(x, z)); heights.Add(y); }
+        }
+
+        string byLift;   // on the way to the mine's lift, which goes on from there: what to do then
+
+        /// <summary>In the mine, or on the way there. The lift is between it and the city: one goes as far as that, the rest is the lever's.
+        /// False: a way through the city after all.</summary>
+        bool PlanMine(Dwarves.MineFeature mine, HallsPlan city, bool into)
+        {
+            bool down = mine.Holds(Me), to = into && mine.Holds(Goal);
+            if (down != to)
+            {
+                bool here = mine.LiftIsAt(down ? 1 : 0);
+                Goal = mine.LiftSpot(down ? 1 : 0, here);
+                goalFn = null;
+                Within = Math.Min(Within, 0.8f);
+                byLift = here ? "in the mine's lift: interact pulls the lever, then walk_to again once it has stopped" : "by the bell of the mine's lift, which is away: interact rings for it, then walk_to again";
+            }
+            if (!down) return false;
+            var way = mine.Way(Me, Goal);
+            if (way == null) { Finish(NavState.Failed, "no way there through the rock but by digging (mine_dig). In a hole too deep to climb out of, input_tap skip follows the rope back to the lift"); return true; }
+            heights = new List<float>();
+            foreach (var p in way) { coarse.Add(new P2(p.X, p.Z)); heights.Add(p.Y); }
+            return true;
         }
 
         /// <summary>At the gate, on the way through it: straight on if it stands open. From within it opens by itself; from without
@@ -223,7 +248,7 @@ namespace Hearthwick.Agents
         void Finish(NavState s, string why)
         {
             State = s;
-            Why = why;
+            Why = s == NavState.Arrived && byLift != null ? byLift : why;
             Release();
             planning = null;
         }

@@ -55,6 +55,15 @@ namespace Hearthwick.Trade
             {
                 Loc.N("This goes into the good jar."), Loc.N("Twice a day, before meals. Sorry. Habit."), Loc.N("You look a little pale. All that walking! Sit down for a moment. No? Off you go, then."),
             }, Loc.N("I have used up the last of it, and now there is a queue. Don't run with it, please. But do hurry.")),
+            // (Dwarves/MineFeature.Folk.cs)
+            [Market.Provisioner] = new(new()
+            {
+                Name = "Kaupi", Kin = "dwarf_m", Trade = "brewer", Beard = "spade", Skin = 0, HairColor = 2, EyeColor = 1, Eyes = "ovals", Mouth = "smile", Nose = "none", Blush = true,
+                OutfitColor = 5, OutfitColor2 = 1, PantsColor = 10, ShoeColor = 12, Hat = "none", Extra = "none", Outfit = "tunic", Hair = "bob", Height = 0.97f, Build = 1f, HeadSize = 1f,
+            }, Loc.N("Gems? We sweep those up. What I can't get for love or gold is honey, pumpkins, blackberries, cockles, a fresh mackerel. Bring me something from under the sky, and I'll pay you double."), new[]
+            {
+                Loc.N("Smell that! That's weather, that is."), Loc.N("It'll be gone before the second hammer. Everything from up there is."), Loc.N("And it just grows? By itself? Upwards?"),
+            }),
             [Market.Nerissa] = new(null, Loc.N("You come from up there, where the trees are. Apples! Honey! Nothing like that ever drifts by. Past my window, I mean. I'd pay you double."), new[]
             {
                 Loc.N("It crunches! Nothing at home ever crunches."), Loc.N("Keep the coins, I've plenty. You'd be surprised what people drop overboard."), Loc.N("And this just lies about, up there? And nobody minds?"),

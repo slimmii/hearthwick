@@ -70,6 +70,9 @@ namespace Hearthwick.Agents
             ["gift_give"] = new[] { ("go", "walk up to them yourself (villager_list, resident_list)"), ("open", "the page is for the eye") },
             ["player_trade"] = new[] { ("go", "walk up to them yourself (walk_to their name)") },
             ["rune_touch"] = new[] { ("go", "walk up to the stone's face yourself (rune_list gives where the ones you know of stand)") },
+            ["mine_state"] = new[] { ("go", "walk there yourself (walk_to mine)"), ("pickaxe", "Tinna, the toolsmith, gives you one (walk_to mine_smith, interact)"), ("renew", "the rock closes by itself, in the morning") },
+            ["mine_lift"] = new[] { ("go", "walk into the cage yourself (walk_to mine_gallery goes as far as that)") },
+            ["mine_dig"] = new[] { ("go", "walk up to the block yourself, or dig your way to it (ahead)") },
             ["rune_list"] = new[] { ("all", "the stones you were not told of are for finding: rune_list says where to look") },
         };
 

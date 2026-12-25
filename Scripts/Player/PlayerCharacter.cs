@@ -53,6 +53,9 @@ namespace Hearthwick.Player
         /// <summary>Something in both hands (a snowball): the interact key only reaches what takes it
         /// (IInteractable.WhileHandsFull).</summary>
         public bool HandsFull;
+        /// <summary>Stood in something that carries them (the mine's lift, Dwarves/MineFeature.Lift.cs): puts where they would walk to
+        /// where that is, on its floor and between its sides. Null: on their own feet.</summary>
+        public Func<Vector3, Vector3> Carried;
         public float SwimSpeed = 2.4f, SwimSprintSpeed = 3.8f, SwimSlowSpeed = 1.2f;
         public float JumpSpeed = 6.2f, Gravity = 18f;
         /// <summary>The second jump, in the air (with a front flip), and how long the flip takes.</summary>
@@ -137,6 +140,7 @@ namespace Hearthwick.Player
             // (the breath held under water, by last step's depth and speed)
             AirStep(dt, moveSpeed > DiveSpeed * 1.15f);
             if (climbT >= 0f) { ClimbStep(dt); return; }
+            if (Carried != null) { CarriedStep(dt); return; }
             var cam = w?.Cam;
             bool controls = ControlsEnabled && !GameInput.Typing;
             Vector2 input = controls ? Input.GetVector(Names.Of(GameInput.Left), Names.Of(GameInput.Right), Names.Of(GameInput.Forward), Names.Of(GameInput.Back)) : Vector2.Zero;
@@ -238,6 +242,25 @@ namespace Hearthwick.Player
             }
             rigDrop = Mathf.Lerp(rigDrop, drop, 1f - Mathf.Exp(-dt * 25f));
             Rig.Position = new Vector3(0, rigDrop, 0);
+        }
+
+        /// <summary>In a lift under way: they walk about on its floor, which nothing takes them off.</summary>
+        void CarriedStep(float dt)
+        {
+            bool controls = ControlsEnabled && !GameInput.Typing;
+            var input = controls ? Input.GetVector(Names.Of(GameInput.Left), Names.Of(GameInput.Right), Names.Of(GameInput.Forward), Names.Of(GameInput.Back)) : Vector2.Zero;
+            var wish = GameWorld.Current?.Cam is { } cam ? cam.Forward * -input.Y + cam.Right * input.X : Vector3.Zero;
+            var hv = new Vector3(Velocity.X, 0f, Velocity.Z).Lerp(wish.LimitLength(1f) * WalkSpeed, 1f - Mathf.Exp(-12f * dt));
+            var was = GlobalPosition;
+            GlobalPosition = Carried(was + hv * dt);
+            hv = new Vector3(GlobalPosition.X - was.X, 0f, GlobalPosition.Z - was.Z) / Mathf.Max(dt, 1e-4f);
+            Velocity = hv;
+            if (wish.LengthSquared() > 0.01f) Facing = Mathf.LerpAngle(Facing, Mathf.Atan2(-wish.X, -wish.Z), 1f - Mathf.Exp(-dt * 14f));
+            moveSpeed = hv.Length();
+            Swimming = false; Immersion = 0f; GliderReady = false; airJumped = false;
+            Rig.Rotation = new Vector3(0, Facing, 0);
+            Rig.Position = Vector3.Zero; rigDrop = 0f;
+            Rig.Speed = moveSpeed; Rig.Grounded = true; Rig.VerticalSpeed = 0f; Rig.Swimming = false; Rig.WaterLine = float.NaN;
         }
 
         /// <summary>On land (and wading): runs toward the stick, jumps; deeper water slows it down.</summary>

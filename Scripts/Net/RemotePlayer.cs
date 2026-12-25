@@ -222,6 +222,8 @@ namespace Hearthwick.Net
             var pb = new Vector3(b.X, b.Y, b.Z);
             var pos = pa.DistanceTo(pb) > SnapDistance ? pb : pa.Lerp(pb, t);
             float facing = Mathf.LerpAngle(a.Facing, b.Facing, t);
+            // (in the mine's lift they stand on the floor of our copy of it)
+            if (Dwarves.MineFeature.FloorOfLift(pos) is float lift) pos.Y = lift;
             GlobalPosition = pos;
             var s = t < 0.5f ? a : b;
             // (on rock they lean in against it: Player/PlayerCharacter.Cliff.cs; thrown down by the storm they lie on

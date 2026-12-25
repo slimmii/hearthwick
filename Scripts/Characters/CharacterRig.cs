@@ -16,10 +16,11 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch, Dance }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch, Dance, Mine }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show; a
-    /// snowball carried in both arms, or pushed along the ground in front (Snowmen/: its size in HoldSize).</summary>
-    public enum RigHold { None, Rod, RodBack, RodPull, Show, Carry, Push }
+    /// snowball carried in both arms, or pushed along the ground in front (Snowmen/: its size in HoldSize); a pickaxe
+    /// over the shoulder (Dwarves/MineFeature.cs).</summary>
+    public enum RigHold { None, Rod, RodBack, RodPull, Show, Carry, Push, Pick }
 
     public sealed partial class CharacterRig : Node3D
     {
@@ -54,6 +55,29 @@ namespace Hearthwick.Characters
         /// frame (unscaled; null: held out in front), and whether the rune has woken (a glad face).</summary>
         public Vector3? TouchAt;
         public bool TouchGlad;
+        /// <summary>Swinging a pickaxe (RigPose.Mine): how far through the swing it is (0 .. 1; it falls at SwingHit), set by whoever
+        /// swings it; negative: by the rig's own time (a remote copy). And how far up (+1) or down (-1) the blow goes.</summary>
+        public float Swing = -1f, SwingTilt;
+        public const float SwingTime = 0.62f, SwingHit = 0.62f;
+        public float SwingNow => Swing >= 0f ? Swing : time / SwingTime % 1f;
+        /// <summary>How far up the pick is in the swing: 0 down on the rock .. 1 back over the shoulder.</summary>
+        static float SwingUp(float u) => u < 0.46f ? Mathf.SmoothStep(0f, 1f, u / 0.46f) : u < SwingHit ? 1f - (u - 0.46f) * (u - 0.46f) / ((SwingHit - 0.46f) * (SwingHit - 0.46f)) : 0.07f * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, (u - SwingHit) / 0.2f));
+        /// <summary>Where the pickaxe is that the hands hold (its handle's end the origin, y along it, its point along x), swung or over
+        /// the shoulder.</summary>
+        public Transform3D PickNow()
+        {
+            var fwd = -GlobalBasis.Z.Normalized(); var right = GlobalBasis.X.Normalized();
+            Vector3 along, way, at = HandPosition(1);
+            if (Pose == RigPose.Mine)
+            {
+                float a = Mathf.Lerp(1.75f - 0.45f * SwingTilt, -0.75f, SwingUp(SwingNow));
+                along = Vector3.Up * Mathf.Cos(a) + fwd * Mathf.Sin(a); way = fwd * Mathf.Cos(a) - Vector3.Up * Mathf.Sin(a);
+                at = at.Lerp(HandPosition(-1), 0.5f);
+            }
+            else { along = (Vector3.Up * 0.62f - fwd * 0.74f + right * 0.12f).Normalized(); way = (fwd * 0.62f + Vector3.Up * 0.74f).Normalized(); way = (way - along * way.Dot(along)).Normalized(); }
+            float size = Mathf.Min(1f, GlobalBasis.Scale.Y * 1.15f);
+            return new Transform3D(new Basis(way * size, along * size, way.Cross(along) * size), at - along * 0.26f * size);
+        }
         /// <summary>Gait of a ridden horse 0..1.</summary>
         public float RideBounce;
         /// <summary>The saddle one rides in (RigPose.Ride): how far it has moved from where it is on a horse standing level (metres,
@@ -669,6 +693,16 @@ namespace Hearthwick.Characters
                     skX = 0.3f; capeX = -0.2f;
                     happy = true;
                     break;
+                case RigPose.Mine:
+                {
+                    // both hands on a pickaxe: up over the shoulder, down on the rock (the legs walk on under it)
+                    float up = SwingUp(SwingNow);
+                    aR = Mathf.Lerp(1.12f + 0.4f * SwingTilt, 2.75f, up); aL = aR - 0.1f; aRy = aLy = 0f; aRz = -0.2f; aLz = 0.3f;
+                    eR = Mathf.Lerp(0.28f, 1.05f, up); eL = eR + 0.1f; eRz = eLz = 0f;
+                    bodyPitch = Mathf.Lerp(-0.26f + 0.12f * SwingTilt, 0.12f, up); bodyYaw = Mathf.Lerp(0.05f, -0.12f, up);
+                    headPitch = Mathf.Lerp(0.12f + 0.2f * SwingTilt, -0.02f, up); headYaw = 0f;
+                    break;
+                }
                 case RigPose.Hammer:
                     float hs = Mathf.Sin(time * 9f);
                     aR = 1.5f + hs * 0.75f; aRz = 0.2f;
@@ -707,6 +741,9 @@ namespace Hearthwick.Characters
                     happy = true;
                     break;
                 }
+                case RigHold.Pick:       // a pickaxe over the shoulder, the hand at the end of its handle
+                    aR = 0.42f; aRy = 0f; aRz = 0.1f; eR = 1.75f; eRz = 0f;
+                    break;
                 case RigHold.Push:       // bent over a snowball, pushing it along with both hands
                 {
                     float sz = Mathf.Clamp(HoldSize, 0f, 1f);
@@ -763,7 +800,7 @@ namespace Hearthwick.Characters
             // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
             // a wave mid-stride); in the air, riding or sitting the pose places the hips
             // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
-            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Offer or RigPose.Trance or RigPose.Touch || Pose == RigPose.Dance && Dance.Planted) && swimW <= 0.02f && climbW <= 0.02f;
+            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Mine or RigPose.Offer or RigPose.Trance or RigPose.Touch || Pose == RigPose.Dance && Dance.Planted) && swimW <= 0.02f && climbW <= 0.02f;
             plant = Mathf.MoveToward(plant, planted ? 1f : 0f, ease * 8f);
             freeY = Mathf.Lerp(freeY, bodyY, k);
             freeZ = Mathf.Lerp(freeZ, bodyZ, k);

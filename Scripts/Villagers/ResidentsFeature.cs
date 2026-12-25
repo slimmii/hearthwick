@@ -194,7 +194,7 @@ namespace Hearthwick.Villagers
                 if (r.Rig == null || !IsInstanceValid(r.Lot)) continue;
                 float d = new Vector2(r.GlobalPosition.X - pp.X, r.GlobalPosition.Z - pp.Z).Length();
                 bool rock = r.Lot.Rock;
-                bool show = rock ? halls is { CameraDeep: true } && (r.Away ? !halls.TakenAway(r.GlobalPosition) : !r.Lot.Ghosted && r.Lot.LevelShown(r.Level)) : d < 200f && r.Lot.LevelShown(r.Level);
+                bool show = rock ? halls is { Shown: true } && (r.Away ? !halls.TakenAway(r.GlobalPosition) : !r.Lot.Ghosted && r.Lot.LevelShown(r.Level)) : d < 200f && r.Lot.LevelShown(r.Level);
                 if (r.Visible != show) r.Visible = show;
                 r.Rig.Animate = d < 100f;
                 if (SharedWorld.Follower) { if (show) r.FollowNet(dt); }
