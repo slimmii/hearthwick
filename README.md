@@ -273,8 +273,14 @@ and M shows you where they are. Tomorrow it is something else.
 The traders stand at their wagons, and on your map. Each pays double for what they want, a bagful of each thing a day,
 and half price after that till the morning. What grows round the corner fetches half as well, so it pays to travel. Your
 bag says who wants a thing. At six in the morning everything is back, in other places. What lies about is shared by
-everyone in a game (with more players there is more of it); your coins are your own. There is nothing to spend them on
-yet.
+everyone in a game (with more players there is more of it); your coins are your own.
+
+**Chests and showpieces:** E opens any chest standing in a building: your bag on the left, its 24 pockets on the right, a click
+moves one thing over, Shift+click all of its kind. A chest is open to whoever comes by, until you buy a lock for it
+(150 coins, on the chest's page): then you can lock it, and nobody else gets in. To show something off, buy a
+showpiece in build mode (*Furniture*, the shelf *Showpieces*): a trophy board (120 coins), a plinth (250), a shelf for three
+things (300), a glass case that turns its treasure slowly round (900) or a cabinet for six (2500). What you put there stands for
+everybody to see with your name under it, and only you can take it off. Take the piece away and you get your coins back.
 
 | | worth | fits in the bag | found | wanted by |
 |---|---|---|---|---|
@@ -588,7 +594,7 @@ by default): `tools/stream.sh restart --stream-kbps=4000`.
 With `--mcp` (on by default in `stream.sh` and `dev.sh`), the game runs an MCP server on `127.0.0.1:8767`.
 `.mcp.json` registers it as `hearthwick`, so Claude Code can look (`get_screenshot`), move (`input_hold`,
 `player_teleport`), ride (`horse_mount`), build (`build_room`, `build_template`, `build_fence`, `build_pointer` with the real
-tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), tame a dog (`dog_list`, `dog_tame`, `dog_pet`, `dog_name`), fish (`fish_list`, `fish_cast`, `fish_pull`, `fish_keep`), find and sell (`harvest_list`, `harvest_pick`, `trader_list`, `trader_sell`, `notice_read`), read the journal (`journal_get`, `journal_open`, `journal_note`), move people into houses (`resident_add`, `resident_edit`, `resident_list`, `resident_nav`
+tools, …), herd (`animal_lead`, `gate_set`, `herd_state`), tame a dog (`dog_list`, `dog_tame`, `dog_pet`, `dog_name`), fish (`fish_list`, `fish_cast`, `fish_pull`, `fish_keep`), find and sell (`harvest_list`, `harvest_pick`, `trader_list`, `trader_sell`, `notice_read`), keep and show things (`store_list`, `store_put`, `store_take`, `store_lock`), read the journal (`journal_get`, `journal_open`, `journal_note`), move people into houses (`resident_add`, `resident_edit`, `resident_list`, `resident_nav`
 shows where they can walk), change the time and click any UI button (`ui_list` / `ui_click`). `tools/mcp_call.py` calls the same
 tools from a shell.
 
@@ -633,6 +639,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | diving: going under, the breath, the look under water, running out of air | `Scripts/Player/PlayerCharacter.Dive.cs` (the dive and the breath), `Scripts/Diving/DivingFeature.cs` (`diving`: the underwater look, the air ring, the bubbles, waking up on a beach), `Scripts/World/Beach.cs` (engine-free: where somebody is laid down by the water), `Shaders/caustics.gdshaderinc` (the light on the seabed), `water.gdshader` (its underside) |
 | the mine under Emberhold: its rock, gems, lift and folk | `Scripts/Dwarves/Model/MinePlan.cs` (engine-free: which stone and gem is where, `Gems`), `MinePlan.Rails.cs` (where its rails lie), `MineFeature*.cs` (`mine`; `.Rails.cs`: the track and the carts), `MineRock.cs`, `HoldMeshes.Mine.cs` and `.Rails.cs` (the looks) |
 | the bag: what one carries, its page, things to pick up | `Scripts/Bag/Model/Bag.cs` (engine-free: `BagItems.All`, a new thing is one entry), `BagArt.cs` (its looks), `BagFeature.cs` (`bag`: the file, the key, `Put`), `BagScreen.cs` (the page), `Pickup.cs` (a thing lying in the world: E takes it) |
+| chests and showpieces: keeping things, showing them off, what furniture costs, chests' locks | `Scripts/Storage/Model/Stores.cs` (engine-free: what is in which), `Scripts/Storage/StorageFeature.cs` (`storage`: asking, paying, paying back), `.Looks.cs` (the things standing there), `StoreScreen.cs` (the page), `Scripts/Building/PropMeshes.Show.cs` (the pieces), `PropMeshes.Lock.cs` (the padlock); `Holds`, `Shows` and `Cost` in `Scripts/Building/Model/PropInfos.cs`; sketched in `tools/blender_sketch/showlook.py` |
 | what one finds and sells | `Scripts/Trade/Model/` (engine-free: `Market.cs` the traders and the prices, a new trader is one entry in `Market.Traders`; `Harvest.cs` what lies where on a day, `Harvest.Wild.cs` outside the fields; `TraderSpots.cs` where the wagons stand; `Orchard.cs`), `Scripts/Trade/HarvestFeature.cs` (`harvest`: the finds in the world, who took what), `TradersFeature.cs` (`traders`: the traders, their marks on the map), `TraderFolk.cs` (their looks and what they say), `TradeScreen.cs` (their page), `NoticeFeature.cs` (`notices`) and `NoticeScreen.cs` (what is wanted today, on the notice boards), `TradeMeshes.cs`, `.Finds.cs`, `.Wagons.cs`, `.Notice.cs`; sketched in `tools/blender_sketch/trade.py` |
 | the Crystal of the Sea | `Scripts/Diving/Model/CrystalSpot.cs` (engine-free: where it lies), `Scripts/Diving/SeaCrystalFeature.cs` (`sea_crystal`: the clam, the glint), `SeaCrystalMeshes.cs`; sketched in `tools/blender_sketch/seacrystal.py` |
 | mermaids: turning into one, how they swim, their tails | `Scripts/Diving/MermaidFeature.cs` (`mermaid`: the key, when it works, turning back), `MermaidGlow.cs` (`mermaid_glow`: her light, the plankton, what lights up as she passes), `Scripts/Player/PlayerCharacter.Mermaid.cs` (swimming, leaping), `Scripts/Characters/CharacterRig.Mermaid.cs` (the tail's bones and poses), `CharacterParts.Mermaid.cs` (a new tail, pattern, top or headpiece is one entry); sketched in `tools/blender_sketch/mermaid.py` |

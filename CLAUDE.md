@@ -157,6 +157,28 @@ README.md has the overview, controls and the extension points.
   (`Swaps.cs`) check it. MCP `player_trade` (`with`, `go`), `player_trade_offer` (`item`, `count` more, `take`,
   `coins` in all), `player_trade_agree` (`yes`, `wait`), `player_trade_close`, `game_state.player_trade`.
   An AI agent hears of a trade as it hears the chat (`AgentFeature.HearTrade`), stops walking and turns to them.
+- **Chests and showpieces** (`Storage/`): furniture that keeps things. A chest (`PropInfo.Holds` pockets: `chest`, `clam_chest`,
+  `dwarf_chest`, 24) opens with E to anybody, a bagful (`BagItem.Max`) to a pocket. A showpiece (`PropInfo.Shows` places: the trophy
+  board, the plinth, the shelf, the glass case, the cabinet) shows one thing a place under the name of who put it there, and only they
+  take it off. Showpieces are the one furniture that costs coins (`PropInfo.Cost`; the plinth and the case are `Anywhere`: offered on land,
+  at sea and in rock alike).
+  *Locks*: a chest is everybody's till somebody buys a lock for it on its page (`Stores.LockCost`, a `ChestLock`: whose, what they paid,
+  `Shut`), one to a chest, and only they turn it. While it is locked nobody else gets in (`Barred`, `ShutOut`) or sees what is in it, but
+  whoever has things of their own in there still takes those out. The chest gone, the lock is paid back (`DropLock`); an empty one may be
+  taken away by anybody. A lock is told and saved as a store of its own (`Stores.LockKey`), asked for with `store_do` (`fit`, `lock`,
+  `unlock`). The padlock on the chest, shut or hanging open, is `PropMeshes.Lock.cs` (`LockSpots`: a new chest needs its own).
+  What is `BagItem.Bound` goes into neither. `Model/Stores.cs` (engine-free) is what is in them all, by lot and `Prop` id.
+  The authority keeps it, saved with the world (requests `store_do`; events `store_did` to who asked, `store`, `stores`, `store_shown`:
+  docs/multiplayer.md): what is put in leaves the bag when asked and comes back if it is refused, what is taken goes into the bag
+  only once granted, so there is never a second one. Buying is `LotsFeature.Settle`, asked for every edit a player makes (build
+  mode, its undo, the MCP): it compares the furniture before and after, says no (a `Refusal`) without the coins or while a chest
+  that would go has things in it, and pays. `Prop.Buyer` (a `Bag.Key`: people go by their bag here, not by their name) gets the
+  coins back when a showpiece goes, whoever removes it, and what stood on it goes back to its owner; for somebody who is away both
+  wait in the world (`Stores.Owed`, `Claim`). A new showpiece is an entry in `PropInfos`, a mesh in `PropMeshes.Show.cs` with its
+  `ShowSpots` (and `ShowPlates` for the names; counted row by row from the top, from the viewer's left); a new chest needs `Holds` and a `LockSpots`.
+  `StorageFeature.Looks.cs` stands the things there (`BagArt.Make`), `StoreScreen.cs` is the page. Deed `on_show`. Sketched in
+  `tools/blender_sketch/showlook.py`. MCP: `store_list` (`within`, `lot`, `all`), `store_put` (`item`, `count`, `store`, `at`, `go`),
+  `store_take`, `store_lock` (`buy`, `locked`, `go`), `store_open`, `game_state.storage`; `build_prop` with a showpiece needs `bag_put` `coins` first.
 - **Rune stones** (`Runestones/`): twenty-four menhirs, each with a rune of its own (`Model/Runes.cs`, engine-free: `Runes.All`,
   strokes in the rune's units in the order they were cut and light; the name is the rune's own in every language, the
   meaning, `Where` and saying are English through `Loc`; the blender sketch's `RUNES` mirrors it). One per `RuneSetting`

@@ -74,7 +74,10 @@ namespace Hearthwick.Agents
             "player_trade_offer puts things from your bag (bag_list) and coins in, player_trade_agree agrees (any change takes both " +
             "agreements back; once both agree the bags swap), player_trade_close ends it. Someone may open one with you: you " +
             "hear it as you hear the chat, and again when they change something or agree (game_state's player_trade has it all). " +
-            "Look at both sides before you agree, answer them while it is open, and close it rather than walk off. Be kind in chat: other players may be children.";
+            "Look at both sides before you agree, answer them while it is open, and close it rather than walk off. " +
+            "Keeping and showing things: a chest in a house (build_prop chest) holds what your bag has no room for, and a showpiece (show_board, show_plinth, " +
+            "show_shelf, show_case, show_cabinet: build_prop, paid with your coins, build_catalog has the prices) shows off your best finds under your name; " +
+            "store_list says what is where, store_put and store_take move things when you stand by it. What others put in a chest is theirs: ask before you take it, or buy a lock for your own chest (store_lock) and lock it. Be kind in chat: other players may be children.";
 
         public const string Instructions =
             "Hearthwick: join the game first: join with a name (and a look_seed or appearance if you like). You then have a body in " +

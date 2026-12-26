@@ -407,6 +407,7 @@ static partial class Program
         FriendChecks();
         MoonChecks();
         SwapChecks();
+        StoreChecks();
         RuneChecks();
         SkyChecks();
         World();

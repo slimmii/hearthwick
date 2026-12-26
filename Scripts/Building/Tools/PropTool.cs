@@ -33,7 +33,7 @@ namespace Hearthwick.Building
         }
 
         /// <summary>What the lot can have at all: on the seabed what is made for it, and the stairs; on land never that; in the rock of the halls the dwarves' own as well, and nothing of a garden.</summary>
-        bool Fits(PropInfo p) => Lot.Sea ? p.Sea || p.Stairs : Lot.Rock ? !p.Sea && p.Place != PropPlace.Outdoor : !p.Sea && !p.Rock;
+        bool Fits(PropInfo p) => p.Anywhere || (Lot.Sea ? p.Sea || p.Stairs : Lot.Rock ? !p.Sea && p.Place != PropPlace.Outdoor : !p.Sea && !p.Rock);
 
         /// <summary>(nothing grows in the rock)</summary>
         public override bool Offered(LotNode lot) => !lot.Rock || Group != BuildTools.Garden;
@@ -143,7 +143,13 @@ namespace Hearthwick.Building
                 p.Chips(shelves.Select(s => (s.Icon, Loc.T(s.Name), s.Id == shelf, (System.Action)(() => { shelf = s.Id; p.Top(); }))));
             var grid = p.Cards(3);
             foreach (var i in stock.Where(i => i.Category == shelf).OrderByDescending(i => i.Rock))   // (in the halls the dwarves' own first)
-                grid.Card(Loc.T(i.Name), BuildPictures.Prop(i.Id, C.PropColor), i.Id == Held, () => Hold(i.Id), hint: $"{Loc.T(i.Name)}\n{i.W} × {i.D}, {Where(i)}");
+                grid.Card(Loc.T(i.Name), BuildPictures.Prop(i.Id, C.PropColor), i.Id == Held, () => Hold(i.Id), small: i.Cost > 0 ? Loc.F("{0} coins", i.Cost) : null,
+                    hint: $"{Loc.T(i.Name)}\n{i.W} × {i.D}, {Where(i)}" + (i.Cost > 0 ? "\n" + Loc.F("Costs {0} coins", i.Cost) : ""));
+            if (stock.Any(i => i.Category == shelf && i.Shows > 0))
+            {
+                p.Note(Loc.F("For showing off the best things you found: put one up, walk up to it and press {0}. These are paid with your own coins ({1} in your purse), and you get them back if it goes.",
+                    PlayerAction.CapText(GameInput.Interact), GameWorld.Current.Feature<Bags.BagFeature>()?.Bag.Coins ?? 0));
+            }
             if (Group == BuildTools.Rooms) StairNotes(p);
             p.Foot();
             p.Section(Loc.T("Colour"));

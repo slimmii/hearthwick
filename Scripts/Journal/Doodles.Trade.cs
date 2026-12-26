@@ -394,6 +394,20 @@ namespace Hearthwick.Journal
                     k.Fill(Timber, 10f, false, 0.12f, 0.64f, 0.88f, 0.64f, 0.88f, 0.75f, 0.12f, 0.75f);
                     foreach (var (x, c) in new[] { (0.3f, "#f08a2c"), (0.5f, "#8e4a94"), (0.68f, "#e0453a") }) { k.E(x, 0.58f, 0.05f, 0.05f); k.FillE(Palette.Hex(c), -40f, x, 0.58f, 0.05f, 0.05f); }
                     return true;
+                case "on_show":
+                    // a gem on its cushion on a plinth, shining
+                    k.L(0.5f, 0.14f, 0.36f, 0.27f, 0.5f, 0.47f, 0.64f, 0.27f, 0.5f, 0.14f);
+                    k.C(0.29f, 0.53f, 0.5f, 0.46f, 0.71f, 0.53f); k.C(0.29f, 0.53f, 0.5f, 0.61f, 0.71f, 0.53f);
+                    k.L(0.25f, 0.61f, 0.75f, 0.61f, 0.73f, 0.68f, 0.27f, 0.68f, 0.25f, 0.61f);
+                    k.L(0.34f, 0.69f, 0.36f, 0.88f); k.L(0.66f, 0.69f, 0.64f, 0.88f);
+                    k.L(0.25f, 0.89f, 0.75f, 0.89f, 0.78f, 0.96f, 0.22f, 0.96f, 0.25f, 0.89f);
+                    if (!done) return true;
+                    k.L(0.36f, 0.27f, 0.64f, 0.27f); k.L(0.44f, 0.27f, 0.5f, 0.46f); k.L(0.56f, 0.27f, 0.5f, 0.46f);
+                    foreach (float x in new[] { 0.43f, 0.5f, 0.57f }) k.L(x, 0.71f, x, 0.87f);
+                    k.L(0.2f, 0.1f, 0.28f, 0.16f); k.L(0.8f, 0.1f, 0.72f, 0.16f); k.L(0.5f, 0.01f, 0.5f, 0.08f); k.L(0.16f, 0.31f, 0.25f, 0.3f); k.L(0.84f, 0.31f, 0.75f, 0.3f);
+                    k.Fill(Palette.Hex("#6fb7d6"), -40f, false, 0.5f, 0.15f, 0.37f, 0.27f, 0.5f, 0.45f, 0.63f, 0.27f);
+                    k.Fill(Palette.Hex("#c0394f"), 40f, true, 0.31f, 0.53f, 0.5f, 0.48f, 0.69f, 0.53f, 0.5f, 0.59f);
+                    return true;
                 case "swap":
                     // two parcels changing hands: one goes over, the other comes back under
                     k.L(0.02f, 0.33f, 0.37f, 0.29f, 0.4f, 0.63f, 0.05f, 0.66f, 0.02f, 0.33f);

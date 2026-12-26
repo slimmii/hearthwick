@@ -109,7 +109,8 @@ same keys a player would.
     goes round houses, fences, props and people (`Model/GridRoute.cs`: A* and line-of-sight smoothing)
 
   It then steers by holding keys: the camera's yaw toward the next point and `move_forward` (sprint and walk for the
-  pace). On horseback it steers with left and right, as a rider does. When stuck, it jumps, marks the cell blocked,
+  pace). On horseback (`Navigator.Ride.cs`) it goes the way a whistled horse would (`HorseWay`: fords, bridges, round deep water),
+  turns on the spot to what lies behind and takes the reins in before a corner, and stops within 3 m, as near as a horse gets. When stuck, it jumps, marks the cell blocked,
   replans with wider margins, and finally takes a detour on the coarse map. Long walks go on in the background: `walk_to`
   returns after `wait_s`, and calling it again with no arguments keeps waiting.
 - **No teleports.** `PlayerCharacter.Teleport` checks `AgentMode.Guard` while a tool's code runs: it refuses a jump of
@@ -123,7 +124,8 @@ same keys a player would.
     build mode on; `gate_set` within 4 m; `plot_create` within 40 m; `fire_make` within 5 m.
   - The tools that used to teleport walk instead (`AgentTools.Fair`). `train_board` walks onto the platform, presses E at
     the timetable and waits; others are `cablecar_ride`, `horse_mount`, `seat_sit`, `cliff_find go`, `become`, `dog_tame`,
-    `animal_lead fetch`, `guitar_play`, `fire_rest` and `fish_cast`.
+    `animal_lead fetch`, `guitar_play`, `fire_rest` and `fish_cast`. Chests and showpieces go by hand: `store_put`,
+    `store_take` and `store_lock` only within reach of one (no `go`), `store_list` without `all`.
   - A tool the policy has not reviewed is logged at start (`AgentMode.Unreviewed`). When a feature adds an MCP tool, put
     it in `reviewed`, `Hidden`, a check or a walked version.
 

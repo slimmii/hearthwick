@@ -257,14 +257,28 @@ namespace Hearthwick.Building
             h.Redo.Clear();
         }
 
+        /// <summary>Why the last undo or redo was refused (null: it was not).</summary>
+        public Refusal? WhyNot { get; private set; }
+        static Refusal? Settle(LotNode lot, IReadOnlyList<(long, string)> had) => GameWorld.Current.Feature<LotsFeature>()?.Settle?.Invoke(lot, had);
+
         public bool Undo(LotNode lot) => Step(lot, Hist(lot).Undo, Hist(lot).Redo);
         public bool Redo(LotNode lot) => Step(lot, Hist(lot).Redo, Hist(lot).Undo);
 
         bool Step(LotNode lot, List<JsonObject> from, List<JsonObject> to)
         {
+            WhyNot = null;
             if (from.Count == 0) return false;
-            to.Add(lot.Model.ToJson());
+            var was = lot.Model;
             lot.Model = LotModel.FromJson(from[^1]);
+            // (it may bring back what has to be paid again, or take away a chest that has something in it by now)
+            if (Settle(lot, LotsFeature.Furniture(was)) is Refusal no)
+            {
+                lot.Model = was;
+                WhyNot = no;
+                Say(no.Shown);
+                return false;
+            }
+            to.Add(was.ToJson());
             from.RemoveAt(from.Count - 1);
             lot.Rebuild();
             Events.Emit(Events.LotChanged, lot);
@@ -283,10 +297,12 @@ namespace Hearthwick.Building
         {
             if (Lot == null) return false;
             var before = Lot.Model.ToJson();
+            var had = LotsFeature.Furniture(Lot.Model);
             int refused = Refused(Lot.Model);
             bool ok;
             try { ok = op(Lot.Model); }
             catch (Exception e) { GD.PrintErr($"[build] {e}"); ok = false; }
+            if (ok && Settle(Lot, had) is Refusal no) (ok, failMessage) = (false, no.Shown);
             if (!ok)
             {
                 Lot.Model = LotModel.FromJson(before);

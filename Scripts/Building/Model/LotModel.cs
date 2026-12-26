@@ -61,6 +61,7 @@ namespace Hearthwick.Building.Model
         public string Id;
         public int Level, X, Z, Rot;
         public int Color = -1;         // variant colour (Palette.Fabric), -1 = the prop's own
+        public string Buyer;           // whoever paid for it (Bag.Key), where it costs something (PropInfo.Cost); else null
     }
 
     public sealed partial class LotModel
@@ -524,7 +525,11 @@ namespace Hearthwick.Building.Model
                 ops.Add(new JsonObject { ["edge"] = e.ToString(), ["kind"] = o.Kind, ["style"] = o.Style, ["color"] = o.Color });
             var props = new JsonArray();
             foreach (var p in Props)
-                props.Add(new JsonObject { ["uid"] = p.Uid, ["id"] = p.Id, ["level"] = p.Level, ["x"] = p.X, ["z"] = p.Z, ["rot"] = p.Rot, ["color"] = p.Color });
+            {
+                var pn = new JsonObject { ["uid"] = p.Uid, ["id"] = p.Id, ["level"] = p.Level, ["x"] = p.X, ["z"] = p.Z, ["rot"] = p.Rot, ["color"] = p.Color };
+                if (p.Buyer != null) pn["buyer"] = p.Buyer;
+                props.Add(pn);
+            }
             var fences = new JsonArray();
             foreach (var (e, f) in Fences.OrderBy(k => k.Key.ToString()))
                 fences.Add(new JsonObject { ["edge"] = e.ToString(), ["gate"] = f.Gate, ["open"] = f.Open, ["color"] = f.Color, ["style"] = f.Style });
@@ -589,7 +594,7 @@ namespace Hearthwick.Building.Model
                     m.Props.Add(new Prop
                     {
                         Uid = (long?)pn["uid"] ?? 0, Id = (string)pn["id"], Level = (int?)pn["level"] ?? 0, X = (int)pn["x"], Z = (int)pn["z"],
-                        Rot = (int?)pn["rot"] ?? 0, Color = (int?)pn["color"] ?? -1,
+                        Rot = (int?)pn["rot"] ?? 0, Color = (int?)pn["color"] ?? -1, Buyer = (string)pn["buyer"],
                     });
                 }
             if (o["fences"] is JsonArray fences)

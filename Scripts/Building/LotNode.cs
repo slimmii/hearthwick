@@ -280,6 +280,11 @@ namespace Hearthwick.Building
         /// <summary>The prop left out of the picture (0: none), and which model its floor was drawn for.</summary>
         long hidden;
 
+        /// <summary>The piece of furniture build mode's hand has right now (0: none).</summary>
+        public long HeldProp => hidden;
+        /// <summary>What a floor's things hang under: shown and hidden with it (null: a home in the rock that sleeps).</summary>
+        public Node3D LevelNode(int level) => level >= 0 && level < levelNodes.Count ? levelNodes[level] : null;
+
         /// <summary>Leaves one piece of furniture out of the picture (build mode's hand has it), until EndLook or the next
         /// Rebuild. Its collision and the model stay as they are.</summary>
         public void HideProp(long uid)
@@ -514,7 +519,7 @@ namespace Hearthwick.Building
         static Font signFont, riderFont;
 
         /// <summary>A bold serif for the lettering (the first of these system fonts there is, else the default font).</summary>
-        static Font SignFont => signFont ??= new SystemFont
+        internal static Font SignFont => signFont ??= new SystemFont
         {
             FontNames = new[] { "Georgia", "C059", "Century Schoolbook L", "DejaVu Serif", "Liberation Serif", "FreeSerif", "serif" },
             FontWeight = 700, MultichannelSignedDistanceField = true, MsdfPixelRange = 12, AllowSystemFallback = true,
