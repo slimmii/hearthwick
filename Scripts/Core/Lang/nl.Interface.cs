@@ -243,7 +243,7 @@ namespace Hearthwick
             ("Give a gift", "Een cadeau geven"),
             ("Read", "Lezen"),
             ("Sell", "Verkopen"),
-            ("Buy gifts", "Cadeaus kopen"),
+            ("See the wares", "De waren bekijken"),
             ("Notice board", "Prikbord"),
             ("Snowball", "Sneeuwbal"),
             ("Rune stone", "Runensteen"),

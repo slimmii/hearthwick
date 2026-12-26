@@ -190,7 +190,7 @@ namespace Hearthwick.Boats
                 // taking the oars again ends the drift (and the tune)
                 if (Drifting && (Mathf.Abs(fwd) > 0.1f || Mathf.Abs(steer) > 0.1f)) { Drifting = false; Rider.Strumming = false; }
             }
-            R.Step(ref Motion, fwd, steer, fast, slow, Rider?.Hindered ?? 0f, dt);
+            R.Step(ref Motion, fwd, steer, fast, slow, Rider?.Hindered ?? 0f, dt, Rider?.Fed(Cooking.Model.Boost.Arms) ?? 0f);
             Yaw += Motion.Turn * dt;
             if (Drifting) Drift(w, dt);
             else drift = drift.Lerp(Vector3.Zero, 1f - Mathf.Exp(-dt * 0.8f));

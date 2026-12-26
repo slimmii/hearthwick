@@ -80,7 +80,7 @@ namespace Hearthwick.Friends.Model
 
         public static bool Giftable(BagItem i) => KindOf(i) != null;
         /// <summary>Bought in a shop (a whole gift), rather than found or caught (half).</summary>
-        public static bool Bought(BagItem i) => i != null && i.Cost > 0;
+        public static bool Bought(BagItem i) => i != null && i.Cost > 0 && KindOf(i) != null;
         /// <summary>The shops' two of a kind, the cheaper first.</summary>
         public static string[] Of(GiftKind k) => bought[k];
         public static IEnumerable<string> AllBought => Kinds.SelectMany(k => bought[k]);

@@ -14,6 +14,7 @@
 // the paraglider flown in PlayerCharacter.Glide.cs (Space in the air, with the ground well below, opens it in place of the flip).
 using System;
 using Godot;
+using Hearthwick.Cooking.Model;
 using Hearthwick.Characters;
 using Hearthwick.Core;
 using Hearthwick.World;
@@ -138,7 +139,7 @@ namespace Hearthwick.Player
             var w = GameWorld.Current;
             if (FaintStep(dt)) return;
             // (the breath held under water, by last step's depth and speed)
-            AirStep(dt, moveSpeed > DiveSpeed * 1.15f);
+            AirStep(dt, moveSpeed > DiveSpeed * 1.15f * (1f + Fed(Boost.Swim)));
             if (climbT >= 0f) { ClimbStep(dt); return; }
             if (Carried != null) { CarriedStep(dt); return; }
             var cam = w?.Cam;
@@ -270,6 +271,7 @@ namespace Hearthwick.Player
             float speed = RunSpeed;
             if (sprint) speed = SprintSpeed;
             if (slow) speed = WalkSpeed;
+            speed *= 1f + Fed(Boost.Walk);
             // knee deep and more: wading slows down to half
             speed *= Mathf.Lerp(1f, 0.5f, Mathf.SmoothStep(0.25f, 0.85f, wade));
             // (against the storm's wind)
@@ -311,7 +313,7 @@ namespace Hearthwick.Player
             if (ledgeIn <= 0f) { ledgeIn = 0.1f; Ledge = Mermaid ? null : FindLedge(water); }
             if (jump && Ledge is Vector3 to) { StartClimb(to, water); return; }
 
-            float speed = (Mermaid ? (sprint ? MerTopSprint : MerTopSpeed) : sprint ? SwimSprintSpeed : slow ? SwimSlowSpeed : SwimSpeed) * (1f - 0.5f * Hindered);
+            float speed = (Mermaid ? (sprint ? MerTopSprint : MerTopSpeed) : sprint ? SwimSprintSpeed : slow ? SwimSlowSpeed : SwimSpeed) * (1f - 0.5f * Hindered) * (1f + Fed(Boost.Swim));
             float amount = wish.Length();
             float along = 0f;
             if (amount > 0.01f)

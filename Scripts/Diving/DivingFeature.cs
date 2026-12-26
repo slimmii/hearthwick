@@ -243,7 +243,7 @@ namespace Hearthwick.Diving
             return new JsonObject
             {
                 ["diving"] = p.Diving, ["swimming"] = p.Swimming, ["deep_here"] = p.DeepHere, ["depth"] = Math.Round(p.DiveDepth, 2),
-                ["deepest"] = Math.Round(Deepest, 1), ["air"] = Math.Round(p.Air, 3), ["air_seconds"] = Math.Round(p.Air * PlayerCharacter.AirTime, 1),
+                ["deepest"] = Math.Round(Deepest, 1), ["air"] = Math.Round(p.Air, 3), ["air_seconds"] = Math.Round(p.Air * PlayerCharacter.AirTime * (1f + p.Fed(Cooking.Model.Boost.Breath)), 1),
                 ["holding_breath"] = p.HoldingBreath, ["bottom"] = float.IsNaN(water) ? null : Math.Round(water - w.Terrain.HeightAt(g), 2),
                 ["camera_under"] = w.Time.Submerged > 0f, ["camera_depth"] = Math.Round(w.Time.SubmergedDepth, 2),
                 ["phase"] = Phase.ToString(), ["fainted"] = p.Fainted, ["washed_up_at"] = WashedUpAt is Vector3 u ? McpCtx.V3(u) : null,

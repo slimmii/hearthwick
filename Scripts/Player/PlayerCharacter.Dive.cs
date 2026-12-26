@@ -9,6 +9,7 @@
 // with the head out of the water. Out of air, Diving/DivingFeature.cs takes over: the dark, and waking up on a beach.
 using System;
 using Godot;
+using Hearthwick.Cooking.Model;
 using Hearthwick.Core;
 
 namespace Hearthwick.Player
@@ -84,7 +85,7 @@ namespace Hearthwick.Player
             wish += Vector3.Up * ((up ? 1f : 0f) - (down ? 1f : 0f));
             if (wish.LengthSquared() > 1f) wish = wish.Normalized();
 
-            float speed = (Mermaid ? (sprint ? MerSprintSpeed : MerSpeed) : sprint ? DiveSprintSpeed : DiveSpeed) * (1f - 0.5f * Hindered);
+            float speed = (Mermaid ? (sprint ? MerSprintSpeed : MerSpeed) : sprint ? DiveSprintSpeed : DiveSpeed) * (1f - 0.5f * Hindered) * (1f + Fed(Boost.Swim));
             var flat = new Vector3(wish.X, 0, wish.Z);
             if (flat.LengthSquared() > 0.0025f)
                 Facing = Mathf.LerpAngle(Facing, Mathf.Atan2(-flat.X, -flat.Z), 1f - Mathf.Exp(-dt * (Mermaid ? 5.5f : 4.5f)));
@@ -109,7 +110,7 @@ namespace Hearthwick.Player
         void AirStep(float dt, bool sprint)
         {
             HoldingBreath = Diving && !Mermaid && Immersion > 1.05f * Rig.Scale.Y;
-            if (HoldingBreath) Air = Math.Max(0f, Air - dt / AirTime * (sprint ? AirSprint : 1f));
+            if (HoldingBreath) Air = Math.Max(0f, Air - dt / (AirTime * (1f + Fed(Boost.Breath))) * (sprint ? AirSprint : 1f));
             else Air = Math.Min(1f, Air + dt / AirBack);
         }
 

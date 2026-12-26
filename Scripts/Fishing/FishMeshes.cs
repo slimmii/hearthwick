@@ -178,7 +178,7 @@ namespace Hearthwick.Fishing
         static float Sin(float a) => Mathf.Sin(a);
         static float Cos(float a) => Mathf.Cos(a);
 
-        static void Build(MeshBuilder b, FishSpecies s, bool rich)
+        internal static void Build(MeshBuilder b, FishSpecies s, bool rich)
         {
             float deep = s.Deep, wide = s.Wide, fork = s.Fork;
             Color back = C(s.Back), side = C(s.Side), belly = C(s.Belly), fins = C(s.Fins), mark = C(s.Mark), tips = fins.Lightened(0.22f);

@@ -60,6 +60,7 @@ Informal and warm: *je* / *jij*, never *u*. Short sentences, the cozy tone of th
 | drive (a train, a cable car) / throttle | besturen / gashendel |
 | cable car / cabin / valley station / summit station | kabelbaan / gondel / dalstation / bergstation |
 | campfire / log | kampvuur / boomstam |
+| cooking / pan / dish / helping / herb | koken / pan / gerecht / portie / kruid |
 | fishing / cast / float / bite / line / rod | vissen / uitwerpen / dobber / beet / lijn / hengel |
 | cave / chasm / pillar / den / grotto | grot / kloof / pilaar / hol / grot (achter de kloof) |
 | polar bear / mountain goat | ijsbeer / berggeit |

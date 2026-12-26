@@ -800,6 +800,57 @@ namespace Hearthwick.Journal
                     k.Fill(wood, 50f, false, 0.16f, 0.82f, 0.8f, 0.64f, 0.84f, 0.72f, 0.2f, 0.9f);
                     break;
                 }
+                case "cook_pan":
+                    // a pan on its long handle over a few flames, and it steams
+                    k.L(0.08f, 0.5f, 0.5f, 0.5f, 0.46f, 0.64f, 0.14f, 0.64f, 0.08f, 0.5f); k.L(0.5f, 0.53f, 0.92f, 0.42f); k.L(0.5f, 0.57f, 0.93f, 0.46f); k.L(0.92f, 0.42f, 0.93f, 0.46f);
+                    foreach (float x in new[] { 0.18f, 0.3f, 0.42f }) k.C(x, 0.92f, x - 0.06f, 0.84f, x + 0.01f, 0.7f, x + 0.05f, 0.82f, x, 0.92f);
+                    if (!done) break;
+                    k.E(0.2f, 0.47f, 0.045f, 0.035f); k.E(0.31f, 0.46f, 0.05f, 0.04f); k.E(0.41f, 0.47f, 0.04f, 0.035f);
+                    foreach (float x in new[] { 0.2f, 0.31f, 0.42f }) k.C(x, 0.38f, x - 0.05f, 0.3f, x + 0.05f, 0.2f, x, 0.1f);
+                    k.Fill(grey, -40f, false, 0.08f, 0.5f, 0.5f, 0.5f, 0.46f, 0.64f, 0.14f, 0.64f);
+                    foreach (float x in new[] { 0.18f, 0.3f, 0.42f }) k.FillE(Palette.Hex("#f78f2a"), 40f, x, 0.83f, 0.045f, 0.09f);
+                    k.FillE(Palette.Hex("#e8892e"), 40f, 0.31f, 0.46f, 0.05f, 0.04f);
+                    break;
+                case "bowl":
+                    // a bowl of something hot, a spoon standing in it
+                    k.E(0.5f, 0.5f, 0.34f, 0.09f); k.C(0.16f, 0.5f, 0.2f, 0.74f, 0.36f, 0.86f, 0.5f, 0.87f, 0.64f, 0.86f, 0.8f, 0.74f, 0.84f, 0.5f);
+                    k.L(0.38f, 0.87f, 0.36f, 0.93f, 0.64f, 0.93f, 0.62f, 0.87f); k.L(0.6f, 0.5f, 0.82f, 0.16f); k.L(0.64f, 0.5f, 0.86f, 0.18f);
+                    if (!done) break;
+                    k.C(0.3f, 0.36f, 0.24f, 0.28f, 0.36f, 0.2f, 0.3f, 0.1f); k.C(0.46f, 0.34f, 0.4f, 0.26f, 0.52f, 0.18f, 0.46f, 0.08f);
+                    k.FillE(Palette.Hex("#e8892e"), -40f, 0.5f, 0.5f, 0.32f, 0.08f);
+                    k.Fill(wood, 40f, true, 0.16f, 0.54f, 0.2f, 0.74f, 0.36f, 0.86f, 0.5f, 0.87f, 0.64f, 0.86f, 0.8f, 0.74f, 0.84f, 0.54f, 0.5f, 0.6f);
+                    break;
+                case "feast":
+                {
+                    // a board with a fish, a pumpkin and an apple on it
+                    k.L(0.04f, 0.74f, 0.96f, 0.74f, 0.96f, 0.82f, 0.04f, 0.82f, 0.04f, 0.74f);
+                    k.C(0.42f, 0.62f, 0.54f, 0.48f, 0.7f, 0.5f, 0.82f, 0.6f, 0.68f, 0.72f, 0.54f, 0.72f, 0.42f, 0.62f); k.L(0.81f, 0.6f, 0.94f, 0.5f, 0.92f, 0.7f, 0.81f, 0.61f);
+                    k.E(0.24f, 0.56f, 0.17f, 0.17f); k.E(0.24f, 0.56f, 0.07f, 0.17f); k.L(0.24f, 0.39f, 0.27f, 0.29f);
+                    k.E(0.56f, 0.38f, 0.08f, 0.08f); k.L(0.56f, 0.3f, 0.59f, 0.22f);
+                    if (!done) break;
+                    k.Dot(0.51f, 0.58f, 0.014f);
+                    k.FillE(Palette.Hex("#f08c2e"), -40f, 0.24f, 0.56f, 0.17f, 0.17f); k.FillE(red, 40f, 0.56f, 0.38f, 0.08f, 0.08f);
+                    k.Fill(blue, 40f, true, 0.42f, 0.62f, 0.54f, 0.48f, 0.7f, 0.5f, 0.82f, 0.6f, 0.68f, 0.72f, 0.54f, 0.72f);
+                    k.Fill(wood, -40f, false, 0.04f, 0.74f, 0.96f, 0.74f, 0.96f, 0.82f, 0.04f, 0.82f);
+                    break;
+                }
+                case "herbs":
+                {
+                    // a bunch of herbs tied with string
+                    var tips = new[] { (0.16f, 0.24f), (0.34f, 0.12f), (0.52f, 0.08f), (0.7f, 0.14f), (0.86f, 0.28f) };
+                    foreach (var (x, y) in tips) { k.C(0.5f, 0.66f, 0.5f + (x - 0.5f) * 0.5f, 0.44f, x, y); k.L(0.5f, 0.66f, 0.5f - (x - 0.5f) * 0.4f, 0.94f); }
+                    k.E(0.5f, 0.66f, 0.07f, 0.035f);
+                    if (!done) break;
+                    foreach (var (x, y) in tips)
+                        for (int i = 0; i < 3; i++)
+                        {
+                            float u = 0.35f + 0.24f * i, cx = Mathf.Lerp(0.5f + (x - 0.5f) * 0.4f, x, u), cy = Mathf.Lerp(0.5f, y, u);
+                            foreach (int s in new[] { -1, 1 }) { k.E(cx + s * 0.04f, cy, 0.03f, 0.018f); k.FillE(Palette.Hex("#5f9a4b"), 40f * s, cx + s * 0.04f, cy, 0.03f, 0.018f); }
+                        }
+                    k.C(0.44f, 0.67f, 0.3f, 0.6f, 0.3f, 0.74f, 0.44f, 0.68f); k.C(0.56f, 0.67f, 0.7f, 0.6f, 0.7f, 0.74f, 0.56f, 0.68f);
+                    foreach (var (x, y) in tips) k.FillE(Palette.Hex("#8a6fd0"), 40f, x, y, 0.035f, 0.035f);
+                    break;
+                }
                 case "paraglider":
                     // the glider seen from below: a sail on its poles, ragged behind, the triangle under it and somebody
                     // hanging on its bar

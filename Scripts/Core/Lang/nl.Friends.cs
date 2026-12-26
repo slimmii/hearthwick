@@ -110,8 +110,8 @@ namespace Hearthwick
             ("Give it to {0}", "Geef het aan {0}"),
 
             // the shops (Friends/ShopsFeature.cs, ShopScreen.cs)
-            ("{0}, gifts", "{0}, cadeaus"),
-            ("Buy gifts from {0}", "Cadeaus kopen bij {0}"),
+            ("{0}, gifts and herbs", "{0}, cadeaus en kruiden"),
+            ("Buy gifts and herbs from {0}", "Cadeaus en kruiden kopen bij {0}"),
             ("Welcome! Looking for a present for somebody special?", "Welkom! Op zoek naar een cadeautje voor iemand speciaal?"),
             ("Everybody loves a present. The trick is knowing what they love.", "Iedereen houdt van cadeautjes. De kunst is te weten waar ze van houden."),
             ("Have a look round. Everything here is wrapped for free!", "Kijk maar rond. Alles wordt hier gratis ingepakt!"),
@@ -121,13 +121,12 @@ namespace Hearthwick
             ("That is not for sale here", "Dat is hier niet te koop"),
             ("There's no more room for that in your bag", "Daar is geen plaats meer voor in je tas"),
             ("Not enough coins", "Niet genoeg munten"),
-            ("{0}'s gift shop", "Cadeauwinkel van {0}"),
-            ("{0}'s gifts", "Cadeaus van {0}"),
+            ("{0}'s gifts and herbs", "Cadeaus en kruiden van {0}"),
             ("{0} in your bag", "{0} in je tas"),
             ("buy one", "één kopen"),
             ("Buy one: {0} coins", "Eén kopen: {0} munten"),
-            ("Every kind of gift comes in two: this shop sells one of each, and the next town's shop the other. Give them to the villagers and to the people in your houses (R): each loves one kind of thing, likes another and doesn't care for a third.",
-                "Van elk soort cadeau zijn er twee: deze winkel verkoopt er van elk één, de winkel in de volgende stad het andere. Geef ze aan de dorpelingen en aan de mensen in je huizen (R): ieder is dol op één soort dingen, vindt een andere leuk en geeft niet om een derde."),
+            ("Every kind of gift comes in two: this shop sells one of each, and the next town's shop the other. Give them to the villagers and to the people in your houses (R): each loves one kind of thing, likes another and doesn't care for a third. The herbs are for cooking, at any fire that burns ({0}); the next town has other ones.",
+                "Van elk soort cadeau zijn er twee: deze winkel verkoopt er van elk één, de winkel in de volgende stad het andere. Geef ze aan de dorpelingen en aan de mensen in je huizen (R): ieder is dol op één soort dingen, vindt een andere leuk en geeft niet om een derde. De kruiden zijn om mee te koken, bij elk vuur dat brandt ({0}); de volgende stad heeft andere."),
             ("Gift shops: parcels", "Cadeauwinkels: pakjes"),
             ("Too close to a shop", "Te dicht bij een winkel"),
         };

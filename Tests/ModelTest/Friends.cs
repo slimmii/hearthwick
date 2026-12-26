@@ -106,6 +106,7 @@ static partial class Program
         }
         var sold = shops.SelectMany(s => s.Wares).Distinct().ToList();
         foreach (var g in Gifts.AllBought) if (!sold.Contains(g)) o.Add($"nobody sells {g}");
+        foreach (var h in Hearthwick.Cooking.Model.Recipes.Herbs.All) if (!sold.Contains(h.Id)) o.Add($"nobody sells {h.Id}");
         report = $"{shops.Count} shops: " + string.Join(", ", shops.Select(s => $"{s.Name} in {s.Town.Name} ({s.At.X:0}, {s.At.Z:0}) room {s.Room:0.0}"));
         return o.Distinct().Take(8).ToList();
     }

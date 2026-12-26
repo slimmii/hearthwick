@@ -12,6 +12,7 @@
 // (RigPose.Cliff, driven by the way travelled).
 using System;
 using Godot;
+using Hearthwick.Cooking.Model;
 using Hearthwick.Characters;
 using Hearthwick.Core;
 using Hearthwick.World;
@@ -58,7 +59,7 @@ namespace Hearthwick.Player
 
         void Spend(float breath)
         {
-            Stamina = Math.Max(0f, Stamina - breath);
+            Stamina = Math.Max(0f, Stamina - breath * (1f - Fed(Boost.Climb)));
             breathWait = 0f;
         }
 
@@ -139,7 +140,7 @@ namespace Hearthwick.Player
             float cos = 1f / MathF.Sqrt(1f + g * g);
             var move = new Vector2(input.X, -input.Y);
             if (move.LengthSquared() > 1f) move = move.Normalized();
-            float speed = Cliffs.Speed;
+            float speed = Cliffs.Speed * (1f + 0.5f * Fed(Boost.Climb));
             cliffOn = Mathf.Min(1f, cliffOn + dt / CliffOnTime);
 
             if (letGo) { DropOff(up, 0.9f); return; }

@@ -139,12 +139,31 @@ README.md has the overview, controls and the extension points.
   so becoming someone takes no friends along. What they say about a gift everybody hears: request `friend_say` (a line
   of a fixed set) to the game that walks them. The town shops (`Model/Shops.cs`, after the wagons and the same way: on
   each plaza, in Hearthwick on Miller's Row; the world plan and plots keep off them) sell one of each kind's two, the next
-  town the other (`Gifts.WaresFor`); a keeper's name is in `Shops.Keepers`, nobody else's. `ShopsFeature` (the stall,
+  town the other (`Gifts.WaresFor`), and three of the six herbs one cooks with, the next town the other three; a keeper's name is in `Shops.Keepers`, nobody else's. `ShopsFeature` (the stall,
   `GiftMeshes.cs`, the keeper, `MapSign.Shop`), `ShopScreen.cs`. A new gift is an entry in `Gifts.Items`, a line in
   `BagArt` and a mesh in `GiftMeshes`. Sketched in `tools/blender_sketch/gifts.py` (renders headless). `Tests/ModelTest
   -- --friends` lays out the shops on 30 seeds. MCP: `friend_list`, `gift_give` (`to`, `item`, `go`, `open`), `friend_note`
   (`points`, `forget`, `clear`), `shop_list`, `shop_buy` (`item`, `count`), `shop_open` (`shop`, `go`, `open`, `select`),
   `game_state.friends`, `game_state.shop`.
+- **Cooking** (`Cooking/`, Y): a herb from the town shops and one to three things to eat out of the bag, at any fire that
+  burns, make a dish that does its eater good for a while. `Model/` is engine-free. `Recipes.cs`: the herbs (`Herb.Boost`
+  is what a dish does), what a thing is to a cook (`FoodOf`: garden, sweet, catch; every fish but the goldfish), the
+  seven dishes (one for each way the sorts go together; how many sorts is how many stars) and the 42 meals of them, all
+  `BagItem`s made there (`meal_<herb>_<dish>`; as many helpings as things put in). `Meals.cs`: what is at work
+  (`Gain(boost)`, by the stars; `Does` says it in words: the numbers are there and nowhere else), for `Lasts` seconds of
+  play, longer when eaten by a fire, stretched up to an end by eating more. It is in the bag's file, so each player's own,
+  never sent. Whoever does something faster for it asks `PlayerCharacter.Fed(Boost)`: walking, swimming, the breath, the
+  climb, the float (`FishingFeature.Luck`), the pickaxe's swing, the oars.
+  The fires are `World/Hearths.cs`: whoever puts one in the world registers a `Hearth` (`AddProp` for a prop with a fire
+  in it) and takes it away again (`RemoveOf`), as with the seats; `Burns` says whether it does now. `CookingFeature.cs` is
+  the pan (`RigPose.Cook`, `RigPose.Eat`: all the others get of it, and they draw a pan and a bowl from it), steam, sounds
+  (`Model/CookSounds.cs`) and deeds `cook`, `meal`, `feast`, `every_herb`; what goes in is only taken once it is done, so
+  walking off costs nothing. `CookingScreen.cs` is the page, `BoostChips.cs` what is at work, left of the plaque with the
+  hour, `CookingMeshes.cs` how it all looks. A new herb is an entry in `Recipes.Herbs`, a mesh and its Dutch name
+  (`nl.Cooking.cs` makes the 42 names); a new thing to eat a line in `Recipes.foods`. Sketched in
+  `tools/blender_sketch/cooking.py` (headless; herbs, dishes, pan). `Tests/ModelTest` checks the recipes and the meals
+  (`Cooking.cs`). MCP `cook_state`, `cook` (`herb`, `with`, `go`: to the nearest fire, `page`), `meal_eat` (`item`, `left`),
+  `game_state.cooking`.
 - **Trading with players** (`PlayerTrade/`): E in front of another player (`PlayerTradeFeature`'s `TradeTarget`s in
   `Interactables`, "Trade with ...") opens a trade window for both (`TradeWindow.cs`: the bag on the left, a click puts
   one in, Shift+click all, a right-click takes one out; coins; what the other gives lights up when it changes; Agree,

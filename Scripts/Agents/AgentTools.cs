@@ -146,7 +146,7 @@ namespace Hearthwick.Agents
             foreach (var t in Trade.Model.TraderSpots.Get(w.HF))
                 l.Add(new Place("trader", t.Trader.Name, "trader_" + t.Trader.Id, G(t.ToWorld(Trade.Model.TraderSpot.Customer)), $"{t.Trader.Trade}: buys what you find (trader_list, trader_sell)"));
             foreach (var gs in Friends.Model.Shops.Get(w.HF))
-                l.Add(new Place("shop", $"{gs.Town.Name} shop", gs.Id, G(gs.ToWorld(Friends.Model.ShopSpot.Customer)), $"{gs.Name} sells gifts for coins (shop_list, shop_buy); give them to villagers and residents for their friendship (friend_list, gift_give)"));
+                l.Add(new Place("shop", $"{gs.Town.Name} shop", gs.Id, G(gs.ToWorld(Friends.Model.ShopSpot.Customer)), $"{gs.Name} sells gifts and herbs for coins (shop_list, shop_buy); gifts are for the friendship of villagers and residents (friend_list, gift_give), herbs for cooking at a fire (cook_state, cook)"));
             foreach (var b in w.Feature<Trade.NoticeFeature>()?.Sheets ?? Array.Empty<Trade.NoticeSheet>())
                 if (b.Town != null) l.Add(new Place("notice board", $"{b.Town.Name} notice board", "notices_" + b.Town.Id, b.Front, "says what a trader pays triple for today: notice_read"));
             l.Add(new Place("landmark", "the lake", "lake", G(WorldLayout.LakeCenter), "water: fish here"));

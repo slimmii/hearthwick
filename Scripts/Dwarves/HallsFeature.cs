@@ -65,6 +65,7 @@ namespace Hearthwick.Dwarves
             unseen = DisplayServer.GetName() == "headless" && !Core.Args.Has("build-unseen");     // (that builds it all the same: to check its meshes)
             Plan = HP.Get(w.HF);
             if (Plan == null) return;
+            CookingFires();
             front = new Node3D { Name = "Front", Visible = false };
             AddChild(front);
             deep = new Node3D { Name = "Deep", Visible = false, Transform = City };
@@ -259,6 +260,18 @@ namespace Hearthwick.Dwarves
 
         // ---------------------------------------------------------------- fire and light
 
+        /// <summary>The braziers and the toolsmith's fire, to cook at (World/Hearths.cs): they burn day and night.</summary>
+        void CookingFires()
+        {
+            foreach (var (at, size) in HoldMeshes.HallsFires())
+            {
+                var w = City * at;
+                bool big = size > 1f;
+                Hearths.Add(new Hearth { Owner = this, Kind = "brazier", At = w, Floor = w.Y - (big ? 1.9f : 1.45f), Reach = big ? 2.4f : 1.7f });
+            }
+            Hearths.AddProp(this, "dwarf_forge", City * HoldMeshes.SmithFire);
+        }
+
         readonly List<(OmniLight3D Light, float Energy, float Beat, bool Hot)> lamps = new();
         SpotLight3D day;
         ShaderMaterial shaft;
@@ -443,7 +456,7 @@ namespace Hearthwick.Dwarves
             if (Plan != null && Been && world.Feature<DwarfHoldFeature>()?.Been != true) yield return new MapMark(At(0f, 0f, HP.PlazaZ), Loc.T(HP.Name), "halls", MapSign.Hold);
         }
 
-        public override void _ExitTree() { stop?.Cancel(); }
+        public override void _ExitTree() { stop?.Cancel(); Hearths.RemoveOf(this); }
 
         // ---------------------------------------------------------------- MCP
 

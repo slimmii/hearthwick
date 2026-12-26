@@ -12,13 +12,13 @@ static partial class Program
     static int GaitMain()
     {
         Console.WriteLine("people:  m/s  steps/s  down  a step   leg short  sole under  hips lo..hi");
-        foreach (float v in new[] { 0.3f, 0.6f, 1f, 1.3f, 1.6f, 2f, 2.6f, 3.5f, 4.5f, 5.6f, 7f, 8.2f })
+        foreach (float v in new[] { 0.3f, 0.6f, 1f, 1.3f, 1.6f, 2f, 2.6f, 3.5f, 4.5f, 5.6f, 7f, 8.2f, 10.7f })
         {
             var q = PersonStride(v);
             Console.WriteLine($"        {v,5:0.0}  {2f * q.S.Cadence,5:0.0}  {q.S.Duty,6:0.00}  {v / q.S.Cadence * 0.5f,5:0.00} m  {q.Short * 1000,5:0} mm  {q.Under * 1000,6:0} mm   {q.Lo * 100:0.0}..{q.Hi * 100:0.0} cm  run {q.S.Run:0.00}");
         }
         Console.Write("skirt poked through (mm):");
-        foreach (float v in new[] { 0f, 0.6f, 1.3f, 2f, 2.6f, 3.5f, 4.5f, 5.6f, 7f, 8.2f }) Console.Write($"  {v:0.0} m/s {SkirtPoke(v).Poke * 1000:0}");
+        foreach (float v in new[] { 0f, 0.6f, 1.3f, 2f, 2.6f, 3.5f, 4.5f, 5.6f, 7f, 8.2f, 10.7f }) Console.Write($"  {v:0.0} m/s {SkirtPoke(v).Poke * 1000:0}");
         Console.WriteLine();
         Console.WriteLine("horse:   m/s  gait  strides/s  down  a stride  hoof short  slips   under");
         foreach (float v in new[] { 0.5f, 1.2f, 2.2f, 3.5f, 5.2f, 7f, 9.5f, 12f, 14f })
@@ -183,7 +183,7 @@ static partial class Program
                 Check(under < 0.002f, $"no foot of a {name} under the ground at {v:0.0} m/s");
             }
         // a long skirt goes with the legs: nothing of them comes through it (but the boots under its hem)
-        for (float v = 0f; v <= 8.2f; v += 0.4f)
+        for (float v = 0f; v <= 10.8f; v += 0.4f)
         {
             var (poke, when) = SkirtPoke(v);
             Check(poke < 0.02f, $"no leg comes through a long skirt at {v:0.0} m/s ({poke * 1000:0} mm at {when:0.00} of the stride)");

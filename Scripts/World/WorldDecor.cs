@@ -56,7 +56,7 @@ namespace Hearthwick.World
             GD.Print($"[decor] {PropCount} props, {plan.Segments.Count} fence pieces, {CropCount} crops, {shapes.Count} shapes, {lights.Count} lights, {nodes} multimeshes in {sw.ElapsedMilliseconds} ms");
         }
 
-        public override void _ExitTree() { shapes?.Free(); Ladders.RemoveOf(this); Seats.RemoveOf(this); if (plan != null) Seats.RemoveOf(plan); }
+        public override void _ExitTree() { shapes?.Free(); Ladders.RemoveOf(this); Seats.RemoveOf(this); if (plan != null) { Seats.RemoveOf(plan); Hearths.RemoveOf(plan); } }
 
         // ------------------------------------------------------------------ props
 
@@ -132,13 +132,16 @@ namespace Hearthwick.World
             AddSeats();
         }
 
-        /// <summary>The benches, stools and picnic tables to sit on (World/Seats.cs), standing on the ground as it is now;
+        /// <summary>The benches, stools and picnic tables to sit on (World/Seats.cs) and the fires to cook at, standing on the ground as it is now;
         /// the ones a plot covers can't be sat on.</summary>
         void AddSeats()
         {
             Seats.RemoveOf(plan);
+            Hearths.RemoveOf(plan);
             foreach (var p in plan.Props)
             {
+                // (and the fires one can cook at: World/Hearths.cs)
+                if (Hearths.IsHearth(p.Id)) { var by = new P2(p.X, p.Z); Hearths.AddProp(plan, p.Id, PropXf(p), () => !Plots.Covers(by, PropClear)); }
                 if (!Building.Model.Seating.IsSeat(p.Id)) continue;
                 var at = new P2(p.X, p.Z);
                 Seats.AddProp(plan, p.Id, p.Color, PropXf(p), () => !Plots.Covers(at, PropClear), v => world.HF.Height(v.X, v.Z));

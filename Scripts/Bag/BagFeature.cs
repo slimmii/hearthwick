@@ -179,11 +179,11 @@ namespace Hearthwick.Bags
             });
 
             r.AddSync("bag_put", "Puts a thing in the player's bag as if they had found it, or takes it out (for tests). " +
-                "Ids: " + string.Join(", ", BagItems.All.Ids) + ".", S.Object(
+                "Ids: " + string.Join(", ", BagItems.All.Ids.Where(i => !Cooking.Model.Recipes.IsMeal(i))) + "; meals: meal_<herb>_<dish> (" + string.Join(", ", Cooking.Model.Recipes.Dishes.Ids) + ").", S.Object(
                 ("id", S.Str("The thing's id.")), ("count", S.Num("How many (default 1).", 1, 99)), ("take", S.Bool("Take it out instead.")), ("coins", S.Num("Coins into the purse as well (negative: out of it)."))), (c, a) =>
             {
                 string id = a.ReqStr("id");
-                if (!BagItems.All.Has(id)) throw new McpToolException($"no thing '{id}': {string.Join(", ", BagItems.All.Ids)}");
+                if (!BagItems.All.Has(id)) throw new McpToolException($"no thing '{id}': {string.Join(", ", BagItems.All.Ids.Where(i => !Cooking.Model.Recipes.IsMeal(i)))}");
                 int n = (int)a.Num("count", 1);
                 int moved = a.Bool("take", false) ? Take(id, n) : Put(id, n);
                 if (a.Has("coins")) Bag.Earn((int)a.Num("coins", 0));

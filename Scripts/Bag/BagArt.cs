@@ -1,9 +1,11 @@
 // What the things in the bag look like: a stand-in for each (a fresh node, standing on y = 0), how tall it is and how far
 // off its picture is taken, for its slot and its page (BagScreen.cs). A new thing (Bag/Model/Bag.cs: BagItems) is one more
-// line here; a fish is its own mesh (Fishing/FishMeshes.cs), side on.
+// line here; a fish is its own mesh (Fishing/FishMeshes.cs), side on, and herbs and dishes are Cooking/CookingMeshes.cs's.
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearthwick.Cooking;
+using Hearthwick.Cooking.Model;
 using Hearthwick.Fishing;
 using Hearthwick.Friends;
 using G = Hearthwick.Friends.Model.Gifts;
@@ -60,9 +62,10 @@ namespace Hearthwick.Bags
 
         const float FishLen = 0.5f, FishTall = 0.22f;
 
-        public static float Away(string id) => all.TryGetValue(id, out var a) ? a.Away : BagItems.All.Get(id)?.Fish != null ? 1.08f / FishTall : 2.5f;
-        public static float Height(string id) => all.TryGetValue(id, out var a) ? a.Height : BagItems.All.Get(id)?.Fish != null ? FishTall : 0.3f;
-        public static Node3D Make(string id) => all.TryGetValue(id, out var a) ? a.Make() : BagItems.All.Get(id)?.Fish is FishSpecies f ? Fish(f) : null;
+        public static float Away(string id) => Cooked(id) ? CookingMeshes.Size(id).Away : all.TryGetValue(id, out var a) ? a.Away : BagItems.All.Get(id)?.Fish != null ? 1.08f / FishTall : 2.5f;
+        public static float Height(string id) => Cooked(id) ? CookingMeshes.Size(id).Height : all.TryGetValue(id, out var a) ? a.Height : BagItems.All.Get(id)?.Fish != null ? FishTall : 0.3f;
+        static bool Cooked(string id) => Recipes.IsMeal(id) || Recipes.Herbs.Has(id ?? "");
+        public static Node3D Make(string id) => Cooked(id) ? CookingMeshes.New(id) : all.TryGetValue(id, out var a) ? a.Make() : BagItems.All.Get(id)?.Fish is FishSpecies f ? Fish(f) : null;
 
         static Node3D Fish(FishSpecies s)
         {

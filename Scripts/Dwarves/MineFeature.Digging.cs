@@ -141,7 +141,7 @@ namespace Hearthwick.Dwarves
             if (swinging)
             {
                 float was = swing;
-                swing += dt / CharacterRig.SwingTime;
+                swing += dt / CharacterRig.SwingTime * (1f + p.Fed(Cooking.Model.Boost.Arms));
                 p.Rig.Pose = RigPose.Mine;
                 if (target >= 0)
                 {

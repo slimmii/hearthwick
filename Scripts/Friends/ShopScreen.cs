@@ -1,12 +1,14 @@
-// A gift shop's page (E at the stall: ShopsFeature.cs): on the left its six gifts, each with what it costs and how many are
-// in the bag; on the right the one picked: its picture, what kind of thing it is and who would like it, and the button to
-// buy one (E). Over it the purse; under it that the other gift of each kind is sold in another town. W / S or a click
+// A town shop's page (E at the stall: ShopsFeature.cs): on the left its six gifts and its three herbs (Cooking/), each with what it
+// costs and how many are in the bag; on the right the one picked: its picture, what kind of thing it is and who would like it (or
+// what it does in a dish), and the button to buy one (E). Over it the purse; under it that the other gift of each kind is sold in another town. W / S or a click
 // pick, Esc closes. The player stands still; the game goes on.
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearthwick.Bags;
+using Hearthwick.Cooking;
+using Hearthwick.Cooking.Model;
 using Hearthwick.Core;
 using Hearthwick.Friends.Model;
 using Hearthwick.UI;
@@ -61,8 +63,8 @@ namespace Hearthwick.Friends
             col.AddChild(head);
 
             var body = UiTheme.HBox(16);
-            var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(440, 446), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            list = UiTheme.VBox(6);
+            var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(440, 540), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            list = UiTheme.VBox(5);
             list.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             var rows = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             rows.AddThemeConstantOverride("margin_right", 8);
@@ -75,7 +77,7 @@ namespace Hearthwick.Friends
             body.AddChild(card);
             col.AddChild(body);
 
-            var note = UiTheme.Label(Loc.T("Every kind of gift comes in two: this shop sells one of each, and the next town's shop the other. Give them to the villagers and to the people in your houses (R): each loves one kind of thing, likes another and doesn't care for a third."), 15, UiTheme.Brown);
+            var note = UiTheme.Label(Loc.F("Every kind of gift comes in two: this shop sells one of each, and the next town's shop the other. Give them to the villagers and to the people in your houses (R): each loves one kind of thing, likes another and doesn't care for a third. The herbs are for cooking, at any fire that burns ({0}); the next town has other ones.", PlayerAction.CapText(Recipes.Action)), 15, UiTheme.Brown);
             note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             note.CustomMinimumSize = new Vector2(800, 0);
             col.AddChild(UiTheme.Panel(note, UiTheme.Box(UiTheme.CreamDark, Line, 2, 12, 8, 0)));
@@ -182,10 +184,17 @@ namespace Hearthwick.Friends
         {
             if (!Visible) return;
             shownRev = Feature.Bag.Revision;
-            title.Text = Loc.F("{0}'s gifts", With.Spot.Name);
+            title.Text = Loc.F("{0}'s gifts and herbs", With.Spot.Name);
             sub.Text = With.Spot.Town.Name;
             UiTheme.Clear(list);
-            foreach (var id in Wares) list.AddChild(RowOf(BagItems.All.Get(id)));
+            bool herbs = false;
+            foreach (var id in Wares)
+            {
+                bool herb = Recipes.Herbs.Has(id);
+                if (herb != herbs || id == Wares[0]) list.AddChild(UiTheme.Section(herb ? Loc.T("Herbs to cook with") : Loc.T("Gifts")));
+                herbs = herb;
+                list.AddChild(RowOf(BagItems.All.Get(id)));
+            }
             UiTheme.Clear(detail);
             card.Visible = Selected != null;
             if (Selected != null) Detail(BagItems.All.Get(Selected));
@@ -195,20 +204,20 @@ namespace Hearthwick.Friends
         {
             bool on = item.Id == Selected, can = Feature.Problem(item.Id) == null;
             var row = UiTheme.HBox(10);
-            row.AddChild(Framed(Picture(item.Id, 50), 2));
+            row.AddChild(Framed(Picture(item.Id, 38), 2));
             var names = UiTheme.VBox(-4);
             names.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             names.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            names.AddChild(Bold(Loc.T(item.Name), 19, can ? UiTheme.Ink : Poor));
+            names.AddChild(Bold(Loc.T(item.Name), 18, can ? UiTheme.Ink : Poor));
             int have = Feature.Bag.Count(item.Id);
-            names.AddChild(UiTheme.Label(have > 0 ? Loc.F("{0} in your bag", have) : Loc.T(Gifts.Called(Gifts.KindOf(item).Value)), 14, UiTheme.Brown));
+            names.AddChild(UiTheme.Label(have > 0 ? Loc.F("{0} in your bag", have) : Recipes.Herbs.Get(item.Id) is Herb h ? Loc.T(Meals.Called(h.Boost)) : Gifts.KindOf(item) is GiftKind kind ? Loc.T(Gifts.Called(kind)) : "", 14, UiTheme.Brown));
             row.AddChild(names);
             row.AddChild(Coin(22));
             var price = Bold(item.Cost.ToString(), 20, can ? UiTheme.Ink : Poor);
             price.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             price.CustomMinimumSize = new Vector2(44, 0);
             row.AddChild(price);
-            var p = UiTheme.Panel(row, UiTheme.Box(on ? Pick : Paper, on ? UiTheme.Accent : Line, on ? 3 : 2, 12, 8, 0));
+            var p = UiTheme.Panel(row, UiTheme.Box(on ? Pick : Paper, on ? UiTheme.Accent : Line, on ? 3 : 2, 12, 3, 0));
             p.MouseFilter = MouseFilterEnum.Stop;
             p.MouseDefaultCursorShape = CursorShape.PointingHand;
             foreach (var c in row.GetChildren()) if (c is Control k) k.MouseFilter = MouseFilterEnum.Ignore;
@@ -220,12 +229,13 @@ namespace Hearthwick.Friends
 
         void Detail(BagItem item)
         {
-            detail.AddChild(Framed(Picture(item.Id, 180), 4));
+            detail.AddChild(Framed(Picture(item.Id, 230), 4));
             detail.AddChild(Bold(Loc.T(item.Name), 24));
             var about = UiTheme.Label(Loc.T(item.About), 16, UiTheme.Ink);
             about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             about.CustomMinimumSize = new Vector2(330, 48);
             detail.AddChild(about);
+            if (Recipes.Herbs.Get(item.Id) is Herb leaf) detail.AddChild(BoostChips.Line(leaf.Boost, 0, 340, 16));
             detail.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
             string why = Feature.Problem(item.Id);
             if (why != null)

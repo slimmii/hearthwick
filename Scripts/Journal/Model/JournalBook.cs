@@ -257,6 +257,10 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "snowman", Name = Loc.N("Snowman"), How = Loc.N("Stacked three snowballs and dressed them up."), Doodle = "snowman" });
             All.Add(new Deed { Id = "campfire", Name = Loc.N("By the fire"), How = Loc.N("Sat down by a campfire to rest."), Doodle = "campfire" });
             All.Add(new Deed { Id = "campfire_song", Name = Loc.N("A song by the fire"), How = Loc.N("Played the guitar by a campfire."), Doodle = "guitar" });
+            All.Add(new Deed { Id = "cook", Name = Loc.N("Something smells good"), How = Loc.N("Cooked a dish over a fire."), Doodle = "cook_pan" });
+            All.Add(new Deed { Id = "meal", Name = Loc.N("Second helping"), How = Loc.N("Ate something you cooked, and felt it."), Doodle = "bowl" });
+            All.Add(new Deed { Id = "feast", Name = Loc.N("A proper feast"), How = Loc.N("Cooked all three sorts of food in one pan."), Doodle = "feast" });
+            All.Add(new Deed { Id = "every_herb", Name = Loc.N("Knows their herbs"), How = Loc.N("Cooked with every herb the shops sell."), Doodle = "herbs" });
             All.Add(new Deed { Id = "rowboat", Name = Loc.N("Oars in the water"), How = Loc.N("Rowed a boat out on the water."), Doodle = "rowboat" });
             All.Add(new Deed { Id = "boat_fish", Name = Loc.N("A catch from the boat"), How = Loc.N("Caught a fish from a rowboat."), Doodle = "boat_fish" });
             All.Add(new Deed { Id = "boat_song", Name = Loc.N("A song on the water"), How = Loc.N("Played the guitar adrift in a rowboat."), Doodle = "boat_song" });

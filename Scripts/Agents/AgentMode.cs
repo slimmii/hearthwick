@@ -73,6 +73,8 @@ namespace Hearthwick.Agents
             ["mine_state"] = new[] { ("go", "walk there yourself (walk_to mine)"), ("pickaxe", "Tinna, the toolsmith, gives you one (walk_to mine_smith, interact)"), ("renew", "the rock closes by itself, in the morning") },
             ["mine_lift"] = new[] { ("go", "walk into the cage yourself (walk_to mine_gallery goes as far as that)") },
             ["mine_dig"] = new[] { ("go", "walk up to the block yourself, or dig your way to it (ahead)") },
+            ["cook"] = new[] { ("go", "walk up to a fire that burns yourself (cook_state lists those near; fire_make lights one)"), ("page", "the page is for the eye: pass herb and with") },
+            ["meal_eat"] = new[] { ("left", "it wears off by itself") },
             ["rune_list"] = new[] { ("all", "the stones you were not told of are for finding: rune_list says where to look") },
         };
 
@@ -96,7 +98,7 @@ namespace Hearthwick.Agents
             "boat_list", "boat_row", "boat_leave",
             "snowman_list", "snowball_roll", "snowball_carry", "snowball_put", "snowman_decorate",
             "hop_list", "hop_act",
-            "friend_list", "shop_list", "shop_buy",
+            "friend_list", "shop_list", "shop_buy", "cook_state",
             "player_trade_offer", "player_trade_agree", "player_trade_close",
         };
 

@@ -1,7 +1,8 @@
 // The town shops (where: Model/Shops.cs): a market stall on every town's plaza (GiftMeshes.cs: its awning in the town's
 // colour, snow on it in the north), its wares on the counter and the shelves, and whoever keeps it behind the counter. E
 // opens the page to buy gifts with the coins in the purse (ShopScreen.cs); they go into the bag, to be given to the
-// villagers and residents (FriendsFeature.cs). Each shop sells one of every kind of gift's two, the next town the other.
+// villagers and residents (FriendsFeature.cs). Each shop sells one of every kind of gift's two, the next town the other; and three
+// of the six herbs one cooks with (Cooking/), which hang in bunches along the front of the awning.
 // The purse and the bag are each player's own, so nothing is sent and nothing is in the world's save. The map shows them.
 using System;
 using System.Collections.Generic;
@@ -12,6 +13,8 @@ using Hearthwick.Agents;
 using Hearthwick.Art;
 using Hearthwick.Bags;
 using Hearthwick.Characters;
+using Hearthwick.Cooking;
+using Hearthwick.Cooking.Model;
 using Hearthwick.Core;
 using Hearthwick.Friends.Model;
 using Hearthwick.Mcp;
@@ -29,10 +32,10 @@ namespace Hearthwick.Friends
         public ShopsFeature Feature;
         public ShopSpot Spot;
         public override string Called => Spot.Name;
-        protected override string Over => Loc.F("{0}, gifts", Spot.Name);
+        protected override string Over => Loc.F("{0}, gifts and herbs", Spot.Name);
         public override float InteractRadius => 3f;
-        public override string InteractPrompt => Loc.F("Buy gifts from {0}", Spot.Name);
-        public override string InteractVerb => Loc.T("Buy gifts");
+        public override string InteractPrompt => Loc.F("Buy gifts and herbs from {0}", Spot.Name);
+        public override string InteractVerb => Loc.T("See the wares");
         public override void Interact(PlayerCharacter p) => Feature.Open(this);
 
         protected override Appearance Looks
@@ -66,6 +69,7 @@ namespace Hearthwick.Friends
         {
             Loc.N("Welcome! Looking for a present for somebody special?"), Loc.N("Everybody loves a present. The trick is knowing what they love."),
             Loc.N("Have a look round. Everything here is wrapped for free!"),
+            Loc.N("Smell that? Picked this morning. One sprig of it, a fire and a fish, and you will not know yourself."),
         };
         static readonly string[] Thanks =
         {
@@ -91,6 +95,17 @@ namespace Hearthwick.Friends
                     ware.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yaw)).Scaled(Vector3.One * GiftMeshes.WareScale), at);
                     foreach (var m in ware.GetChildren().OfType<MeshInstance3D>()) m.VisibilityRangeEnd = 120f;
                     stall.AddChild(ware);
+                }
+                // the herbs, head down from the awning's front
+                var herbs = spot.Wares.Where(Recipes.Herbs.Has).ToArray();
+                for (int i = 0; i < GiftMeshes.HerbSpots.Length && herbs.Length > 0; i++)
+                {
+                    var (at, turn, size) = GiftMeshes.HerbSpots[i];
+                    stall.AddChild(new MeshInstance3D
+                    {
+                        Name = "Herbs" + i, Mesh = CookingMeshes.Of(herbs[i % herbs.Length]), VisibilityRangeEnd = 60f,
+                        Transform = new Transform3D(new Basis(Vector3.Up, turn) * new Basis(Vector3.Right, Mathf.Pi) * Basis.FromScale(Vector3.One * size), at),
+                    });
                 }
                 shapes.Box(xf * new Transform3D(Basis.Identity, new Vector3(0f, 0.48f, -0.57f)), new Vector3(2.8f, 0.96f, 0.5f));
                 shapes.Box(xf * new Transform3D(Basis.Identity, new Vector3(0f, 1.25f, 0.6f)), new Vector3(2.8f, 2.5f, 0.4f));
@@ -189,7 +204,7 @@ namespace Hearthwick.Friends
         public IEnumerable<MapMark> MapMarks(GameWorld w)
         {
             foreach (var (k, _) in shops)
-                yield return new MapMark(new Vector3(k.Spot.At.X, k.Spot.Ground, k.Spot.At.Z), Loc.F("{0}'s gift shop", k.Spot.Name), k.Spot.Id, MapSign.Shop);
+                yield return new MapMark(new Vector3(k.Spot.At.X, k.Spot.Ground, k.Spot.At.Z), Loc.F("{0}'s gifts and herbs", k.Spot.Name), k.Spot.Id, MapSign.Shop);
         }
 
         // ---------------------------------------------------------------- MCP
@@ -218,23 +233,23 @@ namespace Hearthwick.Friends
                 ["distance"] = Math.Round(k.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1), ["saying"] = k.Saying,
                 ["wares"] = new JsonArray(k.Spot.Wares.Select(BagItems.All.Get).Select(i => (JsonNode)new JsonObject
                 {
-                    ["id"] = i.Id, ["name"] = i.Name, ["cost"] = i.Cost, ["kind"] = Gifts.KindOf(i).ToString().ToLowerInvariant(), ["in_bag"] = Bag?.Count(i.Id) ?? 0, ["room"] = Bag?.Room(i.Id) ?? 0,
+                    ["id"] = i.Id, ["name"] = i.Name, ["cost"] = i.Cost, ["kind"] = Recipes.Herbs.Has(i.Id) ? "herb" : Gifts.KindOf(i).ToString().ToLowerInvariant(), ["in_bag"] = Bag?.Count(i.Id) ?? 0, ["room"] = Bag?.Room(i.Id) ?? 0,
                 }).ToArray()),
             };
         }
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("shop_list", "The town gift shops, nearest first: who keeps each, where one stands to buy (x, z), and what it sells (each of the six kinds of gift has two: every shop sells one of them, " +
-                "the next town the other) for how many coins; and the coins in the purse. Buy with shop_buy, give with gift_give.", S.Object(), (c, a) =>
+            r.AddSync("shop_list", "The town shops (gifts and herbs), nearest first: who keeps each, where one stands to buy (x, z), and what it sells (each of the six kinds of gift has two: every shop sells one of them, " +
+                "the next town the other; and three of the six herbs one cooks with, the next town the other three) for how many coins; and the coins in the purse. Buy with shop_buy, give gifts with gift_give, cook with cook.", S.Object(), (c, a) =>
                 McpToolResult.Json(new JsonObject
                 {
                     ["coins"] = Bag?.Coins ?? 0,
                     ["shops"] = new JsonArray(Keepers.OrderBy(k => k.GlobalPosition.DistanceTo(world.Player.GlobalPosition)).Select(k => (JsonNode)Row(k)).ToArray()),
                 }));
 
-            r.Add("shop_buy", "Buys gifts at the shop the player stands by, with the coins in the purse; they go into the bag. item: the gift's id (shop_list), count: how many (default 1).", S.Object(
-                ("item", S.Str("The gift's id.")), ("count", S.Num("How many (default 1).", 1, 9))), async (c, a) =>
+            r.Add("shop_buy", "Buys gifts or herbs at the shop the player stands by, with the coins in the purse; they go into the bag. item: its id (shop_list), count: how many (default 1).", S.Object(
+                ("item", S.Str("Its id.")), ("count", S.Num("How many (default 1).", 1, 12))), async (c, a) =>
             {
                 if (Nearest(4.5f) is not ShopKeeper k) throw new McpToolException("no shop here: go to one first (shop_list)");
                 string item = a.ReqStr("item");
@@ -246,7 +261,7 @@ namespace Hearthwick.Friends
             }, mutates: true);
 
             r.Add("shop_open", "Opens a shop's page as the interact key does (for tests). shop: its id or town (shop_list); go: puts the player in front of it first. open=false shuts it; open left out with go only goes there.", S.Object(
-                ("shop", S.Str("Its id or town.")), ("go", S.Bool("Go there first.")), ("open", S.Bool("Open (default) or shut.")), ("select", S.Str("Pick a gift by id."))), async (c, a) =>
+                ("shop", S.Str("Its id or town.")), ("go", S.Bool("Go there first.")), ("open", S.Bool("Open (default) or shut.")), ("select", S.Str("Pick a thing by id."))), async (c, a) =>
             {
                 if (!a.Bool("open", true) && !a.Bool("go", false)) { Close(); return McpToolResult.Json(McpState()); }
                 var k = a.Str("shop") is string q ? Keepers.FirstOrDefault(x => x.Spot.Id == q || string.Equals(x.Spot.Town.Name, q, StringComparison.OrdinalIgnoreCase) || x.Spot.Town.Id == q) : Nearest(6f) ?? Keepers.FirstOrDefault();

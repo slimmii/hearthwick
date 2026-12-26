@@ -73,15 +73,15 @@ namespace Hearthwick.Boats.Model
         public static float Push(float u) => u < 0.5f ? MathF.Sin(MathF.PI * u / 0.5f) : 0f;
 
         /// <summary>One step of rowing: forward (-1 .. 1, the stick), steer (-1 left .. 1 right), fast (Shift), slow
-        /// (Ctrl), hindered (the storm's wind against them, 0..1).</summary>
-        public static void Step(ref Motion m, float forward, float steer, bool fast, bool slow, float hindered, float dt)
+        /// (Ctrl), hindered (the storm's wind against them, 0..1), strong (how much more a good meal lets them pull).</summary>
+        public static void Step(ref Motion m, float forward, float steer, bool fast, bool slow, float hindered, float dt, float strong = 0f)
         {
             float want = forward > 0.1f ? forward : forward < -0.1f ? forward : MathF.Abs(steer) > 0.1f ? 0.6f : 0f;
             m.Effort = MoveToward(m.Effort, want, dt * 2.5f);
             Advance(ref m, dt);
             float target = forward > 0.1f ? (fast ? Fast : slow ? Slow : Cruise) * forward
                 : forward < -0.1f ? Back * forward : 0f;
-            target *= 1f - 0.6f * hindered;
+            target *= (1f - 0.6f * hindered) * (1f + strong);
             // each stroke drives it on (its push), it glides between them, and the water slows it when nobody rows
             float push = MathF.Abs(m.Effort) > 0.05f ? 0.35f + 1.6f * Push(m.Phase) : 0f;
             if (target != 0f) m.Speed += (target - m.Speed) * MathF.Min(1f, push * 1.1f * dt);

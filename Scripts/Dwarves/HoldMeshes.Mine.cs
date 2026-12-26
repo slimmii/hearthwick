@@ -430,6 +430,9 @@ namespace Hearthwick.Dwarves
             foreach (int x in Sides) b.Box(at + V(x * 0.36f, (StepUp - 0.08f) / 2f, 0f), V(0.12f, StepUp - 0.08f, 0.5f), WoodM);
         }
 
+        /// <summary>Where the toolsmith's forge stands (the city's frame).</summary>
+        internal static Transform3D SmithFire => new Transform3D(new Basis(Vector3.Up, Mathf.Pi), V(MP.SmithX, 0f, MP.SmithZ)) * new Transform3D(Basis.Identity, V(-1.15f, YardStep, 1.9f - 0.75f - (Back - 0.6f)));
+
         /// <summary>The toolsmith's: the forge at the back, the anvil before it, a wall of picks to choose from, a counter in front.</summary>
         static void Smithy(MeshBuilder b)
         {

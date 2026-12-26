@@ -330,6 +330,33 @@ def main():
         t = text(call("trader_list"))
         check("Kaupi" in str(t), "Kaupi buys in the city what grows above it")
 
+        # cooking: a herb from the shop and something to eat, at a fire; the dish makes one faster on foot
+        def ran():   # (the best of two ways: something may stand in one)
+            best = 0
+            for yaw in (90, 270):
+                call("player_teleport", {"point": [-150, 130], "facing_deg": yaw})
+                call("camera_set", {"yaw_deg": yaw, "follow": True})
+                call("wait", {"seconds": 0.5})
+                p = text(call("game_state"))["player"]["position"]
+                q = text(call("input_hold", {"actions": ["move_forward", "sprint"], "seconds": 2}))["position"]
+                best = max(best, ((q[0] - p[0]) ** 2 + (q[2] - p[2]) ** 2) ** 0.5)
+            return best
+        plain = ran()
+        call("bag_put", {"id": "cabbage", "coins": 100})
+        call("shop_open", {"shop": "Hearthwick", "go": True, "open": False})
+        r = call("shop_buy", {"item": "hares_mint"})
+        check(not r.get("isError"), "the shop in Hearthwick sells hare's mint")
+        for item in ("apple", "cockle"):
+            call("bag_put", {"id": item, "count": 1})
+        r = text(call("cook", {"go": True, "herb": "hares_mint", "with": ["cabbage", "apple", "cockle"]}, "04h_cooking.png"))
+        made = {m["id"]: m["in_bag"] for m in r.get("meals", [])}
+        check(made.get("meal_hares_mint_feast") == 3, f"a herb and three sorts of food make three helpings of a feast ({made})")
+        r = text(call("meal_eat", {"item": "meal_hares_mint_feast"}))
+        check(any(b["boost"] == "walk" and b["stars"] == 3 for b in r["boosts"]), f"eating it does something ({r['boosts']})")
+        call("wait", {"seconds": 4})
+        fed = ran()
+        check(fed > plain * 1.15, f"quick feet: {plain:.1f} m in two seconds, {fed:.1f} m after eating")
+
         call("player_teleport", {"point": [6, -4], "facing_deg": 0})
         call("time_set", {"hour": 21.5, "frozen": True})
         call("camera_set", {"yaw_deg": 200, "pitch_deg": 18, "distance": 9})

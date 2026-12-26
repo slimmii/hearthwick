@@ -132,6 +132,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | V | tell your dog in front of you to stay (V again: come along) |
 | B | become the villager (or resident) in front of you: you swap bodies; in front of an animal: hop into it (B again: back) |
 | K | light a campfire in front of you (by a fire: put it out, or light it again) |
+| Y | by a fire that burns: cook something; a dish that is still warm: eat it |
 | N | in the snowy north: roll a snowball, let go of it (by a lone ball: roll it on; by a stack: decorate the snowman) |
 | P | mark out a new plot (as a mermaid also on the seabed, in the dwarves' halls in the rock) |
 | H | whistle for your horse |
@@ -192,6 +193,16 @@ out or lights it again; you can have three going at once. Not in the water, the 
 not too steep. Sitting by a burning fire, G brings out a guitar and you play a slow fingerpicked tune on it (made by
 the game itself, string by string: there are no recordings), heard all round the fire; others hear yours, and your
 dogs look up at you while you play. G again, or getting up, puts it away.
+
+**Cooking:** the town shops sell herbs, three kinds in one town and the other three in the next. By any fire that burns (a
+campfire, a stove, a fireplace, an oven, a forge, a cauldron, the braziers in Emberhold) Y opens the pan: one herb, and one
+to three things to eat from your bag. The herb says what the dish is good for: hare's mint for walking and running,
+otterwort for swimming and diving, heron's dill for fishing, seal's sage for your breath under water, goat's thyme for
+climbing, bear's garlic for digging and rowing. What you cook it with says how well: vegetables and mushrooms, sweet
+things, and fish; the more of the three go in, the more stars the dish has, up to three. Each thing you put in makes a
+helping. Eat it out of the bag (I), or right away with Y while it is warm. It works for eight minutes, half as long again
+if you eat it by a fire; dishes of different herbs work side by side, and what is at work stands beside the clock. Walk
+off while it is on the fire and nothing is lost.
 
 **Snowmen:** in the snowy north, N starts a snowball at your feet and you push it along in front of you wherever you
 walk; it grows as it rolls over open snow (quick at first, slower as it gets big) and leaves a track of pressed snow

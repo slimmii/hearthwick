@@ -356,6 +356,12 @@ namespace Hearthwick.Friends
             (V(-0.85f, 1.575f, BZ - 0.16f), 0f), (V(0.9f, 1.575f, BZ - 0.16f), 0f), (V(-0.85f, 1.175f, BZ - 0.16f), 0f),
         };
         public const float WareScale = 1.7f;
+        /// <summary>Where bunches of herbs hang, upside down, under the front of the awning (the string's end, a turn, the size).</summary>
+        public static readonly (Vector3 At, float Yaw, float Size)[] HerbSpots =
+        {
+            (V(-1.24f, 2.1f, FZ - 0.3f), 0.4f, 1.15f), (V(-0.9f, 2.1f, FZ - 0.3f), 2.1f, 1.05f), (V(-0.56f, 2.1f, FZ - 0.3f), 1.2f, 1.1f),
+            (V(0.56f, 2.1f, FZ - 0.3f), 2.8f, 1.1f), (V(0.9f, 2.1f, FZ - 0.3f), 0.2f, 1.05f), (V(1.24f, 2.1f, FZ - 0.3f), 1.7f, 1.15f),
+        };
 
         /// <summary>A town's stall without its wares (they are the gifts' own nodes: the ship's bottle is glass).</summary>
         public static Mesh Stall(int town, bool snow) => Made($"stall_{AwningOf(town).ToHtml()}_{snow}", b => GiftStall.Build(b, AwningOf(town), C("#fff3e0"), snow));

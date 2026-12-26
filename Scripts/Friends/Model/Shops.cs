@@ -2,7 +2,8 @@
 // paid. From the seed and the generated ground, so in the same place in every game of a world: laid out after the
 // traders' wagons (Trade/Model/TraderSpots.cs) and the same way, on the plaza's rim with the counter to the middle, off the
 // streets, the villagers' walking lines and the plaza's dressing; in Hearthwick along the King's Road before Miller's Row.
-// Each sells one of every kind of gift's two, the one the next town does not (Gifts.WaresFor), so it is worth going to
+// Each sells one of every kind of gift's two and three of the six herbs one cooks with (Cooking/Model/Recipes.cs), the ones the next
+// town does not (Gifts.WaresFor, Recipes.WaresFor), so it is worth going to
 // another town for somebody's favourite. Who keeps it has a name nobody else has (Keepers).
 //
 // The stall stands in a wagon's room (TraderSpot's frame: x along its counter, the counter toward -z), the shopkeeper
@@ -76,7 +77,7 @@ namespace Hearthwick.Friends.Model
                 if (s == null) continue;
                 var shop = new ShopSpot
                 {
-                    Town = t, Index = i, At = s.At, Yaw = s.Yaw, Ground = s.Ground, Room = s.Room, Name = Keepers[i % Keepers.Length], Wares = Gifts.WaresFor(i),
+                    Town = t, Index = i, At = s.At, Yaw = s.Yaw, Ground = s.Ground, Room = s.Room, Name = Keepers[i % Keepers.Length], Wares = [.. Gifts.WaresFor(i), .. Cooking.Model.Recipes.WaresFor(i)],
                 };
                 list.Add(shop);
                 taken.AddRange(shop.Footprints());

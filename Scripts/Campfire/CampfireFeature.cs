@@ -343,6 +343,7 @@ namespace Hearthwick.Campfire
         {
             if (!nodes.Remove(id, out var n)) return;
             Seats.RemoveOf(n);
+            Hearths.RemoveOf(n);
             n.Root.QueueFree();
         }
 
@@ -397,6 +398,8 @@ namespace Hearthwick.Campfire
                 shape.GlobalTransform = new Transform3D(xf.Basis, at + Vector3.Up * (body.H * 0.5f));
                 Seats.AddProp(n, "camp_log", -1, xf, () => nodes.ContainsKey(f.Id) && f.State(Now) != FireState.Gone, p => hf.Height(p.X, p.Z), f.Id);
             }
+            // (one cooks at it as long as there are flames: Cooking/CookingFeature.cs)
+            Hearths.Add(new Hearth { Owner = n, At = c + Vector3.Up * 0.5f, Floor = c.Y, Reach = ToggleReach, Burns = () => n.Fire.Lit(Now) });
             Show(n, 0f);
             return n;
         }

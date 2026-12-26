@@ -207,6 +207,11 @@ namespace Hearthwick.Building
             // seats to sit on (World/Seats.cs)
             Seats.RemoveOf(this);
             if (!Sea) Seats.AddLot(this, Model, GlobalTransform, () => !Editing);   // (nobody sits down under water)
+            // fires to cook at (World/Hearths.cs)
+            Hearths.RemoveOf(this);
+            if (!Sea)
+                foreach (var hp in Model.Props)
+                    if (Hearths.IsHearth(hp.Id)) Hearths.AddProp(this, hp.Id, GlobalTransform * BuildingMesher.PropTransform(Model, hp), () => !Editing);
             // props could be on their own layer; one body is enough (the camera ignores nothing small anyway)
             // doors
             foreach (var d in doors) d.Hinge.QueueFree();
@@ -478,7 +483,7 @@ namespace Hearthwick.Building
             gates.Clear();
         }
 
-        public override void _ExitTree() { if (Asleep) return; ClearGates(); Ladders.RemoveOf(this); Seats.RemoveOf(this); }
+        public override void _ExitTree() { if (Asleep) return; ClearGates(); Ladders.RemoveOf(this); Seats.RemoveOf(this); Hearths.RemoveOf(this); }
 
         /// <summary>Opens or shuts a gate (open: null flips it). It swings away from whoever stands at from. Not an undo step:
         /// it is playing, not building.</summary>

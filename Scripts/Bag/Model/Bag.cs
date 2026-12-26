@@ -27,7 +27,7 @@ namespace Hearthwick.Bags
         /// <summary>What a trader pays for one, in coins (Trade/Model/Market.cs: double where it is wanted, half where it
         /// comes from). 0: it is not for sale.</summary>
         public int Price { get; init; }
-        /// <summary>What a town's shop asks for one, in coins (Friends/Model/Gifts.cs: a gift). 0: no shop sells it.</summary>
+        /// <summary>What a town's shop asks for one, in coins (Friends/Model/Gifts.cs: a gift; Cooking/Model/Recipes.cs: a herb). 0: no shop sells it.</summary>
         public int Cost { get; init; }
         /// <summary>The part of the world it comes from (None: one finds it all over).</summary>
         public Area From { get; init; }
@@ -181,6 +181,8 @@ namespace Hearthwick.Bags
                 });
             // what the town shops sell, to give to whoever one wants to befriend (Friends/Model/Gifts.cs)
             foreach (var g in Friends.Model.Gifts.Items()) All.Add(g);
+            // the herbs they sell as well, and what one cooks with them (Cooking/Model/Recipes.cs)
+            foreach (var c in Cooking.Model.Recipes.Items()) All.Add(c);
         }
     }
 
@@ -213,6 +215,10 @@ namespace Hearthwick.Bags
         string soldOn;
         /// <summary>The trade day whose notice (Trade/NoticeFeature.cs) the player has read, as a key.</summary>
         public string NewsOf { get; private set; }
+        /// <summary>What the player has eaten that is still at work (Cooking/CookingFeature.cs steps it).</summary>
+        public Cooking.Model.Meals Meals { get; private set; } = new();
+        /// <summary>Something of it that is no thing changed (Meals): it is written, and shown, anew.</summary>
+        public void Touch() => Revision++;
         public void ReadNews(string day) { if (NewsOf == day) return; NewsOf = day; Revision++; }
 
         public BagEntry Get(string id) => entries.FirstOrDefault(e => e.Id == id);
@@ -275,7 +281,7 @@ namespace Hearthwick.Bags
             Revision++;
         }
 
-        public void Clear() { entries.Clear(); Coins = 0; sold.Clear(); soldOn = null; NewsOf = null; Revision++; }
+        public void Clear() { entries.Clear(); Coins = 0; sold.Clear(); soldOn = null; NewsOf = null; Meals.Clear(); Revision++; }
 
         public JsonObject ToJson()
         {
@@ -283,6 +289,7 @@ namespace Hearthwick.Bags
             foreach (var e in entries) arr.Add(new JsonObject { ["id"] = e.Id, ["count"] = e.Count, ["day"] = e.Day, ["place"] = e.Place, ["seen"] = e.Seen });
             var o = new JsonObject { ["v"] = 1, ["items"] = arr, ["coins"] = Coins };
             if (NewsOf != null) o["news"] = NewsOf;
+            if (Meals.Any) o["meals"] = Meals.ToJson();
             if (soldOn != null)
             {
                 var today = new JsonObject();
@@ -294,7 +301,7 @@ namespace Hearthwick.Bags
 
         public static Bag FromJson(JsonNode n)
         {
-            var b = new Bag { Coins = Math.Max(0, (int?)n?["coins"] ?? 0), NewsOf = (string)n?["news"] };
+            var b = new Bag { Coins = Math.Max(0, (int?)n?["coins"] ?? 0), NewsOf = (string)n?["news"], Meals = Cooking.Model.Meals.FromJson(n?["meals"]) };
             if (n?["sold"] is JsonObject so && (string)so["on"] is string on && so["items"] is JsonObject today)
             {
                 b.soldOn = on;

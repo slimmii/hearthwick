@@ -196,7 +196,7 @@ namespace Hearthwick.Fishing
                         case FishPhase.Release: hidden = by.Gear.T < FishingGear.ReleaseTime; lure = fl; break;
                     }
                 }
-                v.Pull = Mathf.MoveToward(v.Pull, pullTo, dt * (pullTo > v.Pull ? 0.5f : 0.7f));
+                v.Pull = Mathf.MoveToward(v.Pull, pullTo, dt * (pullTo > v.Pull ? 0.5f * (target == v.Key ? 1f + 1.5f * Luck : 1f) : 0.7f));
                 float k = v.Pull * v.Pull * (3f - 2f * v.Pull);
                 var want = home.Lerp(lure, k);
                 if (thrash) want += new Vector2(Mathf.Sin((float)now * 9f), Mathf.Cos((float)now * 7.3f)) * 0.25f;
@@ -330,7 +330,7 @@ namespace Hearthwick.Fishing
         /// <summary>The fish that comes for the float: the nearest about that is not shy of it and that nobody else has.</summary>
         FishKey? PickFish()
         {
-            View best = null; float bd = AttractRange;
+            View best = null; float bd = AttractRange * (1f + Luck);
             foreach (var v in views.Values)
             {
                 if (v.Gone || v.Fade < 0.5f || (shy.TryGetValue(v.Key, out double until) && until > now)) continue;
@@ -343,7 +343,11 @@ namespace Hearthwick.Fishing
             return best?.Key;
         }
 
-        void Shy(float seconds) { if (target is FishKey k) shy[k] = now + seconds; }
+        void Shy(float seconds) { if (target is FishKey k) shy[k] = now + seconds * (1f - Luck); }
+
+        /// <summary>What a meal with heron's dill does for the angler (Cooking/Model/Meals.cs): the fish come from farther off and
+        /// sooner, make less fuss about the bait and hold on to it longer. 0: nothing.</summary>
+        float Luck => world.Player.Fed(Cooking.Model.Boost.Fish);
 
         void TickLine(float dt)
         {
@@ -371,7 +375,7 @@ namespace Hearthwick.Fishing
             switch (phase)
             {
                 case FishPhase.Cast:
-                    if (phaseT >= FishingGear.CastTime) { Go(FishPhase.Wait); interestIn = quick ? 0.2f : Rnd(1.0f, 3.0f); }
+                    if (phaseT >= FishingGear.CastTime) { Go(FishPhase.Wait); interestIn = quick ? 0.2f : Rnd(1.0f, 3.0f) * (1f - Luck); }
                     break;
                 case FishPhase.Wait:
                     if (target != null && tv == null) target = null;                      // (it went with the change of the hour)
@@ -383,7 +387,7 @@ namespace Hearthwick.Fishing
                     else if (tv.Pull >= 0.999f)
                     {
                         Go(FishPhase.Nibble);
-                        nibbles = quick ? 1 : 1 + rnd.Next(3);
+                        nibbles = quick ? 1 : 1 + rnd.Next(Luck > 0.4f ? 1 : Luck > 0f ? 2 : 3);
                         nextIn = 0.5f;
                     }
                     break;
@@ -394,7 +398,7 @@ namespace Hearthwick.Fishing
                     if (nibbles > 0)
                     {
                         nibbles--;
-                        nextIn = Rnd(0.75f, 1.5f);
+                        nextIn = Rnd(0.75f, 1.5f) * (1f - 0.5f * Luck);
                         gear.Dip(false);
                         fx?.Ripple(water, 0.05f, 0.45f, 0.8f, 0.55f);
                         Say("nibble");
@@ -403,7 +407,7 @@ namespace Hearthwick.Fishing
                     {
                         // it takes the float under: now. The big ones are a little quicker to let go again
                         float big = (tv.Fish.Cm - tv.Fish.Species.MinCm) / Mathf.Max(1f, tv.Fish.Species.MaxCm - tv.Fish.Species.MinCm);
-                        biteLeft = 1.9f - 0.5f * big;
+                        biteLeft = (1.9f - 0.5f * big) * (1f + 1.5f * Luck);
                         Go(FishPhase.Bite);
                         fx?.Ripple(water, 0.1f, 0.9f, 1.0f, 0.7f);
                         fx?.Flick(water, 4, 0.6f);
@@ -419,7 +423,7 @@ namespace Hearthwick.Fishing
                         // too late: it has the bait and is off. Nothing lost: the float comes up and another fish will come
                         Shy(25f);
                         target = null;
-                        Go(FishPhase.Wait); interestIn = Rnd(2f, 4f);
+                        Go(FishPhase.Wait); interestIn = Rnd(2f, 4f) * (1f - Luck);
                         fx?.Ripple(water, 0.1f, 0.7f, 0.9f, 0.5f);
                         Events.Emit(Events.Toast, Loc.T("It got away. Wait for the next one..."));
                         Say("got away");

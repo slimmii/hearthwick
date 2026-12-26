@@ -1,11 +1,13 @@
 // The bag's page (I, or the pause menu): an open leather bag with a pocket for each kind of thing on the left, and on
 // the right the one picked: turning round slowly, its name, what there is to say about it, what it is worth, where it was
-// found. The purse is at the top. The arrow
+// found; a dish (Cooking/) is eaten from here (E). The purse is at the top. The arrow
 // keys (WASD) or a click pick, I or Esc closes. The player stands still while it is open; the game goes on.
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Hearthwick.Cooking;
+using Hearthwick.Cooking.Model;
 using Hearthwick.Core;
 using Hearthwick.UI;
 using Hearthwick.World;
@@ -93,7 +95,20 @@ namespace Hearthwick.Bags
             Refresh();
         }
 
-        public void Close() => Visible = false;
+        public void Close() { Visible = false; ready = false; }
+
+        /// <summary>Whoever knows about eating (Cooking/).</summary>
+        static CookingFeature Kitchen => GameWorld.Current?.Feature<CookingFeature>();
+        bool ready;
+
+        /// <summary>Eats what is picked. The bag shuts, so one sees it.</summary>
+        void Eat()
+        {
+            string id = Selected;
+            if (!Recipes.IsMeal(id) || Kitchen is not { } k || k.EatProblem(id) != null) return;
+            Feature.Toggle(false);
+            k.Eat(id);
+        }
 
         public void Select(string id)
         {
@@ -107,6 +122,8 @@ namespace Hearthwick.Bags
             if (!Visible) return;
             if (Feature.Bag.Revision != shownRev) Refresh();
             if (GameInput.Typing) return;
+            if (GameInput.JustPressed(GameInput.Interact) && ready && Recipes.IsMeal(Selected)) { Eat(); return; }
+            ready = true;
             int step = (GameInput.JustPressed(GameInput.Right) ? 1 : 0) - (GameInput.JustPressed(GameInput.Left) ? 1 : 0)
                 + (GameInput.JustPressed(GameInput.Back) ? Columns : 0) - (GameInput.JustPressed(GameInput.Forward) ? Columns : 0);
             var items = Items;
@@ -197,6 +214,8 @@ namespace Hearthwick.Bags
             });
             var name = UiTheme.Label(Loc.T(item.Name) + (item.Max > 1 ? $"  {e.Count}/{item.Max}" : ""), 26);
             name.AddThemeFontOverride("font", UiTheme.Bold);
+            name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            name.CustomMinimumSize = new Vector2(320, 0);
             detail.AddChild(name);
             var about = UiTheme.Label(Loc.T(item.About), 17, UiTheme.Ink);
             about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -209,6 +228,21 @@ namespace Hearthwick.Bags
                 use.CustomMinimumSize = new Vector2(320, 0);
                 detail.AddChild(use);
             }
+            var (herb, dish) = Recipes.Of(e.Id);
+            if (herb != null)
+            {
+                // a dish: what it does, and it is eaten from here
+                detail.AddChild(new StarsRow(dish.Stars, 22f));
+                detail.AddChild(BoostChips.Line(herb.Boost, dish.Stars, 330, 17));
+                detail.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
+                string why = Kitchen?.EatProblem(e.Id);
+                if (why != null) detail.AddChild(UiTheme.Wrapped(Loc.T(why), 330, 15, UiTheme.Accent));
+                var eat = UiTheme.Button("pot", Loc.F("Eat it ({0})", PlayerAction.CapText(GameInput.Interact)), Eat, UiTheme.ButtonLook.Main);
+                eat.Disabled = why != null || Kitchen == null;
+                detail.AddChild(eat);
+                return;
+            }
+            if (Recipes.Herbs.Get(e.Id) is Herb leaf) detail.AddChild(BoostChips.Line(leaf.Boost, 0, 330, 16));
             if (item.Price > 0)
             {
                 var worth = UiTheme.HBox(6);
