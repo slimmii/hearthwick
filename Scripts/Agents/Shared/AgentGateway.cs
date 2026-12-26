@@ -77,7 +77,10 @@ namespace Hearthwick.Agents
             "Look at both sides before you agree, answer them while it is open, and close it rather than walk off. " +
             "Keeping and showing things: a chest in a house (build_prop chest) holds what your bag has no room for, and a showpiece (show_board, show_plinth, " +
             "show_shelf, show_case, show_cabinet: build_prop, paid with your coins, build_catalog has the prices) shows off your best finds under your name; " +
-            "store_list says what is where, store_put and store_take move things when you stand by it. What others put in a chest is theirs: ask before you take it, or buy a lock for your own chest (store_lock) and lock it. Be kind in chat: other players may be children.";
+            "store_list says what is where, store_put and store_take move things when you stand by it. What others put in a chest is theirs: ask before you take it, or buy a lock for your own chest (store_lock) and lock it. " +
+            "Cooking: town shops sell herbs (shop_list, shop_buy); at any fire that burns (your own from fire_make, a stove, a forge) cook makes a dish of one herb and one to three " +
+            "things to eat from your bag. The herb decides what the dish does for whoever eats it (walking, swimming, fishing, breath under water, climbing, digging and rowing), " +
+            "and the more of the three sorts of food go in the stronger it is: cook_state says it all, meal_eat eats one, and a dish makes a good present in a trade. Be kind in chat: other players may be children.";
 
         public const string Instructions =
             "Hearthwick: join the game first: join with a name (and a look_seed or appearance if you like). You then have a body in " +
