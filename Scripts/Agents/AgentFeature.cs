@@ -147,7 +147,7 @@ namespace Hearthwick.Agents
             var l = inbox.Where(h => h.Seq > chatShown && h.Kind is "chat" or "trade" && !h.Mine).ToList();
             chatShown = seq;
             if (l.Count == 0) return;
-            var lines = l.Select(h => h.Kind == "trade" ? $"(trade) {h.Text}" : $"{h.From}{(Peers.Contains(h.From ?? "") ? " (an AI player)" : "")}: {h.Text}").ToList();
+            var lines = l.Select(h => h.Kind == "trade" ? $"(trade) {h.Text}" : $"{h.From}{(Peers.Contains(h.From ?? "") ? " (lives here)" : "")}: {h.Text}").ToList();
             r.AddNote("chat", new JsonArray(lines.Select(x => (JsonNode)x).ToArray()), "Chat since your last step:\n" + string.Join("\n", lines));
         }
 
@@ -155,7 +155,7 @@ namespace Hearthwick.Agents
         {
             var o = new JsonObject { ["at"] = h.Clock, ["kind"] = h.Kind, ["text"] = h.Text };
             if (h.From != null) o["from"] = h.From;
-            if (h.Kind == "chat" && Instance?.Peers.Contains(h.From ?? "") == true) o["ai"] = true;
+            if (h.Kind == "chat" && Instance?.Peers.Contains(h.From ?? "") == true) o["lives_here"] = true;
             return o;
         }
 

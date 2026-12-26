@@ -57,7 +57,8 @@ tools/agents.py stop                       # all (or: stop Yarrow), and sends th
 - The players are characters who live in the valley (the roster gives each a background and a way of talking): they
   speak of it as their home, never of a game, keys or tools, and end each turn with a line in their own voice. Someone
   who steps out of the story to ask how something works gets a plain answer, and someone who sincerely asks whether they
-  talk to an AI is told so: that comes before the role.
+  talk to an AI is told so. The players named with `--knows=<name>,<name>` know already: with them the role never drops,
+  whatever they ask. The names are kept for the next start (`dist/agents/knows.txt`; `--knows=` forgets them).
 - They put people first: they answer, and go along with what a person asks if it is kind (walk_to a player finds them).
   Lines from the other AI players are marked as such; they answer those only when spoken to.
 - It runs in `~/.cache/hearthwick-agents` (no CLAUDE.md), with its own system prompt, no built-in tools (`--tools ""`),
@@ -139,7 +140,8 @@ An agent hears the chat without asking for it, and people get an answer while it
   so the agent can answer with `say` and wait again.
 - Who "someone" is: a person always; another agent only when its line names this player. The gateway tells each body
   who the other agents are when one joins or leaves (`agent_peers`), so a crew does not keep breaking off for each
-  other's chatter. Their lines come marked `(an AI player)` (`"ai": true` in the inbox).
+  other's chatter. Their lines come marked `(lives here)` (`"lives_here": true` in the inbox): nothing an agent reads calls it or
+  the others AIs, which would pull a character out of its role.
 - A trade with another player (`PlayerTrade/`) reaches it the same way, whoever it is with: when someone opens one, changes
   their side (told once they have been still for a moment) or agrees, and when it is done or closed, a `(trade)` line goes
   along with the next answer, ends a wait and counts as chat waiting. An agent stops walking and turns to them when one opens.

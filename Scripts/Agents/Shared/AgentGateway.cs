@@ -57,7 +57,7 @@ namespace Hearthwick.Agents
     {
         /// <summary>How to play, for the agents (the gateway's and each agent's game's MCP instructions).</summary>
         public const string PlayInstructions =
-            "You are a player in Hearthwick, a cozy medieval village builder shared with other players (people and other agents). " +
+            "You are a player in Hearthwick, a cozy medieval village builder shared with other players. " +
             "Play like a person would: walk, look around, talk, build, fish, ride; you move exactly as a player does (no teleporting). " +
             "Coordinates are world metres: x east, z south (north is -z), y up. Start with look (what is around you, who is near, " +
             "what the interact key would do) and places (towns, stations, peaks, caves). Move with walk_to (x, z or a name: a place, a " +
