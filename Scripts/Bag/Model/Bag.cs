@@ -210,6 +210,10 @@ namespace Hearthwick.Bags
 
         /// <summary>The purse.</summary>
         public int Coins { get; private set; }
+        string key;
+        /// <summary>Whose bag it is, for what they leave in the world (Scripts/Storage/: things in a chest or on show, furniture they
+        /// paid for): a word made up once and kept in the bag's file. Names can be shared or changed, this cannot.</summary>
+        public string Key { get { if (key == null) { key = Guid.NewGuid().ToString("N")[..12]; Revision++; } return key; } }
         /// <summary>What was sold today to whom ("trader:item"), and which day that was (Trade/Model/Market.cs).</summary>
         readonly Dictionary<string, int> sold = new();
         string soldOn;
@@ -290,6 +294,7 @@ namespace Hearthwick.Bags
             var o = new JsonObject { ["v"] = 1, ["items"] = arr, ["coins"] = Coins };
             if (NewsOf != null) o["news"] = NewsOf;
             if (Meals.Any) o["meals"] = Meals.ToJson();
+            if (key != null) o["key"] = key;
             if (soldOn != null)
             {
                 var today = new JsonObject();
@@ -301,7 +306,7 @@ namespace Hearthwick.Bags
 
         public static Bag FromJson(JsonNode n)
         {
-            var b = new Bag { Coins = Math.Max(0, (int?)n?["coins"] ?? 0), NewsOf = (string)n?["news"], Meals = Cooking.Model.Meals.FromJson(n?["meals"]) };
+            var b = new Bag { Coins = Math.Max(0, (int?)n?["coins"] ?? 0), NewsOf = (string)n?["news"], Meals = Cooking.Model.Meals.FromJson(n?["meals"]), key = (string)n?["key"] is { Length: > 0 } k0 ? k0 : null };
             if (n?["sold"] is JsonObject so && (string)so["on"] is string on && so["items"] is JsonObject today)
             {
                 b.soldOn = on;

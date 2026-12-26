@@ -43,6 +43,15 @@ namespace Hearthwick.Building.Model
         public bool Rock { get; init; }
         /// <summary>Tall: kept away from windows by the furnisher.</summary>
         public bool Tall { get; init; }
+        /// <summary>A chest: how many pockets it has for things out of the bag (Scripts/Storage/).</summary>
+        public int Holds { get; init; }
+        /// <summary>For showing things off: how many places it has (Scripts/Storage/; where they are: PropMeshes.ShowSpots).</summary>
+        public int Shows { get; init; }
+        /// <summary>What it costs in coins (0: it is free, as nearly everything one builds with). Paid when it is put down, given
+        /// back when it goes (Storage/StorageFeature.cs). Nothing picks these by itself: no template, no roll of the dice.</summary>
+        public int Cost { get; init; }
+        /// <summary>Offered on land, in the rock and on the seabed alike.</summary>
+        public bool Anywhere { get; init; }
     }
 
     public static class PropInfos
@@ -56,7 +65,7 @@ namespace Hearthwick.Building.Model
             // bedroom / living
             Add(new PropInfo { Id = "bed", Name = Loc.N("Bed"), W = 1, D = 2, Place = PropPlace.Wall, Height = 0.6f });
             Add(new PropInfo { Id = "bed_double", Name = Loc.N("Double Bed"), W = 2, D = 2, Place = PropPlace.Wall, Height = 0.6f });
-            Add(new PropInfo { Id = "chest", Name = Loc.N("Chest"), Place = PropPlace.Wall, Height = 0.6f });
+            Add(new PropInfo { Id = "chest", Name = Loc.N("Chest"), Holds = 24, Place = PropPlace.Wall, Height = 0.6f });
             Add(new PropInfo { Id = "wardrobe", Name = Loc.N("Wardrobe"), Place = PropPlace.Wall, Height = 2.0f, Tall = true });
             Add(new PropInfo { Id = "bookshelf", Name = Loc.N("Bookshelf"), Place = PropPlace.Wall, Height = 2.0f, Tall = true });
             Add(new PropInfo { Id = "desk", Name = Loc.N("Writing Desk"), Place = PropPlace.Wall, Height = 0.8f });
@@ -139,7 +148,7 @@ namespace Hearthwick.Building.Model
             Add(new PropInfo { Id = "clam_bed", Name = Loc.N("Clam Bed"), W = 2, D = 2, Place = PropPlace.Wall, Height = 0.7f, Sea = true });
             Add(new PropInfo { Id = "pearl_lamp", Name = Loc.N("Pearl Lamp"), Height = 1.5f, Light = true, Solid = false, Sea = true, Category = Loc.N("Lighting") });
             Add(new PropInfo { Id = "coral_shelf", Name = Loc.N("Coral Shelf"), Place = PropPlace.Wall, Height = 2.0f, Tall = true, Sea = true });
-            Add(new PropInfo { Id = "clam_chest", Name = Loc.N("Clam Chest"), Place = PropPlace.Wall, Height = 0.6f, Sea = true });
+            Add(new PropInfo { Id = "clam_chest", Name = Loc.N("Clam Chest"), Holds = 24, Place = PropPlace.Wall, Height = 0.6f, Sea = true });
             Add(new PropInfo { Id = "rock_table", Name = Loc.N("Rock Table"), Height = 0.8f, Sea = true });
             Add(new PropInfo { Id = "sponge_pouf", Name = Loc.N("Barrel Sponge"), Height = 0.45f, Sea = true });
             Add(new PropInfo { Id = "sand_dollar_rug", Name = Loc.N("Sand Dollar Rug"), W = 2, D = 2, Flat = true, Solid = false, Height = 0.02f, Sea = true, Category = Loc.N("Decor") });
@@ -180,7 +189,7 @@ namespace Hearthwick.Building.Model
             Add(new PropInfo { Id = "dwarf_chair", Name = Loc.N("Rune Chair"), Height = 0.5f, Rock = true });
             Add(new PropInfo { Id = "dwarf_stool", Name = Loc.N("Dwarven Stool"), Height = 0.42f, Rock = true });
             Add(new PropInfo { Id = "dwarf_bench", Name = Loc.N("Dwarven Bench"), W = 2, D = 1, Height = 0.4f, Rock = true });
-            Add(new PropInfo { Id = "dwarf_chest", Name = Loc.N("Strongbox"), Place = PropPlace.Wall, Height = 0.75f, Rock = true });
+            Add(new PropInfo { Id = "dwarf_chest", Name = Loc.N("Strongbox"), Holds = 24, Place = PropPlace.Wall, Height = 0.75f, Rock = true });
             Add(new PropInfo { Id = "dwarf_shelf", Name = Loc.N("Book Niche"), Place = PropPlace.Wall, Height = 2.0f, Tall = true, Rock = true });
             Add(new PropInfo { Id = "dwarf_hearth", Name = Loc.N("Great Hearth"), W = 2, D = 1, Place = PropPlace.Wall, Height = 2.1f, Light = true, Tall = true, Rock = true });
             Add(new PropInfo { Id = "dwarf_stove", Name = Loc.N("Dwarven Stove"), W = 2, D = 1, Place = PropPlace.Wall, Height = 1.0f, Light = true, Tall = true, Rock = true, Category = Loc.N("Kitchen") });
@@ -198,6 +207,13 @@ namespace Hearthwick.Building.Model
             Add(new PropInfo { Id = "dwarf_banner", Name = Loc.N("Clan Banner"), Place = PropPlace.Wall, Height = 0.4f, Solid = false, Tall = true, Rock = true, Category = Loc.N("Decor") });
             Add(new PropInfo { Id = "mushroom_tub", Name = Loc.N("Mushroom Tub"), Height = 0.7f, Rock = true, Category = Loc.N("Decor") });
             Add(new PropInfo { Id = "gold_heap", Name = Loc.N("Heap of Gold"), Height = 0.6f, Rock = true, Category = Loc.N("Decor") });
+            // to show off what one found (Building/PropMeshes.Show.cs, Scripts/Storage/): the one furniture one pays for
+            const string show = "Showpieces"; _ = Loc.N("Showpieces");
+            Add(new PropInfo { Id = "show_board", Name = Loc.N("Trophy Board"), Place = PropPlace.Wall, Height = 1.9f, Solid = false, Tall = true, Shows = 1, Cost = 120, Category = show });
+            Add(new PropInfo { Id = "show_plinth", Name = Loc.N("Show Plinth"), Place = PropPlace.Any, Height = 1.0f, Shows = 1, Cost = 250, Anywhere = true, Category = show });
+            Add(new PropInfo { Id = "show_shelf", Name = Loc.N("Show Shelf"), W = 2, D = 1, Place = PropPlace.Wall, Height = 1.9f, Solid = false, Tall = true, Shows = 3, Cost = 300, Category = show });
+            Add(new PropInfo { Id = "show_case", Name = Loc.N("Glass Case"), Place = PropPlace.Any, Height = 1.75f, Light = true, Shows = 1, Cost = 900, Anywhere = true, Category = show });
+            Add(new PropInfo { Id = "show_cabinet", Name = Loc.N("Treasure Cabinet"), W = 2, D = 1, Place = PropPlace.Wall, Height = 2.1f, Tall = true, Shows = 6, Cost = 2500, Category = show });
             // the pig pens (Scripts/World/WorldPlan.Places.cs)
             Add(new PropInfo { Id = "pig_sty", Name = Loc.N("Pig Sty"), W = 2, D = 2, Place = PropPlace.Outdoor, Height = 1.5f, Category = Loc.N("Farm") });
             Add(new PropInfo { Id = "feed_trough", Name = Loc.N("Feeding Trough"), Place = PropPlace.Outdoor, Height = 0.4f, Category = Loc.N("Farm") });

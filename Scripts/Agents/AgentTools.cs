@@ -349,7 +349,7 @@ namespace Hearthwick.Agents
                 "a villager, a horse, a dog: it follows them if they move). Waits until there, or until wait_s (default 60): then it keeps " +
                 "walking in the background (call walk_to with no arguments to wait again, look to see how far, stop to stop); it also " +
                 "stops waiting when someone speaks to you, so you can answer (the walk goes on). " +
-                "Riding a horse, it steers the horse. It does not climb: the mountains are climbed (cliff_find).",
+                "Riding a horse, it rides there (round deep water; as near as a horse gets: not into houses; pace sprint gallops). It does not climb: the mountains are climbed (cliff_find).",
                 S.Object(("x", S.Num("East-west, metres.")), ("z", S.Num("North-south, metres (north is -z).")),
                     ("to", S.Str("A name: place, lot, player, villager, horse, dog.")),
                     ("pace", S.Str("walk, run (default) or sprint.", "walk", "run", "sprint")),

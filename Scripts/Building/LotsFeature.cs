@@ -16,6 +16,13 @@ using S = Hearthwick.Mcp.McpSchema;
 
 namespace Hearthwick.Building
 {
+    /// <summary>Why something may not be: an English text (Loc.N) and what goes in it.</summary>
+    public readonly record struct Refusal(string Text, params object[] Args)
+    {
+        public string English => string.Format(System.Globalization.CultureInfo.InvariantCulture, Text, Args ?? Array.Empty<object>());
+        public string Shown => Loc.F(Text, Args ?? Array.Empty<object>());
+    }
+
     [GameFeature("lots", 100)]
     public sealed partial class LotsFeature : Node3D, IGameFeature, IMcpState
     {
@@ -23,6 +30,11 @@ namespace Hearthwick.Building
         public BuildController Build { get; private set; }
         /// <summary>Who else is building on a lot right now (multiplayer: Net/NetFeature), or null.</summary>
         public Func<LotNode, string> BusyWith;
+        /// <summary>Asked after every change to a lot, before it counts, with the furniture that was there (uid and kind): why it may not
+        /// be (then the lot is put back as it was), or null. Storage/StorageFeature.cs: what costs something is paid here, and a
+        /// chest with things in it stays.</summary>
+        public Func<LotNode, IReadOnlyList<(long Uid, string Id)>, Refusal?> Settle;
+        public static List<(long Uid, string Id)> Furniture(LotModel m) => m.Props.Select(p => (p.Uid, p.Id)).ToList();
         GameWorld world;
 
         public LotNode Find(string id) => Lots.FirstOrDefault(l => string.Equals(l.Site.Id, id, StringComparison.OrdinalIgnoreCase));
@@ -142,8 +154,13 @@ namespace Hearthwick.Building
         McpToolResult Edit(LotNode lot, Func<LotModel, JsonNode> op)
         {
             var before = lot.Model.ToJson();
+            var had = Furniture(lot.Model);
             JsonNode res;
-            try { res = op(lot.Model); }
+            try
+            {
+                res = op(lot.Model);
+                if (Settle?.Invoke(lot, had) is Refusal no) throw new McpToolException(no.English);
+            }
             catch (McpToolException) { lot.Model = LotModel.FromJson(before); throw; }
             Build.PushUndo(lot, before);
             lot.Rebuild();
@@ -215,7 +232,8 @@ namespace Hearthwick.Building
                 return McpToolResult.Json(new JsonObject
                 {
                     ["room_types"] = new JsonArray(RoomTypes.All.All.Select(t => (JsonNode)$"{t.Id} ({t.Name})").ToArray()),
-                    ["props"] = new JsonArray(PropInfos.All.All.Select(p => (JsonNode)$"{p.Id}: {p.W}x{p.D} {p.Place} {p.Category}").ToArray()),
+                    ["props"] = new JsonArray(PropInfos.All.All.Select(p => (JsonNode)($"{p.Id}: {p.W}x{p.D} {p.Place} {p.Category}"
+                        + (p.Cost > 0 ? $", costs {p.Cost} coins" : "") + (p.Shows > 0 ? $", shows off {p.Shows} thing{(p.Shows > 1 ? "s" : "")} (store_put)" : "") + (p.Holds > 0 ? $", holds {p.Holds} pockets of things (store_put)" : ""))).ToArray()),
                     ["wall_styles"] = new JsonArray(Styles.Walls.Select(w => (JsonNode)w.Id).ToArray()),
                     ["snow_only"] = "wall style '" + Styles.SnowWall + "' and the template '" + Igloo.Id + "' are built only on lots in the snow (lot_get 'snowy'); " +
                         "a lone round room with snow-block walls is an igloo",
@@ -435,7 +453,10 @@ namespace Hearthwick.Building
             {
                 var lot = Lot(a);
                 bool ok = a.Bool("redo", false) ? Build.Redo(lot) : Build.Undo(lot);
-                return McpToolResult.Json(new JsonObject { ["done"] = ok, ["lot"] = Summary(lot) });
+                var o = new JsonObject { ["done"] = ok };
+                if (!ok && Build.WhyNot is Refusal no) o["why"] = no.English;
+                o["lot"] = Summary(lot);
+                return McpToolResult.Json(o);
             }, mutates: true);
 
             r.Add("build_pointer", "Uses the current build tool with the mouse (as a player would) at lot tile coordinates on the current " +

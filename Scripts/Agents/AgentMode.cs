@@ -44,7 +44,7 @@ namespace Hearthwick.Agents
             "ui_list", "ui_click", "pointer", "plot_mode", "plot_pointer", "build_pointer", "build_tool", "sky_debug",
             "snowfall", "weather", "footprints", "world_perf", "planes_check", "hitches", "graphics", "journal_note", "journal_open", "bag_put", "bag_open", "trade_open", "crystal_state", "shack", "hold", "halls", "nereids", "sea_places", "sea_life", "cave_go", "resident_nav",
             "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state", "pets_open", "boat_home",
-            "shop_open", "friend_note", "moon",
+            "shop_open", "friend_note", "moon", "store_open",
         };
 
         /// <summary>Arguments an agent may not pass, and why.</summary>
@@ -75,6 +75,10 @@ namespace Hearthwick.Agents
             ["mine_dig"] = new[] { ("go", "walk up to the block yourself, or dig your way to it (ahead)") },
             ["cook"] = new[] { ("go", "walk up to a fire that burns yourself (cook_state lists those near; fire_make lights one)"), ("page", "the page is for the eye: pass herb and with") },
             ["meal_eat"] = new[] { ("left", "it wears off by itself") },
+            ["store_list"] = new[] { ("all", "you see what is in the houses near you: walk there") },
+            ["store_put"] = new[] { ("go", "walk up to it yourself (store_list gives x and z; go in by the door)") },
+            ["store_take"] = new[] { ("go", "walk up to it yourself (store_list gives x and z; go in by the door)") },
+            ["store_lock"] = new[] { ("go", "walk up to it yourself (store_list gives x and z; go in by the door)") },
             ["rune_list"] = new[] { ("all", "the stones you were not told of are for finding: rune_list says where to look") },
         };
 

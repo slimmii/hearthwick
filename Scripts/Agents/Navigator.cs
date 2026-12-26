@@ -4,6 +4,9 @@
 // the camera turned the way to go and move_forward (sprint, walk), the horse steered left and right, a jump when it is
 // caught on something. The body walks, turns, swims and gets stuck exactly as a player's does, and the others see
 // nothing but a player walking. It never moves the body itself.
+// On horseback the way is a horse's: the one it finds itself when whistled for (Horses/HorseWay.cs: round deep water, over
+// bridges, for a body as wide as a horse), and the keys are a rider's, who slows down before a corner and turns on the spot for
+// what lies behind (Navigator.Ride.cs).
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -19,7 +22,7 @@ namespace Hearthwick.Agents
     public enum NavState { Idle, Planning, Walking, Arrived, Failed }
     public enum Pace { Walk, Run, Sprint }
 
-    public sealed class Navigator
+    public sealed partial class Navigator
     {
         public NavState State { get; private set; } = NavState.Idle;
         /// <summary>Why it stopped (Arrived / Failed), for the agent.</summary>
@@ -128,6 +131,8 @@ namespace Hearthwick.Agents
             float flat = (b - a).Length;
             Remaining = flat;
             heights = null; gated = Gated.No; gateWait = 0f; passing = false;
+            ride = null;
+            if (P.Riding is Horses.Horse mount) { PlanRide(mount); return; }
             if (Halls?.Plan is { } city)
             {
                 bool inside = InHalls(Me), into = InHalls(Goal);
@@ -277,6 +282,8 @@ namespace Hearthwick.Agents
             if (P.Seated != null) { Finish(NavState.Failed, "sitting (seat_stand first)"); return; }
             if (P.OnLadder != null) { Finish(NavState.Failed, "on a ladder"); return; }
             if (P.Riding != null && P.Riding is not Horses.Horse) { Finish(NavState.Failed, "riding (get off first)"); return; }
+            // (got on or off on the way: the rest of it is another's to find)
+            if (P.Riding is Horses.Horse != (ride != null)) { Release(); Plan(); return; }
 
             if (State == NavState.Planning)
             {
@@ -308,6 +315,7 @@ namespace Hearthwick.Agents
             }
 
             var me = Me;
+            if (ride != null) { Ride((Horses.Horse)P.Riding, me, dt); return; }
             if (gated != Gated.No && Halls?.Plan is { } halls)
             {
                 var (gx, _, gz) = gated == Gated.Out ? halls.GateIn : halls.Knock;
@@ -368,22 +376,9 @@ namespace Hearthwick.Agents
             var d = target - me;
             float yaw = Mathf.Atan2(-d.X, -d.Z);
             bool slowNear = fineFinal && fineIdx >= fine.Count - 2 && Flat(Goal - me) < 3f;
-            if (P.Riding is Horses.Horse horse)
-            {
-                // a horse is steered: left / right, and forward
-                float diff = Mathf.AngleDifference(horse.Yaw, yaw);
-                float steer = Mathf.Clamp(diff * 1.6f, -1f, 1f);
-                if (steer > 0.05f) { Input.ActionPress(Names.Of(GameInput.Left), steer); Input.ActionRelease(Names.Of(GameInput.Right)); }
-                else if (steer < -0.05f) { Input.ActionPress(Names.Of(GameInput.Right), -steer); Input.ActionRelease(Names.Of(GameInput.Left)); }
-                else { Input.ActionRelease(Names.Of(GameInput.Left)); Input.ActionRelease(Names.Of(GameInput.Right)); }
-                Input.ActionPress(Names.Of(GameInput.Forward), Mathf.Abs(diff) > 1.3f ? 0.4f : 1f);
-            }
-            else
-            {
-                // on foot: the camera looks the way to go, forward is held (the body turns toward it at its own pace)
-                world.Cam.Yaw = yaw;
-                Input.ActionPress(Names.Of(GameInput.Forward));
-            }
+            // on foot: the camera looks the way to go, forward is held (the body turns toward it at its own pace)
+            world.Cam.Yaw = yaw;
+            Input.ActionPress(Names.Of(GameInput.Forward));
             bool sprint = pace == Pace.Sprint && !slowNear, walk = pace == Pace.Walk || slowNear;
             if (sprint) Input.ActionPress(Names.Of(GameInput.Sprint)); else if (!GameInput.Held.ContainsKey(GameInput.Sprint)) Input.ActionRelease(Names.Of(GameInput.Sprint));
             if (walk) Input.ActionPress(Names.Of(GameInput.Walk)); else if (!GameInput.Held.ContainsKey(GameInput.Walk)) Input.ActionRelease(Names.Of(GameInput.Walk));

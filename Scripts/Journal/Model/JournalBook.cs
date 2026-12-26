@@ -274,6 +274,7 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "first_gem", Name = Loc.N("A glint in the rock"), How = Loc.N("Broke a gem out of the mine under Emberhold."), Doodle = "gem" });
             All.Add(new Deed { Id = "deep_mine", Name = Loc.N("Where the mountain is warm"), How = Loc.N("Dug down to the emberstone at the bottom of the mine."), Doodle = "ember" });
             All.Add(new Deed { Id = "every_gem", Name = Loc.N("The whole treasury"), How = Loc.N("Found every kind of gem the mine has to give."), Doodle = "gems" });
+            All.Add(new Deed { Id = "on_show", Name = Loc.N("For all to see"), How = Loc.N("Put something you found on show in a house."), Doodle = "on_show" });
             All.Add(new Deed { Id = "swap", Name = Loc.N("A fair swap"), How = Loc.N("Traded things with another player."), Doodle = "swap" });
             All.Add(new Deed { Id = "hop", Name = Loc.N("Through other eyes"), How = Loc.N("Left your body in a trance and was an animal for a while."), Doodle = "spirit" });
             All.Add(new Deed { Id = "sheepdog", Name = Loc.N("Sheepdog"), How = Loc.N("Sent the sheep running with a bark, as a dog."), Doodle = "paw" });

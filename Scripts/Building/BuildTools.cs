@@ -63,6 +63,7 @@ namespace Hearthwick.Building
             Shelves.Add(new PropShelf { Id = "Lighting", Icon = "lamp" });
             Shelves.Add(new PropShelf { Id = "Kitchen", Icon = "pot" });
             Shelves.Add(new PropShelf { Id = "Storage", Icon = "chest" });
+            Shelves.Add(new PropShelf { Id = "Showpieces", Icon = "trophy" });
             Shelves.Add(new PropShelf { Id = "Work", Icon = "tools" });
             Shelves.Add(new PropShelf { Id = "School", Icon = "globe" });
             Shelves.Add(new PropShelf { Id = "Practice", Icon = "bed" });

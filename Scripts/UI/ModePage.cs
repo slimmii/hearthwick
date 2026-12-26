@@ -167,10 +167,10 @@ namespace Hearthwick.UI
         /// <summary>A grid of cards with a picture and a name.</summary>
         public readonly record struct CardGrid(GridContainer Grid, Vector2 Size, Action Again)
         {
-            public void Card(string name, Texture2D picture, bool on, Action pick, string hint = null)
+            public void Card(string name, Texture2D picture, bool on, Action pick, string hint = null, string small = null)
             {
                 var again = Again;
-                Grid.AddChild(UiTheme.Card(name, picture, on, () => { pick(); again(); }, Size, hint: hint));
+                Grid.AddChild(UiTheme.Card(name, picture, on, () => { pick(); again(); }, small == null ? Size : Size + new Vector2(0, 14), small, hint));
             }
         }
 
