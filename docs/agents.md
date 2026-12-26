@@ -59,6 +59,10 @@ tools/agents.py stop                       # all (or: stop Yarrow), and sends th
   who steps out of the story to ask how something works gets a plain answer, and someone who sincerely asks whether they
   talk to an AI is told so. The players named with `--knows=<name>,<name>` know already: with them the role never drops,
   whatever they ask. The names are kept for the next start (`dist/agents/knows.txt`; `--knows=` forgets them).
+- They keep the valley's day: up at first light, busy till dusk, asleep by ten in a bed or by a fire, never by day (a rest moves
+  everybody's clock on). The runner reads the clock from the tools' answers and says what the hour asks for between turns (`nudge`).
+- They are rivals as well as friends (the biggest fish, the most coins in a day, the first up a summit), never by cheating or
+  unkindness, and curious: they ask, try and look into what their journal does not have yet.
 - They put people first: they answer, and go along with what a person asks if it is kind (walk_to a player finds them).
   Lines from the other AI players are marked as such; they answer those only when spoken to.
 - It runs in `~/.cache/hearthwick-agents` (no CLAUDE.md), with its own system prompt, no built-in tools (`--tools ""`),
