@@ -76,7 +76,25 @@ namespace Hearthwick.Core
     }
 
     /// <summary>Something a villager or a resident said (Events.Spoke): who (their body), their name, what.</summary>
-    public readonly record struct Speech(Node3D Who, string Name, string Text);
+    public readonly record struct Speech(Node3D Who, string Name, string Text)
+    {
+        /// <summary>What was said, and by whom, in this game's language (null: as Text and Name).</summary>
+        public string Shown { get; init; }
+        public string Called { get; init; }
+        /// <summary>Said to this game's player, not in passing: it goes into their chat too.</summary>
+        public bool ToYou { get; init; }
+    }
+
+    /// <summary>Whom this game's player spoke to last (or gave something): what they say in the next moments is the answer. The
+    /// words of a villager come from the game that walks them, which does not say to whom.</summary>
+    public static class Conversation
+    {
+        const ulong Lasts = 8000;   // ms
+        static ulong with, until;
+
+        public static void Start(Node3D who) { with = who.GetInstanceId(); until = Time.GetTicksMsec() + Lasts; }
+        public static bool With(Node3D who) => who.GetInstanceId() == with && Time.GetTicksMsec() < until;
+    }
 
     /// <summary>A tiny publish / subscribe hub so features can react to each other without references.</summary>
     public static class Events

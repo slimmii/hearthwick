@@ -120,6 +120,8 @@ namespace Hearthwick.Net
             Chat = new ChatBox { Name = "Chat" };
             ui.AddScreen(Chat);
             ChatLine += (name, text) => Chat.Add(name, text);
+            // (what a villager, a trader, a voice behind a gate says to this player; nobody else gets it)
+            Events.On(Events.Spoke, o => { if (o is Speech { ToYou: true } s) Chat.Add(s.Called ?? s.Name, s.Shown ?? s.Text, folk: true); });
         }
 
         public override void _ExitTree()
@@ -718,14 +720,23 @@ namespace Hearthwick.Net
         /// <summary>Another player by their id (null: not in the game).</summary>
         public RemotePlayer Remote(int id) => remotes.TryGetValue(id, out var rp) && rp.Present ? rp : null;
 
-        /// <summary>Says something to everyone.</summary>
+        /// <summary>Says something to everyone (more than a line holds: in several).</summary>
         public void Say(string text)
         {
-            text = (text ?? "").Trim();
-            if (text.Length == 0 || !Online) return;
-            if (text.Length > 200) text = text[..200];
-            Send(w.Begin(Msg.Chat).Str(text), true);
-            ChatLine?.Invoke(MyName, text);
+            if (!Online) return;
+            foreach (var line in ChatText.Lines(text))
+            {
+                Send(w.Begin(Msg.Chat).Str(line), true);
+                ChatLine?.Invoke(MyName, line);
+            }
+        }
+
+        /// <summary>Say for the MCP: what is too long to say at once is refused, not cut.</summary>
+        internal void SayTool(string text)
+        {
+            text = text.Trim();
+            if (text.Length > ChatText.MaxSaid) throw new McpToolException($"that is {text.Length} characters: say at most {ChatText.MaxSaid} at once (nothing was said)");
+            Say(text);
         }
 
         // ---- MCP
@@ -792,7 +803,7 @@ namespace Hearthwick.Net
             r.AddSync("net_chat", "Says something to everyone in the multiplayer game.", S.Object(("text", S.Str("What to say."))), (c, a) =>
             {
                 if (!Online) throw new McpToolException("not in a multiplayer game");
-                Say(a.ReqStr("text"));
+                SayTool(a.ReqStr("text"));
                 return McpToolResult.Json(new JsonObject { ["said"] = a.ReqStr("text") });
             }, mutates: true);
         }

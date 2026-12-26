@@ -1,6 +1,5 @@
 // The multiplayer screens: the join panel (the title screen's "Join a game": the games found on the network, LanDiscovery,
-// and an address to type) and the chat (Enter while playing with others: a line to type in, and the last lines said,
-// bottom left). NetFeature adds them once the UI exists.
+// and an address to type). The chat is ChatBox.cs. NetFeature adds them once the UI exists.
 using System;
 using System.Text.RegularExpressions;
 using Godot;
@@ -206,91 +205,6 @@ namespace Hearthwick.Net
         public override void _Input(InputEvent e)
         {
             if (Visible && e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { Back(); GetViewport().SetInputAsHandled(); }
-        }
-    }
-
-    public sealed partial class ChatBox : Control
-    {
-        VBoxContainer lines;
-        LineEdit input;
-        PanelContainer inputPanel;
-        public bool IsOpen => inputPanel.Visible;
-        ulong closedFrame;
-
-        public override void _Ready()
-        {
-            MouseFilter = MouseFilterEnum.Ignore;
-            var col = UiTheme.VBox(4);
-            col.SetAnchorsPreset(LayoutPreset.BottomLeft);
-            col.GrowVertical = GrowDirection.Begin;
-            col.Position = new Vector2(18, -250);
-            col.CustomMinimumSize = new Vector2(460, 0);
-            col.MouseFilter = MouseFilterEnum.Ignore;
-            AddChild(col);
-            lines = UiTheme.VBox(2);
-            lines.MouseFilter = MouseFilterEnum.Ignore;
-            col.AddChild(lines);
-            input = new LineEdit { PlaceholderText = "Say something (Enter sends, Esc closes)", CustomMinimumSize = new Vector2(440, 38), MaxLength = 200 };
-            input.AddThemeFontSizeOverride("font_size", 18);
-            input.TextSubmitted += Submit;
-            input.GuiInput += e =>
-            {
-                if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { Close(); input.AcceptEvent(); }
-            };
-            inputPanel = UiTheme.Panel(input, UiTheme.Box(new Color(UiTheme.Cream, 0.95f), UiTheme.Brown, 2, 10, 6, 3));
-            inputPanel.Visible = false;
-            col.AddChild(inputPanel);
-        }
-
-        /// <summary>Opens the line to type in (not in the same frame the last line was sent: that Enter is not a new one).</summary>
-        public void Open()
-        {
-            if (IsOpen || Engine.GetProcessFrames() == closedFrame) return;
-            inputPanel.Visible = true;
-            input.PlaceholderText = Loc.T("Say something (Enter sends, Esc closes)");
-            input.Text = "";
-            input.GrabFocus();
-            GameInput.Typing = true;
-            GameInput.SetPointerLock(false);
-        }
-
-        public void Close()
-        {
-            if (!IsOpen) return;
-            inputPanel.Visible = false;
-            input.ReleaseFocus();
-            GameInput.Typing = false;
-            closedFrame = Engine.GetProcessFrames();
-            var w = GameWorld.Current;
-            if (w != null && w.Mode == GameMode.Play) GameInput.SetPointerLock(w.Cam.MouseLook);
-        }
-
-        void Submit(string text)
-        {
-            NetFeature.Instance?.Say(text);
-            Close();
-        }
-
-        public void Clear()
-        {
-            Close();
-            foreach (var c in lines.GetChildren()) { lines.RemoveChild(c); c.QueueFree(); }
-        }
-
-        /// <summary>A line said (name: null for news from the server). It fades after a while.</summary>
-        public void Add(string name, string text)
-        {
-            // (news from the server comes in English: shown in this game's language)
-            var l = UiTheme.Label(name == null ? NetText.Shown(text) : $"{name}: {text}", 17, name == null ? new Color("#ffe9b8") : Colors.White, outline: true);
-            l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            l.CustomMinimumSize = new Vector2(440, 0);
-            l.MouseFilter = MouseFilterEnum.Ignore;
-            lines.AddChild(l);
-            var tw = CreateTween();
-            tw.TweenInterval(12.0);
-            tw.TweenProperty(l, "modulate:a", 0.0, 1.5);
-            tw.TweenCallback(Callable.From(() => { if (IsInstanceValid(l)) l.QueueFree(); }));
-            while (lines.GetChildCount() > 7) { var old = lines.GetChild(0); lines.RemoveChild(old); old.QueueFree(); }
         }
     }
 }

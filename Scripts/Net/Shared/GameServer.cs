@@ -337,9 +337,9 @@ namespace Hearthwick.Net
                 }
                 case Msg.Chat:
                 {
-                    string text = r.Str().Trim();
+                    // (a game sends what is longer as several lines: ChatText.Lines)
+                    string text = ChatText.Fit(r.Str());
                     if (text.Length == 0) break;
-                    if (text.Length > 200) text = text[..200];
                     Log($"<{p.Name}> {text}");
                     BroadcastExcept(p, w.Begin(Msg.PeerChat).Int(p.Conn.Id).Str(text).Bytes(), true);
                     break;

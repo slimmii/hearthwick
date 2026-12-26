@@ -18,6 +18,7 @@ using Hearthwick.Building.Model;
 using Hearthwick.Characters;
 using Hearthwick.Core;
 using Hearthwick.Player;
+using Hearthwick.UI;
 using Hearthwick.World;
 using static Hearthwick.Building.BuildingDims;
 
@@ -45,7 +46,8 @@ namespace Hearthwick.Villagers
         /// <summary>Hours: when they go to bed, get up, want to be home by; how much they like to stay in (0..1).</summary>
         public readonly float BedTime, WakeTime, HomeBy, Homebody;
         ResidentsFeature f;
-        Label3D bubble, nameLabel, zzz;
+        SpeechBubble bubble;
+        Label3D nameLabel, zzz;
         double bubbleT, talkT, timer;
         IAvatar talkTo;
 
@@ -79,12 +81,7 @@ namespace Hearthwick.Villagers
             Rig = new CharacterRig { Name = "Rig" };
             AddChild(Rig);
             if (parts != null) Rig.Build(Look, parts); else Rig.Build(Look);
-            bubble = new Label3D
-            {
-                Position = new Vector3(0, 2.15f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40,
-                OutlineSize = 12, Modulate = Palette.Hex("#4a2f20"), OutlineModulate = Palette.Hex("#fff8ea"), Visible = false,
-                Width = 520, AutowrapMode = TextServer.AutowrapMode.WordSmart, NoDepthTest = true, RenderPriority = 5,
-            };
+            bubble = new SpeechBubble { Position = new Vector3(0, 1.93f, 0) };
             AddChild(bubble);
             nameLabel = new Label3D
             {
@@ -106,7 +103,7 @@ namespace Hearthwick.Villagers
         {
             float low = Look.Dwarf ? 0.32f : 0f;
             nameLabel.Position = new Vector3(0, 1.75f - low, 0);
-            bubble.Position = new Vector3(0, 2.15f - low, 0);
+            bubble.Position = new Vector3(0, 1.93f - low, 0);
         }
 
         /// <summary>A new look (or name): the rig is built again.</summary>
@@ -138,16 +135,15 @@ namespace Hearthwick.Villagers
             if (Rig == null) return;
             // (text: a SpokenLine, packed; the bubble shows it in this game's language, the rest hears it in English)
             var line = SpokenLine.Unpack(text);
-            bubble.Text = line.Shown;
-            bubble.Visible = true;
-            bubbleT = seconds;
-            Events.Emit(Events.Spoke, new Speech(this, ResidentName, line.English));
+            bubble.Say(ResidentName, line.Shown);
+            bubbleT = Math.Max(seconds, SpeechBubble.ReadTime(line.Shown));
+            Events.Emit(Events.Spoke, new Speech(this, ResidentName, line.English) { Shown = line.Shown, ToYou = Conversation.With(this) });
             SharedWorld.Tell(null, "resident_say", $"{Key}\n{seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}\n{text}");
         }
 
         void TickLabels(double delta)
         {
-            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Visible = false; }
+            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Hush(); }
             bool asleep = Sleeping;
             if (zzz.Visible != asleep) zzz.Visible = asleep;
             if (asleep) zzz.Position = new Vector3(0, 1.2f + 0.08f * Mathf.Sin((float)Time.GetTicksMsec() * 0.0021f), 0);
@@ -767,6 +763,7 @@ namespace Hearthwick.Villagers
 
         public void Interact(PlayerCharacter p)
         {
+            Conversation.Start(this);
             if (!SharedWorld.Ask("resident_talk", Key.ToString())) Talk(p);
         }
 

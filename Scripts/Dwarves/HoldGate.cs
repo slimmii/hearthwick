@@ -57,7 +57,7 @@ namespace Hearthwick.Dwarves
         /// <summary>What lies behind can be walked on (HallsFeature): the leaves wait for it.</summary>
         public Func<bool> Ready;
 
-        Label3D bubble;
+        SpeechBubble bubble;
         AudioStreamPlayer3D sound, moving;
         float bubbleT, answerIn = -1f, openIn = -1f, lonely;
         int knocks;
@@ -73,12 +73,7 @@ namespace Hearthwick.Dwarves
 
         public override void _Ready()
         {
-            bubble = new Label3D
-            {
-                Position = new Vector3(0f, 3.1f, HoldMeshes.DoorZ - 0.9f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40, OutlineSize = 14,
-                Modulate = Palette.Hex("#4a2f20"), OutlineModulate = Palette.Hex("#fff8ea"), Visible = false, Width = 720,
-                AutowrapMode = TextServer.AutowrapMode.WordSmart, VerticalAlignment = VerticalAlignment.Bottom, NoDepthTest = true, RenderPriority = 5,
-            };
+            bubble = new SpeechBubble { Position = new Vector3(0f, 2.6f, HoldMeshes.DoorZ - 0.9f) };
             AddChild(bubble);
             AudioStreamPlayer3D Player3D(string name, float unit) => new() { Name = name, UnitSize = unit, MaxDistance = 180f, AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance, Position = new Vector3(0f, 1.5f, HoldMeshes.DoorZ) };
             AddChild(sound = Player3D("Knock", 14f));
@@ -140,7 +135,7 @@ namespace Hearthwick.Dwarves
         {
             if (Knocking is AudioStreamWav s) { sound.Stream = s; sound.Play(); }
             bubbleT = 0f;
-            bubble.Visible = false;
+            bubble.Hush();
             answerIn = AnswerAfter;
         }
 
@@ -167,13 +162,13 @@ namespace Hearthwick.Dwarves
         public void Reset()
         {
             answerIn = openIn = -1f; bubbleT = 0f; knocks = 0; Open = false; Along = 0f;
-            if (bubble != null) bubble.Visible = false;
+            if (bubble != null) bubble.Hush();
             Move();
         }
 
         public void Step(float dt, GameWorld w)
         {
-            if (bubbleT > 0f && (bubbleT -= dt) <= 0f) bubble.Visible = false;
+            if (bubbleT > 0f && (bubbleT -= dt) <= 0f) bubble.Hush();
             if (!SharedWorld.Follower) Keep(dt, w);
             float want = Open ? 1f : 0f;
             if (Along != want && (!Open || Along > 0f || Ready == null || Ready()))
@@ -185,11 +180,10 @@ namespace Hearthwick.Dwarves
             answerIn = -1f;
             var lines = Opens ? Welcome : Shut;
             var line = SpokenLine.Unpack(SpokenLine.Pack(null, lines[(Math.Max(1, knocks) - 1) % lines.Length]));
-            bubble.Text = line.Shown;
-            bubble.Visible = true;
-            bubbleT = Mathf.Clamp(1.8f + line.Shown.Length * 0.062f, 3.5f, 16f);
+            bubble.Say(Loc.T("A voice behind the gate"), line.Shown);
+            bubbleT = SpeechBubble.ReadTime(line.Shown);
             if (Opens && Horns is AudioStreamWav h) { sound.Stream = h; sound.Play(); }
-            if (w.Player.GlobalPosition.DistanceTo(GlobalPosition) < 40f) Events.Emit(Events.Spoke, new Speech(this, Voice, line.English));
+            if (w.Player.GlobalPosition.DistanceTo(GlobalPosition) < 40f) Events.Emit(Events.Spoke, new Speech(this, Voice, line.English) { Shown = line.Shown, Called = Loc.T("A voice behind the gate"), ToYou = true });
         }
 
         /// <summary>The authority: opens it a while after the knock and to whoever comes from within, shuts it once they are gone,

@@ -513,13 +513,13 @@ namespace Hearthwick.Agents
                 }, mutates: true, timeout: 400);
 
             r.AddSync("say", "Says something to everyone in the game (the chat; it shows over your head too). Be kind: others may be children.",
-                S.Object(("text", S.Str("What to say (up to 200 characters)."))), (c, a) =>
+                S.Object(("text", S.Str($"What to say (a chat line holds {ChatText.Max} characters; more goes out as several lines)."))), (c, a) =>
                 {
                     var net = NetFeature.Instance;
                     if (net == null || !net.Online) throw new McpToolException("you are not in a game with others (agent_join)");
                     string text = a.ReqStr("text");
-                    net.Say(text);
-                    return McpToolResult.Compact(new JsonObject { ["said"] = text.Length > 200 ? text[..200] : text });
+                    net.SayTool(text);
+                    return McpToolResult.Compact(new JsonObject { ["said"] = text });
                 }, mutates: true);
 
             r.AddSync("inbox", "What you heard and what happened since you last looked: chat from players, what villagers and residents " +

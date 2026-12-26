@@ -158,6 +158,12 @@ namespace Hearthwick
             ("Looking for games...", "Op zoek naar spellen..."),
             ("No games found on your network yet", "Nog geen spellen gevonden op je netwerk"),
             ("Say something (Enter sends, Esc closes)", "Zeg iets (Enter verstuurt, Esc sluit)"),
+            ("Scroll back: mouse wheel or Page Up", "Terugbladeren: muiswiel of Page Up"),
+            ("A voice behind the gate", "Een stem achter de poort"),
+            ("A soft voice behind the gate", "Een zachte stem achter de poort"),
+            ("To the newest", "Naar het nieuwste"),
+            ("1 new line", "1 nieuw bericht"),
+            ("{0} new lines", "{0} nieuwe berichten"),
             // what the server and the connection say (Net/Shared, recognised by NetText)
             ("{0} joined", "{0} doet mee"),
             ("{0} left", "{0} is vertrokken"),

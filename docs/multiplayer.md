@@ -138,7 +138,8 @@ the server keeps:
   tools/mcp_call.py --port 8772 net_join '{"address": "127.0.0.1:7781"}'
   tools/mcp_call.py --port 8771 net_state
   ```
-  MCP: `net_host`, `net_join`, `net_leave`, `net_state`, `net_chat`.
+  MCP: `net_host`, `net_join`, `net_leave`, `net_state`, `net_chat`. A chat line holds 500 characters (`ChatText.Max`); `net_chat`
+  sends more as several lines, and refuses over 2000.
 - The dedicated server: `tools/server.sh start --world=/tmp/w.json --port=7790 [--mcp=8796]` (the headless game;
   `--console` the console one), join it the same way; its MCP's `net_state` shows the host's view (`players` lists
   only the guests). `Tests/NetTest` checks the hidden host and discovery (a server found on a UDP port, and joined).

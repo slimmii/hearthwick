@@ -176,7 +176,12 @@ namespace Hearthwick.Player
             fx.Burst(p, theirs);
             fx.Burst(target.Body, mine);
             var who = target;
-            GetTree().CreateTimer(0.5).Timeout += () => { if (IsInstanceValid(who.Body)) who.Say(Lines[rnd.Next(Lines.Length)], 3.5); };
+            GetTree().CreateTimer(0.5).Timeout += () =>
+            {
+                if (!IsInstanceValid(who.Body)) return;
+                Conversation.Start(who.Body);
+                who.Say(Lines[rnd.Next(Lines.Length)], 3.5);
+            };
             world.Toast(Loc.F("You are {0} now. {1} goes on in your place.", theirs.Name, mine.Name));
         }
 

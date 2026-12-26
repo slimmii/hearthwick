@@ -145,7 +145,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | O | minimap under the clock: near, far, off (remembered). Turned with the camera; traders' wagons, Nerissa's shack, sunken places, pets and the other players on it, those beyond its edge on its rim with how far |
 | J | your journal |
 | Right-drag, Q / Z, wheel | camera |
-| Enter | chat (in a multiplayer game) |
+| Enter | chat (in a multiplayer game); the mouse wheel, Page Up / Down or the arrows scroll back through what was said. What villagers and traders answer you is in it too, in a softer colour |
 | Esc | the menu: your things, settings (language, size of the interface, camera, minimap, graphics), playing together, the controls, save, quit |
 | F1 | all the keys at the bottom left (F1 again: hide them) |
 
@@ -676,7 +676,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Runestones` | the rune stones: the runes, where their stones stand and their sound (engine-free, `Model/`), the feature (the stones, waking a rune, the glow, the map), their meshes |
 | `Scripts/UI` | the kit (theme, buttons, icons, scale), HUD (action bar, dock, wheel), the frame of build and plot mode, title, menu and settings, creator, the world map |
 | `Scripts/Mcp`, `Scripts/Stream` | the MCP server and the browser stream |
-| `Scripts/Net` | multiplayer: the feature (`NetFeature.cs`), other players (`RemotePlayer.cs`), join panel and chat; `Shared/` is the engine-free protocol, transports and server |
+| `Scripts/Net` | multiplayer: the feature (`NetFeature.cs`), other players (`RemotePlayer.cs`), join panel (`NetUi.cs`) and chat (`ChatBox.cs`); `Shared/` is the engine-free protocol, transports and server |
 | `Server` | the dedicated server (a console program around `Scripts/Net/Shared`) |
 | `Shaders` | toon, terrain, water, sky and clouds, foliage (wind sway), critters, fish under water |
 | `Tests/NetTest` | engine-free multiplayer tests: joining (loopback and UDP), building and locks, gates, plots, chat, the clock, coming back, who simulates the living world and what reaches whom |

@@ -919,6 +919,15 @@ README.md has the overview, controls and the extension points.
   A dedicated host (`Net/DedicatedFeature.cs`, `--headless -- --dedicated --world=file`, `tools/server.sh`) is a host
   whose own player is hidden (`GameServer` `Player.Hidden`, `SharedWorld.LocalAbsent`): never let it show up to the
   others or count as a player. Servers answer games looking on the network (`Shared/LanDiscovery.cs`, the join panel).
+- **The chat** (`Net/ChatBox.cs`; Enter): the last lines fade on the world; open, it holds all said since joining and scrolls back
+  (wheel, Page Up / Down, arrows; MCP `pointer` `wheel`), staying where one reads. Nothing said is cut: `Net/Shared/ChatText.cs`
+  (engine-free) has the longest line (`Max`), a game sends more as several lines, the server ends what is still too long with "…".
+  What a villager, resident, trader, keeper or gate answers this player is in it too, in a softer colour (`Speech.ToYou`; only in this game,
+  nothing of it is sent); what folk mutter to themselves is not. The authority's lines do not say whom they answer: whoever lets the player speak to
+  somebody calls `Conversation.Start(them)` (`Core/Features.cs`), and what they say in the next seconds counts as an answer.
+- **Speech bubbles** (`UI/SpeechBubble.cs`): anybody who speaks in the world has a `SpeechBubble` node over their head and calls `Say(who, text)`,
+  never a `Label3D`: the feature `speech` draws it as a card of the interface, so the letters are as sharp and as large near and far, beside each other
+  and over the E marker. It stays up `SpeechBubble.ReadTime(text)` at least.
 - **AI agents** (docs/agents.md, `Scripts/Agents/`): an agent's player is a headless game (`--agent`) that joins as a
   guest; the gateway (`Shared/AgentGateway.cs`, engine-free, in the game and `Server/`; `--agents[=8780]`, the pause
   menu's *Let AI agents join*, MCP `agents_open`) gives each MCP session that calls `join` a body of its own and passes

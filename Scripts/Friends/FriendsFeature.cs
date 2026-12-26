@@ -282,6 +282,7 @@ namespace Hearthwick.Friends
         /// <summary>They stop for this player for a while and (line: one of lines' keys) say something.</summary>
         void Speak(IBefriendable f, string line, GiftKind? kind, double hold)
         {
+            Conversation.Start(f.Body);
             string arg = $"{f.FriendId}\n{line}\n{kind?.ToString() ?? ""}\n{hold.ToString("0.0", CultureInfo.InvariantCulture)}";
             if (!SharedWorld.Ask("friend_say", arg)) Said(world.Player, arg);
         }

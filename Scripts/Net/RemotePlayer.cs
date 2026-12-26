@@ -10,6 +10,7 @@ using Hearthwick.Characters;
 using Hearthwick.Core;
 using Hearthwick.Horses;
 using Hearthwick.Trains;
+using Hearthwick.UI;
 using Hearthwick.World;
 
 namespace Hearthwick.Net
@@ -58,7 +59,8 @@ namespace Hearthwick.Net
         }
 
         readonly List<Sample> samples = new();
-        Label3D tag, bubble;
+        Label3D tag;
+        SpeechBubble bubble;
         double bubbleT;
         bool flipping; float flipT = -1f;   // their front flip, played here
         Horse horse;
@@ -83,12 +85,7 @@ namespace Hearthwick.Net
                 NoDepthTest = false, RenderPriority = 4,
             };
             AddChild(tag);
-            bubble = new Label3D
-            {
-                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40, OutlineSize = 12,
-                Modulate = Palette.Hex("#4a2f20"), OutlineModulate = Palette.Hex("#fff8ea"), Visible = false,
-                Width = 520, AutowrapMode = TextServer.AutowrapMode.WordSmart, NoDepthTest = true, RenderPriority = 5,
-            };
+            bubble = new SpeechBubble();
             AddChild(bubble);
             SetLook(look);
             // doors open for other players too
@@ -108,14 +105,14 @@ namespace Hearthwick.Net
             tag.Text = PlayerName;
             float h = 1.95f * Rig.Scale.Y;
             tag.Position = new Vector3(0, h, 0);
-            bubble.Position = new Vector3(0, h + 0.4f, 0);
+            bubble.Position = new Vector3(0, h + 0.17f, 0);
         }
 
-        public void Say(string text, double seconds = 6)
+        /// <summary>What they say, over their head, for as long as reading it takes.</summary>
+        public void Say(string text)
         {
-            bubble.Text = text;
-            bubble.Visible = true;
-            bubbleT = seconds;
+            bubble.Say(PlayerName, text);
+            bubbleT = SpeechBubble.ReadTime(text);
         }
 
         static double Now => Time.GetTicksMsec() / 1000.0;
@@ -138,7 +135,7 @@ namespace Hearthwick.Net
 
         public override void _Process(double delta)
         {
-            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Visible = false; }
+            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Hush(); }
             if (samples.Count == 0) return;
             double rt = Now - Delay;
             // drop what is too old to be needed (keep one before the render time)

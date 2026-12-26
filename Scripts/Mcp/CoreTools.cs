@@ -261,9 +261,10 @@ namespace Hearthwick.Mcp
                 }, mutates: true);
 
             r.Add("pointer", "The mouse, as real input events (UI and build tools react as to a person): action move / click / drag / " +
-                "down / up / right_drag, at screen pixels (screen: [[x, y], ...]) or world points (world: [[x, y, z], ...]); a drag goes " +
+                "down / up / right_drag / wheel, at screen pixels (screen: [[x, y], ...]) or world points (world: [[x, y, z], ...]); a drag goes " +
                 "through all points over `seconds`.", S.Object(
-                    ("action", S.Str("move | click | drag | down | up | right_drag", "move", "click", "drag", "down", "up", "right_drag")),
+                    ("action", S.Str("move | click | drag | down | up | right_drag | wheel", "move", "click", "drag", "down", "up", "right_drag", "wheel")),
+                    ("notches", S.Num("wheel: how far, down positive, up negative (default 1).", -50, 50)),
                     ("screen", S.Arr("Screen points [x, y].", S.Any("point"))), ("world", S.Arr("World points [x, y, z].", S.Any("point"))),
                     ("seconds", S.Num("Drag duration (default 0.4).", 0, 10))), async (c, a) =>
                 {
@@ -276,7 +277,15 @@ namespace Hearthwick.Mcp
                             pts.Add(c.W.Cam.Camera.UnprojectPosition(new Vector3((float)v[0], (float)v[1], (float)v[2])));
                         }
                     if (pts.Count == 0) throw new McpToolException("give screen or world points");
-                    await Pointer(c, a.Str("action", "click"), pts, a.Num("seconds", 0.4));
+                    if (a.Str("action") == "wheel")
+                    {
+                        Motion(pts[0], 0); await c.Frames(2);
+                        int n = (int)Math.Round(a.Num("notches", 1));
+                        var way = n < 0 ? MouseButton.WheelUp : MouseButton.WheelDown;
+                        for (int i = 0; i < Math.Abs(n); i++) { Button(pts[0], way, true); Button(pts[0], way, false); await c.Frames(1); }
+                        await c.Frames(2);
+                    }
+                    else await Pointer(c, a.Str("action", "click"), pts, a.Num("seconds", 0.4));
                     return McpToolResult.Json(new JsonObject { ["points"] = new JsonArray(pts.Select(UiScale.ToWindow).Select(p => (JsonNode)new JsonArray(Math.Round(p.X), Math.Round(p.Y))).ToArray()), ["mode"] = c.W.Mode.ToString() });
                 }, mutates: true);
 

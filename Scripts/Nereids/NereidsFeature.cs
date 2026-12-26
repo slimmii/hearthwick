@@ -51,7 +51,7 @@ namespace Hearthwick.Nereids
             Loc.N("Patience, friend of the sea. These gates open in their own time."),
         };
 
-        Label3D bubble;
+        SpeechBubble bubble;
         AudioStreamPlayer3D sound;
         float bubbleT, answerIn = -1f;
         int knocks;
@@ -63,12 +63,7 @@ namespace Hearthwick.Nereids
 
         public override void _Ready()
         {
-            bubble = new Label3D
-            {
-                Position = new Vector3(0f, 3.1f, PalaceMeshes.DoorZ - 0.9f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40, OutlineSize = 14,
-                Modulate = Palette.Hex("#1f4a44"), OutlineModulate = Palette.Hex("#f0fff8"), Visible = false, Width = 720,
-                AutowrapMode = TextServer.AutowrapMode.WordSmart, VerticalAlignment = VerticalAlignment.Bottom, NoDepthTest = true, RenderPriority = 5,
-            };
+            bubble = new SpeechBubble { Position = new Vector3(0f, 2.6f, PalaceMeshes.DoorZ - 0.9f), Paper = Palette.Hex("#effcf6"), Ink = Palette.Hex("#1f4a44"), Edge = Palette.Hex("#4f8f84") };
             AddChild(bubble);
             sound = new AudioStreamPlayer3D { Name = "Knock", UnitSize = 14f, MaxDistance = 160f, AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance, Position = new Vector3(0f, 1.5f, PalaceMeshes.DoorZ) };
             AddChild(sound);
@@ -89,25 +84,24 @@ namespace Hearthwick.Nereids
             if (answerIn >= 0f) return;
             if (Knocking is AudioStreamWav s) { sound.Stream = s; sound.Play(); }
             bubbleT = 0f;
-            bubble.Visible = false;
+            bubble.Hush();
             answerIn = AnswerAfter;
         }
 
         /// <summary>Makes the knock's sound beforehand (it takes a moment).</summary>
         public static void Prepare() => _ = Knocking;
 
-        public void Hush() { answerIn = -1f; bubbleT = 0f; knocks = 0; if (bubble != null) bubble.Visible = false; }
+        public void Hush() { answerIn = -1f; bubbleT = 0f; knocks = 0; if (bubble != null) bubble.Hush(); }
 
         public void Step(float dt)
         {
-            if (bubbleT > 0f && (bubbleT -= dt) <= 0f) bubble.Visible = false;
+            if (bubbleT > 0f && (bubbleT -= dt) <= 0f) bubble.Hush();
             if (answerIn < 0f || (answerIn -= dt) > 0f) return;
             answerIn = -1f;
             var line = SpokenLine.Unpack(SpokenLine.Pack(null, Answers[knocks++ % Answers.Length]));
-            bubble.Text = line.Shown;
-            bubble.Visible = true;
-            bubbleT = Mathf.Clamp(1.8f + line.Shown.Length * 0.062f, 3.5f, 16f);
-            Events.Emit(Events.Spoke, new Speech(this, Voice, line.English));
+            bubble.Say(Loc.T("A soft voice behind the gate"), line.Shown);
+            bubbleT = SpeechBubble.ReadTime(line.Shown);
+            Events.Emit(Events.Spoke, new Speech(this, Voice, line.English) { Shown = line.Shown, Called = Loc.T("A soft voice behind the gate"), ToYou = true });
         }
     }
 

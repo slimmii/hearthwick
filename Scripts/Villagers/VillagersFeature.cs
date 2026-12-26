@@ -14,6 +14,7 @@ using Hearthwick.Characters;
 using Hearthwick.Core;
 using Hearthwick.Mcp;
 using Hearthwick.Player;
+using Hearthwick.UI;
 using Hearthwick.World;
 using S = Hearthwick.Mcp.McpSchema;
 
@@ -27,7 +28,8 @@ namespace Hearthwick.Villagers
         public Vector3 Target;
         public float Yaw;
         public bool AtHome;
-        Label3D bubble, nameLabel;
+        SpeechBubble bubble;
+        Label3D nameLabel;
         double bubbleT, waitT, talkT;
         readonly Random rnd;
         float speed;
@@ -51,12 +53,7 @@ namespace Hearthwick.Villagers
             Rig = new CharacterRig { Name = "Rig" };
             AddChild(Rig);
             Rig.Build(Look);
-            bubble = new Label3D
-            {
-                Position = new Vector3(0, 2.15f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.0045f, FontSize = 40,
-                OutlineSize = 12, Modulate = Palette.Hex("#4a2f20"), OutlineModulate = Palette.Hex("#fff8ea"), Visible = false,
-                Width = 520, AutowrapMode = TextServer.AutowrapMode.WordSmart, NoDepthTest = true, RenderPriority = 5,
-            };
+            bubble = new SpeechBubble { Position = new Vector3(0, 1.93f, 0) };
             AddChild(bubble);
             nameLabel = new Label3D
             {
@@ -88,10 +85,9 @@ namespace Hearthwick.Villagers
         {
             // (text: a SpokenLine, packed; the bubble shows it in this game's language, the rest hears it in English)
             var line = SpokenLine.Unpack(text);
-            bubble.Text = line.Shown;
-            bubble.Visible = true;
-            bubbleT = seconds;
-            Events.Emit(Events.Spoke, new Speech(this, Look.Name, line.English));
+            bubble.Say(Look.Name, line.Shown);
+            bubbleT = Math.Max(seconds, SpeechBubble.ReadTime(line.Shown));
+            Events.Emit(Events.Spoke, new Speech(this, Look.Name, line.English) { Shown = line.Shown, ToYou = Conversation.With(this) });
             // (the game that walks them: everyone hears it)
             SharedWorld.Tell(null, "villager_say", $"{Index}\n{seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}\n{text}");
         }
@@ -122,7 +118,7 @@ namespace Hearthwick.Villagers
         public void FollowNet(double delta)
         {
             float dt = (float)delta;
-            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Visible = false; }
+            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Hush(); }
             var (pos, yaw) = net.Step(GlobalPosition, Yaw, dt);
             if (net.Has) pos.Y = Mathf.Lerp(GlobalPosition.Y, net.Pos.Y, 1f - Mathf.Exp(-dt * 15f));
             GlobalPosition = pos;
@@ -136,7 +132,7 @@ namespace Hearthwick.Villagers
         public void Step(double delta, GameWorld w)
         {
             float dt = (float)delta;
-            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Visible = false; }
+            if (bubbleT > 0) { bubbleT -= delta; if (bubbleT <= 0) bubble.Hush(); }
             if (talkT > 0)
             {
                 talkT -= delta;
@@ -214,6 +210,7 @@ namespace Hearthwick.Villagers
         public void Interact(PlayerCharacter p)
         {
             // (another game walks them: ask it, and their words come back)
+            Conversation.Start(this);
             if (!SharedWorld.Ask("talk", Index.ToString())) Talk(p);
         }
 

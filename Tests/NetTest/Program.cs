@@ -25,6 +25,19 @@ static class Program
         else { failed++; Console.WriteLine("FAIL: " + what); }
     }
 
+    /// <summary>What is longer than a line of chat goes out as several, with nothing lost.</summary>
+    static void ChatLines(string words)
+    {
+        var l = ChatText.Lines(words);
+        Check(l.Count > 1 && l.All(x => x.Length <= ChatText.Max) && string.Join(" ", l) == words, "a long text becomes lines with every word in them");
+        Check(ChatText.Lines("  hello  ") is ["hello"] && ChatText.Lines(" \n ").Count == 0 && ChatText.Lines(null).Count == 0, "a short one stays one line, nothing is none");
+        Check(ChatText.Lines("One two three. Four five", 20) is ["One two three.", "Four five"], "it is broken after a sentence");
+        Check(ChatText.Lines("aaaa bbbb cccc", 9) is ["aaaa bbbb", "cccc"], "a line may be full to the last character");
+        Check(ChatText.Lines(new string('a', 25), 10).Select(x => x.Length).SequenceEqual(new[] { 10, 10, 5 }), "a word longer than a line is broken");
+        var smile = ChatText.Lines("a" + string.Concat(Enumerable.Repeat("😀", 10)), 10);
+        Check(smile.All(x => x.Length <= 10 && !char.IsHighSurrogate(x[^1]) && !char.IsLowSurrogate(x[0])), "but never an emoji");
+    }
+
     /// <summary>A test player: sends what a game would and keeps what it receives.</summary>
     sealed class Bot
     {
@@ -237,6 +250,18 @@ static class Program
         Pump(server, host, guest);
         Check(host.Take(Msg.PeerChat) is NetReader ch && ch.Int() == guest.Id && ch.Str() == "hello there", "chat reaches the others, trimmed");
         Check(guest.Count(Msg.PeerChat) == 0, "and not the one who said it");
+        string Hears(string said)
+        {
+            guest.Send(x => x.Begin(Msg.Chat).Str(said));
+            Pump(server, host, guest);
+            return host.Take(Msg.PeerChat) is NetReader c && c.Int() == guest.Id ? c.Str() : null;
+        }
+        string words = string.Join(" ", Enumerable.Range(0, 400).Select(i => "word" + i));
+        string full = words[..ChatText.Max].TrimEnd();
+        Check(Hears(full) == full, "a full line of chat arrives whole");
+        string cut = Hears(words);
+        Check(cut != null && cut.Length <= ChatText.Max && cut.EndsWith('…') && words.StartsWith(cut[..^1] + " "), "one too long ends after a word, and says so: " + cut);
+        ChatLines(words);
 
         // the clock: the host sets it, a guest cannot
         guest.Inbox.Clear(); host.Inbox.Clear();
