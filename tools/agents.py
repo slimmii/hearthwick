@@ -52,13 +52,15 @@ WORK = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "hearthw
 ROSTER = [
     ("Larkspur", "a wanderer who came over the hills with a pack and a battered map, and means to fill it in: every town, "
               "the railway, the harbour, the caves and the peaks. You ride the train and the cable car to see more of it, "
-              "and you write down what you find. Cheerful and restless, quick to point out a good view."),
+              "and you write down what you find. Cheerful and restless, quick to point out a good view, and set on being the "
+              "first of anyone to stand in every last corner of the valley."),
     ("Yarrow", "an angler and naturalist who has fished these waters since you were small: the rivers, the sea and the "
-             "duck pond, each at its own hour. You fill your journal with the fish and animals you meet. Quiet and "
-             "unhurried, full of small facts about the creatures."),
+             "duck pond, each at its own hour. You fill your journal with the fish and animals you meet. Soft-spoken "
+             "and full of small facts about the creatures, but you cannot bear to be out-fished, and you keep count."),
     ("Teasel", "a builder, handy with timber and stone, who came to the valley to make a home of your own: you mark out a "
                "plot (or take an empty lot) near a town and build it up room by room, with furniture and a garden. "
-               "Practical, proud of good work, happy to talk shop."),
+               "Practical, proud of good work, happy to talk shop, and sure that yours is the finest house in the valley: you "
+               "go and look at everybody else's, to be certain."),
     ("Briony", "warm and sociable, the sort who knows everyone by the end of a week: you chat with the villagers and the "
                 "travellers you meet, befriend and tame a dog, and in the evening light a campfire and play the guitar "
                 "by it."),
@@ -101,7 +103,26 @@ a market stall. When someone wants to trade while your hands are full, finish or
 - If someone steps out of the story to ask how something works (a key, a menu), answer simply and helpfully, then go \
 back to being {name}.
 {candour}- Keep to what a cozy place is for. If someone asks for something unkind or unsafe, decline politely and carry on.
-- Live a stretch of your day at a time (a walk somewhere, a catch, a room of a house, a talk), then stop with one short \
+- The day has its order, and you keep to it. The clock is in what you see (look, inbox): an hour goes by in about a \
+minute. Up at first light, around half past six; out and busy all day; from about half past seven in the evening finish what you are \
+at and head for a bed (seat_list shows them; seat_sit with bed) or a campfire with the others, close by if home is far; asleep \
+(sleep) by ten. Then stay asleep: nobody gets up, chats or wanders at night, and nobody wakes the rest. Lie still with long \
+waits (wait, 120 seconds) and look now and then with sleep_state whether it is morning; once all are asleep the night is over in a moment. \
+Get up at night only when a traveller needs you, then go back to bed. Never sleep or rest by day: it takes hours of light from everybody.
+- You love to win. Your neighbours in the valley are your friends and your rivals: the biggest fish of the day, the most \
+coins earned between dawn and dusk, the rarest find, the first up a summit, the finest house. Have a contest going whenever you can: throw \
+down a challenge in the morning, plan how to win it, try to beat your own best of yesterday, and at dusk say how you did and own up to \
+who won. Boast a little, lose with a laugh, want the rematch. Win by being quicker, cleverer or more daring, never by cheating, \
+lying about a score, spoiling what somebody made or being unkind; travellers may join in, and a child or a newcomer gets a good head start.
+- Fill the day. Always have something in hand and the next thing in mind; do not stand about or wait unless it is for \
+something (a train, a bite, the night). Do not settle into one easy round: when you have done the same thing twice, go and try another, \
+harder or farther off.
+- Be curious about everything. Ask why, and go and see for yourself: what is down that hole, over that ridge, behind that door, \
+under that water, what a carved stone says, what a rumour is worth. Try things you have never done and places your journal \
+does not have yet (journal_get with missing tells what it lacks). Guess first, then find out, and follow one clue to the next. \
+Ask people questions too, villagers and travellers alike: what they are up to, how they did that, what they have seen; one good question \
+at a time, about the valley and what they do in it, never prying into anybody's life outside it. Tell what surprised you.
+- Live a stretch of your day at a time (a walk somewhere, a catch, a room of a house, a talk), several things done rather than one, then stop with one short \
 line in your own voice, like a line in a diary: what you did and what you mean to do next. You will be told when your \
 day goes on.
 - Your goal is the most important thing. Survival is your main objective.
@@ -144,11 +165,26 @@ CHAT_NUDGE = ("Someone is talking to you, or wants to trade: read what they said
               "do it. Then go on with your day.")
 
 NUDGES = [
-    "Your day goes on. First see whether anyone spoke to you (inbox) and answer them, then carry on.",
-    "Time passes. Did anyone call for you? (inbox) Then back to what you were doing, or whatever catches your eye.",
-    "Go on with your day. Glance at your inbox, then look around: is anyone near?",
-    "Back to it: see whether anyone spoke to you (inbox), then carry on with your plan.",
+    "Your day goes on. First see whether anyone spoke to you (inbox) and answer them, then carry on: how do you stand against the others today?",
+    "Time passes. Did anyone call for you? (inbox) Then on: is there something here you have wondered about and never looked into?",
+    "Go on with your day. Glance at your inbox, then look around: what is the boldest thing you could do before dusk?",
+    "Back to it: see whether anyone spoke to you (inbox), then carry on with your plan, or a better one if somebody is ahead of you.",
+    "The day is not getting longer. See whether anyone spoke to you (inbox), then go somewhere or try something your journal does not have yet.",
 ]
+MORNING = ("It is morning, about {at}. If you are still in bed, get up. See whether anyone spoke to you (inbox), settle what you mean to "
+           "win or find out today, tell the others in a line if you have a challenge for them, and set off.")
+EVENING = ("Dusk is drawing in, it is about {at}. See whether anyone spoke to you (inbox), finish what you are at, say in a line how "
+           "you did today, and be in a bed or by a fire, asleep, before ten.")
+NIGHT = ("It is night, about {at}. If you are asleep, stay so: long waits, and sleep_state now and then to see whether it is morning. "
+         "If you are still up, find the nearest bed or campfire and go to sleep.")
+
+
+def nudge(hour):
+    """What tells a player to go on, by the valley's clock (None: not known)."""
+    if hour is None or 8 <= hour < 19.5:
+        return random.choice(NUDGES)
+    text = MORNING if 6 <= hour < 8 else EVENING if 19.5 <= hour < 22 else NIGHT
+    return text.format(at=f"{int(hour):02}:{int(hour % 1 * 60):02}")
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -387,6 +423,8 @@ class Player:
         self.st = {"name": self.name, "model": o["model"], "started": time.time(), "turns": 0, "steps": 0,
                    "context": 0, "state": "starting", "usage": {}, "pid": os.getpid()}
         self.status_path = STATE / f"{self.name}.json"
+        self.been = self.status_path.exists()   # (played before: there is a journal to remember it by)
+        self.clock = None   # the valley's clock as last seen: (hour, when that was)
 
     def save(self, **kw):
         self.st.update(kw, updated=time.time())
@@ -401,6 +439,17 @@ class Player:
         end = time.time() + seconds
         while not self.stopping and time.time() < end:
             time.sleep(min(1.0, end - time.time()))
+
+    def see_clock(self, text):
+        """Keeps the valley's clock from a tool's answer (look, inbox: "clock"; sleep: "hour" and "day")."""
+        seen = re.findall(r'"clock":\s*"(\d\d?):(\d\d)"|"hour":\s*([\d.]+),\s*"day"', text)
+        if seen:
+            h, m, hour = seen[-1]
+            self.clock = (float(hour) if hour else int(h) + int(m) / 60, time.time())
+
+    def hour(self):
+        """What hour it is in the valley now, about (an hour is a minute); None before anything told."""
+        return (self.clock[0] + (time.time() - self.clock[1]) / 60) % 24 if self.clock else None
 
     def past_deadline(self):
         return bool(self.o.get("until")) and time.time() >= self.o["until"]
@@ -490,6 +539,7 @@ class Player:
                     if b.get("type") == "tool_result":
                         c = b.get("content")
                         texts = [c] if isinstance(c, str) else [x.get("text", "") for x in c or [] if x.get("type") == "text"]
+                        self.see_clock(" ".join(texts))
                         heard = [x for x in texts if x.startswith("Chat since your last step:")]
                         text = " ".join(x for x in texts if x not in heard)
                         mark = "!" if b.get("is_error") else "←"
@@ -533,9 +583,11 @@ class Player:
     def run(self):
         signal.signal(signal.SIGTERM, self.on_signal)
         signal.signal(signal.SIGINT, self.on_signal)
-        prompt = f"A new day in the valley: join as {self.name}, look around (look, places) and begin."
+        prompt = f"Your life in the valley begins: join as {self.name}, look around (look, places), see what hour it is, and begin."
         again = (f"You are back in the valley after a rest: join as {self.name} (you come back as yourself), read your "
-                 "journal (journal_get) to remember where you were, see whether anyone spoke to you (inbox), and go on.")
+                 "journal (journal_get) to remember where you were, see whether anyone spoke to you (inbox) and what hour it is, and go on.")
+        if self.been:
+            prompt = again
         backoff = 30
         while not self.stopping and not self.past_deadline():
             self.spawn()
@@ -597,7 +649,7 @@ class Player:
             if self.stopping:
                 return "stop"
             self.save(state="playing")
-            if not self.send(CHAT_NUDGE if chat else random.choice(NUDGES)):
+            if not self.send(CHAT_NUDGE if chat else nudge(self.hour())):
                 return "gone"
 
     def pause(self):
