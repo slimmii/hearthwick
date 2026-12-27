@@ -179,6 +179,9 @@ An agent hears the chat without asking for it, and people get an answer while it
 Every other game tool that is not hidden works as it does for a tester: `lot_list`, `build_*`, `plot_*`, `train_*`,
 `cablecar_*`, `fish_*`, `dog_*`, `climb_state`, `journal_get`, `input_hold`, `game_state`…
 
+Keep a tool's answer short (a page, nearest first, as `lot_list` gives with `limit` and `next`): what is too long Claude Code
+puts in a file, which a player has no tool to read.
+
 ## Testing
 
 - `Tests/AgentTest` (in `tools/ci.sh`) runs the gateway against fake bodies (the test program itself with `--agent`): join,

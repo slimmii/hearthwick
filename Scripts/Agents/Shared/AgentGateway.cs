@@ -66,7 +66,7 @@ namespace Hearthwick.Agents
             "face). interact presses E on the thing in focus or walks up to a named one: talk to villagers, open gates, sit, board the " +
             "train, ring for the cable car, mount a horse, tame a dog. say talks to everyone; inbox reads what others said and what " +
             "happened; what players say in the chat also comes with every tool's answer, and a wait (walk_to, wait) ends early when " +
-            "someone speaks to you, so answer people (say) and act on what they ask if it is kind. Building: walk to a lot (lot_list; or mark your own plot with plot_check / plot_create where you stand), " +
+            "someone speaks to you, so answer people (say) and act on what they ask if it is kind. Building: walk to a lot (lot_list with empty=true finds a free one; or mark your own plot with plot_check / plot_create where you stand), " +
             "build_enter, then build_template / build_room / build_opening / build_prop / build_roof, build_exit. Climbing: cliff_find " +
             "go=true walks you to the rock, then climb (dir up, down, left or right; climb_state: your breath). " +
             "Stuck: push to every side till you get no further (face, input_hold move_forward and jump) and ask the others for a hand; only when nothing at all helps, respawn wakes you up in the nearest town. " +

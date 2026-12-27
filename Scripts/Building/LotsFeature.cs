@@ -205,19 +205,47 @@ namespace Hearthwick.Building
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("lot_list", "Every building lot (halls=true: carved out of the rock in the dwarves' halls): id, name, region, world centre, size in tiles (1 tile = 1.5 m), which way its front faces, " +
-                "what is built, and custom=true for plots the player marked out. Lot coordinates: tiles (x, z) with z = 0 the front edge at the road.", S.Object(), (c, a) =>
+            r.AddSync("lot_list", "The building lots, nearest first, a page at a time (total says how many there are; for the next page pass back what " +
+                "'next' holds, as it is): id, name, region, distance, world centre, size in tiles (1 tile = 1.5 m), which way its front faces, the rooms " +
+                "built there (none: an empty lot; lot_get has the rest), custom=true for plots a player marked out, halls=true for those carved out of the rock in the " +
+                "dwarves' halls. Lot coordinates: tiles (x, z) with z = 0 the front edge at the road.",
+                S.Object(("name", S.Str("Only those with this in their name, id or region.")), ("empty", S.Bool("true: only those nothing is built on; false: only built ones.")),
+                    ("limit", S.Int("How many (default 12).", 1, 200)), ("offset", S.Int("How many of the nearest to skip (default 0).", 0, 100000)),
+                    ("x", S.Num("Nearest to this point (with z) rather than to you.")), ("z", S.Num("See x."))), (c, a) =>
             {
+                if (a.Has("x") != a.Has("z")) throw new McpToolException("give both x and z, or neither");
+                var me = world.Player.Here;
+                // (a hundredth, as 'next' hands it back: the pages go by one point and keep one order, also for somebody who walks on meanwhile)
+                double x = Math.Round(a.Num("x", me.X), 2), z = Math.Round(a.Num("z", me.Z), 2);
+                double Dist(LotNode l) => Math.Sqrt((l.CenterWorld.X - x) * (l.CenterWorld.X - x) + (l.CenterWorld.Z - z) * (l.CenterWorld.Z - z));
+                string name = a.Str("name")?.Trim();
+                bool Named(string t) => t != null && t.Contains(name, StringComparison.OrdinalIgnoreCase);
+                var all = Lots.Where(l => string.IsNullOrEmpty(name) || Named(l.Site.Name) || Named(l.Site.Id) || Named(l.Site.Region));
+                if (a.Has("empty")) { bool empty = a.Bool("empty", true); all = all.Where(l => l.Model.Rooms.Count == 0 == empty); }
+                var found = all.OrderBy(Dist).ThenBy(l => l.Site.Id, StringComparer.Ordinal).ToList();
+                int from = a.Int("offset", 0), limit = a.Int("limit", 12);
                 var arr = new JsonArray();
-                foreach (var lot in Lots)
+                foreach (var l in found.Skip(from).Take(limit))
                 {
-                    var s = lot.Site;
+                    var s = l.Site;
                     var f = WorldLayout.FrontDir(s.Turns);
-                    var o = Summary(lot);
-                    o["region"] = s.Region; o["center"] = McpCtx.V3(lot.CenterWorld); o["front_faces"] = new JsonArray(f.X, f.Z); o["template"] = s.Template; o["custom"] = s.Custom; o["snowy"] = lot.Snowy;
-                    arr.Add(o);
+                    arr.Add(new JsonObject
+                    {
+                        ["id"] = s.Id, ["name"] = s.Name, ["region"] = s.Region, ["distance"] = Math.Round(Dist(l)), ["center"] = McpCtx.V3(l.CenterWorld),
+                        ["w"] = l.Model.W, ["d"] = l.Model.D, ["front_faces"] = new JsonArray(f.X, f.Z),
+                        ["rooms"] = new JsonArray(l.Model.Rooms.Values.Select(r => (JsonNode)r.Type).ToArray()),
+                        ["custom"] = s.Custom, ["snowy"] = l.Snowy, ["halls"] = l.Rock,
+                    });
                 }
-                return McpToolResult.Json(new JsonObject { ["lots"] = arr });
+                var o = new JsonObject { ["total"] = found.Count, ["lots"] = arr };
+                if (from + arr.Count < found.Count && arr.Count > 0)
+                {
+                    var next = new JsonObject { ["offset"] = from + arr.Count, ["limit"] = limit, ["x"] = x, ["z"] = z };
+                    if (!string.IsNullOrEmpty(name)) next["name"] = name;
+                    if (a.Has("empty")) next["empty"] = a.Bool("empty", true);
+                    o["next"] = next;
+                }
+                return McpToolResult.Compact(o);
             });
 
             r.AddSync("lot_get", "One lot in detail: rooms, openings (edge ids like H0:3,3 = horizontal edge on level 0 at tile line z=3 below tile x=3; " +

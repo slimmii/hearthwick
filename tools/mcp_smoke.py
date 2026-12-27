@@ -81,8 +81,15 @@ def main():
         moved = ((r["position"][0] - start[0]) ** 2 + (r["position"][2] - start[2]) ** 2) ** 0.5
         check(moved > 3, f"walking forward moves the player ({moved:.1f} m)")
 
-        lots = text(call("lot_list"))["lots"]
-        check(len(lots) >= 10, f"{len(lots)} lots")
+        page = text(call("lot_list"))
+        lots, near = list(page["lots"]), [l["distance"] for l in page["lots"]]
+        check(len(lots) == 12 and near == sorted(near), f"the lots come a page at a time, nearest first ({near[0]} to {near[-1]} m)")
+        while page.get("next"):
+            page = text(call("lot_list", page["next"]))
+            lots += page["lots"]
+        check(len(lots) == page["total"] == len({l["id"] for l in lots}), f"page by page they are all there, each once ({len(lots)} lots)")
+        free = text(call("lot_list", {"empty": True, "limit": 200}))["lots"]
+        check({l["id"] for l in free} == {l["id"] for l in lots if not l["rooms"]}, f"the empty ones can be asked for ({len(free)})")
         built = [l for l in lots if l["rooms"]]
         check(len(built) >= 4, f"the village starts with houses ({len(built)})")
 
@@ -151,7 +158,7 @@ def main():
         # a wild dog, tamed (as E in front of it): it comes along, and waits outside the house the player goes into
         d = text(call("dog_tame", {"fetch": True}))
         check(d["tamed"] and d["owner_here"], f"taming a wild dog ({d['name']})")
-        lot = next(x for x in text(call("lot_list"))["lots"] if x["id"] == "rosehip")
+        lot = next(x for x in text(call("lot_list", {"name": "rosehip"}))["lots"] if x["id"] == "rosehip")
         # (Rosehip Cottage faces south; its front door is on tile 4 of the wall on grid line 3)
         door = (lot["center"][0] + lot["w"] * 0.75 - 6.75, lot["center"][2] + lot["d"] * 0.75 - 4.5)
         call("player_teleport", {"point": [door[0], door[1] + 7], "facing_deg": 0})
