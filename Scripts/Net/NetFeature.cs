@@ -71,6 +71,9 @@ namespace Hearthwick.Net
         readonly Dictionary<int, RemotePlayer> remotes = new();
         readonly Dictionary<string, int> locks = new();
         readonly List<byte[]> inbox = new();
+        /// <summary>What came in and is not handled yet: while the host's world is put in place (entering) the rest waits.</summary>
+        readonly Queue<byte[]> waiting = new();
+        bool entering;
         readonly NetWriter w = new();
         readonly Random rnd = new();
         Appearance joinLook;
@@ -223,6 +226,7 @@ namespace Hearthwick.Net
             SharedWorld.Reset();
             authorityId = 0;
             sync?.Reset();
+            waiting.Clear();
             heldLot = null;
             sentAny = false;
             clockSeen = false;
@@ -282,16 +286,16 @@ namespace Hearthwick.Net
                 if (Online && world.Mode == GameMode.Play && !GameInput.Typing && !GetTree().Paused && GameInput.JustPressed(GameInput.Accept)) Chat.Open();
                 if (Chat.IsOpen && (!Online || world.Mode != GameMode.Play)) Chat.Close();
             }
-            if (link == null) return;
+            if (link == null || entering) return;
             inbox.Clear();
             link.Poll(inbox);
-            foreach (var m in inbox)
+            foreach (var m in inbox) waiting.Enqueue(m);
+            while (link != null && !entering && waiting.TryDequeue(out var m))
             {
-                if (link == null) break;
                 try { Handle(new NetReader(m)); }
                 catch (Exception e) { GD.PrintErr($"[net] {(m.Length > 0 ? ((Msg)m[0]).ToString() : "?")}: {e}"); }
             }
-            if (link == null) return;
+            if (link == null || entering) return;
             if (!helloSent && link.State == LinkState.Connected) SendHello();
             if (link.State == LinkState.Closed)
             {
@@ -623,23 +627,35 @@ namespace Hearthwick.Net
             SharedWorld.SendRequest = (verb, arg) => Send(w.Begin(Msg.Request).Str(verb).Str(arg), true);
             SharedWorld.SendEvent = (to, verb, data) => Send(w.Begin(Msg.Event).Int(to).Str(verb).Str(data), true);
             if (Plots != null) Plots.NewId = () => $"plot_{rnd.Next(0x100000, 0xffffff):x6}";
-            if (hasWorld)
+            if (hasWorld) _ = Enter(NetJson.Unpack(blob), others); else Entered(others);
+        }
+
+        /// <summary>A guest: this game becomes the host's world (never saved over our own save), behind the loading screen.</summary>
+        async Task Enter(JsonObject doc, List<(int, string, string)> others)
+        {
+            SaveSystem.Suspended = true;
+            bool placed = doc?["player"]?["position"] is JsonArray;
+            applying = entering = true;
+            try
             {
-                // a guest: this game becomes the host's world (never saved over our own save)
-                SaveSystem.Suspended = true;
-                var doc = NetJson.Unpack(blob);
-                bool placed = doc?["player"]?["position"] is JsonArray;
-                applying = true;
-                try { world.LoadState(doc); }
-                finally { applying = false; }
-                if (!placed)
+                await Main.Instance.EnterJoinedGame(doc, ServerName, () =>
                 {
-                    float a = (float)(rnd.NextDouble() * Math.Tau);
-                    var sp = WorldLayout.Spawn;
-                    world.Player.Teleport(world.Terrain.OnGround(sp.X + Mathf.Cos(a) * 2.5f, sp.Z + Mathf.Sin(a) * 2.5f) + Vector3.Up * 0.1f, 0f);
-                }
-                Main.Instance.EnterJoinedGame(ServerName);
+                    applying = entering = false;
+                    if (!placed)
+                    {
+                        float a = (float)(rnd.NextDouble() * Math.Tau);
+                        var sp = WorldLayout.Spawn;
+                        world.Player.Teleport(world.Terrain.OnGround(sp.X + Mathf.Cos(a) * 2.5f, sp.Z + Mathf.Sin(a) * 2.5f) + Vector3.Up * 0.1f, 0f);
+                    }
+                    Entered(others);
+                });
             }
+            catch (Exception e) { GD.PrintErr($"[net] entering {ServerName}: {e}"); }
+            finally { applying = entering = false; }
+        }
+
+        void Entered(List<(int, string, string)> others)
+        {
             foreach (var (id, name, look) in others) AddRemote(id, name, look);
             clockSeen = false;
             if (admin) SendClock();
@@ -776,11 +792,11 @@ namespace Hearthwick.Net
                 {
                     var look = world.Player.Appearance;
                     Join(a.ReqStr("address"), look);
-                    await c.WaitUntil(() => Online || link == null, 15, "the host's world");
+                    await c.WaitUntil(() => Online && !Main.Instance.Busy || link == null, 60, "the host's world");
                     if (!Online) throw new McpToolException(Status ?? "could not join");
                     await c.Frames(5);
                     return McpToolResult.Json(McpState() as JsonObject);
-                }, mutates: true, timeout: 30);
+                }, mutates: true, timeout: 90);
 
             r.AddSync("net_leave", "Leaves the multiplayer game (a host closes it for everyone; a guest goes back to the title screen).",
                 S.Object(), (c, a) =>

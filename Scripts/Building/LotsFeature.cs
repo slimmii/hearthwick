@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Godot;
+using Hearthwick.Art;
 using Hearthwick.Building.Model;
 using Hearthwick.Core;
 using Hearthwick.Dwarves.Model;
@@ -79,33 +80,22 @@ namespace Hearthwick.Building
             lot.QueueFree();
         }
 
-        public void NewGame()
-        {
-            int seed = 1;
-            foreach (var lot in Lots)
-            {
-                lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth);
-                if (lot.Site.Template != null) Templates.Apply(lot.Model, lot.Site.Template, seed++);
-                lot.Rebuild();
-            }
-            Villagers.ResidentsFeature.Settle(Lots.Where(l => l.Rock && l.Site.Template != null));
-        }
+        public void NewGame() { foreach (var _ in Loading(null)) { } }
+        public void Load(JsonNode data) { foreach (var _ in Loading(data)) { } }
 
-        public JsonNode Save()
+        /// <summary>Puts what is built on every lot there (data: as Save wrote it; null: a new game's ready-made houses). A lot's meshes take
+        /// a tenth of a second, so they are built off the main thread, all lots at once; what is left for the main thread, a lot at a
+        /// time, is to hand them to the card and to make the nodes.</summary>
+        public IEnumerable<float> Loading(JsonNode data)
         {
-            var o = new JsonObject();
-            foreach (var lot in Lots) o[lot.Site.Id] = lot.Model.ToJson();
-            return o;
-        }
-
-        public void Load(JsonNode data)
-        {
-            int seed = 1;
+            // (whoever makes meshes off the main thread finds the materials made)
+            _ = Mat.Toon; _ = Mat.NightGlow; _ = Mat.Emissive;
+            foreach (var p in ProcTex.Names) { Mat.Pattern(p); yield return 0f; }
+            int seed = data == null ? 1 : 2;
             // (a world from before the dwarves opened their gate: they live in there too)
             var settle = Lots.Where(l => l.Rock && l.Site.Template != null && data?[l.Site.Id] is not JsonObject).ToList();
             foreach (var lot in Lots)
             {
-                seed++;
                 if (data?[lot.Site.Id] is JsonObject lo)
                 {
                     try { lot.Model = LotModel.FromJson(lo); }
@@ -113,13 +103,33 @@ namespace Hearthwick.Building
                 }
                 else
                 {
-                    // a lot the save does not know (a town that came after it was written): its ready-made house
+                    // a new game, or a lot the save does not know (a town that came after it was written): its ready-made house
                     lot.Model = new LotModel(lot.Site.Width, lot.Site.Depth);
                     if (lot.Site.Template != null) Templates.Apply(lot.Model, lot.Site.Template, seed);
                 }
-                lot.Rebuild();
+                if (data != null || lot.Site.Template != null) seed++;
+            }
+            yield return 0.02f;
+            var all = Lots.ToList();
+            var made = LotNode.Begin(all);
+            int put = 0;
+            // (all are begun at once, so the first is long in coming: the bar goes by what is built as well)
+            float Done() => 0.02f + 0.98f * (0.5f * put + 0.5f * made.Count(t => t == null || t.IsCompleted)) / all.Count;
+            for (; put < all.Count; put++)
+            {
+                while (!made[put].Wait(10)) yield return Done();
+                all[put].Rebuild(made[put].Result);
+                made[put] = null;
+                yield return Done();
             }
             Villagers.ResidentsFeature.Settle(settle);
+        }
+
+        public JsonNode Save()
+        {
+            var o = new JsonObject();
+            foreach (var lot in Lots) o[lot.Site.Id] = lot.Model.ToJson();
+            return o;
         }
 
         public void EnterBuild(LotNode lot) => Build.Enter(lot);

@@ -985,6 +985,14 @@ README.md has the overview, controls and the extension points.
   thread), with the world's node `Disabled` till it is `Ready`. So a frame passes between one feature's `Init` and the
   next: what an `Init` leaves for later goes through `world.AfterStart(...)` (after every feature and the UI), never
   `CallDeferred`. The bar goes by last start's times (`user://loading.cfg`).
+  *A game is put into it* the same way (a new one, a saved one, the one joined): `Main.Behind` runs `GameWorld.NewGameParts` / `LoadParts`
+  behind the loading screen, some 40 ms of it between two drawn frames, the tree paused and the world not drawn; without a window it
+  all goes at once. A feature whose `Load` / `NewGame` takes longer than a frame writes `IGameFeature.Loading(data)` instead (null: a new game),
+  which yields how far it is, and does its heavy work off the main thread meanwhile (`LotsFeature`: `LotNode.Begin`; `HorsesFeature.Bred`;
+  `ProjectNode.Rising`). Between two parts the world is half there: messages from the net, MCP calls and saves wait (`GameWorld.Loading`,
+  `Main.Busy`, `NetFeature.entering`), and what needs another feature loaded goes through `world.AfterLoad(...)`, never `CallDeferred`. The
+  screen stays up till the first frames come evenly (`LoadingScreen.Settle`). A mesh with its simpler versions is handed to the card once when
+  `MeshBuilder.PrepareAll` made them on the worker.
 - **Multiplayer** (docs/multiplayer.md): the server (`Scripts/Net/Shared/`) never uses Godot types; `Server/` and
   `Tests/NetTest` compile it without the engine. The host's game is a normal client of it (loopback link), so never
   read server state from the game directly. A change to shared world state needs an event the net feature sends and a

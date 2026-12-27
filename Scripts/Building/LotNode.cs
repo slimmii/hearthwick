@@ -167,9 +167,40 @@ namespace Hearthwick.Building
 
         // ---- rebuilding
 
-        public void Rebuild()
+        /// <summary>Makes the meshes of the lots' models off the main thread, for Rebuild to take, in their order (null: a lot asleep, or it
+        /// went wrong and Rebuild makes them itself). The materials must be there, and the models stay as they are till then. One worker
+        /// to a core: with one to every thread the processor has each takes several times as long, and all of it twice.</summary>
+        public static System.Threading.Tasks.Task<BuildingMeshes>[] Begin(IReadOnlyList<LotNode> lots)
+        {
+            var made = new System.Threading.Tasks.TaskCompletionSource<BuildingMeshes>[lots.Count];
+            var of = new (LotModel Model, bool Snowy)[lots.Count];
+            for (int i = 0; i < made.Length; i++)
+            {
+                made[i] = new();
+                if (lots[i].Asleep) made[i].SetResult(null); else of[i] = (lots[i].Model, lots[i].Snowy);
+            }
+            int next = -1;
+            void Work()
+            {
+                for (int i; (i = System.Threading.Interlocked.Increment(ref next)) < made.Length;)
+                {
+                    if (of[i].Model == null) continue;
+                    BuildingMeshes m = null;
+                    try { m = BuildingMesher.Begin(of[i].Model, of[i].Snowy).Prepare(); }
+                    catch (Exception e) { GD.PrintErr($"[lot] not made off the main thread: {e.Message}"); }
+                    made[i].SetResult(m);
+                }
+            }
+            int workers = Math.Clamp(System.Environment.ProcessorCount / 2, 1, 8);
+            for (int w = 0; w < workers; w++) System.Threading.Tasks.Task.Run(Work);
+            return Array.ConvertAll(made, m => m.Task);
+        }
+
+        /// <summary>Draws the lot as its model is now. made: its meshes, if Begin made them already.</summary>
+        public void Rebuild(BuildingMeshes made = null)
         {
             if (Asleep) { Revision++; return; }
+            ready = made ?? ready;
             ownLook = null;   // (a look tried on ends: the lot's own meshes are built anew)
             hidden = 0;
             var sw = System.Diagnostics.Stopwatch.StartNew();

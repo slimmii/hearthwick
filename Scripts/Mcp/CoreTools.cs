@@ -301,7 +301,7 @@ namespace Hearthwick.Mcp
                     var look = a.Bool("keep_look", false) ? c.W.Player.Appearance : Appearance.Random(a.OptInt("seed") is int s ? new Random(s) : new Random());
                     c.W.GetTree().Paused = false;
                     UiRoot.Instance.Pause.Visible = false;
-                    c.M.StartNewGame(look);
+                    await c.M.StartNewGame(look);
                     await c.Frames(5);
                     return McpToolResult.Json(new JsonObject { ["mode"] = c.W.Mode.ToString(), ["player"] = look.Name });
                 }, mutates: true);

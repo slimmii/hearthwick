@@ -128,15 +128,23 @@ namespace Hearthwick.Projects
 
         IEnumerable<Piece> Wanted(float share) => P.Kind.Pieces.Where(p => p.Stands(share));
 
-        /// <summary>Stands as it should at once (a world that is loaded, behind the loading screen).</summary>
-        public void Now()
+        /// <summary>Stands as it should at once.</summary>
+        public void Now() { foreach (var _ in Rising()) { } }
+
+        /// <summary>The same in parts, a piece at a time (a world that is loaded, behind the loading screen): the pieces are built off the
+        /// main thread meanwhile.</summary>
+        public IEnumerable<float> Rising()
         {
             Shown = Target();
             foreach (var id in up.Keys.Where(k => !P.Kind.Pieces.First(p => p.Id == k).Stands(Shown)).ToList()) Drop(id);
             var want = Wanted(Shown).Where(p => !up.ContainsKey(p.Id)).ToList();
-            var made = new (Work, List<MeshClusters.Surface>)[want.Count];
-            Parallel.For(0, want.Count, i => made[i] = Make(want[i].Id));
-            for (int i = 0; i < want.Count; i++) Put(want[i], made[i], false);
+            var made = want.Select(p => Task.Run(() => Make(p.Id))).ToList();
+            for (int i = 0; i < want.Count; i++)
+            {
+                while (!made[i].Wait(10)) yield return (float)i / want.Count;
+                Put(want[i], made[i].Result, false);
+                yield return (i + 1f) / want.Count;
+            }
             Gauge();
         }
 

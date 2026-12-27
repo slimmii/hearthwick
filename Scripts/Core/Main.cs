@@ -24,6 +24,7 @@
 //   --stream[=port] [--stream-bind=addr] [--stream-token=t]  the browser stream (docs/streaming.md)
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 using Hearthwick.Art;
 using Hearthwick.Characters;
@@ -52,7 +53,7 @@ namespace Hearthwick.Core
 
             // the world is built behind the loading screen, a step a frame (it takes many seconds): until it is Ready
             // nothing of it runs (processing, input, physics), so nothing ticks before every feature has started
-            var loading = new LoadingScreen { Name = "LoadingScreen" };
+            loading = new LoadingScreen { Name = "LoadingScreen" };
             AddChild(loading);
             // (a dedicated host generates the world of its world file)
             int seed = Args.Has("world-seed") ? (int)Args.GetFloat("world-seed", Hearthwick.World.WorldLayout.DefaultSeed)
@@ -75,11 +76,22 @@ namespace Hearthwick.Core
             Mcp.McpHost.StartOnLaunch(GetTree(), Args.All);
             Stream.StreamHost.StartOnLaunch(GetTree(), Args.All);
 
-            CallDeferred(MethodName.StartFlow);
-            loading.Finish();
+            CallDeferred(MethodName.Begin);
         }
 
-        void StartFlow()
+        // (behind the loading screen still: a game started from the command line goes on under it)
+        async void Begin()
+        {
+            try { await StartFlow(); }
+            catch (Exception e) { GD.PrintErr($"[main] could not start: {e}"); }
+            starting = false;
+            if (loading == null || entering) return;
+            await loading.Settle();
+            // (a game joined from the command line may have come in meanwhile: the screen is its own by now, and goes with it)
+            if (!entering) Uncover();
+        }
+
+        async Task StartFlow()
         {
             if (Args.Has("hour")) World.Time.SetHour(Args.GetFloat("hour", 9));
             if (Args.Has("freeze-time")) World.Time.Frozen = true;
@@ -90,12 +102,12 @@ namespace Hearthwick.Core
                 if (Args.Has("agents")) Agents.AgentGatewayFeature.Instance?.OpenFromArgs();
                 return;
             }
-            if (Args.Has("continue") && SaveSystem.Exists) ContinueGame();
+            if (Args.Has("continue") && SaveSystem.Exists) await ContinueGame();
             else if (Args.Has("new"))
             {
                 int seed = (int)Args.GetFloat("look-seed", System.Environment.TickCount);
                 var a = Appearance.Random(new Random(seed));
-                StartNewGame(a);
+                await StartNewGame(a);
             }
             else if (Args.Has("creator")) OpenCreator(editing: false);
             else ShowTitle();
@@ -169,18 +181,63 @@ namespace Hearthwick.Core
                 World.SetMode(GameMode.Play);
                 SaveSystem.Save(World);
             }
-            else StartNewGame(a);
+            else _ = StartNewGame(a);
         }
 
-        public void StartNewGame(Appearance a)
+        // ---- a game put into the world, behind the loading screen
+
+        LoadingScreen loading;
+        bool starting = true;
+        /// <summary>A game is being put into the world (Behind), one at a time.</summary>
+        bool entering;
+        /// <summary>The loading screen is up, or the start is not over: the tools wait (Mcp/McpHost.cs).</summary>
+        public bool Busy => starting || loading != null;
+
+        void Uncover() { loading?.Finish(); loading = null; }
+
+        /// <summary>Puts a game into the world (GameWorld.NewGameParts, LoadParts) behind the loading screen, or at once without a window. The
+        /// world stands still meanwhile and is not drawn. enter: once all of it is there, in the same breath; greet: when the screen goes.</summary>
+        public async Task Behind(IEnumerable<LoadPart> parts, Action enter, Action greet)
+        {
+            if (DisplayServer.GetName() == "headless")
+            {
+                foreach (var _ in parts) { }
+                enter();
+                greet();
+                return;
+            }
+            while (entering) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            entering = true;
+            if (loading == null) AddChild(loading = new LoadingScreen { Name = "LoadingScreen" });
+            var view = GetViewport();
+            var ui = Ui.ProcessMode;
+            Ui.ProcessMode = ProcessModeEnum.Disabled;
+            GetTree().Paused = true;
+            await loading.Appear(Loc.N("Waking the world"));
+            view.Disable3D = true;
+            await loading.Run(parts, World.FeatureIds, () =>
+            {
+                view.Disable3D = false;
+                GetTree().Paused = false;
+                Ui.ProcessMode = ui;
+                enter();
+            });
+            await loading.Settle();
+            entering = false;
+            greet();
+            if (!starting) Uncover();
+        }
+
+        public Task StartNewGame(Appearance a) => Behind(World.NewGameParts(a), () =>
         {
             Ui.Title.Close();
-            World.NewGame(a);
             World.SetMode(GameMode.Play);
+            SaveSystem.Save(World);
+        }, () =>
+        {
             Ui.Hud.ShowBanner(Loc.T("Welcome to Hearthwick"));
             World.Toast(Loc.F("Welcome, {0}! Walk up to an empty lot's sign and press {1} to build.", a.Name, PlayerAction.CapText(GameInput.Interact)));
-            SaveSystem.Save(World);
-        }
+        });
 
         // ---- multiplayer
 
@@ -197,30 +254,34 @@ namespace Hearthwick.Core
             Net.NetFeature.Instance?.Join(address, look);
         }
 
-        /// <summary>The host's world has arrived (NetFeature loaded it): play in it.</summary>
-        public void EnterJoinedGame(string serverName)
+        /// <summary>The host's world has arrived (NetFeature): it is put in place of this one, and one plays in it. enter: once it is there.</summary>
+        public Task EnterJoinedGame(System.Text.Json.Nodes.JsonObject world, string serverName, Action enter) => Behind(World.LoadParts(world), () =>
         {
             Ui.Title.Close();
             Ui.Creator.Close();
             GetTree().Paused = false;
+            enter();
             World.SetMode(GameMode.Play);
+        }, () =>
+        {
             Ui.Hud.ShowBanner(serverName);
             World.Toast(Loc.F("Welcome, {0}! Press Enter to chat.", World.Player.Appearance.Name));
-        }
+        });
 
-        public void ContinueGame()
+        public async Task ContinueGame()
         {
             var s = SaveSystem.Load();
             if (s == null) { OpenCreator(false); return; }
-            Ui.Title.Close();
-            World.LoadState(s);
-            World.SetMode(GameMode.Play);
-            World.Toast(Loc.F("Welcome back, {0}!", World.Player.Appearance.Name));
+            await Behind(World.LoadParts(s), () =>
+            {
+                Ui.Title.Close();
+                World.SetMode(GameMode.Play);
+            }, () => World.Toast(Loc.F("Welcome back, {0}!", World.Player.Appearance.Name)));
         }
 
         public override void _Process(double delta)
         {
-            if (World == null) return;
+            if (World == null || World.Loading) return;
             if (World.Mode == GameMode.Play && !GetTree().Paused && !Agents.AgentMode.Active)
             {
                 autosave -= delta;

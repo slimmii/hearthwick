@@ -32,6 +32,14 @@ namespace Hearthwick.Core
         JsonNode Save() => null;
         /// <summary>Restore what Save returned (called after Init, instead of NewGame).</summary>
         void Load(JsonNode data) { }
+        /// <summary>The same as Load (data) or NewGame (null) in parts, for the loading screen to draw between them: how much of it is
+        /// done (0..1) after each. Whoever takes more than a few hundredths of a second over it writes this one, and has the other two
+        /// run through it. Between two parts nothing of the world runs.</summary>
+        IEnumerable<float> Loading(JsonNode data)
+        {
+            if (data != null) Load(data); else NewGame();
+            yield return 1f;
+        }
         /// <summary>Every frame while playing (also in build mode; not while paused).</summary>
         void Tick(double dt) { }
         /// <summary>Add MCP tools for this feature (the server's tool list is built from every feature).</summary>

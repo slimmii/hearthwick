@@ -651,8 +651,8 @@ namespace Hearthwick.Trains
             Train.NextStop = rail.Stations.FirstOrDefault(s => s.Id == (string)data?["next"]);
             if (Train.State == TrainState.Dwelling && Train.AtStation == null) Train.State = TrainState.Running;
             Train.Place(0, world);
-            if (data?["riding"] is JsonNode r && (int)r >= 2 && (int)r < Train.Cars.Count) CallDeferred(MethodName.BoardDeferred, (int)r);
-            else if ((bool?)data?["driving"] == true) CallDeferred(MethodName.CabDeferred);
+            if (data?["riding"] is JsonNode r && (int)r >= 2 && (int)r < Train.Cars.Count) world.AfterLoad(() => BoardDeferred((int)r));
+            else if ((bool?)data?["driving"] == true) world.AfterLoad(CabDeferred);
         }
 
         void CabDeferred() => EnterCab();

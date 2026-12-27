@@ -64,7 +64,7 @@ namespace Hearthwick.UI
                 buttons.AddChild(b);
             }
             bool saved = SaveSystem.Exists;
-            if (saved) Add("play", Loc.T("Continue"), () => Main.Instance.ContinueGame(), UiTheme.ButtonLook.Main);
+            if (saved) Add("play", Loc.T("Continue"), () => _ = Main.Instance.ContinueGame(), UiTheme.ButtonLook.Main);
             Add("sparkles", Loc.T("New Game"), () => Main.Instance.OpenCreator(editing: false), saved ? UiTheme.ButtonLook.Plain : UiTheme.ButtonLook.Main);
             if (Net.NetFeature.Instance?.JoinScreen is { } join) Add("people", Loc.T("Join a game"), join.Open);
             Add("tools", Loc.T("Settings"), () => { panel.Visible = !panel.Visible; Open(); }, panel.Visible ? UiTheme.ButtonLook.On : UiTheme.ButtonLook.Plain);

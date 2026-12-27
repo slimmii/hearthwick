@@ -26,6 +26,9 @@ namespace Hearthwick.Art
             return this;
         }
 
+        /// <summary>Waits so many milliseconds at most for it to be built off the main thread; is it (or was that never asked for)?</summary>
+        public bool Wait(int ms) => mesh != null || task == null || Task.WaitAny(new Task[] { task }, ms) == 0;
+
         /// <summary>Started and done building (Mesh only uploads it now), or made already.</summary>
         public bool Built => mesh != null || task is { IsCompleted: true };
         public bool Made => mesh != null;

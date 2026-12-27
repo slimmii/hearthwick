@@ -582,7 +582,7 @@ namespace Hearthwick.Agents
                     f.Nav.Stop("joining");
                     f.ClearInbox();
                     net.Join(a.ReqStr("address"), look);
-                    await c.WaitUntil(() => net.Online || !net.Connecting, 30, "the game's world");
+                    await c.WaitUntil(() => net.Online && !Main.Instance.Busy || !net.Online && !net.Connecting, 30, "the game's world");
                     if (!net.Online) throw new McpToolException(net.Status ?? "could not join");
                     await c.Frames(10);
                     var me = f.Me;

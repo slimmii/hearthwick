@@ -92,14 +92,22 @@ namespace Hearthwick.Projects
 
         public JsonNode Save() => Commons.ToJson();
 
-        public void Load(JsonNode data)
+        public void Load(JsonNode data) { foreach (var _ in Loading(data)) { } }
+
+        public IEnumerable<float> Loading(JsonNode data)
         {
             Reset();
+            if (data == null) yield break;
             Commons.Next(data);
-            foreach (var p in Commons.Read(data)) Set(p, false);
-            if (nodes.Count == 0) return;
+            foreach (var p in Commons.Read(data).ToList()) { Set(p, false); yield return 0.1f; }
+            if (nodes.Count == 0) yield break;
             world.Terrain.CommitCollision();
-            foreach (var n in nodes.Values) n.Now();
+            int at = 0, all = nodes.Count;
+            foreach (var n in nodes.Values.ToList())
+            {
+                foreach (float f in n.Rising()) yield return 0.1f + 0.9f * (at + f) / all;
+                at++;
+            }
         }
 
         public void NewGame() => Reset();

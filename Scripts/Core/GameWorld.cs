@@ -58,6 +58,8 @@ namespace Hearthwick.Core
         public bool InteractUsed;
         public GameMode Mode { get; private set; } = GameMode.Title;
         public bool Ready { get; private set; }
+        /// <summary>A game is being put into the world (NewGameParts, LoadParts), half of it there: nothing is to be saved or sent.</summary>
+        public bool Loading { get; private set; }
 
         /// <summary>The feature of this type (or that is one of these), or null.</summary>
         public T Feature<T>() where T : class
@@ -286,17 +288,69 @@ namespace Hearthwick.Core
 
         // ---- new game / save / load
 
-        public void NewGame(Appearance a)
+        /// <summary>A new game, at once (a game without a window). With one it goes in parts, behind the loading screen (Main.Behind).</summary>
+        public void NewGame(Appearance a) { foreach (var _ in NewGameParts(a)) { } }
+
+        /// <summary>Puts a saved (or a host's) game into the world, at once; see NewGame.</summary>
+        public void LoadState(JsonObject s) { foreach (var _ in LoadParts(s)) { } }
+
+        public IEnumerable<LoadPart> NewGameParts(Appearance a)
         {
-            Player.SetAppearance(a);
-            Player.Teleport(SpawnPoint(), 0f);
-            Time.SetHour(9f);
-            Time.Day = 1;
+            Loading = true;
+            try
+            {
+                Player.SetAppearance(a);
+                Player.Teleport(SpawnPoint(), 0f);
+                Time.SetHour(9f);
+                Time.Day = 1;
+                foreach (var p in FeatureParts(null)) yield return p;
+            }
+            finally { Loaded(); }
+        }
+
+        /// <summary>Every feature's part of a game (null: a new one), in order.</summary>
+        IEnumerable<LoadPart> FeatureParts(JsonObject feats)
+        {
             foreach (var f in Features)
             {
-                try { f.NewGame(); }
-                catch (Exception ex) { GD.PrintErr($"[world] {f.GetType().Name}.NewGame: {ex}"); }
+                var id = IdOf(f);
+                var text = LoadStep.FeatureText(id);
+                yield return new LoadPart(id, text, 0f);
+                IEnumerator<float> parts = null;
+                while (true)
+                {
+                    float done;
+                    try
+                    {
+                        parts ??= f.Loading(feats?[id]).GetEnumerator();
+                        if (!parts.MoveNext()) break;
+                        done = parts.Current;
+                    }
+                    catch (Exception ex) { GD.PrintErr($"[world] {id}: {(feats?[id] != null ? "Load" : "NewGame")}: {ex}"); break; }
+                    yield return new LoadPart(id, text, done);
+                }
+                parts?.Dispose();
             }
+        }
+
+        static string IdOf(IGameFeature f) => FeatureCatalog.All.FirstOrDefault(e => e.Type == f.GetType())?.Id ?? f.GetType().Name;
+        public IEnumerable<string> FeatureIds => Features.Select(IdOf);
+
+        readonly List<Action> afterLoad = new();
+
+        /// <summary>Runs something once the whole game is in the world and the player is in it (deferred): what a feature's Load leaves for
+        /// then, getting on the horse one rode. Frames pass between one feature's Load and the next, so a plain CallDeferred would run too
+        /// soon.</summary>
+        public void AfterLoad(Action a)
+        {
+            if (Loading) afterLoad.Add(a); else Callable.From(a).CallDeferred();
+        }
+
+        void Loaded()
+        {
+            Loading = false;
+            foreach (var a in afterLoad) Callable.From(a).CallDeferred();
+            afterLoad.Clear();
         }
 
         public JsonObject SaveState()
@@ -304,7 +358,7 @@ namespace Hearthwick.Core
             var feats = new JsonObject();
             foreach (var f in Features)
             {
-                var id = FeatureCatalog.All.FirstOrDefault(e => e.Type == f.GetType())?.Id ?? f.GetType().Name;
+                var id = IdOf(f);
                 try { var n = f.Save(); if (n != null) feats[id] = n; }
                 catch (Exception ex) { GD.PrintErr($"[world] {id}.Save: {ex}"); }
             }
@@ -326,7 +380,18 @@ namespace Hearthwick.Core
             };
         }
 
-        public void LoadState(JsonObject s)
+        public IEnumerable<LoadPart> LoadParts(JsonObject s)
+        {
+            Loading = true;
+            try
+            {
+                LoadPlayer(s);
+                foreach (var p in FeatureParts(s["features"] as JsonObject)) yield return p;
+            }
+            finally { Loaded(); }
+        }
+
+        void LoadPlayer(JsonObject s)
         {
             if ((int?)s["world_seed"] is int ws && ws != WorldLayout.Seed)
                 GD.PrintErr($"[world] this save was made in world {ws}, this is world {WorldLayout.Seed} (start with --world-seed={ws}); unknown lots are left out");
@@ -343,17 +408,6 @@ namespace Hearthwick.Core
                 }
             }
             if (s["time"] is JsonObject t) { Time.SetHour((float?)t["hour"] ?? 9f); Time.Day = (int?)t["day"] ?? 1; }
-            var feats = s["features"] as JsonObject ?? new JsonObject();
-            foreach (var f in Features)
-            {
-                var id = FeatureCatalog.All.FirstOrDefault(e => e.Type == f.GetType())?.Id ?? f.GetType().Name;
-                try
-                {
-                    if (feats[id] != null) f.Load(feats[id]);
-                    else f.NewGame();
-                }
-                catch (Exception ex) { GD.PrintErr($"[world] {id}.Load: {ex}"); }
-            }
         }
     }
 }

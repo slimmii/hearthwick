@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Godot;
+using Hearthwick.Ambient;
 using Hearthwick.Art;
 using Hearthwick.Core;
 using Hearthwick.Dwarves.Model;
@@ -29,6 +30,7 @@ namespace Hearthwick.Horses
         public void Init(GameWorld w)
         {
             world = w;
+            AnimalMeshes.StartHorses();
             BuildPaddock();
             // another player whistles (their game asks ours, which moves the horses)
             SharedWorld.On("whistle", (who, id) => { var h = Horses.FirstOrDefault(x => x.Id == id); if (h != null) Call(h, who); });
@@ -75,6 +77,13 @@ namespace Hearthwick.Horses
 
         // ---- spawning
 
+        /// <summary>The looks of horses about to be spawned: all built at once off the main thread, then waited for (a yield: not yet).</summary>
+        static IEnumerable<bool> Bred(IEnumerable<HorseLook> looks)
+        {
+            foreach (var b in looks.Select(l => AnimalMeshes.HorseOf(l).Start()).ToList())
+                while (!b.Wait(10)) yield return false;
+        }
+
         Horse Spawn(string id, HorseLook look, Vector3 pos, float yaw, Vector3 home, float radius, bool owned)
         {
             var h = new Horse { Id = id, Name = "Horse_" + id, Home = home, HomeRadius = radius, Yaw = yaw, Owned = owned };
@@ -93,20 +102,30 @@ namespace Hearthwick.Horses
             LastRidden = null;
         }
 
-        public void NewGame()
+        public void NewGame() { foreach (var _ in Loading(null)) { } }
+        public void Load(JsonNode data) { foreach (var _ in Loading(data)) { } }
+
+        /// <summary>A horse at a time.</summary>
+        public IEnumerable<float> Loading(JsonNode data) => data?["horses"] is JsonArray arr ? Saved(data, arr) : Fresh();
+
+        IEnumerable<float> Fresh()
         {
             if (world.Player.Riding is Horse) Dismount();
             Clear();
             var rnd = new Random(42);
             var c = WorldLayout.RanchCenter;
+            // your own horse, waiting at the plaza with a saddle
+            var mine = new HorseLook { Name = "Clover", Coat = 1, Mane = 2, Pattern = "blaze", Saddle = 0, Tack = true };
+            var ranch = new List<(HorseLook Look, float Yaw)>();
+            for (int i = 0; i < 6; i++) ranch.Add((HorseLook.Random(rnd), (float)rnd.NextDouble() * Mathf.Tau));
+            foreach (var _ in Bred(ranch.Select(r => r.Look).Append(mine))) yield return 0f;
             for (int i = 0; i < 6; i++)
             {
                 float a = i * 1.1f, r = 8f + i * 3f;
                 var p = world.Terrain.OnGround(c.X + Mathf.Cos(a) * r, c.Z + Mathf.Sin(a) * r);
-                Spawn("ranch" + i, HorseLook.Random(rnd), p, (float)rnd.NextDouble() * Mathf.Tau, world.Terrain.OnGround(c.X, c.Z), WorldLayout.RanchRadius - 6f, false);
+                Spawn("ranch" + i, ranch[i].Look, p, ranch[i].Yaw, world.Terrain.OnGround(c.X, c.Z), WorldLayout.RanchRadius - 6f, false);
+                yield return (i + 1) / 7f;
             }
-            // your own horse, waiting at the plaza with a saddle
-            var mine = new HorseLook { Name = "Clover", Coat = 1, Mane = 2, Pattern = "blaze", Saddle = 0, Tack = true };
             var spot = world.Terrain.OnGround(WorldLayout.Spawn.X + 6f, WorldLayout.Spawn.Z + 2f);
             var h = Spawn("clover", mine, spot, 0.6f, spot, 6f, true);
             LastRidden = h;
@@ -119,21 +138,23 @@ namespace Hearthwick.Horses
             ["riding"] = (world.Player.Riding as Horse)?.Id,
         };
 
-        public void Load(JsonNode data)
+        IEnumerable<float> Saved(JsonNode data, JsonArray arr)
         {
             if (world.Player.Riding is Horse) Dismount();
             Clear();
-            if (data?["horses"] is not JsonArray arr) { NewGame(); return; }
+            var looks = arr.Select(n => HorseLook.FromJson(n["look"])).ToList();
+            foreach (var _ in Bred(looks)) yield return 0f;
             foreach (var n in arr)
             {
                 var pos = V(n["pos"]); var home = V(n["home"]);
                 float g = world.Terrain.HeightAt(pos);
                 if (pos.Y < g) pos.Y = g;
-                Spawn((string)n["id"], HorseLook.FromJson(n["look"]), pos, (float?)n["yaw"] ?? 0, home, (float?)n["radius"] ?? 20f, (bool?)n["owned"] ?? false);
+                Spawn((string)n["id"], looks[Horses.Count], pos, (float?)n["yaw"] ?? 0, home, (float?)n["radius"] ?? 20f, (bool?)n["owned"] ?? false);
+                yield return Horses.Count / (float)arr.Count;
             }
             LastRidden = Horses.FirstOrDefault(h => h.Id == (string)data["last"]);
             var riding = Horses.FirstOrDefault(h => h.Id == (string)data["riding"]);
-            if (riding != null) CallDeferred(MethodName.MountDeferred, riding.Id);
+            if (riding != null) world.AfterLoad(() => MountDeferred(riding.Id));
         }
 
         void MountDeferred(string id) { var h = Horses.FirstOrDefault(x => x.Id == id); if (h != null) Mount(h); }

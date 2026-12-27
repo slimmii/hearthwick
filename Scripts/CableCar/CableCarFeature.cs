@@ -567,8 +567,8 @@ namespace Hearthwick.CableCar
             }
             if (data?["riding"] is JsonNode r && (int)r is >= 0 and <= 1)
             {
-                if ((bool?)data["driving"] == true && Driven) CallDeferred(MethodName.ControlsDeferred, (int)r, (bool?)data["up"] ?? true);
-                else CallDeferred(MethodName.BoardDeferred, (int)r, (int?)data["place"] ?? 0);
+                if ((bool?)data["driving"] == true && Driven) world.AfterLoad(() => ControlsDeferred((int)r, (bool?)data["up"] ?? true));
+                else world.AfterLoad(() => BoardDeferred((int)r, (int?)data["place"] ?? 0));
             }
         }
 

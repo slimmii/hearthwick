@@ -106,7 +106,7 @@ namespace Hearthwick.Boats
                 if (float.IsNaN(water) || water - world.Terrain.HeightAt(pos) < R.Draft + 0.05f) continue;
                 b.Place(new Vector3(pos.X, water, pos.Z), (float?)arr[i]["yaw"] ?? b.Home.Yaw);
             }
-            if ((int?)data?["riding"] is int ri && ri >= 0 && ri < Boats.Count) CallDeferred(MethodName.BoardDeferred, ri);
+            if ((int?)data?["riding"] is int ri && ri >= 0 && ri < Boats.Count) world.AfterLoad(() => BoardDeferred(ri));
         }
 
         void BoardDeferred(int i) => Board(Boats[i]);

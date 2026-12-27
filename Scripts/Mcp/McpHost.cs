@@ -170,7 +170,8 @@ namespace Hearthwick.Mcp
             try
             {
                 if (due != null) foreach (var w in due) w.TrySetResult(true);
-                if (current != null || !queue.TryDequeue(out var work)) return;
+                // (while a game is put into the world nobody asks it anything; a tool that started that is current)
+                if (current != null || Main.Instance?.Busy == true || !queue.TryDequeue(out var work)) return;
                 current = work;
                 _ = Run(work);
             }

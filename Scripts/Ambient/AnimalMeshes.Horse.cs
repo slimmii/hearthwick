@@ -13,15 +13,21 @@ namespace Hearthwick.Ambient
 {
     public static partial class AnimalMeshes
     {
-        static readonly Dictionary<(int, int, string, int, bool), Mesh> horses = new();
+        static readonly Dictionary<(int, int, string, int, bool), Baked> horses = new();
 
         /// <summary>A horse of this look, its vertices bound to the bones of HorseFrame.</summary>
-        public static Mesh Horse(HorseLook look)
+        public static Mesh Horse(HorseLook look) => HorseOf(look).Mesh;
+
+        /// <summary>The same, not made yet perhaps: Start builds it off the main thread.</summary>
+        public static Baked HorseOf(HorseLook look)
         {
             var key = (look.Coat, look.Mane, look.Pattern, look.Tack ? look.Saddle : 0, look.Tack);
-            if (!horses.TryGetValue(key, out var m)) horses[key] = m = MakeHorse(look);
+            if (!horses.TryGetValue(key, out var m)) { _ = Mat.Toon; horses[key] = m = new Baked(() => MakeHorse(look)); }
             return m;
         }
+
+        /// <summary>What all horses have in common, their skin, worked out off the main thread (half a second).</summary>
+        public static void StartHorses() => System.Threading.Tasks.Task.Run(HorseNet);
 
         /// <summary>A band lying round a hide at t (half its width along it), from a0 to a1 (a whole turn: a closed ring).</summary>
         static void Band(MeshBuilder b, IHide h, float t, float half, float a0, float a1, float lift, Color c, int seg = 24)
@@ -46,7 +52,7 @@ namespace Hearthwick.Ambient
             b.Lathe(p, Prof(0.1f * len, -0.1f * len, 0.17f * len, -0.22f * len, 0.15f * len, -0.34f * len, 0.2f * len, -0.7f * len, 0.23f * len, -1f * len, 0f, -0.96f * len), c, 8, colorAt: (i, j) => i == 2 ? knot : j % 2 == 0 ? c.Darkened(0.12f) : c);
         }
 
-        static Mesh MakeHorse(HorseLook look)
+        static MeshBuilder MakeHorse(HorseLook look)
         {
             Color coat = look.CoatC, mane = look.ManeC, white = Palette.White, dark = coat.Darkened(0.35f);
             bool pinto = look.Pattern == "pinto", dapple = look.Pattern == "dapple", blaze = look.Pattern == "blaze", socks = look.Pattern == "socks";
@@ -258,7 +264,7 @@ namespace Hearthwick.Ambient
             hb.Skin(TailBones);
             if (look.Tack) using (hb.PushXf(V(0, HorseBack.Up, 0))) Saddlery(hb, new HorseBack(), look.SaddleC);
             if (look.Tack) Reins(hb);
-            return hb.ToMesh();
+            return hb;
         }
 
         /// <summary>A little fur on the breast, between the forelegs.</summary>

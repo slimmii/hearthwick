@@ -225,6 +225,7 @@ namespace Hearthwick.Building
         // ---- new game / save / load
 
         public void NewGame() => Clear();
+        public void Load(JsonNode data) { foreach (var _ in Loading(data)) { } }
 
         public JsonNode Save()
         {
@@ -233,12 +234,16 @@ namespace Hearthwick.Building
             return new JsonObject { ["next"] = nextId, ["plots"] = arr };
         }
 
-        public void Load(JsonNode data)
+        /// <summary>A plot at a time.</summary>
+        public IEnumerable<float> Loading(JsonNode data)
         {
             Clear();
             nextId = (int?)data?["next"] ?? 1;
-            foreach (var n in data?["plots"] as JsonArray ?? new JsonArray())
+            var plots = data?["plots"] as JsonArray ?? new JsonArray();
+            for (int i = 0; i < plots.Count; i++)
             {
+                yield return i / (float)plots.Count;
+                var n = plots[i];
                 if (n is not JsonObject o) continue;
                 var s = SiteFrom(o);
                 if (s == null || WorldLayout.FindLot(s.Id) != null || Sites.Exists(x => x.Id == s.Id)) continue;

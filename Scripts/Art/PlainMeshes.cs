@@ -106,20 +106,29 @@ namespace Hearthwick.Art
                 for (int i = 0; i < mats.Length; i++)
                 {
                     var p = job.Parts[i];
-                    var arrays = new Godot.Collections.Array();
-                    arrays.Resize((int)Mesh.ArrayType.Max);
-                    arrays[(int)Mesh.ArrayType.Vertex] = p.S.V; arrays[(int)Mesh.ArrayType.Normal] = p.S.N; arrays[(int)Mesh.ArrayType.Color] = p.S.C;
-                    arrays[(int)Mesh.ArrayType.TexUV] = p.S.UV; arrays[(int)Mesh.ArrayType.Index] = p.S.I;
-                    if (p.S.B != null) AddBones(arrays, p.S.B);
-                    Godot.Collections.Dictionary lods = null;
-                    if (p.Lods != null) { lods = new(); foreach (var (cell, idx) in p.Lods) lods[cell] = idx; }
-                    AddSurface(mesh, arrays, lods);
+                    Hand(mesh, p);
                     mesh.SurfaceSetMaterial(i, mats[i]);
                 }
                 Given++;
             }
             Ms += Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         }
+
+        /// <summary>Hands a surface over, with the simpler versions it has by now (main thread).</summary>
+        public static void Hand(ArrayMesh mesh, Part p)
+        {
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = p.S.V; arrays[(int)Mesh.ArrayType.Normal] = p.S.N; arrays[(int)Mesh.ArrayType.Color] = p.S.C;
+            arrays[(int)Mesh.ArrayType.TexUV] = p.S.UV; arrays[(int)Mesh.ArrayType.Index] = p.S.I;
+            if (p.S.B != null) AddBones(arrays, p.S.B);
+            Godot.Collections.Dictionary lods = null;
+            if (p.Lods != null) { lods = new(); foreach (var (cell, idx) in p.Lods) lods[cell] = idx; }
+            AddSurface(mesh, arrays, lods);
+        }
+
+        /// <summary>Works out a surface's simpler versions before it is handed over (any thread), where Later would do it after.</summary>
+        public static void MakeVersions(Part p) { if (Versions) Make(p); }
 
         /// <summary>Works out a surface's simpler versions and puts their vertices behind its own (any thread); false when none is worth it.</summary>
         static bool Make(Part p)

@@ -881,20 +881,27 @@ namespace Hearthwick.Art
         /// main thread leaves only the upload to it.</summary>
         public MeshBuilder Prepare() { ShadeCreases(); return this; }
 
-        public ArrayMesh ToMesh(ArrayMesh into = null)
+        /// <summary>Prepare, and the arrays of its surfaces and their simpler versions as well (PlainMeshes), on any thread: ToMesh then hands
+        /// each surface over once, versions and all. For what is made in great numbers; nothing may be built on after it.</summary>
+        public MeshBuilder PrepareAll()
         {
             ShadeCreases();
-            var mesh = into ?? new ArrayMesh();
-            if (into != null) mesh.ClearSurfaces();
-            // (what is made again and again gets no simpler versions)
-            var parts = into == null ? new List<PlainMeshes.Part>() : null;
+            var parts = Parts();
+            foreach (var (_, p) in parts) PlainMeshes.MakeVersions(p);
+            prepared = parts;
+            return this;
+        }
+        List<(Material Mat, PlainMeshes.Part Part)> prepared;
+
+        /// <summary>The surfaces as they are to be handed over, without their simpler versions.</summary>
+        List<(Material Mat, PlainMeshes.Part Part)> Parts()
+        {
+            var parts = new List<(Material, PlainMeshes.Part)>(order.Count);
             foreach (var m in order)
             {
                 var s = surfs[m];
                 if (s.I.Count == 0) continue;
                 var bones = BonesOf(s);
-                var arrays = new Godot.Collections.Array();
-                arrays.Resize((int)Mesh.ArrayType.Max);
                 if (Facet >= 0f)
                 {
                     // every triangle its own corners, its flat normal blended towards the smooth ones
@@ -914,28 +921,31 @@ namespace Hearthwick.Art
                             fn[k + e] = flat.Lerp(s.N[src], Facet).Normalized();
                         }
                     }
-                    arrays[(int)Mesh.ArrayType.Vertex] = fv; arrays[(int)Mesh.ArrayType.Normal] = fn; arrays[(int)Mesh.ArrayType.Color] = fc;
-                    arrays[(int)Mesh.ArrayType.TexUV] = fu; arrays[(int)Mesh.ArrayType.Index] = fi;
                     Bones[] fb = null;
-                    if (bones != null) { fb = new Bones[n]; for (int k = 0; k < n; k++) fb[k] = bones[s.I[k]]; PlainMeshes.AddBones(arrays, fb); }
-                    PlainMeshes.AddSurface(mesh, arrays, null);
-                    parts?.Add(new() { S = new() { V = fv, N = fn, C = fc, UV = fu, I = fi, B = fb } });
-                    mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
+                    if (bones != null) { fb = new Bones[n]; for (int k = 0; k < n; k++) fb[k] = bones[s.I[k]]; }
+                    parts.Add((m, new() { S = new() { V = fv, N = fn, C = fc, UV = fu, I = fi, B = fb } }));
                     continue;
                 }
-                Vector3[] sv = s.V.ToArray(), sn = s.N.ToArray();
-                var sc = s.C.ToArray(); var su = s.UV.ToArray(); var si = s.I.ToArray();
-                arrays[(int)Mesh.ArrayType.Vertex] = sv;
-                arrays[(int)Mesh.ArrayType.Normal] = sn;
-                arrays[(int)Mesh.ArrayType.Color] = sc;
-                arrays[(int)Mesh.ArrayType.TexUV] = su;
-                arrays[(int)Mesh.ArrayType.Index] = si;
-                if (bones != null) PlainMeshes.AddBones(arrays, bones);
-                PlainMeshes.AddSurface(mesh, arrays, null);
-                parts?.Add(new() { S = new() { V = sv, N = sn, C = sc, UV = su, I = si, B = bones } });
+                parts.Add((m, new() { S = new() { V = s.V.ToArray(), N = s.N.ToArray(), C = s.C.ToArray(), UV = s.UV.ToArray(), I = s.I.ToArray(), B = bones } }));
+            }
+            return parts;
+        }
+
+        public ArrayMesh ToMesh(ArrayMesh into = null)
+        {
+            ShadeCreases();
+            var mesh = into ?? new ArrayMesh();
+            if (into != null) mesh.ClearSurfaces();
+            var whole = into == null ? prepared : null;
+            prepared = null;
+            var parts = whole ?? Parts();
+            foreach (var (m, p) in parts)
+            {
+                PlainMeshes.Hand(mesh, p);
                 mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
             }
-            if (parts != null) PlainMeshes.Later(mesh, parts);
+            // (what is made again and again gets no simpler versions)
+            if (into == null && whole == null) PlainMeshes.Later(mesh, parts.ConvertAll(p => p.Part));
             if (traced) FaceTrace.Keep(mesh, order.Where(m => surfs[m].I.Count > 0).Select(m => surfs[m].T.ToArray()).ToArray());
             return mesh;
         }

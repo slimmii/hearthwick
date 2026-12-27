@@ -91,17 +91,21 @@ namespace Hearthwick.Ambient
 
         static SurfaceNets.Skin horseNet;
         static MeshBuilder.Bones[] horseBones;
+        static readonly object horseLock = new();   // (horses are made off the main thread, several at once)
 
         /// <summary>The skin and its points' bones: the same for every horse.</summary>
         static (SurfaceNets.Skin Net, MeshBuilder.Bones[] Bones) HorseNet()
         {
-            if (horseNet == null)
+            lock (horseLock)
             {
-                horseNet = Make(HorseField, new(-0.48f, 0.04f, -1.16f), new(0.48f, 2.06f, 1.04f), Rich ? 0.031f : 0.048f);
-                horseBones = new MeshBuilder.Bones[horseNet.P.Length];
-                for (int i = 0; i < horseBones.Length; i++) horseBones[i] = HorseBones(horseNet.P[i]);
+                if (horseNet == null)
+                {
+                    horseNet = Make(HorseField, new(-0.48f, 0.04f, -1.16f), new(0.48f, 2.06f, 1.04f), Rich ? 0.031f : 0.048f);
+                    horseBones = new MeshBuilder.Bones[horseNet.P.Length];
+                    for (int i = 0; i < horseBones.Length; i++) horseBones[i] = HorseBones(horseNet.P[i]);
+                }
+                return (horseNet, horseBones);
             }
-            return (horseNet, horseBones);
         }
 
         static float Ramp(float x, float x0, float y0, float x1, float y1, float x2, float y2) =>

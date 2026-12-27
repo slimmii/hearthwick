@@ -28,6 +28,14 @@ namespace Hearthwick.Core
         };
     }
 
+    /// <summary>A part of a game that was just put into the world (GameWorld.NewGameParts, LoadParts): whose (a feature's id), what the
+    /// loading screen says meanwhile, and how much of that feature's is done now (0..1).</summary>
+    public readonly record struct LoadPart(string Id, string Text, float Done)
+    {
+        /// <summary>What its time is kept under.</summary>
+        public static string Key(string id) => "load:" + id;
+    }
+
     /// <summary>How long the steps of loading take here (milliseconds), by id: last time's, or a fast machine's.</summary>
     public static class LoadTimes
     {
@@ -41,10 +49,12 @@ namespace Hearthwick.Core
             ["feature:boats"] = 80, ["feature:villagers"] = 1430, ["feature:ambient"] = 390, ["feature:dogs"] = 120,
             ["feature:shack"] = 120, ["feature:traders"] = 350, ["feature:shops"] = 280, ["feature:runestones"] = 160,
             ["feature:hold"] = 280, ["feature:nereids"] = 470, ["ready"] = 100,
+            // (a game put into the world: the features not in here take next to nothing)
+            ["load:lots"] = 1500, ["load:horses"] = 1000, ["load:plots"] = 200,
         };
         static Dictionary<string, double> last;
 
-        public static double Expected(string id)
+        public static double Expected(string id, double otherwise = 40)
         {
             if (last == null)
             {
@@ -54,14 +64,20 @@ namespace Hearthwick.Core
                     foreach (var k in cfg.GetSectionKeys("ms")) last[k] = (double)cfg.GetValue("ms", k, 0.0);
             }
             if (last.TryGetValue(Key(id), out double ms) && ms > 0) return ms;
-            return Fast.TryGetValue(id, out ms) ? ms : 40;
+            return Fast.TryGetValue(id, out ms) ? ms : otherwise;
         }
 
-        /// <summary>Keeps this start's times for the next (a step that runs several times, the terrain's rows, by its mean).</summary>
+        /// <summary>Keeps these times for the next time (a step that runs several times, the terrain's rows, by its mean).</summary>
         public static void Remember(Dictionary<string, (double Ms, int Times)> took)
         {
             var cfg = new ConfigFile();
-            foreach (var (id, t) in took) cfg.SetValue("ms", Key(id), Math.Round(t.Ms / Math.Max(1, t.Times), 1));
+            cfg.Load(File);   // (the start and a game's load each keep their own)
+            foreach (var (id, t) in took)
+            {
+                double ms = Math.Round(t.Ms / Math.Max(1, t.Times), 1);
+                cfg.SetValue("ms", Key(id), ms);
+                if (last != null) last[Key(id)] = ms;
+            }
             cfg.Save(File);
         }
 

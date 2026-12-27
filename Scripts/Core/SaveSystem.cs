@@ -29,7 +29,7 @@ namespace Hearthwick.Core
 
         public static void Save(GameWorld w)
         {
-            if (Suspended) return;
+            if (Suspended || w.Loading) return;   // (half a game would be written over a whole one)
             var doc = w.SaveState();
             if (InMemory) { memory = doc; return; }
             try

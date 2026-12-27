@@ -1,8 +1,10 @@
-// The screen while the world is built at the start (Main, GameWorld.GenerateSteps): the title, a bar and what is being done.
+// The screen while the world is built at the start (Main, GameWorld.GenerateSteps) and while a game is put into it (a new one, a
+// saved one, the one joined: Main.Behind, GameWorld.LoadParts): the title, a bar and what is being done.
 // It runs the steps itself, a frame each (the engine-free ones off the main thread), so the window keeps drawing and
 // answering: without it the window stood blank and still for twenty seconds and looked hung. The bar goes by how long
 // each step took last time (Core/LoadStep.cs: LoadTimes) and creeps on through a step, so it does not stand still while
-// one runs off the main thread. It stays up over the first frames of the world (the shaders are compiled then) and fades.
+// one runs off the main thread. It stays up over the first frames of the world, till they come smoothly (the shaders are
+// compiled then, and much is made that is near the player), and fades. Keys and clicks stop at it.
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -74,6 +76,52 @@ namespace Hearthwick.UI
             fill.Size = new Vector2(Mathf.Max(BarH - 6, (BarW - 6) * Mathf.Clamp(shown, 0, 1)), BarH - 6);
         }
 
+        // (what lies under it gets neither the keys nor the clicks; the keys held are known all the same, Core/GameInput.cs)
+        public override void _Input(InputEvent e) { if (!going) GetViewport().SetInputAsHandled(); }
+        bool going;
+
+        static bool Headless => DisplayServer.GetName() == "headless";
+
+        /// <summary>How long the parts of a game are put into the world before a frame is drawn (ms).</summary>
+        const double Budget = 40;
+
+        /// <summary>Goes through a game's parts (GameWorld.LoadParts), drawing a frame every now and then, and keeps how long each feature took
+        /// for the next time. ids: the features whose parts they are; enter: what follows on the last part at once, before anything
+        /// that was deferred (GameWorld.AfterLoad), and whatever went wrong.</summary>
+        public async Task Run(IEnumerable<LoadPart> parts, IEnumerable<string> ids, System.Action enter)
+        {
+            double Expected(string id) => LoadTimes.Expected(LoadPart.Key(id), 2);
+            total = System.Math.Max(1, ids.Sum(Expected));
+            done = stepElapsed = shown = 0;
+            stepExpected = 1;
+            var took = new Dictionary<string, (double Ms, int Times)>();
+            string now = null;
+            double before = 0;
+            var part = System.Diagnostics.Stopwatch.StartNew();
+            var frame = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                foreach (var p in parts)
+                {
+                    double ms = (took.TryGetValue(LoadPart.Key(p.Id), out var t) ? t.Ms : 0) + part.Elapsed.TotalMilliseconds;
+                    took[LoadPart.Key(p.Id)] = (ms, 1);
+                    if (p.Id != now) { if (now != null) before += Expected(now); now = p.Id; }
+                    done = before + Expected(p.Id) * p.Done;
+                    if (frame.Elapsed.TotalMilliseconds >= Budget)
+                    {
+                        doing.Text = Loc.T(p.Text) + "...";
+                        await Drawn();
+                        frame.Restart();
+                    }
+                    part.Restart();
+                }
+            }
+            catch (System.Exception e) { GD.PrintErr($"[main] loading the game: {e}"); }
+            enter();
+            if (!Headless) LoadTimes.Remember(took);
+            done = total;
+        }
+
         /// <summary>Runs the steps in order, a frame each, and keeps how long they took for the next start.</summary>
         public async Task Run(IReadOnlyList<LoadStep> steps)
         {
@@ -97,22 +145,49 @@ namespace Hearthwick.UI
                 stepElapsed = 0;
             }
             // (not headless: a dedicated host and the agents' bodies share the folder with the game on the desktop)
-            if (DisplayServer.GetName() != "headless") LoadTimes.Remember(took);
+            if (!Headless) LoadTimes.Remember(took);
             shown = 1;
             fill.Size = new Vector2(BarW - 6, BarH - 6);
         }
 
-        /// <summary>Over the world's first frames (the shaders are compiled while they are drawn), then fades and goes.</summary>
-        public async void Finish()
+        /// <summary>Shown, with the bar at its start: what follows holds the frames up.</summary>
+        public async Task Appear(string text)
         {
-            for (int i = 0; i < 3; i++) await Drawn();
+            doing.Text = Loc.T(text) + "...";
+            done = stepElapsed = shown = 0;
+            await Drawn();
+            await Drawn();   // (the first may have been under way when this was added)
+        }
+
+        /// <summary>Waits for the world's first frames to be over: till three in a row took about as long as the quickest, for so many
+        /// seconds at most (a slow card's never come evenly).</summary>
+        public async Task Settle(double most = 2.5)
+        {
+            var all = System.Diagnostics.Stopwatch.StartNew();
+            var one = System.Diagnostics.Stopwatch.StartNew();
+            double best = double.MaxValue;
+            for (int calm = 0; calm < 3 && all.Elapsed.TotalSeconds < most;)
+            {
+                await Drawn();
+                double ms = one.Elapsed.TotalMilliseconds;
+                one.Restart();
+                best = System.Math.Min(best, ms);
+                calm = ms < System.Math.Max(25, best * 1.6) ? calm + 1 : 0;
+            }
+        }
+
+        /// <summary>Fades and goes.</summary>
+        public void Finish()
+        {
+            going = true;
+            root.MouseFilter = Control.MouseFilterEnum.Ignore;
             var tw = CreateTween();
             tw.TweenProperty(root, "modulate:a", 0f, 0.45);
             tw.TweenCallback(Callable.From(QueueFree));
         }
 
         /// <summary>Waits for a frame to be drawn (headless: for a frame).</summary>
-        SignalAwaiter Drawn() => DisplayServer.GetName() == "headless"
+        SignalAwaiter Drawn() => Headless
             ? ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame)
             : ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
     }

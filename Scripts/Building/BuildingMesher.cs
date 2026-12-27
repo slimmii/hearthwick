@@ -76,7 +76,7 @@ namespace Hearthwick.Building
         readonly List<(MeshBuilder Shape, Action<ArrayMesh> To)> later = new();
         public void Later(MeshBuilder b, Action<ArrayMesh> to) { if (b is { IsEmpty: false }) later.Add((b, to)); }
         /// <summary>Does what can be done of the meshes before they are made, on any thread.</summary>
-        public BuildingMeshes Prepare() { foreach (var (b, _) in later) b.Prepare(); return this; }
+        public BuildingMeshes Prepare() { foreach (var (b, _) in later) b.PrepareAll(); return this; }
         /// <summary>Makes the meshes (the main thread).</summary>
         public void Finish() { while (!FinishNext()) { } }
         /// <summary>Makes one of them; is that all?</summary>
