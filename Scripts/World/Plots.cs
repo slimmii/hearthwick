@@ -129,6 +129,7 @@ namespace Hearthwick.World
                 if (o == s) continue;
                 var (ox, oz) = WorldLayout.LotExtent(o);
                 float gx = MathF.Abs(o.Center.X - s.Center.X) - (ex + ox) * 0.5f, gz = MathF.Abs(o.Center.Z - s.Center.Z) - (ez + oz) * 0.5f;
+                if (o.Project != null && gx < LotGap && gz < LotGap) return new Reason(Loc.N("Too close to what is being built together here"));
                 if (gx < 0 && gz < 0) return new Reason(Loc.N("That's {0}'s land"), o.Name);
                 if (gx < LotGap && gz < LotGap) return new Reason(Loc.N("Too close to {0}"), o.Name);
             }

@@ -409,6 +409,7 @@ static partial class Program
         MoonChecks();
         SwapChecks();
         CookingChecks();
+        ProjectChecks();
         StoreChecks();
         RuneChecks();
         SkyChecks();

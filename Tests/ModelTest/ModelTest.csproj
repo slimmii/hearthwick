@@ -28,6 +28,7 @@
     <Compile Include="../../Scripts/Cooking/Model/*.cs" />
     <Compile Include="../../Scripts/PlayerTrade/Model/*.cs" />
     <Compile Include="../../Scripts/Storage/Model/*.cs" />
+    <Compile Include="../../Scripts/Projects/Model/*.cs" />
     <Compile Include="../../Scripts/Diving/Model/*.cs" />
     <Compile Include="../../Scripts/Shack/Model/*.cs" />
     <Compile Include="../../Scripts/SeaLife/Model/*.cs" />

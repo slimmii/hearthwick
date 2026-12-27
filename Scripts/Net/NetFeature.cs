@@ -195,7 +195,7 @@ namespace Hearthwick.Net
             {
                 // (out of build or plot mode first: the world is about to go)
                 if (world.Mode == GameMode.Build) Lots?.Build.Exit(save: false);
-                if (world.Mode == GameMode.Plot) Plots?.Mode.Exit();
+                if (world.Mode == GameMode.Plot) { Plots?.Mode.Exit(); world.Feature<Projects.ProjectsFeature>()?.Sites.Exit(); }
             }
             if (link != null && joined) link.Send(w.Begin(Msg.Bye).Bytes(), true);
             Shutdown(why);

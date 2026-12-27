@@ -26,6 +26,8 @@ namespace Hearthwick.World
         /// <summary>Coming from above: how near the hatch (half the side of a square round Top, along the ladder's own axes)
         /// one gets on.</summary>
         public float TopReach = 0.8f;
+        /// <summary>From how far round its foot one gets on.</summary>
+        public float FootReach = 0.6f;
         /// <summary>Can it be climbed right now? (Null: always.)</summary>
         public Func<bool> Usable;
 
@@ -56,7 +58,7 @@ namespace Hearthwick.World
                 if (l.Usable != null && !l.Usable()) continue;
                 // at the foot: standing by it, walking into it
                 var d = l.Foot - p;
-                if (pushing && Mathf.Abs(d.Y) < 0.6f && new Vector2(d.X, d.Z).Length() < 0.6f && dir.Dot(l.Facing) > 0.5f) return l;
+                if (pushing && Mathf.Abs(d.Y) < 0.6f && new Vector2(d.X, d.Z).Length() < l.FootReach && dir.Dot(l.Facing) > 0.5f) return l;
                 // by the hatch: at the floor above (or just stepped off its edge), heading for the hole
                 d = l.Top - p;
                 if (d.Y > 0.9f || d.Y < -0.5f) continue;

@@ -202,6 +202,27 @@ README.md has the overview, controls and the extension points.
   `StorageFeature.Looks.cs` stands the things there (`BagArt.Make`), `StoreScreen.cs` is the page. Deed `on_show`. Sketched in
   `tools/blender_sketch/showlook.py`. MCP: `store_list` (`within`, `lot`, `all`), `store_put` (`item`, `count`, `store`, `at`, `go`),
   `store_take`, `store_lock` (`buy`, `locked`, `go`), `store_open`, `game_state.storage`; `build_prop` with a showpiece needs `bag_put` `coins` first.
+- **Building together** (`Projects/`, F2): large things everybody pays for, put down where a player says: a clock tower, hot springs, a
+  fireworks night. `Model/Projects.cs` (engine-free): `ProjectKinds.All` (cost, first stone, ground, and its `Piece`s: each stands while
+  the share of the money that is in lies in `From` to `Until`, so the scaffold comes before its wall and goes again; a new kind is an
+  entry there, a case in `ProjectMeshes.Build` and its icon and map sign) and `Commons` (all of them: found, give, give up, `Lit` / `Light` for
+  the pot; one unfinished of a kind at a time, the next 1.5 times as dear). People go by their bag's key, as on the showpieces.
+  - The authority keeps them, saved with the world (requests `project_do`; events `project_did`, `project`, `projects`, `project_news`:
+    docs/multiplayer.md). Coins leave the purse when asked for and come back if refused; one given up pays everybody back
+    (`StorageFeature.Repay`, also who is away).
+  - *The place* is chosen in `SiteController.cs` (`GameMode.Plot`, a ghost of it on the ground; the page is `SitePanel.cs`) and is a
+    `LotSite` with `Project` set: `PlotsFeature.AddGround` levels it as a plot is, so plots, plants and dogs keep off it as off any lot, but no
+    `LotNode` stands there. Ask `l.Project` where a lot is to be built or lived on.
+  - `ProjectNode.cs` is one in the world: pieces are built off the main thread, put up one after the other with dust and knocking (`Now()`:
+    all at once), each a node with its own collision (`Work.Box`, `Bar`, `Ramp`), ladders and seats, a clustered stand-in from afar; the
+    board (E: `GiveScreen.cs`), the hands and the bell, the steam. The scaffold's ladders are climbed for real, each from the planks of the
+    lift below: after touching `Inner`, `LadderZs` or the gallery climb them all.
+  - *The show* (`Model/FireworksShow.cs`, engine-free): the shells from the seed, the day and what was in the pot, at `Commons.ShowHour` on
+    the shared clock, never more than `Slots` at once; `FireworksNode.cs` and `Shaders/firework.gdshader` draw it.
+  - Soaking (`SoakTime` in a seat of the pool) is a meal's boost (`Boost.Walk`). Sounds in code (`Model/ProjectSounds.cs`). Deeds `first_stone`,
+    `benefactor`, `gallery`, `soak`, `fireworks`. Sketched in `tools/blender_sketch/projectlook.py`. `Tests/ModelTest` checks the kinds, the pot and
+    the show (`Projects.cs`). MCP `project_list`, `project_found` (`kind`, `x`, `z`, `turns`, `check`), `project_give` (`coins`, `go`), `project_tonight`,
+    `project_drop`, `project_view` (tests: `go` board / side / gallery / pool / ladder, `share`, `now`, `show`, `choose`), `game_state.projects`.
 - **Rune stones** (`Runestones/`): twenty-four menhirs, each with a rune of its own (`Model/Runes.cs`, engine-free: `Runes.All`,
   strokes in the rune's units in the order they were cut and light; the name is the rune's own in every language, the
   meaning, `Where` and saying are English through `Loc`; the blender sketch's `RUNES` mirrors it). One per `RuneSetting`

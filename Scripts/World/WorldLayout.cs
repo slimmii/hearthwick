@@ -36,6 +36,8 @@ namespace Hearthwick.World
         /// <summary>Carved into the rock of the dwarves' halls (Dwarves/Model/HallsPlan.cs), deep under the mountains' ground: never in
         /// WorldLayout.Lots.</summary>
         public bool Halls;
+        /// <summary>The ground of something the towns build together (Projects/): which kind; null for a lot. Such a site has no LotNode.</summary>
+        public string Project;
     }
 
     public sealed class Road

@@ -32,6 +32,9 @@ namespace Hearthwick.World
         /// <summary>No grass within r of a place: for what lies flat on the lawn and has nothing solid to it (a pond, flagstones).</summary>
         public static void KeepOff(P2 at, float r) { if (!bare.Contains((at, r))) bare.Add((at, r)); }
 
+        /// <summary>It grows there again.</summary>
+        public static void GrowAgain(P2 at, float r) => bare.Remove((at, r));
+
         sealed class Tile { public MultiMeshInstance3D Node; public bool Stale; public int Tufts; }
 
         readonly Dictionary<(int X, int Z), Tile> tiles = new();

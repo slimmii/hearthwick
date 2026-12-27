@@ -91,7 +91,7 @@ namespace Hearthwick.UI
                     dot.Position = new Vector2(x + Disc - 14f, -5f);
                 }
                 if (!named) return;
-                var l = UiTheme.Label(a.Label, 12, Colors.White, outline: true);
+                var l = UiTheme.Label(a.Short ?? a.Label, 12, Colors.White, outline: true);
                 l.HorizontalAlignment = HorizontalAlignment.Center;
                 l.ClipText = false;
                 l.MouseFilter = MouseFilterEnum.Ignore;

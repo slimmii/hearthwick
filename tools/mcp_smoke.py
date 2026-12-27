@@ -366,6 +366,38 @@ def main():
         fed = ran()
         check(fed > plain * 1.15, f"quick feet: {plain:.1f} m in two seconds, {fed:.1f} m after eating")
 
+        # building together: a tower begins as a scaffold and is finished once it is paid for; the fireworks go up at nine
+        call("bag_put", {"id": "cabbage", "coins": 60000})
+        call("player_teleport", {"point": [40, -60]})
+        r = text(call("project_found", {"kind": "clock_tower", "x": 40, "z": -80}))
+        check(isinstance(r, dict) and r["project"]["paid"] == 500 and r["project"]["next"], f"the first stone of a clock tower ({r})")
+        check(call("project_give", {"coins": 10}).get("isError"), "one gives at the board, not from afar")
+        r = text(call("project_give", {"coins": 15500, "go": True}))["project"]
+        tower = r["project"]
+        ladders = lambda: [l for l in text(call("ladder_list"))["ladders"] if l["name"].startswith(tower)]
+        call("project_view", {"project": tower, "share": 0.4, "now": True})
+        check(r["paid"] == 16000 and not r["finished"] and len(ladders()) == 3, f"part of the money: three lifts of scaffold ({len(ladders())})")
+        call("project_view", {"project": tower, "go": "side"}, "04i_tower_scaffold.png")
+        call("get_screenshot", {"max_width": 1280}, "04i_tower_scaffold.png")
+        call("project_view", {"project": tower, "share": 0.9})
+        r = text(call("project_give", {"coins": 100000, "go": True}))
+        check(r["project"]["finished"] and r["project"]["paid"] == 40000, "the last coins finish it, and it takes no more than it needs")
+        call("project_view", {"project": tower, "share": 1, "now": True})
+        check([l["name"] for l in ladders()] == [tower + ":climb"], "the scaffold is gone, a ladder goes up to the gallery")
+        call("project_view", {"project": tower, "go": "gallery"})
+        r = text(call("game_state"))["player"]["position"]
+        check(r[1] > 14, f"one stands on its gallery ({r[1]:.1f} m)")
+        call("player_teleport", {"point": [-80, 62]})
+        call("bag_put", {"id": "cabbage", "coins": 2000})
+        call("project_found", {"kind": "fireworks", "x": -80, "z": 40})
+        call("project_give", {"coins": 900, "project": "fireworks", "go": True})
+        r = text(call("project_tonight", {"project": "fireworks"}))
+        check(r["fireworks"] == "this evening at nine", f"the fireworks are called for this evening ({r.get('fireworks')})")
+        call("time_set", {"hour": 20.98})
+        call("wait", {"seconds": 5})
+        r = next(p for p in text(call("project_list"))["projects"] if p["kind"] == "fireworks")
+        check(r["paid"] == 0 and r["fireworks"].startswith("going up now"), f"at nine they go up, and the pot is empty ({r['fireworks']})")
+
         call("player_teleport", {"point": [6, -4], "facing_deg": 0})
         call("time_set", {"hour": 21.5, "frozen": True})
         call("camera_set", {"yaw_deg": 200, "pitch_deg": 18, "distance": 9})

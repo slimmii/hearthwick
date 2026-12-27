@@ -148,6 +148,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | Right-drag, Q / Z, wheel | camera |
 | Enter | chat (in a multiplayer game); the mouse wheel, Page Up / Down or the arrows scroll back through what was said. What villagers and traders answer you is in it too, in a softer colour |
 | Esc | the menu: your things, settings (language, size of the interface, camera, minimap, graphics), playing together, the controls, save, quit |
+| F2 | build together: choose something large for the whole valley (a clock tower, hot springs, a fireworks night) and where it is to come |
 | F1 | all the keys at the bottom left (F1 again: hide them) |
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off. A horse wades through
@@ -288,6 +289,18 @@ The traders stand at their wagons, and on your map. Each pays double for what th
 and half price after that till the morning. What grows round the corner fetches half as well, so it pays to travel. Your
 bag says who wants a thing. At six in the morning everything is back, in other places. What lies about is shared by
 everyone in a game (with more players there is more of it); your coins are your own.
+
+**Building together:** some things are too large for one purse. F2 opens the list: a clock tower (40,000 coins), hot springs
+(12,000) and a fireworks night (a pot of 5,000). Pick one, point at open, level ground, click, turn its front with R and lay
+the first stone (500, 250 or 100 coins). From then on it is everybody's: E at its board gives coins, and it goes up as far
+as the money goes. First come the stakes and the scaffold, which you can climb, then piece after piece, and the board says
+what comes next and for how many coins more. Whoever founded one can give it up as long as it is not finished; everybody
+gets back what they gave. Of each kind one is built at a time, and the next one costs half as much again.
+- The clock tower tells the hour on four dials and rings it (five strokes at six, at noon, at six and at nine; silent at
+  night). A ladder at its back goes up to the gallery, high enough to take off with the paraglider.
+- In the hot springs you sit down in the water with E. After a good soak you walk faster for a while.
+- The fireworks go up at nine in the evening once the pot is full, or sooner when somebody who gave says *This evening!* at
+  the board. The fuller the pot, the longer and the bigger the show. Then the pot begins again.
 
 **Chests and showpieces:** E opens any chest standing in a building: your bag on the left, its 24 pockets on the right, a click
 moves one thing over, Shift+click all of its kind. A chest is open to whoever comes by, until you buy a lock for it
@@ -654,6 +667,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the mine under Emberhold: its rock, gems, lift and folk | `Scripts/Dwarves/Model/MinePlan.cs` (engine-free: which stone and gem is where, `Gems`), `MinePlan.Rails.cs` (where its rails lie), `MineFeature*.cs` (`mine`; `.Rails.cs`: the track and the carts), `MineRock.cs`, `HoldMeshes.Mine.cs` and `.Rails.cs` (the looks) |
 | the bag: what one carries, its page, things to pick up | `Scripts/Bag/Model/Bag.cs` (engine-free: `BagItems.All`, a new thing is one entry), `BagArt.cs` (its looks), `BagFeature.cs` (`bag`: the file, the key, `Put`), `BagScreen.cs` (the page), `Pickup.cs` (a thing lying in the world: E takes it) |
 | chests and showpieces: keeping things, showing them off, what furniture costs, chests' locks | `Scripts/Storage/Model/Stores.cs` (engine-free: what is in which), `Scripts/Storage/StorageFeature.cs` (`storage`: asking, paying, paying back), `.Looks.cs` (the things standing there), `StoreScreen.cs` (the page), `Scripts/Building/PropMeshes.Show.cs` (the pieces), `PropMeshes.Lock.cs` (the padlock); `Holds`, `Shows` and `Cost` in `Scripts/Building/Model/PropInfos.cs`; sketched in `tools/blender_sketch/showlook.py` |
+| what the valley builds together | `Scripts/Projects/Model/Projects.cs` (engine-free: `ProjectKinds.All`, what each costs and the pieces it goes up in; `Commons`, who gave what and what may be done), `FireworksShow.cs` (the shells of an evening), `Scripts/Projects/ProjectsFeature.cs` (`projects`: asking, the news, the soak), `ProjectNode.cs` (one in the world: its pieces, its board, the clock and the bell), `ProjectMeshes*.cs` (how the pieces look), `SiteController.cs` and `SitePanel.cs` (choosing the place), `GiveScreen.cs` (the board's page); sketched in `tools/blender_sketch/projectlook.py` |
 | what one finds and sells | `Scripts/Trade/Model/` (engine-free: `Market.cs` the traders and the prices, a new trader is one entry in `Market.Traders`; `Harvest.cs` what lies where on a day, `Harvest.Wild.cs` outside the fields; `TraderSpots.cs` where the wagons stand; `Orchard.cs`), `Scripts/Trade/HarvestFeature.cs` (`harvest`: the finds in the world, who took what), `TradersFeature.cs` (`traders`: the traders, their marks on the map), `TraderFolk.cs` (their looks and what they say), `TradeScreen.cs` (their page), `NoticeFeature.cs` (`notices`) and `NoticeScreen.cs` (what is wanted today, on the notice boards), `TradeMeshes.cs`, `.Finds.cs`, `.Wagons.cs`, `.Notice.cs`; sketched in `tools/blender_sketch/trade.py` |
 | the Crystal of the Sea | `Scripts/Diving/Model/CrystalSpot.cs` (engine-free: where it lies), `Scripts/Diving/SeaCrystalFeature.cs` (`sea_crystal`: the clam, the glint), `SeaCrystalMeshes.cs`; sketched in `tools/blender_sketch/seacrystal.py` |
 | mermaids: turning into one, how they swim, their tails | `Scripts/Diving/MermaidFeature.cs` (`mermaid`: the key, when it works, turning back), `MermaidGlow.cs` (`mermaid_glow`: her light, the plankton, what lights up as she passes), `Scripts/Player/PlayerCharacter.Mermaid.cs` (swimming, leaping), `Scripts/Characters/CharacterRig.Mermaid.cs` (the tail's bones and poses), `CharacterParts.Mermaid.cs` (a new tail, pattern, top or headpiece is one entry); sketched in `tools/blender_sketch/mermaid.py` |

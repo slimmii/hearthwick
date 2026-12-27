@@ -182,6 +182,14 @@ namespace Hearthwick.Storage
             SharedWorld.Tell(null, "store", new JsonObject { ["key"] = key, ["in"] = Stores.Pack(key) }.ToJsonString());
         }
 
+        /// <summary>As the authority: coins somebody gets back (what they gave for something that is not built after all), once they are there.</summary>
+        public void Repay(string who, int coins)
+        {
+            if (SharedWorld.Follower || string.IsNullOrEmpty(who) || coins <= 0) return;
+            Stores.Owe(who, Stores.Coins, coins, world.Time.Day);
+            Spread(Stores.Owed(who));
+        }
+
         // ---- buying furniture (LotsFeature.Settle)
 
         Refusal? Settle(LotNode lot, IReadOnlyList<(long Uid, string Id)> had)

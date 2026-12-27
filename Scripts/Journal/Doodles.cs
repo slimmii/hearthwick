@@ -811,6 +811,54 @@ namespace Hearthwick.Journal
                     foreach (float x in new[] { 0.18f, 0.3f, 0.42f }) k.FillE(Palette.Hex("#f78f2a"), 40f, x, 0.83f, 0.045f, 0.09f);
                     k.FillE(Palette.Hex("#e8892e"), 40f, 0.31f, 0.46f, 0.05f, 0.04f);
                     break;
+                case "scaffold":
+                    // poles and planks round a stump of wall
+                    foreach (float x in new[] { 0.14f, 0.5f, 0.86f }) k.L(x, 0.06f, x, 0.94f);
+                    foreach (float y in new[] { 0.3f, 0.6f }) { k.L(0.06f, y, 0.94f, y); k.L(0.06f, y + 0.04f, 0.94f, y + 0.04f); }
+                    k.L(0.14f, 0.6f, 0.5f, 0.3f); k.L(0.04f, 0.94f, 0.96f, 0.94f);
+                    if (!done) break;
+                    k.L(0.26f, 0.94f, 0.26f, 0.68f, 0.76f, 0.68f, 0.76f, 0.94f); k.L(0.26f, 0.81f, 0.76f, 0.81f); k.L(0.42f, 0.81f, 0.42f, 0.68f); k.L(0.6f, 0.94f, 0.6f, 0.81f);
+                    k.Fill(grey, -40f, false, 0.26f, 0.94f, 0.26f, 0.68f, 0.76f, 0.68f, 0.76f, 0.94f);
+                    k.Fill(wood, 20f, false, 0.06f, 0.6f, 0.94f, 0.6f, 0.94f, 0.64f, 0.06f, 0.64f);
+                    break;
+                case "coins_pot":
+                    // a pot with coins falling in
+                    k.E(0.5f, 0.5f, 0.3f, 0.07f); k.C(0.2f, 0.5f, 0.12f, 0.66f, 0.2f, 0.86f, 0.36f, 0.92f, 0.64f, 0.92f, 0.8f, 0.86f, 0.88f, 0.66f, 0.8f, 0.5f);
+                    if (!done) break;
+                    foreach (var (x, y) in new[] { (0.42f, 0.34f), (0.6f, 0.24f), (0.46f, 0.1f) }) { k.E(x, y, 0.07f, 0.055f); k.FillE(Palette.Hex("#f2c040"), 40f, x, y, 0.07f, 0.055f); }
+                    k.Fill(wood, -40f, true, 0.2f, 0.52f, 0.12f, 0.66f, 0.2f, 0.86f, 0.36f, 0.92f, 0.64f, 0.92f, 0.8f, 0.86f, 0.88f, 0.66f, 0.8f, 0.52f);
+                    break;
+                case "clock_tower":
+                    // a tower with a dial, a roof and a railing round it
+                    k.L(0.34f, 0.95f, 0.36f, 0.3f); k.L(0.66f, 0.95f, 0.64f, 0.3f); k.L(0.3f, 0.3f, 0.5f, 0.05f, 0.7f, 0.3f, 0.3f, 0.3f); k.L(0.24f, 0.62f, 0.76f, 0.62f); k.L(0.2f, 0.95f, 0.8f, 0.95f);
+                    k.E(0.5f, 0.44f, 0.1f, 0.1f);
+                    if (!done) break;
+                    k.L(0.45f, 0.4f, 0.5f, 0.44f, 0.55f, 0.38f);
+                    foreach (float x in new[] { 0.24f, 0.37f, 0.5f, 0.63f, 0.76f }) k.L(x, 0.62f, x, 0.55f);
+                    k.L(0.24f, 0.55f, 0.76f, 0.55f); k.L(0.44f, 0.95f, 0.44f, 0.8f, 0.5f, 0.75f, 0.56f, 0.8f, 0.56f, 0.95f);
+                    k.Fill(red, 50f, false, 0.3f, 0.3f, 0.5f, 0.05f, 0.7f, 0.3f); k.FillE(Palette.Hex("#f2c763"), 40f, 0.5f, 0.44f, 0.1f, 0.1f);
+                    k.Fill(grey, -40f, false, 0.34f, 0.95f, 0.35f, 0.62f, 0.65f, 0.62f, 0.66f, 0.95f);
+                    break;
+                case "hot_spring":
+                    // a pool between boulders, a head in it, steam
+                    k.E(0.5f, 0.74f, 0.4f, 0.14f); k.C(0.08f, 0.72f, 0.02f, 0.6f, 0.12f, 0.52f, 0.2f, 0.62f); k.C(0.8f, 0.62f, 0.88f, 0.5f, 0.98f, 0.6f, 0.92f, 0.74f);
+                    k.E(0.44f, 0.56f, 0.08f, 0.09f); k.C(0.34f, 0.72f, 0.38f, 0.65f, 0.5f, 0.65f, 0.55f, 0.72f);
+                    if (!done) break;
+                    foreach (float x in new[] { 0.24f, 0.62f, 0.76f }) k.C(x, 0.48f, x - 0.06f, 0.38f, x + 0.06f, 0.26f, x, 0.12f);
+                    k.Dot(0.41f, 0.56f, 0.01f); k.Dot(0.47f, 0.56f, 0.01f); k.C(0.41f, 0.6f, 0.44f, 0.62f, 0.47f, 0.6f);
+                    k.FillE(blue, 20f, 0.5f, 0.76f, 0.38f, 0.11f);
+                    break;
+                case "fireworks":
+                {
+                    // two bursts over a row of roofs
+                    k.L(0.02f, 0.94f, 0.14f, 0.82f, 0.26f, 0.94f, 0.4f, 0.8f, 0.54f, 0.94f, 0.68f, 0.84f, 0.8f, 0.94f, 0.98f, 0.94f);
+                    foreach (var (x, y, r, n) in new[] { (0.36f, 0.34f, 0.26f, 11), (0.76f, 0.5f, 0.16f, 8) })
+                        for (int i = 0; i < n; i++) { float a = Mathf.Tau * i / n + 0.2f, c = Mathf.Cos(a), s = Mathf.Sin(a); k.L(x + c * r * 0.35f, y + s * r * 0.35f, x + c * r * 0.8f, y + s * r * 0.8f); }
+                    if (!done) break;
+                    foreach (var (x, y, r, n, c0) in new[] { (0.36f, 0.34f, 0.26f, 11, red), (0.76f, 0.5f, 0.16f, 8, Palette.Hex("#f2b640")) })
+                        for (int i = 0; i < n; i++) { float a = Mathf.Tau * i / n + 0.2f; k.FillE(c0, 40f, x + Mathf.Cos(a) * r, y + Mathf.Sin(a) * r, 0.025f, 0.025f); }
+                    break;
+                }
                 case "bowl":
                     // a bowl of something hot, a spoon standing in it
                     k.E(0.5f, 0.5f, 0.34f, 0.09f); k.C(0.16f, 0.5f, 0.2f, 0.74f, 0.36f, 0.86f, 0.5f, 0.87f, 0.64f, 0.86f, 0.8f, 0.74f, 0.84f, 0.5f);

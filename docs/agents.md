@@ -129,7 +129,9 @@ same keys a player would.
   - The tools that used to teleport walk instead (`AgentTools.Fair`). `train_board` walks onto the platform, presses E at
     the timetable and waits; others are `cablecar_ride`, `horse_mount`, `seat_sit`, `cliff_find go`, `become`, `dog_tame`,
     `animal_lead fetch`, `guitar_play`, `fire_rest` and `fish_cast`. Chests and showpieces go by hand: `store_put`,
-    `store_take` and `store_lock` only within reach of one (no `go`), `store_list` without `all`.
+    `store_take` and `store_lock` only within reach of one (no `go`), `store_list` without `all`. What is built
+    together goes by its board: `project_give`, `project_tonight` and `project_drop` only within reach of it, `project_found`
+    near where one stands.
   - A tool the policy has not reviewed is logged at start (`AgentMode.Unreviewed`). When a feature adds an MCP tool, put
     it in `reviewed`, `Hidden`, a check or a walked version.
 

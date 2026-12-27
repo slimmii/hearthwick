@@ -32,6 +32,8 @@ namespace Hearthwick.Building
 
         /// <summary>The player's plots, in the order they were made.</summary>
         public readonly List<LotSite> Sites = new();
+        /// <summary>Ground levelled for something that is no lot to build on (what the towns build together: Projects/): it is kept off as a plot is.</summary>
+        public readonly List<LotSite> Grounds = new();
         public PlotController Mode { get; private set; }
         GameWorld world;
         int nextId = 1;
@@ -53,7 +55,7 @@ namespace Hearthwick.Building
         public override void _ExitTree()
         {
             // the world map is static: leave it as generated
-            foreach (var s in Sites) WorldLayout.RemoveLot(s);
+            foreach (var s in Sites.Concat(Grounds)) WorldLayout.RemoveLot(s);
         }
 
         public void Tick(double dt)
@@ -167,6 +169,24 @@ namespace Hearthwick.Building
             world.HF.LotHeight.Remove(s.Id);
         }
 
+        /// <summary>Levels the ground of a site (Plots.Why says where it may go) and keeps it, without a lot on it. collision: false when more
+        /// follow (then Terrain.CommitCollision).</summary>
+        public void AddGround(LotSite s, float pad, bool collision = true)
+        {
+            world.HF.LotHeight[s.Id] = pad;
+            WorldLayout.AddLot(s);
+            Grounds.Add(s);
+            Reground(Plots.SampleRange(world.HF, s), collision);
+        }
+
+        public void RemoveGround(LotSite s, bool collision = true)
+        {
+            if (!Grounds.Remove(s)) return;
+            WorldLayout.RemoveLot(s);
+            Reground(Plots.SampleRange(world.HF, s), collision);
+            world.HF.LotHeight.Remove(s.Id);
+        }
+
         void Clear()
         {
             Mode.Exit();
@@ -182,7 +202,7 @@ namespace Hearthwick.Building
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var change = new GroundChange(world.HF, range);
-            Plots.Stamp(world.HF, Sites, range);
+            Plots.Stamp(world.HF, Grounds.Count == 0 ? Sites : Sites.Concat(Grounds).ToList(), range);
             long tStamp = sw.ElapsedMilliseconds;
             world.Terrain.Refresh(range, collision);
             long tTerrain = sw.ElapsedMilliseconds;

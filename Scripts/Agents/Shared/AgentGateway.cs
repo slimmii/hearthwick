@@ -81,7 +81,9 @@ namespace Hearthwick.Agents
             "A bigger bag: every town shop sells the next size up from yours (shop_list: kind bag, shop_buy); each holds more of everything and costs a good deal more than the last. " +
             "Cooking: town shops sell herbs (shop_list, shop_buy); at any fire that burns (your own from fire_make, a stove, a forge) cook makes a dish of one herb and one to three " +
             "things to eat from your bag. The herb decides what the dish does for whoever eats it (walking, swimming, fishing, breath under water, climbing, digging and rowing), " +
-            "and the more of the three sorts of food go in the stronger it is: cook_state says it all, meal_eat eats one, and a dish makes a good present in a trade. Be kind in chat: other players may be children.";
+            "and the more of the three sorts of food go in the stronger it is: cook_state says it all, meal_eat eats one, and a dish makes a good present in a trade. " +
+            "Building together: large things nobody pays for alone (a clock tower, hot springs to sit in, an evening of fireworks). project_list says what there is, how far it is and what one can found; project_found lays " +
+            "a first stone near you on open ground (ask the others where they would like it), project_give puts coins in at its board, and it goes up as far as the money goes. Be kind in chat: other players may be children.";
 
         public const string Instructions =
             "Hearthwick: join the game first: join with a name (and a look_seed or appearance if you like). You then have a body in " +

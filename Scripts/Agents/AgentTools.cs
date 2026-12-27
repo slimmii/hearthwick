@@ -97,7 +97,16 @@ namespace Hearthwick.Agents
 
         static List<Place> places;
 
+        /// <summary>The named places: those the world has from its seed, and what the valley builds together.</summary>
         public static List<Place> Places(GameWorld w)
+        {
+            var l = Fixed(w);
+            var ours = w.Feature<Projects.ProjectsFeature>()?.Nodes;
+            return ours == null || !ours.Any() ? l : l.Concat(ours.Select(n => new Place("built together", n.P.Kind.Name, n.P.Id, n.BoardStand,
+                n.P.Finished ? "finished: it belongs to everybody" : $"{(int)(n.P.Share * 100)}% paid for: give coins for it at its board (project_list, project_give)"))).ToList();
+        }
+
+        static List<Place> Fixed(GameWorld w)
         {
             if (places != null) return places;
             var l = new List<Place>();
@@ -185,7 +194,7 @@ namespace Hearthwick.Agents
                 var at = home.InteractPoint + new Vector3(fr.X, 0f, fr.Z) * 0.9f;
                 return (() => at, $"the home {home.Site.Id} ({home.Site.Name})", 1.5f);
             }
-            var site = WorldLayout.Lots.FirstOrDefault(l => Is(l.Id) || Is(l.Name)) ?? WorldLayout.Lots.FirstOrDefault(l => Has(l.Name) && q.Length > 3);
+            var site = WorldLayout.Lots.FirstOrDefault(l => l.Project == null && (Is(l.Id) || Is(l.Name))) ?? WorldLayout.Lots.FirstOrDefault(l => l.Project == null && Has(l.Name) && q.Length > 3);
             if (site != null)
             {
                 var fr = WorldLayout.FrontDir(site.Turns);
@@ -197,7 +206,7 @@ namespace Hearthwick.Agents
             }
             var pl = Places(w);
             var p = pl.FirstOrDefault(x => Is(x.Name) || Is(x.Id)) ?? pl.FirstOrDefault(x => Has(x.Name) || Has(x.Id));
-            if (p != null) return (() => p.At, p.Name, p.Kind == "town" ? 8f : p.Kind == "cave" ? 2f : 3f);
+            if (p != null) return (() => p.At, p.Name, p.Kind == "town" ? 8f : p.Kind == "cave" ? 2f : p.Kind == "built together" ? 0.8f : 3f);
             return null;
         }
 
