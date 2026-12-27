@@ -42,6 +42,7 @@ namespace Hearthwick.World
         Boats.Model.Mooring boatHome;
         Vector3 fellAt;
         bool fellAtSea;
+        bool asked;   // (not the storm: they were stuck, and asked to be carried off)
         Horse horse;
 
         /// <summary>0..1: the storm is this thick wherever the player is (--storm[=strength], the storm_state MCP tool):
@@ -91,7 +92,7 @@ namespace Hearthwick.World
 
         void Reset()
         {
-            Phase = StormPhase.None; phaseT = 0f; Strength = 0f; horse = null;
+            Phase = StormPhase.None; phaseT = 0f; Strength = 0f; horse = null; asked = false;
             var p = world?.Player;
             if (p != null) { p.Hindered = 0f; if (p.Fainted) p.WakeUp(); }
         }
@@ -195,6 +196,28 @@ namespace Hearthwick.World
             Phase = StormPhase.Falling; phaseT = 0f;
         }
 
+        /// <summary>Why they cannot be carried to a town just now (Loc text); null: they can.</summary>
+        public string RescueProblem()
+        {
+            var p = world.Player;
+            if (Phase != StormPhase.None || p.Fainted || world.Feature<Caves.CavesFeature>() is { FallPhase: not Caves.CaveFallPhase.None }) return Loc.T("You are being carried already.");
+            if (world.Mode != GameMode.Play) return Loc.T("Finish what you are building first.");
+            if (p.Spirit != null) return Loc.T("Get back into your own body first.");
+            if (p.Carried != null || p.Riding is not (null or Horse or Boat)) return Loc.T("Get off first.");
+            return null;
+        }
+
+        /// <summary>Stuck somewhere: they close their eyes and wake up in the nearest town, as after the storm. False when it cannot be now.</summary>
+        public bool Rescue()
+        {
+            if (RescueProblem() != null) return false;
+            var at = world.Player.Here;
+            Fall(at, false);
+            if (Phase != StormPhase.Falling) return false;
+            asked = true;
+            return true;
+        }
+
         /// <summary>Somebody carries them to the nearest town: they lie on its plaza, the storm far away.</summary>
         void Carry()
         {
@@ -219,13 +242,15 @@ namespace Hearthwick.World
             var p = world.Player;
             p.WakeUp();
             string town = CarriedTo?.Name ?? Loc.T("town");
-            world.Toast(fellAtSea ? Loc.F("You wake up in {0}. Somebody pulled you out of the sea and carried you here.", town)
+            world.Toast(asked ? Loc.F("You wake up in {0}. Somebody saw that you were stuck and carried you here.", town)
+                : fellAtSea ? Loc.F("You wake up in {0}. Somebody pulled you out of the sea and carried you here.", town)
                 : Loc.F("You wake up in {0}. Somebody found you in the storm and carried you here.", town));
             if (horse != null) world.Feature<HorsesFeature>()?.Bring(horse);
             horse = null;
             if (boatHome != null) world.Toast(Loc.F("Your boat drifted back to its mooring by {0}.", Loc.T(boatHome.Near ?? Loc.N("the water"))));
             boatHome = null;
-            world.Feature<JournalFeature>()?.Deed(fellAtSea ? "adrift" : "storm");
+            if (!asked) world.Feature<JournalFeature>()?.Deed(fellAtSea ? "adrift" : "storm");
+            asked = false;
         }
 
         /// <summary>Where on a town's plaza to lay somebody down: a spot on it with room all round (nobody is laid under
@@ -294,8 +319,48 @@ namespace Hearthwick.World
             return false;
         }
 
+        /// <summary>Carried to the nearest town, for whoever is stuck; an agent only when its body shows that it is (Agents/StuckWatch.cs).</summary>
+        async System.Threading.Tasks.Task<McpToolResult> Respawn(McpCtx c)
+        {
+            var w = c.W;
+            var p = w.Player;
+            if (RescueProblem() is string why) throw new McpToolException(why);
+            var town = WorldLayout.NearestTown(new P2(p.Here.X, p.Here.Z)) ?? WorldLayout.Hearthwick;
+            var agent = Agents.AgentMode.Fair ? w.Feature<Agents.AgentFeature>() : null;
+            if (agent != null)
+            {
+                const string For = "respawn is only for who cannot get out of a place, never a way to travel: ";
+                if (agent.Stuck.NotStuck() is string not) throw new McpToolException(For + not);
+                // (the last word: the way to that very town)
+                agent.Nav.Go(() => w.Terrain.OnGround(town.Center.X, town.Center.Z), town.PlazaRadius, Agents.Pace.Run, town.Name);
+                ulong t0 = Godot.Time.GetTicksMsec();
+                bool away = false;
+                while (!away && agent.Nav.Busy && Godot.Time.GetTicksMsec() - t0 < 20000) { await c.Frames(1); away = agent.Stuck.Away(p); }
+                if (away || agent.Nav.State == Agents.NavState.Arrived)
+                {
+                    agent.Stuck.Free(p);
+                    throw new McpToolException(For + $"you can walk: you are on your way to {town.Name} now (walk_to with no arguments waits, stop stops)");
+                }
+                agent.Nav.Stop("carried off");
+                if (RescueProblem() is string now) throw new McpToolException(now);
+            }
+            var was = p.Here;
+            if (!Rescue()) throw new McpToolException("not now");
+            if (agent != null)
+            {
+                agent.Stuck.Carried();
+                GD.Print($"[agent] stuck at ({was.X:0.0}, {was.Y:0.0}, {was.Z:0.0}): carried to {town.Name}");
+            }
+            await c.WaitUntil(() => Phase == StormPhase.None && !p.Fainted, 20, "waking up");
+            return McpToolResult.Json(new JsonObject { ["woke_up_in"] = CarriedTo?.Name, ["was_at"] = McpCtx.V3(was), ["position"] = McpCtx.V3(p.GlobalPosition) });
+        }
+
         public void RegisterMcp(McpRegistry r)
         {
+            r.Add("respawn", "For a player who is stuck and cannot get out by themselves: they close their eyes and wake up on the plaza of the nearest town " +
+                "with all they have (the horse they ride is brought after them, a boat drifts back to its mooring). A last resort, never a way to travel: for an " +
+                "agent it only works after minutes in the same place with every way out tried, and once a day at most; it says what is missing.",
+                S.Object(), async (c, a) => await Respawn(c), mutates: true, timeout: 60);
             r.Add("storm_state", "The storm at the world's end: how thick it is where the player is (here, 0..1; 1 throws them down), " +
                 "what is shown (strength), the phase (None, Falling, Out, Waking), which way the wind blows out of it, the town they would " +
                 "wake up in. force: 0..1 shows it that thick wherever the player is (nobody falls), -1 gives it back to the place. " +

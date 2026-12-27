@@ -449,6 +449,15 @@ README.md has the overview, controls and the extension points.
   `Cliffs.Explore` walks and climbs the whole range cell by cell: `Tests/ModelTest` uses it to check that nobody walks
   into the mountains and that every summit is climbed on 70 of 100 breath between two ledges, on every seed. So after
   touching the mountains' shape or the costs, run it (`-- --climb` prints what share is reached on how much breath).
+- **Wedged** (`Player/PlayerCharacter.Wedge.cs`): a gap too steep to stand in (behind a castle's walls, where the rock is not climbed) holds
+  whoever falls into it, with no floor under them. Who gets nowhere in the air for a moment is `Wedged` and has a `Footing`: they jump and get
+  their breath back as on the ground; who pushes on for 2.5 s scrambles to the nearest place with room to stand (`WayOut`). Ask `Footing`, not
+  `IsOnFloor()`, for whether one can push off. MCP `wedge_check` (`x`, `z`, `radius`, `count`, `up`, `seed`; `World/WedgeCheck.cs`) lets hundreds of
+  bodies slide down and lists the gaps with the way out of each: run it at Emberhold (`-835`, `-845`, `up` 30) after touching its walls or the
+  mountains; `no_way_out` must be 0. `climb_state` has `wedged`.
+- **Stuck for good**: the menu's *I am stuck* (`PauseMenu.Stuck`) and MCP `respawn` carry one to the nearest town's plaza the way the storm does
+  (`Storm.Rescue`, `RescueProblem`; no deed). For an agent `Agents/StuckWatch.cs` decides, from what its body did (`PlayerCharacter.Wish`: the way the keys
+  push), never from what it says: 5 minutes in one place, stopped to all four sides, no way to walk there, once a day. Keep it dearer than walking.
 - **The cable car** (`CableCar/`): a ropeway from the valley up to the highest peak (`WorldLayout.Peaks[0]`).
   `Model/CableLine.cs` (engine-free) lays it out from the seed and the generated ground (`Pristine`, not what plots
   stamped): the valley station on level ground in front of the wall, clear of what is laid out and as near a road as

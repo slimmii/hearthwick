@@ -62,7 +62,8 @@ namespace Hearthwick.Player
         {
             reg.AddSync("climb_state", "Climbing rock: whether the player holds on to a cliff (on_cliff), their breath (stamina of " +
                 "max_stamina; winded: out of breath, no hold until some is back), how far they lean in, how steep the ground under them " +
-                "is (degrees; over 48 nobody walks it, over 50 it is climbed), metres climbed, and the mountains' peaks. To climb: stand " +
+                "is (degrees; over 48 nobody walks it, over 50 it is climbed), whether they are wedged (held up between things too steep to stand on: " +
+                "push on for 3 seconds and they scramble out), metres climbed, and the mountains' peaks. To climb: stand " +
                 "before rock (cliff_find), turn the camera to face it and input_hold move_forward; on the rock move_forward / move_back " +
                 "go up / down, move_left / move_right along it, jump leaps, walk (Ctrl) lets go.", S.Object(), (c, a) =>
             {
@@ -82,10 +83,31 @@ namespace Hearthwick.Player
                     ["lean_deg"] = Math.Round(Mathf.RadToDeg(p.CliffLean), 1), ["climbed_m"] = Math.Round(p.Climbed, 1),
                     ["cliff_at"] = p.OnCliff ? McpCtx.V3(p.CliffAt) : null,
                     ["position"] = McpCtx.V3(g), ["ground"] = Math.Round(hf.Height(g.X, g.Z), 2),
-                    ["steepness_deg"] = Math.Round(Cliffs.Angle(hf, g.X, g.Z), 1), ["on_floor"] = p.IsOnFloor(),
+                    ["steepness_deg"] = Math.Round(Cliffs.Angle(hf, g.X, g.Z), 1), ["on_floor"] = p.IsOnFloor(), ["wedged"] = p.Wedged,
                     ["in_mountains"] = WorldLayout.InMountains(new P2(g.X, g.Z)), ["mountains"] = WorldLayout.MountainsName, ["peaks"] = peaks,
                 });
             });
+
+            reg.Add("wedge_check", "Looks for gaps and gullies that hold whoever falls into them (World/WedgeCheck.cs): bodies as large as a player " +
+                "slide down over a piece of the world, and those that end up hanging without a floor are wedged. For each it says whether the player " +
+                "would find a way out and where to (Player/PlayerCharacter.Wedge.cs). Run it round a castle or a mountain after changing its shape.", S.Object(
+                    ("x", S.Num("World x (default: the player's).")), ("z", S.Num("World z.")),
+                    ("radius", S.Num("How far round it, metres (default 60).")), ("count", S.Int("How many bodies (default 400).")),
+                    ("up", S.Num("How high over the ground they are let go at most (default 4; more round tall walls).")),
+                    ("seed", S.Int("Other places with another number (default 1)."))), async (c, a) =>
+                {
+                    var p = c.W.Player.GlobalPosition;
+                    var res = await WedgeCheck.Run(c.W, new Vector3((float)a.Num("x", p.X), 0f, (float)a.Num("z", p.Z)), (float)a.Num("radius", 60),
+                        Math.Clamp((int)a.Num("count", 400), 1, 3000), (float)a.Num("up", 4), (int)a.Num("seed", 1));
+                    var spots = new JsonArray();
+                    int held = 0;
+                    foreach (var s in res.Wedged)
+                    {
+                        if (s.Out == null) held++;
+                        if (spots.Count < 60) spots.Add(new JsonObject { ["at"] = McpCtx.V3(s.At), ["way_out"] = s.Out is Vector3 o ? McpCtx.V3(o) : null });
+                    }
+                    return McpToolResult.Json(new JsonObject { ["dropped"] = res.Dropped, ["wedged"] = res.Wedged.Count, ["no_way_out"] = held, ["spots"] = spots });
+                });
 
             reg.Add("cliff_find", "The nearest place to start a climb near a point (default: the player): where to stand, the yaw to face " +
                 "the rock (camera_set yaw_deg, then input_hold move_forward climbs) and how high the rock is to the next ledge. go: true " +

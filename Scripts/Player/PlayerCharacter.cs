@@ -78,6 +78,8 @@ namespace Hearthwick.Player
 
         public float Heading => Facing;
         public float MoveSpeed => moveSpeed;
+        /// <summary>The way the keys push them now (level, 1 at most), whether or not they get on.</summary>
+        public Vector3 Wish { get; private set; }
 
         public override void _Ready()
         {
@@ -111,7 +113,7 @@ namespace Hearthwick.Player
             Swimming = false; Immersion = 0f; Ledge = null; EndDive();
             LeaveLadder(); ladderLeft = null; ladderWait = 0f; ladderDropped = false;
             LeaveSeat(false);
-            EndCliff(); CliffLean = 0f; cliffPush = 0f;
+            EndCliff(); CliffLean = 0f; cliffPush = 0f; Unwedge();
             StowGlider(); glideCool = 0f;
             if (facing.HasValue) { Facing = facing.Value; Rig.Rotation = new Vector3(0, Facing, 0); }
         }
@@ -119,10 +121,11 @@ namespace Hearthwick.Player
         public override void _PhysicsProcess(double delta)
         {
             float dt = (float)delta;
+            Wish = Vector3.Zero;
             // the flip turns on through whatever comes (landing early hurries it up); getting on or into something ends it
             bool held = Riding != null || climbT >= 0f || OnLadder != null || Swimming || Seated != null || OnCliff || Gliding;
-            if (held) airJumped = false;
-            Breathe(dt, !OnCliff && !Gliding && (held || IsOnFloor()));
+            if (held) { airJumped = false; Unwedge(); }
+            Breathe(dt, !OnCliff && !Gliding && (held || Footing));
             if (flipT >= 0f)
             {
                 flipT += dt / FlipTime * (IsOnFloor() ? 2.5f : 1f);
@@ -133,7 +136,7 @@ namespace Hearthwick.Player
             {
                 Swimming = false; Immersion = 0f; Ledge = null; EndDive();
                 Rig.Swimming = false; Rig.WaterLine = float.NaN;
-                LeaveLadder(); LeaveSeat(false); EndCliff(); CliffLean = 0f; StowGlider(); GliderReady = false;
+                LeaveLadder(); LeaveSeat(false); EndCliff(); CliffLean = 0f; StowGlider(); GliderReady = false; Unwedge();
                 return;
             }
             var w = GameWorld.Current;
@@ -141,6 +144,7 @@ namespace Hearthwick.Player
             // (the breath held under water, by last step's depth and speed)
             AirStep(dt, moveSpeed > DiveSpeed * 1.15f * (1f + Fed(Boost.Swim)));
             if (climbT >= 0f) { ClimbStep(dt); return; }
+            if (scrambleT >= 0f) { ScrambleStep(dt); return; }
             if (Carried != null) { CarriedStep(dt); return; }
             var cam = w?.Cam;
             bool controls = ControlsEnabled && !GameInput.Typing;
@@ -149,6 +153,7 @@ namespace Hearthwick.Player
             if (cam != null && input != Vector2.Zero)
                 wish = (cam.Forward * -input.Y + cam.Right * input.X);
             if (wish.LengthSquared() > 1f) wish = wish.Normalized();
+            Wish = wish;
             bool jump = controls && GameInput.JustPressed(GameInput.Jump);
             bool sprint = controls && Input.IsActionPressed(Names.Of(GameInput.Sprint));
             bool slow = controls && Input.IsActionPressed(Names.Of(GameInput.Walk));
@@ -200,6 +205,7 @@ namespace Hearthwick.Player
             else if (!Mermaid && TryCliff(dt, wish, controls)) return;
             else Walk(dt, wish, jump, sprint, slow, wet ? Immersion / size : 0f);
             StayInWorld();
+            WedgeStep(dt, wish.LengthSquared() > 0.2f || jump);
 
             // never fall through the world
             if (w != null)
@@ -224,7 +230,7 @@ namespace Hearthwick.Player
             CliffLean = Mathf.MoveToward(CliffLean, 0f, dt * 5f);
             Rig.Rotation = new Vector3(-CliffLean, Facing, 0);
             Rig.Speed = moveSpeed;
-            Rig.Grounded = IsOnFloor() || Swimming;
+            Rig.Grounded = Footing || Swimming;
             Rig.VerticalSpeed = Velocity.Y;
             Rig.SwimSpeed = Mermaid ? MerSpeed : SwimSpeed;
             if (Mermaid) FeelFloor();
@@ -282,10 +288,10 @@ namespace Hearthwick.Player
 
             var v = Velocity;
             var target = wish * speed;
-            float accel = IsOnFloor() ? 14f : 4f;
+            float accel = Footing ? 14f : 4f;
             var hv = new Vector3(v.X, 0, v.Z).Lerp(target, 1f - Mathf.Exp(-accel * dt));
             v.X = hv.X; v.Z = hv.Z;
-            if (IsOnFloor())
+            if (Footing)
             {
                 hopped = false; airJumped = false;
                 if (jump) v.Y = JumpSpeed;

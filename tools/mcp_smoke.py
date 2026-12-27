@@ -413,6 +413,18 @@ def main():
         check(not r.get("isError") and ok, "saving writes a save file")
         book = os.path.join(a.out, "save.journal.json")
         check(os.path.exists(book) and "goldfish" in open(book).read(), "the journal is kept in a file of its own next to it")
+        # stuck: behind Emberhold's walls one is held up without a floor; pushing on gets one out, and respawn wakes one up in town
+        call("player_teleport", {"point": [-844.71, 53.45, -840.75]})
+        time.sleep(1)
+        held = text(call("climb_state"))["wedged"]
+        for _ in range(8):
+            call("input_hold", {"actions": ["move_forward"], "seconds": 1})
+            st = text(call("climb_state"))
+            if st["on_floor"] or st["on_cliff"]:
+                break
+        check(held and (st["on_floor"] or st["on_cliff"]), "wedged behind a castle's wall, pushing on gets one out")
+        s = text(call("respawn"))
+        check(bool(s and s.get("woke_up_in")) and text(call("climb_state"))["on_floor"], f"respawn wakes one up in the nearest town ({s and s.get('woke_up_in')})")
         r = c.call("player_appearance", {"set": {"hair": "braid", "hat": "strawhat"}})
         check(text(r)["hair"] == "braid", "changing the look")
     except Exception as e:

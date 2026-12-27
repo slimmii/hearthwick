@@ -32,7 +32,7 @@ namespace Hearthwick.Agents
         /// <summary>The features an agent's game does without (only for the eye; it has no window).</summary>
         public static readonly string[] Unneeded =
         {
-            "clouds", "foliage_push", "water_fx", "footprints", "snowfall", "world_perf", "planes_check", "hitches",
+            "clouds", "foliage_push", "water_fx", "footprints", "snowfall", "world_perf", "planes_check", "wedge_check", "hitches",
             "prop_gallery", "character_gallery", "nature_gallery", "animal_gallery", "seat_gallery",
         };
 
@@ -42,7 +42,7 @@ namespace Hearthwick.Agents
         {
             "player_teleport", "time_set", "game_new", "game_save", "get_screenshot", "camera_set", "camera_focus",
             "ui_list", "ui_click", "pointer", "plot_mode", "plot_pointer", "build_pointer", "build_tool", "sky_debug",
-            "snowfall", "weather", "footprints", "world_perf", "planes_check", "hitches", "graphics", "journal_note", "journal_open", "bag_put", "bag_open", "trade_open", "crystal_state", "shack", "hold", "halls", "nereids", "sea_places", "sea_life", "cave_go", "resident_nav",
+            "snowfall", "weather", "footprints", "world_perf", "planes_check", "wedge_check", "hitches", "graphics", "journal_note", "journal_open", "bag_put", "bag_open", "trade_open", "crystal_state", "shack", "hold", "halls", "nereids", "sea_places", "sea_life", "cave_go", "resident_nav",
             "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state", "pets_open", "boat_home",
             "shop_open", "friend_note", "moon", "store_open", "project_view",
         };
@@ -106,7 +106,7 @@ namespace Hearthwick.Agents
             "snowman_list", "snowball_roll", "snowball_carry", "snowball_put", "snowman_decorate",
             "hop_list", "hop_act",
             "friend_list", "shop_list", "shop_buy", "cook_state", "project_list", "project_found",
-            "player_trade_offer", "player_trade_agree", "player_trade_close",
+            "player_trade_offer", "player_trade_agree", "player_trade_close", "respawn",
         };
 
         public static bool Visible(string tool) => !Fair || !Hidden.Contains(tool);

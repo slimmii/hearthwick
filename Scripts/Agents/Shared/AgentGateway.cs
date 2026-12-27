@@ -68,7 +68,9 @@ namespace Hearthwick.Agents
             "happened; what players say in the chat also comes with every tool's answer, and a wait (walk_to, wait) ends early when " +
             "someone speaks to you, so answer people (say) and act on what they ask if it is kind. Building: walk to a lot (lot_list; or mark your own plot with plot_check / plot_create where you stand), " +
             "build_enter, then build_template / build_room / build_opening / build_prop / build_roof, build_exit. Climbing: cliff_find " +
-            "go=true walks you to the rock, then climb (dir up, down, left or right; climb_state: your breath). The train: train_board at " +
+            "go=true walks you to the rock, then climb (dir up, down, left or right; climb_state: your breath). " +
+            "Stuck: push to every side till you get no further (face, input_hold move_forward and jump) and ask the others for a hand; only when nothing at all helps, respawn wakes you up in the nearest town. " +
+            "It is never a way to travel: you walk, ride, sail and take the train like everybody else. The train: train_board at " +
             "a station (walks onto the platform, waits, boards), train_skip to the next stop, train_alight. Fishing: fish_list, fish_cast " +
             "with auto=true. Trading with another player: stand by them, player_trade with their name opens a window for you both; " +
             "player_trade_offer puts things from your bag (bag_list) and coins in, player_trade_agree agrees (any change takes both " +

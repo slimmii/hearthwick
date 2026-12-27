@@ -24,6 +24,8 @@ namespace Hearthwick.Agents
         public sealed record Heard(long Seq, string Clock, string Kind, string From, string Text, bool Mine);
 
         public Navigator Nav { get; private set; }
+        /// <summary>Whether this body is stuck somewhere (the tool respawn).</summary>
+        public readonly StuckWatch Stuck = new();
         public GameWorld World { get; private set; }
         readonly List<Heard> inbox = new();
         long seq, readUpTo;
@@ -84,7 +86,7 @@ namespace Hearthwick.Agents
                 }
             }
             if (World == null || !World.Ready) return;
-            if (!GetTree().Paused) Nav.Tick((float)delta);
+            if (!GetTree().Paused) { Nav.Tick((float)delta); Stuck.Tick(World.Player, (float)delta); }
         }
 
         static bool ProcessAlive(int pid)

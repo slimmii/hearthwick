@@ -120,6 +120,11 @@ same keys a player would.
 - **No teleports.** `PlayerCharacter.Teleport` checks `AgentMode.Guard` while a tool's code runs: it refuses a jump of
   more than 4 m (`MaxNudge`, enough for getting off a horse or out of a seat). The game's own teleports (the storm's wake
   up, falling into a chasm) are not tool code and still happen.
+- **Stuck** (`StuckWatch.cs`, the tool `respawn` in `World/Storm.cs`): who cannot get out of a place wakes up on the plaza of the nearest town, as
+  after the storm. It is never a way to travel, and the agent's word does not count: its game has watched the body and refuses, saying what is
+  missing, unless it has been within 25 m for 5 minutes (longer than the walk to a town takes), was stopped when it pushed north, east, south and west
+  (on a peak or a ledge one gets away to some side, if only down), and fails to walk to that very town when the tool tries it. Once a day in the game
+  at most. The body's log says `[agent] stuck at ...: carried to ...` each time.
 - **Fair play** (`Scripts/Agents/AgentMode.cs`, without `--agent-cheats`):
   - The tester's tools are hidden: `player_teleport`, `time_set`, `get_screenshot`, the camera, UI clicks, the build
     pointer, `journal_note`, `cave_go`, the network tools…

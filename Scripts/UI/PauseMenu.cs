@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearthwick.Core;
+using Hearthwick.World;
 
 namespace Hearthwick.UI
 {
@@ -122,6 +123,7 @@ namespace Hearthwick.UI
             Side("play", Loc.T("Resume"), Close, UiTheme.ButtonLook.Main, 52);
             if (Net_ is not { Role: Net.NetRole.Guest })
                 Side("save", Loc.T("Save game"), () => { SaveSystem.Save(w); w.Toast(Loc.T("Game saved")); });
+            Side("help", Loc.T("I am stuck"), Stuck);
             side.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
             if (Net_ is { Role: Net.NetRole.Guest } net) Side("exit", Loc.F("Leave {0}", net.ServerName), () => { Close(); net.Leave(); });
             Side("home", Loc.T("Quit to title"), () => { Close(); SaveSystem.Save(w); Main.Instance.ShowTitle(); });
@@ -137,6 +139,25 @@ namespace Hearthwick.UI
             }
             MenuTabs.All.GetOrFirst(tab).Fill(this, sheet);
             Fit();
+        }
+
+        /// <summary>Stuck somewhere: what will happen, and the button that does it (World/Storm.cs, Rescue).</summary>
+        void Stuck()
+        {
+            var w = GameWorld.Current;
+            if (w.Feature<Storm>() is not { } storm) return;
+            var at = w.Player.Here;
+            string town = (WorldLayout.NearestTown(new P2(at.X, at.Z)) ?? WorldLayout.Hearthwick).Name;
+            UiTheme.Clear(sheet);
+            sheet.AddChild(UiTheme.Section(Loc.T("I am stuck")));
+            sheet.AddChild(UiTheme.Wrapped(Loc.F("Is there no way out of where you are? Close your eyes, and you wake up on the plaza of {0}, the nearest town.", town), Wide, 17));
+            sheet.AddChild(UiTheme.Wrapped(Loc.T("You keep everything you have with you. The horse you ride is brought after you, a boat drifts back to its mooring."), Wide, 16));
+            string why = storm.RescueProblem();
+            var b = UiTheme.Button("home", Loc.F("Wake up in {0}", town), () => { Close(); storm.Rescue(); }, UiTheme.ButtonLook.Main, 18, new Vector2(300, 48));
+            b.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+            b.Disabled = why != null;
+            sheet.AddChild(b);
+            if (why != null) sheet.AddChild(UiTheme.Wrapped(why, Wide, 16));
         }
 
         /// <summary>Closes the menu and then does what its key does.</summary>

@@ -11,7 +11,7 @@ namespace Hearthwick.World
     public static class Rays
     {
         static PhysicsRayQueryParameters3D ray;
-        static readonly Variant Position = "position";
+        static readonly Variant Position = "position", Normal = "normal";
 
         /// <summary>Whether something on the layers of `mask` lies between a and b, and where the ray meets it first (b if nothing does).</summary>
         public static bool Hit(PhysicsDirectSpaceState3D space, Vector3 a, Vector3 b, uint mask, out Vector3 at)
@@ -21,6 +21,18 @@ namespace Hearthwick.World
             using var hit = space.IntersectRay(ray);
             bool met = hit.TryGetValue(Position, out var p);
             at = met ? p.AsVector3() : b;
+            return met;
+        }
+
+        /// <summary>The same, and which way what it meets faces there (up if nothing does).</summary>
+        public static bool Hit(PhysicsDirectSpaceState3D space, Vector3 a, Vector3 b, uint mask, out Vector3 at, out Vector3 normal)
+        {
+            ray ??= new PhysicsRayQueryParameters3D();
+            ray.From = a; ray.To = b; ray.CollisionMask = mask;
+            using var hit = space.IntersectRay(ray);
+            bool met = hit.TryGetValue(Position, out var p);
+            at = met ? p.AsVector3() : b;
+            normal = met ? hit[Normal].AsVector3() : Vector3.Up;
             return met;
         }
     }

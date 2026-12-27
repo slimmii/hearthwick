@@ -174,6 +174,9 @@ stand somewhere. Out of breath you let go and slide down, and the ring turns red
 of the mountains can be climbed from one ledge to the next on a breath, so pick your way from ledge to ledge. The sea
 cliffs are climbed the same way, also straight out of the water.
 
+**Stuck:** fall into a gap too steep to stand in and you can still jump; keep pushing and you scramble out. If there is no way out of where you
+are at all, the menu (Esc) has *I am stuck*: you wake up on the plaza of the nearest town, with all you have.
+
 **Sitting down:** walk up to a chair, stool, bench or picnic table and press E: you step in front of it, turn round and hop
 up. Any move key, Space or E gets you up again. Residents use the same seats, and nobody sits on anyone else.
 

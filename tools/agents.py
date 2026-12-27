@@ -301,12 +301,15 @@ def cmd_start(a):
     knows = who_knows(a.knows)
     print(f"in character, whatever is asked, with: {', '.join(knows) or 'nobody (--knows=<your player>)'}")
     spare = [p for _, p in ROSTER]
+    told = {n.strip().lower(): t.strip() for n, _, t in (x.partition(":") for x in a.tell)}
+    for n in told.keys() - {n.lower() for n in names}:
+        sys.exit(f"--tell={n}: nobody of that name starts now")
     for i, name in enumerate(names):
         if not re.fullmatch(r"[A-Za-z]{1,24}", name):
             sys.exit(f"{name}: a name is letters only, up to 24")
         opts = {
             "name": name, "persona": personas.get(name, spare[i % len(spare)]), "model": models.get(name, a.model), "port": a.port,
-            "brief": a.brief or "", "knows": knows, "pause": a.pause, "cap": a.cap, "context": a.context, "claude": claude,
+            "brief": a.brief or "", "told": told.get(name.lower(), ""), "knows": knows, "pause": a.pause, "cap": a.cap, "context": a.context, "claude": claude,
             "until": time.time() + duration(a.__dict__["for"]) if a.__dict__["for"] else None, "instructions": how,
         }
         log = open(STATE / f"{name}.log", "a")
@@ -459,6 +462,8 @@ class Player:
     def spawn(self):
         o = self.o
         brief = f"- Also: {o['brief']}\n" if o["brief"] else ""
+        if o.get("told"):
+            brief += f"- Something that befell you, and that you never forget: {o['told']}\n"
         system = SYSTEM.format(name=self.name, persona=o["persona"], brief=brief,
                                candour=candour(self.name, o.get("knows") or []), instructions=o["instructions"])
         mcp = {"mcpServers": {"hearthwick": {"type": "http", "url": f"http://127.0.0.1:{o['port']}/mcp"}}}
@@ -588,6 +593,8 @@ class Player:
                  "journal (journal_get) to remember where you were, see whether anyone spoke to you (inbox) and what hour it is, and go on.")
         if self.been:
             prompt = again
+        if self.o.get("told"):
+            prompt += f" But first of all, for it has only just happened to you: {self.o['told']}"
         backoff = 30
         while not self.stopping and not self.past_deadline():
             self.spawn()
@@ -693,6 +700,7 @@ def main():
     s.add_argument("--names", help="comma-separated names (letters), each with a model of its own if you like (Teasel:opus); default from the roster")
     s.add_argument("--model", default="sonnet", help="Claude model: sonnet (default), opus, haiku or a full id")
     s.add_argument("--brief", help="an extra instruction for every player, e.g. 'meet at the Hearthwick plaza at dusk'")
+    s.add_argument("--tell", action="append", default=[], metavar="NAME:TEXT", help="something that happened to one player, told to them alone as they start")
     s.add_argument("--knows", help="players (comma-separated) who know the crew are AIs and want them never to drop the role; kept for next time")
     s.add_argument("--pause", type=float, default=20, help="seconds between turns (20)")
     s.add_argument("--for", help="stop by themselves after this long (90m, 2h, ...)")
