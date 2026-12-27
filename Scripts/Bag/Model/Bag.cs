@@ -1,6 +1,6 @@
 // What the player carries in their bag (engine-free): the kinds of things there are (BagItems.All: a new thing is one
 // entry, its looks in Bag/BagArt.cs; the gifts the shops sell are Friends/Model/Gifts.cs's) and the bag itself, how many of each and when and where the first was found, and the
-// purse: the coins, and what was sold today to whom. The
+// purse: the coins, and what was sold today to whom. How much fits in goes by which bag it is (BagSizes.cs). The
 // feature that keeps it, its page and the things lying in the world to pick up are Bag/BagFeature.cs, BagScreen.cs and
 // Pickup.cs.
 using System;
@@ -22,7 +22,8 @@ namespace Hearthwick.Bags
         /// <summary>How to use it, for whoever has found out (Bag/BagScreen.cs): a template, {0} the key (UseKey, an input).</summary>
         public string Use { get; init; }
         public string UseKey { get; init; }
-        /// <summary>The most of it one carries (1: there is only ever one in a bag).</summary>
+        /// <summary>The most of it that fits in the bag one starts with (a bigger one holds more: Bag.Holds), and how many of it a trader
+        /// takes at the good price a day (1 and Bound: there is only ever one in a bag).</summary>
         public int Max { get; init; } = 99;
         /// <summary>What a trader pays for one, in coins (Trade/Model/Market.cs: double where it is wanted, half where it
         /// comes from). 0: it is not for sale.</summary>
@@ -208,6 +209,13 @@ namespace Hearthwick.Bags
         /// <summary>Goes up with every change.</summary>
         public int Revision { get; private set; }
 
+        /// <summary>Which bag it is (BagSizes.cs): how much fits in.</summary>
+        public BagSize Size { get; private set; } = BagSizes.First;
+        /// <summary>The most of a thing that fits in.</summary>
+        public int Holds(BagItem item) => Size.Holds(item);
+        /// <summary>Everything goes over into another bag. (Into a smaller one only in tests: what is too much stays, and no more goes in.)</summary>
+        public void Change(BagSize to) { if (to == null || to == Size) return; Size = to; Revision++; }
+
         /// <summary>The purse.</summary>
         public int Coins { get; private set; }
         string key;
@@ -234,7 +242,7 @@ namespace Hearthwick.Bags
         {
             if (BagItems.All.Get(id) is not BagItem item || count <= 0) return 0;
             var e = Get(item.Id);
-            int n = Math.Min(count, item.Max - (e?.Count ?? 0));
+            int n = Math.Min(count, Holds(item) - (e?.Count ?? 0));
             if (n <= 0) return 0;
             if (e == null) entries.Add(new BagEntry { Id = item.Id, Count = n, Day = day, Place = place });
             else { e.Count += n; e.Seen = false; }
@@ -254,7 +262,7 @@ namespace Hearthwick.Bags
         }
 
         /// <summary>How many more of it fit in.</summary>
-        public int Room(string id) => BagItems.All.Get(id) is BagItem item ? Math.Max(0, item.Max - Count(id)) : 0;
+        public int Room(string id) => BagItems.All.Get(id) is BagItem item ? Math.Max(0, Holds(item) - Count(id)) : 0;
 
         /// <summary>Coins into the purse (or out of it: never more than there are). How many it was.</summary>
         public int Earn(int coins)
@@ -285,13 +293,14 @@ namespace Hearthwick.Bags
             Revision++;
         }
 
-        public void Clear() { entries.Clear(); Coins = 0; sold.Clear(); soldOn = null; NewsOf = null; Meals.Clear(); Revision++; }
+        public void Clear() { entries.Clear(); Size = BagSizes.First; Coins = 0; sold.Clear(); soldOn = null; NewsOf = null; Meals.Clear(); Revision++; }
 
         public JsonObject ToJson()
         {
             var arr = new JsonArray();
             foreach (var e in entries) arr.Add(new JsonObject { ["id"] = e.Id, ["count"] = e.Count, ["day"] = e.Day, ["place"] = e.Place, ["seen"] = e.Seen });
             var o = new JsonObject { ["v"] = 1, ["items"] = arr, ["coins"] = Coins };
+            if (Size != BagSizes.First) o["bag"] = Size.Id;
             if (NewsOf != null) o["news"] = NewsOf;
             if (Meals.Any) o["meals"] = Meals.ToJson();
             if (key != null) o["key"] = key;
@@ -306,7 +315,7 @@ namespace Hearthwick.Bags
 
         public static Bag FromJson(JsonNode n)
         {
-            var b = new Bag { Coins = Math.Max(0, (int?)n?["coins"] ?? 0), NewsOf = (string)n?["news"], Meals = Cooking.Model.Meals.FromJson(n?["meals"]), key = (string)n?["key"] is { Length: > 0 } k0 ? k0 : null };
+            var b = new Bag { Size = BagSizes.Get((string)n?["bag"]) ?? BagSizes.First, Coins = Math.Max(0, (int?)n?["coins"] ?? 0), NewsOf = (string)n?["news"], Meals = Cooking.Model.Meals.FromJson(n?["meals"]), key = (string)n?["key"] is { Length: > 0 } k0 ? k0 : null };
             if (n?["sold"] is JsonObject so && (string)so["on"] is string on && so["items"] is JsonObject today)
             {
                 b.soldOn = on;
@@ -317,7 +326,7 @@ namespace Hearthwick.Bags
             {
                 if ((string)j?["id"] is not { Length: > 0 } id || b.Has(id)) continue;
                 int count = (int?)j["count"] ?? 1;
-                if (BagItems.All.Get(id) is BagItem item) count = Math.Min(count, item.Max);
+                if (BagItems.All.Get(id) is BagItem item) count = Math.Min(count, b.Holds(item));
                 if (count <= 0) continue;
                 b.entries.Add(new BagEntry { Id = id, Count = count, Day = (int?)j["day"] ?? 1, Place = (string)j["place"], Seen = (bool?)j["seen"] ?? true });
             }

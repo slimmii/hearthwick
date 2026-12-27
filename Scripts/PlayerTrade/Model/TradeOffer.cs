@@ -113,7 +113,7 @@ namespace Hearthwick.PlayerTrade.Model
             foreach (var (id, n) in theirs.items)
             {
                 if (BagItems.All.Get(id) is not BagItem item) return id;
-                if (n > item.Max - Math.Max(0, bag.Count(id) - ours.Count(id))) return id;
+                if (n > bag.Holds(item) - Math.Max(0, bag.Count(id) - ours.Count(id))) return id;
             }
             return null;
         }

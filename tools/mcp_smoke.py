@@ -346,6 +346,15 @@ def main():
         call("shop_open", {"shop": "Hearthwick", "go": True, "open": False})
         r = call("shop_buy", {"item": "hares_mint"})
         check(not r.get("isError"), "the shop in Hearthwick sells hare's mint")
+        # a bigger bag: the next one up only, and more goes in
+        call("bag_put", {"id": "cabbage", "coins": 600})
+        check(call("shop_buy", {"item": "bag_rucksack"}).get("isError"), "the shop sells the next bag up, no other")
+        had = text(call("bag_list"))
+        r = text(call("shop_buy", {"item": "bag_knapsack"}))
+        full = text(call("bag_put", {"id": "beans", "count": 40}))
+        check(r["spent"] == 600 and r["coins"] == had["coins"] - 600 and r["bag"] == "Canvas knapsack" and full["moved"] == 18,
+              f"a canvas knapsack for 600 coins holds 18 beans where 12 went in ({r}, {full['moved']})")
+        call("bag_put", {"id": "beans", "count": 18, "take": True})
         for item in ("apple", "cockle"):
             call("bag_put", {"id": item, "count": 1})
         r = text(call("cook", {"go": True, "herb": "hares_mint", "with": ["cabbage", "apple", "cockle"]}, "04h_cooking.png"))

@@ -356,6 +356,8 @@ namespace Hearthwick.Friends
             (V(-0.85f, 1.575f, BZ - 0.16f), 0f), (V(0.9f, 1.575f, BZ - 0.16f), 0f), (V(-0.85f, 1.175f, BZ - 0.16f), 0f),
         };
         public const float WareScale = 1.7f;
+        /// <summary>Where a bag stands to show, on the ground at the stall's side.</summary>
+        public static readonly Vector3 BagAt = V(-1.78f, 0f, -0.35f);
         /// <summary>Where bunches of herbs hang, upside down, under the front of the awning (the string's end, a turn, the size).</summary>
         public static readonly (Vector3 At, float Yaw, float Size)[] HerbSpots =
         {

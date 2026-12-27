@@ -4,7 +4,7 @@
 // streets, the villagers' walking lines and the plaza's dressing; in Hearthwick along the King's Road before Miller's Row.
 // Each sells one of every kind of gift's two and three of the six herbs one cooks with (Cooking/Model/Recipes.cs), the ones the next
 // town does not (Gifts.WaresFor, Recipes.WaresFor), so it is worth going to
-// another town for somebody's favourite. Who keeps it has a name nobody else has (Keepers).
+// another town for somebody's favourite. All of them sell the bigger bags (Bag/Model/BagSizes.cs). Who keeps it has a name nobody else has (Keepers).
 //
 // The stall stands in a wagon's room (TraderSpot's frame: x along its counter, the counter toward -z), the shopkeeper
 // behind the counter. The world plan keeps off its Footprints, the player's plots off its Clear circle.
@@ -41,6 +41,7 @@ namespace Hearthwick.Friends.Model
             yield return (ToWorld(new P2(-0.75f, 0f)), 1.15f);
             yield return (ToWorld(new P2(0.75f, 0f)), 1.15f);
             yield return (ToWorld(new P2(1.9f, 0f)), 0.7f);
+            yield return (ToWorld(new P2(-1.78f, -0.35f)), 0.42f);
             yield return (ToWorld(new P2(0f, -1.9f)), 1.3f);
         }
     }

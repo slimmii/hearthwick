@@ -2,7 +2,8 @@
 // colour, snow on it in the north), its wares on the counter and the shelves, and whoever keeps it behind the counter. E
 // opens the page to buy gifts with the coins in the purse (ShopScreen.cs); they go into the bag, to be given to the
 // villagers and residents (FriendsFeature.cs). Each shop sells one of every kind of gift's two, the next town the other; and three
-// of the six herbs one cooks with (Cooking/), which hang in bunches along the front of the awning.
+// of the six herbs one cooks with (Cooking/), which hang in bunches along the front of the awning. And every one of them sells the next
+// bigger bag than one has (Bag/Model/BagSizes.cs); one stands beside the stall.
 // The purse and the bag are each player's own, so nothing is sent and nothing is in the world's save. The map shows them.
 using System;
 using System.Collections.Generic;
@@ -107,6 +108,11 @@ namespace Hearthwick.Friends
                         Transform = new Transform3D(new Basis(Vector3.Up, turn) * new Basis(Vector3.Right, Mathf.Pi) * Basis.FromScale(Vector3.One * size), at),
                     });
                 }
+                // a bag to show, beside the stall: another one in every town
+                var bag = BagSizes.At(1 + spot.Index % (BagSizes.All.Count - 1));
+                float tall = BagMeshes.Size(bag.Id).Height;
+                stall.AddChild(new MeshInstance3D { Name = "Bag", Mesh = BagMeshes.Of(bag.Id), Transform = new Transform3D(new Basis(Vector3.Up, 0.3f), GiftMeshes.BagAt), VisibilityRangeEnd = 120f });
+                shapes.Box(xf * new Transform3D(new Basis(Vector3.Up, 0.3f), GiftMeshes.BagAt + Vector3.Up * tall * 0.5f), new Vector3(0.5f, tall, 0.36f));
                 shapes.Box(xf * new Transform3D(Basis.Identity, new Vector3(0f, 0.48f, -0.57f)), new Vector3(2.8f, 0.96f, 0.5f));
                 shapes.Box(xf * new Transform3D(Basis.Identity, new Vector3(0f, 1.25f, 0.6f)), new Vector3(2.8f, 2.5f, 0.4f));
                 foreach (int sx in new[] { -1, 1 }) shapes.Box(xf * new Transform3D(Basis.Identity, new Vector3(sx * 1.33f, 0.5f, -0.05f)), new Vector3(0.14f, 1f, 1.45f));
@@ -154,11 +160,18 @@ namespace Hearthwick.Friends
 
         // ---------------------------------------------------------------- buying
 
+        /// <summary>What a shop sells this player: its gifts and herbs, and the next bigger bag than theirs (the same in every shop).</summary>
+        public string[] WaresOf(ShopKeeper k) => Bag?.Size.Next is BagSize b ? [.. k.Spot.Wares, b.Id] : k.Spot.Wares;
+        /// <summary>A thing a shop sells, a bag among them.</summary>
+        public static BagItem Ware(string id) => BagSizes.Get(id)?.Ware ?? BagItems.All.Get(id);
+
         /// <summary>Why one cannot buy a thing now (English, Loc.N), or null.</summary>
         public string Problem(string item)
         {
-            if (Bag == null || BagItems.All.Get(item) is not { Cost: > 0 } i) return Loc.N("That is not for sale here");
-            if (Bag.Room(item) <= 0) return Loc.N("There's no more room for that in your bag");
+            if (Bag == null || Ware(item) is not { Cost: > 0 } i) return Loc.N("That is not for sale here");
+            var bag = BagSizes.Get(item);
+            if (bag != null && bag != Bag.Size.Next) return Loc.N("That is not for sale here");
+            if (bag == null && Bag.Room(item) <= 0) return Loc.N("There's no more room for that in your bag");
             if (Bag.Coins < i.Cost) return Loc.N("Not enough coins");
             return null;
         }
@@ -167,12 +180,22 @@ namespace Hearthwick.Friends
         public int Buy(ShopKeeper k, string item, int count = 1)
         {
             int n = 0;
-            for (; n < count && Problem(item) == null && k.Spot.Wares.Contains(item); n++)
+            for (; n < count && Problem(item) == null && WaresOf(k).Contains(item); n++)
             {
+                if (BagSizes.Get(item) is BagSize bigger) { Bag.Earn(-bigger.Cost); NewBag(bigger); return 1; }
                 Bag.Earn(-BagItems.All.Get(item).Cost);
                 world.Feature<BagFeature>().Put(item);
             }
             return n;
+        }
+
+        void NewBag(BagSize b)
+        {
+            BagItem apple = BagItems.All.Get(BagItems.Apple);
+            int had = Bag.Holds(apple);
+            Bag.Change(b);
+            world.Toast(Loc.F("{0}: {1} apples go in now, not {2}, and more of everything else", Loc.T(b.Name), Bag.Holds(apple), had));
+            if (b == BagSizes.Biggest) world.Feature<Journal.JournalFeature>()?.Deed("strongpack");
         }
 
         public void Open(ShopKeeper k)
@@ -231,9 +254,9 @@ namespace Hearthwick.Friends
             {
                 ["id"] = k.Spot.Id, ["keeper"] = k.Spot.Name, ["town"] = k.Spot.Town.Name, ["x"] = Math.Round(front.X, 1), ["z"] = Math.Round(front.Z, 1),
                 ["distance"] = Math.Round(k.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1), ["saying"] = k.Saying,
-                ["wares"] = new JsonArray(k.Spot.Wares.Select(BagItems.All.Get).Select(i => (JsonNode)new JsonObject
+                ["wares"] = new JsonArray(WaresOf(k).Select(Ware).Select(i => (JsonNode)new JsonObject
                 {
-                    ["id"] = i.Id, ["name"] = i.Name, ["cost"] = i.Cost, ["kind"] = Recipes.Herbs.Has(i.Id) ? "herb" : Gifts.KindOf(i).ToString().ToLowerInvariant(), ["in_bag"] = Bag?.Count(i.Id) ?? 0, ["room"] = Bag?.Room(i.Id) ?? 0,
+                    ["id"] = i.Id, ["name"] = i.Name, ["cost"] = i.Cost, ["kind"] = BagSizes.Get(i.Id) != null ? "bag" : Recipes.Herbs.Has(i.Id) ? "herb" : Gifts.KindOf(i).ToString().ToLowerInvariant(), ["in_bag"] = Bag?.Count(i.Id) ?? 0, ["room"] = BagSizes.Get(i.Id) != null ? 1 : Bag?.Room(i.Id) ?? 0, ["holds_times"] = BagSizes.Get(i.Id) is BagSize b ? b.Halves / 2.0 : null,
                 }).ToArray()),
             };
         }
@@ -241,23 +264,23 @@ namespace Hearthwick.Friends
         public void RegisterMcp(McpRegistry r)
         {
             r.AddSync("shop_list", "The town shops (gifts and herbs), nearest first: who keeps each, where one stands to buy (x, z), and what it sells (each of the six kinds of gift has two: every shop sells one of them, " +
-                "the next town the other; and three of the six herbs one cooks with, the next town the other three) for how many coins; and the coins in the purse. Buy with shop_buy, give gifts with gift_give, cook with cook.", S.Object(), (c, a) =>
+                "the next town the other; and three of the six herbs one cooks with, the next town the other three) for how many coins; and in every shop (kind bag) the next bigger bag than the player has, which holds more of everything (holds_times: compared with the first bag); and the coins in the purse. Buy with shop_buy, give gifts with gift_give, cook with cook.", S.Object(), (c, a) =>
                 McpToolResult.Json(new JsonObject
                 {
                     ["coins"] = Bag?.Coins ?? 0,
                     ["shops"] = new JsonArray(Keepers.OrderBy(k => k.GlobalPosition.DistanceTo(world.Player.GlobalPosition)).Select(k => (JsonNode)Row(k)).ToArray()),
                 }));
 
-            r.Add("shop_buy", "Buys gifts or herbs at the shop the player stands by, with the coins in the purse; they go into the bag. item: its id (shop_list), count: how many (default 1).", S.Object(
-                ("item", S.Str("Its id.")), ("count", S.Num("How many (default 1).", 1, 12))), async (c, a) =>
+            r.Add("shop_buy", "Buys gifts, herbs or a bigger bag at the shop the player stands by, with the coins in the purse; gifts and herbs go into the bag, and everything goes over into a new bag. item: its id (shop_list), count: how many (default 1).", S.Object(
+                ("item", S.Str("Its id.")), ("count", S.Num("How many (default 1).", 1, 48))), async (c, a) =>
             {
                 if (Nearest(4.5f) is not ShopKeeper k) throw new McpToolException("no shop here: go to one first (shop_list)");
                 string item = a.ReqStr("item");
-                if (!k.Spot.Wares.Contains(item)) throw new McpToolException($"{k.Spot.Name} does not sell '{item}' (sells: {string.Join(", ", k.Spot.Wares)})");
+                if (!WaresOf(k).Contains(item)) throw new McpToolException($"{k.Spot.Name} does not sell '{item}' (sells: {string.Join(", ", WaresOf(k))})");
                 if (Problem(item) is string why) throw new McpToolException(Loc.T(why));
                 int n = Buy(k, item, (int)a.Num("count", 1));
                 await c.Frames(2);
-                return McpToolResult.Json(new JsonObject { ["shop"] = k.Spot.Id, ["item"] = item, ["bought"] = n, ["spent"] = n * BagItems.All.Get(item).Cost, ["coins"] = Bag.Coins, ["in_bag"] = Bag.Count(item) });
+                return McpToolResult.Json(new JsonObject { ["shop"] = k.Spot.Id, ["item"] = item, ["bought"] = n, ["spent"] = n * Ware(item).Cost, ["coins"] = Bag.Coins, ["in_bag"] = Bag.Count(item), ["bag"] = Bag.Size.Name });
             }, mutates: true);
 
             r.Add("shop_open", "Opens a shop's page as the interact key does (for tests). shop: its id or town (shop_list); go: puts the player in front of it first. open=false shuts it; open left out with go only goes there.", S.Object(

@@ -87,8 +87,8 @@ namespace Hearthwick.Bags
             if (n <= 0) return 0;
             var item = BagItems.All.Get(id);
             // (how far along it is, once one knows there is a bag)
-            world.Toast(item.Max == 1 || Bag.Count(id) == n ? Loc.F("{0}: in your bag ({1})", Loc.T(item.Name), GameInput.KeyName(Action))
-                : Loc.F("{0}: {1} of {2}", Loc.T(item.Name), Bag.Count(id), item.Max));
+            world.Toast(Bag.Holds(item) == 1 || Bag.Count(id) == n ? Loc.F("{0}: in your bag ({1})", Loc.T(item.Name), GameInput.KeyName(Action))
+                : Loc.F("{0}: {1} of {2}", Loc.T(item.Name), Bag.Count(id), Bag.Holds(item)));
             return n;
         }
 
@@ -150,13 +150,14 @@ namespace Hearthwick.Bags
         public string StateKey => "bag";
         public JsonNode McpState() => new JsonObject
         {
-            ["open"] = IsOpen, ["coins"] = Bag.Coins, ["selected"] = IsOpen ? screen.Selected : null,
+            ["open"] = IsOpen, ["coins"] = Bag.Coins, ["bag"] = Bag.Size.Id, ["selected"] = IsOpen ? screen.Selected : null,
             ["items"] = new JsonArray(Bag.Known.Select(e => (JsonNode)e.Id).ToArray()),
         };
 
         JsonObject Listed() => new()
         {
-            ["open"] = IsOpen, ["coins"] = Bag.Coins,
+            ["open"] = IsOpen, ["coins"] = Bag.Coins, ["bag"] = Bag.Size.Name, ["holds_times"] = Bag.Size.Halves / 2.0,
+            ["bigger_bag"] = Bag.Size.Next is BagSize b ? new JsonObject { ["id"] = b.Id, ["name"] = b.Name, ["cost"] = b.Cost, ["holds_times"] = b.Halves / 2.0, ["sold"] = "at every town shop (shop_buy)" } : null,
             ["items"] = new JsonArray(Bag.Known.Select(e => (JsonNode)new JsonObject
             {
                 ["id"] = e.Id, ["name"] = BagItems.All.Get(e.Id).Name, ["about"] = BagItems.All.Get(e.Id).About, ["count"] = e.Count,
@@ -167,7 +168,7 @@ namespace Hearthwick.Bags
         public void RegisterMcp(McpRegistry r)
         {
             r.AddSync("bag_list", "What the player carries in their bag (the I key): each thing's id, name, what there is to say about it, how many, " +
-                "how many more fit, its plain price in coins (0: not for sale; trader_list says who pays what) and when and where it was found; and the coins in the purse. Things lying in the world are picked up with the interact key.", S.Object(), (c, a) => McpToolResult.Json(Listed()));
+                "how many more fit, its plain price in coins (0: not for sale; trader_list says who pays what) and when and where it was found; the coins in the purse; which bag it is, how many times as much as the first bag it holds, and the next bigger one the town shops sell. Things lying in the world are picked up with the interact key.", S.Object(), (c, a) => McpToolResult.Json(Listed()));
 
             r.AddSync("bag_open", "Opens the bag's page (the I key) as a player would (open=false shuts it); select picks a thing by id.", S.Object(
                 ("open", S.Bool("Open (default) or shut.")), ("select", S.Str("A thing's id (bag_list)."))), (c, a) =>
@@ -180,10 +181,11 @@ namespace Hearthwick.Bags
 
             r.AddSync("bag_put", "Puts a thing in the player's bag as if they had found it, or takes it out (for tests). " +
                 "Ids: " + string.Join(", ", BagItems.All.Ids.Where(i => !Cooking.Model.Recipes.IsMeal(i))) + "; meals: meal_<herb>_<dish> (" + string.Join(", ", Cooking.Model.Recipes.Dishes.Ids) + ").", S.Object(
-                ("id", S.Str("The thing's id.")), ("count", S.Num("How many (default 1).", 1, 99)), ("take", S.Bool("Take it out instead.")), ("coins", S.Num("Coins into the purse as well (negative: out of it)."))), (c, a) =>
+                ("id", S.Str("The thing's id.")), ("count", S.Num("How many (default 1).", 1, 99)), ("take", S.Bool("Take it out instead.")), ("coins", S.Num("Coins into the purse as well (negative: out of it).")), ("bag", S.Num("Which bag it is: 0 the first .. 5 the biggest.", 0, 5))), (c, a) =>
             {
                 string id = a.ReqStr("id");
                 if (!BagItems.All.Has(id)) throw new McpToolException($"no thing '{id}': {string.Join(", ", BagItems.All.Ids.Where(i => !Cooking.Model.Recipes.IsMeal(i)))}");
+                if (a.Has("bag")) Bag.Change(BagSizes.At((int)a.Num("bag", 0)));
                 int n = (int)a.Num("count", 1);
                 int moved = a.Bool("take", false) ? Take(id, n) : Put(id, n);
                 if (a.Has("coins")) Bag.Earn((int)a.Num("coins", 0));

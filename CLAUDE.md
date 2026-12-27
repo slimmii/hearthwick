@@ -96,7 +96,11 @@ README.md has the overview, controls and the extension points.
   things (`BagItems.All`: a new one is an entry there and a line in `BagArt`) and the bag (`Put` / `Take` up to
   `BagItem.Max`; kinds this version does not know stay in the file, unshown). `BagFeature.Put(id)` puts one in from
   anywhere; a `Pickup` is one lying in the world (E, it flies to the taker), drawn and offered while `Here`. MCP
-  `bag_list`, `bag_open`, `bag_put` (`take`, `coins`).
+  `bag_list`, `bag_open`, `bag_put` (`take`, `coins`, `bag` 0..5).
+  *Bigger bags*: `Model/BagSizes.cs` has the first bag and five bigger ones (`Bag.Size`, in the bag's file as `bag`), which hold 1.5 to 4 times as much and cost
+  600 to 50,000 coins. Every town shop sells the next one up (`ShopsFeature.WaresOf`, `Ware`; one stands beside each stall). A bag is no `BagItem` of the registry.
+  Ask `Bag.Holds(item)` / `Room(id)` for what fits: `BagItem.Max` is what the *first* bag holds and what a trader takes at the good price a day, and that
+  must not grow with the bag, or it prints money. Looks: `BagMeshes.cs`, sketched in `tools/blender_sketch/baglook.py` (headless). Deed `strongpack`.
 - **Trading** (`Trade/`): things to find each day (`BagItem.Price` > 0) and traders to sell them to. The purse (`Bag.Coins`)
   and what was sold today (`Bag.Sold`, per trader and thing, keyed by the seed and the trade day) are in the bag's file.
   `Model/` is engine-free. `Market.cs`: the traders (`Market.Traders`; `Lives` the area they stand in, `Wants`) and the

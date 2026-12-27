@@ -33,6 +33,7 @@ using Hearthwick.Journal;
 using Hearthwick.Paragliding.Model;
 using Hearthwick.World;
 using Hearthwick.Bags;
+using Hearthwick.PlayerTrade.Model;
 using Hearthwick.Diving.Model;
 using Hearthwick.Shack.Model;
 using Hearthwick.SeaLife.Model;
@@ -2508,6 +2509,23 @@ static partial class Program
         var b = new Bag();
         Check(b.Put(BagItems.Apple, 20) == 12 && b.Room(BagItems.Apple) == 0 && b.Put(BagItems.SeaCrystal) == 1, "twelve apples fit in a bag");
         string day = Market.DayKey(1207, 3), next = Market.DayKey(1207, 4);
+        // a bigger bag holds more, and a trader takes no more at the good price for it
+        var sizes = BagSizes.All;
+        Check(sizes[0].Cost == 0 && sizes.Zip(sizes.Skip(1)).All(p => p.Second.Cost > p.First.Cost * 2 && p.Second.Halves > p.First.Halves) && sizes.Select(s => s.Id).Distinct().Count() == sizes.Count && sizes.All(s => BagSizes.Get(s.Id) == s && !BagItems.All.Has(s.Id)), "every bag is bigger than the last and more than twice as dear");
+        foreach (var i in BagItems.All.All)
+            Check(sizes[0].Holds(i) == i.Max && sizes.Zip(sizes.Skip(1)).All(p => i.Bound ? p.Second.Holds(i) == i.Max : p.Second.Holds(i) >= p.First.Holds(i)) && (i.Bound || BagSizes.Biggest.Holds(i) == i.Max * 4), $"how many of {i.Id} go into the bags");
+        var big = new Bag(); big.Put(BagItems.Apple, 20); big.Put(BagItems.SeaCrystal);
+        Check(big.Size == BagSizes.First && big.Size.Next.Cost == 600 && BagSizes.Biggest.Next == null, "one starts with the first bag");
+        big.Change(big.Size.Next);
+        Check(big.Count(BagItems.Apple) == 12 && big.Room(BagItems.Apple) == 6 && big.Put(BagItems.Apple, 20) == 6 && big.Put(BagItems.SeaCrystal) == 0 && big.Put(BagItems.EmberOpal, 9) == 2, "what one has goes over into the new bag, and more goes in");
+        Check(Bag.FromJson(System.Text.Json.Nodes.JsonNode.Parse(big.ToJson().ToJsonString())) is { } bigBack && bigBack.Size == big.Size && bigBack.Count(BagItems.Apple) == 18, "a bigger bag and what is in it survive a save");
+        Check(Bag.FromJson(System.Text.Json.Nodes.JsonNode.Parse("{\"bag\":\"bag_of_holding\",\"items\":[{\"id\":\"apple\",\"count\":99}]}")) is { } odd && odd.Size == BagSizes.First && odd.Count(BagItems.Apple) == 12, "a bag nobody knows is the first one");
+        Check(Market.Total(grocer, apple, 0, 18) == 12 * 8 + 6 * 2 && Market.WantsMore(grocer, apple, 0) == 12, "a bigger bag sells no more at the good price in a day");
+        var gives = new TradeOffer(); gives.Set(BagItems.Apple, 5);
+        big.Take(BagItems.Apple, 5);
+        Check(TradeOffer.NoRoom(big, new TradeOffer(), gives) == null, "and what another player gives fits as well");
+        big.Clear();
+        Check(big.Size == BagSizes.First, "a new game begins with the first bag");
         Check(Market.Sell(b, day, grocer, BagItems.SeaCrystal, 1) == (0, 0) && b.Has(BagItems.SeaCrystal), "the crystal stays in the bag");
         Check(Market.Sell(b, day, grocer, BagItems.Apple, 5) == (5, 40) && b.Coins == 40 && b.Count(BagItems.Apple) == 7 && b.Sold(day, grocer.Id, BagItems.Apple) == 5, "five apples sold");
         b.Put(BagItems.Apple, 5);

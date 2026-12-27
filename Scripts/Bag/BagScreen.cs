@@ -1,6 +1,6 @@
 // The bag's page (I, or the pause menu): an open leather bag with a pocket for each kind of thing on the left, and on
 // the right the one picked: turning round slowly, its name, what there is to say about it, what it is worth, where it was
-// found; a dish (Cooking/) is eaten from here (E). The purse is at the top. The arrow
+// found; a dish (Cooking/) is eaten from here (E). At the top which bag it is (Model/BagSizes.cs) and the purse, at the bottom what the next one costs. The arrow
 // keys (WASD) or a click pick, I or Esc closes. The player stands still while it is open; the game goes on.
 using System;
 using System.Collections.Generic;
@@ -26,7 +26,9 @@ namespace Hearthwick.Bags
         ScrollContainer pockets;
         VBoxContainer detail;
         readonly BagPictures pictures = new() { Name = "Pictures" };
-        Label purse;
+        Label purse, title, bigger;
+        TextureRect look;
+        string shownBag;
         int shownRev = -1;
 
         public override void _Ready()
@@ -46,7 +48,9 @@ namespace Hearthwick.Bags
 
             AddChild(pictures);
             var head = UiTheme.HBox(8);
-            var title = UiTheme.Label(Loc.T("Bag"), 32, UiTheme.Cream);
+            look = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, CustomMinimumSize = new Vector2(56, 56), MouseFilter = MouseFilterEnum.Ignore };
+            head.AddChild(look);
+            title = UiTheme.Label(Loc.T("Bag"), 32, UiTheme.Cream);
             title.AddThemeFontOverride("font", UiTheme.Bold);
             title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             head.AddChild(title);
@@ -82,6 +86,10 @@ namespace Hearthwick.Bags
             }
             Hint(Loc.T("choose"), GameInput.Forward, GameInput.Left, GameInput.Back, GameInput.Right);
             Hint(Loc.T("close"), BagFeature.Action);
+            bigger = UiTheme.Label("", 14, UiTheme.Cream);
+            bigger.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            bigger.HorizontalAlignment = HorizontalAlignment.Right;
+            foot.AddChild(bigger);
             col.AddChild(foot);
             Visible = false;
         }
@@ -146,6 +154,14 @@ namespace Hearthwick.Bags
             if (Selected != null) Feature.Bag.MarkSeen(Selected);
             shownRev = Feature.Bag.Revision;
             purse.Text = Feature.Bag.Coins.ToString();
+            var size = Feature.Bag.Size;
+            if (shownBag != size.Id)
+            {
+                shownBag = size.Id;
+                look.Texture = pictures.Of(size.Id);
+                title.Text = Loc.T(size.Name);
+                bigger.Text = size.Next is BagSize next ? Loc.F("The town shops have a bigger one: {0}, {1} coins", Loc.T(next.Name), next.Cost) : "";
+            }
 
             UiTheme.Clear(grid);
             int shown = Math.Max(Columns * Rows, (items.Count + Columns - 1) / Columns * Columns);
@@ -212,7 +228,7 @@ namespace Hearthwick.Bags
                 Texture = pictures.Of(e.Id), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 CustomMinimumSize = new Vector2(0, 210), MouseFilter = MouseFilterEnum.Ignore,
             });
-            var name = UiTheme.Label(Loc.T(item.Name) + (item.Max > 1 ? $"  {e.Count}/{item.Max}" : ""), 26);
+            var name = UiTheme.Label(Loc.T(item.Name) + (Feature.Bag.Holds(item) > 1 ? $"  {e.Count}/{Feature.Bag.Holds(item)}" : ""), 26);
             name.AddThemeFontOverride("font", UiTheme.Bold);
             name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             name.CustomMinimumSize = new Vector2(320, 0);

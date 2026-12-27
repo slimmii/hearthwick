@@ -282,7 +282,7 @@ namespace Hearthwick.Trade
         public void RegisterMcp(McpRegistry r)
         {
             r.AddSync("trader_list", "The traders who buy what one finds (harvest_list) and catches (fish_keep): where they stand, what they want and what they pay for it now, in coins, and what they pay for what is in the bag. " +
-                "Double for what they want (as many as fit in a bag, per day), the plain price (bag_list) for anything else, half for what comes from where they live; triple for the one thing on the notice boards (wanted_today, once it was read: notice_read). And the coins in the purse. Sell with trader_sell.", S.Object(), (c, a) =>
+                "Double for what they want (so many of each per day: double_for_another; a bigger bag does not raise it), the plain price (bag_list) for anything else, half for what comes from where they live; triple for the one thing on the notice boards (wanted_today, once it was read: notice_read). And the coins in the purse. Sell with trader_sell.", S.Object(), (c, a) =>
                 McpToolResult.Json(new JsonObject { ["coins"] = Bag?.Coins ?? 0, ["wanted_today"] = WantedJson(), ["traders"] = new JsonArray(buyers.Where(b => b.Known()).Select(b => (JsonNode)Row(b)).ToArray()) }));
 
             r.Add("trader_sell", "Sells things from the bag to the trader the player stands by. item: what (bag_list), or 'all' for everything that can be sold.", S.Object(

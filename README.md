@@ -274,7 +274,10 @@ them. Look for what glints: what is ripe in the fields (the green ones are not),
 by the beehives, bramble bushes and golden mushrooms in the woods, berries in the snow, cockles on the beach. Further off
 it is worth more: oysters on the seabed (bubbles rise from them), crystals in the caves, edelweiss on the summits and high
 ledges, and in the deep sea the great clams with a black pearl, which open for a mermaid only. It all goes into your bag,
-which holds so many of each. A fish you catch you may keep too (R, while you hold it up); a bagful of them is worth about
+which holds so many of each. The shop in every town sells a bigger one: a canvas knapsack (600 coins, half as much again), a
+leather rucksack (2500, twice as much), a wanderer's pack (8000), a pedlar's frame (20000, three times) and the dwarves' strongpack
+(50000, four times), always the next one up from yours. The traders want no more of a thing in a day for it, but you can save it
+up for the day somebody pays triple. A fish you catch you may keep too (R, while you hold it up); a bagful of them is worth about
 what a bagful of anything else is.
 
 **Wanted today:** every morning one of the traders is so short of one thing that they pay *triple* for a bagful of it. It
@@ -293,7 +296,7 @@ showpiece in build mode (*Furniture*, the shelf *Showpieces*): a trophy board (1
 things (300), a glass case that turns its treasure slowly round (900) or a cabinet for six (2500). What you put there stands for
 everybody to see with your name under it, and only you can take it off. Take the piece away and you get your coins back.
 
-| | worth | fits in the bag | found | wanted by |
+| | worth | fits in the first bag | found | wanted by |
 |---|---|---|---|---|
 | apple | 4 | 12 | the old orchard | the grocer, Nerissa |
 | red cabbage | 6 | 12 | cabbage fields | the grocer |

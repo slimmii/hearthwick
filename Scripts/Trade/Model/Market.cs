@@ -1,5 +1,5 @@
 // What traders pay (engine-free). Every trader buys everything that has a price (BagItem.Price; Nerissa no fish). Each has things they
-// want: those fetch double, as many of a kind as fit in one bag (BagItem.Max) per player per day, and half after that, so
+// want: those fetch double, as many of a kind as fit in the bag one starts with (BagItem.Max; a bigger bag changes nothing about it) per player per day, and half after that, so
 // there is no point in standing there with a cartload. What comes from the part of the world they live in they can pick
 // up themselves: half. Anything else: the plain price. So a full bag is worth carrying to the other side of the valley.
 //

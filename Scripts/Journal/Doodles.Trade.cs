@@ -382,6 +382,22 @@ namespace Hearthwick.Journal
                     k.Fill(Timber, -40f, true, 0.38f, 0.34f, 0.18f, 0.5f, 0.12f, 0.74f, 0.25f, 0.88f, 0.5f, 0.91f, 0.35f, 0.75f, 0.35f, 0.56f, 0.5f, 0.49f, 0.5f, 0.38f);
                     k.Fill(Timber, -40f, true, 0.62f, 0.34f, 0.82f, 0.5f, 0.88f, 0.74f, 0.75f, 0.88f, 0.5f, 0.91f, 0.65f, 0.75f, 0.65f, 0.56f, 0.5f, 0.49f, 0.5f, 0.38f);
                     return true;
+                case "strongpack":
+                    // the dwarves' pack: a flap with a clasp, bands round it, a roll on top
+                    k.L(0.2f, 0.3f, 0.17f, 0.9f, 0.83f, 0.9f, 0.8f, 0.3f); k.C(0.2f, 0.3f, 0.24f, 0.22f, 0.5f, 0.2f, 0.76f, 0.22f, 0.8f, 0.3f);
+                    k.L(0.19f, 0.5f, 0.28f, 0.58f, 0.72f, 0.58f, 0.81f, 0.5f);
+                    k.L(0.28f, 0.07f, 0.72f, 0.07f); k.L(0.28f, 0.2f, 0.72f, 0.2f); k.E(0.72f, 0.135f, 0.035f, 0.065f); k.C(0.28f, 0.07f, 0.24f, 0.135f, 0.28f, 0.2f);
+                    k.L(0.5f, 0.38f, 0.57f, 0.42f, 0.57f, 0.5f, 0.5f, 0.54f, 0.43f, 0.5f, 0.43f, 0.42f, 0.5f, 0.38f);
+                    if (!done) return true;
+                    k.L(0.18f, 0.68f, 0.82f, 0.68f); k.L(0.18f, 0.75f, 0.82f, 0.75f);
+                    foreach (float x in new[] { 0.28f, 0.42f, 0.58f, 0.72f }) k.E(x, 0.715f, 0.012f, 0.012f);
+                    k.L(0.13f, 0.83f, 0.27f, 0.83f, 0.27f, 0.94f, 0.13f, 0.94f, 0.13f, 0.83f); k.L(0.73f, 0.83f, 0.87f, 0.83f, 0.87f, 0.94f, 0.73f, 0.94f, 0.73f, 0.83f);
+                    k.C(0.17f, 0.52f, 0.08f, 0.56f, 0.09f, 0.7f, 0.17f, 0.72f); k.C(0.83f, 0.52f, 0.92f, 0.56f, 0.91f, 0.7f, 0.83f, 0.72f);
+                    foreach (float x in new[] { 0.38f, 0.6f }) k.L(x, 0.07f, x, 0.2f);
+                    k.Fill(Palette.Hex("#4d5f8f"), -40f, true, 0.21f, 0.31f, 0.5f, 0.22f, 0.79f, 0.31f, 0.8f, 0.5f, 0.72f, 0.57f, 0.28f, 0.57f, 0.2f, 0.5f);
+                    k.Fill(Palette.Hex("#ff8a3a"), 40f, false, 0.5f, 0.4f, 0.55f, 0.43f, 0.55f, 0.49f, 0.5f, 0.52f, 0.45f, 0.49f, 0.45f, 0.43f);
+                    k.Fill(Timber, 40f, false, 0.28f, 0.08f, 0.7f, 0.08f, 0.7f, 0.19f, 0.28f, 0.19f);
+                    return true;
                 case "wagon":
                     // a trader's wagon under its arched canvas
                     k.C(0.1f, 0.46f, 0.12f, 0.22f, 0.3f, 0.1f, 0.5f, 0.07f, 0.7f, 0.1f, 0.88f, 0.22f, 0.9f, 0.46f);
