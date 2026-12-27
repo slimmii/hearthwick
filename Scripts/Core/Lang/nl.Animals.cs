@@ -121,6 +121,7 @@ namespace Hearthwick
             // Horses/HorsesFeature.Names.cs
             ("{0} is one of the ranch's horses: only your own can be renamed.", "{0} is een paard van de ranch: alleen je eigen paarden kun je een andere naam geven."),
             // Horses/HorsesFeature.cs
+            ("There is a wall in between.", "Er zit een muur tussen."),
             ("Riding {0}! W to go, Shift to gallop, E to get off.", "Je rijdt op {0}! W om te gaan, Shift om te galopperen, E om af te stappen."),
             ("Faster / slower", "Sneller / langzamer"),
             ("Steer", "Sturen"),

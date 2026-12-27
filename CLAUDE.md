@@ -455,6 +455,9 @@ README.md has the overview, controls and the extension points.
   `IsOnFloor()`, for whether one can push off. MCP `wedge_check` (`x`, `z`, `radius`, `count`, `up`, `seed`; `World/WedgeCheck.cs`) lets hundreds of
   bodies slide down and lists the gaps with the way out of each: run it at Emberhold (`-835`, `-845`, `up` 30) after touching its walls or the
   mountains; `no_way_out` must be 0. `climb_state` has `wedged`.
+- **Hollow walls** (`World/Hollow.cs`): Emberhold's walls are shells with room inside (a throne's arm is 16 m wide), and "there is room for a body" is
+  true in there. Whatever is put down by code (a horse from afar, `HorsesFeature.Arrival`; a rider who gets off, `Beside`) must ask for the open sky
+  (`Hollow.OpenSky`) or a free line from where it was, never for room alone. Who is shut in all the same (`Hollow.Holds`) counts as wedged and pushes their way out.
 - **Stuck for good**: the menu's *I am stuck* (`PauseMenu.Stuck`) and MCP `respawn` carry one to the nearest town's plaza the way the storm does
   (`Storm.Rescue`, `RescueProblem`; no deed). For an agent `Agents/StuckWatch.cs` decides, from what its body did (`PlayerCharacter.Wish`: the way the keys
   push), never from what it says: 5 minutes in one place, stopped to all four sides, no way to walk there, once a day. Keep it dearer than walking.

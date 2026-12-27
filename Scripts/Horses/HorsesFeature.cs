@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Godot;
 using Hearthwick.Art;
 using Hearthwick.Core;
+using Hearthwick.Dwarves.Model;
 using Hearthwick.Mcp;
 using Hearthwick.Player;
 using Hearthwick.World;
@@ -141,6 +142,16 @@ namespace Hearthwick.Horses
 
         // ---- riding
 
+        const uint Walls = Terrain.LayerWorld | Terrain.LayerBuilding;
+
+        /// <summary>Gets on a horse in reach, but not through a wall: one would be on its other side (a fence is no wall).</summary>
+        public void Climb(Horse h)
+        {
+            var up = Vector3.Up * 1.5f;
+            if (Rays.Hit(GetWorld3D().DirectSpaceState, world.Player.GlobalPosition + up, h.GlobalPosition + up, Walls, out _)) world.Toast(Loc.T("There is a wall in between."));
+            else Mount(h);
+        }
+
         public void Mount(Horse h)
         {
             var p = world.Player;
@@ -175,15 +186,30 @@ namespace Hearthwick.Horses
             p.Rig.RideBounce = 0;
             p.CollisionLayer = Terrain.LayerPlayer;
             p.CollisionMask = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerCreature | Terrain.LayerProp | Terrain.LayerHidden;
-            // step off to the left side
-            var left = new Vector3(-Mathf.Cos(h.Yaw), 0, Mathf.Sin(h.Yaw));
-            var spot = h.GlobalPosition + left * 1.3f;
-            spot.Y = Math.Max(world.Terrain.HeightAt(spot), h.GlobalPosition.Y) + 0.1f;
-            p.Teleport(spot, h.Yaw);
+            p.Teleport(Beside(h), h.Yaw);
             world.Cam.Target = p;
             world.Cam.TargetHeight = 1.25f;
             world.Cam.Distance = 6.5f;
             Events.Emit(Events.Dismounted, h);
+        }
+
+        static readonly CapsuleShape3D rider = new() { Radius = 0.28f, Height = 1.2f };
+
+        /// <summary>Where one gets off: on its left, or where there is room and no wall in between; else one stands on its back.</summary>
+        Vector3 Beside(Horse h)
+        {
+            var space = GetWorld3D().DirectSpaceState;
+            var left = new Vector3(-Mathf.Cos(h.Yaw), 0, Mathf.Sin(h.Yaw));
+            var ahead = new Vector3(-Mathf.Sin(h.Yaw), 0, -Mathf.Cos(h.Yaw));
+            foreach (var to in new[] { left * 1.3f, left * -1.3f, ahead * -1.8f, ahead * 1.8f })
+            {
+                var spot = h.GlobalPosition + to;
+                spot.Y = Math.Max(world.Terrain.HeightAt(spot), h.GlobalPosition.Y) + 0.1f;
+                if (Rays.Hit(space, h.GlobalPosition + Vector3.Up * 1.2f, spot + Vector3.Up * 1.1f, HorseWay.Solid, out _)) continue;
+                var q = new PhysicsShapeQueryParameters3D { Shape = rider, CollisionMask = HorseWay.Solid, Transform = new Transform3D(Basis.Identity, spot + Vector3.Up * 0.95f) };
+                if (space.IntersectShape(q, 1).Count == 0) return spot;
+            }
+            return h.GlobalPosition + Vector3.Up * 1.6f;
         }
 
         public void Tick(double dt)
@@ -247,21 +273,39 @@ namespace Hearthwick.Horses
         {
             if (h.Rider != null || h.Puppet) return;
             var at = who.Ground;
-            if (h.GlobalPosition.DistanceTo(at) > 160f)
+            // (nor does it get out by itself of a wall it was put in, as it could be once: World/Hollow.cs)
+            if (h.GlobalPosition.DistanceTo(at) > 160f || Hollow.Holds(world, h.GlobalPosition))
             {
-                // behind them, or else round about them: somewhere a horse has room to stand (not in a house, a hedge,
-                // the river)
                 var back = -who.FacingDir; back.Y = 0;
-                if (back.LengthSquared() < 1e-4f) back = Vector3.Back;
-                var spot = at + back.Normalized() * 40f;
-                for (int i = 0; i < 16; i++)
-                {
-                    var p = at + back.Normalized().Rotated(Vector3.Up, (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * Mathf.Pi / 8f) * 40f;
-                    if (HorseWay.Measure(world, p.X, p.Z, world.Terrain.HeightAt(p.X, p.Z)).Cost is >= 0f and < HorseWay.Wet) { spot = p; break; }
-                }
-                h.GlobalPosition = world.Terrain.OnGround(spot.X, spot.Z) + Vector3.Up * 0.3f;
+                if (Arrival(at, back.LengthSquared() < 1e-4f ? Vector3.Back : back.Normalized()) is Vector3 spot) h.GlobalPosition = spot + Vector3.Up * 0.3f;
             }
             h.CallTo(at);
+        }
+
+        /// <summary>Where a horse from afar turns up: some way behind them, or else round about them, somewhere it has room to stand
+        /// under the open sky (not in a house, a hedge, the river, nor inside a castle's wall). In the mountains wherever it is level
+        /// enough, the nearer their own height the better. Null where there is no such place.</summary>
+        Vector3? Arrival(Vector3 at, Vector3 back)
+        {
+            var space = GetWorld3D().DirectSpaceState;
+            Vector3? best = null;
+            float cost = float.MaxValue;
+            foreach (float r in new[] { 40f, 32f, 24f, 16f, 9f })
+            {
+                bool wild = r < 40f || WorldLayout.Into(at.X, at.Z) > -42f;
+                for (int i = 0; i < 16; i++)
+                {
+                    var p = at + back.Rotated(Vector3.Up, (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * Mathf.Pi / 8f) * r;
+                    var (floor, dear) = HorseWay.Measure(world, p.X, p.Z, world.Terrain.HeightAt(p.X, p.Z), wild);
+                    if (dear is < 0f or >= HorseWay.Wet || HoldPlan.Current?.Within(p.X, p.Z) == true) continue;
+                    p.Y = floor;
+                    if (!Hollow.OpenSky(space, p + Vector3.Up)) continue;
+                    if (!wild) return p;
+                    float c = Mathf.Abs(floor - at.Y) + (40f - r) * 0.2f + i * 0.05f;
+                    if (c < cost) { best = p; cost = c; }
+                }
+            }
+            return best;
         }
 
         void Wave()

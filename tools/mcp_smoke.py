@@ -423,6 +423,24 @@ def main():
             if st["on_floor"] or st["on_cliff"]:
                 break
         check(held and (st["on_floor"] or st["on_cliff"]), "wedged behind a castle's wall, pushing on gets one out")
+        # the castle's walls are hollow: who is inside one gets out by pushing, and a whistle fetches a horse out of one
+        call("player_teleport", {"point": [-755, -874]})
+        call("horse_mount", {"id": "clover"})
+        call("horse_mount", {"dismount": True})
+        time.sleep(1)
+        shut = text(call("climb_state"))["wedged"]
+        for _ in range(10):
+            call("input_hold", {"actions": ["move_forward"], "seconds": 1})
+            st = text(call("climb_state"))
+            if not st["wedged"]:
+                break
+        check(shut and not st["wedged"], "shut in within a castle's wall, pushing on gets one out")
+        call("horse_whistle")
+        time.sleep(0.5)
+        h = next(x for x in text(call("horse_list"))["horses"] if x["id"] == "clover")["position"]
+        call("player_teleport", {"point": h})
+        time.sleep(1)
+        check(not text(call("climb_state"))["wedged"], "a whistle fetches a horse out of a wall")
         s = text(call("respawn"))
         check(bool(s and s.get("woke_up_in")) and text(call("climb_state"))["on_floor"], f"respawn wakes one up in the nearest town ({s and s.get('woke_up_in')})")
         r = c.call("player_appearance", {"set": {"hair": "braid", "hat": "strawhat"}})

@@ -357,11 +357,11 @@ namespace Hearthwick.Horses
         }
 
         /// <summary>The floor at (x, z) and how dear it is for a horse to stand there (below 0: no room for one, or too
-        /// deep: DeepCost; Wet and more: in the water).</summary>
-        public static (float Floor, float Cost) Measure(GameWorld world, float x, float z, float refY)
+        /// deep: DeepCost; Wet and more: in the water). wild: in the mountains too, where it is level enough.</summary>
+        public static (float Floor, float Cost) Measure(GameWorld world, float x, float z, float refY, bool wild = false)
         {
             var t = world.Terrain;
-            if (!WorldLayout.Inside(x, z, WorldLayout.EdgeMargin + 1f) || WorldLayout.Storm(x, z) > 0.1f || WorldLayout.Into(x, z) > -1f) return (0f, -1f);
+            if (!WorldLayout.Inside(x, z, WorldLayout.EdgeMargin + 1f) || WorldLayout.Storm(x, z) > 0.1f || (wild ? Cliffs.Angle(world.Terrain.HF, x, z, 1.5f) > 32f : WorldLayout.Into(x, z) > -1f)) return (0f, -1f);
             float h = t.HeightAt(x, z);
             var space = world.GetWorld3D().DirectSpaceState;
             float top = MathF.Max(h, MathF.Min(refY, h + 3f)) + 2f;

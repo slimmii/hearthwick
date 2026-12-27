@@ -433,7 +433,7 @@ namespace Hearthwick.Agents
         }
 
         string Blocked(Vector3 me) =>
-            world.Player.Wedged ? $"wedged at ({me.X:0}, {me.Z:0}), held up between rock too steep to stand on: hold move_forward for 3 seconds (input_hold) and you scramble out, then walk_to again" :
+            world.Player.Wedged ? $"wedged at ({me.X:0}, {me.Z:0}), held up between rock too steep to stand on, or shut in within a wall: hold move_forward for 7 seconds (input_hold) and you scramble out, then walk_to again" :
             $"no way on from ({me.X:0}, {me.Z:0}), {Flat(Goal - me):0} m short{(coarseReached ? "" : " (that place cannot be walked to: water, a cliff or the mountains)")}: " +
             "a fence, a closed gate or a wall? (look, then walk_to somewhere near, or interact with a gate)";
 

@@ -234,6 +234,14 @@ namespace Hearthwick.Dwarves.Model
             return InBuilt(lx, lz, r);
         }
 
+        /// <summary>Is (x, z) well within the footprint of its walls, where their stone would be (World/Hollow.cs)?</summary>
+        public bool Within(float x, float z)
+        {
+            if (!Hold.Near(x, z)) return false;
+            var (lx, lz) = Hold.Local(x, z);
+            return InBuilt(lx, lz, -0.3f) || MathF.Abs(lx) < CauseHalf - 0.3f && lz < CauseFrom && lz > CauseTo;
+        }
+
         /// <summary>Does a wall stand over the rock at (x, z)? (Nothing to climb there.)</summary>
         public bool Built(float x, float z)
         {

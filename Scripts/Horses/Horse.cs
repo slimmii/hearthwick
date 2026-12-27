@@ -148,7 +148,7 @@ namespace Hearthwick.Horses
         public string InteractTitle => Look.Name;
         public string InteractVerb => Loc.T("Ride");
         public bool CanInteract(PlayerCharacter p) => Rider == null && p.Riding == null && !Puppet;
-        public void Interact(PlayerCharacter p) => GameWorld.Current.Feature<HorsesFeature>()?.Mount(this);
+        public void Interact(PlayerCharacter p) => GameWorld.Current.Feature<HorsesFeature>()?.Climb(this);
 
         public void SetRider(PlayerCharacter p)
         {

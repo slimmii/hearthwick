@@ -2,7 +2,8 @@
 // back of a wall). The physics sees no floor there, so without this nothing one does on one's feet would work: no jump, no
 // breath back, and where the rock is not climbed (a castle stands over it) no way out at all. So who gets nowhere in the
 // air for a moment has a footing (Footing): they jump as from the ground. Who keeps pushing and still does not get out
-// scrambles to the nearest place with room to stand (Scramble), down rather than up: a wedge is no way up a mountain.
+// scrambles to the nearest place with room to stand (Scramble), down rather than up: a wedge is no way up a mountain. Who is
+// shut in inside a castle's hollow wall (World/Hollow.cs) gets out the same way, though they stand on the ground there.
 using System;
 using Godot;
 using Hearthwick.Core;
@@ -26,17 +27,20 @@ namespace Hearthwick.Player
         float wedgePushed;            // how long one has pushed to get out, over several tries
         Vector3 scrambleFrom, scrambleTo;
         float scrambleT = -1f, scrambleTime;
+        bool shutIn;                  // inside a wall; looked at now and then
+        float shutInT;
 
-        void Unwedge() { Wedged = false; wedgeFor = wedgeNearFor = 0f; wedgePushed = 0f; scrambleT = -1f; }
+        void Unwedge() { Wedged = false; wedgeFor = wedgeNearFor = 0f; wedgePushed = 0f; scrambleT = -1f; shutIn = false; shutInT = 0f; }
 
         /// <summary>After a step on land: does one hang in the air without getting anywhere?</summary>
         void WedgeStep(float dt, bool pushing)
         {
             var p = GlobalPosition;
-            if (IsOnFloor() || Swimming) { Wedged = false; wedgeFor = wedgeNearFor = 0f; wedgePushed = 0f; return; }
+            if ((shutInT -= dt) <= 0f) { shutInT = 0.5f; shutIn = Hollow.Holds(GameWorld.Current, p); }
+            if ((IsOnFloor() || Swimming) && !shutIn) { Wedged = false; wedgeFor = wedgeNearFor = 0f; wedgePushed = 0f; return; }
             if (p.DistanceSquaredTo(wedgeAt) > WedgeStill * WedgeStill) { wedgeAt = p; wedgeFor = 0f; } else wedgeFor += dt;
             if (p.DistanceSquaredTo(wedgeNear) > WedgeLoose * WedgeLoose) { wedgeNear = p; wedgeNearFor = 0f; } else wedgeNearFor += dt;
-            Wedged = wedgeFor >= WedgeAfter || wedgeNearFor >= WedgeLong;
+            Wedged = shutIn || wedgeFor >= WedgeAfter || wedgeNearFor >= WedgeLong;
             // (the jumps one tries in between count too, as long as they lead nowhere)
             if (p.DistanceSquaredTo(wedgeFirst) > WedgeKeep * WedgeKeep)
             {
