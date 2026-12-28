@@ -41,10 +41,11 @@ static class Program
         int port = int.Parse(Arg(args, "mcp"));
         int parent = int.Parse(Arg(args, "agent-parent") ?? "0");
         string name = null;
+        int wakes = 0;
         JsonNode peers = new JsonArray();
         var core = new McpServerCore { Token = Arg(args, "mcp-token") };
         void Tool(string n) => core.Tools.Add(new McpToolInfo { Name = n, Description = n, InputSchema = McpSchema.Object() });
-        foreach (var n in new[] { "agent_info", "agent_join", "agent_leave", "agent_peers", "look" }) Tool(n);
+        foreach (var n in new[] { "agent_info", "agent_join", "agent_leave", "agent_peers", "agent_wake", "look" }) Tool(n);
         core.Invoke = (tool, a) =>
         {
             var r = tool switch
@@ -53,6 +54,8 @@ static class Program
                 "agent_peers" => McpToolResult.Json(new JsonObject { ["peers"] = (peers = a["names"]?.DeepClone() ?? new JsonArray()).DeepClone() }),
                 "agent_join" when a["name"]?.GetValue<string>() == "Refused" => McpToolResult.Error("the server said no"),
                 "agent_join" => McpToolResult.Json(new JsonObject { ["joined"] = "Test", ["name"] = name = a["name"]?.GetValue<string>(), ["address"] = a["address"]?.DeepClone(), ["home"] = a["home"]?.DeepClone() }),
+                // (Hazel has written nothing down)
+                "agent_wake" => McpToolResult.Json(new JsonObject { ["notes"] = name == "Hazel" ? new JsonArray() : new JsonArray($"[1] plan (today, 08:00): {name}, wake {++wakes}") }),
                 "agent_leave" => McpToolResult.Json(new JsonObject { ["left"] = name }),
                 "look" => McpToolResult.Json(new JsonObject { ["me"] = name, ["pid"] = Environment.ProcessId, ["peers"] = peers.DeepClone() }),
                 _ => McpToolResult.Error("no " + tool),
@@ -134,6 +137,7 @@ static class Program
             Check(!j.IsError && j.Structured?["name"]?.GetValue<string>() == "Rowan", "join gives the agent a player: " + Text(j));
             Check(j.Structured?["address"]?.GetValue<string>() == "127.0.0.1:7999", "the body joins the gateway's game");
             Check(j.Structured?["home"]?.GetValue<string>()?.StartsWith(dir) == true, "who the player is is kept in the gateway's folder");
+            Check(j.Structured?["notebook"]?["notes"]?[0]?.GetValue<string>()?.EndsWith("Rowan, wake 1") == true && Text(j).Contains("Your notebook"), "the notebook's first page comes with the join: " + j.Structured?.ToJsonString());
             var look = await a.Call("look", new JsonObject());
             Check(!look.IsError && look.Structured?["me"]?.GetValue<string>() == "Rowan", "a tool goes to the agent's own game");
             int pidA = look.Structured?["pid"]?.GetValue<int>() ?? 0;
@@ -166,6 +170,7 @@ static class Program
             await a2.Initialize();
             var back = await a2.Call("join", new JsonObject { ["name"] = "rowan" });
             Check(!back.IsError && Text(back).Contains("back"), "the same name in a new session takes its player over: " + Text(back));
+            Check(back.Structured?["notebook"]?["notes"]?[0]?.GetValue<string>()?.EndsWith("Rowan, wake 2") == true, "and with taking the body over: " + back.Structured?.ToJsonString());
             var l2 = await a2.Call("look", new JsonObject());
             Check(l2.Structured?["pid"]?.GetValue<int>() == pidA, "it is the same body");
             bool oldGone = false;
@@ -184,6 +189,7 @@ static class Program
             Check(refused.IsError && Text(refused).Contains("said no"), "a refused join says why");
             var jc = await c.Call("join", new JsonObject { ["name"] = "Hazel" });
             Check(!jc.IsError, "with room again the next agent joins: " + Text(jc));
+            Check(jc.Structured?["notebook"] == null, "an empty notebook is not brought up");
             var who = await c.Call("who", new JsonObject());
             Check(who.Structured?["agents"] is JsonArray wa && wa.Count == 2, "who lists the agents playing");
             Check(who.Structured?["agents"] is JsonArray wc && wc.All(x => x?["chat_waiting"]?.GetValue<int>() == 0), "who says how much chat waits for each idle body: " + who.Structured?.ToJsonString());

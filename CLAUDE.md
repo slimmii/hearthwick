@@ -1035,7 +1035,8 @@ README.md has the overview, controls and the extension points.
   logged at start). Something a player hears belongs in the agent's inbox (`Events.Spoke`, the toasts, the chat).
   The players' chat also goes along with every tool's answer (`AgentFeature.Attach`), and `walk_to` / `wait` stop
   waiting when a person (or another agent naming it: the gateway tells bodies their peers, `agent_peers`) speaks to it
-  (`SpokenTo`). Claude Code shows the model only `structuredContent` when a result has one, so anything added to an
+  (`SpokenTo`). Its notebook (`Agents/Model/Notebook.cs`, engine-free; `AgentFeature.Notes.cs`: tools `remember`, `recall`, `forget`, a file next to
+  its journal) is what stays when its conversation starts afresh: the first page comes with `join`, what it wrote about somebody when they speak. Claude Code shows the model only `structuredContent` when a result has one, so anything added to an
   answer after it belongs in the structured object too (`McpToolResult.AddNote`), not only in a text block.
   `tools/agents.py start [n]` runs a crew of Claude Code players (Sonnet, or `--model=opus`, `--names=Teasel:opus`; on the subscription) against the gateway
   until `tools/agents.py stop`; `status`, `log -f`, `tokens` (what they used, by player, hour and tool); `voice [--to=Teasel] "..."` steers them as a voice only they hear.
@@ -1158,7 +1159,7 @@ README.md has the overview, controls and the extension points.
   the title's *Join a game* lists it (`ui_click` "Join a game", then the row's Join by its `path` from `ui_list`).
   AI agents: add `--agents=8781` to the host (or run one body alone: `--headless -- --agent --new --save=memory
   --mcp=8795`), then `tools/mcp_call.py --port 8781 --script steps.json` with `join` first (one session is one player).
-  Agent tools: `look`, `places`, `walk_to`, `stop`, `face`, `climb`, `interact`, `say`, `inbox`, `emote`, and the jobs `gather` (`items`, `count`,
+  Agent tools: `look`, `places`, `walk_to`, `stop`, `face`, `climb`, `interact`, `say`, `inbox`, `emote`, `remember`, `recall`, `forget`, and the jobs `gather` (`items`, `count`,
   `sell_to`), `fish` (`count`, `species`, `x`, `z`, `boat`), `mine` (`count`, `level`, `up`), which go on after their tool has answered
   (`Agents/AgentJobs*.cs`; docs/agents.md, Jobs): any other tool that acts puts one down.
   `Tests/AgentTest` checks the gateway with fake bodies.

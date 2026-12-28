@@ -410,6 +410,7 @@ static partial class Program
         FriendChecks();
         MoonChecks();
         SwapChecks();
+        NotebookChecks();
         CookingChecks();
         ProjectChecks();
         StoreChecks();

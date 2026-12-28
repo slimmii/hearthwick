@@ -27,7 +27,7 @@ namespace Hearthwick.Agents
         public static readonly HashSet<string> Names = new()
         {
             "look", "places", "walk_to", "stop", "face", "climb", "interact", "say", "inbox", "emote", "agent_join", "agent_leave", "agent_info",
-            "agent_peers", "gather", "fish", "mine",
+            "agent_peers", "agent_wake", "gather", "fish", "mine", "remember", "recall", "forget",
         };
 
         /// <summary>The tools an agent gets walked versions of (Fair).</summary>
@@ -538,7 +538,10 @@ namespace Hearthwick.Agents
                 S.Object(("peek", S.Bool("Do not mark them read."))), (c, a) =>
                 {
                     var l = f.Unread(!a.Bool("peek", false));
-                    return McpToolResult.Compact(new JsonObject { ["messages"] = new JsonArray(l.Select(h => (JsonNode)AgentFeature.Json(h)).ToArray()), ["clock"] = w.Time.Clock });
+                    var res = McpToolResult.Compact(new JsonObject { ["messages"] = new JsonArray(l.Select(h => (JsonNode)AgentFeature.Json(h)).ToArray()), ["clock"] = w.Time.Clock });
+                    // (the chat read here does not come along with an answer any more: what the notebook has on who spoke does so now)
+                    if (AgentMode.Active) f.AttachNotes(res, l.Where(h => h.Kind != "notice").Select(h => h.From));
+                    return res;
                 });
 
             r.Add("emote", "Waves (the emote key, G). Sitting on a log of a burning fire it plays the guitar instead (guitar_play).", S.Object(), async (c, a) =>
@@ -554,7 +557,7 @@ namespace Hearthwick.Agents
 
             r.Add("agent_join", "Joins a multiplayer game as a player (the agent gateway's join calls this): address (host[:port]), name, " +
                 "and a look: appearance (as player_appearance shows it) or look_seed; home is the folder that keeps who this player is (their " +
-                "look, their journal) between visits.", S.Object(
+                "look, their journal, their notebook) between visits.", S.Object(
                     ("address", S.Str("host[:port], e.g. 127.0.0.1:7777.")), ("name", S.Str("The player's name.")),
                     ("look_seed", S.Int("A random look from this seed (default: from the name).")),
                     ("appearance", S.Any("Appearance fields (player_appearance), over the remembered or random look.")),
@@ -576,6 +579,7 @@ namespace Hearthwick.Agents
                     look.Name = name;
                     f.IdentityFile = file;
                     SaveSystem.PathOverride = file;
+                    f.ReadNotes();
                     w.Feature<Journal.JournalFeature>()?.Reload();
                     w.Feature<Bags.BagFeature>()?.Reload();
                     w.Feature<Friends.FriendsFeature>()?.Reload();

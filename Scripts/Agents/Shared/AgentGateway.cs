@@ -11,7 +11,7 @@
 // A spare body is started ahead (generating the world takes ~15 s), so a join is quick, and its tools/list is what every
 // session sees (kept in Dir/tools.json for the next start of the same build). A body leaves the game and quits when its session ends
 // (DELETE), when it has not been used for IdleMinutes, and when the gateway goes (each game watches its parent).
-// Who a player is (their look, their journal) is kept in Dir/players, so an agent that joins again as the same name
+// Who a player is (their look, their journal, their notebook) is kept in Dir/players, so an agent that joins again as the same name
 // comes back as itself. Each body is told who the other agents are (agent_peers), so their chat does not keep breaking
 // off its waits; who says how much chat is waiting for each idle body (a runner between turns asks, tools/agents.py).
 using System;
@@ -65,7 +65,7 @@ namespace Hearthwick.Agents
             "with no arguments to keep waiting), face, and input_hold for the keys (jump, sprint, walk; move_forward goes the way you " +
             "face). interact presses E on the thing in focus or walks up to a named one: talk to villagers, open gates, sit, board the " +
             "train, ring for the cable car, mount a horse, tame a dog. say talks to everyone; inbox reads what others said and what " +
-            "happened; what players say in the chat also comes with every tool's answer, and a wait (walk_to, wait) ends early when " +
+            "happened; your notebook (remember, recall, forget) keeps what you want to know later. What players say in the chat also comes with every tool's answer, and a wait (walk_to, wait) ends early when " +
             "someone speaks to you, so answer people (say) and act on what they ask if it is kind. Building: walk to a lot (lot_list with empty=true finds a free one; or mark your own plot with plot_check / plot_create where you stand), " +
             "build_enter, then build_template / build_room / build_opening / build_prop / build_roof, build_exit. Climbing: cliff_find " +
             "go=true walks you to the rock, then climb (dir up, down, left or right; climb_state: your breath). " +
@@ -94,7 +94,7 @@ namespace Hearthwick.Agents
             "the world and every other tool acts as that player; leave when you are done. " + PlayInstructions;
 
         /// <summary>The gateway's own tools; the agents' games' tools that sessions do not see (the gateway uses them).</summary>
-        static readonly HashSet<string> internalTools = new() { "agent_join", "agent_leave", "agent_info", "agent_peers" };
+        static readonly HashSet<string> internalTools = new() { "agent_join", "agent_leave", "agent_info", "agent_peers", "agent_wake" };
 
         sealed class Body
         {
@@ -141,7 +141,7 @@ namespace Hearthwick.Agents
                 Name = "join", Destructive = false,
                 Description = "Joins the game as a player: you get a body in the world (it takes a few seconds; the first one up to a minute). " +
                     "name: your player's name. look_seed: a random look from this number; appearance: look fields (player_appearance lists " +
-                    "them, appearance_options the choices). Joining again with the same name brings back the same look and journal.",
+                    "them, appearance_options the choices). Joining again with the same name brings back the same look, journal and notebook.",
                 InputSchema = McpSchema.Object(
                     ("name", McpSchema.Str("Your player's name (letters, up to 24).")),
                     ("look_seed", McpSchema.Int("A random look from this seed.")),
@@ -291,6 +291,7 @@ namespace Hearthwick.Agents
                         var here = await old.Value.Client.Call("look", new JsonObject { ["radius"] = 15 });
                         string back = $"You are back as {old.Value.Name}, where you were. Every tool acts as your player; leave when you are done.";
                         here.AddNote("note", back, back);
+                        await AddNotebook(old.Value, here);
                         return here;
                     }
                     if (bySession.Count >= o.MaxAgents) return McpToolResult.Error($"the game is full for agents ({o.MaxAgents}); try again later");
@@ -324,6 +325,7 @@ namespace Hearthwick.Agents
                 TellPeers();
                 const string inWorld = "You are in the world now. Every tool acts as your player; leave when you are done.";
                 r.AddNote("note", inWorld, inWorld);
+                await AddNotebook(body, r);
                 return r;
             }
             finally
@@ -331,6 +333,19 @@ namespace Hearthwick.Agents
                 joining.Release();
                 TopUp();
             }
+        }
+
+        /// <summary>What a player wrote down in earlier conversations (agent_wake) goes along with the answer to its join.</summary>
+        static async Task AddNotebook(Body b, McpToolResult r)
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(10000);
+                var w = await b.Client.Call("agent_wake", new JsonObject(), cts.Token);
+                if (w.IsError || w.Structured is not JsonObject page || page["notes"] is not JsonArray { Count: > 0 }) return;
+                r.AddNote("notebook", page.DeepClone(), "Your notebook: " + page.ToJsonString(McpJson.Compact));
+            }
+            catch (Exception) { }   // (a game without it: its agent has recall)
         }
 
         /// <summary>Tells every body who the other agents are (agent_peers), after one joins or leaves.</summary>

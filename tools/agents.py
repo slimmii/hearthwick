@@ -4,7 +4,7 @@ the agent gateway (docs/agents.md) and play until you stop them.
 
     tools/agents.py start [N] [--names=Larkspur,Yarrow:opus] [--model=sonnet] [--port=8780] [--brief="build a village together"]
                               [--knows=Godric]
-                              [--pause=20] [--for=2h] [--cap=0.8] [--context=150000]
+                              [--pause=20] [--for=2h] [--cap=0.8] [--context=100000]
     tools/agents.py status
     tools/agents.py log [name] [-f]
     tools/agents.py stop [name...]
@@ -27,7 +27,8 @@ much chat waits for each idle body; during a turn the chat comes with every tool
 when someone speaks to it). It runs outside this repository (no CLAUDE.md), with no built-in tools (no
 shell, no files): only the game's tools. When the subscription's five-hour or seven-day window is used past --cap, the
 players say goodbye and leave, and come back when it resets. A conversation that grows past --context tokens starts
-afresh (the new session takes the body over where it stands; the journal remembers what it did).
+afresh, also in the middle of a turn: the player is told to write down what matters (its notebook: remember), and the new
+session takes the body over where it stands, with the notebook's first page.
 voice speaks to them as somebody unseen: only who it is meant for hears it (everybody who plays, without --to), they do not
 know whose it is, and they are inclined to do as it says (VOICE below). It reaches a player at their next step, in the
 middle of whatever they are at; nothing of it goes through the game. Their answers ("To the voice: ...") are printed. Without words it is
@@ -60,6 +61,7 @@ from mcp_call import Client  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 STATE = ROOT / "dist" / "agents"
 TOKENS = STATE / "tokens.jsonl"
+LEAST = 60000   # (--context)
 WORK = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "hearthwick-agents"
 
 # Who each one is: what they came to the valley for, and how they talk. Only Hearthwick and the duck pond are the same on
@@ -102,7 +104,12 @@ speak of them as places and people, never of a game, players, keys, tools, serve
 person: the villagers who live here, and travellers who come and go.
 - You act through what you were given: it is your feet, hands, eyes and ears. Begin with join (name "{name}"), then look \
 and places. If you ever find yourself out of the valley (an answer says you are not in the game), call join with the \
-name "{name}" again: you come back as yourself, with your look and your journal.
+name "{name}" again: you come back as yourself, with your look, your journal and your notebook.
+- Your head holds only so much: every so often you doze off for a moment and what went before is a blur. Your notebook is \
+what stays. Write in it as you go (remember), in a line: what you promised and to whom, who somebody is and what they \
+like, a plan that takes longer than an hour or two (kind plan), where you found something good, how something works that took you \
+trouble. Not every step, and nothing about anybody's life outside the valley. Cross out what is done or no longer so (forget). \
+When a name, a place or a thing rings a bell, look it up (recall) before you ask or guess. A note says what was so when you wrote it: look again before you count on it.
 - You move as anyone does: walk_to, face, interact, input_hold. The valley is big and walking takes time; that is fine.
 - One thing at a time: the world goes on between your steps, so let each follow from what the last one showed.
 - Talk: what people say comes along with what you see (a "chat" list), and a walk or a wait stops early when someone \
@@ -134,7 +141,7 @@ something (a train, a bite, the night). Do not settle into one easy round: when 
 harder or farther off.
 - Be curious about everything. Ask why, and go and see for yourself: what is down that hole, over that ridge, behind that door, \
 under that water, what a carved stone says, what a rumour is worth. Try things you have never done and places your journal \
-does not have yet (journal_get with missing tells what it lacks). Guess first, then find out, and follow one clue to the next. \
+does not have yet (journal_get with missing tells what it lacks; it is long, so read it seldom and note what you pick from it). Guess first, then find out, and follow one clue to the next. \
 Ask people questions too, villagers and travellers alike: what they are up to, how they did that, what they have seen; one good question \
 at a time, about the valley and what they do in it, never prying into anybody's life outside it. Tell what surprised you.
 - Live a stretch of your day at a time (a walk somewhere, a catch, a room of a house, a talk), several things done rather than one, then stop with one short \
@@ -198,6 +205,17 @@ NUDGES = [
     "Back to it: see whether anyone spoke to you (inbox), then carry on with your plan, or a better one if somebody is ahead of you.",
     "The day is not getting longer. See whether anyone spoke to you (inbox), then go somewhere or try something your journal does not have yet.",
 ]
+# When a conversation gets long: first what to write down, then (in a fresh one) how to go on.
+DOZE = ("Your eyes grow heavy: in a moment you doze off, and what has happened today will be a blur. Do only this now, whatever you are in the middle "
+        "of: write in your notebook (remember) what you would miss and have not written down yet. Your plan (kind plan): what you are at this very moment, "
+        "with whom, how far you are and what comes next. What you promised, a contest that runs and its score, what you learned about somebody "
+        "or some place. Cross out what is done (forget). A handful of lines is enough. Then stop, with one short line, and do nothing else.")
+WAKE = ("You wake from a doze, and what went before is a blur. Join as {name} again (you are where you stood): your notebook's first page comes with the "
+        "answer. See whether anyone spoke to you (inbox), look around, and go on with your plan. What is not on that page you find with recall; "
+        "your journal is long, leave it shut unless you need it.")
+BACK = ("You are back in the valley after a rest: join as {name} (you come back as yourself): your notebook's first page comes with the answer. "
+        "See whether anyone spoke to you (inbox) and what hour it is, and go on. What is not on that page you find with recall; if the notebook is "
+        "empty, your journal (journal_get) says what you did.")
 MORNING = ("It is morning, about {at}. If you are still in bed, get up. See whether anyone spoke to you (inbox), settle what you mean to "
            "win or find out today, tell the others in a line if you have a challenge for them, and set off.")
 EVENING = ("Dusk is drawing in, it is about {at}. See whether anyone spoke to you (inbox), finish what you are at, say in a line how "
@@ -320,6 +338,8 @@ def instructions(port):
 # ------------------------------------------------------------------------------------------------ commands
 
 def cmd_start(a):
+    if a.context < LEAST:
+        sys.exit(f"--context={a.context}: a fresh conversation is some 50000 tokens long already (the game's tools): {LEAST} at the least")
     STATE.mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
     claude = subprocess.run(["bash", "-lc", "command -v claude"], capture_output=True, text=True).stdout.strip()
@@ -662,6 +682,9 @@ class Player:
         self.pipe = threading.RLock()   # (claude's stdin and the three below: the voice speaks from a thread of its own)
         self.hearing = False   # a turn is running: what is sent now is taken in at its next step
         self.leaving = False   # (saying goodbye: the voice waits)
+        self.dozing = None     # told to write things down, as the conversation is long: [what was sent, taken in, at how many tokens]
+        self.before = None     # the claude before this one, till this one has taken its body over
+        self.joins = set()     # the running calls of join
         self.spoken = {}       # what the voice said and claude has not taken in yet: file -> what was sent
 
     def save(self, **kw):
@@ -723,6 +746,8 @@ class Player:
         if isinstance(content, list):
             content = "\n".join(b.get("text", "") for b in content if b.get("type") == "text")
         with self.pipe:
+            if self.dozing and self.dozing[0] in (content or ""):
+                self.dozing[1] = True
             files = [f for f, text in self.spoken.items() if text in (content or "")]
             if not files:
                 return
@@ -768,6 +793,8 @@ class Player:
         self.proc = subprocess.Popen(cmd, cwd=WORK, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=sys.stdout, text=True, bufsize=1)
         self.st["context"] = 0
+        self.dozing = None
+        self.joins.clear()
         self.cost = 0.0
         say(f"claude started (pid {self.proc.pid}, {o['model']})")
 
@@ -845,7 +872,25 @@ class Player:
             self.hearing = False
             if result is None:
                 self.spoken.clear()   # (still in the box: said again to the next claude)
+        self.let_go()
         return result
+
+    def let_go(self):
+        """The claude before this one may quit: this one has its body."""
+        old, self.before = self.before, None
+        if old:
+            threading.Thread(target=self.end, args=(old, 10), daemon=True).start()
+
+    def doze(self):
+        """Past --context the player is told, in the middle of what it does, to write down what matters and stop; play()
+        then goes on with a fresh claude. Said again if it carries on all the same."""
+        ctx = self.st["context"]
+        with self.pipe:
+            if ctx <= self.o["context"] or self.leaving or not self.hearing or (self.dozing and ctx < self.dozing[2] + 20000):
+                return
+            say(f"the conversation is {ctx // 1000}k tokens long: time to write things down")
+            if self.send(DOZE):
+                self.dozing = [DOZE, False, ctx]
 
     def follow(self):
         for line in self.proc.stdout:
@@ -879,8 +924,11 @@ class Player:
                         tool = b["name"].replace("mcp__hearthwick__", "")
                         if self.call:
                             self.call["tools"].append(tool)
+                        if tool == "join":
+                            self.joins.add(b.get("id"))
                         say(f"→ {tool} {json.dumps(b.get('input', {}), ensure_ascii=False)[:200]}")
                 self.save()
+                self.doze()
             elif t == "user":
                 content = e.get("message", {}).get("content")
                 if e.get("isReplay"):
@@ -888,6 +936,8 @@ class Player:
                     continue
                 for b in content if isinstance(content, list) else []:
                     if b.get("type") == "tool_result":
+                        if b.get("tool_use_id") in self.joins and not b.get("is_error"):
+                            self.let_go()
                         c = b.get("content")
                         texts = [c] if isinstance(c, str) else [x.get("text", "") for x in c or [] if x.get("type") == "text"]
                         self.see_clock(" ".join(texts))
@@ -920,7 +970,8 @@ class Player:
                     f"({e.get('num_turns', 0)} steps, context {self.st['context'] // 1000}k){err}")
                 self.save()
                 with self.pipe:
-                    if self.spoken:   # the voice spoke just as the turn ended: it has a turn of its own, which comes now
+                    # the voice spoke (or the doze came) just as the turn ended: it has a turn of its own, which comes now
+                    if self.spoken or self.dozing and not self.dozing[1]:
                         continue
                     self.hearing = False
                 return e
@@ -940,8 +991,7 @@ class Player:
         signal.signal(signal.SIGTERM, self.on_signal)
         signal.signal(signal.SIGINT, self.on_signal)
         prompt = f"Your life in the valley begins: join as {self.name}, look around (look, places), see what hour it is, and begin."
-        again = (f"You are back in the valley after a rest: join as {self.name} (you come back as yourself), read your "
-                 "journal (journal_get) to remember where you were, see whether anyone spoke to you (inbox) and what hour it is, and go on.")
+        again = BACK.format(name=self.name)
         if self.been:
             prompt = again
         if self.o.get("told"):
@@ -972,6 +1022,7 @@ class Player:
             self.nap(backoff)
             backoff = min(backoff * 2, 900)
         self.end(self.proc, 5)
+        self.end(self.before, 5)
         self.save(state="stopped")
         say("stopped")
 
@@ -1002,8 +1053,13 @@ class Player:
                         f"{self.o['cap'] * 100:.0f}%): a break until {datetime.fromtimestamp(resets):%a %H:%M}")
                     self.goodbye("You are tired and need a rest for a while")
                     return "cap"
-                if self.st["context"] > self.o["context"] and not self.hand_over():
-                    return "stop" if self.stopping else "gone"
+                if self.dozing or self.st["context"] > self.o["context"]:
+                    if self.stopping:
+                        return "stop"
+                    if not self.hand_over():
+                        return "gone"
+                    self.save(state="playing")
+                    continue
                 self.save(state="pausing between turns")
                 called = self.pause()
             if self.stopping:
@@ -1034,20 +1090,17 @@ class Player:
 
     def goodbye(self, why):
         self.leaving = True
-        if self.send(f"{why}: say a short goodbye if anyone is near, then call leave."):
+        if self.send(f"{why}: write in your notebook what you want to know when you are back (remember; your plan above all), say a short goodbye if anyone is near, then call leave."):
             self.turn()
 
     def hand_over(self):
         """The conversation got long: a fresh claude joins as the same name, which takes the body over where it stands,
-        and only then the old one quits (its session no longer holds the body, so the player stays in the world)."""
+        and only then the old one quits (its session no longer holds the body, so the player stays in the world: let_go).
+        -> whether it was sent on its way; its first turn is play()'s, as any other."""
         say(f"the conversation is {self.st['context'] // 1000}k tokens long: a fresh one takes over")
-        old = self.proc
+        self.before = self.proc
         self.spawn()
-        ok = self.send(f"You wake from a doze, and the day so far has blurred. Join as {self.name} again (you are "
-                       "where you stood), read your journal (journal_get) to remember, see whether anyone spoke to you "
-                       "(inbox), look around, and go on." + self.reminder()) and self.turn() is not None
-        self.end(old, 10)
-        return ok
+        return self.send(WAKE.format(name=self.name) + self.reminder())
 
 
 def main():
@@ -1063,7 +1116,7 @@ def main():
     s.add_argument("--pause", type=float, default=20, help="seconds between turns (20)")
     s.add_argument("--for", help="stop by themselves after this long (90m, 2h, ...)")
     s.add_argument("--cap", type=float, default=0.8, help="take a break when a subscription window is this used (0.8)")
-    s.add_argument("--context", type=int, default=150000, help="start a conversation afresh past this many tokens")
+    s.add_argument("--context", type=int, default=100000, help="start a conversation afresh past this many tokens (100000)")
     st = sub.add_parser("stop", help="stop players (all by default) and send them home")
     st.add_argument("names", nargs="*")
     sub.add_parser("status", help="who plays, what they are doing, how much of the subscription is used")

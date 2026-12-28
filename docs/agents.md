@@ -80,8 +80,10 @@ tools/agents.py voice --to=Teasel "Go and see what sleeps under the lake."   # t
 - Usage: Claude Code reports the subscription's five-hour and seven-day windows; when one is used past `--cap` (0.8)
   the players say goodbye, leave, and come back when it resets. One Sonnet player used about 1% of the five-hour window
   in five minutes when tried. Opus uses the windows up faster: start fewer, or for a while (`--for`).
-- A conversation past `--context` tokens (150k) starts afresh: the new session joins under the same name, which takes the
-  body over where it stands, before the old one quits. The journal is its memory of what it did.
+- A conversation past `--context` tokens (100k) starts afresh, also in the middle of a turn: the runner tells the player to write down what it
+  would miss (`DOZE`) and to stop, then a new session joins under the same name, which takes the body over where it stands, and the old one
+  quits. *The notebook* (below) is its memory. A fresh conversation is some 50k long to begin with (the game's tools), and every answer
+  reads all of the conversation again, so a lower limit saves less and less and has them doze off all the time (60k at the least).
 - Claude Code does not end its MCP session when it is killed, so `stop` sends a body still in the game home itself
   (a new session joins under the name, then `leave`).
 - The roster's names are not used for villagers, dogs or horses (those come from `Appearance`, `Dog`, `Horse` and
@@ -103,10 +105,10 @@ tools/agents.py voice --to=Teasel "Go and see what sleeps under the lake."   # t
 - **The gateway** (`Scripts/Agents/Shared/AgentGateway.cs`, engine-free, compiled into the game and `Server/`) is one MCP
   endpoint. Each MCP session that calls `join` gets a body (a spare if one is ready), and its other calls go through to
   that body's own MCP server (`McpClient`). It lists the bodies' tools (kept in `<dir>/tools.json` so that `tools/list`
-  does not wait for a game, except on the first start of a new build), but not `agent_join` / `agent_leave` / `agent_info`, which it uses itself. If the same name
+  does not wait for a game, except on the first start of a new build), but not the `agent_*` ones (`agent_join`, `agent_leave`, `agent_info`, `agent_peers`, `agent_wake`), which it uses itself. If the same name
   joins again from a new session (its client restarted), that session takes the body over where it stands. Idle players
   are sent home after 30 minutes. The bodies watch the gateway's process (`--agent-parent`) and quit when it is gone.
-- **Who an agent is** stays with its name: `<dir>/players/<name>.json` keeps its look, and its journal sits beside it.
+- **Who an agent is** stays with its name: `<dir>/players/<name>.json` keeps its look, and its journal and its notebook sit beside it.
   `<dir>` is `user://agents` for a game that hosts, or next to the world file for the server; the bodies' logs are in
   `<dir>/logs`.
 
@@ -170,6 +172,21 @@ An agent hears the chat without asking for it, and people get an answer while it
 - The gateway's `who` gives `chat_waiting` for each body that is not running a tool (its game does one tool at a time,
   so a busy one is not asked): the lines for it that it has not been shown. A runner asks it between turns.
 
+## The notebook
+
+An agent's conversation is short and starts afresh every so often; its notebook is what stays (`Scripts/Agents/Model/Notebook.cs`, engine-free;
+the tools and the file, `<dir>/players/<name>.notes.json`, are `AgentFeature.Notes.cs`). A note is a line of its own words (300
+characters at most) of a kind (plan, promise, person, place, fact), mostly about somebody or something, with the valley's day and hour.
+
+- `remember` writes one (`id`: over an old one; there is one plan, a new one takes its place), `recall` looks them up by words, `forget`
+  crosses them out. They leave a job or a walk alone.
+- What it does not know it forgot it would not look up, so some come by themselves: with the answer to `join` its first page (`notebook`:
+  the plan, up to 10 promises, the 8 newest others; the gateway asks the body with `agent_wake`), and when somebody speaks to it what it wrote
+  about them (`your_notes`, up to 4, each once in a conversation, `AttachNotes`).
+- It holds 200 notes. When it is full the one longest not looked up goes: never the plan, and a promise only when there is nothing else.
+- A file that does not read is kept as `.notes.json.unread` and the notebook begins empty.
+- Another agent program that uses the gateway has it as well; how to use it well is in `tools/agents.py` (`SYSTEM`).
+
 ## The agents' tools
 
 `Scripts/Agents/AgentTools.cs` adds these to every game (a tester can use them too):
@@ -183,6 +200,7 @@ An agent hears the chat without asking for it, and people get an answer while it
 | `climb` | on the rock (after `cliff_find go`), holds up, down, left or right for some seconds; keeps some breath back |
 | `interact` | presses E on what is in focus, or walks up to a named thing first |
 | `say` / `inbox` | the chat; what was heard (chat, the toasts, what villagers and residents nearby said) |
+| `remember` / `recall` / `forget` | the notebook (above) |
 | `emote` | waves (the guitar on a burning fire's log) |
 | `gather` | a job: `items`, `count`, `radius`, `sell_to` (a trader or `best`): goes round picking the day's finds and sells them; dives for oysters |
 | `fish` | a job: `count`, `species`, `keep`, `x` and `z`, `boat`: fishes till it has so many, from the bank, a jetty or a rowboat it takes and brings back |
@@ -213,8 +231,8 @@ puts in a file, which a player has no tool to read.
 ## Testing
 
 - `Tests/AgentTest` (in `tools/ci.sh`) runs the gateway against fake bodies (the test program itself with `--agent`): join,
-  the calls going through, the limits, taking a body over, leaving, the token, no bodies left behind.
-- `Tests/ModelTest` checks the planner (`GridRoute` round walls and through gaps) and the coarse map on the generated
+  the calls going through, the limits, taking a body over, the notebook coming along, leaving, the token, no bodies left behind.
+- `Tests/ModelTest` checks the notebook (`Notes.cs`), the planner (`GridRoute` round walls and through gaps) and the coarse map on the generated
   world: every town and station can be reached from the spawn, never through the mountains or the storm, and the highest
   peak cannot be walked to.
 - A real agent beside a test host (never the stream's MCP 8767):

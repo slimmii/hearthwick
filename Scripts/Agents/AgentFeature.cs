@@ -1,6 +1,6 @@
 // An AI agent's player (docs/agents.md): what it hears (the inbox: chat, the toasts, what villagers and residents say near
 // it; what players say in the chat also goes along with every tool's answer, Attach, and someone speaking to it ends a
-// wait, SpokenTo), how it walks (Navigator) and the agent's MCP tools (AgentTools.cs). In every game, so a tester can use look and
+// wait, SpokenTo), how it walks (Navigator), what it writes down (AgentFeature.Notes.cs) and the agent's MCP tools (AgentTools.cs). In every game, so a tester can use look and
 // walk_to too; in agent mode (--agent) it also keeps the frame rate down and quits when the gateway that started it is gone.
 using System;
 using System.Collections.Generic;
@@ -153,6 +153,7 @@ namespace Hearthwick.Agents
             chatShown = seq;
             if (l.Count == 0) return;
             var lines = l.Select(h => h.Kind == "trade" ? $"(trade) {h.Text}" : $"{h.From}{(Peers.Contains(h.From ?? "") ? " (lives here)" : "")}: {h.Text}").ToList();
+            AttachNotes(r, l.Select(h => h.From));
             r.AddNote("chat", new JsonArray(lines.Select(x => (JsonNode)x).ToArray()), "Chat since your last step:\n" + string.Join("\n", lines));
         }
 
@@ -268,6 +269,6 @@ namespace Hearthwick.Agents
             ["peers"] = new JsonArray(Peers.Select(p => (JsonNode)p).ToArray()),
         };
 
-        public void RegisterMcp(McpRegistry r) { AgentTools.Register(r, this); Jobs.Register(r); }
+        public void RegisterMcp(McpRegistry r) { AgentTools.Register(r, this); Jobs.Register(r); RegisterNotes(r); }
     }
 }

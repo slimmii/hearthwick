@@ -118,7 +118,7 @@ namespace Hearthwick.Agents
 
         /// <summary>The tools that go with a job: they look or talk, or are about the job itself. Those here act though they do not say so
         /// (McpTool's ReadOnly).</summary>
-        static readonly HashSet<string> quiet = new() { "say", "inbox", "wait", "mine_state", "stop", "net_chat" };
+        static readonly HashSet<string> quiet = new() { "say", "inbox", "wait", "mine_state", "stop", "net_chat", "remember", "recall", "forget" };
         static readonly HashSet<string> acting = new() { "fish_cast", "fish_pull", "fish_keep", "seat_sit", "seat_stand", "pet_do", "agent_join", "agent_leave" };
 
         /// <summary>Before a tool runs: a job is put down for whatever moves the player's body otherwise.</summary>
