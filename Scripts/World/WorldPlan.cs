@@ -225,7 +225,7 @@ namespace Hearthwick.World
         {
             foreach (var p in RoadLamps.Spots()) Reserve(p.X, p.Z, 0.6f);
             foreach (var (p, _, _) in WorldDressing.SignSpots()) Reserve(p.X, p.Z, 0.7f);
-            Reserve(0, -16.5f, 1.2f);   // the statue
+            Reserve(WorldLayout.StatueAt.X, WorldLayout.StatueAt.Z, 1.2f);
             // the cable car's stations and towers (CableCar/Model/CableLine.cs)
             if (Hearthwick.CableCar.CableLine.Get(hf) is Hearthwick.CableCar.CableLine cable)
             {

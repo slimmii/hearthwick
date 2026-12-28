@@ -800,6 +800,16 @@ README.md has the overview, controls and the extension points.
   a half-metre grid probed with the physics for a horse-sized body, worked out a few ms a frame (`GridRoute.Search`).
   What they bump into is marked and planned round; with no way at all they stop as near as they get. Their collision
   box turns with them.
+- **Running by oneself** (`Player/AutoRunFeature.cs`, feature `auto_run`; action `auto_run`, the key left of the 1): keeps the player or the
+  ridden horse going, and on a road along it. Each player's own, nothing of it is sent or saved. The way is worked out engine-free:
+  `World/Bridges.cs` (where the roads cross the rivers; the decks are straight, so the way goes over the deck, not along the road's middle),
+  `Player/Model/RoadNet.cs` (the roads as lines with their `Join`s, and what stands on them to go round, `Round`: the plazas' wells, the
+  statue; anything new put down on a road or in the middle of a plaza belongs there), `RoadRoute.cs` (the way laid out ahead a point a metre;
+  `Target` to head for, `Pace` for the turns, `Next` / `Choice` / `Take` a fork: straight on of itself) and `AutoPace.cs` (the horse's reins).
+  `PlayerCharacter` asks `Auto` for its keys and `Horse` for its reins, so all else (doors, wading, collisions) is as when one presses forward;
+  nobody climbs a ladder or a cliff by it. `Tests/ModelTest -- --autorun` (`--seed=N`, `--seeds=a-b`) runs every road of a seed both ways with every turn, a
+  runner and a horse, and says what is wrong; run it after touching roads, bridges, plazas or the horse's turning. MCP `input_tap` `auto_run`
+  (then `move_left` / `move_right` at a fork, `sprint`), `game_state.auto_run`.
 - **How everybody goes** (walking and running; the measure is that a foot on the ground stands still on it): the feet are put
   down first, from the speed, and the legs are bent to reach them. The engine-free part says where: `Characters/Model/Stride.cs`
   (people: a walk with one foot always down, from 1.6 m/s a run with both off it), `Ambient/Model/Gait.cs` (every four-legged animal:

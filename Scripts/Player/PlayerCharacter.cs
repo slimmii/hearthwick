@@ -57,6 +57,8 @@ namespace Hearthwick.Player
         /// <summary>Stood in something that carries them (the mine's lift, Dwarves/MineFeature.Lift.cs): puts where they would walk to
         /// where that is, on its floor and between its sides. Null: on their own feet.</summary>
         public Func<Vector3, Vector3> Carried;
+        /// <summary>Goes on by themselves without a key held (Player/AutoRunFeature.cs); null: there is no such feature.</summary>
+        public AutoRunFeature Auto;
         public float SwimSpeed = 2.4f, SwimSprintSpeed = 3.8f, SwimSlowSpeed = 1.2f;
         public float JumpSpeed = 6.2f, Gravity = 18f;
         /// <summary>The second jump, in the air (with a front flip), and how long the flip takes.</summary>
@@ -153,11 +155,16 @@ namespace Hearthwick.Player
             if (cam != null && input != Vector2.Zero)
                 wish = (cam.Forward * -input.Y + cam.Right * input.X);
             if (wish.LengthSquared() > 1f) wish = wish.Normalized();
+            // running on by themselves (also while they type): the forward key's place is taken, along a road where they are on one
+            bool auto = ControlsEnabled && cam != null && Auto is { On: true };
+            if (auto) { wish = Auto.Walk(this, input, dt); input.Y = Auto.On ? -1f : 0f; }
             Wish = wish;
             bool jump = controls && GameInput.JustPressed(GameInput.Jump);
-            bool sprint = controls && Input.IsActionPressed(Names.Of(GameInput.Sprint));
+            bool sprint = auto ? Auto.Fast : controls && Input.IsActionPressed(Names.Of(GameInput.Sprint));
             bool slow = controls && Input.IsActionPressed(Names.Of(GameInput.Walk));
             bool rise = controls && Input.IsActionPressed(Names.Of(GameInput.Jump));
+            // (by themselves they start up no ladder and no rock)
+            bool climbs = controls && !auto;
             if (OnLadder != null) { LadderStep(dt, wish, jump, sprint); return; }
             if (Seated != null) { SitStep(dt, wish, jump); return; }
             if (OnCliff) { CliffStep(dt, input, jump, slow); return; }
@@ -197,12 +204,12 @@ namespace Hearthwick.Player
                 else
                 {
                     // (afloat under a cliff: up the rock out of the water)
-                    if (!Mermaid && TryCliff(dt, wish, controls, water)) return;
+                    if (!Mermaid && TryCliff(dt, wish, climbs, water)) return;
                     Swim(dt, wish, water, jump, sprint, slow);
                 }
             }
-            else if (!Mermaid && TryLadder(ref wish, controls)) return;
-            else if (!Mermaid && TryCliff(dt, wish, controls)) return;
+            else if (!Mermaid && TryLadder(ref wish, climbs)) return;
+            else if (!Mermaid && TryCliff(dt, wish, climbs)) return;
             else Walk(dt, wish, jump, sprint, slow, wet ? Immersion / size : 0f);
             StayInWorld();
             WedgeStep(dt, wish.LengthSquared() > 0.2f || jump);

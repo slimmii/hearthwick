@@ -97,7 +97,7 @@ namespace Hearthwick.World
             Prop("barrel", -9.5f, 3.6f, 0, 1f, new Vector3(0.8f, 1f, 0.8f));
             Prop("crate", -9f, 2.2f, 15, 1f, new Vector3(0.9f, 0.8f, 0.9f));
             Prop("banner_pole", 9.6f, -2.2f, -90, 1f);
-            Prop("statue", 0, -16.5f, 0, 1f, new Vector3(1.2f, 2f, 1.2f));
+            Prop("statue", WorldLayout.StatueAt.X, WorldLayout.StatueAt.Z, 0, 1f, new Vector3(1.2f, 2f, 1.2f));
         }
 
         /// <summary>A generated town's plaza: a well in the middle, lamps on the diagonals (clear of the streets), benches,
@@ -207,33 +207,13 @@ namespace Hearthwick.World
 
         void Bridges()
         {
-            foreach (var road in WorldLayout.Roads)
-                foreach (var river in WorldLayout.Rivers)
-                    for (int i = 0; i + 1 < road.Points.Count; i++)
-                        for (int j = 0; j + 1 < river.Points.Count; j++)
-                            if (Intersect(road.Points[i], road.Points[i + 1], river.Points[j], river.Points[j + 1], out var pt))
-                            {
-                                var d = road.Points[i + 1] - road.Points[i];
-                                Bridge(road, river, pt, d.Normalized);
-                            }
+            // (where they are: World/Bridges.cs)
+            foreach (var span in World.Bridges.All(world.HF)) Bridge(span);
         }
 
-        void Bridge(Road road, RiverPath river, P2 c, P2 dir)
+        void Bridge(BridgeSpan at)
         {
-            var hf = world.HF;
-            WorldLayout.RiverDist(c, out _, out float along);
-            float lvl = hf.RiverLevelAt(river, along);
-            // each end: out along the road until the ground is well above the water and clear of the bank
-            P2 End(float sign)
-            {
-                for (float t = 2f; t < 48f; t += 0.5f)
-                {
-                    var p = c + dir * (t * sign);
-                    if (WorldLayout.RiverEdgeDist(p) > 2.5f && hf.Height(p.X, p.Z) > lvl + 1.1f) return c + dir * ((t + 1.5f) * sign);
-                }
-                return c + dir * (48f * sign);
-            }
-            var a = End(-1f); var b = End(1f);
+            var (road, _, c, dir, a, b, lvl) = at;
             float ha = world.Terrain.HeightAt(a.X, a.Z), hb = world.Terrain.HeightAt(b.X, b.Z);
             float width = road.Width;
             float span = (b - a).Length;
@@ -269,18 +249,6 @@ namespace Hearthwick.World
             var mi = mb.ToInstance("Bridge_" + BridgeCount++);
             mi.VisibilityRangeEnd = 600f;
             AddChild(mi);
-        }
-
-        static bool Intersect(P2 a, P2 b, P2 c, P2 d, out P2 p)
-        {
-            p = default;
-            float den = (b.X - a.X) * (d.Z - c.Z) - (b.Z - a.Z) * (d.X - c.X);
-            if (Math.Abs(den) < 1e-6f) return false;
-            float t = ((c.X - a.X) * (d.Z - c.Z) - (c.Z - a.Z) * (d.X - c.X)) / den;
-            float u = ((c.X - a.X) * (b.Z - a.Z) - (c.Z - a.Z) * (b.X - a.X)) / den;
-            if (t < 0 || t > 1 || u < 0 || u > 1) return false;
-            p = a + (b - a) * t;
-            return true;
         }
 
         public void Tick(double dt)

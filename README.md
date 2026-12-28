@@ -125,6 +125,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | | |
 |---|---|
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
+| ` (left of the 1; ² on a Belgian keyboard) | run on by yourself, on a horse too, and along the road when you are on one: see below |
 | Space | jump; again in the air: a second jump with a front flip, or with the ground well below, the paraglider (in the water: climb out onto a dock or bank, or hop) |
 | E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone, knock on the dwarves' gate, trade with another player |
 | Tab | more than one thing in reach: E goes to the next one (the marker over it moves). Held (or tapped when there is nothing to choose between): the wheel with everything you can do anywhere |
@@ -153,6 +154,11 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off. A horse wades through
 any river (slowly, the deeper the slower), but not out into the lake or the sea.
+
+**Running by yourself:** the key left of the 1 keeps you running, on foot or on horseback, so W can be let go. On a road you
+follow it, round the wells and over the bridges; off the road you go where the camera looks. Before a fork the bar at the
+bottom names the roads to the left and the right: tap A or D to take one, else you go straight on. Shift goes faster until you
+press it again. The same key, W or S stops you, and so does the end of the road or something in the way.
 
 **Paragliding:** the paraglider is a medieval hang glider of canvas on rope-lashed poles. In the air with the ground at
 least 6 m below (jumped off a high roof, a cliff or a summit) Space opens it in place of the flip. It turns toward

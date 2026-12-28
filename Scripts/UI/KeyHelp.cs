@@ -22,6 +22,7 @@ namespace Hearthwick.UI
             Loc.N("Getting about"); Loc.N("People and things"); Loc.N("Building"); Loc.N("Marking out plots");
             Add(Walking, Loc.N("Move"), GameInput.Forward, GameInput.Left, GameInput.Back, GameInput.Right);
             Add(Walking, Loc.N("Run"), GameInput.Sprint);
+            Add(Walking, Loc.N("Run or ride on by yourself, along the road"), Player.AutoRunFeature.Action);
             Add(Walking, Loc.N("Stroll; under water: down"), GameInput.Walk);
             Add(Walking, Loc.N("Jump, in the air a flip; swimming: up"), GameInput.Jump);
             Add(Walking, Loc.N("Turn the view"), "=" + Loc.N("Right-drag"), GameInput.CamLeft, GameInput.CamRight);

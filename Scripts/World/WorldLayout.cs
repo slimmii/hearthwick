@@ -180,6 +180,8 @@ namespace Hearthwick.World
 
         public static readonly P2 Plaza = new(0, 0);
         public const float PlazaRadius = 12f;
+        /// <summary>Hearthwick's statue, in the middle of Mill Lane where it leaves the plaza.</summary>
+        public static readonly P2 StatueAt = new(0, -16.5f);
         public static readonly P2 Spawn = new(2.5f, 4.5f);
 
         public static readonly P2 LakeCenter = new(215, 265);

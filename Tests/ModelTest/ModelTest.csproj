@@ -19,6 +19,8 @@
     <Compile Include="../../Scripts/World/Plots.cs" />
     <Compile Include="../../Scripts/World/Cliffs.cs" />
     <Compile Include="../../Scripts/World/Beach.cs" />
+    <Compile Include="../../Scripts/World/Bridges.cs" />
+    <Compile Include="../../Scripts/Player/Model/*.cs" />
     <Compile Include="../../Scripts/World/WalkLines.cs" />
     <Compile Include="../../Scripts/World/Woods.cs" />
     <Compile Include="../../Scripts/World/RoadLamps.cs" />

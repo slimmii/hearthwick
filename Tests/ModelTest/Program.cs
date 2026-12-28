@@ -11,6 +11,7 @@
 //   --caves          the caves on the first 30 seeds (or --seed=N, --seeds=a-b): their mouths, rooms, bears, dripstone, meshes, and what is wrong with them
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
 //   --gait           what a person's and a horse's stride is at every speed: steps a second, how long a foot is down, what a leg falls short
+//   --autorun        the roads followed by a runner and a horse on the first 30 seeds (or --seed=N, --seeds=a-b), and what goes wrong
 //   --glide          the paraglider from every summit on the first 30 seeds (or --seed=N): where each one gets to
 //   --boats          the rowboats' moorings and the rivers' current on the first 30 seeds (or --seed=N), and what is wrong with them
 //   --sea            the seabed on the first 30 seeds (or --seed=N): the reaches, the drop-off, the trench, the room before the storm
@@ -90,6 +91,7 @@ static partial class Program
             return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--gait")) return GaitMain();
+        if (args.Contains("--autorun")) return AutoRunMain(args);
         if (args.Contains("--halls")) return HallsMain(args);
         if (args.Contains("--mine")) return MineMain(args);
         if (args.Contains("--hold")) return HoldMain(args);
@@ -414,6 +416,7 @@ static partial class Program
         RuneChecks();
         SkyChecks();
         World();
+        AutoRunChecks();
         Console.WriteLine(failed == 0 ? $"ALL {passed} CHECKS PASSED" : $"{failed} FAILED, {passed} passed");
         return failed == 0 ? 0 : 1;
     }

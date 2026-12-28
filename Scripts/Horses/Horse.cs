@@ -1,6 +1,6 @@
 // A horse (HorseLook decides its coat; how it moves is Horse.Motion.cs, its gaits Ambient/Model/Gait.cs), wandering and grazing around its home when
 // nobody rides it, trotting to the player when whistled for, and ridden: W / S speed up and slow down, A / D steer,
-// Shift gallops, Space jumps. Faces -Z at yaw 0 like everything else.
+// Shift gallops, Space jumps, and it goes on by itself, along a road (Player/AutoRunFeature.cs). Faces -Z at yaw 0 like everything else.
 using System;
 using System.Text.Json.Nodes;
 using Godot;
@@ -202,7 +202,14 @@ namespace Hearthwick.Horses
                     if (fwd > 0.1f) want = ctl && Input.IsActionPressed(Names.Of(GameInput.Sprint)) ? GallopSpeed : ctl && Input.IsActionPressed(Names.Of(GameInput.Walk)) ? WalkSpeed : CanterSpeed;
                     else if (fwd < -0.1f) want = speed > 0.5f ? 0f : -1.6f;
                     float rate = Mathf.Lerp(2.4f, 1.4f, Mathf.Clamp(Mathf.Abs(speed) / GallopSpeed, 0f, 1f));
-                    turn = -steer * rate * (Mathf.Abs(speed) > 0.3f || fwd != 0 ? 1f : 0.7f);
+                    // riding on by itself, also while the rider types (Player/AutoRunFeature.cs)
+                    float? rein = null;
+                    if (Rider?.Auto is { On: true } auto && w != null && w.Mode == GameMode.Play)
+                    {
+                        (want, rein) = auto.Ride(this, steer, ctl && Input.IsActionPressed(Names.Of(GameInput.Walk)), dt);
+                        fwd = 1f;
+                    }
+                    turn = rein ?? -steer * rate * (Mathf.Abs(speed) > 0.3f || fwd != 0 ? 1f : 0.7f);
                     if (ctl && GameInput.JustPressed(GameInput.Jump) && IsOnFloor()) Velocity = new Vector3(Velocity.X, 6.8f, Velocity.Z);
                     break;
                 }

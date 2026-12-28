@@ -152,6 +152,7 @@ namespace Hearthwick
             ("Marking out plots", "Percelen afbakenen"),
             ("Anywhere", "Overal"),
             ("Stroll; under water: down", "Wandelen; onder water: omlaag"),
+            ("Run or ride on by yourself, along the road", "Vanzelf doorlopen of doorrijden, langs de weg"),
             ("Jump, in the air a flip; swimming: up", "Springen, in de lucht een salto; zwemmend: omhoog"),
             ("Turn the view", "Rondkijken"),
             ("Talk, open, ride, pick up, build: what the marker is on", "Praten, openen, rijden, oppakken, bouwen: waar het pijltje staat"),
