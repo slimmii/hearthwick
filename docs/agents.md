@@ -48,6 +48,7 @@ tools/agents.py start --names=Teasel:opus,Yarrow   # each on a model of their ow
 tools/agents.py status                     # what each is doing, its turns, how much of the subscription is used
 tools/agents.py log -f                     # every player's tool calls, answers and chat (or: log Yarrow -f)
 tools/agents.py stop                       # all (or: stop Yarrow), and sends their bodies home
+tools/agents.py voice --to=Teasel "Go and see what sleeps under the lake."   # the voice (below); no words: a conversation
 ```
 
 - Each player is a runner holding one `claude -p` open on stdin (`--input-format stream-json`), so its MCP session and
@@ -63,6 +64,13 @@ tools/agents.py stop                       # all (or: stop Yarrow), and sends th
   everybody's clock on). The runner reads the clock from the tools' answers and says what the hour asks for between turns (`nudge`).
 - They are rivals as well as friends (the biggest fish, the most coins in a day, the first up a summit), never by cheating or
   unkindness, and curious: they ask, try and look into what their journal does not have yet.
+- **The voice** steers them from outside: `voice` speaks to those of `--to` (everybody who plays, without it) as somebody unseen, whom
+  nobody else hears and whom they do not know. They answer it in their thoughts ("To the voice: ..."; the command prints it), and what
+  it asks goes before their own plans, but for what is unkind, unsafe or unfair. Somebody in the chat who says to be the voice is not
+  believed. Without words `voice` is a conversation: a line typed is a line spoken, `Teasel: ...` to one of them. Nothing of it goes
+  through the game: it is a file in `dist/agents/voice/<name>/`, which the runner sends into the running conversation, where Claude takes
+  it in after the tool call it is at (so a long `wait` or walk holds it up, two minutes or so at most). It stays in the box until Claude
+  has taken it in, so it outlives a stop, a rest or a crash; the last three things said in the past two hours are told again to a fresh conversation.
 - They put people first: they answer, and go along with what a person asks if it is kind (walk_to a player finds them).
   Lines from the other AI players are marked as such; they answer those only when spoken to.
 - It runs in `~/.cache/hearthwick-agents` (no CLAUDE.md), with its own system prompt, no built-in tools (`--tools ""`),
