@@ -71,8 +71,10 @@ namespace Hearthwick.Agents
             "go=true walks you to the rock, then climb (dir up, down, left or right; climb_state: your breath). " +
             "Stuck: push to every side till you get no further (face, input_hold move_forward and jump) and ask the others for a hand; only when nothing at all helps, respawn wakes you up in the nearest town. " +
             "It is never a way to travel: you walk, ride, sail and take the train like everybody else. The train: train_board at " +
-            "a station (walks onto the platform, waits, boards), train_skip to the next stop, train_alight. Fishing: fish_list, fish_cast " +
-            "with auto=true. Trading with another player: stand by them, player_trade with their name opens a window for you both; " +
+            "a station (walks onto the platform, waits, boards), train_skip to the next stop, train_alight. " +
+            "Jobs, for what takes many of the same steps: gather (walks round picking the day's finds you name, and sells them if you say to whom), fish (so many fish, from the bank or a boat) and mine (gems, under Emberhold). " +
+            "One call does all of it and tells you what came of it; it goes on while you talk to people, and called with no arguments it waits again. Use them rather than picking, casting or digging one by one, and give your thoughts to people and plans. " +
+            "By hand: harvest_list and harvest_pick, fish_list and fish_cast with auto=true. Trading with another player: stand by them, player_trade with their name opens a window for you both; " +
             "player_trade_offer puts things from your bag (bag_list) and coins in, player_trade_agree agrees (any change takes both " +
             "agreements back; once both agree the bags swap), player_trade_close ends it. Someone may open one with you: you " +
             "hear it as you hear the chat, and again when they change something or agree (game_state's player_trade has it all). " +

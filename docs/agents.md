@@ -141,7 +141,7 @@ same keys a player would.
     build mode on; `gate_set` within 4 m; `plot_create` within 40 m; `fire_make` within 5 m.
   - The tools that used to teleport walk instead (`AgentTools.Fair`). `train_board` walks onto the platform, presses E at
     the timetable and waits; others are `cablecar_ride`, `horse_mount`, `seat_sit`, `cliff_find go`, `become`, `dog_tame`,
-    `animal_lead fetch`, `guitar_play`, `fire_rest` and `fish_cast`. Chests and showpieces go by hand: `store_put`,
+    `animal_lead fetch`, `guitar_play`, `fire_rest`, `fish_cast` and `harvest_pick` (the last 60 m, down to a shell too). Chests and showpieces go by hand: `store_put`,
     `store_take` and `store_lock` only within reach of one (no `go`), `store_list` without `all`. What is built
     together goes by its board: `project_give`, `project_tonight` and `project_drop` only within reach of it, `project_found`
     near where one stands.
@@ -183,6 +183,25 @@ An agent hears the chat without asking for it, and people get an answer while it
 | `interact` | presses E on what is in focus, or walks up to a named thing first |
 | `say` / `inbox` | the chat; what was heard (chat, the toasts, what villagers and residents nearby said) |
 | `emote` | waves (the guitar on a burning fire's log) |
+| `gather` | a job: `items`, `count`, `radius`, `sell_to` (a trader or `best`): goes round picking the day's finds and sells them; dives for oysters |
+| `fish` | a job: `count`, `species`, `keep`, `x` and `z`, `boat`: fishes till it has so many, from the bank, a jetty or a rowboat it takes and brings back |
+| `mine` | a job: `count`, `level`, `up`: down the lift under Emberhold and digging for gems till it has so many |
+
+### Jobs
+
+What takes a player many steps and no thought is one step for an agent (`AgentJobs.cs`; one file more per job). A job is
+the agent's own body at work with its own legs and keys: no teleports, and it knows only what the other tools tell (which
+oyster has a pearl shows when it is open; a gem in the rock when a side of its block lies bare).
+
+- The tool waits till the job is done, `wait_s` (120 s, 240 at most: Claude Code gives up on a call after five minutes)
+  or till someone speaks to the agent. The job goes on in the game meanwhile; called without arguments the tool waits for it again.
+- Looking, listening, `say` and `wait` leave a job alone. Any other tool that acts puts it down first (`AgentJobs.Before`, from
+  `McpHost.Run`), as do `stop`, fainting, build mode and a player opening a trade. How it ended goes along with the next answer
+  (`job`) if nobody was waiting for it. A tool that acts but is registered without `mutates` belongs in `acting` there.
+- `mine` chooses where to dig by `MinePlan.Prospect` (engine-free): a gem in sight, else the tunnel that shows the most new
+  rock for its time. `Tests/ModelTest -- --mine` says what that brings in.
+- A new job: a file with its `Register...` (arguments are checked in the function given to `Tool`, before anything begins)
+  and an async method that goes by `Job.C`, sets `Doing` and counts with `Add`; its name in `AgentTools.Names`.
 
 Every other game tool that is not hidden works as it does for a tester: `lot_list`, `build_*`, `plot_*`, `train_*`,
 `cablecar_*`, `fish_*`, `dog_*`, `climb_state`, `journal_get`, `input_hold`, `game_state`…

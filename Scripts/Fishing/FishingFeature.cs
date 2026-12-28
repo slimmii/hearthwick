@@ -287,9 +287,11 @@ namespace Hearthwick.Fishing
         static float Going(PlayerCharacter p) => p.Riding is Boats.Boat b ? Mathf.Abs(b.Speed) * 1.5f : p.MoveSpeed;
 
         /// <summary>Where a cast from here would land: out over the first water ahead (null: no water to fish in ahead).</summary>
-        Vector3? FindSpot(PlayerCharacter p)
+        Vector3? FindSpot(PlayerCharacter p) => SpotFrom(p.GlobalPosition, p.FacingDir);
+
+        /// <summary>... from a point, the way f.</summary>
+        public Vector3? SpotFrom(Vector3 o, Vector3 f)
         {
-            var o = p.GlobalPosition; var f = p.FacingDir;
             float first = -1f, last = -1f;
             for (float d = CastMin; d <= CastMax + 0.01f; d += 0.25f)
             {
@@ -486,9 +488,46 @@ namespace Hearthwick.Fishing
             if (world.Feature<BagFeature>() is not BagFeature bag) return Loc.N("You have no bag.");
             if (bag.Put(BagItems.FishId(caught.Id)) <= 0) return Loc.N("No more room in your bag for this: {0}");
             if (target is FishKey k) { kept.Add(k.Code); refreshIn = 0f; }
+            Kept++;
             Stop("kept");
             return null;
         }
+
+        // ---- for who fishes by themselves for a while (Agents/AgentJobs.Fish.cs)
+
+        /// <summary>A fish one can see: which it is (FishKey.Code), its kind, how long, where, and whether it keeps off just now.</summary>
+        public readonly record struct Seen(int Code, FishSpecies Species, float Cm, Vector2 At, bool Shy);
+
+        /// <summary>The fish in sight now.</summary>
+        public List<Seen> InSight()
+        {
+            var l = new List<Seen>();
+            foreach (var v in views.Values) if (!v.Gone && v.Fade >= 0.5f) l.Add(new Seen(v.Key.Code, v.Fish.Species, v.Fish.Cm, v.Pos, shy.TryGetValue(v.Key, out double until) && until > now));
+            return l;
+        }
+
+        /// <summary>The fish on the line or in the hands, the number held up so far and of those kept; whether one is coming for the float.</summary>
+        public (FishSpecies Species, float Cm)? Holding => caught != null ? (caught, caughtCm) : null;
+        public int Catches => catches;
+        public int Kept { get; private set; }
+        public bool Tempted => target != null;
+        /// <summary>With a line that pulls by itself: is what it brings up kept (else it goes back)?</summary>
+        public void KeepIt(bool on) => keep = on;
+
+        /// <summary>Casts where the player faces, and pulls at the bite. Null, or why not (English).</summary>
+        public string CastOut()
+        {
+            var p = world.Player;
+            if (phase != FishPhase.None) return "a line is out already";
+            if (!Able(world, p)) return "you cannot fish as you are now (riding, swimming, climbing or in the air)";
+            if (FindSpot(p) is not Vector3 at) return "no water to fish in ahead";
+            Cast(at);
+            auto = true; quick = false; keep = false;
+            return null;
+        }
+
+        /// <summary>Winds in a line nothing has taken yet.</summary>
+        public void WindIn() { if (phase is FishPhase.Cast or FishPhase.Wait or FishPhase.Nibble) Stop("wound in"); }
 
         /// <summary>The interact key: cast, pull, let go, or wind in.</summary>
         void Press()

@@ -224,6 +224,8 @@ static partial class Program
         string text = m.Pack();
         var c = new MinePlan(WorldLayout.Seed, 0);
         if (!c.Unpack(text) || c.Epoch != 3 || c.Taken != m.Taken || Enumerable.Range(0, MinePlan.Count).Any(at => c.IsDug(at) != m.IsDug(at) || c.GemAt(at) != m.GemAt(at))) bad.Add("the mine does not come out as it went in");
+        for (int f = 0; f < MinePlan.Floors.Length; f++)
+            if (Mined(new MinePlan(m), f, 150) is var dig && (dig.Wrong != null || dig.Gems < 2)) bad.Add($"who mines by themselves on level {f}: {dig.Wrong ?? $"{dig.Gems} gems in {dig.Blocks} blocks"}");
         if (c.Unpack("3 nonsense") || c.Unpack(null) || c.Taken != m.Taken) bad.Add("the mine takes nonsense for a mine");
         if (text.Length > 6000) bad.Add($"the mine takes {text.Length} letters to send");
         c.Renew(4);
@@ -389,6 +391,31 @@ static partial class Program
 /// a miner gets who digs a gallery of their own at each depth, against what a day's finds in the valley are worth.</summary>
 static partial class Program
 {
+    /// <summary>Digs so many blocks as MinePlan.Prospect says, from where the level begins. Wrong: a step that cannot be done.</summary>
+    static (int Gems, int Blocks, float Coins, float Seconds, string Wrong) Mined(MinePlan m, int f, int most)
+    {
+        int level = MinePlan.Floors[f];
+        var (i, _, k) = MinePlan.CellAt(MinePlan.RampX, 0f, f == 0 ? MinePlan.Z0 + 4f : MinePlan.Ramps[f - 1].Z1 + 1.4f);
+        int gems = 0, blocks = 0; float coins = 0f, secs = 0f;
+        while (blocks < most)
+        {
+            if (m.Prospect(i, k, level, _ => false) is not { } step) return (gems, blocks, coins, secs, blocks < 60 ? "nothing left to dig after " + blocks : null);
+            var (si, sj, sk) = MinePlan.Cell(step.Stand); var (bi, bj, bk) = MinePlan.Cell(step.Block);
+            if (!m.Breakable(step.Block)) return (gems, blocks, coins, secs, $"block {bi}, {bj}, {bk} cannot be dug");
+            if (step.Gem && !m.Bare(step.Block)) return (gems, blocks, coins, secs, "it knows of a gem nobody can see");
+            // (within reach of the pickaxe, 2.5 m from the chest)
+            if (sj != level || Math.Abs(si - bi) + Math.Abs(sk - bk) > 1 || bj < level || bj > level + 1) return (gems, blocks, coins, secs, $"block {bi}, {bj}, {bk} is not beside {si}, {sj}, {sk}");
+            (float, float, float) P(int x, int z) => (MinePlan.X0 + (x + 0.5f) * MinePlan.B, MinePlan.Y0 + level * MinePlan.B, MinePlan.Z0 + (z + 0.5f) * MinePlan.B);
+            if (m.Way(P(i, k), P(si, sk)) is not { } way) return (gems, blocks, coins, secs, $"no way to {si}, {sk}");
+            for (int n = 1; n < way.Count; n++) secs += MathF.Sqrt(MathF.Pow(way[n].X - way[n - 1].X, 2) + MathF.Pow(way[n].Z - way[n - 1].Z, 2)) / 4.5f;
+            (i, k) = (si, sk);
+            secs += 0.6f * MinePlan.Blows(m.StoneAt(step.Block)) + 0.45f;
+            if (m.GemAt(step.Block) is >= 0 and int g) { gems++; coins += Hearthwick.Bags.BagItems.All.Get(MinePlan.Gems[g].Item).Price; }
+            m.Take(step.Block); blocks++;
+        }
+        return (gems, blocks, coins, secs, null);
+    }
+
     static int MineMain(string[] args)
     {
         int a = 1, b = 30;
@@ -428,6 +455,17 @@ static partial class Program
         Console.WriteLine($"{n} mines: {density / n:0} gems each. In the open before a blow: upper gallery {open[0] / n:0.0} gems ({open[1] / n:0} coins plain; at the most {worst:0}), ramp and lower {open[2] / n:0.0} ({open[3] / n:0} coins)");
         foreach (int j in MinePlan.Floors) Console.WriteLine($"  a gallery dug {(MinePlan.Level - j) * MinePlan.B,5:0.0} m under the station: {count[j] / time[j] * 60f,4:0.0} gems and {got[j] / time[j] * 60f,4:0} coins (plain) a minute, {stones[j] / Math.Max(1f, count[j]),4:0.0} blocks a gem");
         int bag = MinePlan.Gems.Sum(g => { var i = Hearthwick.Bags.BagItems.All.Get(g.Item); return i.Max * i.Price * 2; });
+        // who mines by themselves for a while (MinePlan.Prospect): the gems for the blocks and the time, digging and walking
+        for (int f = 0; f < MinePlan.Floors.Length; f++)
+        {
+            var (gems, blocks, coins, secs, wrong) = (0, 0, 0f, 0f, 0);
+            for (int s = a; s <= b; s++)
+            {
+                var r = Mined(new MinePlan(s, 3), f, 250);
+                gems += r.Gems; blocks += r.Blocks; secs += r.Seconds; coins += r.Coins; if (r.Wrong != null) wrong++;
+            }
+            Console.WriteLine($"  a miner by themselves on {(f == 0 ? "the upper level" : f == 1 ? "the lower" : "the deep one")}: {gems / (float)blocks,5:0.000} gems a block, {gems / secs * 60f,4:0.0} gems and {coins / secs * 60f,4:0} coins (plain) a minute{(wrong > 0 ? $", WRONG on {wrong}" : "")}");
+        }
         Console.WriteLine($"  a bag with all the gems it holds: {bag} coins from those who want them");
         // the valley's day
         float valley = 0f; int days = 0;

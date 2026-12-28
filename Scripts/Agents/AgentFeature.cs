@@ -24,6 +24,8 @@ namespace Hearthwick.Agents
         public sealed record Heard(long Seq, string Clock, string Kind, string From, string Text, bool Mine);
 
         public Navigator Nav { get; private set; }
+        /// <summary>What it does for a while by itself (gather, fish, mine).</summary>
+        public AgentJobs Jobs { get; private set; }
         /// <summary>Whether this body is stuck somewhere (the tool respawn).</summary>
         public readonly StuckWatch Stuck = new();
         public GameWorld World { get; private set; }
@@ -45,6 +47,7 @@ namespace Hearthwick.Agents
             World = w;
             Instance = this;
             Nav = new Navigator(w);
+            Jobs = new AgentJobs(this);
             ProcessMode = ProcessModeEnum.Always;
             Events.On(Events.Toast, o => { if (o is string s) Add("notice", null, s); });
             Events.On(Events.Spoke, o =>
@@ -86,7 +89,7 @@ namespace Hearthwick.Agents
                 }
             }
             if (World == null || !World.Ready) return;
-            if (!GetTree().Paused) { Nav.Tick((float)delta); Stuck.Tick(World.Player, (float)delta); }
+            if (!GetTree().Paused) { Nav.Tick((float)delta); Jobs.Tick(); Stuck.Tick(World.Player, (float)delta); }
         }
 
         static bool ProcessAlive(int pid)
@@ -258,12 +261,13 @@ namespace Hearthwick.Agents
         {
             ["agent_mode"] = AgentMode.Active, ["fair"] = AgentMode.Fair,
             ["walking"] = Nav.State.ToString(), ["to"] = Nav.TargetName, ["why"] = Nav.Why,
+            ["job"] = Jobs.State,
             ["remaining_m"] = Nav.Busy ? Math.Round(Nav.Remaining) : null,
             ["unread"] = Unread(false).Count,
             ["chat_waiting"] = ChatWaiting,
             ["peers"] = new JsonArray(Peers.Select(p => (JsonNode)p).ToArray()),
         };
 
-        public void RegisterMcp(McpRegistry r) => AgentTools.Register(r, this);
+        public void RegisterMcp(McpRegistry r) { AgentTools.Register(r, this); Jobs.Register(r); }
     }
 }

@@ -188,6 +188,8 @@ namespace Hearthwick.Mcp
                 if (GameWorld.Current == null || !GameWorld.Current.Ready) await ctx.WaitUntil(() => GameWorld.Current?.Ready == true, 60, "the world");
                 var args = new McpArgs(work.Args);
                 var why = Agents.AgentMode.Check(work.Name, args);
+                // (an agent's job is put down for what else it does with its body)
+                if (why == null && Agents.AgentFeature.Instance?.Jobs is { Running: true } jobs) await jobs.Before(work.Tool, args);
                 result = why != null ? McpToolResult.Error(why) : await work.Tool.Run(ctx, args) ?? McpToolResult.Text("ok");
             }
             catch (McpToolException e) { result = McpToolResult.Error(e.Message); }
@@ -198,6 +200,7 @@ namespace Hearthwick.Mcp
                 result = McpToolResult.Error($"{work.Name} failed: {e.GetType().Name}: {e.Message}");
             }
             finally { current = null; }
+            if (!work.Name.StartsWith("agent_")) Agents.AgentFeature.Instance?.Jobs?.Attach(result);
             // an agent hears the chat with every answer (not with the gateway's own calls, agent_*)
             if (Agents.AgentMode.Active && !work.Name.StartsWith("agent_")) Agents.AgentFeature.Instance?.Attach(result);
             string first = result.Content.Count > 0 && result.Content[0]["type"]?.GetValue<string>() == "text" ? result.Content[0]["text"]?.GetValue<string>() : "";

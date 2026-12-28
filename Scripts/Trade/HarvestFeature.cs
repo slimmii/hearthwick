@@ -186,6 +186,24 @@ namespace Hearthwick.Trade
             return null;
         }
 
+        // ---- for who goes and gets one (Agents/AgentJobs.Gather.cs)
+
+        public bool InSea(Find f) => IsShell(f);
+        /// <summary>Where it lies: the ground or the seabed under it.</summary>
+        public Vector3 LiesAt(Find f) => new(f.At.X, FootOf(f) - f.Up, f.At.Z);
+        /// <summary>Where one goes to take it: up to it, but for berries in front of them, clear of their bush.</summary>
+        public Vector3 GoTo(Find f) => LiesAt(f) + (f.Kind == FindKind.Berry ? new Vector3(-Mathf.Sin(f.Yaw), 0f, -Mathf.Cos(f.Yaw)) * 0.95f : Vector3.Zero);
+        /// <summary>Near enough to take it (slack: that much farther off than the key reaches)?</summary>
+        public bool InReach(Find f, float slack = 0f)
+        {
+            var d = world.Player.GlobalPosition - LiesAt(f);
+            return new Vector2(d.X, d.Z).Length() <= WayOf(f).Reach + slack && Mathf.Abs(d.Y) <= 2.4f;
+        }
+        /// <summary>Asked for, and no answer yet.</summary>
+        public bool Pending(Find f) => asked.ContainsKey(f.Id);
+        /// <summary>What there is to find (their items' ids).</summary>
+        public static IEnumerable<string> Kinds => ways.Keys;
+
         void Press(Find f)
         {
             if (Take(f) is string why) world.Toast(Loc.F(why, Loc.T(BagItems.All.Get(f.Item).Name)));
@@ -452,8 +470,8 @@ namespace Hearthwick.Trade
                     lookT = 0f;
                     await c.Frames(4);
                 }
-                var d = p.GlobalPosition - new Vector3(f.At.X, FootOf(f) - f.Up, f.At.Z);
-                if (new Vector2(d.X, d.Z).Length() > WayOf(f).Reach + 0.4f || Mathf.Abs(d.Y) > 2.4f) throw new McpToolException($"it is {d.Length():0.0} m away: get within 2 m of it first");
+                var d = p.GlobalPosition - LiesAt(f);
+                if (!InReach(f, 0.4f)) throw new McpToolException($"it is {d.Length():0.0} m away: get within 2 m of it first");
                 string why = null;
                 int had = world.Feature<BagFeature>()?.Bag.Count(f.Item) ?? 0, has = had;
                 if (a.Bool("take", true))

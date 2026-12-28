@@ -27,14 +27,14 @@ namespace Hearthwick.Agents
         public static readonly HashSet<string> Names = new()
         {
             "look", "places", "walk_to", "stop", "face", "climb", "interact", "say", "inbox", "emote", "agent_join", "agent_leave", "agent_info",
-            "agent_peers",
+            "agent_peers", "gather", "fish", "mine",
         };
 
         /// <summary>The tools an agent gets walked versions of (Fair).</summary>
         public static readonly HashSet<string> Walked = new()
         {
             "train_board", "cablecar_ride", "horse_mount", "seat_sit", "cliff_find", "become", "dog_tame", "animal_lead",
-            "guitar_play", "fire_rest", "fish_cast",
+            "guitar_play", "fire_rest", "fish_cast", "harvest_pick",
         };
 
         static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
@@ -248,6 +248,7 @@ namespace Hearthwick.Agents
                     if (p.OnCliff || p.Stamina < Cliffs.Stamina) mine["breath"] = $"{p.Stamina:0} of {Cliffs.Stamina:0}";
                     if (p.Fainted) mine["fainted"] = true;
                     if (w.Mode == GameMode.Build && w.Feature<LotsFeature>()?.Build.Lot is LotNode bl) mine["building_on"] = bl.Site.Id;
+                    if (f.Jobs.State is { } job) mine["job"] = job;
                     if (f.Nav.Busy) mine["walking_to"] = new JsonObject { ["to"] = f.Nav.TargetName, ["remaining_m"] = R(f.Nav.Remaining, 0) };
                     else if (f.Nav.State == NavState.Failed && f.Nav.Why != null) mine["last_walk"] = f.Nav.Why;
 
@@ -417,9 +418,10 @@ namespace Hearthwick.Agents
                     return McpToolResult.Compact(o);
                 }, mutates: true, timeout: 960);
 
-            r.AddSync("stop", "Stops walking (walk_to) where you are.", S.Object(), (c, a) =>
+            r.Add("stop", "Stops walking (walk_to) where you are, and ends a job that goes on (gather, fish, mine).", S.Object(), async (c, a) =>
             {
-                bool was = f.Nav.Busy;
+                bool was = f.Nav.Busy || f.Jobs.Running;
+                await f.Jobs.End("stopped");
                 f.Nav.Stop("stopped");
                 return McpToolResult.Compact(new JsonObject { ["stopped"] = was, ["at"] = McpCtx.V3(f.Me) });
             }, mutates: true);
@@ -812,6 +814,17 @@ namespace Hearthwick.Agents
             {
                 if (a.Bool("sit", false) && w.Player.Seated == null) await SitByFire(c);
                 return await orig(c, Without(a, "sit"));
+            });
+
+            Walk("harvest_pick", "(You walk the last stretch to it, or dive down to a shell, if it is within 60 m. For a round of many: gather.)", async (orig, c, a) =>
+            {
+                if (w.Feature<Trade.HarvestFeature>() is { } h && f.Jobs.FindFor(h, a) is { } find)
+                {
+                    if (!h.InReach(find, 0.4f) && await f.Jobs.Reach(c, h, find) is string no) throw new McpToolException($"could not get to it: {no}");
+                    a = Without(a, "item");
+                    a.Raw["id"] = (double)find.Id;
+                }
+                return await orig(c, a);
             });
 
             Walk("fish_cast", "(With x, z you walk to the water's edge facing that point first.)", async (orig, c, a) =>

@@ -94,6 +94,10 @@ namespace Hearthwick.Trade
 
         public PriceKind KindOf(Trader t, BagItem i) => Market.Kind(t, i, Sold(t, i.Id), Today);
         public int Total(Trader t, BagItem i, int count) => Market.Total(t, i, Sold(t, i.Id), count, Today);
+        /// <summary>What they would pay for so many, as far as the player can know (the notice only once it was read, or they stand there).</summary>
+        public int Reckon(Buyer b, BagItem i, int count) => Market.Buys(b.Trader, i) ? Market.Total(b.Trader, i, Sold(b.Trader, i.Id), count, Told(b)) : 0;
+        /// <summary>Does the player stand by them, near enough to sell?</summary>
+        public bool By(Buyer b) => b.Known() && b.At.DistanceTo(world.Player.GlobalPosition) < 4.5f;
         public bool IsOpen => screen != null && screen.Visible;
 
         public void Init(GameWorld w)

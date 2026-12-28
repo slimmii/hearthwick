@@ -1148,7 +1148,9 @@ README.md has the overview, controls and the extension points.
   the title's *Join a game* lists it (`ui_click` "Join a game", then the row's Join by its `path` from `ui_list`).
   AI agents: add `--agents=8781` to the host (or run one body alone: `--headless -- --agent --new --save=memory
   --mcp=8795`), then `tools/mcp_call.py --port 8781 --script steps.json` with `join` first (one session is one player).
-  Agent tools: `look`, `places`, `walk_to`, `stop`, `face`, `climb`, `interact`, `say`, `inbox`, `emote`.
+  Agent tools: `look`, `places`, `walk_to`, `stop`, `face`, `climb`, `interact`, `say`, `inbox`, `emote`, and the jobs `gather` (`items`, `count`,
+  `sell_to`), `fish` (`count`, `species`, `x`, `z`, `boat`), `mine` (`count`, `level`, `up`), which go on after their tool has answered
+  (`Agents/AgentJobs*.cs`; docs/agents.md, Jobs): any other tool that acts puts one down.
   `Tests/AgentTest` checks the gateway with fake bodies.
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an
   RTX 2060 running Forward+.
