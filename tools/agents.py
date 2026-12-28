@@ -8,6 +8,7 @@ the agent gateway (docs/agents.md) and play until you stop them.
     tools/agents.py status
     tools/agents.py log [name] [-f]
     tools/agents.py stop [name...]
+    tools/agents.py tokens [name...] [--since=24h]
     tools/agents.py voice [--to=Teasel,Yarrow] ["Go and see what sleeps under the lake."]
 
 --model is any model Claude Code knows (sonnet, opus, haiku, or a full id); name:model gives one player a model of its own.
@@ -32,7 +33,13 @@ know whose it is, and they are inclined to do as it says (VOICE below). It reach
 middle of whatever they are at; nothing of it goes through the game. Their answers ("To the voice: ...") are printed. Without words it is
 a conversation: a line typed is a line spoken, "Teasel: ..." to one of them.
 
-State and logs: dist/agents/<name>.{pid,log,json}.
+tokens adds up what they used, by player, by hour and by tool, from dist/agents/tokens.jsonl. Every answer of the model
+(a status step is one tool call; an answer can hold several) is a line there with what it read ("in" anew, "read" from the cache, "write" into the cache) and the tools it called;
+every turn one with what it wrote ("out", of which "think") and what it would have cost at the API's list price ("cost", in
+dollars; on a subscription nobody pays that), and how full the subscription's windows were. (What one answer wrote is not known
+by itself, so a turn that was cut off by a stop has no "out".)
+
+State and logs: dist/agents/<name>.{pid,log,json}, dist/agents/tokens.jsonl.
 """
 import argparse
 import json
@@ -52,6 +59,7 @@ from mcp_call import Client  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 STATE = ROOT / "dist" / "agents"
+TOKENS = STATE / "tokens.jsonl"
 WORK = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "hearthwick-agents"
 
 # Who each one is: what they came to the valley for, and how they talk. Only Hearthwick and the duck pond are the same on
@@ -276,6 +284,12 @@ def write_json(path, data):
     tmp.replace(path)
 
 
+def count_tokens(row):
+    """A line more in the tokens' log (one write, so the players' lines never mix)."""
+    with open(TOKENS, "a") as f:
+        f.write(json.dumps(row, separators=(",", ":")) + "\n")
+
+
 def gateway(port, *calls):
     """One MCP session on the gateway: [(tool, args)] -> [structured or text]; the session ends (DELETE) after."""
     c = Client(port)
@@ -427,6 +441,9 @@ def cmd_status(a):
         state = st.get("state", "?") if name in mine else "stopped"
         print(f"{name:<9} {st.get('model', '?'):<8} {state:<30} turns {st.get('turns', 0):<4} steps {st.get('steps', 0):<5} "
               f"context {st.get('context', 0) // 1000}k   last heard {ago(st.get('last_event'))} ago")
+        u = st.get("tokens")
+        if u:
+            print(f"          tokens since the start: {amount(u['in'] + u['write'])} new, {amount(u['read'])} from the cache, {amount(u['out'])} written")
         if st.get("said"):
             print(f"          “{st['said'][:150]}”")
         for f in unheard(name):
@@ -442,6 +459,84 @@ def cmd_status(a):
               + f"  (max {who.get('max')})")
     except Exception:
         print(f"\n(no gateway on :{a.port})")
+
+
+def amount(n):
+    return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.0f}k" if n >= 1e4 else f"{n / 1e3:.1f}k" if n >= 1e3 else str(round(n))
+
+
+def cmd_tokens(a):
+    since = 0 if a.since == "all" else time.time() - duration(a.since)
+    wanted = {n.lower() for n in a.names}
+    rows = []
+    try:
+        for line in TOKENS.open():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue   # (a line cut off by a power cut, say)
+            if r["t"] >= since and (not wanted or r["name"].lower() in wanted):
+                rows.append(r)
+    except FileNotFoundError:
+        pass
+    if not rows:
+        sys.exit(f"nothing logged {'yet' if a.since == 'all' else 'in the last ' + a.since} ({TOKENS})")
+
+    def table(title, key, order):
+        sums = {}
+        for r in rows:
+            s = sums.setdefault(key(r), dict(answers=0, turns=0, new=0, read=0, out=0, cost=0.0))
+            if "call" in r:
+                s["answers"] += 1
+                s["new"] += r["in"] + r["write"]
+                s["read"] += r["read"]
+            else:
+                s["turns"] += 1
+                s["out"] += r["out"]
+                s["cost"] += r["cost"]
+        print(f"{title:<20} {'answers':>7} {'new':>8} {'cached':>8} {'written':>8} {'list price':>11}")
+        for k in sorted(sums, key=order(sums)):
+            s = sums[k]
+            print(f"{k:<20} {s['answers']:>7} {amount(s['new']):>8} {amount(s['read']):>8} "
+                  + (f"{amount(s['out']):>8} {s['cost']:>10.2f}$" if s["turns"] else f"{'-':>8} {'-':>11}   (no turn finished yet)"))
+        return sums
+
+    # How long each played: the time between two of their lines, but not the hours they were away.
+    played, last = {}, {}
+    for r in rows:
+        gap = r["t"] - last.get(r["name"], r["t"])
+        played[r["name"]] = played.get(r["name"], 0) + (gap if gap < 600 else 0)
+        last[r["name"]] = r["t"]
+    by = table("player", lambda r: r["name"], lambda s: lambda k: k)
+    print()
+    for n in sorted(by):
+        h = played[n] / 3600
+        if h > 0.05:
+            s = by[n]
+            print(f"{n}: {h:.1f} h played, an hour: {s['answers'] / h:.0f} answers, {amount((s['new'] + s['read']) / h)} read"
+                  + (f", {amount(s['out'] / h)} written, {s['cost'] / h:.2f}$" if s["turns"] else ""))
+    print()
+    table("hour", lambda r: f"{datetime.fromtimestamp(r['t']):%Y-%m-%d %H}:00", lambda s: lambda k: k)
+
+    # By tool: how often it was called, what the answers that called it read (shared out, where one called several), and how much its answer puts into the conversation (what the next step has to take in anew).
+    tools, before = {}, {}
+    for r in rows:
+        if "call" not in r:
+            continue
+        prev = before.get(r["name"])
+        if prev and prev["conv"] == r["conv"]:
+            for t in prev["tools"]:
+                tools[t][2] += 1 / len(prev["tools"])
+                tools[t][3] += r["write"] / len(prev["tools"])
+        for t in r["tools"]:
+            x = tools.setdefault(t, [0, 0, 0, 0])
+            x[0] += 1
+            x[1] += (r["in"] + r["write"] + r["read"]) / len(r["tools"])
+        before[r["name"]] = r
+    total = sum(r["in"] + r["write"] + r["read"] for r in rows if "call" in r) or 1
+    print(f"\n{'tool':<24} {'calls':>7} {'read for them':>14} {'share':>6} {'its answer adds':>16}")
+    for t, x in sorted(tools.items(), key=lambda kv: -kv[1][1])[: a.top]:
+        print(f"{t:<24} {x[0]:>7} {amount(x[1]):>14} {x[1] / total * 100:>5.1f}% {amount(x[3] / x[2]) if x[2] else '-':>16}")
 
 
 def cmd_log(a):
@@ -557,7 +652,10 @@ class Player:
         self.proc = None
         self.limits = {}   # the subscription's windows: name -> (utilization, resets_at, status)
         self.st = {"name": self.name, "model": o["model"], "started": time.time(), "turns": 0, "steps": 0,
-                   "context": 0, "state": "starting", "usage": {}, "pid": os.getpid()}
+                   "context": 0, "state": "starting", "usage": {}, "pid": os.getpid(),
+                   "tokens": {"in": 0, "read": 0, "write": 0, "out": 0}}
+        self.call = None   # the step whose answer is coming in: a line for the tokens' log
+        self.cost = 0.0    # what this claude has come to so far (it counts on from turn to turn)
         self.status_path = STATE / f"{self.name}.json"
         self.been = self.status_path.exists()   # (played before: there is a journal to remember it by)
         self.clock = None   # the valley's clock as last seen: (hour, when that was)
@@ -670,6 +768,7 @@ class Player:
         self.proc = subprocess.Popen(cmd, cwd=WORK, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=sys.stdout, text=True, bufsize=1)
         self.st["context"] = 0
+        self.cost = 0.0
         say(f"claude started (pid {self.proc.pid}, {o['model']})")
 
     def send(self, text):
@@ -702,9 +801,46 @@ class Player:
             except subprocess.TimeoutExpired:
                 proc.kill()
 
+    # ---- the tokens' log
+
+    def count(self, row):
+        try:
+            count_tokens({"t": round(time.time(), 1), "name": self.name, "model": self.o["model"], **row})
+        except OSError as e:
+            say(f"? the tokens' log: {e}")   # (never a reason to stop playing)
+
+    def step_begins(self, m):
+        """An answer comes a block at a time, each with the usage of the whole: one line for all of them."""
+        if self.call and self.call["call"] == m.get("id"):
+            return
+        self.step_ends()
+        u = m.get("usage") or {}
+        row = {"call": m.get("id"), "conv": self.st.get("session", "")[:8], "in": u.get("input_tokens") or 0,
+               "read": u.get("cache_read_input_tokens") or 0, "write": u.get("cache_creation_input_tokens") or 0, "tools": []}
+        if row["in"] + row["read"] + row["write"]:   # (none in what Claude Code says itself, an error for one)
+            self.call = row
+
+    def step_ends(self):
+        row, self.call = self.call, None
+        if row:
+            for k in ("in", "read", "write"):
+                self.st["tokens"][k] += row[k]
+            self.count(row)
+
+    def turn_ends(self, e):
+        self.step_ends()
+        u = e.get("usage") or {}
+        cost = e.get("total_cost_usd") or 0.0
+        out = u.get("output_tokens") or 0
+        self.st["tokens"]["out"] += out
+        self.count({"turn": self.st["turns"], "out": out, "think": (u.get("output_tokens_details") or {}).get("thinking_tokens") or 0,
+                    "cost": round(max(0.0, cost - self.cost), 5), "windows": self.st["usage"]})
+        self.cost = max(self.cost, cost)
+
     def turn(self):
         """Logs the running turn's events until its result. -> the result event, or None if claude went away."""
         result = self.follow()
+        self.step_ends()   # (cut off in the middle of a turn)
         with self.pipe:
             self.hearing = False
             if result is None:
@@ -726,6 +862,7 @@ class Player:
                 say(f"session {e.get('session_id', '')[:8]}: {e.get('model')}, MCP {mcp}, {len(e.get('tools', []))} tools")
             elif t == "assistant":
                 m = e.get("message", {})
+                self.step_begins(m)
                 u = m.get("usage") or {}
                 ctx = u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
                 if ctx:
@@ -740,6 +877,8 @@ class Player:
                     elif b.get("type") == "tool_use":
                         self.st["steps"] += 1
                         tool = b["name"].replace("mcp__hearthwick__", "")
+                        if self.call:
+                            self.call["tools"].append(tool)
                         say(f"→ {tool} {json.dumps(b.get('input', {}), ensure_ascii=False)[:200]}")
                 self.save()
             elif t == "user":
@@ -775,6 +914,7 @@ class Player:
                 self.st["usage"] = {w: v[0] for w, v in self.limits.items()}
             elif t == "result":
                 self.st["turns"] += 1
+                self.turn_ends(e)
                 err = f" ERROR {str(e.get('result', ''))[:200]}" if e.get("is_error") else ""
                 say(f"— turn {self.st['turns']} done in {e.get('duration_ms', 0) / 1000:.0f}s "
                     f"({e.get('num_turns', 0)} steps, context {self.st['context'] // 1000}k){err}")
@@ -927,6 +1067,10 @@ def main():
     st = sub.add_parser("stop", help="stop players (all by default) and send them home")
     st.add_argument("names", nargs="*")
     sub.add_parser("status", help="who plays, what they are doing, how much of the subscription is used")
+    tk = sub.add_parser("tokens", help="the tokens they used, by player, hour and tool")
+    tk.add_argument("names", nargs="*")
+    tk.add_argument("--since", default="24h", help="how far back (24h; 90m, 7d, all)")
+    tk.add_argument("--top", type=int, default=20, help="how many tools to list (20)")
     lg = sub.add_parser("log", help="the players' logs")
     lg.add_argument("name", nargs="?")
     lg.add_argument("-f", "--follow", action="store_true")
@@ -943,7 +1087,7 @@ def main():
     if a.cmd == "_play":
         Player(json.loads(a.opts)).run()
     else:
-        {"start": cmd_start, "stop": cmd_stop, "status": cmd_status, "log": cmd_log, "voice": cmd_voice}[a.cmd](a)
+        {"start": cmd_start, "stop": cmd_stop, "status": cmd_status, "log": cmd_log, "tokens": cmd_tokens, "voice": cmd_voice}[a.cmd](a)
 
 
 if __name__ == "__main__":

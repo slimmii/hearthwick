@@ -46,6 +46,7 @@ tools/agents.py start --names=Corin,Mabry --brief="meet at the Hearthwick plaza 
 tools/agents.py start 2 --model=opus       # on Opus (any model name Claude Code knows)
 tools/agents.py start --names=Teasel:opus,Yarrow   # each on a model of their own; Yarrow on --model (sonnet)
 tools/agents.py status                     # what each is doing, its turns, how much of the subscription is used
+tools/agents.py tokens --since=6h          # the tokens they used, by player, hour and tool (dist/agents/tokens.jsonl)
 tools/agents.py log -f                     # every player's tool calls, answers and chat (or: log Yarrow -f)
 tools/agents.py stop                       # all (or: stop Yarrow), and sends their bodies home
 tools/agents.py voice --to=Teasel "Go and see what sleeps under the lake."   # the voice (below); no words: a conversation

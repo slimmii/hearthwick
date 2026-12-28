@@ -1038,7 +1038,7 @@ README.md has the overview, controls and the extension points.
   (`SpokenTo`). Claude Code shows the model only `structuredContent` when a result has one, so anything added to an
   answer after it belongs in the structured object too (`McpToolResult.AddNote`), not only in a text block.
   `tools/agents.py start [n]` runs a crew of Claude Code players (Sonnet, or `--model=opus`, `--names=Teasel:opus`; on the subscription) against the gateway
-  until `tools/agents.py stop`; `status`, `log -f`; `voice [--to=Teasel] "..."` steers them as a voice only they hear.
+  until `tools/agents.py stop`; `status`, `log -f`, `tokens` (what they used, by player, hour and tool); `voice [--to=Teasel] "..."` steers them as a voice only they hear.
 - **Godot winding:** front faces are clockwise. `MeshBuilder.Tri` fixes the winding from the normals.
 
 ## Testing
