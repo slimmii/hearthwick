@@ -135,6 +135,7 @@ namespace Hearthwick.Core
         // well-known event names
         public const string ModeChanged = "mode_changed";          // GameMode
         public const string LotChanged = "lot_changed";            // Building.Lot
+        public const string LotBuilt = "lot_built";                // Building.LotNode (an edit made while one plays now stands there: LotNode.RebuildSoon)
         public const string Mounted = "mounted";                   // Horses.Horse
         public const string Dismounted = "dismounted";             // Horses.Horse
         public const string AppearanceChanged = "appearance_changed";

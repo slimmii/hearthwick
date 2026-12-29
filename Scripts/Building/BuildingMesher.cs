@@ -73,13 +73,29 @@ namespace Hearthwick.Building
         public readonly List<BoxShapeSpec> RoofBoxes = new();
         public readonly List<GateLeaf> Gates = new();
 
-        readonly List<(MeshBuilder Shape, Action<ArrayMesh> To)> later = new();
+        readonly List<(MeshBuilder Shape, Action<ArrayMesh> To)> later = new(), leaves = new();
         public void Later(MeshBuilder b, Action<ArrayMesh> to) { if (b is { IsEmpty: false }) later.Add((b, to)); }
-        /// <summary>Does what can be done of the meshes before they are made, on any thread.</summary>
-        public BuildingMeshes Prepare() { foreach (var (b, _) in later) b.PrepareAll(); return this; }
-        /// <summary>Makes the meshes (the main thread).</summary>
-        public void Finish() { while (!FinishNext()) { } }
-        /// <summary>Makes one of them; is that all?</summary>
+        /// <summary>The same for a door or a gate: a lot has those wherever one is, its floors only while somebody is near (Finish).</summary>
+        public void LeafLater(MeshBuilder b, Action<ArrayMesh> to) { if (b is { IsEmpty: false }) leaves.Add((b, to)); }
+        static readonly bool noScreen = DisplayServer.GetName() == "headless";
+        /// <summary>Makes the meshes on whatever thread this is: working out their simpler versions and packing them for the card is nearly
+        /// all of it (a furnished floor is 25 MB, 70 ms), and what Godot leaves to the main thread is to send them there. Without a screen
+        /// Godot's stand-in for the card takes meshes from the main thread only, and Finish makes them. leavesOnly: as in Finish.</summary>
+        public BuildingMeshes Prepare(bool leavesOnly = false)
+        {
+            foreach (var (b, _) in leaves) b.PrepareAll();
+            if (!leavesOnly) foreach (var (b, _) in later) b.PrepareAll();
+            if (!noScreen) Finish(leavesOnly);
+            return this;
+        }
+        /// <summary>Makes the meshes there are not yet; leavesOnly: just the doors and the gates, of a lot nobody is near.</summary>
+        public void Finish(bool leavesOnly = false)
+        {
+            foreach (var (b, to) in leaves) to(b.ToMesh());
+            leaves.Clear();
+            if (!leavesOnly) while (!FinishNext()) { }
+        }
+        /// <summary>Makes one of the floors' meshes; is that all?</summary>
         public bool FinishNext()
         {
             if (later.Count == 0) return true;
@@ -137,36 +153,46 @@ namespace Hearthwick.Building
 
         /// <summary>What paint changes on one floor of a lot, for a look tried on in build mode (LotNode.ShowLook): its
         /// walls (cut away too when cut), its floor and its roofs. Furniture, doors, collision and the other floors stay
-        /// as they were built.</summary>
-        public static LevelMeshes Painted(LotModel m, int level, bool cut, bool snow)
+        /// as they were built. One floor (Levels[0]), on any thread, to be Finished on the main one.</summary>
+        public static BuildingMeshes Painted(LotModel m, int level, bool cut, bool snow)
         {
             var scratch = new BuildingMeshes();   // (the shapes, doors and lights are the lot's own already)
-            return new LevelMeshes
-            {
-                Walls = Walls(m, level, cut: false, scratch, snow)?.ToMesh(), WallsCut = cut ? Walls(m, level, cut: true, null, snow)?.ToMesh() : null,
-                Floor = Floors(m, level, scratch)?.ToMesh(), Roof = Roofs(m, level, snow)?.ToMesh(),
-            };
+            var r = new BuildingMeshes();
+            var lm = new LevelMeshes();
+            r.Later(Walls(m, level, cut: false, scratch, snow), x => lm.Walls = x);
+            if (cut) r.Later(Walls(m, level, cut: true, null, snow), x => lm.WallsCut = x);
+            r.Later(Floors(m, level, scratch), x => lm.Floor = x);
+            r.Later(Roofs(m, level, snow), x => lm.Roof = x);
+            r.Levels.Add(lm);
+            return r.Prepare();
         }
 
         /// <summary>A lot's meshes for a picture of it (BuildPictures), and nothing that is not seen on it: the walls (whole or
         /// cut), the furniture and the roofs only when asked for; the doors come with whole walls, the gates with the
-        /// furniture.</summary>
-        public static List<(Mesh Mesh, Transform3D At)> Staged(LotModel m, bool walls, bool cut, bool props, bool roof, bool snow)
+        /// furniture. On any thread; list holds them once what is given back is Finished.</summary>
+        public static BuildingMeshes Staged(LotModel m, bool walls, bool cut, bool props, bool roof, bool snow, List<(Func<Mesh> Mesh, Transform3D At)> list)
         {
-            var list = new List<(Mesh, Transform3D)>();
             var r = new BuildingMeshes();
+            void Put(MeshBuilder b)
+            {
+                if (b is not { IsEmpty: false }) return;
+                Mesh made = null;
+                r.Later(b, x => made = x);
+                list.Add((() => made, Transform3D.Identity));
+            }
             PropMeshes.UnderSea = m.Sea;
             for (int l = 0; l < LotModel.MaxLevels; l++)
             {
                 if (!m.HasAnyRoom(l) && !m.Props.Any(p => p.Level == l) && (l > 0 || m.Fences.Count == 0)) continue;
-                foreach (var mesh in new[] { walls || cut ? Walls(m, l, cut, cut ? null : r, snow)?.ToMesh() : null, Floors(m, l, r)?.ToMesh(), props ? Props(m, l, r, snow)?.ToMesh() : null, roof ? Roofs(m, l, snow)?.ToMesh() : null })
-                    if (mesh != null) list.Add((mesh, Transform3D.Identity));
+                if (walls || cut) Put(Walls(m, l, cut, cut ? null : r, snow));
+                Put(Floors(m, l, r));
+                if (props) Put(Props(m, l, r, snow));
+                if (roof) Put(Roofs(m, l, snow));
             }
             PropMeshes.UnderSea = false;
-            r.Finish();
-            foreach (var d in r.Doors) list.Add((d.Mesh, d.Hinge));
-            foreach (var g in r.Gates) list.Add((g.Mesh, g.Hinge));
-            return list;
+            foreach (var d in r.Doors) list.Add((() => d.Mesh, d.Hinge));
+            foreach (var g in r.Gates) list.Add((() => g.Mesh, g.Hinge));
+            return r.Prepare();
         }
 
         // ------------------------------------------------------------------ helpers
@@ -620,7 +646,7 @@ namespace Hearthwick.Building
         {
             var leaf = new DoorLeaf { Hinge = hinge, OpenSign = openSign, Center = center, Level = level };
             r.Doors.Add(leaf);
-            r.Later(b, x => leaf.Mesh = x);
+            r.LeafLater(b, x => leaf.Mesh = x);
             r.Shut.Add((b, hinge));
         }
 
@@ -719,13 +745,16 @@ namespace Hearthwick.Building
             return new Transform3D(new Basis(Vector3.Up, p.Rot * Mathf.Pi * 0.5f), pos);
         }
 
-        /// <summary>A floor's furniture without one piece (build mode's hand has it: LotNode.HideProp).</summary>
-        public static ArrayMesh Furniture(LotModel m, int level, long without, bool snow)
+        /// <summary>A floor's furniture without one piece (build mode's hand has it: LotNode.HideProp), as Painted.</summary>
+        public static BuildingMeshes Furniture(LotModel m, int level, long without, bool snow)
         {
+            var r = new BuildingMeshes();
+            var lm = new LevelMeshes();
             PropMeshes.UnderSea = m.Sea;
-            var mesh = Props(m, level, new BuildingMeshes(), snow, without)?.ToMesh();
+            r.Later(Props(m, level, new BuildingMeshes(), snow, without), x => lm.Props = x);
             PropMeshes.UnderSea = false;
-            return mesh;
+            r.Levels.Add(lm);
+            return r.Prepare();
         }
 
         static MeshBuilder Props(LotModel m, int level, BuildingMeshes r, bool snow, long without = -1)

@@ -49,6 +49,7 @@ namespace Hearthwick.Player
         readonly Random rnd = new();
         /// <summary>Looks changing because of our own swap: no extra poof for them.</summary>
         static bool quiet;
+        public static bool Quiet => quiet;
 
         /// <summary>Who B would become now (null: nobody in reach).</summary>
         public IBecomable Focus { get; private set; }

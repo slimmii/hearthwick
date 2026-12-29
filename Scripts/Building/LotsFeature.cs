@@ -111,6 +111,7 @@ namespace Hearthwick.Building
             }
             yield return 0.02f;
             var all = Lots.ToList();
+            foreach (var lot in all) lot.StartAway(world.Player.GlobalPosition);
             var made = LotNode.Begin(all);
             int put = 0;
             // (all are begun at once, so the first is long in coming: the bar goes by what is built as well)
@@ -598,6 +599,15 @@ namespace Hearthwick.Building
         {
             if (world.Player == null) return;
             Vector3 here = world.Player.GlobalPosition, eye = world.Cam.Camera.GlobalPosition;
+            // (a few milliseconds a frame for all houses that change)
+            long until = System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * 3 / 1000;
+            LotNode next = null;
+            for (int i = 0; i < Lots.Count; i++)
+            {
+                Lots[i].StepSoon(until);
+                if (LotNode.Fetches < LotNode.FetchMost && Lots[i].Wanted(eye) && (next == null || Lots[i].DistanceTo(eye) < next.DistanceTo(eye))) next = Lots[i];
+            }
+            next?.Fetch();
             bool night = world.Time.Night > 0.35f;
             foreach (var lot in Lots) if (!lot.Rock || StepHalls || lot.PlayerInside) lot.Step((float)dt, world, here, eye, night);
         }

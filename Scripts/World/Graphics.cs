@@ -327,6 +327,9 @@ namespace Hearthwick.World
             return n;
         }
 
+        /// <summary>Brings in the visibility range of a node made while one plays, as the level does with all of them.</summary>
+        public static void BringIn(GeometryInstance3D g) => Reach(g, Preset.Reach);
+
         /// <summary>Brings a node's visibility range in by reach (1: as it was made). False when it has none to change.</summary>
         static bool Reach(GeometryInstance3D g, float reach)
         {
@@ -367,6 +370,7 @@ namespace Hearthwick.World
                     ("option", S.Str("One setting to change, kept (renderer and how the world is made, " + string.Join(", ", GraphicsOption.All.Where(o => o.AtStart).Select(o => o.Key)) + ", only at the next start).", GraphicsOption.All.Select(o => o.Key).ToArray())),
                     ("value", S.Str("What to set the option to (a wrong one answers with the choices).")),
                     ("census", S.Bool("Also count the triangles in range by kind of node.")),
+                    ("memory", S.Bool("Also what the meshes take of the card's memory, by kind of node.")),
                     ("try_atlas", S.Num("Trial, not kept: the sun's shadow atlas size.")),
                     ("try_distance", S.Num("Trial, not kept: the sun's shadow distance.")),
                     ("try_splits", S.Num("Trial, not kept: 1, 2 or 4 shadow splits.")),
@@ -424,6 +428,7 @@ namespace Hearthwick.World
                         o["sun"] = new JsonObject { ["splits"] = ssun.DirectionalShadowMode.ToString(), ["distance"] = ssun.DirectionalShadowMaxDistance,
                             ["shadows"] = ssun.ShadowEnabled, ["opacity"] = ssun.ShadowOpacity };
                     if (a.Bool("census", false)) o["census"] = Census();
+                    if (a.Bool("memory", false)) o["memory"] = MeshMemory.Census(world, Kind);
                     return McpToolResult.Json(o);
                 });
         }

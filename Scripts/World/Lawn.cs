@@ -62,12 +62,14 @@ namespace Hearthwick.World
             box = new PhysicsShapeQueryParameters3D { Shape = boxShape, CollisionMask = Solid };
             if (world.Terrain.Body != null) box.Exclude = [world.Terrain.Body.GetRid()];
             Events.On(Events.GroundChanged, o => { if (o is GroundChange ch) Stale(ch.X0, ch.Z0, ch.X1, ch.Z1); });
-            Events.On(Events.LotChanged, o =>
+            void Changed(object o)
             {
                 if (o is not LotNode lot) return;
                 var p = lot.GlobalPosition;
                 Stale(p.X - 45f, p.Z - 45f, p.X + 45f, p.Z + 45f);
-            });
+            }
+            Events.On(Events.LotChanged, Changed);
+            Events.On(Events.LotBuilt, Changed);
         }
 
         /// <summary>Something was put down or taken away there: the tiles are planted anew.</summary>

@@ -285,7 +285,7 @@ namespace Hearthwick.Core
             if (World.Mode == GameMode.Play && !GetTree().Paused && !Agents.AgentMode.Active)
             {
                 autosave -= delta;
-                if (autosave <= 0) { autosave = 120; SaveSystem.Save(World); }
+                if (autosave <= 0) { autosave = 120; SaveSystem.Save(World, later: true); }
             }
             if (GameInput.JustPressed(GameInput.Screenshot))
             {

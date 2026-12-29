@@ -99,9 +99,18 @@ namespace Hearthwick.Net
         {
             // (a whole new look, not a tweak in the creator: they became someone, and whirl in a puff)
             bool poof = Look != null && Look.Differences(look) >= 5;
+            bool first = Look == null;
             Look = look;
-            Rig.Build(look);
-            if (poof && Visible) global::Hearthwick.Player.BecomeFeature.Poof(this, Rig);
+            if (first) { Rig.Build(look); Tags(); }
+            else Rig.Dress(look, () =>
+            {
+                if (poof && Visible) global::Hearthwick.Player.BecomeFeature.Poof(this, Rig);
+                Tags();
+            });
+        }
+
+        void Tags()
+        {
             tag.Text = PlayerName;
             float h = 1.95f * Rig.Scale.Y;
             tag.Position = new Vector3(0, h, 0);

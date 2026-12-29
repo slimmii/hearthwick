@@ -150,7 +150,7 @@ namespace Hearthwick.Building
             ShowSelected(lot.Site);
             panel.NewName();
             panel.Refresh();
-            SaveSystem.Save(W);
+            SaveSystem.Save(W, later: true);
         }
 
         /// <summary>Leaves plot mode and opens build mode on a plot, the player standing at its sign.</summary>
@@ -175,7 +175,7 @@ namespace Hearthwick.Building
             ResetSelection();
             ShowMine();
             W.Toast(Loc.F(s.Halls ? "{0} is filled in again" : "{0} is open land again", s.Name));
-            SaveSystem.Save(W);
+            SaveSystem.Save(W, later: true);
         }
 
         /// <summary>Chooses one of the player's plots, as a click on it does, and looks at it.</summary>

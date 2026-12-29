@@ -48,6 +48,8 @@ namespace Hearthwick.Villagers
         {
             world = w;
             Events.On(Events.LotChanged, o => { if (o is LotNode lot) Sync(lot); });
+            // (its seats and beds are others now)
+            Events.On(Events.LotBuilt, o => { foreach (var r in All) if (r.Lot == o) r.HomeChanged(); });
             Events.On(Events.PlotRemoved, o => { if (o is LotSite site) foreach (var r in All.Where(r => r.Lot == null || !IsInstanceValid(r.Lot) || r.Lot.Site == site).ToList()) Remove(r); });
             SharedWorld.On("resident_talk", (who, arg) => { if (int.TryParse(arg, out int k)) ByKey(k)?.Talk(who); });
             SharedWorld.OnEvent("resident_say", data =>
@@ -102,7 +104,7 @@ namespace Hearthwick.Villagers
                 if (r != null)
                 {
                     // (a new look before our eyes: build mode's, or someone became them)
-                    if (r.LookText != text) { r.SetLook(look, text); BecomeFeature.Poof(r, r.Rig); }
+                    if (r.LookText != text) r.SetLook(look, text);
                     continue;
                 }
                 int key = KeyOf(lot.Site.Id, m.Uid);

@@ -119,7 +119,7 @@ namespace Hearthwick.Building
             w.Cam.MinDistance = 2.2f; w.Cam.MaxDistance = 16f;
             w.Cam.OrbitPanLimit = new Vector2(1e6f, 1e6f);
             w.SetMode(GameMode.Play);
-            if (save) SaveSystem.Save(w);
+            if (save) SaveSystem.Save(w, later: true);
         }
 
         // ---- dressing a resident
@@ -280,7 +280,7 @@ namespace Hearthwick.Building
             }
             to.Add(was.ToJson());
             from.RemoveAt(from.Count - 1);
-            lot.Rebuild();
+            lot.RebuildSoon();
             Events.Emit(Events.LotChanged, lot);
             Changed();
             return true;
@@ -310,7 +310,7 @@ namespace Hearthwick.Building
                 return false;
             }
             PushUndo(Lot, before);
-            Lot.Rebuild();
+            Lot.RebuildSoon();
             Events.Emit(Events.LotChanged, Lot);
             Changed();
             // (a room drawn upstairs across a stairwell, say: the stairs stay, drawn red, and the player is told)

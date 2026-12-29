@@ -260,7 +260,7 @@ namespace Hearthwick.Projects
             {
                 asked = false;
                 if (feature.LastWhy is string why) { panel.Say(Loc.T(why)); panelStale = true; At(Site.Center); panel.Refresh(); }
-                else { var n = feature.NodeOf(feature.LastId); Pick(null); Founded = n; panel.Refresh(); SaveSystem.Save(w); }
+                else { var n = feature.NodeOf(feature.LastId); Pick(null); Founded = n; panel.Refresh(); SaveSystem.Save(w, later: true); }
                 return;
             }
             if (Kind == null || Placed || asked || panel.PointerOverUi() || PointerGround() is not Vector3 g) return;

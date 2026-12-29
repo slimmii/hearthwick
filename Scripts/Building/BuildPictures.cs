@@ -1,10 +1,11 @@
 // The pictures on build mode's cards: every piece of furniture, kind of room, ready-made house, wall, floor, roof and fence
 // as it is, in the colour picked, and the residents' faces. Each is built as in the game, stood in a little world of its own
-// with the light of the pets' portraits (PetPortraits.Light), photographed once and kept. They are taken one a frame while
-// the panel is open, so a page is there at once and its pictures come in after it. (Without a screen there are none.)
+// with the light of the pets' portraits (PetPortraits.Light), photographed once and kept. They are taken one after the other while
+// the panel is open, each built off the main thread (a ready-made house takes a fifth of a second), so a page is there at once and its pictures come in after it. (Without a screen there are none.)
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using Hearthwick.Art;
 using Hearthwick.Building.Model;
@@ -16,9 +17,9 @@ namespace Hearthwick.Building
 {
     public sealed partial class BuildPictures : Node
     {
-        /// <summary>What a picture is of: the thing, from where it is looked at (a direction from it), how much of the frame it
+        /// <summary>What a picture is of: the thing (made off the main thread, but for what it gives back, which stands it there on the main one), from where it is looked at (a direction from it), how much of the frame it
         /// fills, and the box it is framed on (null: the meshes' own, or the Part of that).</summary>
-        sealed record Shot(Func<Node3D> Make, Vector3 From, float Fill = 1f, Aabb? On = null, float Fov = 28f, Func<Aabb, Aabb> Part = null);
+        sealed record Shot(Func<Func<Node3D>> Make, Vector3 From, float Fill = 1f, Aabb? On = null, float Fov = 28f, Func<Aabb, Aabb> Part = null);
 
         static BuildPictures studio;
         static readonly Dictionary<string, ImageTexture> made = new();
@@ -32,6 +33,8 @@ namespace Hearthwick.Building
         Camera3D cam;
         Node3D model;
         string taking;
+        /// <summary>The next one, while it is being made.</summary>
+        (string Key, Shot Shot, Task<Func<Node3D>> Made)? making;
         int wait;
 
         static readonly bool none = DisplayServer.GetName() == "headless";
@@ -67,7 +70,7 @@ namespace Hearthwick.Building
             {
                 if (--wait > 0) return;
                 using var img = view.GetTexture().GetImage();
-                if (img != null && !img.IsEmpty() && made.TryGetValue(taking, out var t))
+                if (img != null && !img.IsEmpty() && BuildPictures.made.TryGetValue(taking, out var t))
                 {
                     img.Convert(Image.Format.Rgba8);
                     t.Update(img);
@@ -76,20 +79,27 @@ namespace Hearthwick.Building
                 model?.QueueFree();
                 model = null;
             }
-            if (queue.Count == 0 || GetParent() is Control { Visible: false }) return;
-            // (the last asked for first: the page one is looking at)
-            var (key, shot) = queue[^1];
-            queue.RemoveAt(queue.Count - 1);
-            try { Stand(shot); }
+            if (making == null)
+            {
+                if (queue.Count == 0 || GetParent() is Control { Visible: false }) return;
+                // (the last asked for first: the page one is looking at)
+                var (k, s) = queue[^1];
+                queue.RemoveAt(queue.Count - 1);
+                making = (k, s, Task.Run(s.Make));
+            }
+            var (key, shot, made) = making.Value;
+            if (!made.IsCompleted) return;
+            making = null;
+            try { Stand(shot, made.GetAwaiter().GetResult()()); }
             catch (Exception e) { GD.PrintErr($"[pictures] {key}: {e.Message}"); model?.QueueFree(); model = null; return; }
             taking = key;
             wait = 2;
             view.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
         }
 
-        void Stand(Shot shot)
+        void Stand(Shot shot, Node3D thing)
         {
-            model = shot.Make();
+            model = thing;
             view.AddChild(model);
             var box = shot.On ?? Box(model);
             if (shot.Part != null) box = shot.Part(box);
@@ -126,14 +136,18 @@ namespace Hearthwick.Building
 
         // ---- what they are of
 
-        static MeshInstance3D Node(Mesh m) => new() { Mesh = m };
-
         /// <summary>Parts of a building, put together as LotNode does.</summary>
-        static Node3D Stage(LotModel m, bool walls, bool cut, bool props, bool roof, bool snow = false)
+        static Func<Node3D> Stage(LotModel m, bool walls, bool cut, bool props, bool roof, bool snow = false)
         {
-            var n = new Node3D();
-            foreach (var (mesh, at) in BuildingMesher.Staged(m, walls, cut, props, roof, snow)) n.AddChild(new MeshInstance3D { Mesh = mesh, Transform = at });
-            return n;
+            var parts = new List<(Func<Mesh> Mesh, Transform3D At)>();
+            var made = BuildingMesher.Staged(m, walls, cut, props, roof, snow, parts);
+            return () =>
+            {
+                made.Finish();
+                var n = new Node3D();
+                foreach (var (mesh, at) in parts) n.AddChild(new MeshInstance3D { Mesh = mesh(), Transform = at });
+                return n;
+            };
         }
 
         public static Texture2D Prop(string id, int color) => Get($"prop|{id}|{color}", () => new Shot(() =>
@@ -142,7 +156,11 @@ namespace Hearthwick.Building
             PropMeshes.UnderSea = PropInfos.Get(id)?.Sea == true;
             PropMeshes.Build(b, id, color, 1);
             PropMeshes.UnderSea = false;
-            return Node(b.ToMesh());
+            Mesh mesh = null;
+            var made = new BuildingMeshes();
+            made.Later(b, x => mesh = x);
+            made.Prepare();
+            return () => { made.Finish(); return new MeshInstance3D { Mesh = mesh }; };
         }, new Vector3(0.62f, 0.62f, -1f), 0.94f, Part: PropInfos.Get(id)?.Ladder != true ? null : all =>
             // (all of a ladder is a thread on a card: the top of it)
             new Aabb(all.Position + Vector3.Up * all.Size.Y * 0.5f, all.Size * new Vector3(1, 0.5f, 1))));
@@ -252,12 +270,16 @@ namespace Hearthwick.Building
             string json = look.ToJson().ToJsonString();
             return Get($"face|{json}", () => new Shot(() =>
             {
-                // (in a room of its own; it is put together once it is in the tree)
-                var n = new Node3D();
-                var rig = new CharacterRig { Still = true };
-                rig.Ready += () => rig.Build(look);
-                n.AddChild(rig);
-                return n;
+                var parts = CharacterRig.Bake(look).GetAwaiter().GetResult();
+                return () =>
+                {
+                    // (in a room of its own; it is put together once it is in the tree)
+                    var n = new Node3D();
+                    var rig = new CharacterRig { Still = true };
+                    rig.Ready += () => rig.Build(look, parts);
+                    n.AddChild(rig);
+                    return n;
+                };
             }, new Vector3(0.3f, 0.06f, -1f), 1f, Part: b => new Aabb(new Vector3(-0.3f, b.End.Y - 0.72f, -0.25f), new Vector3(0.6f, 0.74f, 0.5f))));
         }
     }

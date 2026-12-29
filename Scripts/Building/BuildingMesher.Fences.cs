@@ -57,22 +57,18 @@ namespace Hearthwick.Building
                     continue;
                 }
                 if (r == null) continue;
-                r.Gates.Add(new GateLeaf
+                var leaf = new GateLeaf
                 {
                     Edge = e,
                     Hinge = xf * new Transform3D(Basis.Identity, new Vector3(HingeInset, 0, 0)),
-                    Mesh = GateMesh(f.Color),
                     Center = xf * new Vector3(T * 0.5f, 0, 0),
                     Box = new BoxShapeSpec { Center = xf * new Vector3(T * 0.5f, 0.7f, 0), Size = new Vector3(T - 0.2f, 1.4f, 0.14f), Basis = xf.Basis, Layer = World.Terrain.LayerProp },
-                });
+                };
+                r.Gates.Add(leaf);
+                var gate = new MeshBuilder();
+                PropMeshes.FenceGate(gate, f.Color, T - HingeInset * 2f);
+                r.LeafLater(gate, x => leaf.Mesh = x);
             }
-        }
-
-        static ArrayMesh GateMesh(int color)
-        {
-            var b = new MeshBuilder();
-            PropMeshes.FenceGate(b, color, T - HingeInset * 2f);
-            return b.ToMesh();
         }
     }
 }

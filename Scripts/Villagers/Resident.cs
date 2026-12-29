@@ -109,12 +109,16 @@ namespace Hearthwick.Villagers
         /// <summary>A new look (or name): the rig is built again.</summary>
         public void SetLook(Appearance a, string text)
         {
+            bool same = a.SameFigure(Look);
             Look = a;
             LookText = text;
             if (Rig == null) return;
-            Rig.Build(a);
             nameLabel.Text = ResidentName;
             LabelUp();
+            if (same) return;
+            // (a game that is being loaded shows no whirl, neither when they are ready)
+            bool quiet = BecomeFeature.Quiet;
+            Rig.Dress(a, () => { if (!quiet) BecomeFeature.Poof(this, Rig); });
         }
 
         /// <summary>The floor they are on (0 out of the house).</summary>

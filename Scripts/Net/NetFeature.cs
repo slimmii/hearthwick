@@ -672,6 +672,15 @@ namespace Hearthwick.Net
             remotes[id] = rp;
         }
 
+        /// <summary>A lot as text, without who lives there.</summary>
+        static string House(LotModel m)
+        {
+            var o = m.ToJson();
+            o.Remove("residents");
+            o.Remove("next_resident");
+            return o.ToJsonString();
+        }
+
         void ApplyLot(string id, string json, int from)
         {
             var lots = Lots;
@@ -681,8 +690,10 @@ namespace Hearthwick.Net
             applying = true;
             try
             {
+                // (somebody moved in, was dressed or renamed: the house is what it was)
+                string was = House(lot.Model);
                 lot.Model = LotModel.FromJson(o);
-                lot.Rebuild();
+                if (House(lot.Model) != was) lot.RebuildSoon();
                 // our undo steps no longer fit what is there
                 if (lots.Build.Lot != lot) lots.Build.Forget(id);
                 Events.Emit(Events.LotChanged, lot);

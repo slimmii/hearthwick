@@ -69,7 +69,7 @@ namespace Hearthwick.Villagers
         {
             Look = a.Clone();
             if (Rig == null) return;
-            Rig.Build(Look);
+            Rig.Dress(Look);
             nameLabel.Text = Look.Name;
         }
 

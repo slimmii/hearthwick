@@ -173,11 +173,11 @@ namespace Hearthwick.Building
         public static System.Threading.Tasks.Task<BuildingMeshes>[] Begin(IReadOnlyList<LotNode> lots)
         {
             var made = new System.Threading.Tasks.TaskCompletionSource<BuildingMeshes>[lots.Count];
-            var of = new (LotModel Model, bool Snowy)[lots.Count];
+            var of = new (LotModel Model, bool Snowy, bool Away)[lots.Count];
             for (int i = 0; i < made.Length; i++)
             {
                 made[i] = new();
-                if (lots[i].Asleep) made[i].SetResult(null); else of[i] = (lots[i].Model, lots[i].Snowy);
+                if (lots[i].Asleep) made[i].SetResult(null); else of[i] = (lots[i].Model, lots[i].Snowy, lots[i].Away);
             }
             int next = -1;
             void Work()
@@ -186,7 +186,7 @@ namespace Hearthwick.Building
                 {
                     if (of[i].Model == null) continue;
                     BuildingMeshes m = null;
-                    try { m = BuildingMesher.Begin(of[i].Model, of[i].Snowy).Prepare(); }
+                    try { m = BuildingMesher.Begin(of[i].Model, of[i].Snowy).Prepare(leavesOnly: of[i].Away); }
                     catch (Exception e) { GD.PrintErr($"[lot] not made off the main thread: {e.Message}"); }
                     made[i].SetResult(m);
                 }
@@ -200,32 +200,26 @@ namespace Hearthwick.Building
         public void Rebuild(BuildingMeshes made = null)
         {
             if (Asleep) { Revision++; return; }
+            EndMaking(); changedSince = spoilt = false;   // (whatever was under way: this is newer)
             ready = made ?? ready;
-            ownLook = null;   // (a look tried on ends: the lot's own meshes are built anew)
+            var had = Held();
+            ownLook = endedLook = null;   // (a look tried on ends: the lot's own meshes are built anew)
+            DropLook();
             hidden = 0;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildingMeshes meshes;
             // (in the snowy north the roofs lie under snow)
-            try { meshes = ready ?? BuildingMesher.Begin(Model, Snowy); meshes.Finish(); }
+            try { meshes = ready ?? BuildingMesher.Begin(Model, Snowy); meshes.Finish(leavesOnly: Away); }
             catch (Exception e) { GD.PrintErr($"[lot] {Site.Id}: mesher failed: {e}"); return; }
             ready = null;
-            for (int l = 0; l < LotModel.MaxLevels; l++)
-            {
-                var lm = meshes.Levels[l];
-                var (w, c, f, p, r) = levelMeshes[l];
-                w.Mesh = lm.Walls; c.Mesh = lm.WallsCut; f.Mesh = lm.Floor; p.Mesh = lm.Props; r.Mesh = lm.Roof;
-            }
+            Put(meshes);
+            LetGo(had);
             // (while building, every change rebuilds and the stand-in is not shown: it is made once building ends)
             built = NoFar || Rock ? null : meshes;
             if (Editing) farStale = true; else MakeFar();
             // collision
-            foreach (var body in bodies)
-                foreach (var ch in body.GetChildren()) { body.RemoveChild(ch); ch.QueueFree(); }
-            foreach (var s in meshes.Boxes)
-            {
-                var cs = new CollisionShape3D { Shape = new BoxShape3D { Size = s.Size }, Transform = new Transform3D(s.Basis, s.Center) };
-                bodies[Math.Clamp(s.Level, 0, bodies.Count - 1)].AddChild(cs);
-            }
+            var solid = meshes.Boxes.ToLookup(s => Math.Clamp(s.Level, 0, bodies.Count - 1));
+            for (int l = 0; l < bodies.Count; l++) bodies[l] = Solid(bodies[l], solid[l]);
             // ladders to climb (World/Ladders.cs)
             Ladders.RemoveOf(this);
             float turn = GlobalRotation.Y;
@@ -256,9 +250,7 @@ namespace Hearthwick.Building
                 doors.Add((hinge, d, 0f));
             }
             // fences and gates
-            foreach (var ch in fenceBody.GetChildren()) { fenceBody.RemoveChild(ch); ch.QueueFree(); }
-            foreach (var s in meshes.FenceBoxes.Concat(meshes.RoofBoxes))
-                fenceBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = s.Size }, Transform = new Transform3D(s.Basis, s.Center) });
+            fenceBody = Solid(fenceBody, meshes.FenceBoxes.Concat(meshes.RoofBoxes));
             var swung = gates.ToDictionary(g => g.Edge, g => g.Sign);
             ClearGates();
             foreach (var g in meshes.Gates)
@@ -291,26 +283,47 @@ namespace Hearthwick.Building
             if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id} rebuilt in {sw.ElapsedMilliseconds} ms ({meshes.Boxes.Count} shapes)");
         }
 
+        /// <summary>A body anew with these boxes, in the place of what it was. A house has hundreds of them: they are shapes of the body, not
+        /// nodes, and put on before it comes into the world, where the physics would go over the whole body again for each.</summary>
+        StaticBody3D Solid(StaticBody3D was, IEnumerable<BoxShapeSpec> boxes)
+        {
+            var body = new StaticBody3D { CollisionLayer = was.CollisionLayer, CollisionMask = was.CollisionMask };
+            foreach (var s in boxes)
+            {
+                uint owner = body.CreateShapeOwner(body);
+                body.ShapeOwnerSetTransform(owner, new Transform3D(s.Basis, s.Center));
+                body.ShapeOwnerAddShape(owner, new BoxShape3D { Size = s.Size });
+            }
+            var name = was.Name;
+            int at = was.GetIndex();
+            RemoveChild(was);
+            was.QueueFree();
+            body.Name = name;
+            AddChild(body);
+            MoveChild(body, at);
+            return body;
+        }
+
         // ---- trying a look on (build mode's paint tools)
 
         /// <summary>The lot's own meshes while another look is shown in their place.</summary>
         (Mesh Walls, Mesh Cut, Mesh Floor, Mesh Props, Mesh Roof)[] ownLook;
 
         /// <summary>Shows one floor of the lot as another model would paint it (its own, repainted: walls, floor, roofs; the
-        /// cut-away walls too when cut), until EndLook or the next Rebuild. Only those meshes are swapped: the model, the
+        /// cut-away walls too when cut), until EndLook or the next Rebuild, once they are made. Only those meshes are swapped: the model, the
         /// furniture, the collision, the doors, the seats and what is saved stay the lot's own.</summary>
         public void ShowLook(LotModel look, int level, bool cut)
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            LevelMeshes lm;
-            try { lm = BuildingMesher.Painted(look, level, cut, Snowy); }
-            catch (Exception e) { GD.PrintErr($"[lot] {Site.Id}: mesher failed on a look: {e}"); return; }
-            EndLook();   // (the last look's floor back first)
-            ownLook = levelMeshes.Select(t => (t.Walls.Mesh, t.Cut.Mesh, t.Floor.Mesh, t.Props.Mesh, t.Roof.Mesh)).ToArray();
-            var (w, c, f, _, r) = levelMeshes[level];
-            w.Mesh = lm.Walls; f.Mesh = lm.Floor; r.Mesh = lm.Roof;
-            if (cut) c.Mesh = lm.WallsCut;
-            if (sw.ElapsedMilliseconds > 30) GD.Print($"[lot] {Site.Id}: a look in {sw.ElapsedMilliseconds} ms");
+            bool snowy = Snowy;
+            MakeLook(() => BuildingMesher.Painted(look, level, cut, snowy), made =>
+            {
+                var lm = made.Levels[0];
+                EndLook();   // (the last look's floor back first)
+                ownLook = Shown();
+                var (w, c, f, _, r) = levelMeshes[level];
+                w.Mesh = lm.Walls; f.Mesh = lm.Floor; r.Mesh = lm.Roof;
+                if (cut) c.Mesh = lm.WallsCut;
+            });
         }
 
         /// <summary>The prop left out of the picture (0: none), and which model its floor was drawn for.</summary>
@@ -327,22 +340,26 @@ namespace Hearthwick.Building
         {
             if (hidden == uid || Model.PropById(uid) is not Prop p) return;
             EndLook();
-            ownLook = levelMeshes.Select(t => (t.Walls.Mesh, t.Cut.Mesh, t.Floor.Mesh, t.Props.Mesh, t.Roof.Mesh)).ToArray();
-            levelMeshes[p.Level].Props.Mesh = BuildingMesher.Furniture(Model, p.Level, uid, Snowy);
             hidden = uid;
+            var (of, level, snowy) = (Model.Clone(), p.Level, Snowy);
+            MakeLook(() => BuildingMesher.Furniture(of, level, uid, snowy), made =>
+            {
+                ownLook = Shown();
+                levelMeshes[level].Props.Mesh = made.Levels[0].Props;
+            });
         }
 
         /// <summary>Puts the lot's own meshes back after ShowLook or HideProp.</summary>
         public void EndLook()
         {
             hidden = 0;
+            DropLook();
             if (ownLook == null) return;
-            for (int l = 0; l < LotModel.MaxLevels; l++)
-            {
-                var (w, c, f, p, r) = levelMeshes[l];
-                (w.Mesh, c.Mesh, f.Mesh, p.Mesh, r.Mesh) = ownLook[l];
-            }
+            var had = Held();
+            (endedLook, endedAt) = (Shown(), Engine.GetProcessFrames());
+            Show(ownLook);
             ownLook = null;
+            LetGo(had);
         }
 
         /// <summary>Starts making the far stand-in from what was just built (the old one shows till it is done).</summary>
@@ -367,9 +384,13 @@ namespace Hearthwick.Building
         {
             if (gen != farGen || !IsInstanceValid(this) || !IsInsideTree()) return;
             LinkFar(false);
+            var had = far.Mesh;
             far.Mesh = MeshClusters.Make(done);
+            if (stand != null) stand.Mesh = far.Mesh;
+            had?.Dispose();
             farReady = far.Mesh != null;
             FarTriangles = MeshClusters.Triangles(done);
+            ShowStand();
             ApplyView();
         }
 
@@ -450,11 +471,12 @@ namespace Hearthwick.Building
         /// <summary>Is any door not shut? Do the lamps burn, and are they to be looked at again?</summary>
         bool ajar, lit, relight;
 
-        /// <summary>One frame of the lot (LotsFeature.Tick): the roof off while the player is inside, doors that swing open for anyone
+        /// <summary>One frame of the lot (LotsFeature.Tick; StepSoon goes before it): the roof off while the player is inside, doors that swing open for anyone
         /// close, gates, the lamps. here: the player, eye: the camera, night: are lamps lit?</summary>
         public void Step(float dt, GameWorld w, Vector3 here, Vector3 eye, bool night)
         {
             if (Asleep) return;
+            StepAway(eye);
             // inside a room? (hide the roof and the floors above)
             if (interior || Within(here, 0f))
             {
@@ -519,7 +541,7 @@ namespace Hearthwick.Building
             gates.Clear();
         }
 
-        public override void _ExitTree() { if (Asleep) return; ClearGates(); Ladders.RemoveOf(this); Seats.RemoveOf(this); Hearths.RemoveOf(this); }
+        public override void _ExitTree() { EndMaking(); if (Asleep) return; ClearGates(); Ladders.RemoveOf(this); Seats.RemoveOf(this); Hearths.RemoveOf(this); }
 
         /// <summary>Opens or shuts a gate (open: null flips it). It swings away from whoever stands at from. Not an undo step:
         /// it is playing, not building.</summary>

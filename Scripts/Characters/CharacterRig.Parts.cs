@@ -44,6 +44,22 @@ namespace Hearthwick.Characters
         /// <summary>Builds the look of `a` from the parts Bake made of it.</summary>
         public void Build(Appearance a, Dictionary<string, MeshBuilder> parts) { baked = parts; Build(a); }
 
+        /// <summary>Counts the looks it was given: one that is overtaken by another is never put on.</summary>
+        int looks;
+
+        /// <summary>Another look for somebody who stands there already, once its parts are made off the main thread (built on it they hold
+        /// the game up for a twentieth of a second and more); till then they are as they were. then: what comes after.</summary>
+        public async void Dress(Appearance a, Action then = null)
+        {
+            int mine = ++looks;
+            Dictionary<string, MeshBuilder> parts = null;
+            try { parts = await Bake(a); }
+            catch (Exception e) { GD.PrintErr($"[rig] {a.Name}: {e}"); }
+            if (!IsInstanceValid(this) || mine != looks) return;
+            Build(a, parts);
+            then?.Invoke();
+        }
+
         /// <summary>One part of a look (any thread, once its materials exist).</summary>
         static MeshBuilder BuildPart(string part, Appearance a, Action<string> mark = null)
         {

@@ -123,7 +123,7 @@ namespace Hearthwick.Art
             arrays[(int)Mesh.ArrayType.TexUV] = p.S.UV; arrays[(int)Mesh.ArrayType.Index] = p.S.I;
             if (p.S.B != null) AddBones(arrays, p.S.B);
             Godot.Collections.Dictionary lods = null;
-            if (p.Lods != null) { lods = new(); foreach (var (cell, idx) in p.Lods) lods[cell] = idx; }
+            if (p.Lods != null) { lods = new(); foreach (var (cell, idx) in p.Lods) { lods[cell] = idx; MeshMemory.Note(mesh, idx.Length); } }
             AddSurface(mesh, arrays, lods);
         }
 

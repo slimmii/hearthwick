@@ -83,6 +83,9 @@ namespace Hearthwick.Characters
             return n;
         }
 
+        /// <summary>Is it the same figure, whatever it is called?</summary>
+        public bool SameFigure(Appearance o) => o != null && Differences(o) - (Name != o.Name ? 1 : 0) == 0;
+
         public JsonObject ToJson()
         {
             var o = Plain();

@@ -147,6 +147,7 @@ namespace Hearthwick.Characters
         {
             var sw = Stopwatch.StartNew();
             int verts = 0;
+            looks++;
             Appearance = a.Clone();
             if (Mermaid) { a = a.Clone(); a.AsMermaid = true; }
             foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }

@@ -399,6 +399,11 @@ README.md has the overview, controls and the extension points.
   them; the sign, the stakes), `Far` is its simpler stand-in and hides `Near`. Whatever else a lot is to draw goes under `Near`.
   It has no `_Process`: `LotsFeature.Tick` steps every lot (`Step`), and one that nobody is near, with its doors shut, does no
   more than look at distances. Who swings doors open by coming near says so once (`DoorOpeners.Add`).
+  *A lot that changes in play* is drawn anew with `RebuildSoon` (`LotNode.Soon.cs`), never `Rebuild` (0.2 to 0.6 s of the main thread, for everybody in the world):
+  the model is the new one at once, what stands there follows once its meshes are made off the main thread, and then `Events.LotBuilt` is emitted, for whoever
+  goes by the collision or the seats. A game that hears of a lot whose house is the same (a resident's name or look) builds nothing (`NetFeature.ApplyLot`).
+  *A lot nobody is near* has no meshes on the card but its far stand-in's (`LotNode.Away.cs`: `Away`, `Fetch`): do not count on `levelMeshes` having any, and let go of
+  a mesh one replaces with `Dispose`, or it stays on the card till the collector comes round.
 - **Build mode** (`Building/`; the screen is `UI/ModeFrame.cs`, below) is made of lists, `BuildTools.cs`: the groups down the
   left (`BuildGroup`: hand, houses, rooms, furniture, paint, garden, residents, remove), the tools in them (a page's tabs)
   and the shelves furniture stands on (`PropShelf`, a `PropInfo.Category`; a category without one gets a shelf by itself).
@@ -977,6 +982,12 @@ README.md has the overview, controls and the extension points.
   `worst`) lists the long frames since: what each phase took, how much of it on the CPU (little means waiting, often
   on another program), the features' ticks, the garbage, the pipelines compiled; `--hitches[=ms]` writes them to the
   log as well.
+  Somebody's look changes with `CharacterRig.Dress` (baked off the main thread); a mesh may be made on a worker as a whole, as `BuildingMeshes.Prepare` does (not in a game
+  without a window); a save in play writes its file there too (`SaveSystem.Save(w, later: true)`).
+- **The card's memory** (`World/MeshMemory.cs`; MCP `graphics` `memory`: what the meshes take, by kind of node; `world_perf` `video_mb`): once the card is full, and another program
+  on it is enough for that, the driver keeps part of the game's meshes in the computer's own memory *for as long as the game runs*, and 60 frames a second become 8 (`gpu_ms` 70 to 140,
+  wherever one is). The game took 3 GB, half of it houses far away; it takes 1.5 to 1.8 now. So what is many megabytes and seen only from nearby is made when somebody comes and freed
+  after. Look at `nvidia-smi` before starting a test game with a window beside one that somebody plays.
 - **What nobody sees costs next to nothing** (`World/Sight.cs`): `Sight.Sees(at, radius, height)` says whether something is in
   the main camera's view (widened by 20 degrees, so it is ready before it comes into the picture) or throws its shadow into
   it, `Sight.Patience(..., speed)` how long it may go without a step before anybody could tell (till it has moved on by a
