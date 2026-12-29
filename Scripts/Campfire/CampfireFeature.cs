@@ -168,7 +168,7 @@ namespace Hearthwick.Campfire
                 // a newcomer hears what is burning where
                 foreach (var o in SharedWorld.Others)
                     if (known.Add(o.NetId)) SharedWorld.Tell(o, "fires", Campfires.Pack(fires));
-                known.RemoveWhere(id => !SharedWorld.Others.Any(o => o.NetId == id));
+                SharedWorld.KeepPresent(known);
                 // what has gone is gone
                 pruneT -= dt;
                 if (pruneT <= 0f)

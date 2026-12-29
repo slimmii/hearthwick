@@ -129,7 +129,7 @@ namespace Hearthwick.Dwarves
 
         /// <summary>The simpler version for seeing it from afar.</summary>
         static List<MeshClusters.Surface> Afar(IEnumerable<MeshBuilder> parts) =>
-            MeshClusters.Join(parts.SelectMany(p => p.Surfaces())).Select(s => MeshClusters.Cluster(s, FarCell)).ToList();
+            MeshClusters.Simplify(MeshClusters.Join(parts.SelectMany(p => p.Surfaces())), FarCell);
 
         Task<(List<Part> Parts, List<MeshClusters.Surface> Afar)> snowing;
         readonly Queue<Part> snowed = new();

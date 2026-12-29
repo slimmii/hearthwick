@@ -93,8 +93,9 @@ namespace Hearthwick.Moonlight
                         h.Sphere(p2, 0.018f, amber, 4, 6);
                     }
             }
-            foreach (var s in h.Surfaces())
+            foreach (var part in h.Surfaces())
             {
+                var s = part.Kept();
                 int at = v.Count;
                 v.AddRange(s.V); n.AddRange(s.N); c.AddRange(s.C);
                 for (int i = 0; i < s.V.Length; i++) { uv.Add(Vector2.Zero); uv2.Add(new Vector2(0f, 4f)); }

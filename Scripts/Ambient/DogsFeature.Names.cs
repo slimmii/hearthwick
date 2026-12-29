@@ -138,7 +138,7 @@ namespace Hearthwick.Ambient
                     foreach (var d in Dogs)
                         if ((d.Tamed || d.freed) && d.DogName != d.born.Name) SharedWorld.Tell(o, "dog_name", $"{d.Index}|{d.DogName}");
                 }
-                toldNames.RemoveWhere(id => !SharedWorld.Others.Any(o => o.NetId == id));
+                SharedWorld.KeepPresent(toldNames);
             }
             if (card != null && card.IsOpen && (!Mine(card.Dog) || world.Mode != GameMode.Play)) card.Finish(null);
         }

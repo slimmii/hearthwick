@@ -187,8 +187,13 @@ namespace Hearthwick.Player
         /// <summary>The players who have to sleep: everyone in the game (not a dedicated host's hidden player).</summary>
         List<IAvatar> Players() => SharedWorld.Everyone(world.Player).Where(a => a != null && a.Present).ToList();
 
+        float idle;
+        bool nobody;
         void Keep(float dt)
         {
+            // (nobody sleeps, nor did when it was last looked at: who has come or gone since is told a little later)
+            if (sleepers.Count == 0 && pendT < 0f && dt > 0f && nobody && (idle -= dt) > 0f) return;
+            idle = 0.5f; nobody = sleepers.Count == 0;
             var players = Players();
             var ids = players.Select(a => a.NetId).ToHashSet();
             foreach (var gone in sleepers.Keys.Where(k => !ids.Contains(k)).ToList()) sleepers.Remove(gone);

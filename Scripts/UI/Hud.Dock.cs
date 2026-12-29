@@ -32,8 +32,8 @@ namespace Hearthwick.UI
         {
             dock.Visible = on;
             if (!on) return;
-            var pages = acts.Where(a => a.Slot == ActionSlot.Page).ToList();
-            bool deeds = acts.Any(a => a.Slot == ActionSlot.Deed);
+            var pages = Pick(acts, dockPages, static a => a.Slot == ActionSlot.Page);
+            bool deeds = acts.Exists(static a => a.Slot == ActionSlot.Deed);
             int sig = PlayerAction.Sig(pages, (Expanded, deeds));
             if (sig != dockSig)
             {
@@ -116,8 +116,8 @@ namespace Hearthwick.UI
 
         void UpdateKeys(List<PlayerAction> acts, bool on, double dt)
         {
-            var moves = acts.Where(a => a.Inputs.Length > 0 && a.Slot == ActionSlot.Move).ToList();
-            var brief = moves.Where(a => !a.More).ToList();
+            Pick(acts, moves, static a => a.Inputs.Length > 0 && a.Slot == ActionSlot.Move);
+            Pick(moves, brief, static a => !a.More);
             int now = PlayerAction.Sig(brief);
             if (on && now != movesSig) { movesSig = now; movesT = brief.Count == 0 ? 0 : MovesShown; }
             movesT -= dt;

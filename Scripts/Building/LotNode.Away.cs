@@ -65,6 +65,7 @@ namespace Hearthwick.Building
         {
             Away = false;
             Put(made);
+            made.Release();   // (its stand-in is there already)
             stand.Visible = false;
         }
 

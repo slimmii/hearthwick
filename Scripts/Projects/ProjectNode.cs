@@ -153,7 +153,7 @@ namespace Hearthwick.Projects
             var w = ProjectMeshes.Build(P.Kind.Id, id, snow);
             var parts = new List<(MeshBuilder, Transform3D)> { (w.B, Transform3D.Identity) };
             foreach (var (name, at, yaw, shape) in w.Moving) if (name is "bell") parts.Add((shape, new Transform3D(new Basis(Vector3.Up, yaw), at)));
-            return (w, MeshClusters.Gather(parts).Select(s => MeshClusters.Cluster(s, id == "dials" ? 0.16f : P.Kind.Id == ProjectKinds.Tower ? 0.34f : 0.26f)).ToList());
+            return (w, MeshClusters.Simplify(MeshClusters.Gather(parts), id == "dials" ? 0.16f : P.Kind.Id == ProjectKinds.Tower ? 0.34f : 0.26f).ConvertAll(s => s.Kept()));
         }
 
         static void Solid(Node3D to, Work w, uint layer)
@@ -277,7 +277,11 @@ namespace Hearthwick.Projects
             if (far.Visible) { LinkFar(false); far.Visible = false; }
             if ((still += dt) < 1.2f || making.Count > 0) return;
             farStale = false;
-            int gen = ++farGen;
+            BeginFar(++farGen);
+        }
+
+        void BeginFar(int gen)
+        {
             var parts = up.Values.Where(u => u.Far != null).SelectMany(u => u.Far).ToList();
             Task.Run(() =>
             {
@@ -331,10 +335,15 @@ namespace Hearthwick.Projects
             else Show(dt, world);
         }
 
+        // (by itself: what a lambda holds is made where the block it stands in begins, needed or not)
+        void Begin(string id) => making[id] = Task.Run(() => Make(id));
+
         bool Raise()
         {
-            foreach (var piece in P.Kind.Pieces)
+            var pieces = P.Kind.Pieces;
+            for (int k = 0; k < pieces.Count; k++)
             {
+                var piece = pieces[k];
                 bool want = piece.Stands(Shown), is_ = up.ContainsKey(piece.Id);
                 if (!want) { if (is_) { Drop(piece.Id); return true; } continue; }
                 if (is_) continue;
@@ -346,9 +355,7 @@ namespace Hearthwick.Projects
                     Put(piece, t.Result, true);
                     return true;
                 }
-                if (making.Count >= 3) continue;
-                string id = piece.Id;
-                making[id] = Task.Run(() => Make(id));
+                if (making.Count < 3) Begin(piece.Id);
             }
             if (making.Count > 0) foreach (var id in making.Where(m => m.Value.IsCompleted && !P.Kind.Pieces.First(p => p.Id == m.Key).Stands(Shown)).Select(m => m.Key).ToList()) making.Remove(id);
             return false;

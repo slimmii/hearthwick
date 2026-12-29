@@ -74,17 +74,22 @@ namespace Hearthwick.Building
         public readonly List<GateLeaf> Gates = new();
 
         readonly List<(MeshBuilder Shape, Action<ArrayMesh> To)> later = new(), leaves = new();
-        public void Later(MeshBuilder b, Action<ArrayMesh> to) { if (b is { IsEmpty: false }) later.Add((b, to)); }
+        public void Later(MeshBuilder b, Action<ArrayMesh> to) { if (b is { IsEmpty: false }) later.Add((b, to)); else b?.Release(); }
         /// <summary>The same for a door or a gate: a lot has those wherever one is, its floors only while somebody is near (Finish).</summary>
         public void LeafLater(MeshBuilder b, Action<ArrayMesh> to) { if (b is { IsEmpty: false }) leaves.Add((b, to)); }
         static readonly bool noScreen = DisplayServer.GetName() == "headless";
         /// <summary>Makes the meshes on whatever thread this is: working out their simpler versions and packing them for the card is nearly
-        /// all of it (a furnished floor is 25 MB, 70 ms), and what Godot leaves to the main thread is to send them there. Without a screen
+        /// all of it (a furnished floor is 25 MB, 70 ms; it is made in arrays the last one was made in), and what Godot leaves to the main thread is to send them there. Without a screen
         /// Godot's stand-in for the card takes meshes from the main thread only, and Finish makes them. leavesOnly: as in Finish.</summary>
         public BuildingMeshes Prepare(bool leavesOnly = false)
         {
             foreach (var (b, _) in leaves) b.PrepareAll();
-            if (!leavesOnly) foreach (var (b, _) in later) b.PrepareAll();
+            if (!leavesOnly)
+                foreach (var (b, _) in later)
+                {
+                    b.PrepareAll();
+                    if (!Shell.Exists(s => s.Shape == b)) b.Release();
+                }
             if (!noScreen) Finish(leavesOnly);
             return this;
         }
@@ -94,6 +99,13 @@ namespace Hearthwick.Building
             foreach (var (b, to) in leaves) to(b.ToMesh());
             leaves.Clear();
             if (!leavesOnly) while (!FinishNext()) { }
+        }
+        /// <summary>Its meshes are made, and nobody is to make a far stand-in of it (any more): what it was built in goes back (any thread).</summary>
+        public void Release()
+        {
+            foreach (var (b, _) in Shell) b.Release();
+            foreach (var (b, _) in later) b.Release();
+            later.Clear(); Shell.Clear(); Shut.Clear();
         }
         /// <summary>Makes one of the floors' meshes; is that all?</summary>
         public bool FinishNext()
@@ -283,7 +295,7 @@ namespace Hearthwick.Building
 
         static MeshBuilder Walls(LotModel m, int level, bool cut, BuildingMeshes r, bool snow)
         {
-            var b = new MeshBuilder();
+            var b = MeshBuilder.Lent();
             float y0 = level == 0 ? Foundation : FloorY(level);
             float yTop = FloorY(level + 1);
             float y1 = cut ? y0 + 0.95f : yTop;
@@ -674,7 +686,7 @@ namespace Hearthwick.Building
 
         static MeshBuilder Floors(LotModel m, int level, BuildingMeshes r)
         {
-            var b = new MeshBuilder();
+            var b = MeshBuilder.Lent();
             var holes = m.StairHoles(level);
             float y = level == 0 ? Foundation : FloorY(level);
             var tiles = new List<(int X, int Z)>();
@@ -759,7 +771,7 @@ namespace Hearthwick.Building
 
         static MeshBuilder Props(LotModel m, int level, BuildingMeshes r, bool snow, long without = -1)
         {
-            var b = new MeshBuilder();
+            var b = MeshBuilder.Lent();
             foreach (var p in m.Props.Where(p => p.Level == level && p.Uid != without))
             {
                 var info = PropInfos.Get(p.Id);
@@ -835,7 +847,7 @@ namespace Hearthwick.Building
             var rects = m.RoofRects(level);
             var rounds = m.RoofRounds(level);
             if (rects.Count == 0 && rounds.Count == 0) return null;
-            var b = new MeshBuilder();
+            var b = MeshBuilder.Lent();
             // chimneys (part of the roof, so they hide with it in build mode) above fireplaces, stoves, ovens and forges standing on the top floor under a roof
             foreach (var p in m.Props.Where(p => p.Level == level && p.Id is "fireplace" or "stove" or "bread_oven" or "forge"))
             {

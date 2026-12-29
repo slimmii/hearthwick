@@ -53,12 +53,45 @@ namespace Hearthwick.Core
         static readonly Dictionary<string, Action<IAvatar, string>> requests = new();
         static readonly Dictionary<string, Action<string>> events = new();
 
-        /// <summary>The local player and the others.</summary>
-        public static IEnumerable<IAvatar> Everyone(PlayerCharacter me)
+        /// <summary>The local player and the others. (Gone through with foreach it leaves no garbage: it is, every frame.)</summary>
+        public static Everybody Everyone(PlayerCharacter me) => new(LocalAbsent ? null : me);
+
+        public readonly struct Everybody : IEnumerable<IAvatar>
         {
-            if (!LocalAbsent) yield return me;
-            foreach (var o in Others) yield return o;
+            readonly PlayerCharacter me;
+            public Everybody(PlayerCharacter me) => this.me = me;
+            public Walk GetEnumerator() => new(me);
+            IEnumerator<IAvatar> IEnumerable<IAvatar>.GetEnumerator() => GetEnumerator();
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+            public struct Walk : IEnumerator<IAvatar>
+            {
+                readonly PlayerCharacter me;
+                List<IAvatar>.Enumerator others;
+                bool past;
+                public Walk(PlayerCharacter me) { this.me = me; others = Others.GetEnumerator(); past = me == null; Current = null; }
+                public IAvatar Current { get; private set; }
+                object System.Collections.IEnumerator.Current => Current;
+                public bool MoveNext()
+                {
+                    if (!past) { past = true; Current = me; return true; }
+                    if (!others.MoveNext()) return false;
+                    Current = others.Current;
+                    return true;
+                }
+                public void Reset() => throw new NotSupportedException();
+                public void Dispose() { }
+            }
         }
+
+        /// <summary>Is that player still among the others?</summary>
+        public static bool IsHere(int netId)
+        {
+            foreach (var o in Others) if (o.NetId == netId) return true;
+            return false;
+        }
+        /// <summary>Whoever is no longer among the others is taken off a list of those who have been told something.</summary>
+        public static void KeepPresent(HashSet<int> told) { if (told.Count > 0) told.RemoveWhere(static id => !IsHere(id)); }
 
         /// <summary>How many players are in the game: the local one (not a hidden dedicated host) and the others.</summary>
         public static int PlayerCount

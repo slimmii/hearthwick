@@ -22,9 +22,9 @@ namespace Hearthwick.UI
 
         void UpdateBar(GameWorld w, List<PlayerAction> acts)
         {
-            var items = acts.Where(InBar).ToList();
+            var items = Pick(acts, inBar, static a => InBar(a));
             string title = null;
-            if (w.Focus != null && items.Any(a => a.Slot == ActionSlot.Focus)) try { title = w.Focus.InteractTitle; } catch (Exception) { }
+            if (w.Focus != null && items.Exists(static a => a.Slot == ActionSlot.Focus)) try { title = w.Focus.InteractTitle; } catch (Exception) { }
             int n = w.InReach.Count;
             bar.Set(title, items, n > 1 && w.Focus != null && items.Count > 0 ? $"{w.InReach.ToList().IndexOf(w.Focus) + 1}/{n}" : null);
             if (!bar.Visible) return;

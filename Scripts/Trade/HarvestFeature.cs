@@ -153,7 +153,7 @@ namespace Hearthwick.Trade
             }
             else if (players > day.Players) { day.Players = players; tell = true; }
             foreach (var o in SharedWorld.Others) if (known.Add(o.NetId)) tell = true;
-            known.RemoveWhere(id => !SharedWorld.Others.Any(o => o.NetId == id));
+            SharedWorld.KeepPresent(known);
             if (tell) SharedWorld.Tell(null, "harvest", day.Pack());
         }
 

@@ -14,6 +14,7 @@
 // without them, and is made again with them when they are done (Apply: whenever the next mesh is made, and every frame).
 // With none of the rows every mesh is, up close, exactly what it was. What one bumps into keeps its faces whatever they are (Coarse = 1).
 using System;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -48,7 +49,16 @@ namespace Hearthwick.Art
         public sealed class Part
         {
             public MeshClusters.Surface S;
-            public List<(float Cell, int[] I)> Lods;
+            /// <summary>The simpler versions' indices, N of them each (the arrays are borrowed, as the surface's are).</summary>
+            public List<(float Cell, int[] I, int N)> Lods;
+
+            /// <summary>It has been handed over, or is not to be: gives its arrays back.</summary>
+            public void Free()
+            {
+                S.Free();
+                if (Lods != null) foreach (var (_, i, _) in Lods) ArrayPool<int>.Shared.Return(i);
+                Lods = null;
+            }
         }
 
         sealed class Job { public WeakReference<ArrayMesh> Mesh; public List<Part> Parts; }
@@ -63,15 +73,17 @@ namespace Hearthwick.Art
         public static int Given;
         public static double Ms;
 
-        /// <summary>Has the simpler versions of a mesh just made worked out (parts: its surfaces, in order).</summary>
+        /// <summary>Has the simpler versions of a mesh just made worked out (parts: its surfaces, in order; they are this one's from here on).</summary>
         public static void Later(ArrayMesh mesh, List<Part> parts)
         {
-            if (!Versions || !parts.Exists(p => p.S.I.Length >= Least * 3)) return;
+            if (!Versions || !parts.Exists(p => p.S.Indices >= Least * 3)) { Free(parts); return; }
             todo.Enqueue(new Job { Mesh = new(mesh), Parts = parts });
             if (Volatile.Read(ref working) < Workers) { Interlocked.Increment(ref working); Task.Run(Work); }
             // (while the game starts the frames do not come: no more than so much is held till they do)
             if (Volatile.Read(ref held) > Most) Apply(double.MaxValue);
         }
+
+        static void Free(List<Part> parts) { foreach (var p in parts) p.Free(); }
 
         static void Work()
         {
@@ -81,8 +93,8 @@ namespace Hearthwick.Art
                 {
                     bool any = false;
                     foreach (var p in job.Parts) any |= Make(p);
-                    if (!any) continue;
-                    foreach (var p in job.Parts) Interlocked.Add(ref held, p.S.V.Length);
+                    if (!any) { Free(job.Parts); continue; }
+                    foreach (var p in job.Parts) Interlocked.Add(ref held, p.S.Verts);
                     done.Enqueue(job);
                 }
             }
@@ -97,8 +109,8 @@ namespace Hearthwick.Art
             long t0 = Stopwatch.GetTimestamp();
             while (Stopwatch.GetElapsedTime(t0).TotalMilliseconds < ms && done.TryDequeue(out var job))
             {
-                foreach (var p in job.Parts) Interlocked.Add(ref held, -p.S.V.Length);
-                if (!job.Mesh.TryGetTarget(out var mesh) || !GodotObject.IsInstanceValid(mesh) || mesh.GetSurfaceCount() != job.Parts.Count) continue;
+                foreach (var p in job.Parts) Interlocked.Add(ref held, -p.S.Verts);
+                if (!job.Mesh.TryGetTarget(out var mesh) || !GodotObject.IsInstanceValid(mesh) || mesh.GetSurfaceCount() != job.Parts.Count) { Free(job.Parts); continue; }
                 // (its materials may have been changed since)
                 var mats = new Material[job.Parts.Count];
                 for (int i = 0; i < mats.Length; i++) mats[i] = mesh.SurfaceGetMaterial(i);
@@ -109,21 +121,35 @@ namespace Hearthwick.Art
                     Hand(mesh, p);
                     mesh.SurfaceSetMaterial(i, mats[i]);
                 }
+                Free(job.Parts);
                 Given++;
             }
             Ms += Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         }
 
         /// <summary>Hands a surface over, with the simpler versions it has by now (main thread).</summary>
-        public static void Hand(ArrayMesh mesh, Part p)
+        public static void Hand(ArrayMesh mesh, Part p) => Hand(mesh, p.S, p.Lods);
+
+        /// <summary>The same for a surface as MeshClusters has it. What Godot is given is a copy of its own, and is let go of here: left to
+        /// the collector, megabytes of it would stay till that comes round.</summary>
+        public static void Hand(ArrayMesh mesh, MeshClusters.Surface s, List<(float Cell, int[] I, int N)> versions)
         {
-            var arrays = new Godot.Collections.Array();
+            using var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = p.S.V; arrays[(int)Mesh.ArrayType.Normal] = p.S.N; arrays[(int)Mesh.ArrayType.Color] = p.S.C;
-            arrays[(int)Mesh.ArrayType.TexUV] = p.S.UV; arrays[(int)Mesh.ArrayType.Index] = p.S.I;
-            if (p.S.B != null) AddBones(arrays, p.S.B);
-            Godot.Collections.Dictionary lods = null;
-            if (p.Lods != null) { lods = new(); foreach (var (cell, idx) in p.Lods) { lods[cell] = idx; MeshMemory.Note(mesh, idx.Length); } }
+            void Put(Mesh.ArrayType at, Variant v) { using (v) arrays[(int)at] = v; }
+            Put(Mesh.ArrayType.Vertex, Variant.CreateFrom(s.V.AsSpan(0, s.Verts)));
+            Put(Mesh.ArrayType.Normal, Variant.CreateFrom(s.N.AsSpan(0, s.Verts)));
+            Put(Mesh.ArrayType.Color, Variant.CreateFrom(s.C.AsSpan(0, s.Verts)));
+            Put(Mesh.ArrayType.TexUV, Variant.CreateFrom(s.UV.AsSpan(0, s.Verts)));
+            Put(Mesh.ArrayType.Index, Variant.CreateFrom(s.I.AsSpan(0, s.Indices)));
+            if (s.B != null) AddBones(arrays, s.B.AsSpan(0, s.Verts));
+            using var lods = new Godot.Collections.Dictionary();
+            if (versions != null)
+                foreach (var (cell, idx, n) in versions)
+                {
+                    using (var v = Variant.CreateFrom(idx.AsSpan(0, n))) lods[cell] = v;
+                    MeshMemory.Note(mesh, n);
+                }
             AddSurface(mesh, arrays, lods);
         }
 
@@ -134,41 +160,44 @@ namespace Hearthwick.Art
         static bool Make(Part p)
         {
             var from = p.S;
-            if (from.I.Length < Least * 3) return false;
+            if (from.Indices < Least * 3) return false;
             var made = new List<(float Cell, MeshClusters.Surface S)>(Cells.Length);
-            int nv = from.V.Length, last = from.I.Length;
+            int nv = from.Verts, last = from.Indices;
             foreach (float cell in Cells)
             {
                 // (each made of the one before it: there is ever less to go through)
                 if (Hopeless(from, cell)) continue;
                 var s = MeshClusters.Cluster(from, cell, (int)(last * Worth));
-                if (s == null || s.I.Length == 0) continue;
+                if (s == null) continue;
+                if (s.Indices == 0) { s.Free(); continue; }
                 made.Add((cell, from = s));
-                last = s.I.Length;
-                nv += s.V.Length;
+                last = s.Indices;
+                nv += s.Verts;
             }
             if (made.Count == 0) return false;
-            var (v, n, c, uv, b) = (p.S.V, p.S.N, p.S.C, p.S.UV, p.S.B);
-            int first = v.Length;
-            if (b != null) Array.Resize(ref b, nv);
-            Array.Resize(ref v, nv); Array.Resize(ref n, nv); Array.Resize(ref c, nv); Array.Resize(ref uv, nv);
+            var was = p.S;
+            var all = new MeshClusters.Surface(nv, was.Indices, was.B != null) { Mat = was.Mat };
+            all.CopyVertices(was, 0);
+            Array.Copy(was.I, all.I, was.Indices);
+            int first = was.Verts;
+            was.Free();
             p.Lods = new();
             foreach (var (cell, s) in made)
             {
-                s.V.CopyTo(v, first); s.N.CopyTo(n, first); s.C.CopyTo(c, first); s.UV.CopyTo(uv, first); s.B?.CopyTo(b, first);
-                var idx = new int[s.I.Length];
-                for (int i = 0; i < idx.Length; i++) idx[i] = s.I[i] + first;
-                p.Lods.Add((cell, idx));
-                first += s.V.Length;
+                all.CopyVertices(s, first);
+                s.FreeVertices();
+                for (int i = 0; i < s.Indices; i++) s.I[i] += first;
+                p.Lods.Add((cell, s.I, s.Indices));
+                first += s.Verts;
             }
-            p.S = new MeshClusters.Surface { V = v, N = n, C = c, UV = uv, I = p.S.I, B = b };
+            p.S = all;
             return true;
         }
 
         /// <summary>Whether clustering would leave too much of it, by a sample of its triangles: how many keep three cells.</summary>
         static bool Hopeless(MeshClusters.Surface s, float cell)
         {
-            int tris = s.I.Length / 3, step = Math.Max(1, tris / 1500), kept = 0, seen = 0;
+            int tris = s.Indices / 3, step = Math.Max(1, tris / 1500), kept = 0, seen = 0;
             float inv = 1f / cell;
             (int, int, int) At(Vector3 p) => (Mathf.FloorToInt(p.X * inv), Mathf.FloorToInt(p.Y * inv), Mathf.FloorToInt(p.Z * inv));
             for (int t = 0; t < tris; t += step, seen++)
@@ -180,18 +209,20 @@ namespace Hearthwick.Art
         }
 
         /// <summary>The bones of a surface's vertices, as Godot takes them.</summary>
-        public static void AddBones(Godot.Collections.Array arrays, MeshBuilder.Bones[] b)
+        public static void AddBones(Godot.Collections.Array arrays, ReadOnlySpan<MeshBuilder.Bones> b)
         {
-            var bones = new int[b.Length * 4];
-            var weights = new float[b.Length * 4];
+            int n = b.Length * 4;
+            var bones = ArrayPool<int>.Shared.Rent(n);
+            var weights = ArrayPool<float>.Shared.Rent(n);
             for (int i = 0, k = 0; i < b.Length; i++, k += 4)
             {
                 ref readonly var v = ref b[i];
                 bones[k] = v.A; bones[k + 1] = v.B; bones[k + 2] = v.C; bones[k + 3] = v.D;
                 weights[k] = v.Wa; weights[k + 1] = v.Wb; weights[k + 2] = v.Wc; weights[k + 3] = v.Wd;
             }
-            arrays[(int)Mesh.ArrayType.Bones] = bones;
-            arrays[(int)Mesh.ArrayType.Weights] = weights;
+            using (var v = Variant.CreateFrom(bones.AsSpan(0, n))) arrays[(int)Mesh.ArrayType.Bones] = v;
+            using (var v = Variant.CreateFrom(weights.AsSpan(0, n))) arrays[(int)Mesh.ArrayType.Weights] = v;
+            ArrayPool<int>.Shared.Return(bones); ArrayPool<float>.Shared.Return(weights);
         }
 
         /// <summary>Adds a surface of triangles, with its simpler versions if it has any. Every mesh made here goes through this,

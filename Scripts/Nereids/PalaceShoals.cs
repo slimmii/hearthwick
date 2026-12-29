@@ -39,7 +39,7 @@ namespace Hearthwick.Nereids
             int k = made.Count;
             var r = Rings[k];
             // (far simpler than those of the sea's own shoals: there are hundreds of them, seen from some way off)
-            fish[r.Kind] ??= Task.Run(() => MeshClusters.Join(FishMeshes.Builder(SeaCreatureMeshes.Shoals[r.Kind].Look, true).Surfaces()).Select(s => MeshClusters.Cluster(s, 0.075f)).ToList());
+            fish[r.Kind] ??= Task.Run(() => MeshClusters.Simplify(MeshClusters.Join(FishMeshes.Builder(SeaCreatureMeshes.Shoals[r.Kind].Look, true).Surfaces()), 0.075f));
             if (!fish[r.Kind].IsCompletedSuccessfully) return;
             var mesh = meshes[r.Kind] ??= MeshClusters.Make(fish[r.Kind].Result);
             int n = GraphicsFeature.Started.PlainShapes ? r.Count / 2 : r.Count;

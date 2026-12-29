@@ -191,7 +191,7 @@ namespace Hearthwick.Dwarves
         void Keep(float dt, GameWorld w)
         {
             foreach (var o in SharedWorld.Others) if (known.Add(o.NetId) && Open) SharedWorld.Tell(o, "hold_gate", "1");
-            known.RemoveWhere(id => !SharedWorld.Others.Any(o => o.NetId == id));
+            SharedWorld.KeepPresent(known);
             if (!Opens) return;
             if (openIn >= 0f && (openIn -= dt) < 0f) Command(true);
             bool near = false, within = false;

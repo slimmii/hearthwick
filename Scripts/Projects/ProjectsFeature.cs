@@ -434,7 +434,7 @@ namespace Hearthwick.Projects
                 string all = null;
                 foreach (var o in SharedWorld.Others)
                     if (known.Add(o.NetId)) SharedWorld.Tell(o, "projects", all ??= Commons.ToJson().ToJsonString());
-                known.RemoveWhere(id => !SharedWorld.Others.Any(o => o.NetId == id));
+                SharedWorld.KeepPresent(known);
             }
             else if (known.Count > 0) known.Clear();
             if (waiting != null && session != (SharedWorld.MyId, SharedWorld.Follower)) GiveBack();

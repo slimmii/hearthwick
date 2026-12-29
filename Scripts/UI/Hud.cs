@@ -184,6 +184,7 @@ namespace Hearthwick.UI
         float WidestToast()
         {
             float w = 0;
+            if (toasts.GetChildCount() == 0) return w;
             foreach (var t in toasts.GetChildren()) if (t is Control c) w = Mathf.Max(w, c.Size.X);
             return w;
         }
@@ -233,7 +234,7 @@ namespace Hearthwick.UI
             bool page = PageOpen();
             UpdatePlaque(w, play && ShowHud && !page);
             bool keys = play && ShowHud && w.Player.ControlsEnabled && !page;
-            var acts = keys ? PlayerActions.Collect(w) : none;
+            var acts = keys ? PlayerActions.Collect(w, collected) : none;
             wheel.Tick(acts, keys, delta);
             UpdateDock(acts, keys);
             UpdateKeys(acts, keys, delta);
@@ -265,6 +266,14 @@ namespace Hearthwick.UI
         }
 
         int screens = -1;
+        // (filled anew every frame; whoever keeps some of it for longer copies it)
+        readonly List<PlayerAction> collected = new(64), dockPages = new(), moves = new(), brief = new(), inBar = new();
+        static List<PlayerAction> Pick(List<PlayerAction> from, List<PlayerAction> into, Func<PlayerAction, bool> which)
+        {
+            into.Clear();
+            foreach (var a in from) if (which(a)) into.Add(a);
+            return into;
+        }
         Control[] pages = Array.Empty<Control>();
 
         static string RegionName(GameWorld w)

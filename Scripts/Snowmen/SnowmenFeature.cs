@@ -449,7 +449,7 @@ namespace Hearthwick.Snowmen
         {
             foreach (var o in SharedWorld.Others)
                 if (known.Add(o.NetId)) SharedWorld.Tell(o, "snowmen", Snowballs.Pack(piles));
-            known.RemoveWhere(id => !SharedWorld.Others.Any(o => o.NetId == id));
+            SharedWorld.KeepPresent(known);
             bool changed = false;
             foreach (var s in piles)
             {

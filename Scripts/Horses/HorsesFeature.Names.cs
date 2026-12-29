@@ -68,7 +68,7 @@ namespace Hearthwick.Horses
                 if (!toldNames.Add(o.NetId)) continue;
                 foreach (var h in Horses.Where(x => x.Owned)) SharedWorld.Tell(o, "horse_name", $"{h.Id}|{h.Look.Name}");
             }
-            toldNames.RemoveWhere(id => !SharedWorld.Others.Any(o => o.NetId == id));
+            SharedWorld.KeepPresent(toldNames);
         }
 
         void RegisterNameTools(McpRegistry r)

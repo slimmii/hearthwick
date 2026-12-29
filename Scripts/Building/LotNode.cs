@@ -216,6 +216,7 @@ namespace Hearthwick.Building
             LetGo(had);
             // (while building, every change rebuilds and the stand-in is not shown: it is made once building ends)
             built = NoFar || Rock ? null : meshes;
+            if (built == null) meshes.Release();
             if (Editing) farStale = true; else MakeFar();
             // collision
             var solid = meshes.Boxes.ToLookup(s => Math.Clamp(s.Level, 0, bodies.Count - 1));
@@ -367,18 +368,19 @@ namespace Hearthwick.Building
         {
             if (built == null) return;
             int gen = ++farGen;
-            var (shell, shut) = (built.Shell, built.Shut);
+            var of = built;
             built = null;
             var sign = Model.IsEmpty ? signFar.Concat(riderFar) : signFar;
             System.Threading.Tasks.Task.Run(() =>
             {
-                var done = MeshClusters.Join(Simple(shell, FarCell).Concat(Simple(shut, SmallCell)).Concat(sign));
+                var done = MeshClusters.Join(Simple(of.Shell, FarCell).Concat(Simple(of.Shut, SmallCell)).Concat(sign));
+                of.Release();
                 Callable.From(() => FarDone(gen, done)).CallDeferred();
             });
         }
 
         static List<MeshClusters.Surface> Simple(List<(MeshBuilder, Transform3D)> shapes, float cell) =>
-            MeshClusters.Gather(shapes).Select(s => MeshClusters.Cluster(s, cell)).ToList();
+            MeshClusters.Simplify(MeshClusters.Gather(shapes), cell);
 
         void FarDone(int gen, List<MeshClusters.Surface> done)
         {
@@ -614,7 +616,7 @@ namespace Hearthwick.Building
             var sign = b.ToInstance("Sign");
             sign.Position = SignLocal;
             near.AddChild(sign);
-            signFar = Simple(new() { (b, sign.Transform) }, SmallCell);
+            signFar = Simple(new() { (b, sign.Transform) }, SmallCell).ConvertAll(s => s.Kept());
 
             // the plank for an empty lot, on two little iron hooks under the board
             var r = new MeshBuilder();
@@ -625,7 +627,7 @@ namespace Hearthwick.Building
             rider = r.ToInstance("SignRider");
             rider.Position = SignLocal;
             near.AddChild(rider);
-            riderFar = Simple(new() { (r, rider.Transform) }, SmallCell);
+            riderFar = Simple(new() { (r, rider.Transform) }, SmallCell).ConvertAll(s => s.Kept());
 
             titleLabel = Lettering(SignFont, titlePx, Ink);
             titleLabel.Text = Site.Name;
@@ -666,7 +668,7 @@ namespace Hearthwick.Building
                 b.Cylinder(new Vector3(x, 0.38f, z), new Vector3(x, 0.46f, z), 0.085f, 0.085f, Palette.Hex("#d9553f"), 8);
             }
             near.AddChild(b.ToInstance("Stakes"));
-            signFar.AddRange(Simple(new() { (b, Transform3D.Identity) }, SmallCell));
+            signFar.AddRange(Simple(new() { (b, Transform3D.Identity) }, SmallCell).ConvertAll(s => s.Kept()));
             BuildGrid();
         }
 

@@ -23,6 +23,7 @@ namespace Hearthwick.Storage
         {
             public StoreSpot Spot;
             public string What;       // (what it was made of)
+            public int Seen;          // (and whether that still holds was looked at when so much had changed: Revision)
             public Node3D Node;
             public List<Node3D> Turning = new();
         }
@@ -34,6 +35,15 @@ namespace Hearthwick.Storage
         /// <summary>What a showpiece's look goes by.</summary>
         string LookOf(StoreSpot s) => !s.Shows ? $"{s.Lot.Revision}|{s.Lock?.Shut}" : $"{s.Lot.Revision}|" + string.Join(";", Stores.In(s.Key).Select(t => $"{t.At}:{t.Id}:{t.By}"));
 
+        /// <summary>Does it look as it was made? What is in the stores changes only with Revision.</summary>
+        bool StillSo(Shown v)
+        {
+            if (v.Seen == Revision) return true;
+            if (v.What != LookOf(v.Spot)) return false;
+            v.Seen = Revision;
+            return true;
+        }
+
         void Draw(float dt)
         {
             if (Unseen || world.Cam?.Camera is not Camera3D cam) return;
@@ -41,7 +51,7 @@ namespace Hearthwick.Storage
             foreach (var (key, v) in shown)
             {
                 bool gone = !IsInstanceValid(v.Node) || !IsInstanceValid(v.Spot.Lot);
-                if (!gone && v.Spot.At.Origin.DistanceTo(eye) < KeepWithin && v.What == LookOf(v.Spot) && spots.TryGetValue(v.Spot.Lot, out var of) && of.Spots.Contains(v.Spot)) continue;
+                if (!gone && v.Spot.At.Origin.DistanceTo(eye) < KeepWithin && StillSo(v) && spots.TryGetValue(v.Spot.Lot, out var of) && of.Spots.Contains(v.Spot)) continue;
                 if (IsInstanceValid(v.Node)) v.Node.QueueFree();
                 shown.Remove(key);
                 break;   // (the others in the next frames)
@@ -68,7 +78,7 @@ namespace Hearthwick.Storage
         Shown Make(StoreSpot s, Node3D floor)
         {
             var root = new Node3D { Name = "Shown" + s.Prop.Uid, Transform = BuildingMesher.PropTransform(s.Lot.Model, s.Prop) };
-            var v = new Shown { Spot = s, What = LookOf(s), Node = root };
+            var v = new Shown { Spot = s, What = LookOf(s), Seen = Revision, Node = root };
             floor.AddChild(root);
             if (!s.Shows)
             {

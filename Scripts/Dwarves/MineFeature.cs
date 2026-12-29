@@ -149,7 +149,7 @@ namespace Hearthwick.Dwarves
             }
             else if (closeIn >= 0f) { closeIn = -1f; tell = true; }
             foreach (var o in SharedWorld.Others) if (known.Add(o.NetId)) tell = true;
-            if (known.Count > 0) known.RemoveWhere(id => !SharedWorld.Others.Any(o => o.NetId == id));
+            SharedWorld.KeepPresent(known);
             if (tell) SharedWorld.Tell(null, "mine", FormattableString.Invariant($"{liftAt} {liftTo} {liftT:0.00} {plan.Pack()}"));
         }
 

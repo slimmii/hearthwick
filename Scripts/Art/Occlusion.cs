@@ -96,6 +96,7 @@ namespace Hearthwick.Art
                 }
                 if ((long)p.V.Count * discs.Count > 400_000) Parallel.For(0, (p.V.Count + 255) / 256, b => { for (int i = b * 256, e = Math.Min(p.V.Count, i + 256); i < e; i++) One(i); });
                 else for (int i = 0; i < p.V.Count; i++) One(i);
+                ArrayPool<Vector3>.Shared.Return(eye);
             }
             Interlocked.Add(ref ticks, Stopwatch.GetTimestamp() - t0);
             Interlocked.Add(ref vertices, nv);
@@ -127,14 +128,14 @@ namespace Hearthwick.Art
         }
 
         /// <summary>Where each vertex looks from: its place, moved towards the middle of its own faces by at most `most`, and off the
-        /// surface by a hair.</summary>
+        /// surface by a hair. The array is borrowed, and longer than that.</summary>
         [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         static Vector3[] Eyes(in Part p, float most)
         {
             var V = CollectionsMarshal.AsSpan(p.V);
             var N = CollectionsMarshal.AsSpan(p.N);
             var I = CollectionsMarshal.AsSpan(p.I);
-            var res = new Vector3[V.Length];
+            var res = ArrayPool<Vector3>.Shared.Rent(V.Length);
             var sum = ArrayPool<Vector4>.Shared.Rent(V.Length);
             Array.Clear(sum, 0, V.Length);
             for (int t = 0; t + 2 < I.Length; t += 3)
@@ -144,7 +145,7 @@ namespace Hearthwick.Art
                 var mid = new Vector4((A.X + B.X + C.X) * (1f / 3f), (A.Y + B.Y + C.Y) * (1f / 3f), (A.Z + B.Z + C.Z) * (1f / 3f), 1f);
                 sum[a] += mid; sum[b] += mid; sum[c] += mid;
             }
-            for (int i = 0; i < res.Length; i++)
+            for (int i = 0; i < V.Length; i++)
             {
                 Vector3 v = V[i], n = N[i];
                 var s = sum[i];

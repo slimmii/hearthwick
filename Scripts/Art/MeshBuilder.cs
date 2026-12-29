@@ -25,6 +25,44 @@ namespace Hearthwick.Art
             public List<Bones> B;
             /// <summary>Which line of code drew each triangle (FaceTrace; null but when somebody looks for it).</summary>
             public List<int> T;
+
+            /// <summary>What its lists have room for, in bytes.</summary>
+            public long Room => V.Capacity * 12L + N.Capacity * 12L + C.Capacity * 16L + UV.Capacity * 8L + I.Capacity * 4L;
+        }
+
+        // Lists to build in that have been built in before (Lent, Release): a list that grows to a furnished floor's 15 MB leaves
+        // as much again behind on its way there, and the next house needs one just like it.
+        static readonly System.Collections.Concurrent.ConcurrentBag<Surf> stock = new();
+        static long stocked;
+        const long MostStocked = 96L << 20;
+        readonly bool lent;
+
+        /// <summary>A builder that builds in lists others have used, for what is made in play again and again. Whoever has all they want of it
+        /// Releases it; nobody may count on what it built after that.</summary>
+        public static MeshBuilder Lent() => new(null, true);
+
+        /// <summary>Gives a Lent builder's lists back (any thread): it is empty from here on, but for what PrepareAll made of it.</summary>
+        public void Release()
+        {
+            if (!lent || traced) return;
+            foreach (var s in surfs.Values)
+            {
+                long room = s.Room;
+                if (System.Threading.Volatile.Read(ref stocked) + room > MostStocked) continue;
+                s.V.Clear(); s.N.Clear(); s.C.Clear(); s.UV.Clear(); s.I.Clear();
+                s.B = null;
+                System.Threading.Interlocked.Add(ref stocked, room);
+                stock.Add(s);
+            }
+            surfs.Clear(); order.Clear();
+            cur = null;
+        }
+
+        Surf NewSurf()
+        {
+            if (!lent || !stock.TryTake(out var s)) return new Surf();
+            System.Threading.Interlocked.Add(ref stocked, -s.Room);
+            return s;
         }
 
         /// <summary>The bones a vertex goes along with, and how much with each (they come to 1).</summary>
@@ -95,7 +133,8 @@ namespace Hearthwick.Art
         /// stands on, if it does.</summary>
         public float Shade = 1f, Ground = float.NaN;
 
-        public MeshBuilder(Material m = null) { Use(m ?? Mat.Toon); }
+        public MeshBuilder(Material m = null) : this(m, false) { }
+        MeshBuilder(Material m, bool lent) { this.lent = lent; Use(m ?? Mat.Toon); }
 
         int Less(int n, int min) => Coarse > 1 ? Math.Max(min, (n + Coarse - 1) / Coarse) : n;
 
@@ -115,7 +154,7 @@ namespace Hearthwick.Art
             m ??= Mat.Toon;
             curMat = m;
             (toon, plain) = Mat.Kind(m);
-            if (!surfs.TryGetValue(m, out cur)) { cur = new Surf(); if (traced) cur.T = new(); surfs[m] = cur; order.Add(m); }
+            if (!surfs.TryGetValue(m, out cur)) { cur = NewSurf(); if (traced) cur.T = new(); surfs[m] = cur; order.Add(m); }
             return this;
         }
 
@@ -906,7 +945,8 @@ namespace Hearthwick.Art
                 {
                     // every triangle its own corners, its flat normal blended towards the smooth ones
                     int n = s.I.Count;
-                    var fv = new Vector3[n]; var fn = new Vector3[n]; var fc = new Color[n]; var fu = new Vector2[n]; var fi = new int[n];
+                    var f = new MeshClusters.Surface(n, n, bones != null);
+                    var (fv, fn, fc, fu, fi) = (f.V, f.N, f.C, f.UV, f.I);
                     for (int k = 0; k < n; k += 3)
                     {
                         int i0 = s.I[k], i1 = s.I[k + 1], i2 = s.I[k + 2];
@@ -921,14 +961,21 @@ namespace Hearthwick.Art
                             fn[k + e] = flat.Lerp(s.N[src], Facet).Normalized();
                         }
                     }
-                    Bones[] fb = null;
-                    if (bones != null) { fb = new Bones[n]; for (int k = 0; k < n; k++) fb[k] = bones[s.I[k]]; }
-                    parts.Add((m, new() { S = new() { V = fv, N = fn, C = fc, UV = fu, I = fi, B = fb } }));
+                    if (bones != null) for (int k = 0; k < n; k++) f.B[k] = bones[s.I[k]];
+                    parts.Add((m, new() { S = f }));
                     continue;
                 }
-                parts.Add((m, new() { S = new() { V = s.V.ToArray(), N = s.N.ToArray(), C = s.C.ToArray(), UV = s.UV.ToArray(), I = s.I.ToArray(), B = bones } }));
+                parts.Add((m, new() { S = Copy(s, bones) }));
             }
             return parts;
+        }
+
+        static MeshClusters.Surface Copy(Surf s, Bones[] bones = null)
+        {
+            var r = new MeshClusters.Surface(s.V.Count, s.I.Count, bones != null);
+            s.V.CopyTo(r.V); s.N.CopyTo(r.N); s.C.CopyTo(r.C); s.UV.CopyTo(r.UV); s.I.CopyTo(r.I);
+            if (bones != null) Array.Copy(bones, r.B, s.V.Count);
+            return r;
         }
 
         public ArrayMesh ToMesh(ArrayMesh into = null)
@@ -944,8 +991,9 @@ namespace Hearthwick.Art
                 PlainMeshes.Hand(mesh, p);
                 mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
             }
-            // (what is made again and again gets no simpler versions)
+            // (what is made again and again gets no simpler versions; the arrays go back once they are done with)
             if (into == null && whole == null) PlainMeshes.Later(mesh, parts.ConvertAll(p => p.Part));
+            else foreach (var (_, p) in parts) p.Free();
             if (traced) FaceTrace.Keep(mesh, order.Where(m => surfs[m].I.Count > 0).Select(m => surfs[m].T.ToArray()).ToArray());
             return mesh;
         }
@@ -1002,7 +1050,7 @@ namespace Hearthwick.Art
             }
         }
 
-        /// <summary>What is built so far as MeshClusters takes it, without making a mesh of it (any thread).</summary>
+        /// <summary>What is built so far as MeshClusters takes it, without making a mesh of it (any thread); whoever asks Frees them.</summary>
         public List<MeshClusters.Surface> Surfaces()
         {
             ShadeCreases();
@@ -1010,7 +1058,10 @@ namespace Hearthwick.Art
             foreach (var m in order)
             {
                 var s = surfs[m];
-                if (s.I.Count > 0) res.Add(new MeshClusters.Surface { Mat = m, V = s.V.ToArray(), N = s.N.ToArray(), C = s.C.ToArray(), UV = s.UV.ToArray(), I = s.I.ToArray() });
+                if (s.I.Count == 0) continue;
+                var c = Copy(s);
+                c.Mat = m;
+                res.Add(c);
             }
             return res;
         }

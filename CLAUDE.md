@@ -984,6 +984,13 @@ README.md has the overview, controls and the extension points.
   log as well.
   Somebody's look changes with `CharacterRig.Dress` (baked off the main thread); a mesh may be made on a worker as a whole, as `BuildingMeshes.Prepare` does (not in a game
   without a window); a save in play writes its file there too (`SaveSystem.Save(w, later: true)`).
+- **Little garbage** (what is thrown away stops the game when the collector comes for it): the lists meshes are made of are lent and given back.
+  `MeshBuilder.Lent()` ... `Release()` for a builder whose meshes are made (never one somebody still holds); a `MeshClusters.Surface` holds
+  borrowed arrays, *longer than what is in them*: go by `Verts` and `Indices`, never by `.Length` or `foreach`; `Free()` it, or `Kept()` for one that is
+  held on to. `MeshClusters.Simplify` gives its surfaces back itself. What runs every frame makes no list, no LINQ and no closure (a lambda that reads a
+  local of the method makes one each time the method runs, needed or not: put it in a method of its own); `PlayerActions.Collect` takes the list
+  to fill; whether somebody is here is `SharedWorld.IsHere` / `KeepPresent`, not `Everyone.Any(...)`. `Main.CleanUp` collects everything once behind the loading
+  screen, `Main.TidyUp` again beside the game (a few ms) once 750 MB have gathered. `hitches` `garbage` says who makes how much.
 - **The card's memory** (`World/MeshMemory.cs`; MCP `graphics` `memory`: what the meshes take, by kind of node; `world_perf` `video_mb`): once the card is full, and another program
   on it is enough for that, the driver keeps part of the game's meshes in the computer's own memory *for as long as the game runs*, and 60 frames a second become 8 (`gpu_ms` 70 to 140,
   wherever one is). The game took 3 GB, half of it houses far away; it takes 1.5 to 1.8 now. So what is many megabytes and seen only from nearby is made when somebody comes and freed

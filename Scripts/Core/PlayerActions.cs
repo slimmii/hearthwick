@@ -103,10 +103,12 @@ namespace Hearthwick.Core
 
         static readonly HashSet<object> asked = new(ReferenceEqualityComparer.Instance);
 
-        /// <summary>Everything the player can do now, by slot then order. Empty outside play.</summary>
-        public static List<PlayerAction> Collect(GameWorld w)
+        /// <summary>Everything the player can do now, by slot then order. Empty outside play.
+        /// into: a list to put them in (what is in it goes), for who asks every frame; none: a new one.</summary>
+        public static List<PlayerAction> Collect(GameWorld w, List<PlayerAction> into = null)
         {
-            var list = new List<PlayerAction>(48);
+            var list = into ?? new List<PlayerAction>(48);
+            list.Clear();
             if (w == null || !w.Ready || w.Mode != GameMode.Play || w.Player == null) return list;
             asked.Clear();
             // in an animal (Hopping/): its keys are all the player has

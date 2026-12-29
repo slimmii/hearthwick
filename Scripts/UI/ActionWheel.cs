@@ -73,7 +73,8 @@ namespace Hearthwick.UI
         public void Tick(List<PlayerAction> acts, bool on, double dt)
         {
             if (!on) { Close(); return; }
-            deeds = acts.Where(a => a.Slot == ActionSlot.Deed && a.Inputs.Length > 0).ToList();
+            deeds.Clear();
+            foreach (var a in acts) if (a.Slot == ActionSlot.Deed && a.Inputs.Length > 0) deeds.Add(a);
             if (deeds.Count == 0) { Close(); return; }
             if (!Open)
             {

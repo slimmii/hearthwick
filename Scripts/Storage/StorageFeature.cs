@@ -419,7 +419,7 @@ namespace Hearthwick.Storage
                 string all = null;
                 foreach (var o in SharedWorld.Others)
                     if (known.Add(o.NetId)) SharedWorld.Tell(o, "stores", all ??= Stores.ToJson().ToJsonString());
-                known.RemoveWhere(id => !SharedWorld.Others.Any(o => o.NetId == id));
+                SharedWorld.KeepPresent(known);
             }
             else if (known.Count > 0) known.Clear();
             if (waiting.Count > 0 && session != (SharedWorld.MyId, SharedWorld.Follower)) GiveBack();
@@ -441,20 +441,28 @@ namespace Hearthwick.Storage
         /// <summary>Goes over the lots that changed. (The dwarves' own homes have chests of their own, which are theirs.)</summary>
         void Find()
         {
-            if (spots.Count > 0 && spots.Keys.Any(l => !IsInstanceValid(l) || !lots.Lots.Contains(l)))
-                foreach (var gone in spots.Keys.Where(l => !IsInstanceValid(l) || !lots.Lots.Contains(l)).ToList()) { Forget(spots[gone].Spots); spots.Remove(gone); }
+            LotNode gone = null;
+            foreach (var l in spots.Keys) if (!IsInstanceValid(l) || !lots.Lots.Contains(l)) { gone = l; break; }
+            if (gone != null) { Forget(spots[gone].Spots); spots.Remove(gone); }   // (one a frame)
             foreach (var lot in lots.Lots)
             {
                 if (lot.Site.Halls && !lot.Site.Custom) continue;
                 bool had = spots.TryGetValue(lot, out var s);
                 if (had && s.Rev == lot.Revision) continue;
                 if (had) Forget(s.Spots);
-                var now = lot.Model.Props.Where(p => Stores.Keeps(p.Id)).Select(p => new StoreSpot(this, lot, p)).ToList();
-                spots[lot] = (lot.Revision, now);
-                foreach (var n in now) world.Interactables.Add(n);
-                if (screen?.With is StoreSpot open && open.Lot == lot) screen.With = now.FirstOrDefault(n => n.Key == open.Key) ?? open;
-                Revision++;
+                Look(lot);
             }
+        }
+
+        /// <summary>Finds a lot's anew. (By itself: what the lambdas in it hold is made as it begins, and it was made for every lot every
+        /// frame, a third of all the garbage there was while one stood still.)</summary>
+        void Look(LotNode lot)
+        {
+            var now = lot.Model.Props.Where(p => Stores.Keeps(p.Id)).Select(p => new StoreSpot(this, lot, p)).ToList();
+            spots[lot] = (lot.Revision, now);
+            foreach (var n in now) world.Interactables.Add(n);
+            if (screen?.With is StoreSpot open && open.Lot == lot) screen.With = now.FirstOrDefault(n => n.Key == open.Key) ?? open;
+            Revision++;
         }
 
         void Forget(List<StoreSpot> gone) { foreach (var g in gone) world.Interactables.Remove(g); }

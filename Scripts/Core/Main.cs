@@ -86,6 +86,7 @@ namespace Hearthwick.Core
             catch (Exception e) { GD.PrintErr($"[main] could not start: {e}"); }
             starting = false;
             if (loading == null || entering) return;
+            await CleanUp();
             await loading.Settle();
             // (a game joined from the command line may have come in meanwhile: the screen is its own by now, and goes with it)
             if (!entering) Uncover();
@@ -195,6 +196,45 @@ namespace Hearthwick.Core
 
         void Uncover() { loading?.Finish(); loading = null; }
 
+        /// <summary>Clears away what building the world left behind, some gigabytes of it, and gives the computer its memory back. It stops the
+        /// game for a tenth of a second or so: now, while the loading screen hides it, and not once one plays. (Twice: what Godot
+        /// has been handed is let go of only between the two.)</summary>
+        static Task CleanUp() => Task.Run(() =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            double was = GC.GetTotalMemory(false) / 1048576.0;
+            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            // (the large arrays are never moved together of themselves: the gaps between them kept 3 GB of memory for 1.5 GB in use)
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            GD.Print($"[main] cleaned up in {watch.ElapsedMilliseconds} ms: {was:0} MB, now {GC.GetTotalMemory(false) / 1048576.0:0}");
+            _ = TidyUp();
+        });
+
+        /// <summary>Once more a while later, beside the game this time (it stops for a few milliseconds at most): the lists that were lent out for
+        /// building the world (MeshBuilder.Lent, the array pool) are only let go of once they have lain idle. From then on whenever so
+        /// much has gathered again: left to itself the runtime lets the large arrays pile up to gigabytes first.</summary>
+        static async Task TidyUp()
+        {
+            const long much = 750L << 20;
+            int mine = ++tidying;
+            await Task.Delay(25000);
+            long least = 0;
+            while (mine == tidying)
+            {
+                long now = GC.GetTotalMemory(false);
+                if (now > least + much)
+                {
+                    GC.Collect(2, GCCollectionMode.Forced, blocking: false);
+                    least = long.MaxValue - much;
+                }
+                await Task.Delay(8000);
+                least = Math.Min(least, GC.GetTotalMemory(false));
+            }
+        }
+        static volatile int tidying;
+
         /// <summary>Puts a game into the world (GameWorld.NewGameParts, LoadParts) behind the loading screen, or at once without a window. The
         /// world stands still meanwhile and is not drawn. enter: once all of it is there, in the same breath; greet: when the screen goes.</summary>
         public async Task Behind(IEnumerable<LoadPart> parts, Action enter, Action greet)
@@ -204,6 +244,7 @@ namespace Hearthwick.Core
                 foreach (var _ in parts) { }
                 enter();
                 greet();
+                _ = CleanUp();
                 return;
             }
             while (entering) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -222,6 +263,7 @@ namespace Hearthwick.Core
                 Ui.ProcessMode = ui;
                 enter();
             });
+            await CleanUp();
             await loading.Settle();
             entering = false;
             greet();
