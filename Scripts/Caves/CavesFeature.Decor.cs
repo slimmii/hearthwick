@@ -1,6 +1,7 @@
 // What is in the caves: their dripstone (laid out by Model/Dripstone.cs, built by DripstoneMeshes.cs), glowing crystals at the
 // walls' foot (each cluster with its light), the frozen pools, the polar bears' den, the crystals on the chasms' pillars and
-// down in their pits, icicles and drifts at the mouths. All of it is worked out with the cave, off the main thread.
+// down in their pits, icicles and drifts at the mouths. The icicles and the drifts are worked out with the cave, the rest when
+// somebody comes near (CavesFeature.Fill.cs), all of it off the main thread.
 //
 // The materials: rock (Shaders/cave.gdshader), dripstone (toon, its finish wet: it glistens in the lantern), still water,
 // crystals (Shaders/crystal.gdshader), glow-worms (they shine of themselves). Made on the main thread first (Materials).
@@ -47,27 +48,37 @@ namespace Hearthwick.Caves
 
         static Vector3 V(P2 p, float y) => new(p.X, y, p.Z);
 
-        void Decor(Made m)
+        /// <summary>What stands in a cave. deep: all but what is at its mouth; else that, and what one bumps into, which are always there.
+        /// (The dice fall the same either way, so it is the same cave every time.)</summary>
+        static void Decor(Made m, bool deep)
         {
             var c = m.Cave;
             var rnd = new Random(c.Seed + 77);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
             bool plain = !Fittings.Rich;
             // (what is as large as a room is shaded by hand, in its colours: no creases worked out over the whole of it)
-            MeshBuilder New(ShaderMaterial mat, Finish f = Finish.Auto) => new(mat) { Shade = 0f, Coarse = 1, Finish = f };
+            MeshBuilder New(ShaderMaterial mat, Finish f = Finish.Auto)
+            {
+                var b = MeshBuilder.Lent(mat);
+                b.Shade = 0f; b.Coarse = 1; b.Finish = f;
+                return b;
+            }
 
             // the dripstone, a mesh a room (and one for each tunnel's side of it: with the room it leads to)
             var tint = DripstoneMeshes.Of(c);
             var stone = new MeshBuilder[c.Rooms.Count]; var water = new MeshBuilder[c.Rooms.Count]; var worms = new MeshBuilder[c.Rooms.Count];
             for (int i = 0; i < stone.Length; i++) { stone[i] = New(stoneMat, Finish.Wet); water[i] = New(waterMat, Finish.Gloss); worms[i] = New(wormMat, Finish.Plain); }
-            foreach (var d in c.Dripstone.All)
+            if (deep) foreach (var d in c.Dripstone.All)
             {
                 int k = d.Room >= 0 ? d.Room : Nearest(c, d.At);
                 DripstoneMeshes.Build(c, d, tint, stone[k], water[k], worms[k], plain);
             }
-            var solid = new MeshBuilder(stoneMat) { Shade = 0f, Coarse = 1, Bevel = 0f };
-            DripstoneMeshes.Solid(c, solid);
-            m.Solid = solid.Faces();
+            else
+            {
+                var solid = new MeshBuilder(stoneMat) { Shade = 0f, Coarse = 1, Bevel = 0f };
+                DripstoneMeshes.Solid(c, solid);
+                m.Solid = solid.Faces();
+            }
 
             var glow = New(crystalMat);
             var rock = New(stoneMat, Finish.Stone);
@@ -162,7 +173,9 @@ namespace Hearthwick.Caves
                 m.Parts.Add(("Water" + i, water[i], false, DecorRange));
                 m.Parts.Add(("Worms" + i, worms[i], false, DecorRange));
             }
-            foreach (var p in m.Parts) p.B.Prepare();
+            foreach (var p in m.Parts) if (p.Mouth == deep) p.B.Release();
+            m.Parts.RemoveAll(p => p.Mouth == deep);
+            if (!deep) { m.Lights.Clear(); foreach (var p in m.Parts) p.B.Prepare(); }
         }
 
         static int Nearest(Cave c, P2 p)

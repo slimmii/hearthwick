@@ -39,7 +39,7 @@ namespace Hearthwick.Art
 
         /// <summary>A builder that builds in lists others have used, for what is made in play again and again. Whoever has all they want of it
         /// Releases it; nobody may count on what it built after that.</summary>
-        public static MeshBuilder Lent() => new(null, true);
+        public static MeshBuilder Lent(Material mat = null) => new(mat, true);
 
         /// <summary>Gives a Lent builder's lists back (any thread): it is empty from here on, but for what PrepareAll made of it.</summary>
         public void Release()

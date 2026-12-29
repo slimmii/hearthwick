@@ -516,7 +516,10 @@ README.md has the overview, controls and the extension points.
   ask those before putting something in a cave. Its lime runs over the rock round every root (`CavesFeature.Limes`), or it looks
   stuck on. The rock is `Shaders/cave.gdshader` (beds, wet runs, puddles, frost by 1 - vertex alpha), the crystals
   `crystal.gdshader`. Caves are worked out in parallel off the main thread (`Make`, then `Put`), and what is deep in one is hidden
-  (`Inner`) unless the camera is in it or before its mouth. Sketched in `tools/blender_sketch/cavelook.py` (headless; views room,
+  (`Inner`) unless the camera is in it or before its mouth. All that is deep in one (dripstone, crystals, pools, the den, their lights; some 15 MB of the
+  card's memory a cave) is made only when the camera or the player comes within `FillFrom` of the mouth, off the main thread, and freed beyond `EmptyFrom`
+  (`CavesFeature.Fill.cs`; `Decor(m, deep)`: new decor goes under `deep` unless it is at the mouth; run through the dice in both cases). The rock, the collision and the
+  mouth's icicles and drifts are always there; without a window nothing is filled (`--build-unseen` does), a game loaded in a cave is filled behind the loading screen; `cave_list` has `filled`. Sketched in `tools/blender_sketch/cavelook.py` (headless; views room,
   kinds, wall, pool). The polar bears (`Ambient/PolarBear.cs`) are ambient animals in the den (`Cave.Den`; `Bears`, `Cubs`):
   their feet on `Cave.FloorAt`, walks along `Cave.Route`, `AnimalState.Rear` at a player within `NoticeRange`; synced
   like the other animals. Most caves have a chasm (`CaveLayout.AddChasm`, `RoomKind.Chasm`, the room's `Pit`: a `Chasm`):

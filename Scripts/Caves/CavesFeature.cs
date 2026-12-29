@@ -4,9 +4,10 @@
 // so the seam does not show). What is in them, the dripstone, the crystals, the bears' den: CavesFeature.Decor.cs. The chasms,
 // jumped across pillar to pillar, and what happens to whoever falls in: CavesFeature.Chasm.cs.
 //
-// Each cave is worked out off the main thread (Make: its rock, its dripstone, all but the ground at the mouth), all of them
-// at once, and only put into the world on it (Put). What is deep inside (Inner) is drawn only while the camera is in the
-// cave or stands before its mouth: nobody sees it through the mountain.
+// Each cave is worked out off the main thread (Make: its rock and what one bumps into in it, all but the ground at the mouth), all of
+// them at once, and only put into the world on it (Put). What is deep inside (Inner) is drawn only while the camera is in the
+// cave or stands before its mouth: nobody sees it through the mountain. What stands in there (dripstone, crystals, their
+// lights) is made when somebody comes near and let go of again: CavesFeature.Fill.cs.
 //
 // Inside it is dark: the deeper the camera is in a cave, the more the sun and the sky give way to a dim cave light
 // (DayNight.Underground), and the player carries a lantern's warm glow (it lights up once they are a few metres in).
@@ -61,12 +62,11 @@ namespace Hearthwick.Caves
             var made = new Made[Layout.Caves.Count];
             System.Threading.Tasks.Parallel.For(0, made.Length, i => made[i] = Make(Layout.Caves[i]));
             long ms = sw.ElapsedMilliseconds;
-            int tris = 0, drip = 0, lights = 0;
+            int tris = 0;
             foreach (var m in made)
             {
                 Put(m);
-                tris += m.Tris; lights += m.Lights.Count;
-                foreach (var p in m.Parts) drip += p.B.TriangleCount;
+                tris += m.Tris;
             }
             lantern = new OmniLight3D
             {
@@ -74,7 +74,7 @@ namespace Hearthwick.Caves
                 ShadowEnabled = false, Position = new Vector3(0.25f, 1.55f, -0.3f), Visible = false,
             };
             w.Player.AddChild(lantern);
-            GD.Print($"[caves] {Layout.Caves.Count} caves, {tris} triangles of rock, {drip} of what is in them, {lights} lights, in {sw.ElapsedMilliseconds} ms ({ms} off the main thread)");
+            GD.Print($"[caves] {Layout.Caves.Count} caves, {tris} triangles of rock, in {sw.ElapsedMilliseconds} ms ({ms} off the main thread)");
         }
 
         /// <summary>A cave worked out, not yet in the world.</summary>
@@ -110,11 +110,11 @@ namespace Hearthwick.Caves
                 if (Out(i) && Out(i + 1) && Out(i + 2)) m.Outer.AddRange(new[] { rock[i], rock[i + 1], rock[i + 2] });
                 else inner.Add(i);
             Rock(m, inner);
-            Decor(m);
+            Decor(m, false);
             return m;
         }
 
-        readonly List<(Cave C, Node3D Inner)> inners = new();
+        readonly List<Inside> insides = new();
 
         void Put(Made m)
         {
@@ -122,7 +122,7 @@ namespace Hearthwick.Caves
             AddChild(node);
             var inner = new Node3D { Name = "Inner", Visible = false };
             node.AddChild(inner);
-            inners.Add((m.Cave, inner));
+            insides.Add(new Inside { Cave = m.Cave, Node = inner });
             foreach (var r in m.Rock)
             {
                 var mi = new MeshInstance3D { Name = r.Name, Mesh = Arrays(r.V, r.N, r.C, null, rockMat) };
@@ -143,14 +143,8 @@ namespace Hearthwick.Caves
                 if (p.B.IsEmpty) continue;
                 var mi = p.B.ToInstance(p.Name, shadows: p.Mouth);
                 mi.VisibilityRangeEnd = p.Range;
-                (p.Mouth ? node : inner).AddChild(mi);
+                node.AddChild(mi);
             }
-            foreach (var l in m.Lights)
-                inner.AddChild(new OmniLight3D
-                {
-                    Name = l.Name, LightColor = l.C, LightEnergy = l.Energy, OmniRange = l.Range, OmniAttenuation = l.Fall, ShadowEnabled = false,
-                    DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 15f, Position = l.At,
-                });
         }
 
         // ------------------------------------------------------------------ the rock
@@ -368,8 +362,9 @@ namespace Hearthwick.Caves
                 if (CameraCave != null) camDepth = Depth(CameraCave, cp);
             }
             // (what is deep in a cave is seen from in it, and from before its mouth)
-            foreach (var (c, inner) in inners)
+            foreach (var i in insides)
             {
+                var (c, inner) = (i.Cave, i.Node);
                 bool seen = CameraCave == c;
                 if (!seen && cam != null)
                 {
@@ -381,6 +376,7 @@ namespace Hearthwick.Caves
             var pp = world.Player.GlobalPosition;
             PlayerCave = Layout.At(pp.X, pp.Y + 0.6f, pp.Z, 0.6f);
             PlayerDepth = PlayerCave != null ? Depth(PlayerCave, pp) : 0f;
+            StepFill(cam != null ? cam.GlobalPosition : pp);
             // the dark comes on over the first twenty metres in from the mouth
             float want = CameraCave != null ? Noise.Smooth(3f, 22f, camDepth) : 0f;
             under = Mathf.MoveToward(under, want, dt * 0.8f);
@@ -438,7 +434,7 @@ namespace Hearthwick.Caves
                 ["from_the_valley"] = WorldLayout.Into(c.Outside.X, c.Outside.Z) < 3f,
                 ["rooms"] = c.Rooms.Count, ["tunnels_m"] = Math.Round(c.Tunnels.ConvertAll(t => t.Length).Sum()),
                 ["den"] = McpCtx.V3(new Vector3(c.Rooms[c.Den].At.X, c.Rooms[c.Den].Floor, c.Rooms[c.Den].At.Z)),
-                ["bears"] = c.Bears, ["cubs"] = c.Cubs,
+                ["bears"] = c.Bears, ["cubs"] = c.Cubs, ["filled"] = insides.Find(i => i.Cave == c)?.Full ?? false,
                 ["chasm"] = ChasmJson(c),
                 ["distance"] = Math.Round(new Vector2(c.Foot.X - p.X, c.Foot.Z - p.Z).Length()),
             };
