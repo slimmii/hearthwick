@@ -20,7 +20,7 @@ namespace Hearthwick.Net
         /// <summary>Bumped whenever a message changes shape, or the world two games share is another one (11: the halls of
         /// Emberhold and their lots; 12: the mine under them; 14: chests that hold things, and showpieces;
         /// 15: what the valley builds together); the server refuses another version.</summary>
-        public const int ProtocolVersion = 15;
+        public const int ProtocolVersion = 16;
         /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;
@@ -140,7 +140,8 @@ namespace Hearthwick.Net
         Building = 8,
         /// <summary>On the train: a car and a seat (the others seat them on their own copy of the train). In the cable car
         /// as well: the car is CableCarFeature.NetCar (250) plus the cabin, the seat the place on its bench. Drivers stand: car
-        /// 0 is the locomotive's cab, a cabin's place CableCarFeature.DriverUp / DriverDown its controls.</summary>
+        /// 0 is the locomotive's cab, a cabin's place CableCarFeature.DriverUp / DriverDown its controls. In a carriage: car
+        /// CarriagesFeature.NetCar (100) plus its number, and the seat (whoever drives it goes as its horse's rider).</summary>
         OnTrain = 16,
         /// <summary>Turning a front flip (the second jump): the others play the flip on their copy from when it is set.</summary>
         Flipping = 32,

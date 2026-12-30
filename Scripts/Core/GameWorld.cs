@@ -209,8 +209,10 @@ namespace Hearthwick.Core
                     Cam.Mode = CamMode.Follow;
                     Cam.OrbitSpin = 0;
                     Cam.Target = Player.Riding ?? Player;
+                    // (from the box of a carriage one looks at that: Carriages/CarriagesFeature.cs)
+                    if (Player.Riding is Horses.Horse { Harness: { } behind }) Cam.Target = behind;
                     Cam.TargetHeight = Player.Riding != null ? 2.0f : 1.25f;
-                    if (old != GameMode.Play) { Cam.Yaw = Player.Facing; Cam.Distance = Player.Riding != null ? 8.5f : 6.5f; Cam.Pitch = 0.3f; Cam.Snap(); }
+                    if (old != GameMode.Play) { Cam.Yaw = Player.Facing; Cam.Distance = Cam.Target is Carriages.Carriage ? Carriages.CarriagesFeature.CamDistance : Player.Riding != null ? 8.5f : 6.5f; Cam.Pitch = 0.3f; Cam.Snap(); }
                     GameInput.SetPointerLock(Cam.MouseLook);
                     break;
                 case GameMode.Build:

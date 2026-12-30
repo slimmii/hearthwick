@@ -81,7 +81,7 @@ namespace Hearthwick.Horses
             dt = waited; waited = 0f;
             Move(dt, far);
             Bend();
-            if (rider != null) Seat(rider);
+            if (rider != null && Harness == null) Seat(rider);
             Splash(dt, MoveSpeed);
         }
 

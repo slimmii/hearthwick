@@ -410,6 +410,22 @@ namespace Hearthwick.Journal
                     k.Fill(Timber, 10f, false, 0.12f, 0.64f, 0.88f, 0.64f, 0.88f, 0.75f, 0.12f, 0.75f);
                     foreach (var (x, c) in new[] { (0.3f, "#f08a2c"), (0.5f, "#8e4a94"), (0.68f, "#e0453a") }) { k.E(x, 0.58f, 0.05f, 0.05f); k.FillE(Palette.Hex(c), -40f, x, 0.58f, 0.05f, 0.05f); }
                     return true;
+                case "carriage":
+                case "carriage_box":
+                case "carriage_song":
+                    // a gig on its tall wheel, its shafts ahead; with a whip and reins on the box, or a tune
+                    k.C(0.3f, 0.34f, 0.32f, 0.56f, 0.42f, 0.62f, 0.62f, 0.62f, 0.72f, 0.54f, 0.75f, 0.42f); k.L(0.3f, 0.34f, 0.42f, 0.4f, 0.75f, 0.42f);
+                    k.C(0.72f, 0.56f, 0.66f, 0.4f, 0.74f, 0.2f, 0.84f, 0.16f); k.L(0.72f, 0.42f, 0.6f, 0.44f);
+                    k.E(0.52f, 0.7f, 0.2f, 0.2f); k.E(0.52f, 0.7f, 0.17f, 0.17f); k.E(0.52f, 0.7f, 0.035f, 0.035f);
+                    for (int i = 0; i < 5; i++) { var d = Vector2.FromAngle(Mathf.Pi * i / 5f + 0.2f) * 0.165f; k.L(0.52f - d.X, 0.7f - d.Y, 0.52f + d.X, 0.7f + d.Y); }
+                    k.C(0.34f, 0.58f, 0.22f, 0.6f, 0.12f, 0.54f, 0.03f, 0.56f); k.C(0.1f, 0.92f, 0.35f, 0.905f, 0.7f, 0.915f, 0.95f, 0.9f);
+                    if (!done) return true;
+                    if (doodle == "carriage_box") { k.C(0.56f, 0.4f, 0.4f, 0.28f, 0.22f, 0.34f, 0.04f, 0.42f); k.C(0.58f, 0.38f, 0.46f, 0.14f, 0.36f, 0.06f, 0.22f, 0.08f, 0.16f, 0.18f); }
+                    else if (doodle == "carriage_song") { k.L(0.4f, 0.28f, 0.4f, 0.08f, 0.48f, 0.11f); k.Dot(0.38f, 0.28f, 0.025f); k.L(0.58f, 0.24f, 0.58f, 0.06f, 0.66f, 0.09f); k.Dot(0.56f, 0.24f, 0.025f); k.L(0.22f, 0.24f, 0.22f, 0.08f); k.Dot(0.2f, 0.24f, 0.025f); }
+                    else { k.E(0.27f, 0.4f, 0.035f, 0.05f); k.FillE(Palette.Hex("#f2c14e"), 20f, 0.27f, 0.4f, 0.035f, 0.05f); }
+                    k.Fill(Palette.Hex("#3f8f8a"), -40f, true, 0.31f, 0.37f, 0.42f, 0.41f, 0.74f, 0.43f, 0.7f, 0.54f, 0.62f, 0.61f, 0.42f, 0.61f, 0.33f, 0.54f);
+                    k.Fill(Palette.Hex("#8a4f34"), 30f, false, 0.72f, 0.42f, 0.68f, 0.4f, 0.75f, 0.21f, 0.83f, 0.17f, 0.78f, 0.42f);
+                    return true;
                 case "on_show":
                     // a gem on its cushion on a plinth, shining
                     k.L(0.5f, 0.14f, 0.36f, 0.27f, 0.5f, 0.47f, 0.64f, 0.27f, 0.5f, 0.14f);

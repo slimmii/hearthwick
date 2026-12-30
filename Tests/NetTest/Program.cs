@@ -178,6 +178,18 @@ static class Program
         guest.Poll();
         Check(guest.Count(Msg.States) == 0, "nobody gets their own state back");
 
+        // riding along in a carriage: the last one there can be (car 100 plus its number), a seat, the guitar in their hands
+        host.Inbox.Clear();
+        guest.Send(x => { x.Begin(Msg.State); new PlayerState { X = 3, Z = 4, Pose = 9, Flags = StateFlags.Grounded | StateFlags.OnTrain, TrainCar = 200, TrainSeat = 5 }.Write(x); return x; }, false);
+        server.Pump(0.06); host.Poll();
+        if (host.Take(Msg.States) is NetReader cs)
+        {
+            cs.Int(); cs.Int();
+            var s = PlayerState.Read(cs);
+            Check((s.Flags & StateFlags.OnTrain) != 0 && s.TrainCar == 200 && s.TrainSeat == 5 && s.Pose == 9, "a seat in a carriage comes through with the state");
+        }
+        else Check(false, "the host gets the state of a guest in a carriage");
+
         // a line in the water travels with the state: the float, the phase and the fish on it
         host.Inbox.Clear();
         guest.Send(x => { x.Begin(Msg.State); new PlayerState { X = 3, Z = 4, Flags = StateFlags.Grounded | StateFlags.Fishing, FloatX = -21.25f, FloatZ = 53.5f, FishPhase = 5, FishCode = -70123, FishKind = 3, FishCm = 27 }.Write(x); return x; }, false);

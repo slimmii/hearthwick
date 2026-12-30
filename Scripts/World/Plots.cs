@@ -140,6 +140,7 @@ namespace Hearthwick.World
             var shack = Hearthwick.Shack.Model.ShackSpot.Get(hf);
             var traders = Hearthwick.Trade.Model.TraderSpots.Get(hf);
             var shops = Hearthwick.Friends.Model.Shops.Get(hf);
+            var yard = Hearthwick.Carriages.Model.CarriageYard.Get(hf);
             bool sea = AtSea(s);
             if (sea && SeaLifeProblem(x0, z0, x1, z1, hf) is Reason life) return life;
             // the rune stones (Runestones/Model/RuneStones.cs), and the ground the pad would blend into round one
@@ -167,6 +168,7 @@ namespace Hearthwick.World
                     if (shack != null && (p - shack.At).Length < Hearthwick.Shack.Model.ShackSpot.Clear + 10f) return new Reason(Loc.N("Too close to the shack on the beach"));
                     foreach (var t in traders) if ((p - t.At).Length < Hearthwick.Trade.Model.TraderSpot.Clear) return new Reason(Loc.N("Too close to a trader's wagon"));
                     foreach (var t in shops) if ((p - t.At).Length < Hearthwick.Friends.Model.ShopSpot.Clear) return new Reason(Loc.N("Too close to a shop"));
+                    if (yard?.Near(p, 6f) == true) return new Reason(Loc.N("Too close to the cartwright's yard"));
                     float h = hf.Height(p.X, p.Z);
                     lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); sum += h;
                 }

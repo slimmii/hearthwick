@@ -188,6 +188,7 @@ namespace Hearthwick.World
             if (horse != null) world.Feature<HorsesFeature>()?.Dismount();
             // out of a rowboat into the water, and the boat drifts back to its mooring (Boats/BoatsFeature.cs)
             if (p.Riding is Boat) { boatHome = world.Feature<BoatsFeature>()?.Lost(); sea = true; }
+            if (p.Riding is Carriages.Carriage) world.Feature<Carriages.CarriagesFeature>()?.GetOut();
             if (p.Riding != null) return;
             if (world.Feature<HerdingFeature>() is HerdingFeature herding)
                 foreach (var a in herding.Led.ToList()) herding.Release(a, slipped: true, quiet: true);
@@ -203,7 +204,7 @@ namespace Hearthwick.World
             if (Phase != StormPhase.None || p.Fainted || world.Feature<Caves.CavesFeature>() is { FallPhase: not Caves.CaveFallPhase.None }) return Loc.T("You are being carried already.");
             if (world.Mode != GameMode.Play) return Loc.T("Finish what you are building first.");
             if (p.Spirit != null) return Loc.T("Get back into your own body first.");
-            if (p.Carried != null || p.Riding is not (null or Horse or Boat)) return Loc.T("Get off first.");
+            if (p.Carried != null || p.Riding is not (null or Horse or Boat or Carriages.Carriage)) return Loc.T("Get off first.");
             return null;
         }
 

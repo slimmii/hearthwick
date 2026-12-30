@@ -137,7 +137,9 @@ namespace Hearthwick.Mcp
                     }
                     else p = c.Point(a, "point");
                     p += Vector3.Up * 0.1f;
-                    if (w.Player.Riding is Node3D horse) horse.GlobalPosition = p; else w.Player.Teleport(p, facing);
+                    if (w.Player.Riding is Carriages.Carriage) w.Feature<Carriages.CarriagesFeature>().GetOut();
+                    if (w.Player.Riding is Horses.Horse mount) mount.StandAt(p, facing ?? mount.Yaw, 0f);
+                    else if (w.Player.Riding is Node3D horse) horse.GlobalPosition = p; else w.Player.Teleport(p, facing);
                     if (facing.HasValue) { w.Player.Facing = facing.Value; w.Cam.Yaw = facing.Value; }
                     w.Cam.Snap();
                     await c.Frames(3);

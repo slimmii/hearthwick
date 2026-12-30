@@ -381,6 +381,8 @@ namespace Hearthwick.World
             if (Hearthwick.Dwarves.Model.HoldPlan.Get(world.HF)?.Keeps(s.X, s.Z, s.K.CollideRadius > 0f ? 4.5f : tall ? 1.5f : 0.2f) == true) return true;
             // (and off what the nereids built on their rock)
             if (Hearthwick.Nereids.Model.PalacePlan.Get(world.HF)?.Keeps(s.X, s.Z, s.K.CollideRadius > 0f ? 4.5f : tall ? 1.5f : 0.2f) == true) return true;
+            // (nor in the cartwright's yard)
+            if (Hearthwick.Carriages.Model.CarriageYard.Get(world.HF)?.Near(new P2(s.X, s.Z), s.K.CollideRadius > 0f ? 2.5f : tall ? 0.8f : 0f) == true) return true;
             // (nothing of the reeds and the bushes stands between the great water lilies and the bank one watches them from)
             if (Hearthwick.Moonlight.Model.LilyGrove.Get(world.HF) is { } grove)
             {

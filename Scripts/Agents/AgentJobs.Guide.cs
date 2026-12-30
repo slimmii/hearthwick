@@ -145,7 +145,7 @@ namespace Hearthwick.Agents
                     if (f.Nav.Busy) f.Nav.Stop("waiting for them");
                     went = false;
                     // (they stay away: back to them)
-                    if (Clock - l.Since > GuideFetch * (1 + l.Fetched) && l.Dist > 20f && l.Fetched < 3 && Named(l.Name) is { OnTrain: false } who && !InBoat(who) && !UnderMountain(who.Ground) && !UnderMountain(f.Me))
+                    if (Clock - l.Since > GuideFetch * (1 + l.Fetched) && l.Dist > 20f && l.Fetched < 3 && Named(l.Name) is { OnTrain: false, InCarriage: false } who && !InBoat(who) && !UnderMountain(who.Ground) && !UnderMountain(f.Me))
                     {
                         l.Fetched++;
                         j.Doing = $"going back for {l.Name}";

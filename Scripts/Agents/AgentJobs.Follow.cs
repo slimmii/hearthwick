@@ -208,7 +208,7 @@ namespace Hearthwick.Agents
         void KeepTrail()
         {
             if (job.Name != FollowName || Named(trailOf) is not { } who) return;
-            if (OnHorse(who) || InBoat(who) || who.OnTrain || who.Rig.Swimming) { trail.Clear(); return; }
+            if (OnHorse(who) || InBoat(who) || who.OnTrain || who.InCarriage || who.Rig.Swimming) { trail.Clear(); return; }
             var at = who.GlobalPosition;
             if (trail.Count > 0)
             {
@@ -258,7 +258,7 @@ namespace Hearthwick.Agents
         async Task<bool> UpTo(Job j, RemotePlayer who, float close)
         {
             string name = who.PlayerName;
-            bool Afoot(RemotePlayer w) => !w.OnTrain && !OnHorse(w) && !InBoat(w);
+            bool Afoot(RemotePlayer w) => !w.OnTrain && !w.InCarriage && !OnHorse(w) && !InBoat(w);
             if (!High(who.Ground) && !High(f.Me) || UnderMountain(who.Ground) || UnderMountain(f.Me) || !Afoot(who) || who.Rig.Pose == RigPose.Cliff) return false;
             if (Flat(who.Ground - f.Me) <= close && Mathf.Abs(who.Ground.Y - f.Me.Y) < 1.8f) return false;
             var last = who.Ground;
@@ -278,7 +278,7 @@ namespace Hearthwick.Agents
         static bool InBoat(RemotePlayer o) => (o.Latest.Flags & StateFlags.OnHorse) != 0 && o.Latest.Horse?.StartsWith("boat") == true;
 
         /// <summary>What was tried since they got on what they ride.</summary>
-        sealed class Trip { public double Missed, Off, Shaft; public bool Whistled; public int Mounts; }
+        sealed class Trip { public double Missed, Off, Shaft, Coach; public bool Whistled; public int Mounts; }
 
         /// <summary>On and off with them: trains, cabins, horses, the mine's lift. True: that is what one is at, there is nothing to walk.</summary>
         async Task<bool> Along(Job j, RemotePlayer who, Trip t)
@@ -286,6 +286,30 @@ namespace Hearthwick.Agents
             string name = who.PlayerName;
             var rail = W.Feature<RailwayFeature>();
             var cable = W.Feature<CableCarFeature>();
+            if (W.Feature<Carriages.CarriagesFeature>() is { } coaches)
+            {
+                // (behind them on the box, or beside them: as long as they sit in it)
+                var theirs = coaches.SeatOf(who)?.In;
+                if (P.Riding is Carriages.Carriage seat)
+                {
+                    if (seat == theirs) { j.Doing = $"riding along with {name} in the carriage"; return true; }
+                    if (Mathf.Abs(seat.MoveSpeed) < 1f) { coaches.GetOut(); await j.C.Frames(10); }
+                    else j.Doing = "getting out as soon as the carriage stands";
+                    return true;
+                }
+                if (theirs != null && coaches.FreeSeat(theirs) >= 0 && Mathf.Abs(theirs.MoveSpeed) < 1f && Flat(theirs.GlobalPosition - f.Me) < 40f && Clock > t.Coach)
+                {
+                    f.Nav.Stop("to the carriage");
+                    if (P.Riding is Horse) { W.Feature<HorsesFeature>()?.Dismount(); await j.C.Frames(10); }
+                    j.Doing = $"getting into the carriage with {name}";
+                    bool Waits() => GodotObject.IsInstanceValid(theirs) && coaches.FreeSeat(theirs) >= 0 && Mathf.Abs(theirs.MoveSpeed) < 1f;
+                    if (P.Riding == null && await Walk(j, () => theirs.InteractPoint, theirs.InteractRadius * 0.8f, "the carriage", Waits, most: 30) == null && Waits()) coaches.GetIn(theirs);
+                    // (it drove off, or there is no way to it: after it on foot or on horseback, and try again later)
+                    if (P.Riding == null) t.Coach = Clock + 6;
+                    await j.C.Frames(10);
+                    return true;
+                }
+            }
             bool inCabin = who.OnTrain && who.Latest.TrainCar >= CableCarFeature.NetCar, onTrain = who.OnTrain && !inCabin;
 
             if (P.Riding is TrainCar or CableCabin)

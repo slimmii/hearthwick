@@ -372,6 +372,19 @@ namespace Hearthwick.Net
                 s.TrainCar = (byte)(CableCar.CableCarFeature.NetCar + cab.Index);
                 s.TrainSeat = (byte)cable.Place;
             }
+            // (in a carriage: the same, the car being CarriagesFeature.NetCar + its number; on its box they go as the horse's rider, and
+            // from there every game puts them on its own copy of it: Carriages/CarriagesFeature.cs)
+            if (p.Riding is Carriages.Carriage coach && world.Feature<Carriages.CarriagesFeature>() is { } coaches)
+            {
+                s.Flags |= StateFlags.OnTrain;
+                s.TrainCar = (byte)(Carriages.CarriagesFeature.NetCar + coach.Entry.Number);
+                s.TrainSeat = (byte)coaches.Seat;
+            }
+            if (p.Riding is Horses.Horse { Harness: not null } before)
+            {
+                var saddle = before.GlobalPosition + Vector3.Up * (Horses.Horse.SeatHeight - p.Rig.SeatHeight) + new Vector3(-Mathf.Sin(before.Yaw), 0, -Mathf.Cos(before.Yaw)) * 0.08f;
+                (s.X, s.Y, s.Z, s.Facing) = (saddle.X, saddle.Y, saddle.Z, before.Yaw);
+            }
             if (world.Mode is GameMode.Build or GameMode.Plot) s.Flags |= StateFlags.Building;
             // a line out: the float, the phase and the fish, so the others see the rod, the float and the catch
             if (Fishing.FishingFeature.Current?.NetState is { Phase: not Fishing.FishPhase.None } line)
@@ -780,7 +793,7 @@ namespace Hearthwick.Net
             ["join_address"] = JoinAddress,
             ["players"] = new JsonArray(remotes.Values.Select(r => (JsonNode)new JsonObject
             {
-                ["id"] = r.Id, ["name"] = r.PlayerName, ["position"] = r.HasState ? McpCtx.V3(r.GlobalPosition) : null, ["on_train"] = r.OnTrain,
+                ["id"] = r.Id, ["name"] = r.PlayerName, ["position"] = r.HasState ? McpCtx.V3(r.GlobalPosition) : null, ["on_train"] = r.OnTrain, ["in_carriage"] = r.InCarriage ? r.Latest.TrainCar - Carriages.CarriagesFeature.NetCar : null,
                 ["pose"] = r.Rig.Pose.ToString(), ["horse"] = string.IsNullOrEmpty(r.Latest.Horse) ? null : r.Latest.Horse, ["building"] = r.Building,
             }).ToArray()),
             ["locks"] = new JsonObject(locks.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode)(kv.Value == myId ? "me" : remotes.TryGetValue(kv.Value, out var rp) ? rp.PlayerName : kv.Value.ToString())))),

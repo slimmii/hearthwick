@@ -779,6 +779,26 @@ README.md has the overview, controls and the extension points.
   it). Deeds `hop`, `sheepdog`, `flutter`. Birds, butterflies and fish are not hoppable. MCP: `hop_list`, `hop` (`id` or
   `kind`, `teleport`), `hop_act` (`call`, `graze`, `rest`, `on`), `hop_back` (`now`), `game_state.hop`; then
   `input_hold` move_* walks it.
+- **Carriages** (`Carriages/`): bought with coins from Axel, the cartwright, whose yard lies by the King's Road (E: `CarriageScreen.cs`), hitched to a
+  horse of one's own (T by it), driven from the box; whoever likes gets in behind (E), and everybody in one may play the guitar on the way (G).
+  - `Model/` is engine-free. `CarriageKinds.cs`: the three kinds (gig, wagon, landau: price, seats, wheels, `Cruise` / `Fast`) and the paints; a new
+    kind is an entry there and a case in `CarriageMeshes`. `Towing.cs`: how the wheels go after the horse. `CarriageBook.cs`: who owns which (by a
+    `Bag.Key`, `Each` 3, `Most` 100: the number goes over the net in a byte with `NetCar` 100, and is used again). `CarriageYard.cs`: the yard from the seed
+    and the ground; the world plan, plants, plots and brooks keep off it.
+  - *Who sits where*: whoever drives is the horse's rider (`p.Riding` the `Horse`, whose `Harness` is the carriage) and only sits on the box
+    (`OnBox`), so reins, wading, auto-run and the net are the horse's. Whoever rides along has `p.Riding` the `Carriage`, and goes over the net as on the
+    train (`StateFlags.OnTrain`, car `NetCar` + its number, the seat): ask `RemotePlayer.OnTrain`, `InCarriage`, `Rides`, never the bare flag. The owner drives,
+    others while the owner sits in it (`MayDrive`).
+  - The authority keeps the book, saved with the world (requests `carriage_do`: buy, bring, sell, hitch, unhitch; events `carriage_did` to who asked,
+    `carriages` with all of it). Coins leave the purse when asked for and come back if refused. **Where a hitched one is nobody sends**: every game draws it after
+    its own copy of the horse (`Carriage.Step`, in `_Process` once all have moved; `Pull` in the game that drives, where it bumps into things and other carriages).
+  - A horse farther off walks up to be hitched and backs in; one that finds no way is put there. A teleport has the carriage behind the horse at once.
+    Whatever carries the player off (train, cable car, storm, chasm, teleport) calls `CarriagesFeature.GetOut` first.
+  - Looks: `CarriageMeshes.cs`, `.Four.cs`, `CartwrightMeshes.cs` (the workshop; its `Solid` boxes are what one bumps into). Sketched in
+    `tools/blender_sketch/carriage.py` and `cartwright.py` (headless). Deeds `cartwright`, `carriage`, `carriage_ride`, `carriage_song`.
+    `Tests/ModelTest -- --carriages` (`--seeds=a-b`) puts the yard down and drives every kind; run it after touching the roads by Hearthwick or the towing.
+    AI players get in after whom they follow (`AgentJobs.Follow.cs`). MCP `carriage_list`, `carriage_buy` (`kind`, `paint`, `go`), `carriage_hitch` (`number`, `horse`,
+    `off`), `carriage_board` (`number`, `drive`, `seat`), `carriage_leave`, `carriage_keep` (`do`: bring, sell), `carriage_open`, `game_state.carriages`.
 - **Rowboats** (`Boats/`): one moored on each kind of water from the seed and the generated ground
   (`Model/Moorings.cs`, engine-free: the lake dock, the port's pier, a river or lake by each town, one across the lake,
   the coast every 260 m; each on deep enough water by a walkable bank, off roads, lots and sites, out of the storm), a

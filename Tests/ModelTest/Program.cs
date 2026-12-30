@@ -228,6 +228,7 @@ static partial class Program
             Console.WriteLine(bad == 0 ? "every seed has its rune stones" : $"{bad} seeds do not");
             return bad == 0 ? 0 : 1;
         }
+        if (args.Contains("--carriages")) return CarriageYards(args, seed);
         if (args.Contains("--friends"))
         {
             // the town shops: one in every town, where, what they sell, and what is wrong with them
@@ -418,6 +419,7 @@ static partial class Program
         BagTest();
         MarketChecks();
         FriendChecks();
+        CarriageChecks();
         MoonChecks();
         SwapChecks();
         NotebookChecks();

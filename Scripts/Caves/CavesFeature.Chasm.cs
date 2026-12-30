@@ -90,6 +90,7 @@ namespace Hearthwick.Caves
             var p = world.Player;
             fellWith = p.Riding as Horse;
             if (fellWith != null) world.Feature<HorsesFeature>()?.Dismount();
+            if (p.Riding is Carriages.Carriage) world.Feature<Carriages.CarriagesFeature>()?.GetOut();
             if (world.Feature<HerdingFeature>() is HerdingFeature herding)
                 foreach (var a in herding.Led.ToList()) herding.Release(a, slipped: true, quiet: true);
             fellIn = c;

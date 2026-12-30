@@ -25,7 +25,12 @@ namespace Hearthwick.Net
         public bool HasState => samples.Count > 0;
         /// <summary>In build or plot mode (standing by a lot).</summary>
         public bool Building => (Latest.Flags & StateFlags.Building) != 0;
-        public bool OnTrain => (Latest.Flags & StateFlags.OnTrain) != 0;
+        /// <summary>On the train or in the cable car (the same flag has whoever sits in a carriage: InCarriage).</summary>
+        public bool OnTrain => (Latest.Flags & StateFlags.OnTrain) != 0 && !Carriages.CarriagesFeature.IsNetCar(Latest.TrainCar);
+        /// <summary>In a carriage behind its driver: Carriages/CarriagesFeature.cs puts them in it (Latest.TrainCar says in which, TrainSeat where).</summary>
+        public bool InCarriage => (Latest.Flags & StateFlags.OnTrain) != 0 && Carriages.CarriagesFeature.IsNetCar(Latest.TrainCar);
+        /// <summary>The horse they ride (with a carriage behind it they sit on its box), or null.</summary>
+        public Horse Rides => horse != null && IsInstanceValid(horse) ? horse : null;
 
         // (as the living world sees them: Core/SharedWorld.cs)
         public int NetId => Id;
@@ -155,6 +160,7 @@ namespace Hearthwick.Net
             if (rt >= b.T) { a = b; t = 0f; }
             Place(a.S, b.S, t);
             if (OnTrain) Seat(Latest);
+            else if (InCarriage || Rides?.Harness != null) Seats.Release(this);
             else OnSeat();
             Line(Latest);
         }

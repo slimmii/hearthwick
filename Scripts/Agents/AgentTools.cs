@@ -156,6 +156,8 @@ namespace Hearthwick.Agents
                 l.Add(new Place("trader", t.Trader.Name, "trader_" + t.Trader.Id, G(t.ToWorld(Trade.Model.TraderSpot.Customer)), $"{t.Trader.Trade}: buys what you find (trader_list, trader_sell)"));
             foreach (var gs in Friends.Model.Shops.Get(w.HF))
                 l.Add(new Place("shop", $"{gs.Town.Name} shop", gs.Id, G(gs.ToWorld(Friends.Model.ShopSpot.Customer)), $"{gs.Name} sells gifts, herbs and bigger bags for coins (shop_list, shop_buy); gifts are for the friendship of villagers and residents (friend_list, gift_give), herbs for cooking at a fire (cook_state, cook)"));
+            if (w.Feature<Carriages.CarriagesFeature>() is { Yard: not null } cy)
+                l.Add(new Place("shop", $"{Carriages.Model.CarriageYard.Cartwright}, the cartwright", "cartwright", cy.YardFront(), "sells carriages that a horse of yours draws and that take others along (carriage_list, carriage_buy)"));
             foreach (var b in w.Feature<Trade.NoticeFeature>()?.Sheets ?? Array.Empty<Trade.NoticeSheet>())
                 if (b.Town != null) l.Add(new Place("notice board", $"{b.Town.Name} notice board", "notices_" + b.Town.Id, b.Front, "says what a trader pays triple for today: notice_read"));
             l.Add(new Place("landmark", "the lake", "lake", G(WorldLayout.LakeCenter), "water: fish here"));
@@ -239,7 +241,8 @@ namespace Hearthwick.Agents
                         ["mode"] = w.Mode.ToString(),
                     };
                     if (p.Swimming) mine["swimming"] = true;
-                    if (p.Riding is Horse h) mine["riding"] = "horse " + h.Look.Name;
+                    if (p.Riding is Horse h) mine["riding"] = h.Harness != null ? $"driving a carriage behind {h.Look.Name}" : "horse " + h.Look.Name;
+                    else if (p.Riding is Carriages.Carriage) mine["riding"] = "a carriage";
                     else if (p.Riding is Trains.TrainCar) mine["riding"] = "the train";
                     else if (p.Riding is CableCar.CableCabin) mine["riding"] = "the cable car";
                     if (p.Seated != null) mine["sitting"] = true;
@@ -279,6 +282,8 @@ namespace Hearthwick.Agents
                             if (o.HasState) Add("player", o.PlayerName, o.GlobalPosition, j =>
                             {
                                 if (o.OnTrain) j["doing"] = "on the train";
+                                else if (o.InCarriage) j["doing"] = "in a carriage";
+                                else if (o.Rides?.Harness != null) j["doing"] = "driving a carriage";
                                 else if (!string.IsNullOrEmpty(o.Latest.Horse)) j["doing"] = "riding";
                                 else if (o.Building) j["doing"] = "building";
                                 else if (o.Rig.Pose != RigPose.Normal) j["doing"] = o.Rig.Pose.ToString().ToLowerInvariant();
@@ -516,7 +521,7 @@ namespace Hearthwick.Agents
                     var o = new JsonObject
                     {
                         ["used"] = prompt, ["mode"] = w.Mode.ToString(),
-                        ["riding"] = w.Player.Riding switch { Horse h => "horse " + h.Look.Name, Trains.TrainCar => "the train", CableCar.CableCabin => "the cable car", _ => null },
+                        ["riding"] = w.Player.Riding switch { Horse h => "horse " + h.Look.Name, Trains.TrainCar => "the train", CableCar.CableCabin => "the cable car", Carriages.Carriage => "a carriage", _ => null },
                         ["sitting"] = w.Player.Seated != null,
                         ["heard"] = new JsonArray(f.Since(before).Select(h => (JsonNode)AgentFeature.Json(h)).ToArray()),
                     };
@@ -727,6 +732,7 @@ namespace Hearthwick.Agents
                 if (a.Bool("dismount", false)) return await orig(c, a);
                 var hf = w.Feature<HorsesFeature>() ?? throw new McpToolException("no horses");
                 var h = hf.Horses.FirstOrDefault(x => x.Id == a.Str("id")) ?? hf.LastRidden ?? throw new McpToolException("which horse? (horse_list)");
+                if (h.Harness != null) throw new McpToolException("it stands before a carriage: carriage_board drives that, carriage_hitch off=true lets the horse out");
                 if (w.Player.Riding != null) hf.Dismount();
                 await f.Use(c, h, h.Look.Name);
                 await c.WaitUntil(() => w.Player.Riding == h, 4, "getting on");

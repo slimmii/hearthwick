@@ -244,6 +244,9 @@ namespace Hearthwick.World
             // the town shops' stalls (Friends/Model/Shops.cs)
             foreach (var shop in Hearthwick.Friends.Model.Shops.Get(hf))
                 foreach (var (c, r) in shop.Footprints()) Reserve(c.X, c.Z, r);
+            // the cartwright's yard (Carriages/Model/CarriageYard.cs)
+            if (Hearthwick.Carriages.Model.CarriageYard.Get(hf) is { } yard)
+                foreach (var (c, r) in yard.Footprints()) Reserve(c.X, c.Z, r);
             // the rune stones, and where one stands to touch one (Runestones/Model/RuneStones.cs)
             foreach (var st in Hearthwick.Runestones.Model.RuneStones.Get(hf))
             {

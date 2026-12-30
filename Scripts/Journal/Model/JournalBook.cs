@@ -264,6 +264,10 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "rowboat", Name = Loc.N("Oars in the water"), How = Loc.N("Rowed a boat out on the water."), Doodle = "rowboat" });
             All.Add(new Deed { Id = "boat_fish", Name = Loc.N("A catch from the boat"), How = Loc.N("Caught a fish from a rowboat."), Doodle = "boat_fish" });
             All.Add(new Deed { Id = "boat_song", Name = Loc.N("A song on the water"), How = Loc.N("Played the guitar adrift in a rowboat."), Doodle = "boat_song" });
+            All.Add(new Deed { Id = "cartwright", Name = Loc.N("Four wheels, or two"), How = Loc.N("Bought a carriage from Axel, the cartwright."), Doodle = "carriage" });
+            All.Add(new Deed { Id = "carriage", Name = Loc.N("At the reins"), How = Loc.N("Drove a carriage from its box."), Doodle = "carriage_box" });
+            All.Add(new Deed { Id = "carriage_ride", Name = Loc.N("Room for one more"), How = Loc.N("Rode along in a carriage behind its driver."), Doodle = "carriage" });
+            All.Add(new Deed { Id = "carriage_song", Name = Loc.N("A song on the road"), How = Loc.N("Played the guitar in a rolling carriage."), Doodle = "carriage_song" });
             All.Add(new Deed { Id = "first_sale", Name = Loc.N("Open for business"), How = Loc.N("Sold something to a trader."), Doodle = "coin" });
             All.Add(new Deed { Id = "wanted", Name = Loc.N("Just in time"), How = Loc.N("Brought a trader what the notice boards asked for."), Doodle = "notice" });
             All.Add(new Deed { Id = "full_purse", Name = Loc.N("A heavy purse"), How = Loc.N("Had a thousand coins at once."), Doodle = "purse" });

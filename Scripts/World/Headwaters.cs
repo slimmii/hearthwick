@@ -143,6 +143,7 @@ namespace Hearthwick.World
                 foreach (var s in stones) Disc(s.At, 11f);
                 foreach (var t in Trade.Model.TraderSpots.Get(hf)) Disc(t.At, 12f);
                 foreach (var s in Friends.Model.Shops.Get(hf)) Disc(s.At, 12f);
+                if (Carriages.Model.CarriageYard.Get(hf) is { } yard) Disc(yard.At, 16f);
                 foreach (var h in Cliffs.Herds(hf)) Disc(h.At, h.Radius + 10f);
                 foreach (var b in finds.Bushes) Disc(b.At, 5f);
                 foreach (var p in finds.Woods) Disc(p, 5f);

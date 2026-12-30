@@ -1,0 +1,85 @@
+// Dutch: the carriages (Carriages/): the cartwright and what they sell, hitching up, riding along.
+namespace Hearthwick
+{
+    public static partial class Loc
+    {
+        static readonly (string, string)[] NlCarriages =
+        {
+            // the kinds, the paints
+            ("Pony gig", "Sjees"), ("the pony gig", "de sjees"),
+            ("Light and quick, on two tall wheels. For two: you, and somebody you like.", "Licht en vlug, op twee hoge wielen. Voor twee: jij, en iemand die je graag hebt."),
+            ("Hay wagon", "Hooiwagen"), ("the hay wagon", "de hooiwagen"),
+            ("Broad and sturdy, with bales of straw to sit on. Six go along, legs dangling.", "Breed en stevig, met strobalen om op te zitten. Er kunnen er zes mee, met bengelende benen."),
+            ("Landau", "Landauer"), ("the landau", "de landauer"),
+            ("The finest there is: springs, buttoned seats face to face, gilt scrolls and two brass lamps. For six.",
+                "De mooiste die er is: met veren, gecapitonneerde banken tegenover elkaar, vergulde krullen en twee koperen lampen. Voor zes."),
+            ("Barn red", "Schuurrood"), ("Forest green", "Bosgroen"), ("Royal blue", "Koningsblauw"), ("Sea green", "Zeegroen"), ("Plum", "Pruim"), ("Rose", "Roze"),
+            // the cartwright
+            ("{0}, cartwright", "{0}, wagenmaker"),
+            ("Buy a carriage from {0}", "Koop een koets bij {0}"),
+            ("See the carriages", "Bekijk de koetsen"),
+            ("Mind the wheels! Looking for a carriage of your own?", "Pas op de wielen! Zoek je een eigen koets?"),
+            ("A horse can carry one. Give it wheels and it takes your friends along.", "Een paard draagt er één. Geef het wielen, en je vrienden kunnen mee."),
+            ("Every spoke by hand, every hub from old elm. Have a look!", "Elke spaak met de hand, elke naaf van oud iepenhout. Kijk maar eens!"),
+            ("Bring a guitar. The road is twice as short with a song.", "Neem een gitaar mee. Met een liedje is de weg half zo lang."),
+            ("She's yours! Call your horse and hitch it up. Mind the corners.", "Hij is van jou! Roep je paard en span het in. Let op in de bochten."),
+            ("There she stands, wheels greased and all.", "Daar staat hij, met gesmeerde wielen en al."),
+            ("I'll find her a good home.", "Ik zoek er een goed thuis voor."),
+            // their page
+            ("{0}'s carriages", "De koetsen van {0}"),
+            ("New from the workshop", "Nieuw uit de werkplaats"),
+            ("Your carriages", "Jouw koetsen"),
+            ("for {0}", "voor {0}"),
+            ("behind {0}", "achter {0}"),
+            ("in the shed", "in de schuur"),
+            ("in the yard", "op het erf"),
+            ("{0:0} m away", "{0:0} m hiervandaan"),
+            ("buy it", "kopen"),
+            ("Bring it to the yard", "Breng hem naar het erf"),
+            ("Sell it: {0} coins", "Verkopen: {0} munten"),
+            ("Really sell it?", "Echt verkopen?"),
+            ("Seats: {0}, the driver's among them. Any horse of yours can draw it: stand by it and press {1}. Whoever sits in it can play the guitar on the way.",
+                "Plaatsen: {0}, die van de koetsier meegeteld. Elk paard van jou kan hem trekken: ga erbij staan en druk op {1}. Wie erin zit, kan onderweg gitaar spelen."),
+            // by one, and in it
+            ("Your {0}", "Jouw {0}"),
+            ("Drive {0}", "{0} mennen"),
+            ("Get into {0}", "Instappen in {0}"),
+            ("Get out", "Uitstappen"),
+            ("Get down", "Afstappen"),
+            ("Sit in the back", "Achterin zitten"),
+            ("Hitch up", "Inspannen"),
+            ("Hitch up a horse", "Een paard inspannen"),
+            ("Hitch up {0}", "{0} inspannen"),
+            ("Hitch {0} to {1}", "{0} voor {1} spannen"),
+            ("Unhitch", "Uitspannen"),
+            ("Unhitch the horse", "Het paard uitspannen"),
+            ("You have the reins! W to go, Shift faster, G plays the guitar. The horse knows the way.", "Jij hebt de teugels! W om te rijden, Shift voor sneller, G om gitaar te spelen. Het paard kent de weg."),
+            ("In {0}. G plays the guitar, E gets out.", "In {0}. Met G speel je gitaar, met E stap je uit."),
+            ("{0} is on the way to the shafts", "{0} komt eraan om ingespannen te worden"),
+            // why not
+            ("It stands in the cartwright's shed", "Hij staat in de schuur van de wagenmaker"),
+            ("Somebody rides that horse", "Er rijdt iemand op dat paard"),
+            ("Somebody sits in it", "Er zit iemand in"),
+            ("That horse has a carriage behind it already", "Dat paard heeft al een koets achter zich"),
+            ("That is somebody else's carriage", "Die koets is van iemand anders"),
+            ("The yard is full: come back in a moment", "Het erf staat vol: kom zo nog eens terug"),
+            ("There are as many carriages on the roads as they can take", "Er rijden zoveel koetsen als de wegen aankunnen"),
+            ("There is a horse before it already", "Er staat al een paard voor"),
+            ("There is no horse before it", "Er staat geen paard voor"),
+            ("You have no horse near here. Whistle for it first", "Je hebt hier geen paard in de buurt. Fluit er eerst een"),
+            ("You have three already: sell one first", "Je hebt er al drie: verkoop er eerst een"),
+            ("Too close to the cartwright's yard", "Te dicht bij het erf van de wagenmaker"),
+            ("Sit down by a campfire, in a boat or in a carriage to play.", "Ga bij een kampvuur, in een boot of in een koets zitten om te spelen."),
+            // the map, the journal
+            ("The cartwright, your carriages: wheels", "De wagenmaker, jouw koetsen: wielen"),
+            ("Four wheels, or two", "Vier wielen, of twee"),
+            ("Bought a carriage from Axel, the cartwright.", "Een koets gekocht bij Axel, de wagenmaker."),
+            ("At the reins", "Aan de teugels"),
+            ("Drove a carriage from its box.", "Een koets gemend vanaf de bok."),
+            ("Room for one more", "Er kan er nog een bij"),
+            ("Rode along in a carriage behind its driver.", "Meegereden in een koets, achter de koetsier."),
+            ("A song on the road", "Een lied onderweg"),
+            ("Played the guitar in a rolling carriage.", "Gitaar gespeeld in een rijdende koets."),
+        };
+    }
+}

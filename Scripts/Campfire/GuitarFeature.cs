@@ -89,11 +89,14 @@ namespace Hearthwick.Campfire
         {
             var p = world.Player;
             // (in a rowboat, adrift: Boats/BoatsFeature.cs lets it drift when the guitar comes out)
-            if (p.Riding is Boats.Boat) return p.Fainted ? Loc.N("Not now.") : null;
-            if (fires?.SeatFire(p) is not Fire f || !p.Sitting) return Loc.N("Sit down by a campfire, or in a boat, to play.");
+            // (or in a carriage, its driver too: the horse knows the way, Carriages/CarriagesFeature.cs)
+            if (p.Riding is Boats.Boat || InCarriage) return p.Fainted ? Loc.N("Not now.") : null;
+            if (fires?.SeatFire(p) is not Fire f || !p.Sitting) return Loc.N("Sit down by a campfire, in a boat or in a carriage to play.");
             if (!f.Lit(fires.Now)) return Loc.N("Light the fire first.");
             return null;
         }
+
+        bool InCarriage => world.Feature<Carriages.CarriagesFeature>()?.Aboard != null;
 
         public void Play(bool on)
         {
@@ -107,14 +110,15 @@ namespace Hearthwick.Campfire
         {
             float dt = Mathf.Min((float)delta, 0.1f);
             var p = world.Player;
-            bool boat = p.Riding is Boats.Boat;
-            if (world.Mode == GameMode.Play && !GameInput.Typing && GameInput.JustPressed(GameInput.Emote) && (boat || fires?.SeatFire(p) != null))
+            bool boat = p.Riding is Boats.Boat, carriage = InCarriage;
+            if (world.Mode == GameMode.Play && !GameInput.Typing && GameInput.JustPressed(GameInput.Emote) && (boat || carriage || fires?.SeatFire(p) != null))
                 Play(!p.Strumming);
-            if (p.Strumming && !p.Sitting && !boat) p.Strumming = false;
+            if (p.Strumming && !p.Sitting && !boat && !carriage) p.Strumming = false;
             if (p.Strumming)
             {
                 played += dt;
-                if (played > DeedAfter) world.Feature<Journal.JournalFeature>()?.Deed(boat ? "boat_song" : "campfire_song");
+                // (in a carriage it is a deed of its own: CarriagesFeature.Deeds)
+                if (played > DeedAfter && !carriage) world.Feature<Journal.JournalFeature>()?.Deed(boat ? "boat_song" : "campfire_song");
             }
             else played = 0f;
 
@@ -161,11 +165,8 @@ namespace Hearthwick.Campfire
                 AddChild(g.Guitar); AddChild(g.Sound);
                 playing[who] = g;
             }
-            // the guitar on the lap, the sound from its middle
-            var at = rig.BodyTransform * CharacterRig.GuitarAt;
-            g.Guitar.GlobalTransform = at;
+            Settle(rig, g);
             g.Guitar.Visible = true;
-            g.Sound.GlobalPosition = at.Origin;
             if (!g.Sound.Playing && Song is AudioStreamWav s) { g.Sound.Stream = s; g.Sound.Play(0f); }
             g.Level = Mathf.MoveToward(g.Level, 1f, dt / FadeIn);
             Loudness(g);
@@ -176,6 +177,20 @@ namespace Hearthwick.Campfire
             rig.GuitarString = str;
             float fret = GuitarSong.ChordAt(t + 0.15) switch { "Em7" => 0.2f, "G" => 0.35f, "Cadd9" => 0.5f, "Am7" => 0.6f, _ => 0.75f };
             rig.GuitarFret = Mathf.MoveToward(rig.GuitarFret, fret, dt * 2.5f);
+        }
+
+        /// <summary>The guitar on the lap, the sound from its middle.</summary>
+        static void Settle(CharacterRig rig, Player g)
+        {
+            var at = rig.BodyTransform * CharacterRig.GuitarAt;
+            g.Guitar.GlobalTransform = at;
+            g.Sound.GlobalPosition = at.Origin;
+        }
+
+        /// <summary>Whoever plays was moved since (they ride in a carriage): their guitars go along.</summary>
+        public void Settle()
+        {
+            foreach (var (who, g) in playing) if (!g.Away && who.Present && GodotObject.IsInstanceValid(who.Rig)) Settle(who.Rig, g);
         }
 
         static void Loudness(Player g) => g.Sound.VolumeDb = g.Level <= 0.001f ? -80f : Volume + Mathf.LinearToDb(g.Level);
@@ -202,7 +217,7 @@ namespace Hearthwick.Campfire
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.Add("guitar_play", "Brings out the guitar and plays the campfire tune (as G sitting on a log of a burning fire), or puts it away " +
+            r.Add("guitar_play", "Brings out the guitar and plays the campfire tune (as G sitting on a log of a burning fire, in a boat or in a carriage), or puts it away " +
                 "(on=false). sit=true first sits the player on a free log of the nearest burning fire. `hold` tries another place for the guitar " +
                 "on the lap (the hips' frame: x, y, z, yaw, roll, tilt, and size) until the game restarts. Returns the guitar state (as game_state.guitar).",
                 S.Object(("on", S.Bool("Play (default true) or put it away.")), ("sit", S.Bool("Sit by the nearest burning fire first (teleports).")),

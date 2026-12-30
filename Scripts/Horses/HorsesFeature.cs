@@ -176,7 +176,7 @@ namespace Hearthwick.Horses
         public void Mount(Horse h)
         {
             var p = world.Player;
-            if (p.Riding != null || h.Rider != null) return;
+            if (p.Riding != null || h.Rider != null || h.Puppet) return;
             p.Riding = h;
             p.CollisionLayer = 0;
             p.CollisionMask = 0;
@@ -192,6 +192,8 @@ namespace Hearthwick.Horses
             world.Cam.TargetHeight = 2.0f;
             world.Cam.Distance = 8.5f;
             world.Cam.Yaw = h.Yaw;
+            // (between the shafts of a carriage: one sits on its box)
+            if (h.Harness is { } behind) { world.Feature<Carriages.CarriagesFeature>().OnBox(p, behind); return; }
             Events.Emit(Events.Mounted, h);
             world.Toast(Loc.F("Riding {0}! W to go, Shift to gallop, E to get off.", h.Look.Name));
         }
@@ -200,6 +202,11 @@ namespace Hearthwick.Horses
         {
             var p = world.Player;
             if (p.Riding is not Horse h) return;
+            // (from the box of a carriage: beside that)
+            var down = h.Harness is { } box && IsInstanceValid(box) ? box.Beside(0) : (Vector3?)null;
+            p.Strumming = false;
+            p.Rig.RowGripL = p.Rig.RowGripR = null;
+            p.Rig.RowLean = 0f;
             h.SetRider(null);
             h.Settle();
             p.Riding = null;
@@ -207,7 +214,7 @@ namespace Hearthwick.Horses
             p.Rig.RideBounce = 0;
             p.CollisionLayer = Terrain.LayerPlayer;
             p.CollisionMask = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerCreature | Terrain.LayerProp | Terrain.LayerHidden;
-            p.Teleport(Beside(h), h.Yaw);
+            p.Teleport(down ?? Beside(h), h.Yaw);
             world.Cam.Target = p;
             world.Cam.TargetHeight = 1.25f;
             world.Cam.Distance = 6.5f;
@@ -254,13 +261,13 @@ namespace Hearthwick.Horses
         {
             var p = world.Player;
             if (p.Fainted) yield break;
-            if (p.Riding is Horse)
+            if (p.Riding is Horse { Harness: var behind })
             {
                 yield return PlayerAction.Keys(Loc.T("Faster / slower"), ActionSlot.Move, 0, GameInput.Forward, GameInput.Back);
                 yield return PlayerAction.Keys(Loc.T("Steer"), ActionSlot.Move, 1, GameInput.Left, GameInput.Right);
-                yield return PlayerAction.Key(GameInput.Sprint, Loc.T("Gallop"), ActionSlot.Move, 2);
-                yield return PlayerAction.Key(GameInput.Jump, Loc.T("Jump"), ActionSlot.Move, 3);
-                if (world.Focus == null) yield return PlayerAction.Key(GameInput.Interact, Loc.T("Get off the horse"), ActionSlot.Context, 40);
+                yield return PlayerAction.Key(GameInput.Sprint, behind != null ? Loc.T("Faster") : Loc.T("Gallop"), ActionSlot.Move, 2);
+                if (behind == null) yield return PlayerAction.Key(GameInput.Jump, Loc.T("Jump"), ActionSlot.Move, 3);
+                if (world.Focus == null) yield return PlayerAction.Key(GameInput.Interact, behind != null ? Loc.T("Get down") : Loc.T("Get off the horse"), ActionSlot.Context, 40);
                 yield break;
             }
             if (p.Riding != null || p.OnCliff || p.OnLadder != null) yield break;

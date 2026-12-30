@@ -80,6 +80,26 @@ namespace Hearthwick.Horses
         /// <summary>Ridden by another player (multiplayer): placed by their game's updates (PuppetTo), no will of its own.</summary>
         public bool Puppet;
 
+        // ---- before a carriage (Carriages/Carriage.cs)
+
+        /// <summary>The carriage behind it: it goes no faster and turns no quicker than that allows, does not jump and does not stroll off; whoever
+        /// rides it sits on the box.</summary>
+        public Carriages.Carriage Harness;
+        /// <summary>Another game moves it.</summary>
+        public bool Elsewhere => Puppet || SharedWorld.Follower && Rider == null;
+
+        /// <summary>Stands there (the shafts say so); on: how fast it goes meanwhile, null leaves that.</summary>
+        public void StandAt(Vector3 p, float yaw, float? on)
+        {
+            GlobalPosition = p;
+            Yaw = yaw;
+            if (on is float v) { speed = v; held = 1f; }
+            Face();
+        }
+
+        /// <summary>The ring on its back a carriage's rein runs through, on that side.</summary>
+        public Vector3 ReinRing(int side) => rig.GlobalTransform * V(frame.Now(HorseFrame.Loin, new System.Numerics.Vector3(side * 0.13f, 1.52f, -0.34f)));
+
         public void PuppetTo(Vector3 pos, float yaw, float spd)
         {
             GlobalPosition = pos;
@@ -147,7 +167,7 @@ namespace Hearthwick.Horses
         public string InteractPrompt => Loc.F("Ride {0}", Look.Name);
         public string InteractTitle => Look.Name;
         public string InteractVerb => Loc.T("Ride");
-        public bool CanInteract(PlayerCharacter p) => Rider == null && p.Riding == null && !Puppet;
+        public bool CanInteract(PlayerCharacter p) => Harness == null && Rider == null && p.Riding == null && !Puppet;
         public void Interact(PlayerCharacter p) => GameWorld.Current.Feature<HorsesFeature>()?.Climb(this);
 
         public void SetRider(PlayerCharacter p)
@@ -189,6 +209,8 @@ namespace Hearthwick.Horses
             if (Puppet) return;
             float dt = (float)delta;
             if (SharedWorld.Follower && Rider == null) { FollowNet(dt); return; }
+            if (Harness is { Backing: true }) { Harness.BackHorse(this, dt); return; }
+            var from = GlobalPosition; float fromYaw = Yaw;
             stateTime += dt;
             float want = 0f, turn = 0f;
             var w = GameWorld.Current;
@@ -210,7 +232,7 @@ namespace Hearthwick.Horses
                         fwd = 1f;
                     }
                     turn = rein ?? -steer * rate * (Mathf.Abs(speed) > 0.3f || fwd != 0 ? 1f : 0.7f);
-                    if (ctl && GameInput.JustPressed(GameInput.Jump) && IsOnFloor()) Velocity = new Vector3(Velocity.X, 6.8f, Velocity.Z);
+                    if (ctl && Harness == null && GameInput.JustPressed(GameInput.Jump) && IsOnFloor()) Velocity = new Vector3(Velocity.X, 6.8f, Velocity.Z);
                     break;
                 }
                 case HorseState.Follow:
@@ -232,7 +254,7 @@ namespace Hearthwick.Horses
                     else if (off > 0.25f) want = Math.Min(want, TrotSpeed);
                     if (way.ToNext < Math.Max(3f, speed * 1.2f))
                         want = Math.Min(want, way.Bend > 1.0f ? WalkSpeed : way.Bend > 0.5f ? TrotSpeed : want);
-                    if (way.Hop && IsOnFloor()) Velocity = new Vector3(Velocity.X, 6.8f, Velocity.Z);
+                    if (way.Hop && Harness == null && IsOnFloor()) Velocity = new Vector3(Velocity.X, 6.8f, Velocity.Z);
                     break;
                 }
                 case HorseState.Wander:
@@ -247,7 +269,7 @@ namespace Hearthwick.Horses
                 case HorseState.Graze:
                     if (stateTime > 4f + rnd.NextDouble() * 6f)
                     {
-                        if (Owned && Home == Vector3.Zero) { State = HorseState.Idle; stateTime = 0; break; }
+                        if (Owned && Home == Vector3.Zero || Harness != null) { State = HorseState.Idle; stateTime = 0; break; }
                         float a = (float)(rnd.NextDouble() * Mathf.Tau), r = (float)Math.Sqrt(rnd.NextDouble()) * HomeRadius;
                         target = Home + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
                         State = rnd.NextDouble() < 0.7 ? HorseState.Wander : HorseState.Graze;
@@ -256,6 +278,13 @@ namespace Hearthwick.Horses
                     break;
             }
             if (State != HorseState.Follow) way = null;
+            // a carriage behind it: at a trot, or as fast as that goes, and round no corner quicker than it follows
+            if (Harness != null)
+            {
+                want = Mathf.Clamp(want, -1.2f, want > CanterSpeed + 0.1f ? Harness.Kind.Fast : Harness.Kind.Cruise);
+                float most = Carriages.Model.Towing.Turn(speed);
+                turn = Mathf.Clamp(turn, -most, most);
+            }
             // wading: the deeper the water at its hooves, the slower, down to a walk with the water at its chest
             float wading = WaterHere(w);
             if (wading > 0.35f) want = Math.Sign(want) * Math.Min(Math.Abs(want), Mathf.Lerp(CanterSpeed, WalkSpeed, Mathf.Clamp((wading - 0.35f) / 0.8f, 0f, 1f)));
@@ -293,9 +322,10 @@ namespace Hearthwick.Horses
                 float ex = Math.Clamp(q.X, -WorldLayout.HalfSize + m, WorldLayout.HalfSize - m), ez = Math.Clamp(q.Z, WorldLayout.MinZ + m, WorldLayout.MaxZ - m);
                 if (ex != q.X || ez != q.Z) { GlobalPosition = new Vector3(ex, q.Y, ez); speed = 0f; }
             }
+            if (Harness != null && Rider != null) Harness.Pull(this, from, fromYaw, dt);
             Face();
-            // the rider sits in the saddle
-            if (Rider != null)
+            // the rider sits in the saddle (or on the box of the carriage behind it: CarriagesFeature.cs)
+            if (Rider != null && Harness == null)
             {
                 var seat = GlobalPosition + Vector3.Up * (SeatHeight - Rider.Rig.SeatHeight) + forward * 0.08f;
                 Rider.GlobalPosition = seat;
