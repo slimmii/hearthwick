@@ -91,7 +91,7 @@ namespace Hearthwick.Agents
         }
 
         /// <summary>By the lift to an end of it (0 the city, 1 the mine): rings for it if it is away, walks in, pulls the lever.</summary>
-        async Task Lift(Job j, MineFeature m, int to)
+        async Task Lift(Job j, MineFeature m, int to, Func<bool> all = null)
         {
             int from = 1 - to;
             j.Doing = to == 1 ? "on the way down in the lift" : "on the way up in the lift";
@@ -109,6 +109,9 @@ namespace Hearthwick.Agents
                 if (await Walk(j, () => m.LiftSpot(from, true), 0.8f, "the lift", () => m.LiftIsAt(from)) is string away) { if (away == "it is gone") continue; throw new McpToolException("could not walk into the lift: " + away); }
                 await j.C.Frames(6);
                 if (!m.PlayerInCage) continue;
+                // (whoever comes along steps in first)
+                if (all != null) await j.C.WaitUntil(() => all() || !m.PlayerInCage || m.Running, 90, "them to step into the lift");
+                if (m.Running) { await j.C.WaitUntil(() => !m.Running, 30, "the lift"); await j.C.Frames(10); if (m.PlayerIn == (to == 1)) return; continue; }
                 if (m.PullLever() is string why) throw new McpToolException(why);
                 await j.C.Frames(5);
                 await j.C.WaitUntil(() => !m.Running, 30, "the lift");

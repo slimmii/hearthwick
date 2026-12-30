@@ -1,5 +1,6 @@
 // Jobs: things an agent sets its player to do for a while by itself (docs/agents.md), so that what takes a player no thought takes the
-// agent no steps: gather (AgentJobs.Gather.cs), fish (.Fish.cs), mine (.Mine.cs) and follow_player (.Follow.cs). A job is done with the same legs, hands and keys as
+// agent no steps: gather (AgentJobs.Gather.cs), fish (.Fish.cs), mine (.Mine.cs), follow_player (.Follow.cs), guide_player (.Guide.cs), climb_to (.Climb.cs)
+// and glide_to (.Glide.cs). A job is done with the same legs, hands and keys as
 // the agent's own steps: it walks (Navigator), swims, rows and digs, and it knows no more than the agent's other tools tell.
 //
 // A job goes on in the game after its tool has answered. The tool waits for it, but not for ever: until it is done, until wait_s, or
@@ -39,6 +40,8 @@ namespace Hearthwick.Agents
             public readonly JsonObject More = new();
             /// <summary>What went wrong on the way and may matter, once each.</summary>
             public readonly List<string> Notes = new();
+            /// <summary>Something the agent had better know now (the tool stops waiting for it), told once.</summary>
+            public string Call;
             /// <summary>Why it ended (null: it goes on), and whether that is what was asked for.</summary>
             public string Ended;
             public bool Done;
@@ -149,6 +152,7 @@ namespace Hearthwick.Agents
             foreach (var (k, v) in j.More) o[k] = v?.DeepClone();
             o["seconds"] = (Godot.Time.GetTicksMsec() - j.Since) / 1000;
             if (j.Notes.Count > 0) o["notes"] = new JsonArray(j.Notes.Select(n => (JsonNode)n).ToArray());
+            if (j.Call != null) { if (j.Ended == null) o["attention"] = j.Call; j.Call = null; }
             if (j.Ended == null)
                 o["note"] = spoken ? $"someone spoke to you (see chat); the job goes on: say to answer, {j.Name} with no arguments waits for it again, stop ends it"
                     : $"it goes on by itself: {j.Name} with no arguments waits for it, stop ends it, any other thing you do puts it down";
@@ -176,7 +180,7 @@ namespace Hearthwick.Agents
             double wait = Math.Min(a.Num("wait_s", WaitFor), WaitMost);
             ulong t0 = Godot.Time.GetTicksMsec();
             long since = f.Seq;
-            while (j.Ended == null && (Godot.Time.GetTicksMsec() - t0) / 1000.0 < wait && !f.SpokenTo(since)) await c.Frames(1);
+            while (j.Ended == null && (Godot.Time.GetTicksMsec() - t0) / 1000.0 < wait && !f.SpokenTo(since) && j.Call == null) await c.Frames(1);
             if (j.Ended != null) j.Told = true;
             var o = Answer(j, f.SpokenTo(since));
             // (what came of the one it took the place of)
@@ -192,6 +196,9 @@ namespace Hearthwick.Agents
             RegisterFish(r);
             RegisterMine(r);
             RegisterFollow(r);
+            RegisterGuide(r);
+            RegisterClimb(r);
+            RegisterGlide(r);
         }
 
         // ---------------------------------------------------------------- what the jobs have in common

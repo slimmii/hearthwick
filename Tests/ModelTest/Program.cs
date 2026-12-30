@@ -12,6 +12,7 @@
 //   --climb          how the mountains climb: any way in on foot, and what is reached on how much breath (World/Cliffs.cs)
 //   --gait           what a person's and a horse's stride is at every speed: steps a second, how long a foot is down, what a leg falls short
 //   --autorun        the roads followed by a runner and a horse on the first 30 seeds (or --seed=N, --seeds=a-b), and what goes wrong
+//   --wayup          the ways agents climb to every summit and fly from there to the towns (WayUp.cs; --seeds=a-b)
 //   --glide          the paraglider from every summit on the first 30 seeds (or --seed=N): where each one gets to
 //   --boats          the rowboats' moorings and the rivers' current on the first 30 seeds (or --seed=N), and what is wrong with them
 //   --sea            the seabed on the first 30 seeds (or --seed=N): the reaches, the drop-off, the trench, the room before the storm
@@ -69,7 +70,7 @@ static partial class Program
             for (float d = 0; d <= len; d += st)
             {
                 float x = v[0] + (v[2] - v[0]) * d / len, z = v[1] + (v[3] - v[1]) * d / len;
-                Console.WriteLine($"{d,6:0} ({x,7:0.0}, {z,7:0.0})  h {hfp.Height(x, z),7:0.0}  steep {hfp.Steepness(x, z),4:0}");
+                Console.WriteLine($"{d,6:0} ({x,7:0.0}, {z,7:0.0})  h {hfp.Height(x, z),7:0.0}  steep {hfp.Steepness(x, z),4:0}  storm {WorldLayout.Storm(x, z):0.00}");
             }
             foreach (var pk in WorldLayout.Peaks) Console.WriteLine($"peak {pk.Name} ({pk.At.X:0}, {pk.At.Z:0}) {pk.Height:0} m");
             return 0;
@@ -281,6 +282,12 @@ static partial class Program
             }
             Console.WriteLine(bad == 0 ? "every summit glides down into the valley" : $"{bad} summits do not");
             return bad == 0 ? 0 : 1;
+        }
+        if (args.Contains("--wayup"))
+        {
+            int wayFrom = args.Any(a => a.StartsWith("--seed=")) ? seed : 1, wayTo = args.Any(a => a.StartsWith("--seed=")) ? seed : 30;
+            if (args.FirstOrDefault(a => a.StartsWith("--seeds=")) is string some) { var v = some[8..].Split('-'); wayFrom = int.Parse(v[0]); wayTo = int.Parse(v[^1]); }
+            return WayUpSeeds(wayFrom, wayTo, true) == 0 ? 0 : 1;
         }
         if (args.Contains("--caves"))
         {

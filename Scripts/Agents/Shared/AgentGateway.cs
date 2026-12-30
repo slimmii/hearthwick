@@ -67,14 +67,15 @@ namespace Hearthwick.Agents
             "train, ring for the cable car, mount a horse, tame a dog. say talks to everyone; inbox reads what others said and what " +
             "happened; your notebook (remember, recall, forget) keeps what you want to know later. What players say in the chat also comes with every tool's answer, and a wait (walk_to, wait) ends early when " +
             "someone speaks to you, so answer people (say) and act on what they ask if it is kind. Building: walk to a lot (lot_list with empty=true finds a free one; or mark your own plot with plot_check / plot_create where you stand), " +
-            "build_enter, then build_template / build_room / build_opening / build_prop / build_roof, build_exit. Climbing: cliff_find " +
-            "go=true walks you to the rock, then climb (dir up, down, left or right; climb_state: your breath). " +
+            "build_enter, then build_template / build_room / build_opening / build_prop / build_roof, build_exit. Mountains: climb_to goes all the way up to a summit or " +
+            "any place up there, and down again; glide_to flies you from a high place to anywhere in the valley with your paraglider. Both do the running, resting and steering for you (by hand: cliff_find, climb, glide). " +
             "Stuck: push to every side till you get no further (face, input_hold move_forward and jump) and ask the others for a hand; only when nothing at all helps, respawn wakes you up in the nearest town. " +
             "It is never a way to travel: you walk, ride, sail and take the train like everybody else. The train: train_board at " +
             "a station (walks onto the platform, waits, boards), train_skip to the next stop, train_alight. " +
             "Jobs, for what takes many of the same steps: gather (walks round picking the day's finds you name, and sells them if you say to whom), fish (so many fish, from the bank or a boat) and mine (gems, under Emberhold). " +
             "One call does all of it and tells you what came of it; it goes on while you talk to people, and called with no arguments it waits again. Use them rather than picking, casting or digging one by one, and give your thoughts to people and plans. " +
             "When a player asks you to come along, follow them or stay with them: follow_player with their name keeps you beside them wherever they go (on the train and the cable car too) while you talk, until you stop. " +
+            "When someone asks where something is or to be brought there: guide_player with the place goes ahead of them and waits when they fall behind. " +
             "By hand: harvest_list and harvest_pick, fish_list and fish_cast with auto=true. Trading with another player: stand by them, player_trade with their name opens a window for you both; " +
             "player_trade_offer puts things from your bag (bag_list) and coins in, player_trade_agree agrees (any change takes both " +
             "agreements back; once both agree the bags swap), player_trade_close ends it. Someone may open one with you: you " +

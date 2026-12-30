@@ -1,7 +1,7 @@
 // The job follow_player: goes along with another player wherever they go, till told to stop: a few steps behind them, at their pace, standing by
 // (turned to them) when they stand. It gets on and off the train and the cable car with them, rides after a rider on its own horse if it has one
 // about, goes up and down stairs and up a rock in their footsteps, knocks at Emberhold's gate, takes the mine's lift, and waits on the bank for whoever
-// rows off in a boat. Where it cannot go (after a train it missed, up a cliff they climbed too long ago) it says so and ends. All of it is done with the agent's own legs and keys, as walk_to is.
+// rows off in a boat. Where it cannot go (after a train it missed, behind a door that is shut) it says so and ends. All of it is done with the agent's own legs and keys, as walk_to is.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,14 +43,9 @@ namespace Hearthwick.Agents
                     }
                     return Tool(c, a, FollowName, () =>
                     {
-                        if (NetFeature.Instance is not { Online: true } net) throw new McpToolException("there is nobody else here: you are not in a game with others");
-                        string all = string.Join(", ", net.Others.Select(o => o.PlayerName));
-                        string q = a.Str("player") is { Length: > 0 } asked ? asked.Trim() : f.LastSpeaker ?? throw new McpToolException($"follow whom? player: {all}");
-                        var who = Named(q) ?? net.Others.FirstOrDefault(o => o.PlayerName.Contains(q, StringComparison.OrdinalIgnoreCase))
-                                  ?? throw new McpToolException($"no player '{q}' here now ({(all.Length > 0 ? all : "nobody else is")})");
+                        var (name, _) = Whom(a, "follow whom");
                         if (P.Riding is Boat) throw new McpToolException("you are in a boat: boat_leave first");
                         if (P.OnLadder != null) throw new McpToolException("you are on a ladder: get off it first");
-                        string name = who.PlayerName;
                         float near = (float)a.Num("near", 3);
                         return j => Follow(j, name, near);
                     });
@@ -121,6 +116,13 @@ namespace Hearthwick.Agents
                     continue;
                 }
 
+                // up in the mountains, on another level than they are: that is no walk
+                if (!rides && Clock > step && P.IsOnFloor() && (High(at) || High(f.Me)) && (Mathf.Abs(at.Y - f.Me.Y) > 3f || d > 40f) && who.Rig.Grounded)
+                {
+                    step = Clock + 4;
+                    if (await UpTo(j, who, close) || who.Rig.Pose == RigPose.Cliff && await OnTheirHeels(j, name)) { noWay = 0; step = Clock; asNear = false; continue; }
+                }
+
                 if (f.Nav.Busy)
                 {
                     f.Nav.Pace = d > close + (rides ? 12f : moving ? 0.8f : 3f) && (rides || !moving || Mathf.Abs(speed) > 3.2f || d > close + 3f) ? Pace.Sprint : moving && Mathf.Abs(speed) < 3.2f && d < close + 2f ? Pace.Walk : Pace.Run;
@@ -138,7 +140,7 @@ namespace Hearthwick.Agents
                     if (Mathf.Abs(up) > 1.8f && !rides && who.Rig.Grounded && Clock > step && W.Feature<HallsFeature>()?.PlayerIn != true)
                     {
                         step = Clock + 4;
-                        if (await OnTheirHeels(j, name)) step = Clock;
+                        if (await OnTheirHeels(j, name) || await UpTo(j, who, close)) step = Clock;
                         continue;
                     }
                     // (off the train at the same door, or run into: a step out of them)
@@ -167,7 +169,7 @@ namespace Hearthwick.Agents
                     if (!rides && Mathf.Abs(at.Y - f.Me.Y) > 0.5f && Clock > step)
                     {
                         step = Clock + 4;
-                        if (await OnTheirHeels(j, name)) { noWay = 0; continue; }
+                        if (await OnTheirHeels(j, name) || await UpTo(j, who, close)) { noWay = 0; continue; }
                     }
                     if (Clock - noWay > FollowPatience) throw new McpToolException($"you cannot get to {name}, {d:0} m away: {f.Nav.Why}");
                     if (next < Clock - 0.5) { next = Clock + 4; j.Doing = $"looking for a way to {name}: {f.Nav.Why}"; }
@@ -176,6 +178,11 @@ namespace Hearthwick.Agents
                     (f.Nav.Why?.StartsWith("arrived") != true || Flat(f.Me - goneFrom) < 0.7f && Flat(at - goneTo) < 1f))   // (or it is there already, and yet not with them)
                 {
                     if (await AtTheGate(j, who)) continue;
+                    if (!rides && Clock > step)
+                    {
+                        step = Clock + 4;
+                        if (await UpTo(j, who, close)) { noWay = 0; continue; }
+                    }
                     // (as near as one gets: till they are elsewhere, or once in a while)
                     asNear = true; stood = at; next = Clock + 10;
                     j.Doing = boat ? $"on the bank: {name} is in a boat, {d:0} m off (boat_board to row after them)" : $"as near to {name} as {(rides ? "the horse gets" : "you can walk")}, {d:0} m off";
@@ -244,6 +251,25 @@ namespace Hearthwick.Agents
                 return true;
             }
             finally { Hold(GameInput.Forward, false); }
+        }
+
+        /// <summary>In the mountains, where walking ends and they left no steps one can go in: up (or down) to them by a way of one's own, as climb_to
+        /// goes. True when one has got to them.</summary>
+        async Task<bool> UpTo(Job j, RemotePlayer who, float close)
+        {
+            string name = who.PlayerName;
+            bool Afoot(RemotePlayer w) => !w.OnTrain && !OnHorse(w) && !InBoat(w);
+            if (!High(who.Ground) && !High(f.Me) || UnderMountain(who.Ground) || UnderMountain(f.Me) || !Afoot(who) || who.Rig.Pose == RigPose.Cliff) return false;
+            if (Flat(who.Ground - f.Me) <= close && Mathf.Abs(who.Ground.Y - f.Me.Y) < 1.8f) return false;
+            var last = who.Ground;
+            f.Nav.Stop("climbing");
+            // (while they hang on the rock, or fly, it is where they last stood that one goes to)
+            return await Trek(j, () =>
+            {
+                if (Named(name) is not { } w || !Afoot(w)) return null;
+                if (w.Rig.Grounded && w.Rig.Pose != RigPose.Cliff) last = w.Ground;
+                return last;
+            }, close, name, most: 240) == null;
         }
 
         // ---------------------------------------------------------------- what carries people
@@ -358,9 +384,7 @@ namespace Hearthwick.Agents
         {
             if (W.Feature<DwarfHoldFeature>()?.Gate is not { } gate || W.Feature<HallsFeature>() is not { } halls || halls.PlayerIn || !halls.In(who.Ground)) return false;
             if (Flat(gate.InteractPoint - f.Me) > 12f) return false;
-            j.Doing = "knocking at Emberhold's gate";
-            if (gate.CanInteract(P)) await f.Use(j.C, gate, "the gate");
-            await j.C.WaitUntil(() => gate.Along >= 1f, 40, "the gate to open");
+            await Knock(j);
             f.Nav.Go(() => Named(who.PlayerName)?.Ground, 2.4f, Pace.Run, who.PlayerName);
             return true;
         }

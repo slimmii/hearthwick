@@ -27,7 +27,7 @@ namespace Hearthwick.Agents
         public static readonly HashSet<string> Names = new()
         {
             "look", "places", "walk_to", "stop", "face", "climb", "interact", "say", "inbox", "emote", "agent_join", "agent_leave", "agent_info",
-            "agent_peers", "agent_wake", "gather", "fish", "mine", "follow_player", "remember", "recall", "forget",
+            "agent_peers", "agent_wake", "gather", "fish", "mine", "follow_player", "guide_player", "climb_to", "glide_to", "remember", "recall", "forget",
         };
 
         /// <summary>The tools an agent gets walked versions of (Fair).</summary>
@@ -116,7 +116,7 @@ namespace Hearthwick.Agents
             foreach (var s in WorldLayout.Rail.Stations)
                 l.Add(new Place("station", s.Name, s.Id, G(s.PlatformCenter), "the railway: train_board here"));
             foreach (var pk in WorldLayout.Peaks)
-                l.Add(new Place("peak", pk.Name, "peak_" + pk.Index, new Vector3(pk.At.X, pk.Height, pk.At.Z), $"{pk.Height:0} m high: climbed, not walked"));
+                l.Add(new Place("peak", pk.Name, "peak_" + pk.Index, new Vector3(pk.At.X, pk.Height, pk.At.Z), $"{pk.Height:0} m high: climbed, not walked: climb_to"));
             if (w.Feature<Caves.CavesFeature>()?.Layout is { } cl)
                 foreach (var c in cl.Caves) l.Add(new Place("cave", c.Name, null, G(c.Outside), "its mouth in the rock"));
             if (w.Feature<CableCar.CableCarFeature>() is { Line: not null } cc)
@@ -164,7 +164,7 @@ namespace Hearthwick.Agents
         }
 
         /// <summary>A walk_to / face target by name: (where it is now, a name for it, how near is near enough).</summary>
-        static (Func<Vector3?> At, string Name, float Within)? Resolve(GameWorld w, string q)
+        internal static (Func<Vector3?> At, string Name, float Within)? Resolve(GameWorld w, string q)
         {
             q = q.Trim();
             bool Is(string s) => s != null && string.Equals(s, q, StringComparison.OrdinalIgnoreCase);
@@ -194,7 +194,7 @@ namespace Hearthwick.Agents
                 var at = home.InteractPoint + new Vector3(fr.X, 0f, fr.Z) * 0.9f;
                 return (() => at, $"the home {home.Site.Id} ({home.Site.Name})", 1.5f);
             }
-            var site = WorldLayout.Lots.FirstOrDefault(l => l.Project == null && (Is(l.Id) || Is(l.Name))) ?? WorldLayout.Lots.FirstOrDefault(l => l.Project == null && Has(l.Name) && q.Length > 3);
+            var site = WorldLayout.Lots.FirstOrDefault(l => l.Project == null && (Is(l.Id) || Is(l.Name))) ?? (Places(w).Any(x => Is(x.Name) || Is(x.Id)) ? null : WorldLayout.Lots.FirstOrDefault(l => l.Project == null && Has(l.Name) && q.Length > 3));
             if (site != null)
             {
                 var fr = WorldLayout.FrontDir(site.Turns);
@@ -359,7 +359,7 @@ namespace Hearthwick.Agents
                 "a villager, a horse, a dog: it goes after them if they move; to stay with a player, follow_player). Waits until there, or until wait_s (default 60): then it keeps " +
                 "walking in the background (call walk_to with no arguments to wait again, look to see how far, stop to stop); it also " +
                 "stops waiting when someone speaks to you, so you can answer (the walk goes on). " +
-                "Riding a horse, it rides there (round deep water; as near as a horse gets: not into houses; pace sprint gallops). It does not climb: the mountains are climbed (cliff_find).",
+                "Riding a horse, it rides there (round deep water; as near as a horse gets: not into houses; pace sprint gallops). It does not climb: into the mountains and down from them it is climb_to (or glide_to).",
                 S.Object(("x", S.Num("East-west, metres.")), ("z", S.Num("North-south, metres (north is -z).")),
                     ("to", S.Str("A name: place, lot, player, villager, horse, dog.")),
                     ("pace", S.Str("walk, run (default) or sprint.", "walk", "run", "sprint")),
@@ -418,7 +418,7 @@ namespace Hearthwick.Agents
                     return McpToolResult.Compact(o);
                 }, mutates: true, timeout: 960);
 
-            r.Add("stop", "Stops walking (walk_to) where you are, and ends a job that goes on (gather, fish, mine, follow_player).", S.Object(), async (c, a) =>
+            r.Add("stop", "Stops walking (walk_to) where you are, and ends a job that goes on (gather, fish, mine, follow_player, guide_player, climb_to, glide_to).", S.Object(), async (c, a) =>
             {
                 bool was = f.Nav.Busy || f.Jobs.Running;
                 await f.Jobs.End("stopped");
@@ -447,7 +447,7 @@ namespace Hearthwick.Agents
                     return McpToolResult.Compact(new JsonObject { ["facing"] = CompassName(YawBearing(w.Player.Facing)), ["bearing"] = R(YawBearing(w.Player.Facing), 0), ["focus"] = w.Focus?.InteractPrompt });
                 }, mutates: true);
 
-            r.Add("climb", "Climbs the rock you hold on to, holding the key a climber holds: up (move_forward), down, left or right " +
+            r.Add("climb", "Climbs by hand (climb_to does a whole way by itself): the rock you hold on to, holding the key a climber holds: up (move_forward), down, left or right " +
                 "along it, until you top out onto a ledge, your breath runs low (keep_breath, default 15 of 100: then rest on a ledge " +
                 "or come down), or seconds pass (default 20). Standing at the foot of a cliff facing it (cliff_find go=true), it grabs " +
                 "on first. jump leaps up a bit (input_hold jump, costs breath).", S.Object(

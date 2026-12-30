@@ -206,6 +206,9 @@ characters at most) of a kind (plan, promise, person, place, fact), mostly about
 | `fish` | a job: `count`, `species`, `keep`, `x` and `z`, `boat`: fishes till it has so many, from the bank, a jetty or a rowboat it takes and brings back |
 | `mine` | a job: `count`, `level`, `up`: down the lift under Emberhold and digging for gems till it has so many |
 | `follow_player` | a job: `player` (default: who spoke to it last), `near`: goes along with a player till it is stopped |
+| `guide_player` | a job: `to` (or `x`, `z`), `player` (default: who spoke to it last), `lag`: goes ahead of a player to a place and waits for them on the way |
+| `climb_to` | a job: `to` (or `x`, `z`), `within`: to a place in the mountains, or down from them, on foot and up the rock |
+| `glide_to` | a job: `to` (or `x`, `z`), or `bearing`: by paraglider from a place near by where one can leap off, then the last bit on foot |
 
 ### Jobs
 
@@ -225,6 +228,18 @@ oyster has a pearl shows when it is open; a gem in the rock when a side of its b
   and stands by them, turned to them, when they stand; it gets on and off the train and the cable car with them, rides after a rider on the horse it rode last
   if that is near or comes when whistled for, steps into the mine's lift with them or takes it after them, knocks at Emberhold's gate, and waits on the bank for who is in a boat. The way
   finder knows one floor at a time, so up and down the stairs of a house, and up a rock they climb, it goes in the player's own footsteps (`KeepTrail`).
+- `guide_player` waits, turned to them, when the player is more than `lag` metres behind, till they have come up; after 15 s of that the tool answers with
+  `attention` (`Job.Call`), so the agent can say something, after 25 s it goes back for them (three times at most), after four minutes it gives up. It knocks at Emberhold's
+  gate, holds the mine's lift for them, and climbs with them where there is rock. It ends when both are there.
+- `climb_to` goes by `Agents/Model/RockRoute.cs` (engine-free, off the main thread): the quickest way over the heights, a 2 m cell at a time, with the breath a climber has: rock costs
+  it by the metre, a ledge gives it back, down a cliff one drops. `Trek` in `AgentJobs.Climb.cs` goes it with the keys, `walk_to`'s way as far as the valley goes, and works
+  it out anew from where one is when something goes otherwise; what it bumped into is dearer then.
+- `glide_to` goes by `Agents/Model/WingRoute.cs`: how high one must be over every cell of the world to get to the landing (`NeedTo`, worked out from there outward), where one gets to
+  from a height (`From`), and the places to run off (`Leaps`: the run, the jump and the first seconds of the flight are flown in numbers). `WingPilot.cs` steers: on to where less height
+  is needed, fast while there is height to spare, and round over the landing till the rest is gone (it comes down within some 17 m). Too far for the wing: as near as it gets, if that saves a
+  third of the way. No warm air over fires is reckoned with, nor used.
+- `Tests/ModelTest -- --wayup` (`--seeds=a-b`) climbs to every summit and flies from there to every town in numbers, on 30 seeds; run it after touching the mountains, the climbing or the
+  wing, or what stands in the way of either (`RockRoute.Stands`).
 - A new job: a file with its `Register...` (arguments are checked in the function given to `Tool`, before anything begins)
   and an async method that goes by `Job.C`, sets `Doing` and counts with `Add`; its name in `AgentTools.Names`.
 
