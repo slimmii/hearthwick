@@ -38,6 +38,9 @@ namespace Hearthwick.Building
             }
         }
 
+        /// <summary>The slate of the chalkboard: its middle (what is written on it faces -z), how wide and how high.</summary>
+        internal static (Vector3 Middle, float W, float H) Board => (V(0, 0.88f + 1.15f * 0.5f, Back1 - 0.08f - 0.042f), 2.5f - 0.1f, 1.15f - 0.1f);
+
         /// <summary>A slate board in a thick frame between two posts on feet, a tray of chalk along its foot; on it A B C,
         /// a sum and a little house in the sun.</summary>
         static void Chalkboard(MeshBuilder b, int color, int seed)

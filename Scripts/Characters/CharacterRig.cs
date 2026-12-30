@@ -16,7 +16,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch, Dance, Mine, Cook, Eat }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch, Dance, Mine, Cook, Eat, Read, Work, Drink, Water, Reach }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show; a
     /// snowball carried in both arms, or pushed along the ground in front (Snowmen/: its size in HoldSize); a pickaxe
     /// over the shoulder (Dwarves/MineFeature.cs).</summary>
@@ -86,6 +86,37 @@ namespace Hearthwick.Characters
         {
             var b = new Basis(Vector3.Up, GlobalRotation.Y).Scaled(Vector3.One * Mathf.Min(1f, GlobalBasis.Scale.Y * 1.1f));
             return new Transform3D(b, hand + b * off);
+        }
+        /// <summary>What the hands hold in the poses for the furniture of a house (Household/HouseholdMeshes.cs says how each lies): a book
+        /// (RigPose.Read), a mug (Drink), a watering can (Water) and a hammer (Hammer).</summary>
+        public Transform3D BookNow()
+        {
+            var b = InHand((HandPosition(1) + HandPosition(-1)) * 0.5f, new Vector3(0f, 0.035f, -0.03f));
+            return new Transform3D(b.Basis * new Basis(Vector3.Right, 0.55f), b.Origin);
+        }
+        public Transform3D MugNow()
+        {
+            // (it tips as it comes to the mouth)
+            float near = 1f - Mathf.Clamp((HandPosition(1).DistanceTo(MouthPosition) / Mathf.Max(GlobalBasis.Scale.Y, 0.01f) - 0.12f) / 0.22f, 0f, 1f);
+            var b = InHand(HandPosition(1), new Vector3(-0.012f, 0.02f, -0.03f));
+            return new Transform3D(b.Basis * new Basis(Vector3.Right, 0.75f * near), b.Origin);
+        }
+        public Transform3D CanNow()
+        {
+            var b = InHand(HandPosition(1), Vector3.Zero);
+            return new Transform3D(b.Basis * new Basis(Vector3.Right, -0.42f - 0.06f * Mathf.Sin(time * 2.2f)), b.Origin);
+        }
+        public Transform3D HammerNow()
+        {
+            var fore = (HandPosition(1) - elbowR.GlobalPosition).Normalized();
+            var right = GlobalBasis.X.Normalized();
+            var over = right.Cross(fore).Normalized();
+            // (cocked back over the arm on the way up, let go along it on the way down)
+            float a = Mathf.Lerp(0.5f, 1.35f, 0.5f + 0.5f * Mathf.Sin(time * 9f));
+            var along = fore * Mathf.Cos(a) + over * Mathf.Sin(a);
+            var strike = fore * Mathf.Sin(a) - over * Mathf.Cos(a);
+            float size = Mathf.Min(1f, GlobalBasis.Scale.Y * 1.15f);
+            return new Transform3D(new Basis(along.Cross(-strike) * size, along * size, -strike * size), HandPosition(1));
         }
         /// <summary>Gait of a ridden horse 0..1.</summary>
         public float RideBounce;
@@ -735,6 +766,52 @@ namespace Hearthwick.Characters
                     happy = true;
                     break;
                 }
+                // the furniture of a house in use (Household/HouseholdFeature.cs), what they hold at BookNow, MugNow, CanNow, HammerNow
+                case RigPose.Read:
+                {
+                    // a book open in both hands, now and then a page turned, the eyes going over the lines
+                    float turn = Mathf.Max(0f, Mathf.Sin(time * 2.1f) - 0.72f) * 3.4f;
+                    aL = 0.78f; aR = 0.78f + 0.12f * turn; aLy = 0f; aRy = 0f; aLz = 0.26f; aRz = -0.26f - 0.16f * turn;
+                    eL = 0.95f; eR = 0.95f + 0.2f * turn; eLz = 0f; eRz = 0f;
+                    bodyPitch = -0.03f; bodyYaw = 0f; bodyRoll = 0f; headPitch = -0.3f; headYaw = 0.1f * Mathf.Sin(time * 2.6f); headRoll = 0f;
+                    break;
+                }
+                case RigPose.Work:
+                {
+                    // both hands busy with something low in front: rummaging, spinning, writing, scrubbing
+                    float w1 = Mathf.Sin(time * 7f), w2 = Mathf.Cos(time * 7f);
+                    aR = 0.92f + 0.16f * w1; aL = 0.92f - 0.16f * w1; aRy = 0f; aLy = 0f; aRz = -0.1f + 0.1f * w2; aLz = 0.1f + 0.1f * w2;
+                    eR = 0.5f - 0.12f * w2; eL = 0.5f + 0.12f * w2; eRz = 0f; eLz = 0f;
+                    bodyPitch = -0.24f + 0.02f * w1; bodyYaw = 0.05f * w2; bodyRoll = 0f; headPitch = -0.12f; headYaw = 0.06f * w1; headRoll = 0f;
+                    break;
+                }
+                case RigPose.Drink:
+                {
+                    // a mug to the mouth, the head going back with it, and down again
+                    float sip = Mathf.SmoothStep(0f, 1f, Mathf.Clamp(0.5f - 0.75f * Mathf.Cos(time * 2.6f), 0f, 1f));
+                    aR = Mathf.Lerp(0.78f, 1.32f, sip); aRy = 0f; aRz = Mathf.Lerp(-0.1f, -0.36f, sip); eR = Mathf.Lerp(0.95f, 1.62f, sip); eRz = 0f;
+                    bodyPitch = 0.04f * sip; bodyYaw = 0f; headPitch = Mathf.Lerp(-0.08f, 0.2f, sip); headYaw = 0f; headRoll = 0f;
+                    happy = sip < 0.4f;
+                    break;
+                }
+                case RigPose.Water:
+                {
+                    // a watering can held out in the right hand, swung slowly over what is watered, the left on the knee
+                    float sway = Mathf.Sin(time * 2.2f);
+                    aR = 1.02f + 0.03f * sway; aRy = 0f; aRz = 0.05f + 0.1f * sway; eR = 0.42f; eRz = 0f;
+                    aL = 0.34f; aLy = 0f; aLz = 0.05f; eL = 0.5f; eLz = 0f;
+                    bodyPitch = -0.16f; bodyYaw = 0.08f * sway; bodyRoll = 0f; headPitch = -0.16f; headYaw = 0.05f * sway; headRoll = 0f;
+                    happy = true;
+                    break;
+                }
+                case RigPose.Reach:
+                {
+                    // the right hand up to something in front: a shelf, a globe, a board
+                    float r = Mathf.Sin(time * 5f);
+                    aR = 1.62f + 0.16f * r; aRy = 0f; aRz = 0.08f * Mathf.Cos(time * 5f); eR = 0.35f - 0.15f * r; eRz = 0f;
+                    bodyPitch = -0.06f; bodyYaw = 0.12f; bodyRoll = 0f; headPitch = 0.1f; headYaw = -0.05f; headRoll = 0f;
+                    break;
+                }
                 case RigPose.Hammer:
                     float hs = Mathf.Sin(time * 9f);
                     aR = 1.5f + hs * 0.75f; aRz = 0.2f;
@@ -832,7 +909,7 @@ namespace Hearthwick.Characters
             // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
             // a wave mid-stride); in the air, riding or sitting the pose places the hips
             // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
-            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Mine or RigPose.Cook or RigPose.Eat or RigPose.Offer or RigPose.Trance or RigPose.Touch || Pose == RigPose.Dance && Dance.Planted) && swimW <= 0.02f && climbW <= 0.02f;
+            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Mine or RigPose.Cook or RigPose.Eat or RigPose.Read or RigPose.Work or RigPose.Drink or RigPose.Water or RigPose.Reach or RigPose.Offer or RigPose.Trance or RigPose.Touch || Pose == RigPose.Dance && Dance.Planted) && swimW <= 0.02f && climbW <= 0.02f;
             plant = Mathf.MoveToward(plant, planted ? 1f : 0f, ease * 8f);
             freeY = Mathf.Lerp(freeY, bodyY, k);
             freeZ = Mathf.Lerp(freeZ, bodyZ, k);

@@ -336,9 +336,7 @@ namespace Hearthwick.Trains
             // the back of the boiler: the fire door ajar, three gauges, the regulator
             b.TurnedZ(new Vector3(0, 1.95f, z0 + 0.04f), P2s(0.6f, 0, 0.6f, 0.05f, 0.54f, 0.08f, 0, 0.081f), LocoDark, 20);
             b.RoundBox(new Vector3(0, 1.68f, z0 + 0.14f), new Vector3(0.36f, 0.26f, 0.05f), 0.02f, Palette.Iron, 1);
-            b.Use(Mat.Emissive);
-            b.Box(new Vector3(0, 1.675f, z0 + 0.165f), new Vector3(0.26f, 0.12f, 0.012f), Palette.Hex("#ff9a3c"));
-            b.Use(Mat.Toon);
+            b.Flames(new Vector3(0, 1.62f, z0 + 0.165f), 0f, 0.3f, () => b.Box(new Vector3(0, 1.675f, z0 + 0.165f), new Vector3(0.26f, 0.12f, 0.012f), Palette.Hex("#ff9a3c")));
             foreach (var (x, y, r) in new[] { (-0.28f, 2.2f, 0.1f), (0f, 2.3f, 0.12f), (0.3f, 2.18f, 0.09f) })
             {
                 var g = new Vector3(x, y, z0 + 0.12f);

@@ -128,6 +128,10 @@ same keys a player would.
   turns on the spot to what lies behind and takes the reins in before a corner, and stops within 3 m, as near as a horse gets. When stuck, it jumps, marks the cell blocked,
   replans with wider margins, and finally takes a detour on the coarse map. Long walks go on in the background: `walk_to`
   returns after `wait_s`, and calling it again with no arguments keeps waiting.
+
+  *Upstairs* (`Navigator.Homes.cs`): neither grid knows more than one floor over a point, so from or to an upper floor the way is the residents' own
+  (`HomeNav`: by the doors, the stairs and the ladders), its points walked one by one, in legs: over the ground to the street before the house, in and
+  up, and out again the same way. What the net has as boxed in on the ground floor the fine grid takes over. `walk_to` has `floor` (0 the ground floor) with x, z.
 - **No teleports.** `PlayerCharacter.Teleport` checks `AgentMode.Guard` while a tool's code runs: it refuses a jump of
   more than 4 m (`MaxNudge`, enough for getting off a horse or out of a seat). The game's own teleports (the storm's wake
   up, falling into a chasm) are not tool code and still happen.
@@ -145,7 +149,9 @@ same keys a player would.
   - The tools that used to teleport walk instead (`AgentTools.Fair`). `train_board` walks onto the platform, presses E at
     the timetable and waits; others are `cablecar_ride`, `horse_mount`, `seat_sit`, `cliff_find go`, `become`, `dog_tame`,
     `animal_lead fetch`, `guitar_play`, `fire_rest`, `fish_cast` and `harvest_pick` (the last 60 m, down to a shell too). Chests and showpieces go by hand: `store_put`,
-    `store_take` and `store_lock` only within reach of one (no `go`), `store_list` without `all`. What is built
+    `store_take` and `store_lock` only within reach of one (no `go`), `store_list` without `all`. The furniture
+    in the houses: `use_list` says what each thing does and, for a kind that is not near, in which house one stands; `use_object` walks up to it by itself, up the
+    stairs or a ladder too, and uses it (no `go`, no `page`; docs/furniture.md). What is built
     together goes by its board: `project_give`, `project_tonight` and `project_drop` only within reach of it, `project_found`
     near where one stands.
   - A tool the policy has not reviewed is logged at start (`AgentMode.Unreviewed`). When a feature adds an MCP tool, put
@@ -195,7 +201,7 @@ characters at most) of a kind (plan, promise, person, place, fact), mostly about
 | --- | --- |
 | `look` | the agent itself, the time, what the interact key would do (`focus`), and what is near: players, villagers, animals, things to use, with distance and direction ("ahead, a little left") |
 | `places` | towns, stations, peaks, caves, the cable car, the dwarves' castle and their city, the set pieces, nearest first |
-| `walk_to` | x, z or `to` (a place, a lot, a player, a villager, a horse…); `pace`, `within`, `wait_s` |
+| `walk_to` | x, z (and `floor`, in a house) or `to` (a place, a lot, a player, a villager, a horse…); `pace`, `within`, `wait_s` |
 | `stop` / `face` | stop walking; turn to something or a compass bearing (turning takes a few frames) |
 | `climb` | on the rock (after `cliff_find go`), holds up, down, left or right for some seconds; keeps some breath back |
 | `interact` | presses E on what is in focus, or walks up to a named thing first |

@@ -89,7 +89,7 @@ namespace Hearthwick.Building
         public IEnumerable<float> Loading(JsonNode data)
         {
             // (whoever makes meshes off the main thread finds the materials made)
-            _ = Mat.Toon; _ = Mat.NightGlow; _ = Mat.Emissive;
+            _ = Mat.Toon; _ = Mat.NightGlow; _ = Mat.Emissive; _ = Mat.Fire;
             foreach (var p in ProcTex.Names) { Mat.Pattern(p); yield return 0f; }
             int seed = data == null ? 1 : 2;
             // (a world from before the dwarves opened their gate: they live in there too)

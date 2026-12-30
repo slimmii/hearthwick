@@ -166,8 +166,7 @@ namespace Hearthwick.Friends
                 b.Capsule(D(a) * 0.05f + Up * (0.14f - 0.03f * H(330, k)), D(a) * 0.05f + Up * 0.158f, 0.008f, WaxL, 5);
             }
             b.Cylinder(V(0, 0.158f, 0), V(0, 0.178f, 0), 0.004f, 0.003f, Ink, 5);
-            b.Ellipsoid(V(0, 0.2f, 0), V(0.016f, 0.03f, 0.016f), FlameO, 6, 8);
-            b.Ellipsoid(V(0, 0.196f, 0), V(0.009f, 0.018f, 0.009f), Flame, 5, 8);
+            b.Flames(V(0, 0.17f, 0), 0.06f, 0.2f, () => b.Ellipsoid(V(0, 0.2f, 0), V(0.016f, 0.03f, 0.016f), FlameO, 6, 8));
         }
 
         static void Scarf(MeshBuilder b)

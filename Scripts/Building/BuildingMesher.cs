@@ -45,6 +45,8 @@ namespace Hearthwick.Building
         public Color Color;
         public float Energy, Range;
         public int Level;
+        /// <summary>A fire's: it flickers.</summary>
+        public bool Fire;
     }
 
     /// <summary>A ladder that can be climbed (lot-local): where the climber's feet are at its foot and at its top, the yaw
@@ -757,6 +759,27 @@ namespace Hearthwick.Building
             return new Transform3D(new Basis(Vector3.Up, p.Rot * Mathf.Pi * 0.5f), pos);
         }
 
+        static LightSpec LightOf(LotModel m, Prop p) => m.Out.Contains(p.Uid) || PropMeshes.Light(p.Id) is not { } l ? null
+            : new LightSpec { Position = PropTransform(m, p) * l.Offset, Color = l.Color, Energy = l.Energy, Range = l.Range, Level = p.Level, Fire = World.Hearths.IsHearth(p.Id) };
+
+        /// <summary>The lights of a lot's furniture, floor by floor, as Begin has them.</summary>
+        public static IEnumerable<LightSpec> LightsOf(LotModel m) => m.Props.Where(p => PropInfos.Get(p.Id) != null).OrderBy(p => p.Level).Select(p => LightOf(m, p)).Where(l => l != null);
+
+        /// <summary>A floor's furniture made ready on any thread (null: there is none), for ToMesh on the main one.</summary>
+        public static MeshBuilder Refurnish(LotModel m, int level, bool snow)
+        {
+            PropMeshes.UnderSea = m.Sea;
+            try
+            {
+                var b = Props(m, level, null, snow);
+                if (b == null || b.IsEmpty) { b?.Release(); return null; }
+                b.PrepareAll();
+                b.Release();   // (what PrepareAll made of it stays)
+                return b;
+            }
+            finally { PropMeshes.UnderSea = false; }
+        }
+
         /// <summary>A floor's furniture without one piece (build mode's hand has it: LotNode.HideProp), as Painted.</summary>
         public static BuildingMeshes Furniture(LotModel m, int level, long without, bool snow)
         {
@@ -781,8 +804,9 @@ namespace Hearthwick.Building
                 {
                     // (snow lies on what stands in the open, not on what a roof is over)
                     PropMeshes.InSnow = snow && m.RoomAt(p.Level, p.X, p.Z) == 0;
+                    b.Dark = m.Out.Contains(p.Uid);
                     PropMeshes.Build(b, p.Id, p.Color, (int)(p.Uid & 0x7fffffff));
-                    PropMeshes.InSnow = false;
+                    b.Dark = PropMeshes.InSnow = false;
                     UseToon(b);
                 }
                 if (r == null) continue;
@@ -831,9 +855,7 @@ namespace Hearthwick.Building
                     var c = xf.Origin + Vector3.Up * (info.Height * 0.5f);
                     r.Boxes.Add(new BoxShapeSpec { Center = c, Size = new Vector3(w * T - 0.25f, info.Height, d * T - 0.25f), Level = level, Layer = World.Terrain.LayerProp });
                 }
-                var light = PropMeshes.Light(p.Id);
-                if (light != null)
-                    r.Lights.Add(new LightSpec { Position = xf * light.Offset, Color = light.Color, Energy = light.Energy, Range = light.Range, Level = level });
+                if (LightOf(m, p) is LightSpec light) r.Lights.Add(light);
             }
             if (level == 0) Fences(b, m, r);
             return b.IsEmpty ? null : b;

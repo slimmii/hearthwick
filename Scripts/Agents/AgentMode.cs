@@ -86,6 +86,7 @@ namespace Hearthwick.Agents
             ["carriage_keep"] = new[] { ("go", "walk to the yard yourself (walk_to cartwright)") },
             ["carriage_hitch"] = new[] { ("go", "walk up to the carriage yourself (carriage_list gives where it is)") },
             ["carriage_board"] = new[] { ("go", "walk up to the carriage yourself (carriage_list gives where it is)") },
+            ["use_object"] = new[] { ("go", "leave go out: you walk up to it by yourself"), ("page", "the page is for the eye: pass to, text or item") },
             ["rune_list"] = new[] { ("all", "the stones you were not told of are for finding: rune_list says where to look") },
         };
 
@@ -109,7 +110,7 @@ namespace Hearthwick.Agents
             "boat_list", "boat_row", "boat_leave",
             "snowman_list", "snowball_roll", "snowball_carry", "snowball_put", "snowman_decorate",
             "hop_list", "hop_act",
-            "friend_list", "shop_list", "shop_buy", "cook_state", "project_list", "project_found",
+            "friend_list", "use_list", "shop_list", "shop_buy", "cook_state", "project_list", "project_found",
             "player_trade_offer", "player_trade_agree", "player_trade_close", "respawn", "carriage_list", "carriage_leave",
         };
 

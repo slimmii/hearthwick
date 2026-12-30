@@ -364,7 +364,7 @@ namespace Hearthwick.Dwarves
                 var d = V(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 b.Beam(d * r * 0.45f, d * r, 0.05f * r, 0.05f * r, BronzeD);
                 b.Turned(d * r * 1.02f, Prof(0.03f * r, -0.12f * r, 0.11f * r, 0.03f * r, 0.12f * r, 0.09f * r, 0f, 0.07f * r), BronzeL, 7, 0.4f, k);
-                On(b, Mat.NightGlow, () => b.Turned(d * r * 1.02f + Vector3.Up * 0.07f * r, Prof(0.03f * r, 0f, 0.055f * r, 0.08f * r, 0f, 0.24f * r), Flame, 6, 0.6f, k));
+                b.Flames(d * r * 1.02f + Vector3.Up * 0.07f * r, 0.24f * r, k * 0.381f, () => b.Turned(d * r * 1.02f + Vector3.Up * 0.07f * r, Prof(0.03f * r, 0f, 0.055f * r, 0.08f * r, 0f, 0.24f * r), Flame, 6, 0.6f, k));
                 if (k % 2 == 0) b.Beam(d * r * 0.98f, V(0f, r * 1.15f, 0f), 0.025f * r, 0.025f * r, Palette.Iron);
             }
             b.Cylinder(V(0f, r * 1.1f, 0f), V(0f, chain, 0f), 0.03f * r, 0.03f * r, Palette.Iron, 6);

@@ -257,6 +257,9 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "snowman", Name = Loc.N("Snowman"), How = Loc.N("Stacked three snowballs and dressed them up."), Doodle = "snowman" });
             All.Add(new Deed { Id = "campfire", Name = Loc.N("By the fire"), How = Loc.N("Sat down by a campfire to rest."), Doodle = "campfire" });
             All.Add(new Deed { Id = "campfire_song", Name = Loc.N("A song by the fire"), How = Loc.N("Played the guitar by a campfire."), Doodle = "guitar" });
+            All.Add(new Deed { Id = "at_home", Name = Loc.N("Make yourself at home"), How = Loc.N("Used something that stood in a house."), Doodle = "candle" });
+            All.Add(new Deed { Id = "letter", Name = Loc.N("Dear friend"), How = Loc.N("Wrote a letter to somebody."), Doodle = "letter" });
+            All.Add(new Deed { Id = "handy", Name = Loc.N("Nothing for show"), How = Loc.N("Found a use for twenty kinds of furniture."), Doodle = "drawers" });
             All.Add(new Deed { Id = "cook", Name = Loc.N("Something smells good"), How = Loc.N("Cooked a dish over a fire."), Doodle = "cook_pan" });
             All.Add(new Deed { Id = "meal", Name = Loc.N("Second helping"), How = Loc.N("Ate something you cooked, and felt it."), Doodle = "bowl" });
             All.Add(new Deed { Id = "feast", Name = Loc.N("A proper feast"), How = Loc.N("Cooked all three sorts of food in one pan."), Doodle = "feast" });

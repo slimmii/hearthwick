@@ -71,7 +71,7 @@ namespace Hearthwick.Dwarves
             deep = new Node3D { Name = "Deep", Visible = false, Transform = City };
             AddChild(deep);
             // (what makes meshes off the main thread finds the materials made)
-            _ = Mat.Toon; _ = Mat.NightGlow; _ = Mat.Emissive;
+            _ = Mat.Toon; _ = Mat.NightGlow; _ = Mat.Emissive; _ = Mat.Fire;
             w.AfterStart(() => { if (Gate is { } g) g.Ready = () => Solid; });
             InitHomes();
         }

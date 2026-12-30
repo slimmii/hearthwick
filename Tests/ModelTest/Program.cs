@@ -424,6 +424,7 @@ static partial class Program
         SwapChecks();
         NotebookChecks();
         CookingChecks();
+        HouseholdChecks();
         ProjectChecks();
         StoreChecks();
         RuneChecks();

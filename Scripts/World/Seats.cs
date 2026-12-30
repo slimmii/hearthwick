@@ -142,7 +142,7 @@ namespace Hearthwick.World
             }
             // the beds: a place for each sleeper, got into from either side (the same place: one sleeper)
             float lotYaw = lot.Basis.GetEuler().Y;
-            foreach (var b in Seating.BedsInLot(m))
+            foreach (var b in Seating.BedsInLot(m, sick: true))
             {
                 Seat first = null;
                 foreach (var (sx, sz) in b.Sides)
@@ -182,6 +182,19 @@ namespace Hearthwick.World
                     foreach (var s in l)
                         if (new Vector2(s.At.X - p.X, s.At.Z - p.Z).LengthSquared() <= r * r) yield return s;
                 }
+        }
+
+        /// <summary>The nearest place within 30 m that somebody may take (bed: only beds, or none), or null.</summary>
+        public static Seat Pick(Vector3 from, object who, bool? bed)
+        {
+            Seat best = null; float bd = float.MaxValue;
+            foreach (var s in Near(from, 30f))
+            {
+                if (!s.FreeFor(who) || !s.IsUsable || (bed is bool b && s.Bed != b)) continue;
+                float d = s.At.DistanceSquaredTo(from);
+                if (d < bd) { bd = d; best = s; }
+            }
+            return best;
         }
 
         /// <summary>A seat of an owner by its key (the way it faces first), or null.</summary>
@@ -413,15 +426,7 @@ namespace Hearthwick.World
             {
                 var p = c.W.Player;
                 var from = a.Has("x") && a.Has("z") ? new Vector3((float)a.Num("x", 0), p.GlobalPosition.Y, (float)a.Num("z", 0)) : p.GlobalPosition;
-                Seat best = null; float bd = float.MaxValue;
-                bool? bed = a.Has("bed") ? a.Bool("bed", false) : null;
-                foreach (var s in Seats.Near(from, 30f))
-                {
-                    if (!s.FreeFor(p) || !s.IsUsable || (bed is bool b && s.Bed != b)) continue;
-                    float d = s.At.DistanceSquaredTo(from);
-                    if (d < bd) { bd = d; best = s; }
-                }
-                if (best == null) throw new McpToolException("no free seat within 30 m");
+                var best = Seats.Pick(from, p, a.Has("bed") ? a.Bool("bed", false) : null) ?? throw new McpToolException("no free seat within 30 m");
                 // (a bed against a wall: from its open side)
                 if (best.Twin != null && (best.StandClear ??= RoomToStand(p, best)) == false && (best.Twin.StandClear ??= RoomToStand(p, best.Twin)) == true) best = best.Twin;
                 if (p.Seated != null) p.StandUp(now: true);

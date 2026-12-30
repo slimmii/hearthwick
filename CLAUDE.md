@@ -186,6 +186,21 @@ README.md has the overview, controls and the extension points.
   `tools/blender_sketch/cooking.py` (headless; herbs, dishes, pan). `Tests/ModelTest` checks the recipes and the meals
   (`Cooking.cs`). MCP `cook_state`, `cook` (`herb`, `with`, `go`: to the nearest fire, `page`), `meal_eat` (`item`, `left`),
   `game_state.cooking`.
+- **Using the furniture** (`Household/`, E): everything that can stand in a room has a use; `docs/furniture.md` lists them all. `Model/` is
+  engine-free: `Uses.cs` is the table (`Use`: its `UseKind`, the verb, the pose, what it gives; a new piece of furniture needs a line there or
+  `Uses.Elsewhere`, or `Tests/ModelTest` fails), `HomeState.cs` what is out and what the chalkboards say, by lot and `Prop` id. That state is
+  shared: the authority's, saved with the world (request `home_do`; events `home`, `homes`: docs/multiplayer.md). All else is each player's own:
+  what a group (`Use.Group`) gives once a trade day is noted in the bag as sold to nobody (`Bag.NoteSale` with `Uses.Home`), a boost is a meal
+  of one star. `HouseholdFeature` keeps a `UseSpot` (an interactable) for all that stands within reach of the player's surroundings; what
+  somebody holds (book, mug, can, hammer, axe, sword) every game draws from the pose (`RigPose.Read`, `Work`, `Drink`, `Water`, `Reach`,
+  `Hammer`), a hammer's tool by what they stand at (`ToolAt`). `HomeScreen.cs` is the page. Deeds `at_home`, `letter`, `handy`. Sketched in
+  `tools/blender_sketch/homeuse.py`. MCP `use_list` (`within`, `prop`, `limit`), `use_object` (`object`, `to`, `text`, `item`, `go`, `page`, `wait`),
+  `game_state.household`. AI players walk up to it by themselves (`AgentTools.Fair`; `UseSpot.Stand` is where one stands), upstairs as well: `Agents/Navigator.Homes.cs`
+  goes the residents' way (`HomeNav`) by stairs and ladders, and whoever adds a way between floors adds it to `HomeNav`.
+- **Every fire moves**: a flame is made with `MeshBuilder.Flames` and `Mat.Fire` (`Shaders/fire.gdshader`: each tongue its own phase, moved by
+  the shader alone, so nothing runs per flame), never a still cone; what only glows is `Mat.Shines`. A lot's fires and lamps can be out: `LotModel.Out`
+  (in no lot's save), set by `LotNode.SetOut`, which furnishes that floor anew off the main thread; a mesh with a fire asks `MeshBuilder.Dark`.
+  The light of a fire flickers near the camera (`LotNode.Flicker`).
 - **Trading with players** (`PlayerTrade/`): E in front of another player (`PlayerTradeFeature`'s `TradeTarget`s in
   `Interactables`, "Trade with ...") opens a trade window for both (`TradeWindow.cs`: the bag on the left, a click puts
   one in, Shift+click all, a right-click takes one out; coins; what the other gives lights up when it changes; Agree,

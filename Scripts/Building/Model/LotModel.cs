@@ -78,6 +78,10 @@ namespace Hearthwick.Building.Model
         /// <summary>Carved out of the rock of the dwarves' halls (RockStyle: openings on the street alone, two floors, no garden). Set
         /// like Sea, and as little saved.</summary>
         public bool Rock;
+        /// <summary>The furniture whose fire or lamp is out (Prop.Uid; Household/HouseholdFeature.cs keeps count). Set like Sea, and as little
+        /// saved; never changed in place, as meshes are made of it on other threads.</summary>
+        public IReadOnlySet<long> Out = NoneOut;
+        public static readonly IReadOnlySet<long> NoneOut = new HashSet<long>();
         /// <summary>At sea: how deep the water over the ground is (a rolled building stays under it; one may build higher).</summary>
         public float WaterOver = 100f;
         public string RoofShape = "gable";      // gable | hip | flat
@@ -618,7 +622,7 @@ namespace Hearthwick.Building.Model
         public LotModel Clone()
         {
             var m = FromJson(ToJson());
-            (m.Sea, m.WaterOver, m.Rock) = (Sea, WaterOver, Rock);   // (what the lot says of it, in no save)
+            (m.Sea, m.WaterOver, m.Rock, m.Out) = (Sea, WaterOver, Rock, Out);   // (what the lot says of it, in no save)
             return m;
         }
 

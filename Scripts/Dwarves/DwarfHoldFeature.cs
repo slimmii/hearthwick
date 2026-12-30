@@ -63,7 +63,7 @@ namespace Hearthwick.Dwarves
             {
                 var b = HoldMeshes.Stone(high);
                 shape(b);
-                if (!walked) HoldSnow.Weather(b, Mat.NightGlow, Mat.Emissive);
+                if (!walked) HoldSnow.Weather(b, Mat.NightGlow, Mat.Emissive, Mat.Fire);
                 parts.Add(new Part { Name = name, Stone = b, Swept = walked });
             }
             Add("Gatehouse", HoldMeshes.GateArch);
@@ -138,7 +138,7 @@ namespace Hearthwick.Dwarves
         void LaySnow(List<Part> parts, MeshBuilder leaves)
         {
             Material stone = Mat.Toon;
-            Material[] glows = { Mat.NightGlow, Mat.Emissive };
+            Material[] glows = { Mat.NightGlow, Mat.Emissive, Mat.Fire };
             var xf = Transform;
             var hf = world.HF;
             bool plain = GraphicsFeature.Started.PlainShapes;

@@ -50,13 +50,14 @@ namespace Hearthwick.Building
             foreach (float x in new[] { -0.42f, 0f, 0.42f }) b.Sphere(V(x, 0.845f, fz - 0.03f), 0.022f, Brass, 4, 6);
             // the firebox: an arched door with a grate, glowing; the oven's door with its scrolled hinges
             Panel(b, V(-0.22f, 0.5f, fz - 0.002f), X, Fwd, 0.4f, 0.46f, li, body.Darkened(0.15f), 0.045f, 0.03f);
-            var prev = b.Current;
             Span<Vector3> arch = stackalloc Vector3[9];
             for (int i = 0; i < 9; i++) { float a = Mathf.Pi * i / 8f; arch[i] = V(-0.22f + 0.13f * Mathf.Cos(a), 0.49f + 0.13f * Mathf.Sin(a), fz - 0.03f); }
-            b.Use(Mat.Emissive);
-            b.Fan(FlameO, Fwd, arch); b.Fan(FlameO, Fwd, [V(-0.35f, 0.38f, fz - 0.03f), V(-0.09f, 0.38f, fz - 0.03f), V(-0.09f, 0.49f, fz - 0.03f), V(-0.35f, 0.49f, fz - 0.03f)]);
-            foreach (var (x, h) in new[] { (-0.29f, 0.12f), (-0.22f, 0.19f), (-0.15f, 0.13f) }) b.Fan(FlameY, Fwd, [V(x - 0.035f, 0.385f, fz - 0.032f), V(x + 0.035f, 0.385f, fz - 0.032f), V(x + 0.02f, 0.385f + h * 0.6f, fz - 0.032f), V(x, 0.385f + h, fz - 0.032f), V(x - 0.02f, 0.385f + h * 0.6f, fz - 0.032f)]);
-            b.Use(prev);
+            // (the bed of coals behind the grate breathes, the flames before it lie flat and sway along it)
+            var arched = arch.ToArray();
+            void Glow(Color c) { b.Fan(c, Fwd, arched); b.Fan(c, Fwd, [V(-0.35f, 0.38f, fz - 0.03f), V(-0.09f, 0.38f, fz - 0.03f), V(-0.09f, 0.49f, fz - 0.03f), V(-0.35f, 0.49f, fz - 0.03f)]); }
+            if (b.Dark) Glow(Soot); else b.Flames(V(-0.22f, 0.38f, fz), 0f, 0.4f, () => Glow(FlameOuter));
+            foreach (var (x, h) in new[] { (-0.29f, 0.12f), (-0.22f, 0.19f), (-0.15f, 0.13f) })
+                b.Flames(V(x, 0.385f, fz), h, x * 7f + 3f, () => b.Fan(FlameInner, Fwd, [V(x - 0.035f, 0.385f, fz - 0.032f), V(x + 0.035f, 0.385f, fz - 0.032f), V(x + 0.02f, 0.385f + h * 0.6f, fz - 0.032f), V(x, 0.385f + h, fz - 0.032f), V(x - 0.02f, 0.385f + h * 0.6f, fz - 0.032f)]), flat: true);
             for (int k = -2; k <= 2; k++) b.Cylinder(V(-0.22f + 0.052f * k, 0.375f, fz - 0.04f), V(-0.22f + 0.052f * k, 0.61f - 0.011f * k * k, fz - 0.04f), 0.009f, 0.009f, dk, 5, false, false);
             b.Box(V(-0.22f, 0.375f, fz - 0.035f), V(0.3f, 0.025f, 0.03f), Brass);
             Knob(b, V(-0.05f, 0.5f, fz - 0.03f), 0.02f);
@@ -112,7 +113,7 @@ namespace Hearthwick.Building
             b.Ellipsoid(V(0, 1.12f, -0.36f), V(0.36f, 0.26f, 0.15f), Soot, 6, 10, 0f);
             ArchStones(b, V(0, 0.98f, 0), 0.3f, 0.13f, 9, -0.57f, -0.2f, 12, Bricks, key: 1.25f);
             foreach (int s in Sides) for (int k = 0; k < 2; k++) b.Box(V(s * 0.365f, 0.885f + k * 0.07f, -0.38f), V(0.13f, 0.062f, 0.36f), Bricks[k + 1]);
-            var prev = b.Current; b.Use(Mat.Emissive); b.Cylinder(V(0, 0.858f, -0.5f), V(0, 0.862f, -0.5f), 0.27f, 0.27f, UnderSea ? SeaFlameO : Ember, N(12, 7), false, true); b.Use(prev);
+            EmberBed(b, V(0, 0.858f, -0.5f), 0.004f, 0.27f, 0.27f);
             Flame(b, V(0.02f, 0.86f, -0.46f), 0.55f); Flame(b, V(-0.14f, 0.86f, -0.45f), 0.35f); Flame(b, V(0.16f, 0.86f, -0.45f), 0.38f);
             Embers(b, V(0, 0.87f, -0.5f), 0.22f, 0.05f, 10, seed, 0.032f);
             if (Rich)
@@ -276,6 +277,7 @@ namespace Hearthwick.Building
             for (int k = 0; k < N(9, 0); k++) { var o = D(Mathf.Tau * k / 9f); b.Lump(o * 0.5f + Y * 0.045f, V(0.1f, 0.075f, 0.085f), Vary(BuildingMesher.Pick(BuildingMesher.FieldStones, H(3, k)), 4, k, 0.1f), k, 0, 0.14f); }
             Log(b, V(-0.42f, 0.07f, -0.16f), V(0.42f, 0.07f, 0.16f), 0.06f, Bark, 1); Log(b, V(-0.42f, 0.08f, 0.16f), V(0.42f, 0.08f, -0.16f), 0.055f, Bark.Darkened(0.12f), 2);
             Embers(b, V(0, 0.03f, 0), 0.24f, 0.24f, 12, seed, 0.035f);
+            for (int i = 0; i < 3; i++) Flame(b, D(Mathf.Tau * i / 3 + 1.5f) * 0.17f + Y * 0.05f, 0.5f);
             for (int i = 0; i < 3; i++) { var o = D(Mathf.Tau * i / 3 + 0.5f); Loft(b, iron, 7, new[] { o * 0.29f, o * 0.27f + Y * 0.04f, o * 0.23f + Y * 0.12f, o * 0.24f + Y * 0.22f }, new[] { 0.045f, 0.028f, 0.032f, 0.055f }); }
             float top = 0.42f + 0.38f * 0.6f;
             using (b.Of(Finish.Metal))
@@ -424,7 +426,7 @@ namespace Hearthwick.Building
             Flags(b, V(hx, 0.86f, fz + 0.12f), 1.64f, 0.12f, 0.24f, 4, slab, 31); Flags(b, V(hx, 0.86f, zb - 0.09f), 1.64f, 0.12f, 0.2f, 4, slab, 32);
             foreach (int s in Sides) b.RoundBox(V(hx + s * 0.69f, 0.796f, zc + 0.01f), V(0.26f, 0.12f, d - 0.4f), 0.028f, Vary(slab, 33, s + 2, 0.12f), 1);
             b.Box(V(hx, 0.8f, zc), V(1.14f, 0.05f, 0.5f), Soot);
-            var prev = b.Current; b.Use(Mat.Emissive); b.Cylinder(V(hx, 0.825f, zc), V(hx, 0.835f, zc), 0.36f, 0.34f, UnderSea ? SeaFlameO : Ember, N(12, 7), false, true); b.Use(prev);
+            EmberBed(b, V(hx, 0.825f, zc), 0.01f, 0.36f, 0.34f);
             Embers(b, V(hx, 0.835f, zc), 0.46f, 0.2f, 34, seed, 0.055f);
             Flame(b, V(hx - 0.1f, 0.85f, zc), 0.95f); Flame(b, V(hx + 0.16f, 0.85f, zc + 0.03f), 0.65f); Flame(b, V(hx - 0.3f, 0.85f, zc + 0.02f), 0.45f);
             // the hood on two posts and a beam, hammered copper drawing in to a stone stack

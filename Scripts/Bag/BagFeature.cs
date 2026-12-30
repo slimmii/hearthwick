@@ -79,12 +79,12 @@ namespace Hearthwick.Bags
 
         public bool Has(string id) => Bag.Has(id);
 
-        /// <summary>Puts things in the bag and says so. How many went in.</summary>
-        public int Put(string id, int count = 1)
+        /// <summary>Puts things in the bag and says so (unless <paramref name="quiet"/>: whoever puts it in says it their own way). How many went in.</summary>
+        public int Put(string id, int count = 1, bool quiet = false)
         {
             var p = world.Player.GlobalPosition;
             int n = Bag.Put(id, count, world.Time.Day, WorldLayout.RegionAt(new P2(p.X, p.Z)));
-            if (n <= 0) return 0;
+            if (n <= 0 || quiet) return n > 0 ? n : 0;
             var item = BagItems.All.Get(id);
             // (how far along it is, once one knows there is a bag)
             world.Toast(Bag.Holds(item) == 1 || Bag.Count(id) == n ? Loc.F("{0}: in your bag ({1})", Loc.T(item.Name), GameInput.KeyName(Action))

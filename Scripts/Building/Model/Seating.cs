@@ -51,12 +51,15 @@ namespace Hearthwick.Building.Model
         /// <summary>How far the side of a bed is from the middle of its place, and the foot from where the feet go.</summary>
         const float BedHalf = 0.55f, BedFoot = 1.25f, BedStand = 0.42f;
 
-        /// <summary>Every place to lie in a lot's beds (lot-local).</summary>
-        public static IEnumerable<LotBed> BedsInLot(LotModel m)
+        /// <summary>Can one lie down in it? A sickbed too, but nobody lives in one (HomeNav.IsBed).</summary>
+        public static bool IsBunk(string propId) => HomeNav.IsBed(propId) || propId == "sickbed";
+
+        /// <summary>Every place to lie in a lot's beds (lot-local); sick: the sickbeds as well.</summary>
+        public static IEnumerable<LotBed> BedsInLot(LotModel m, bool sick = false)
         {
             foreach (var p in m.Props)
             {
-                if (!HomeNav.IsBed(p.Id)) continue;
+                if (!(sick ? IsBunk(p.Id) : HomeNav.IsBed(p.Id))) continue;
                 var tiles = new List<(int X, int Z)>(m.FootprintTiles(p));
                 if (tiles.Count == 0) continue;
                 var (fx, fz) = LotModel.PropFront(p);
@@ -79,7 +82,7 @@ namespace Hearthwick.Building.Model
                     var sides = dbl
                         ? new[] { (ox + sx * MathF.Sign(along[i]) * side, oz + sz * MathF.Sign(along[i]) * side), foot }
                         : new[] { (ox + sx * side, oz + sz * side), (ox - sx * side, oz - sz * side) };
-                    yield return new LotBed(p.Uid, i, p.Level, ox, floor + BedTop, oz, yaw, floor, fx, fz, sx, sz, sides);
+                    yield return new LotBed(p.Uid, i, p.Level, ox, floor + (p.Id == "sickbed" ? 0.61f : BedTop), oz, yaw, floor, fx, fz, sx, sz, sides);
                 }
             }
         }

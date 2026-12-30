@@ -179,6 +179,7 @@ namespace Hearthwick.Mcp
             if (n is JsonValue v)
             {
                 if (v.TryGetValue(out double d)) return d;
+                if (v.TryGetValue(out float f)) return f;   // (put there by another tool)
                 if (v.TryGetValue(out string s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) return d;
             }
             throw new McpToolException($"argument '{name}' must be a number");

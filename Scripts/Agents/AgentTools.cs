@@ -34,7 +34,7 @@ namespace Hearthwick.Agents
         public static readonly HashSet<string> Walked = new()
         {
             "train_board", "cablecar_ride", "horse_mount", "seat_sit", "cliff_find", "become", "dog_tame", "animal_lead",
-            "guitar_play", "fire_rest", "fish_cast", "harvest_pick",
+            "guitar_play", "fire_rest", "fish_cast", "harvest_pick", "use_object",
         };
 
         static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
@@ -190,13 +190,16 @@ namespace Hearthwick.Agents
                 }
             // lots: in front of the lot, by its sign
             var rooms = w.Feature<Dwarves.HallsFeature>()?.Rooms.ToList();
-            if ((rooms?.FirstOrDefault(l => Is(l.Site.Id) || Is(l.Site.Name)) ?? rooms?.FirstOrDefault(l => Has(l.Site.Name) && q.Length > 3)) is { } home)
+            // (what is called just that before what has it in its name)
+            bool Exact(LotSite l) => l.Project == null && (Is(l.Id) || Is(l.Name));
+            if ((rooms?.FirstOrDefault(l => Is(l.Site.Id) || Is(l.Site.Name))
+                 ?? (WorldLayout.Lots.Any(Exact) || Places(w).Any(x => Is(x.Name) || Is(x.Id)) ? null : rooms?.FirstOrDefault(l => Has(l.Site.Name) && q.Length > 3))) is { } home)
             {
                 var fr = WorldLayout.FrontDir(home.Site.Turns);
                 var at = home.InteractPoint + new Vector3(fr.X, 0f, fr.Z) * 0.9f;
                 return (() => at, $"the home {home.Site.Id} ({home.Site.Name})", 1.5f);
             }
-            var site = WorldLayout.Lots.FirstOrDefault(l => l.Project == null && (Is(l.Id) || Is(l.Name))) ?? (Places(w).Any(x => Is(x.Name) || Is(x.Id)) ? null : WorldLayout.Lots.FirstOrDefault(l => l.Project == null && Has(l.Name) && q.Length > 3));
+            var site = WorldLayout.Lots.FirstOrDefault(Exact) ?? (Places(w).Any(x => Is(x.Name) || Is(x.Id)) ? null : WorldLayout.Lots.FirstOrDefault(l => l.Project == null && Has(l.Name) && q.Length > 3));
             if (site != null)
             {
                 var fr = WorldLayout.FrontDir(site.Turns);
@@ -267,6 +270,7 @@ namespace Hearthwick.Agents
                     if (storm > 0.05f) time["storm"] = storm > 0.6f ? "a storm throws you about: turn back" : "the wind rises: a storm ahead";
 
                     var near = new List<(float D, JsonObject O)>();
+                    int things = 0;
                     void Add(string kind, string name, Vector3 at, Action<JsonObject> more = null)
                     {
                         float d = Flat(at - me);
@@ -295,6 +299,8 @@ namespace Hearthwick.Agents
                         if (string.IsNullOrEmpty(prompt)) continue;
                         var at = it.InteractPoint;
                         if (at.Y < -500) continue;
+                        // (a house is full of furniture: what is in reach of the hand, the rest use_list has)
+                        if (it is Household.UseSpot us && !f.InReach(us)) { if (Flat(at - me) <= radius) things++; continue; }
                         bool usable = it.CanInteract(p);
                         // (what rides along with you and is of no use now: the horse under you, a "get off" that is not)
                         if (!usable && Flat(at - me) < 0.6f) continue;
@@ -336,6 +342,7 @@ namespace Hearthwick.Agents
                         ["places"] = placesNear,
                         ["unread"] = unread.Count,
                     };
+                    if (things > 0) res["furniture"] = $"{things} things in the houses near you to use: use_list, use_object";
                     if (unread.Count > 0) res["latest"] = new JsonArray(unread.TakeLast(3).Select(h => (JsonNode)AgentFeature.Json(h)).ToArray());
                     return McpToolResult.Compact(res);
                 });
@@ -367,6 +374,7 @@ namespace Hearthwick.Agents
                 "Riding a horse, it rides there (round deep water; as near as a horse gets: not into houses; pace sprint gallops). It does not climb: into the mountains and down from them it is climb_to (or glide_to).",
                 S.Object(("x", S.Num("East-west, metres.")), ("z", S.Num("North-south, metres (north is -z).")),
                     ("to", S.Str("A name: place, lot, player, villager, horse, dog.")),
+                    ("floor", S.Int("With x, z in a house: the floor to go to (0 the ground floor, 1 the one over it).", 0, 3)),
                     ("pace", S.Str("walk, run (default) or sprint.", "walk", "run", "sprint")),
                     ("within", S.Num("How near is near enough, metres (default 1.5).", 0.3, 50)),
                     ("wait_s", S.Num("How long to wait for it, seconds (default 60).", 0, 900))), async (c, a) =>
@@ -384,6 +392,15 @@ namespace Hearthwick.Agents
                             float x = (float)a.ReqNum("x"), z = (float)a.ReqNum("z");
                             // (under the mountain: the floor at the walker's own height, or the highest one there)
                             var at = w.Terrain.OnGround(x, z);
+                            if (a.OptInt("floor") is int up && up > 0)
+                            {
+                                var house = w.Feature<LotsFeature>()?.Lots.FirstOrDefault(l => !l.Asleep && WorldLayout.LotDist(new P2(x, z), l.Site) <= 0f && (!l.Rock || InHalls(w)))
+                                    ?? throw new McpToolException("no house stands there");
+                                at = new Vector3(x, house.GroundY + BuildingDims.FloorY(up), z);
+                                if (house.LevelAt(at) != up) throw new McpToolException($"{house.Site.Name} has no floor {up} there");
+                                f.Nav.Go(() => at, (float)a.Num("within", 0.8), PaceArg(a), $"floor {up} of {house.Site.Name}");
+                                goto walking;
+                            }
                             if (InHalls(w) && w.Feature<Dwarves.HallsFeature>().Plan is { } city)
                             {
                                 float y = city.FloorAt(x, w.Player.GlobalPosition.Y, z);
@@ -392,6 +409,7 @@ namespace Hearthwick.Agents
                             t = (() => at, $"({x:0}, {z:0})", 1.5f);
                         }
                         f.Nav.Go(t.At, (float)a.Num("within", t.Within), PaceArg(a), t.Name);
+                        walking:;
                     }
                     else if (!f.Nav.Busy)
                         return McpToolResult.Compact(new JsonObject { ["state"] = f.Nav.State.ToString().ToLowerInvariant(), ["why"] = f.Nav.Why, ["at"] = McpCtx.V3(f.Me) });
@@ -741,12 +759,36 @@ namespace Hearthwick.Agents
 
             Walk("seat_sit", "(You walk to the seat first.)", async (orig, c, a) =>
             {
-                if (a.OptNum("x") is double x && a.OptNum("z") is double z)
+                // (the seat itself, on whatever floor it is, also under the mountain: the ground at its x, z is another place)
+                var p = w.Player;
+                var from = a.OptNum("x") is double x && a.OptNum("z") is double z ? new Vector3((float)x, p.GlobalPosition.Y, (float)z) : p.GlobalPosition;
+                var seat = Seats.Pick(from, p, a.Has("bed") ? a.Bool("bed", false) : null) ?? throw new McpToolException("no free seat within 30 m of there");
+                if (p.Seated != seat && seat.Stand.DistanceTo(p.GlobalPosition) > 1.4f)
                 {
-                    var at = w.Terrain.OnGround((float)x, (float)z);
-                    await f.WalkTo(c, () => at, 1.4f, "the seat");
+                    if (p.Seated != null) { p.StandUp(); await c.WaitUntil(() => p.Seated == null && !p.Sitting, 5, "getting up"); }
+                    // (a bed is got into from either side: the one there is a way to)
+                    try { await f.WalkTo(c, () => seat.Stand, 0.8f, seat.Bed ? "the bed" : "the seat"); }
+                    catch (McpToolException) when (seat.Twin != null) { await f.WalkTo(c, () => seat.Twin.Stand, 0.8f, seat.Bed ? "the bed" : "the seat"); }
                 }
-                return await orig(c, Without(a, "teleport"));
+                a = Without(a, "teleport");
+                a.Raw["x"] = seat.At.X; a.Raw["z"] = seat.At.Z;
+                return await orig(c, a);
+            });
+
+            Walk("use_object", "(You walk up to it first by yourself, also up the stairs, if it is in a house near you: use_list has them all.)", async (orig, c, a) =>
+            {
+                var hh = w.Feature<Household.HouseholdFeature>() ?? throw new McpToolException("nothing to use in this world");
+                var spot = hh.Meant(a.Str("object"), true);
+                if (!hh.InReach(spot))
+                {
+                    if (w.Player.Seated != null) { w.Player.StandUp(); await c.WaitUntil(() => w.Player.Seated == null && !w.Player.Sitting, 5, "getting up"); }
+                    if (w.Player.Riding is Horse) { w.Feature<HorsesFeature>()?.Dismount(); await c.Frames(10); }
+                    await f.WalkUpTo(c, spot);
+                }
+                if (w.Player.Riding == null) await f.FaceTowards(c, spot.At.Origin);
+                a = Without(a, "go", "page");
+                a.Raw["object"] = spot.Key;
+                return await orig(c, a);
             });
 
             Walk("cliff_find", "(go=true: you walk to the place and turn to the rock.)", async (orig, c, a) =>

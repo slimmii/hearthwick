@@ -98,6 +98,13 @@ namespace Hearthwick.Art
             return m;
         });
 
+        /// <summary>Flames and coals that move of themselves in whatever mesh they are part of (Shaders/fire.gdshader): put them on it with
+        /// MeshBuilder.Flames, which tells the shader where each tongue begins.</summary>
+        public static ShaderMaterial Fire => Get("fire", () => new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/fire.gdshader") });
+
+        /// <summary>Does it shine of itself (what is weathered, snowed under or put out leaves it alone or puts it out)?</summary>
+        public static bool Shines(Material m) => m == NightGlow || m == Emissive || m == Fire;
+
         /// <summary>See-through ghost for build previews (tinted by the vertex colours).</summary>
         public static StandardMaterial3D Ghost(Color tint)
         {

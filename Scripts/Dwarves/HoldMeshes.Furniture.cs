@@ -76,7 +76,7 @@ namespace Hearthwick.Dwarves
             for (int k = -1; k <= 1; k++)
             {
                 using (b.Of(Finish.Plain)) b.Cylinder(p + V(k * 0.055f, 0.21f, 0f), p + V(k * 0.055f, 0.34f + 0.03f * (k + 1), 0f), 0.02f, 0.02f, Cream, 6);
-                On(b, Mat.NightGlow, () => b.Lump(p + V(k * 0.055f, 0.39f + 0.03f * (k + 1), 0f), V(0.018f, 0.045f, 0.018f), Flame, k + 2, 0, 0f));
+                b.Flames(p + V(k * 0.055f, 0.345f + 0.03f * (k + 1), 0f), 0.09f, 0.37f * (k + 2), () => b.Lump(p + V(k * 0.055f, 0.39f + 0.03f * (k + 1), 0f), V(0.018f, 0.045f, 0.018f), Flame, k + 2, 0, 0f));
             }
         }
 
@@ -296,7 +296,18 @@ namespace Hearthwick.Dwarves
             Stonework(b, 1.7f, 0.84f, 0.82f, seed);
             b.Box(V(0f, 0.865f, 0f), V(1.8f, 0.09f, 0.9f), Palette.Iron.Lightened(0.08f));
             Frame(b, Cut(0.6f, 0.45f, 0.14f, 0.18f), Cut(0.8f, 0.56f, 0.2f, 0.16f), -0.47f, -0.4f, Bronze, true, 0, 0f);
-            On(b, Mat.NightGlow, () => Plate(b, Cut(0.6f, 0.45f, 0.14f, 0.18f), -0.435f, -0.4f, PropMeshes.Ember));
+            void Coals(Color c) => Plate(b, Cut(0.6f, 0.45f, 0.14f, 0.18f), -0.435f, -0.4f, c);
+            if (b.Dark) Coals(PropMeshes.Soot);
+            else
+            {
+                b.Flames(V(0f, 0.2f, -0.43f), 0f, 0.2f, () => Coals(PropMeshes.Ember));
+                // (flames that lie against the glow, behind the grate)
+                for (int k = 0; k < 4; k++)
+                {
+                    float x = -0.18f + 0.12f * k, h = 0.2f + 0.1f * H(seed + 7, k);
+                    b.Flames(V(x, 0.24f, 0f), h, H(seed, k), () => b.Fan(PropMeshes.FlameY, V(0f, 0f, -1f), [V(x - 0.045f, 0.24f, -0.442f), V(x + 0.045f, 0.24f, -0.442f), V(x + 0.03f, 0.24f + h * 0.55f, -0.442f), V(x, 0.24f + h, -0.442f), V(x - 0.03f, 0.24f + h * 0.55f, -0.442f)]), flat: true);
+                }
+            }
             for (int k = -2; k <= 2 && Fittings.Rich; k++) b.Box(V(k * 0.12f, 0.4f, -0.455f), V(0.025f, 0.44f, 0.025f), Palette.Iron);
             int n = Fittings.Rich ? 12 : 8;
             foreach (var (x, c) in new[] { (-0.42f, BronzeL), (0.28f, Palette.Iron) })
@@ -376,7 +387,7 @@ namespace Hearthwick.Dwarves
             for (int k = 0; k < n; k++)
             {
                 var p = V((H(k, 1) - 0.5f) * 1.1f, 0.96f, (H(k, 5) - 0.5f) * 0.6f);
-                if (k % 3 == 0) On(b, Mat.NightGlow, () => b.Lump(p, 0.1f, PropMeshes.Ember, k, 0, 0.2f));
+                if (k % 3 == 0 && !b.Dark) b.Flames(p, 0f, H(k, 3), () => b.Lump(p, 0.1f, PropMeshes.Ember, k, 0, 0.2f));
                 else b.Lump(p, 0.1f, Coal.Lightened(0.05f), k, 0, 0.2f);
             }
             PropMeshes.Flame(b, V(-0.3f, 0.97f, 0.05f), 0.8f); PropMeshes.Flame(b, V(0.1f, 0.97f, 0.08f), 1.1f); PropMeshes.Flame(b, V(0.4f, 0.97f, 0.05f), 0.7f);

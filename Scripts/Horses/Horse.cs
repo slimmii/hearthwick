@@ -223,6 +223,8 @@ namespace Hearthwick.Horses
                     float steer = ctl ? Input.GetActionStrength(Names.Of(GameInput.Right)) - Input.GetActionStrength(Names.Of(GameInput.Left)) : 0f;
                     if (fwd > 0.1f) want = ctl && Input.IsActionPressed(Names.Of(GameInput.Sprint)) ? GallopSpeed : ctl && Input.IsActionPressed(Names.Of(GameInput.Walk)) ? WalkSpeed : CanterSpeed;
                     else if (fwd < -0.1f) want = speed > 0.5f ? 0f : -1.6f;
+                    // (fed and watered: Household/)
+                    if (want > WalkSpeed && Rider is { Fodder: > 0 }) want *= 1f + Household.Model.Uses.FodderGain;
                     float rate = Mathf.Lerp(2.4f, 1.4f, Mathf.Clamp(Mathf.Abs(speed) / GallopSpeed, 0f, 1f));
                     // riding on by itself, also while the rider types (Player/AutoRunFeature.cs)
                     float? rein = null;

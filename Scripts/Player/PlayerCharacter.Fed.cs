@@ -11,5 +11,7 @@ namespace Hearthwick.Player
         public Meals Meals;
         /// <summary>How much better a meal makes them at it now (0: not at all).</summary>
         public float Fed(Boost b) => Meals?.Gain(b) ?? 0f;
+        /// <summary>How long (seconds) the hay and water they gave their horse still does it good (Household/HouseholdFeature.cs).</summary>
+        public double Fodder;
     }
 }

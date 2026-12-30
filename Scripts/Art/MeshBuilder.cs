@@ -152,6 +152,7 @@ namespace Hearthwick.Art
         public MeshBuilder Use(Material m)
         {
             m ??= Mat.Toon;
+            if (Dark && Mat.Shines(m)) m = Mat.Toon;
             curMat = m;
             (toon, plain) = Mat.Kind(m);
             if (!surfs.TryGetValue(m, out cur)) { cur = NewSurf(); if (traced) cur.T = new(); surfs[m] = cur; order.Add(m); }
@@ -159,6 +160,28 @@ namespace Hearthwick.Art
         }
 
         public Material Current => curMat;
+
+        /// <summary>What is built now is out: what would shine (Mat.Shines) is of the ordinary material.</summary>
+        public bool Dark { get; set; }
+
+        /// <summary>Builds a tongue of flame, `tall` metres from its foot up (0: a coal, which only breathes), of the material that moves
+        /// (Mat.Fire). flat: it lies on something and keeps to it. In what is Dark there is none.</summary>
+        public void Flames(Vector3 foot, float tall, float beat, Action build, bool flat = false)
+        {
+            if (Dark) return;
+            var prev = curMat;
+            Use(Mat.Fire);
+            int from = cur.V.Count;
+            build();
+            float y0 = (Xf * foot).Y, x = Mathf.PosMod(beat, 1f) * 0.98f + (flat ? 1f : 0f);
+            for (int i = from; i < cur.V.Count; i++)
+            {
+                cur.UV[i] = new Vector2(x, tall > 0f ? Mathf.Clamp((cur.V[i].Y - y0) / tall, 0f, 1f) : 0f);
+                var c = cur.C[i];
+                cur.C[i] = new Color(c.R, c.G, c.B, Mathf.Clamp(tall, 0f, 1f));
+            }
+            Use(prev);
+        }
 
         sealed class XfScope : IDisposable
         {

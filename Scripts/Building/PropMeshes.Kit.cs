@@ -746,10 +746,8 @@ namespace Hearthwick.Building
             var wax = Palette.Hex("#fbf3dc");
             Turn(b, p, wax, 8, 0.026f, 0.044f, 0.024f, 0.044f + h * 0.8f, 0.021f, 0.044f + h, 0, 0.044f + h - 0.006f);
             if (Rich) { b.Ellipsoid(p + V(0.022f, 0.044f + h * 0.7f, -0.008f), V(0.007f, 0.03f, 0.007f), wax, 4, 5); Rod(b, 0.008f, Brass, p + V(0.055f, 0.012f, 0), p + V(0.088f, 0.03f, 0), p + V(0.082f, 0.002f, 0), p + V(0.055f, 0.004f, 0)); }
-            var prev = b.Current;
-            b.Use(Mat.Emissive);
-            Turn(b, p + Y * (0.04f + h), FlameY, 6, 0, 0, 0.016f, 0.024f, 0.011f, 0.045f, 0, 0.078f);
-            b.Use(prev);
+            var foot = p + Y * (0.04f + h);
+            b.Flames(foot, 0.078f, H((int)(p.X * 97f), (int)(p.Z * 131f + p.Y * 17f)), () => Turn(b, foot, FlameY, 6, 0, 0, 0.016f, 0.024f, 0.011f, 0.045f, 0, 0.078f));
         }
 
         /// <summary>A flowerpot on p: a foot, a swag round its belly, a rolled rim, soil (its top at 0.92 h).</summary>
@@ -770,31 +768,35 @@ namespace Hearthwick.Building
         /// <summary>A fire's flame on p, s big: a few tongues leaning into each other round a bright heart (always glowing).</summary>
         internal static void Flame(MeshBuilder b, Vector3 p, float s)
         {
-            var prev = b.Current;
-            b.Use(Mat.Emissive);
             int n = N(5, 2), seed = (int)(p.X * 57f + p.Z * 91f);
             for (int k = 0; k < n; k++)
             {
                 float a = k * 2.4f + seed, h = s * (0.26f + 0.2f * H(seed, k)) * (k == 0 ? 1.15f : 1f), o = k == 0 ? 0f : 0.085f * s, w = s * (0.058f + 0.02f * H(seed + 1, k));
                 var q = p + D(a) * o; var lean = D(a + 1.9f) * (0.05f * s);
-                Loft(b, k % 3 == 2 ? FlameInner : FlameOuter, 7, new[] { q, q + Y * (h * 0.25f) + lean * 0.3f, q + Y * (h * 0.6f) - lean * 0.2f, q + Y * h + lean * 0.8f - D(a) * (o * 0.7f) }, new[] { w * 0.75f, w, w * 0.55f, 0.002f });
+                b.Flames(q, h, H(seed + 3, k), () =>
+                    Loft(b, k % 3 == 2 ? FlameInner : FlameOuter, 7, new[] { q, q + Y * (h * 0.25f) + lean * 0.3f, q + Y * (h * 0.6f) - lean * 0.2f, q + Y * h + lean * 0.8f - D(a) * (o * 0.7f) }, new[] { w * 0.75f, w, w * 0.55f, 0.002f }));
             }
-            Loft(b, FlameInner, 6, new[] { p + Fwd * (0.05f * s), p + V(0, 0.09f * s, -0.075f * s), p + V(0.01f * s, 0.25f * s, -0.06f * s) }, new[] { 0.045f * s, 0.05f * s, 0.002f });
-            b.Use(prev);
+            b.Flames(p, 0.25f * s, H(seed + 4, 1), () =>
+                Loft(b, FlameInner, 6, new[] { p + Fwd * (0.05f * s), p + V(0, 0.09f * s, -0.075f * s), p + V(0.01f * s, 0.25f * s, -0.06f * s) }, new[] { 0.045f * s, 0.05f * s, 0.002f }));
         }
 
         /// <summary>Coals and embers heaped on p within rx by rz.</summary>
         internal static void Embers(MeshBuilder b, Vector3 p, float rx, float rz, int n, int seed, float r = 0.045f)
         {
-            var prev = b.Current;
             for (int i = 0; i < N(n, n / 2); i++)
             {
                 float a = i * 2.4f, d = Mathf.Sqrt((i + 0.5f) / n);
-                bool hot = H(seed, i) < 0.62f;
-                b.Use(hot ? Mat.Emissive : prev);
-                b.Lump(p + V(Mathf.Cos(a) * d * rx, r * 0.4f * (1.4f - d), Mathf.Sin(a) * d * rz), r * (0.7f + 0.6f * H(seed + 1, i)), hot ? (H(seed + 2, i) < 0.4f ? FlameOuter : UnderSea ? FlameOuter : Ember) : Soot.Lightened(0.08f), seed + i, 0, 0.2f);
+                bool hot = H(seed, i) < 0.62f && !b.Dark;
+                void Coal() => b.Lump(p + V(Mathf.Cos(a) * d * rx, r * 0.4f * (1.4f - d), Mathf.Sin(a) * d * rz), r * (0.7f + 0.6f * H(seed + 1, i)), hot ? (H(seed + 2, i) < 0.4f ? FlameOuter : UnderSea ? FlameOuter : Ember) : Soot.Lightened(0.08f), seed + i, 0, 0.2f);
+                if (hot) b.Flames(p, 0f, H(seed + 5, i), Coal); else Coal();
             }
-            b.Use(prev);
+        }
+
+        /// <summary>The glowing floor of a fire: a flat round of coals from y to y + th on p, soot once it is out.</summary>
+        internal static void EmberBed(MeshBuilder b, Vector3 p, float th, float r0, float r1)
+        {
+            void Bed(Color c) => b.Cylinder(p, p + Y * th, r0, r1, c, N(12, 7), false, true);
+            if (b.Dark) Bed(Soot.Lightened(0.05f)); else b.Flames(p, 0f, 0.3f, () => Bed(UnderSea ? SeaFlameO : Ember));
         }
 
         /// <summary>A street lantern standing on p: six panes that widen upward under a crown (0.86 s high).</summary>

@@ -84,6 +84,10 @@ namespace Hearthwick.Agents
             "Keeping and showing things: a chest in a house (build_prop chest) holds what your bag has no room for, and a showpiece (show_board, show_plinth, " +
             "show_shelf, show_case, show_cabinet: build_prop, paid with your coins, build_catalog has the prices) shows off your best finds under your name; " +
             "store_list says what is where, store_put and store_take move things when you stand by it. What others put in a chest is theirs: ask before you take it, or buy a lock for your own chest (store_lock) and lock it. " +
+            "Using what is in the houses: everything in a room or garden does something. use_list says what is near you and what each thing does, use_object walks up to it (up the stairs as well) and uses it: " +
+            "read a book, spin a globe, put out a fire or light it, write a letter to a friend at a desk (that makes you better friends), write on a chalkboard, eat a dish at a table (it lasts longer), sell at a counter, " +
+            "and once a day a crate, a larder, a rug, a workbench and their like give you something, or a barrel, an anvil or a well does you good for a while. A bed is seat_sit with bed=true. " +
+            "In somebody else's house you are a guest: leave their fires and boards as you would like yours left. " +
             "A bigger bag: every town shop sells the next size up from yours (shop_list: kind bag, shop_buy); each holds more of everything and costs a good deal more than the last. " +
             "Cooking: town shops sell herbs (shop_list, shop_buy); at any fire that burns (your own from fire_make, a stove, a forge) cook makes a dish of one herb and one to three " +
             "things to eat from your bag. The herb decides what the dish does for whoever eats it (walking, swimming, fishing, breath under water, climbing, digging and rowing), " +

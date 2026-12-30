@@ -106,11 +106,13 @@ namespace Hearthwick.Agents
             this.pace = pace;
             this.stopAtWater = stopAtWater;
             TargetName = name;
-            stuck = 0; escalate = 0; detours = 0; stuckFor = 0;
+            stuck = 0; escalate = 0; detours = 0; stuckFor = 0; legs = 0; drops = 0;
             detour.Clear();
             probes.Clear();
             faceTo = null;
-            Plan();
+            dropping = P.OnLadder != null;
+            if (dropping) { ladder = null; ladderT = 0f; State = NavState.Walking; Why = null; }   // (off it first: Climb)
+            else Plan();
         }
 
         public void Stop(string why = "stopped")
@@ -129,15 +131,19 @@ namespace Hearthwick.Agents
             State = NavState.Planning;
             Why = null;
             fine.Clear(); fineIdx = 0; fineFinal = false;
-            var a = new P2(Me.X, Me.Z); var b = new P2(Goal.X, Goal.Z);
-            float flat = (b - a).Length;
-            Remaining = flat;
             heights = null; gated = Gated.No; gateWait = 0f; passing = false;
             ride = rideNext = null;
+            legTo = null; ladder = null; home = false;
+            var a = new P2(Me.X, Me.Z);
+            Remaining = Flat(Goal - Me);
             if (P.Riding is Horses.Horse mount) { PlanRide(mount); return; }
+            // (an upper floor of a house: Navigator.Homes.cs)
+            if (PlanHome()) return;
+            var b = new P2(Aim.X, Aim.Z);
+            float flat = (b - a).Length;
             if (Halls?.Plan is { } city)
             {
-                bool inside = InHalls(Me), into = InHalls(Goal);
+                bool inside = InHalls(Me), into = InHalls(Aim);
                 if (inside || into) { PlanHalls(city, inside, into); if (inside) return; b = coarse[^1]; flat = (b - a).Length; }
             }
             if (flat < Ahead * 1.2f) { coarse = new List<P2> { a, b }; coarseReached = true; planning = null; return; }
@@ -172,7 +178,7 @@ namespace Hearthwick.Agents
             }
             if (!into) gated = Gated.Out;
             heights = new List<float>();
-            foreach (var (x, y, z) in city.Way(T(Me), into ? T(Goal) : city.GateIn)) { coarse.Add(new P2(x, z)); heights.Add(y); }
+            foreach (var (x, y, z) in city.Way(T(Me), into ? T(Aim) : city.GateIn)) { coarse.Add(new P2(x, z)); heights.Add(y); }
         }
 
         string byLift;   // on the way to the mine's lift, which goes on from there: what to do then
@@ -282,7 +288,7 @@ namespace Hearthwick.Agents
             if (world.Mode != GameMode.Play) { Finish(NavState.Failed, $"not walking: in {world.Mode} mode"); return; }
             if (P.Fainted) { Finish(NavState.Failed, "fainted"); return; }
             if (P.Seated != null) { Finish(NavState.Failed, "sitting (seat_stand first)"); return; }
-            if (P.OnLadder != null) { Finish(NavState.Failed, "on a ladder"); return; }
+            if (Climb(dt)) return;
             if (P.Riding != null && P.Riding is not Horses.Horse) { Finish(NavState.Failed, "riding (get off first)"); return; }
             // (got on or off on the way: the rest of it is another's to find)
             if (P.Riding is Horses.Horse != (ride != null)) { Release(); Plan(); return; }
@@ -309,9 +315,10 @@ namespace Hearthwick.Agents
                 // (what is near and gets away is looked after more often)
                 goalCheck = Flat(Goal - Me) < 14f ? 0.4f : 1f;
                 // (a horse goes on along the way it has till the new one is worked out: one at a time)
-                if (rideNext == null && goalFn?.Invoke() is Vector3 ng && Flat(ng - Goal) > Math.Max(Flat(Goal - Me) < 14f ? 1.5f : 3f, Within))
+                if (rideNext == null && goalFn?.Invoke() is Vector3 ng && (Flat(ng - Goal) > Math.Max(Flat(Goal - Me) < 14f ? 1.5f : 3f, Within) || ride == null && MathF.Abs(ng.Y - Goal.Y) > 2f))
                 {
                     Goal = ng;
+                    legs = 0;
                     if (ride != null) rideNext = new Horses.HorseWay(world, Me, Goal, Math.Max(RideWithin, Within));
                     else
                     {
@@ -329,8 +336,8 @@ namespace Hearthwick.Agents
                 var (gx, _, gz) = gated == Gated.Out ? halls.GateIn : halls.Knock;
                 if (passing || Flat(new Vector3(gx, me.Y, gz) - me) < (gated == Gated.Out ? 2.6f : 0.9f)) { passing = true; AtGate(dt); return; }
             }
-            float toGoal = Flat(Goal - me);
-            if (gated == Gated.No && toGoal <= Within && (coarseReached || fineFinal) && (heights == null || MathF.Abs(Goal.Y - me.Y) < 2.5f)) { Finish(NavState.Arrived, "arrived"); return; }
+            float toGoal = Flat(Aim - me), near = legTo != null ? 0.7f : Within;
+            if (gated == Gated.No && toGoal <= near && (coarseReached || fineFinal) && (heights == null || (home ? OnFloorOf(Aim, me) : MathF.Abs(Aim.Y - me.Y) < 2.5f))) { Arrive("arrived"); return; }
 
             if (P.OnCliff)
             {
@@ -346,11 +353,13 @@ namespace Hearthwick.Agents
                 // a fine way walked to its end without getting where it was to go: look wider, then round another way
                 if (fine.Count > 0 && !fineReachedSub) escalate++;
                 if (escalate >= 3) { Detour(me); return; }
-                if (!PlanFine(me, 14f + escalate * 28f)) { escalate++; return; }
+                if (home) PlanSteps(me);
+                else if (!PlanFine(me, 14f + escalate * 28f)) { escalate++; return; }
                 if (fine.Count == 0)
                 {
                     // already as near the sub-goal as one gets
-                    if (subIsGoal) Finish(toGoal <= Within * 3f + 2f ? NavState.Arrived : NavState.Failed, toGoal <= Within * 3f + 2f ? "as near as one can walk" : Blocked(me));
+                    if (subIsGoal && toGoal <= near * 3f + (legTo != null ? 0f : 2f)) Arrive("as near as one can walk");
+                    else if (subIsGoal) Finish(NavState.Failed, Blocked(me));
                     else escalate++;
                     return;
                 }
@@ -359,14 +368,14 @@ namespace Hearthwick.Agents
             if (fineIdx >= fine.Count) return;
 
             // the next point: skip those already passed
-            while (fineIdx < fine.Count - 1 && Flat(fine[fineIdx] - me) < 0.8f) fineIdx++;
+            while (fineIdx < fine.Count - 1 && Flat(fine[fineIdx] - me) < (home ? 0.35f : 0.8f) && OnFloorOf(fine[fineIdx], me)) fineIdx++;
             var target = fine[fineIdx];
-            if (fineIdx == fine.Count - 1 && Flat(target - me) < (gated != Gated.No ? 0.8f : fineFinal ? Within : 1.2f))
+            if (fineIdx == fine.Count - 1 && Flat(target - me) < (gated != Gated.No ? 0.8f : fineFinal ? near : 1.2f) && OnFloorOf(target, me))
             {
                 if (fineFinal && gated != Gated.No) { passing = true; return; }
                 fineIdx = fine.Count;
-                if (fineFinal && coarseReached) { Finish(NavState.Arrived, "arrived"); return; }
-                if (fineFinal && fineReachedSub) { Finish(NavState.Arrived, "as near as one can walk"); return; }
+                if (fineFinal && coarseReached) { Arrive("arrived"); return; }
+                if (fineFinal && fineReachedSub) { Arrive("as near as one can walk"); return; }
                 return;
             }
             if (stopAtWater)
@@ -383,7 +392,7 @@ namespace Hearthwick.Agents
         {
             var d = target - me;
             float yaw = Mathf.Atan2(-d.X, -d.Z);
-            bool slowNear = fineFinal && fineIdx >= fine.Count - 2 && Flat(Goal - me) < 3f;
+            bool slowNear = fineFinal && fineIdx >= fine.Count - 2 && Flat(Aim - me) < 3f || home;   // (nobody runs up the stairs)
             // on foot: the camera looks the way to go, forward is held (the body turns toward it at its own pace)
             world.Cam.Yaw = yaw;
             Input.ActionPress(Names.Of(GameInput.Forward));
@@ -413,6 +422,7 @@ namespace Hearthwick.Agents
                 MarkBlocked(me + P.FacingDir * 0.7f, 0.6f);
                 fine.Clear();
             }
+            else if (stuck >= 6 && home && legTo == null && Flat(Goal - me) < Within * 3f + 1f && OnFloorOf(Goal, me)) Arrive("as near as one can walk");
             else if (stuck >= 6) Finish(NavState.Failed, $"stuck at ({me.X:0}, {me.Z:0}): something is in the way");
         }
 
@@ -421,7 +431,8 @@ namespace Hearthwick.Agents
         void Detour(Vector3 me)
         {
             escalate = 0;
-            if (++detours > (heights != null ? 1 : 4)) { Finish(NavState.Failed, Blocked(me)); return; }
+            if (++detours > (heights != null ? 1 : 4) && legTo == null && subIsGoal && coarseReached && gated == Gated.No && Flat(Goal - me) <= Within * 3f + 1f && MathF.Abs(Goal.Y - me.Y) < 1.5f) { Arrive("as near as one can walk"); return; }
+            if (detours > (heights != null ? 1 : 4)) { Finish(NavState.Failed, Blocked(me)); return; }
             var a = new P2(me.X, me.Z);
             var d = lastSub - a;
             float len = d.Length;
@@ -498,8 +509,8 @@ namespace Hearthwick.Agents
 
         bool PlanFine(Vector3 me, float margin)
         {
-            var (sub, end) = coarse.Count >= 2 ? SubGoal(me) : (new P2(Goal.X, Goal.Z), true);
-            if (end && gated == Gated.No) sub = new P2(Goal.X, Goal.Z);
+            var (sub, end) = coarse.Count >= 2 ? SubGoal(me) : (new P2(Aim.X, Aim.Z), true);
+            if (end && gated == Gated.No) sub = new P2(Aim.X, Aim.Z);
             lastSub = sub;
             subIsGoal = end;
             float x0 = MathF.Min(me.X, sub.X) - margin, z0 = MathF.Min(me.Z, sub.Z) - margin;
@@ -536,7 +547,7 @@ namespace Hearthwick.Agents
                 fine.Add(new Vector3(wx, Probe(gx0 + cx, gz0 + cz).Floor, wz));
             }
             fineFinal = end && reached;
-            if (end && reached && fine.Count > 0 && gated == Gated.No) fine[^1] = new Vector3(Goal.X, fine[^1].Y, Goal.Z);
+            if (end && reached && fine.Count > 0 && gated == Gated.No) fine[^1] = new Vector3(Aim.X, fine[^1].Y, Aim.Z);
             return true;
         }
 

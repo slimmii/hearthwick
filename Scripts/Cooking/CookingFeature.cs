@@ -187,7 +187,7 @@ namespace Hearthwick.Cooking
             if (EatProblem(id) is string why) return why;
             var (h, d) = Recipes.Of(id);
             var p = world.Player;
-            bool cosy = Hearths.Near(p.GlobalPosition) != null;
+            bool cosy = Hearths.Near(p.GlobalPosition) != null || world.Feature<Household.HouseholdFeature>()?.AtTable == true;
             Bag.Take(id);
             Bag.Meals.Eat(h.Boost, d.Stars, cosy);
             Bag.Touch();

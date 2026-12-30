@@ -28,13 +28,94 @@ namespace Hearthwick.Building
             set
             {
                 model = value;
-                if (model != null) model.Rock = Rock;
+                if (model != null) (model.Rock, model.Out) = (Rock, quenched);
                 if (model == null || !Sea) return;
                 model.Sea = true;
                 model.WaterOver = (GameWorld.Current?.HF?.LakeLevel ?? 100f) - GroundY;
                 SeaStyle.Blank(model);
             }
         }
+        /// <summary>What of its furniture is out (Household/HouseholdFeature.cs says so).</summary>
+        IReadOnlySet<long> quenched = LotModel.NoneOut;
+        int quenching;
+        public IReadOnlySet<long> Quenched => quenched;
+        /// <summary>Is it dark enough here for its lamps to shine?</summary>
+        public bool LampsOn { get; private set; }
+
+        /// <summary>These of its fires and lamps are out now, all others burn. The floors it changes on are furnished anew off the main
+        /// thread, so nobody waits for it.</summary>
+        public void SetOut(IReadOnlySet<long> now)
+        {
+            var was = quenched;
+            quenched = now;
+            if (model == null) return;
+            model.Out = now;
+            if (Asleep) return;
+            var floors = model.Props.Where(p => was.Contains(p.Uid) != now.Contains(p.Uid)).Select(p => p.Level).Distinct().ToList();
+            if (floors.Count == 0) return;
+            LightLamps(BuildingMesher.LightsOf(model));
+            // (nobody sees it; or its floors are put away, and made as they are now when somebody comes)
+            if (DoorOpeners.Unseen || Away && making == null) return;
+            if (making != null) { changedSince = true; return; }
+            // (the latest one asked furnishes all that is still to be done)
+            floorsDue.UnionWith(floors);
+            floors = floorsDue.ToList();
+            var (m, snow, rev, turn) = (model.Clone(), Snowy, Revision, ++quenching);
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                var made = floors.ConvertAll(l => (l, BuildingMesher.Refurnish(m, l, snow)));
+                Callable.From(() =>
+                {
+                    if (turn != quenching) return;
+                    floorsDue.Clear();
+                    // (built anew meanwhile, or put away: that has it right already)
+                    if (!IsInstanceValid(this) || Revision != rev || Away || making != null) return;
+                    var had = Held();
+                    foreach (var (l, b) in made) PutFurniture(l, b);
+                    LetGo(had);
+                }).CallDeferred();
+            });
+        }
+        readonly HashSet<int> floorsDue = new();
+
+        void PutFurniture(int level, MeshBuilder b)
+        {
+            var mesh = b == null ? null : b.ToMesh();
+            // (while another look is shown it goes with the lot's own meshes, and shows if the look leaves that floor's furniture alone)
+            if (ownLook == null) { levelMeshes[level].Props.Mesh = mesh; return; }
+            if (levelMeshes[level].Props.Mesh == ownLook[level].Props) levelMeshes[level].Props.Mesh = mesh;
+            ownLook[level].Props = mesh;
+        }
+
+        void LightLamps(IEnumerable<LightSpec> specs)
+        {
+            foreach (var li in lights) li.Light.QueueFree();
+            lights.Clear();
+            foreach (var ls in specs.Take(8))
+            {
+                var ol = new OmniLight3D { Position = ls.Position, LightColor = ls.Color, LightEnergy = ls.Energy, OmniRange = ls.Range, ShadowEnabled = false, Visible = false };
+                levelNodes[ls.Level].AddChild(ol);
+                lights.Add((ol, ls.Level, ls.Fire ? ls.Energy : 0f));
+            }
+            relight = true;
+        }
+
+        /// <summary>From this near one sees a fire's light flicker.</summary>
+        const float FlickerSeen = 45f;
+
+        /// <summary>The light of the fires is never quite still.</summary>
+        void Flicker()
+        {
+            float t = (float)FilmFeature.Seconds;
+            for (int i = 0; i < lights.Count; i++)
+            {
+                var (light, _, fire) = lights[i];
+                if (fire <= 0f || !light.Visible) continue;
+                float u = t + i * 3.7f;
+                light.LightEnergy = fire * (1f + 0.12f * Mathf.Sin(u * 11.1f) + 0.08f * Mathf.Sin(u * 19.7f + 1.3f) + 0.08f * Mathf.Sin(u * 5.3f + 0.4f));
+            }
+        }
+
         /// <summary>On the seabed: its house is full of water, and only a mermaid builds here.</summary>
         public bool Sea { get; private set; }
         /// <summary>Carved out of the rock of the dwarves' halls (LotNode.Rock.cs).</summary>
@@ -47,7 +128,7 @@ namespace Hearthwick.Building
         readonly List<(MeshInstance3D Walls, MeshInstance3D Cut, MeshInstance3D Floor, MeshInstance3D Props, MeshInstance3D Roof)> levelMeshes = new();
         readonly List<StaticBody3D> bodies = new();
         readonly List<(Node3D Hinge, DoorLeaf Leaf, float Angle)> doors = new();
-        readonly List<(OmniLight3D Light, int Level)> lights = new();
+        readonly List<(OmniLight3D Light, int Level, float Fire)> lights = new();
         readonly List<GateSpot> gates = new();
         StaticBody3D fenceBody;
         MeshInstance3D grid;
@@ -237,7 +318,7 @@ namespace Hearthwick.Building
             Hearths.RemoveOf(this);
             if (!Sea)
                 foreach (var hp in Model.Props)
-                    if (Hearths.IsHearth(hp.Id)) Hearths.AddProp(this, hp.Id, GlobalTransform * BuildingMesher.PropTransform(Model, hp), () => !Editing);
+                    if (Hearths.IsHearth(hp.Id)) Hearths.AddProp(this, hp.Id, GlobalTransform * BuildingMesher.PropTransform(Model, hp), () => !Editing && !Model.Out.Contains(hp.Uid));
             // props could be on their own layer; one body is enough (the camera ignores nothing small anyway)
             // doors
             foreach (var d in doors) d.Hinge.QueueFree();
@@ -270,14 +351,7 @@ namespace Hearthwick.Building
             }
             Revision++;
             // lights
-            foreach (var li in lights) li.Light.QueueFree();
-            lights.Clear();
-            foreach (var ls in meshes.Lights.Take(8))
-            {
-                var ol = new OmniLight3D { Position = ls.Position, LightColor = ls.Color, LightEnergy = ls.Energy, OmniRange = ls.Range, ShadowEnabled = false, Visible = false };
-                levelNodes[ls.Level].AddChild(ol);
-                lights.Add((ol, ls.Level));
-            }
+            LightLamps(meshes.Lights);
             UpdateSign();
             RefreshGrid();
             ApplyView();
@@ -498,11 +572,12 @@ namespace Hearthwick.Building
             // (in the deep of the sea also by day)
             // (in the rock there is no day)
             if (Rock && was != Open) { was = Open; ApplyView(); }
-            bool on = Rock ? Open : night || (Sea && w.Time.Submerged > 0f && GroundY < w.HF.LakeLevel - DarkBelow);
+            bool on = LampsOn = Rock ? Open : night || (Sea && w.Time.Submerged > 0f && GroundY < w.HF.LakeLevel - DarkBelow);
+            if (on && Within(eye, FlickerSeen)) Flicker();
             if (on == lit && !relight) return;
             lit = on;
             relight = false;
-            foreach (var (light, level) in lights) light.Visible = on && levelNodes[level].Visible;   // (a hidden floor's go with it)
+            foreach (var (light, level, _) in lights) light.Visible = on && levelNodes[level].Visible;   // (a hidden floor's go with it)
         }
 
         /// <summary>Doors swing open for anyone close (the player, villagers, horses).</summary>

@@ -88,6 +88,16 @@ namespace Hearthwick.Friends.Model
             Revision++;
         }
 
+        /// <summary>Somebody one knows had a letter from the player (Household/): so many points, and the hearts before and after.</summary>
+        public (int Points, int HeartsBefore, int HeartsAfter) Write(string key, int points)
+        {
+            if (Get(key) is not Friend f) return default;
+            int before = f.Hearts, add = Math.Clamp(points, 0, Max - f.Points);
+            f.Points += add;
+            Revision++;
+            return (add, before, f.Hearts);
+        }
+
         /// <summary>Sets somebody's points (tests and MCP: friend_note).</summary>
         public Friend Set(string key, string name, int points)
         {

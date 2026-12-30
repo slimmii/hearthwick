@@ -348,7 +348,7 @@ namespace Hearthwick.SeaLife
                     var p = new Vector3(s * (z > 0f ? 1.9f : 3.1f), z > 0f ? 0.26f : 0f, z);
                     b.Lathe(p, new Vector2[] { new(0.26f, 0f), new(0.2f, 0.08f), new(0.06f, 0.16f), new(0.045f, 0.6f), new(0.08f, 0.66f), new(0.045f, 0.72f), new(0.04f, 1.25f), new(0.14f, 1.34f), new(0.16f, 1.38f), new(0f, 1.38f) }, Bronze, N(10, 6));
                     b.Lathe(p + Up * 1.38f, new Vector2[] { new(0.05f, 0f), new(0.05f, 0.16f), new(0f, 0.17f) }, Pearl, N(8, 5));
-                    b.Lathe(p + Up * 1.55f, new Vector2[] { new(0f, 0f), new(0.045f, 0.06f), new(0.03f, 0.13f), new(0f, 0.24f) }, SeaMat.Lit(C("#aef8ee")), 6);
+                    b.Flames(p + Up * 1.55f, 0.24f, 0.31f * z, () => b.Lathe(p + Up * 1.55f, new Vector2[] { new(0f, 0f), new(0.045f, 0.06f), new(0.03f, 0.13f), new(0f, 0.24f) }, C("#aef8ee"), 6));
                 }
                 Scallop(b, new(s * 3.75f, 2.0f, -2.9f), 0.3f, Trim, -s * Mathf.Pi / 2f, 0.2f);
             }

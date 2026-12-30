@@ -201,12 +201,33 @@ namespace Hearthwick.Agents
         {
             var g = goal() ?? throw new McpToolException($"{name}: nowhere to be found");
             float d = Flat(g - Me);
-            if (d <= within) return;
+            // (on another floor one is not there yet)
+            if (d <= within && Mathf.Abs(g.Y - Me.Y) < 2f) return;
             if (d > maxDist) throw new McpToolException($"{name} is {d:0} m away: walk_to it first (it keeps walking in the background), then try again");
             Nav.Go(goal, within, pace, name, stopAtWater);
             try { await c.WaitUntil(() => !Nav.Busy, timeout, "walking to " + name); }
             catch (Exception) { Nav.Stop("gave up"); throw; }
             if (Nav.State == NavState.Failed) throw new McpToolException($"could not walk to {name}: {Nav.Why}");
+        }
+
+        /// <summary>Walks up to a piece of furniture: to where one stands to use it, on its floor.</summary>
+        public async Task WalkUpTo(McpCtx c, Household.UseSpot s)
+        {
+            var nav = World.Feature<Villagers.ResidentsFeature>()?.NavOf(s.Lot);
+            // (hemmed in on all sides: as near as one gets, which may be near enough to reach over)
+            var at = nav == null ? null : s.Stand(nav, Me);
+            string name = "the " + s.Info.Name;
+            if (at is Vector3 stand)
+            {
+                try { await WalkTo(c, () => stand, 0.45f, name); return; }
+                catch (McpToolException) when (World.Player.OnLadder == null)
+                {
+                    if (InReach(s)) return;
+                    // (a step short of there, round something: up to the thing itself, from whatever side)
+                    if (Flat(s.At.Origin - Me) > 5f || Mathf.Abs(s.At.Origin.Y - Me.Y) > 2f) throw;
+                }
+            }
+            await WalkTo(c, () => s.At.Origin, s.InteractRadius - 0.3f, name);
         }
 
         /// <summary>Turns to face a point, as a player turns round (a few frames).</summary>
@@ -231,7 +252,8 @@ namespace Hearthwick.Agents
         /// <summary>Walks up to a thing, turns to it and presses E on it. Throws when it cannot be used.</summary>
         public async Task Use(McpCtx c, IInteractable it, string name, float maxDist = 150f)
         {
-            if (!InReach(it))
+            if (it is Household.UseSpot spot) { if (!InReach(it)) await WalkUpTo(c, spot); }
+            else if (!InReach(it))
             {
                 float within = Math.Max(0.6f, it.InteractRadius * 0.55f);
                 await WalkTo(c, () => it.InteractPoint, within, name, maxDist: maxDist);
