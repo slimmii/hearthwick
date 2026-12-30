@@ -982,7 +982,8 @@ class Player:
         """-> (window, resets_at) when the subscription is used past the cap (or limited), else None."""
         worst = None
         for w, (u, resets, status) in self.limits.items():
-            if (status != "allowed" or u >= self.o["cap"]) and resets and (worst is None or resets > worst[1]):
+            # ("allowed_warning" is only the subscription's early word that a window fills up: the cap decides about that)
+            if (not status.startswith("allowed") or u >= self.o["cap"]) and resets and (worst is None or resets > worst[1]):
                 worst = (w, resets)
         return worst
 
