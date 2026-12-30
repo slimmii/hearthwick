@@ -14,6 +14,7 @@
 // grass poking through, and no flowers. A thing is of the north when the ground under it is white.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using Hearthwick.Art;
@@ -599,6 +600,7 @@ namespace Hearthwick.World
             }
             // the water's edge: reeds and cattails on the banks, lily pads on still, shallow water (not along the sea)
             float lake = world.HF.LakeLevel;
+            // (not up in the mountains, where the brooks run between stones)
             Pass(6, 2.2f, -half, half, -half, half, (x, z, rnd, o) =>
             {
                 var p = new P2(x, z);
@@ -609,6 +611,7 @@ namespace Hearthwick.World
                 RiverPath spring = null;
                 foreach (var r in WorldLayout.Rivers) if (r.SpringRadius > 0 && (p - r.Spring).Length < r.SpringRadius + 5f) spring = r;
                 if (!nearLake && !nearRiver && spring == null) return;
+                if (ground > 24f || nearRiver && river.Brook && ground > 6f) return;
                 if (Math.Abs(x) > WorldLayout.HalfSize - 34f || Math.Abs(z) > WorldLayout.HalfSize - 34f) return;
                 if (WorldLayout.RoadEdgeDist(p) < 2.5f || WorldLayout.NearLot(p, 3f) || WorldPlan.RailBlocks(p, 0.5f)) return;
                 if (plan.Blocks(x, z, 0.5f)) return;
@@ -630,6 +633,40 @@ namespace Hearthwick.World
                 }
             });
             Heights();
+            Brooks();
+        }
+
+        /// <summary>Stones along the brooks the rivers come from (Headwaters.cs): in the water's edge and on the banks, thick round
+        /// the foot of a fall and on either side of its lip, and round the lake it rises in.</summary>
+        void Brooks()
+        {
+            int salt = 20;
+            foreach (var b in WorldLayout.Rivers)
+            {
+                if (!b.Brook) continue;
+                var near = b;
+                Pass(salt++, 1.7f, b.Points.Min(p => p.X) - 24f, b.Points.Max(p => p.X) + 24f, b.Points.Min(p => p.Z) - 24f, b.Points.Max(p => p.Z) + 24f, (x, z, rnd, o) =>
+                {
+                    double roll = rnd.NextDouble(), kind = rnd.NextDouble(), big = rnd.NextDouble();
+                    var p = new P2(x, z);
+                    float d = WorldLayout.RiverDist(p, out var r, out float along);
+                    if (r != near || d > 14f) return;
+                    float off = d - r.HalfWidthAt(along), size = 0.35f + 0.45f * (float)big, chance = off > 0.1f && off < 2.6f ? 0.2f : 0f;
+                    float shore = (p - r.Spring).Length - Headwaters.TarnShore(r, p);
+                    if (shore < -1.2f) return;
+                    if (shore < 3f) chance = 0.3f;
+                    foreach (var f in r.Falls)
+                    {
+                        // (the pool under it, and the rock on either side of the lip)
+                        if (along > f.To - 1f && along < f.To + 7f && off > 0f && off < 2.5f) { chance = 0.45f; size = 0.4f + (0.3f + 0.03f * MathF.Min(f.Drop, 15f)) * (float)big; }
+                        else if (along > f.From - 3f && along <= f.From + 0.5f && off > 0.3f && off < 2.2f) { chance = 0.5f; size = 0.4f + 0.5f * (float)big; }
+                        else if (along > f.From && along < f.To) chance = 0f;
+                    }
+                    if (roll > chance || WorldPlan.RailBlocks(p, 1f) || plan.Blocks(x, z, 0.5f) || world.HF.Slope(x, z) > 0.38f) return;
+                    var s = S(Snowy(x, z) ? (kind < 0.5 ? "rock_snow_a" : "rock_snow_b") : kind < 0.4 ? "rock_moss" : kind < 0.7 ? "rock_a" : "rock_b", x, z, rnd);
+                    o.Add(new Spot(s.K, s.X, s.Z, s.Scale * size, s.Yaw, s.Tint));
+                });
+            }
         }
 
         /// <summary>The mountains, and the uplands in the bays of their front: what the passes above leave bare (they stop
@@ -650,6 +687,7 @@ namespace Hearthwick.World
                 if (Cliffs.Angle(world.HF, x, z, 1f + margin) > 24f || !float.IsNaN(world.HF.WaterAt(x, z)) || Caves.Caverns.Covered(x, z)) return true;
                 // the summits stay clear: one stands there and looks
                 WorldLayout.NearestPeak(p, out float toPeak);
+                if (WorldLayout.RiverEdgeDist(p) < 2.5f + margin) return true;
                 return toPeak < WorldLayout.SummitRadius + 5f || plan.Blocks(x, z, margin);
             }
             void Trees(float x, float z, Random rnd, List<Spot> o)

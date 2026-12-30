@@ -173,7 +173,7 @@ namespace Hearthwick.World
 
         // ------------------------------------------------------------------ polyline helpers
 
-        static List<P2> Resample(List<P2> pts, float step, bool closed = false)
+        internal static List<P2> Resample(List<P2> pts, float step, bool closed = false)
         {
             var src = new List<P2>(pts);
             if (closed) src.Add(pts[0]);
@@ -188,7 +188,7 @@ namespace Hearthwick.World
             return o;
         }
 
-        static List<P2> Chaikin(List<P2> pts, int iterations)
+        internal static List<P2> Chaikin(List<P2> pts, int iterations)
         {
             var p = pts;
             for (int k = 0; k < iterations; k++)
@@ -205,7 +205,7 @@ namespace Hearthwick.World
             return p;
         }
 
-        static List<P2> Simplify(List<P2> pts, float tol)
+        internal static List<P2> Simplify(List<P2> pts, float tol)
         {
             if (pts.Count < 3) return new List<P2>(pts);
             var keep = new bool[pts.Count];

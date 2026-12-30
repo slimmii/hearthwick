@@ -1,4 +1,5 @@
-// The water the queens of Pearlspire pour from their shells into the sea (Nereids/PalaceCascades.cs): a sheet that lies along
+// Falling water: what the queens of Pearlspire pour from their shells into the sea (Nereids/PalaceCascades.cs), and the falls of
+// the mountains' brooks (World/BrooksFeature.cs): a sheet that lies along
 // its fall. UV.x runs across it (0 .. 1), UV.y is how long that bit of it has been falling (0 at the lip, 1 at the sea), so
 // a streak in it that is moved on by the clock falls as fast as water does. Smooth and glassy at the lip, it breaks up into
 // white strands on the way. UV2.x: which of the sheets, one behind the other; UV2.y: seconds in all.
@@ -8,6 +9,8 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 global uniform float hw_time;
 global uniform float hw_night;
 global uniform vec4 hw_sky;
+// how far it billows (metres)
+uniform float billow = 0.7;
 
 float hash(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.1030));
@@ -24,7 +27,7 @@ float noise(vec2 p) {
 void vertex() {
 	// (it billows a little, the more the longer it falls)
 	float s = hw_time - UV.y * UV2.y;
-	VERTEX += NORMAL * 0.7 * UV.y * sin(s * 2.3 + UV.x * 9.0 + UV2.x * 2.0) * sin(s * 1.1 + UV.x * 4.0);
+	VERTEX += NORMAL * billow * UV.y * sin(s * 2.3 + UV.x * 9.0 + UV2.x * 2.0) * sin(s * 1.1 + UV.x * 4.0);
 }
 
 void fragment() {

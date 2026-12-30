@@ -114,7 +114,8 @@ namespace Hearthwick.Fishing
             {
                 // (the pool a river springs from is a pond)
                 if (river.SpringRadius > 0 && (p - river.Spring).Length < river.SpringRadius + 1f) return Waters.Pond;
-                return Waters.River;
+                // (a brook high up is only a rill: no fish)
+                return river.Brook && river.HalfWidthAt(along) < 2.6f ? Waters.None : Waters.River;
             }
             if ((p - WorldLayout.LakeCenter).Length < WorldLayout.LakeRadius + 25f) return Waters.Lake;
             return Waters.Pond;

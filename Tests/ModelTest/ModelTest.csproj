@@ -16,6 +16,7 @@
     <Compile Include="../../Scripts/World/WorldLayout*.cs" />
     <Compile Include="../../Scripts/World/GeoIndex.cs" />
     <Compile Include="../../Scripts/World/WorldGen.cs" />
+    <Compile Include="../../Scripts/World/Headwaters.cs" />
     <Compile Include="../../Scripts/World/Plots.cs" />
     <Compile Include="../../Scripts/World/Cliffs.cs" />
     <Compile Include="../../Scripts/World/Beach.cs" />

@@ -13,7 +13,7 @@ namespace Hearthwick.World
 {
     public static class Noise
     {
-        static float Hash(int x, int y, int seed)
+        internal static float Hash(int x, int y, int seed)
         {
             unchecked
             {
@@ -75,6 +75,9 @@ namespace Hearthwick.World
         /// <summary>Every river's water level every RiverStep metres along it (WorldLayout.Rivers order).</summary>
         public readonly List<float[]> RiverLevels = new();
         public const float RiverStep = 4f;
+        /// <summary>What digging the ponds the rivers spring from changed (by sample: the height before and after), so a pond is
+        /// filled in again where a brook comes down to the river instead (World/Headwaters.cs).</summary>
+        public readonly Dictionary<int, (float Before, float After)> PondDug = new();
         public float LakeLevel = WorldLayout.WaterLevel;
         /// <summary>The top of the rails at every railway point (WorldLayout.Rail.Points).</summary>
         public float[] RailTop = Array.Empty<float>();
@@ -167,7 +170,7 @@ namespace Hearthwick.World
         {
             if (r == null || r.Index >= RiverLevels.Count) return LakeLevel;
             var lv = RiverLevels[r.Index];
-            float f = along / RiverStep;
+            float f = along / r.LevelStep;
             int i = Math.Clamp((int)f, 0, lv.Length - 1);
             int j = Math.Min(i + 1, lv.Length - 1);
             return lv[i] + (lv[j] - lv[i]) * Math.Clamp(f - i, 0, 1);
@@ -185,7 +188,9 @@ namespace Hearthwick.World
             if (river != null && d < river.HalfWidthAt(along) + 1.5f)
             {
                 float lvl = RiverLevelAt(river, along);
-                if (lvl > ground) return lvl;
+                // (where a brook falls there is no water to stand in, and none hangs in the air beside a step: a brook is
+                // nowhere dug this deep)
+                if (lvl > ground && !(river.Brook && (lvl - ground > 1.5f || river.FallAt(along) != null))) return lvl;
             }
             foreach (var r in WorldLayout.Rivers)
                 if (r.SpringRadius > 0 && (p - r.Spring).Length < r.SpringRadius + 1f && SpringLevel(r) > ground) return SpringLevel(r);
@@ -431,6 +436,7 @@ namespace Hearthwick.World
         public static Heightfield Generate()
         {
             WorldLayout.Ensure();
+            Headwaters.Clear();
             var hf = new Heightfield();
             int n = hf.NX, nz = hf.NZ;
             Parallel.For(0, nz, iz =>
@@ -532,6 +538,7 @@ namespace Hearthwick.World
                     }
 
                     // the spring ponds
+                    float dry = h;
                     foreach (var r in WorldLayout.Rivers)
                     {
                         if (r.SpringRadius <= 0) continue;
@@ -541,6 +548,8 @@ namespace Hearthwick.World
                         float target = sp < spr ? lvl - 0.15f - 2.2f * (1f - (sp / spr) * (sp / spr)) : lvl - 0.15f + (sp - spr) * 0.3f;
                         if (h > target) h = mtn > 0f ? h + (target - h) * (1f - mtn) : target;
                     }
+
+                    if (h != dry) lock (hf.PondDug) hf.PondDug[iz * n + ix] = (dry, h);
 
                     hf.H[iz * n + ix] = h;
                 }
@@ -596,6 +605,8 @@ namespace Hearthwick.World
                     }
                 });
             }
+            // last of all, where the rivers come from: brooks out of the mountains
+            Headwaters.Lay(hf);
             return hf;
         }
 

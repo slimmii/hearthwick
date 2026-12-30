@@ -7,7 +7,8 @@
 // step with Waves.Trains): a swell rolls in from the south, lit in bands on its faces, its crests lighter and breaking
 // white out at sea; in the shallows it gives way to lines of surf running up the beach along the depth's contours. A
 // lake only chops a little. The rivers flow (Terrain.BuildWater gives their vertices the current in UV and a red of 0
-// in COLOR): their ripples and streaks of foam are carried down the stream.
+// in COLOR): their ripples and streaks of foam are carried down the stream, and where a green below 1 says that it runs steep
+// or under a fall the water is white; a blue below 1 is the ice along its banks in the snowy north.
 //
 // Two waters in one file: with WATER_SIMPLE defined (World/Terrain.cs DetailedWater, the graphics settings) it reads
 // neither the screen nor the depth, which spares the engine a copy of both every frame. How deep it is then comes from the
@@ -83,6 +84,8 @@ varying vec3 world_pos;
 varying vec4 wave_info; // the bake's r, g, b; the swell's height here over its tallest (-1 .. 1)
 varying vec2 current;   // a river's current (m/s), 0 elsewhere
 varying float river;
+varying float white;     // how white a river runs here
+varying float icy;       // the ice along a river's banks: from 0.3 on it lies there
 varying float sunny;
 
 vec4 wave_bake(vec2 p) {
@@ -94,6 +97,8 @@ void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	sunny = sun_through(world_pos.xz);
 	river = COLOR.r < 0.5 ? 1.0 : 0.0;
+	white = river * (1.0 - COLOR.g);
+	icy = river * (1.0 - COLOR.b);
 	current = river > 0.5 ? UV : flow;
 	if (river < 0.5) {
 		vec2 p = clamp(world_pos.xz, sheet_rect.xy, sheet_rect.zw);
@@ -241,6 +246,11 @@ void fragment() {
 		// foam along the shore
 		float foam = 1.0 - smoothstep(0.0, 0.35 + n * 0.25 + 0.25 * sea * size, thickness);
 		foam = max(foam, max(cap * 0.8, max(surf, fleck * 0.5)));
+		// white water: strands of foam that close up the rougher it runs
+		if (white > 0.01) {
+			float strands = clamp((streak - 0.7) / 0.3, 0.0, 1.0) * 0.6 + nn * 0.4;
+			foam = max(foam, smoothstep(0.85 - 0.8 * white, 1.05 - 0.55 * white, strands) * smoothstep(0.0, 0.15, white));
+		}
 		// under a queen's cascade it boils white, and rings run out from it
 		float pour = min(distance(world_pos.xz, hw_pour.xy), distance(world_pos.xz, hw_pour.zw));
 		if (pour < 34.0) {
@@ -262,8 +272,21 @@ void fragment() {
 		// under a closed sky the water is as grey as what it mirrors
 		col = mix(col, dot(col, vec3(0.3, 0.6, 0.1)) * vec3(0.94, 1.02, 1.06), 0.42 * closed * (1.0 - foam));
 
+		// ice along the banks: its edge winds and has a bright rim, snow lies on most of it, the thinner toward the water
+		float ice = 0.0;
+		if (icy > 0.02) {
+			float wind = texture(noise_tex, world_pos.xz / 6.0).r * 0.6 + texture(noise_tex, world_pos.xz / 2.3 + 0.4).r * 0.4;
+			wind = clamp((wind - 0.7) / 0.3, 0.0, 1.0);
+			float in_ice = icy - 0.3 + (wind - 0.5) * 0.28;
+			ice = smoothstep(0.0, 0.02, in_ice);
+			vec3 sheet = mix(vec3(0.60, 0.79, 0.88), vec3(0.93, 0.965, 0.99), smoothstep(0.03, 0.3, in_ice + (wind - 0.5) * 0.2));
+			sheet = mix(vec3(0.95, 0.985, 1.0), sheet, smoothstep(0.02, 0.05, in_ice));
+			// (the lane of open water between it is dark)
+			col = mix(mix(col, deep * 0.8, 0.55 * (1.0 - foam) * smoothstep(0.02, 0.12, icy)), sheet, ice);
+		}
+
 		// see the ground through shallow water
-		float clarity = (1.0 - d) * 0.55 * (1.0 - foam);
+		float clarity = (1.0 - d) * 0.55 * (1.0 - foam) * (1.0 - ice) * (1.0 - 0.6 * smoothstep(0.02, 0.12, icy));
 #ifdef WATER_SIMPLE
 		ALBEDO = col;
 		ALPHA = 1.0 - clarity;
@@ -273,7 +296,7 @@ void fragment() {
 		ALPHA = 1.0;
 #endif
 		ROUGHNESS = 1.0;
-		float sparkle = smoothstep(0.955, 0.985, n) * (1.0 - hw_night) * (1.0 - foam) * (1.0 - 0.8 * closed) * sunny;
+		float sparkle = smoothstep(0.955, 0.985, n) * (1.0 - ice) * (1.0 - hw_night) * (1.0 - foam) * (1.0 - 0.8 * closed) * sunny;
 		EMISSION = vec3(0.6) * sparkle + ALBEDO * 0.05;
 		NORMAL = normalize(NORMAL + vec3((n - 0.85) * 0.15, 0.0, 0.0));
 	}

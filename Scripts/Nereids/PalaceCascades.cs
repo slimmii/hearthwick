@@ -88,7 +88,7 @@ namespace Hearthwick.Nereids
         }
 
         /// <summary>So many puffs headed out to `reach` round the middle, about `size` metres each.</summary>
-        static Mesh Puffs(int count, float reach, float size, int seed)
+        internal static Mesh Puffs(int count, float reach, float size, int seed)
         {
             var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var uv2 = new List<Vector2>(); var idx = new List<int>();
             for (int k = 0; k < count; k++)

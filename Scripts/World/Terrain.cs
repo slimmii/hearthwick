@@ -260,7 +260,7 @@ namespace Hearthwick.World
 
         static Color C(string h) => Color.FromHtml(h);
         static readonly Color GrassA = C("#6da35b"), GrassB = C("#85b165"), Meadow = C("#a7b96d"), Forest = C("#4c8a51");
-        static readonly Color Sand = C("#e9d9a2"), Bed = C("#b7a77e"), Rock = C("#a29d93"), RockDark = C("#86817a"), Snow = C("#f6f6f1");
+        static readonly Color Sand = C("#e9d9a2"), Bed = C("#b7a77e"), Rock = C("#a29d93"), RockDark = C("#86817a"), Gravel = C("#7f8286"), GravelDark = C("#5f656c"), Snow = C("#f6f6f1");
         static readonly Color Dirt = C("#cfa86d"), Cobble = C("#cbbfa8"), LotGround = C("#80b366");
         static readonly Color GrassDeep = C("#45875a"), GrassSun = C("#a9c06f"), ForestFloor = C("#42784a");
         static readonly Color Clover = C("#3c8160"), DryGrass = C("#c0b47c"), Lush = C("#4c8d4f"), Worn = C("#b39a69");
@@ -438,7 +438,9 @@ namespace Hearthwick.World
             // (lush grass just above the sand)
             if (above < 3.2f) Lay(Lush, Noise.Smooth(3.2f, 1.6f, above) * 0.5f * thaw, false);
             // (in the north the banks are rimmed with ice instead of sand)
-            if (above < 1.2f) Lay(Sand.Lerp(Ice, cover), Noise.Smooth(1.2f, 0.3f, above));
+            // (and a brook runs between dark wet stones and gravel)
+            bool brook = above < 1.2f && WorldLayout.RiverDist(p, out var by, out _) < 40f && by is { Brook: true };
+            if (above < 1.2f) Lay(brook ? Gravel.Lerp(GravelDark, n1) : Sand.Lerp(Ice, cover), Noise.Smooth(brook ? 0.8f + 0.5f * (n2 - 0.5f) : 1.2f, brook ? 0.35f : 0.3f, above));
             float coast = WorldLayout.CoastDist(x, z);
             if (coast < 55f && slope < 0.3f) { float w = Noise.Smooth(2.4f + n1 * 1.2f, 1.0f, h) * Noise.Smooth(55f, 20f, coast); c = c.Lerp(Sand, w); b = b.Lerp(Sand, w); grass *= 1f - w; gb *= 1f - w; over *= 1f - w; }
             if (above < -0.2f) Lay(Bed, Noise.Smooth(-0.2f, -1.5f, above), false);
@@ -606,38 +608,100 @@ namespace Hearthwick.World
             Q(-o, south, o, o); Q(-o, coast, -half, south); Q(half, coast, o, south);
             AddChild(farSea = ob.ToInstance("Ocean", shadows: false));
 
-            // the rivers: ribbons at their water level (where it is above the lake / sea, which the sheet already covers)
+            // the rivers: ribbons at their water level (where it is above the lake / sea, which the sheet already covers), white
+            // where they run steep, and the brooks they come from (Headwaters.cs), broken off at every fall (BrooksFeature.cs)
             var b = new MeshBuilder(waterMat);
             foreach (var r in WorldLayout.Rivers)
             {
-                float len = r.Length;
-                Vector3 prevL = default, prevR = default;
-                Vector2 prevC = default;
+                float len = r.Length, step = r.Brook ? 1f : 2f;
+                var prev = new int[5];
                 bool has = false;
-                for (float s = 0; s <= len; s += 2f)
+                void To(float s, float y)
                 {
+                    bool end = r.Brook && s >= len - 0.01f;
                     var p = WorldLayout.PolyAt(r.Points, s);
-                    var dir = WorldLayout.PolyDir(r.Points, s);
+                    var dir = end ? WorldLayout.PolyDir(r.Feeds.Points, 0f) : WorldLayout.PolyDir(r.Points, s);
                     var side = dir.Right;
-                    float hw = r.HalfWidthAt(s) + 2.5f;
-                    float y = HF.RiverLevelAt(r, s);
-                    if (y <= HF.LakeLevel + 0.02f) { has = false; continue; }
-                    var L = new Vector3(p.X - side.X * hw, y, p.Z - side.Z * hw);
-                    var R = new Vector3(p.X + side.X * hw, y, p.Z + side.Z * hw);
+                    float w = end ? r.Feeds.HalfWidthAt(0f) : r.HalfWidthAt(s), hw = w + (r.Brook ? 1.5f : 2.5f);
+                    float slope = Mathf.Max(0f, HF.RiverLevelAt(r, s - 1.5f) - HF.RiverLevelAt(r, s + 1.5f)) / 3f, white = Noise.Smooth(0.03f, 0.3f, slope) * 0.85f;
                     // the current, as a boat feels it (Boats/Model/Rowing.cs Current), in UV, for the shader to carry the ripples by
-                    var cur = Hearthwick.Boats.Model.Rowing.Current(p.X, p.Z);
-                    var c = new Vector2(cur.X, cur.Z);
-                    if (has) b.Quad(prevL, L, R, prevR, RiverMark, Vector3.Up, new[] { prevC, c, c, prevC });
-                    prevL = L; prevR = R; prevC = c; has = true;
-                }
-                // the spring pond
-                if (r.SpringRadius > 0)
-                    AddChild(new MeshInstance3D
+                    // (nobody rows on a brook: that runs as fast as it is steep)
+                    Vector2 c;
+                    if (r.Brook)
                     {
-                        Name = "SpringPond_" + r.Index, MaterialOverride = waterMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                        Mesh = new CylinderMesh { TopRadius = r.SpringRadius + 2.5f, BottomRadius = r.SpringRadius + 2.5f, Height = 0.02f, RadialSegments = 32, Rings = 1 },
-                        Position = new Vector3(r.Spring.X, HF.SpringLevel(r), r.Spring.Z),
-                    });
+                        c = new Vector2(dir.X, dir.Z) * (0.7f + Mathf.Min(slope * 5f, 1.5f));
+                        foreach (var f in r.Falls) if (s > f.To - 2f && s < f.To + 6f) white = Mathf.Max(white, Noise.Smooth(f.To + 1.5f + f.Drop * 0.1f, f.To, s) * 0.8f);
+                    }
+                    else { var cur = Hearthwick.Boats.Model.Rowing.Current(p.X, p.Z); c = new Vector2(cur.X, cur.Z) * (1f + Mathf.Min(slope * 3f, 1f)); }
+                    // (in the snow it is frozen over from its banks, all but a lane in the middle: how near the ice is, 0.3 at its edge)
+                    float ice = WorldLayout.North(p.X, p.Z), lane = Mathf.Min(hw - 0.5f, r.Brook ? 0.35f + 0.5f * Mathf.Max(0f, w - 0.9f) : w * 0.72f);
+                    // (as far as the bank, and where there is none, over the edge of a step, hardly past the lane: nothing hangs in the air)
+                    float Edge(float way)
+                    {
+                        if (!r.Brook) return hw;
+                        for (float u = lane; u < hw; u += 0.25f) if (HF.Height(p.X + side.X * u * way, p.Z + side.Z * u * way) > y) return Mathf.Min(hw, u + 0.4f);
+                        return HF.Height(p.X + side.X * hw * way, p.Z + side.Z * hw * way) > y - 0.3f ? hw : lane + 0.2f;
+                    }
+                    float left = Edge(-1f), right = Edge(1f);
+                    // (it draws together to where it goes over a lip, and spreads out from where it lands)
+                    foreach (var f in r.Falls)
+                        if (s <= f.From && s > f.From - 2.5f || s > f.To - 1.3f && s < f.To + 1.5f && f.Drop < 7f)
+                        {
+                            float k = s <= f.From ? Noise.Smooth(0f, 2.5f, f.From - s) : Noise.Smooth(-1.5f, 1.5f, s - f.To), lip = BrooksFeature.Thread(f) + 0.08f;
+                            left = Mathf.Lerp(lip, left, k); right = Mathf.Lerp(lip, right, k);
+                        }
+                    Span<int> now = stackalloc int[5];
+                    for (int k = 0; k < 5; k++)
+                    {
+                        float u = k switch { 0 => -left, 1 => -Mathf.Min(lane, left), 2 => 0f, 3 => Mathf.Min(lane, right), _ => right };
+                        now[k] = b.Vert(new Vector3(p.X + side.X * u, y, p.Z + side.Z * u), Vector3.Up, RiverMark(white, ice * (k is 0 or 4 ? 1f : k == 2 ? 0f : 0.3f)), c);
+                    }
+                    if (has) for (int k = 0; k < 4; k++) { b.Tri(prev[k], now[k], now[k + 1]); b.Tri(prev[k], now[k + 1], prev[k + 1]); }
+                    now.CopyTo(prev); has = true;
+                }
+                // (from under the sheet of the lake it rises in, a little lower than that)
+                float from = r.Brook ? r.SpringRadius * 0.7f : 0f;
+                int next = 0;
+                for (float s = from; ; s += step)
+                {
+                    s = Mathf.Min(s, len);
+                    if (next < r.Falls.Count && s > r.Falls[next].From)
+                    {
+                        // up to the lip, and on from just behind where it lands
+                        var fall = r.Falls[next++];
+                        if (has) To(fall.From, fall.Top);
+                        has = false;
+                        To(fall.To - Mathf.Min(1.2f, (fall.To - fall.From) * 0.6f), fall.Bottom);
+                        s = fall.To - step;
+                        continue;
+                    }
+                    float y = HF.RiverLevelAt(r, s);
+                    if (y <= HF.LakeLevel + 0.02f) has = false;
+                    else To(s, y - (r.Brook && s < r.SpringRadius * 1.3f ? 0.03f : 0f));
+                    if (s >= len) break;
+                }
+                // the lake a brook rises in, along its shore, or the pond of a river that has none
+                if (r.SpringRadius > 0)
+                {
+                    float y = HF.SpringLevel(r);
+                    float ice = r.Brook ? WorldLayout.North(r.Spring.X, r.Spring.Z) : 0f;
+                    int mid = b.Vert(new Vector3(r.Spring.X, y, r.Spring.Z), Vector3.Up, RiverMark(0f), Vector2.Zero);
+                    var way = WorldLayout.PolyAt(r.Points, r.SpringRadius + 1f);
+                    int Shore(int i, float off, float near)
+                    {
+                        var d = new P2(Mathf.Cos(i * Mathf.Tau / 96f), Mathf.Sin(i * Mathf.Tau / 96f));
+                        float rad = (r.Brook ? Headwaters.TarnShore(r, r.Spring + d) : r.SpringRadius) + off;
+                        // (open where the brook leaves it)
+                        if (r.Brook) near *= Noise.Smooth(0.6f, 3.4f, (r.Spring + d * r.SpringRadius - way).Length);
+                        return b.Vert(new Vector3(r.Spring.X + d.X * rad, y, r.Spring.Z + d.Z * rad), Vector3.Up, RiverMark(0f, ice * near), Vector2.Zero);
+                    }
+                    // (ice along the shore)
+                    for (int i = 0; i < 96; i++)
+                    {
+                        int a0 = Shore(i, -4f, 0.2f), a1 = Shore(i + 1, -4f, 0.2f), o0 = Shore(i, 2.3f, 1f), o1 = Shore(i + 1, 2.3f, 1f);
+                        b.Tri(mid, a0, a1); b.Tri(a0, o0, o1); b.Tri(a0, o1, a1);
+                    }
+                }
             }
             AddChild(b.ToInstance("Rivers", shadows: false));
         }
@@ -647,8 +711,9 @@ namespace Hearthwick.World
         public static double WaveClock => (float)waveClock;
         static double waveClock;
 
-        /// <summary>The rivers' ribbons are marked with a red of 0 (the shader carries their ripples by the current in UV).</summary>
-        static readonly Color RiverMark = new(0f, 1f, 1f);
+        /// <summary>The rivers' ribbons are marked with a red of 0 (the shader carries their ripples by the current in UV); a green
+        /// under 1 is how white the water runs there, a blue under 1 how near the ice along its banks is (from 0.3 on it is ice).</summary>
+        static Color RiverMark(float white, float ice = 0f) => new(0f, 1f - white, 1f - ice);
         /// <summary>How far the water sheet reaches from the camera: from anywhere in the world, all of the valley's square.</summary>
         const float SheetReach = 3000f;
         const int SheetCuts = 8;

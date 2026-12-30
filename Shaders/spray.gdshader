@@ -1,4 +1,4 @@
-// The spray where a cascade falls into the sea (Nereids/PalaceCascades.cs): soft puffs turned to the camera, each going out from
+// The spray where a cascade falls into the sea (Nereids/PalaceCascades.cs), or a brook's into its pool (World/BrooksFeature.cs): soft puffs turned to the camera, each going out from
 // the middle and up as it grows and thins, again and again; and under the surface (deep > 0) the cloud of bubbles it drives
 // down, rising. A vertex lies where its puff is headed; UV: which corner; UV2.x: a phase, UV2.y: how large.
 shader_type spatial;

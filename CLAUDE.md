@@ -71,6 +71,24 @@ README.md has the overview, controls and the extension points.
   `--layout-hash` stays as it was; `WorldLayout.PlainSea` builds the old sea for the tests.
   `Tests/ModelTest -- --sea` checks 30 seeds (nothing laid out or in the shallows moved, room before the mist, the deep
   reached, walls at the drop-off, every kind, the trench); run it, `--layout-hash` and `--boats` after touching the sea.
+- **Where the rivers come from** (`World/Headwaters.cs`, engine-free; `World/BrooksFeature.cs`, feature `brooks`): every river has a brook
+  (`RiverPath.Brook`, `Feeds` the river; a river of its own in `WorldLayout.Rivers`: skip it where only boats, bridges or the sea matter)
+  that rises in a small lake high in the mountains, comes down them as a thread of water and widens only in the valley. **It is spring
+  water, not a waterfall for tourists: thin threads, small steps, little spray, a quiet trickle, and in the snow mostly ice** (the user turned
+  down anything grander); keep it so.
+  - *The way*: laid last of all (`Lay`, at the end of `WorldGen.Generate`), round everything the seed laid out (`Keeps`), so no town, road, cave,
+    find or saved plot moves: whoever adds something to the mountains adds it to `Keeps`. No brook runs over a cave or the
+    dwarves' city: `WaterAt` knows no height, and whoever walks under one would be swimming (`HallsPlan.Get` is asked before the brooks are dug). `Climb` finds the way up from the river's first
+    point, `Source` the lake; where no way leads into the mountains a river rises on a `Hillside`, or keeps the pond it had (some seeds, never the
+    default one). `Steep` gives the brook a river's own steep first stretch (`RiverPath.Whole` is what it was; `Clear` gives it back). `Profile` is the water's
+    level, with the falls (`Falls`: `BrookFall`) and the steps between them, `Dig` the bed: gentle beside the water, steep farther off, or it buries the
+    ledges below. `Headwaters.Plain` builds the world without brooks: `--layout-hash` and `--coast-hash` do.
+  - `Heightfield.WaterAt` knows no water in a fall. Horses ford brooks, nobody rows on one, fish swim only where it is wide enough (`FishSchool.KindAt`).
+  - *The look*: `Terrain.BuildWater` makes the ribbons, broken at the falls; their colour says what is white water and what is ice (green 1 - white,
+    blue 1 - ice: `water.gdshader`'s `white`, `icy`). `BrooksFeature` draws the falls: a thread down the rock as the heights have it, strands of ice
+    beside it in the snow, spray only under drops over 7 m; made off the main thread. Stones along them: `Vegetation.Brooks`.
+  - `Tests/ModelTest -- --springs` (`--seeds=a-b`) lays them out on 30 seeds and says what is wrong; run it, `--ford`, `--trade`, `--layout-hash` and `--caves` after
+    touching the mountains, the rivers or the brooks. Sketched in `tools/blender_sketch/brookfall.py` (headless; views high, low, thaw).
 - **Waves and currents** (`World/Waves.cs`, engine-free; `Shaders/water.gdshader`): a swell of four trains rolls in
   from the south (`Waves.Trains`, the shader's `WAVE` table: keep them in step), a lake only chops (`LakeChop`). `Build`
   bakes every 2 m (`NX` by `NZ`, the shader's `bake_map` says where) how big the waves are, the depth and how much is sea (the shader's `wave_tex`); in the shallows surf

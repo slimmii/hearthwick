@@ -7,8 +7,8 @@ plots you mark out yourself): draw rooms and get walls, doors, windows, furnitur
 house (or roll a random one) and change anything.
 
 The valley is 2 km across: Hearthwick, the hand-made home village, sits in the middle. Around it the game generates (from a
-seed) four more towns, among them a port on the coast with a harbour and a lighthouse. It also generates rivers running
-from ponds in the northern hills down to the sea, roads between the towns with bridges over the rivers, farms with
+seed) four more towns, among them a port on the coast with a harbour and a lighthouse. It also generates rivers that
+rise in small lakes high in the mountains and run down to the sea (thin and half frozen up in the snow), roads between the towns with bridges over the rivers, farms with
 pastures for sheep and cows and pig pens, and a railway loop with a station in every town. Packs of friendly wild dogs
 roam all of it.
 
@@ -657,6 +657,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | Hearthwick's lots, lanes, river, lake, fields and set pieces | `Scripts/World/WorldLayout.cs` (authored) |
 | where the player's plots may go, their facing and levelled pads | `Scripts/World/Plots.cs` (plot mode: `Scripts/Building/PlotController.cs`) |
 | the generated towns, rivers, roads, railway, stations, farms, harbour, pastures and pig pens | `Scripts/World/WorldLayout.Gen.cs` (from the seed) |
+| where the rivers come from: the brooks down the mountains, their lakes, falls and ice | `Scripts/World/Headwaters.cs` (where), `Scripts/World/BrooksFeature.cs` (the falls), `Scripts/World/Terrain.cs` (the water) |
 | the train, the track, stations, rail bridges, level crossings | `Scripts/Railway/` (`TrainMeshes.cs` for the looks) |
 | the cable car: where its line runs and its towers stand, the cabins' timetable | `Scripts/CableCar/Model/CableLine.cs` (`CableCarMeshes.cs` for the looks) |
 | village clutter, fences, crops, set pieces (windmill, barn, docks...), what is in the pens and pastures | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing; the windmill with its ground floor and loft is `WorldDecor.Windmill.cs`) |

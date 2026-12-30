@@ -84,11 +84,36 @@ namespace Hearthwick.World
         public bool Flat;
         /// <summary>A pond at its first point (0: none).</summary>
         public float SpringRadius;
+        /// <summary>The pond the seed gave it, once a brook comes down to it instead (World/Headwaters.cs); 0 before that.</summary>
+        public float Pond;
+        /// <summary>Its points, half width and levels as the seed laid them out, where its steep first stretch was given to the brook.</summary>
+        public (List<P2> Points, float HalfWidth)? Whole;
+        /// <summary>A brook from the mountains, and the river it Feeds (World/Headwaters.cs); its falls, and half its width every
+        /// LevelStep metres.</summary>
+        public bool Brook;
+        public RiverPath Feeds;
+        public readonly List<BrookFall> Falls = new();
+        public float[] Widths;
+        /// <summary>Its water's levels (Heightfield.RiverLevels) are given every so many metres along it.</summary>
+        public float LevelStep = Heightfield.RiverStep;
         public float Length;
         /// <summary>Its place in WorldLayout.Rivers.</summary>
         public int Index;
         public P2 Spring => Points[0];
-        public float HalfWidthAt(float along) => HalfWidth + (MouthHalfWidth - HalfWidth) * Math.Clamp(along / Math.Max(1f, Length), 0f, 1f);
+        /// <summary>The fall that is this far along it, if one is.</summary>
+        public BrookFall? FallAt(float along)
+        {
+            foreach (var f in Falls) if (along > f.From && along < f.To) return f;
+            return null;
+        }
+        public float HalfWidthAt(float along)
+        {
+            if (Widths == null) return Tapered(along);
+            float f = Math.Clamp(along / LevelStep, 0f, Widths.Length - 1.001f);
+            int i = (int)f;
+            return Widths[i] + (Widths[i + 1] - Widths[i]) * (f - i);
+        }
+        float Tapered(float along) => HalfWidth + (MouthHalfWidth - HalfWidth) * Math.Clamp(along / Math.Max(1f, Length), 0f, 1f);
     }
 
     /// <summary>A town: a cobbled plaza in the middle, streets with lots along them, a railway station at its edge.</summary>
@@ -456,8 +481,7 @@ namespace Hearthwick.World
             roadIdx = new SegIndex(Reach, HalfSize);
             roadHalf = new float[Roads.Count];
             for (int i = 0; i < Roads.Count; i++) { roadIdx.Add(i, Roads[i].Points); roadHalf[i] = Roads[i].Width * 0.5f; }
-            riverIdx = new SegIndex(RiverReach, HalfSize);
-            for (int i = 0; i < Rivers.Count; i++) { Rivers[i].Index = i; Rivers[i].Length = PolyLength(Rivers[i].Points); riverIdx.Add(i, Rivers[i].Points); }
+            IndexRivers();
             railIdx = new SegIndex(Reach, HalfSize);
             if (Rail.Points.Count > 2) railIdx.Add(0, Rail.Points, closed: true);
             lotIdx = new BoxIndex<LotSite>(HalfSize, LotReach);
@@ -470,6 +494,14 @@ namespace Hearthwick.World
             }
             siteIdx = new BoxIndex<SceneSite>(HalfSize, FieldReach);
             foreach (var s in Sites) siteIdx.Add(s, s.Center.X - s.Radius, s.Center.Z - s.Radius, s.Center.X + s.Radius, s.Center.Z + s.Radius, FieldReach);
+        }
+
+        /// <summary>The rivers alone, once their brooks are laid (World/Headwaters.cs), which reach into the mountains.</summary>
+        internal static void IndexRivers()
+        {
+            var idx = new SegIndex(RiverReach, Rivers.Exists(r => r.Brook) ? -MinZ : HalfSize);
+            for (int i = 0; i < Rivers.Count; i++) { Rivers[i].Index = i; Rivers[i].Length = PolyLength(Rivers[i].Points); idx.Add(i, Rivers[i].Points); }
+            riverIdx = idx;
         }
 
         static void IndexLot(LotSite l)

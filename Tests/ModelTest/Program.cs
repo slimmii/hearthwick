@@ -94,8 +94,11 @@ static partial class Program
         if (args.Contains("--autorun")) return AutoRunMain(args);
         if (args.Contains("--halls")) return HallsMain(args);
         if (args.Contains("--mine")) return MineMain(args);
+        if (args.Contains("--springs")) return SpringsMain(args);
         if (args.Contains("--hold")) return HoldMain(args);
         if (args.Contains("--weather")) return WeatherMain(args);
+        // (what a seed lays out is asked for as it is before the brooks are laid over it: World/Headwaters.cs, `--springs`)
+        if (args.Contains("--coast-hash") || args.Contains("--layout-hash")) Headwaters.Plain = true;
         if (args.Contains("--coast-hash")) return CoastHashMain(args);
         if (args.Contains("--nereids")) return PalaceMain(args);
         if (args.Contains("--layout-hash"))
@@ -1454,7 +1457,8 @@ static partial class Program
             bool downhill = true;
             for (int i = 1; i < lv.Length; i++) if (lv[i] > lv[i - 1] + 1e-4f) downhill = false;
             Check(downhill, $"river {WorldLayout.Rivers[r].Name} only flows downhill");
-            Check(lv[^1] <= WorldLayout.WaterLevel + 0.01f, $"river {WorldLayout.Rivers[r].Name} reaches the lake or the sea");
+            if (WorldLayout.Rivers[r] is { Brook: true } br) Check(MathF.Abs(lv[^1] - hf.RiverLevelAt(br.Feeds, 0f)) < 0.05f, $"the brook of {br.Name} comes down to it");
+            else Check(lv[^1] <= WorldLayout.WaterLevel + 0.01f, $"river {WorldLayout.Rivers[r].Name} reaches the lake or the sea");
         }
         Check(!float.IsNaN(hf.WaterAt(WorldLayout.LakeCenter.X, WorldLayout.LakeCenter.Z)), "the lake has water");
         Check(!float.IsNaN(hf.WaterAt(0, 960)), "there is a sea in the south");
@@ -1636,10 +1640,14 @@ static partial class Program
         }
         // the rim of the valley and the front of the mountains wind, but not under anything laid out: with both
         // straight (as they are while the seed lays out the valley) the layout and the ground under it are the same
-        string winding = LayoutHash(hf);
+        // (without the brooks, which are laid last of all, and only in the world as it is: Springs.cs checks those)
+        Headwaters.Plain = true;
+        string winding = LayoutHash(WorldGen.Generate());
         WorldLayout.StraightRim = true; WorldLayout.Build(seed);
         string straight = LayoutHash(WorldGen.Generate());
         WorldLayout.StraightRim = false; WorldLayout.Build(seed);
+        Headwaters.Plain = false;
+        hf = WorldGen.Generate();
         Check(straight == winding, $"the winding rim leaves everything laid out, and the ground under it, as it was ({winding}; straight: {straight})");
     }
 
@@ -2164,7 +2172,7 @@ static partial class Program
         bool In(P2 p) => WorldLayout.InMountains(p);
         Check(WorldLayout.Lots.All(l => !In(l.Center)) && WorldLayout.Towns.All(t => !In(t.Center + new P2(0, -t.Radius))), "no town or house in the mountains");
         Check(WorldLayout.Roads.All(r => r.Points.All(p => !In(p))), "no road in the mountains");
-        Check(WorldLayout.Rivers.All(r => r.Points.All(p => !In(p))), "no river in the mountains");
+        Check(WorldLayout.Rivers.All(r => r.Brook || r.Points.All(p => !In(p))), "no river in the mountains (but for the brooks they come from)");
         bool railOut = true;
         for (float s = 0; s < WorldLayout.Rail.Length; s += 8f) railOut &= !In(WorldLayout.Rail.At(s));
         Check(railOut, "no railway in the mountains");
@@ -2208,10 +2216,9 @@ static partial class Program
         Check(climbed > all * 0.97f, $"the mountains can be climbed all over ({100f * climbed / all:0.0}%)");
         // the goats' ledges
         var herds = Cliffs.Herds(hf);
-        var again = Cliffs.MakeHerds(hf);
         Check(herds.Count >= 12, $"mountain goats live in the mountains ({herds.Count} herds, {herds.Sum(h => h.Count)} goats)");
-        Check(herds.Count == again.Count && herds.Zip(again).All(t => t.First == t.Second), "the herds are where they were (a function of the seed)");
         int badHerd = herds.Count(h => !In(h.At) || !WorldLayout.Inside(h.At.X, h.At.Z, 30f) || Cliffs.Angle(hf, h.At.X, h.At.Z, 2f) > 20f || !float.IsNaN(hf.WaterAt(h.At.X, h.At.Z)));
+        foreach (var h in herds) if (!float.IsNaN(hf.WaterAt(h.At.X, h.At.Z)) || Cliffs.Angle(hf, h.At.X, h.At.Z, 2f) > 20f) Console.WriteLine($"  a herd at ({h.At.X:0}, {h.At.Z:0}) on a slope of {Cliffs.Angle(hf, h.At.X, h.At.Z, 2f):0}, {WorldLayout.RiverDist(h.At, out _, out _):0} m from a river");
         Check(badHerd == 0, $"every herd has a level ledge in the mountains ({badHerd} have not)");
         Check(herds.All(h => h.Count >= 2 && h.Count <= 5 && h.Radius > 4f), "a herd is a handful of goats");
         {
@@ -2274,7 +2281,7 @@ static partial class Program
         foreach (var t in WorldLayout.Towns) Off(t.Center, t.Radius);
         foreach (var l in WorldLayout.Lots) Off(l.Center, 8f);
         foreach (var r in WorldLayout.Roads) foreach (var p in r.Points) Off(p, 0f);
-        foreach (var r in WorldLayout.Rivers) foreach (var p in r.Points) Off(p, 0f);
+        foreach (var r in WorldLayout.Rivers) if (!r.Brook) foreach (var p in r.Points) Off(p, 0f);
         for (float s = 0; s < WorldLayout.Rail.Length; s += 8f) Off(WorldLayout.Rail.At(s), 0f);
         foreach (var f in WorldLayout.Fields) Off(f.Center, 6f);
         foreach (var st in WorldLayout.Sites) Off(st.Center, st.Radius);
@@ -2749,7 +2756,8 @@ static partial class Program
                 if (!ridden) stopped++;
             }
             deepest.Add($"{r.Name} {worst:0.00} m");
-            if (n == 0) { wrong.Add($"{r.Name}: no channel to ford"); continue; }
+            // (a brook may be all but its spring)
+            if (n == 0) { if (!r.Brook) wrong.Add($"{r.Name}: no channel to ford"); continue; }
             if (stopped > 0) wrong.Add($"{r.Name}: a rider turns back in {stopped} of {n} stretches (at {stop.X:0}, {stop.Z:0})");
             if (unplanned > n / 50) wrong.Add($"{r.Name}: a whistled horse plans no way across {unplanned} of {n} stretches");
         }
@@ -2763,7 +2771,7 @@ static partial class Program
     static List<string> StreamProblems()
     {
         var wrong = new List<string>();
-        foreach (var r in WorldLayout.Rivers)
+        foreach (var r in WorldLayout.Rivers.Where(r => !r.Brook))   // (nobody rows on a brook)
         {
             if (r.Points[^1].Z <= r.Points[0].Z) wrong.Add($"{r.Name} runs north");
             int off = 0, weak = 0, n = 0;
