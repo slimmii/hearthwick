@@ -22,6 +22,9 @@
 //   --agents[=port]      let AI agents join over MCP (hosts the game if needed; docs/agents.md)
 //   --agent              this game is an AI agent's body (headless, started by the agent gateway; docs/agents.md)
 //   --stream[=port] [--stream-bind=addr] [--stream-token=t]  the browser stream (docs/streaming.md)
+//   --play-streamed[=port]   a dedicated host draws the game for who wants to play streamed (Stream/PlayStreamedFeature.cs)
+//   --streamed=address[:port]   play streamed at that server: no world is built here (Stream/PlayStreamed.cs, PlayScreen.cs)
+//   --play-here          build the world here, also where every start was chosen to be streamed
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -50,11 +53,15 @@ namespace Hearthwick.Core
             Mat.RegisterGlobals();
             GetTree().Root.CallDeferred(Node.MethodName.AddChild, new InputTracker { Name = "InputTracker" });
             UiScale.Init(GetTree().Root);
+            // (one plays on a server's pictures: no world here, only a screen)
+            if (Stream.PlayStreamed.Address is { } server) { AddChild(new Stream.PlayScreen(server) { Name = "PlayScreen" }); return; }
+            if (Stream.PlayBody.Active) Stream.PlayBody.Start(GetTree());
 
             // the world is built behind the loading screen, a step a frame (it takes many seconds): until it is Ready
             // nothing of it runs (processing, input, physics), so nothing ticks before every feature has started
             loading = new LoadingScreen { Name = "LoadingScreen" };
             AddChild(loading);
+            if (!Net.Dedicated.Active && Stream.PlayOffer.Wanted) loading.Offer(new Stream.PlayOffer());
             // (a dedicated host generates the world of its world file)
             int seed = Args.Has("world-seed") ? (int)Args.GetFloat("world-seed", Hearthwick.World.WorldLayout.DefaultSeed)
                 : (Net.Dedicated.Active ? Net.Dedicated.WorldSeed() : null) ?? Hearthwick.World.WorldLayout.DefaultSeed;
@@ -101,6 +108,7 @@ namespace Hearthwick.Core
             {
                 if (Net.DedicatedFeature.Instance?.Begin() is string err) { GD.PrintErr($"[main] the dedicated host could not open: {err}"); GetTree().Quit(1); return; }
                 if (Args.Has("agents")) Agents.AgentGatewayFeature.Instance?.OpenFromArgs();
+                if (Stream.PlayStreamedFeature.Instance?.OpenFromArgs() is string no) GD.PrintErr($"[play] nobody can play streamed here: {no}");
                 return;
             }
             if (Args.Has("continue") && SaveSystem.Exists) await ContinueGame();

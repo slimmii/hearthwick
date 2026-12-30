@@ -76,8 +76,19 @@ namespace Hearthwick.UI
             fill.Size = new Vector2(Mathf.Max(BarH - 6, (BarW - 6) * Mathf.Clamp(shown, 0, 1)), BarH - 6);
         }
 
+        Stream.PlayOffer offer;
+        /// <summary>Something else to do than wait, under the bar (Stream/PlayOffer.cs). It goes once the world is there.</summary>
+        public void Offer(Stream.PlayOffer o)
+        {
+            offer = o;
+            o.SetAnchorsPreset(Control.LayoutPreset.BottomWide);
+            o.GrowVertical = Control.GrowDirection.Begin;
+            o.OffsetBottom = -70;
+            root.AddChild(o);
+        }
+
         // (what lies under it gets neither the keys nor the clicks; the keys held are known all the same, Core/GameInput.cs)
-        public override void _Input(InputEvent e) { if (!going) GetViewport().SetInputAsHandled(); }
+        public override void _Input(InputEvent e) { if (!going && !(e is InputEventMouse && offer?.Shown == true)) GetViewport().SetInputAsHandled(); }
         bool going;
 
         static bool Headless => DisplayServer.GetName() == "headless";

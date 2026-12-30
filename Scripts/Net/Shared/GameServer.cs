@@ -218,7 +218,10 @@ namespace Hearthwick.Net
 
         /// <summary>What a game looking for games on the network is told (LanDiscovery; on the server's thread).</summary>
         internal LanGame Advert() => new(null, Port, opt.Name, players.Values.Count(p => p.Joined && !p.Hidden), NetInfo.MaxPlayers, Seed,
-            NetInfo.ProtocolVersion, opt.Dedicated || players.Values.Any(p => p.Hidden));
+            NetInfo.ProtocolVersion, opt.Dedicated || players.Values.Any(p => p.Hidden), PlayStreamed?.Invoke().Port ?? 0, PlayStreamed?.Invoke().Playing);
+
+        /// <summary>Where one plays streamed on this server, and who does now (null: one cannot); asked on the server's thread.</summary>
+        public Func<(int Port, string Playing)> PlayStreamed;
 
         internal void Disconnected(ServerConn c, string why)
         {

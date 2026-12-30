@@ -3,20 +3,26 @@
 //   --stream-bind=<address>  127.0.0.1 by default; another address (0.0.0.0: every interface) turns on HTTPS and a token
 //   --stream-tls[=0|1]       HTTPS with a self-signed certificate (browsers only decode video on secure pages, or localhost)
 //   --stream-token=<token>   required as ?token= (made up and printed when the stream is reachable from other machines)
-//   --stream-fps=<n> (60), --stream-kbps=<n> (8000), --stream-encoder=nvenc|x264 (nvenc when this ffmpeg has it)
+//   --stream-fps=<n> (60), --stream-kbps=<n> (8000)
+//   --stream-encoder=card|nvenc|x264   card: the graphics card's own encoder through the game's video library (Shared/CardEncoder.cs), the
+//                            usual one where it works; else an ffmpeg process with NVENC, else one with libx264
 // A node on the SceneTree root (it outlives File > New / Open). While a viewer is connected, every frame the window's
 // picture (the root viewport's texture) is read back asynchronously (RenderingDevice.TextureGetDataAsync, as the cinematic
 // recording) and given to the encoder (H264Encoder, ffmpeg -> FLV); its frames go to every viewer (StreamServer, a
 // WebSocket); the viewer decodes them with WebCodecs. The viewers' input is applied on the main thread (StreamInput).
-// Without viewers nothing is captured or encoded. A new viewer or a window resize restarts the encoder (a keyframe at
-// once); a viewer that fell behind waits for the next keyframe (every 2 s).
+// Without viewers nothing is captured or encoded. A new viewer gets a keyframe at once (the ffmpeg encoder is started again for it), a window
+// resize restarts the encoder; a viewer that fell behind waits for the next keyframe (at once from the card, else every 2 s).
 // Additions:
 //   * pointer lock: while the game wants mouse look (GameInput.WantsPointerLock) the viewers are told {"type":"pointer",
 //     "lock":true}; the page locks the browser's pointer on the next click and sends raw movement ("rel"); the desktop's own
 //     pointer is not grabbed while a viewer is connected (GameInput.RemoteViewing);
 //   * audio: an AudioEffectCapture on the Master bus; its frames, mixed down to mono 24 kHz int16, go to every viewer
-//     ([0x80][rate][samples], about 0.4 Mbit/s), only while a viewer is connected.
+//     ([0x80][rate][samples], about 0.4 Mbit/s), only while a viewer is connected. For somebody who plays streamed it is stereo as it was mixed
+//     ([0x81][rate][left, right, ...]).
+// A game that plays for somebody ("play streamed": PlayBody.cs) has a stream of this kind too, up before the world is built; its viewer is the
+// server's gateway (Shared/PlayGateway.cs), and what that says beyond the browser's input goes to Listener.
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
@@ -32,10 +38,10 @@ namespace Hearthwick.Stream
         public static StreamHost Current { get; private set; }
 
         StreamServer server;
-        H264Encoder encoder;
+        IStreamEncoder encoder;
         readonly StreamInput input = new();
         string ffmpeg, encoderChoice;
-        bool nvenc, ffmpegSearched;
+        bool card, nvenc, ffmpegSearched;
         int fps = 60, kbps = 8000;
         int inFlight;
         double lastRestart = -1e9;
@@ -51,14 +57,26 @@ namespace Hearthwick.Stream
         double budget;
         readonly Stopwatch statsClock = Stopwatch.StartNew();
 
+        /// <summary>Hears every message first; true: it was for them.</summary>
+        public Func<string, bool> Listener;
+        /// <summary>The sound in stereo, as it was mixed.</summary>
+        public bool Stereo;
+        public int Kbps { get => kbps; set { value = Math.Clamp(value, 500, 100000); if (value == kbps) return; kbps = value; encoder?.Dispose(); encoder = null; } }
+        public int Fps => fps;
+        public void Say(JsonObject m) => server?.BroadcastText(m.ToJsonString());
+        /// <summary>The viewer sees nothing yet of what is there (it is new behind a connection that is not): the format again, and a keyframe.</summary>
+        public void Again() { if (hello.Config != null) server.SetHello(hello.W, hello.H, CodecString(hello.Config), hello.Config); keyframeWanted = true; }
+        (int W, int H, byte[] Config) hello;
+
         public int Viewers => server?.ClientCount ?? 0;
         public int FramesCaptured => captured;
-        public H264Encoder Encoder => encoder;
+        public IStreamEncoder Encoder => encoder;
         public string Url { get; private set; }
 
         /// <summary>Main._Ready of the first scene: --stream[=port] starts it.</summary>
         public static void StartOnLaunch(SceneTree tree, IReadOnlyDictionary<string, string> args)
         {
+            // (the one that plays for somebody has it since before the world was built)
             if (Current != null || !args.TryGetValue("stream", out var portArg)) return;
             int port = DefaultPort;
             if (portArg.Length > 0 && !int.TryParse(portArg, out port)) { GD.PrintErr($"[stream] --stream={portArg}: not a port number"); return; }
@@ -87,10 +105,11 @@ namespace Hearthwick.Stream
                 try { if (System.IO.File.Exists(pageFile)) return System.IO.File.ReadAllText(pageFile); } catch (Exception) { }
                 return pageText;
             };
-            server = new StreamServer();
+            server = new StreamServer { SendBuffer = args.ContainsKey("play-body") ? 256 * 1024 : 0 };
             try { server.Start(bind, port, tls, token, page); }
             catch (Exception ex) { GD.PrintErr($"[stream] cannot listen on {bind}:{port}: {ex.Message}"); server = null; return false; }
             server.KeyframeWanted += () => keyframeWanted = true;
+            server.CaughtUp += () => { if (card) keyframeWanted = true; };
             server.Joined += c => GD.Print($"[stream] viewer {c.Id} connected from {c.Address}");
             server.Left += c => GD.Print($"[stream] viewer {c.Id} left ({c.Sent} frames sent, {c.Skipped} skipped)");
             string hostName = local ? "localhost" : (bind.Equals(IPAddress.Any) ? Dns.GetHostName() : bind.ToString());
@@ -98,6 +117,9 @@ namespace Hearthwick.Stream
             GD.Print($"[stream] streaming on {Url} ({fps} fps, {kbps} kbps)");
             return true;
         }
+
+        /// <summary>Lets go of all the keys and buttons a viewer holds.</summary>
+        public void LetGo() => input.ReleaseAll();
 
         public override void _ExitTree()
         {
@@ -116,6 +138,7 @@ namespace Hearthwick.Stream
             while (server.Inbox.TryDequeue(out var msg))
             {
                 if (msg.Message.Contains("\"stats\"", StringComparison.Ordinal)) { GD.Print($"[stream] viewer {msg.Client} stats {msg.Message}"); continue; }
+                if (Listener?.Invoke(msg.Message) == true) continue;
                 input.Handle(msg.Message, root);
             }
             if (server.ClientCount == 0)
@@ -132,8 +155,11 @@ namespace Hearthwick.Stream
             var size = Pixels(root);
             double now = server.NowMs;
             bool resized = encoder != null && (encoder.Width != size.X || encoder.Height != size.Y);
+            if (encoder is { Running: true } && !resized && keyframeWanted && now - lastRestart > 150 && encoder.AskKey()) { keyframeWanted = false; lastRestart = now; }
             if (encoder == null || resized || (keyframeWanted && now - lastRestart > 500) || !encoder.Running)
             {
+                // (the card had no encoder left, or lost it: the other kind from now on)
+                if (card && encoder is { Running: false, Written: 0 }) { card = false; GD.PrintErr("[stream] the graphics card does not encode: ffmpeg instead"); if (!FindFfmpeg()) return; }
                 keyframeWanted = false;
                 lastRestart = now;
                 StartEncoder(size.X, size.Y);
@@ -153,8 +179,17 @@ namespace Hearthwick.Stream
         // The ffmpeg (once, on the first viewer: the game's StreamingAssets path is known by then) and whether it has NVENC.
         bool FindEncoder()
         {
-            if (ffmpegSearched) return ffmpeg != null;
+            if (ffmpegSearched) return card || ffmpeg != null;
             ffmpegSearched = true;
+            if (!OS.HasFeature("template")) VideoLib.Folders.Add(ProjectSettings.GlobalizePath("res://Native/video/lib"));
+            card = encoderChoice is "" or "card" && CardEncoder.Works();
+            if (card) { GD.Print("[stream] encoder: the graphics card's"); return true; }
+            if (encoderChoice == "card") GD.PrintErr($"[stream] --stream-encoder=card: {VideoLib.Problem ?? "this graphics card does not encode"}");
+            return FindFfmpeg();
+        }
+
+        bool FindFfmpeg()
+        {
             ffmpeg = H264Encoder.FindFfmpeg(null);
             if (ffmpeg == null) { GD.PrintErr("[stream] no ffmpeg found (HW_FFMPEG or the PATH): no video"); return false; }
             nvenc = encoderChoice != "x264" && H264Encoder.NvencWorks(ffmpeg);
@@ -166,9 +201,11 @@ namespace Hearthwick.Stream
         void StartEncoder(int w, int h)
         {
             encoder?.Dispose();
-            var enc = new H264Encoder(ffmpeg, w, h, fps, kbps, gop: fps * 2, nvenc);   // a keyframe every 2 s: a lagging viewer's restart point
-            enc.ConfigReady += avcc => server.SetHello(w & ~1, h & ~1, CodecString(avcc), avcc);
+            // (ffmpeg: a keyframe every 2 s, a lagging viewer's restart point; the card makes one when one is asked for)
+            IStreamEncoder enc = card ? new CardEncoder(w, h, fps, kbps, gop: fps * 20) : new H264Encoder(ffmpeg, w, h, fps, kbps, gop: fps * 2, nvenc);
+            enc.ConfigReady += avcc => { hello = (w & ~1, h & ~1, avcc); server.SetHello(w & ~1, h & ~1, CodecString(avcc), avcc); };
             enc.Frame += (frame, key, ms) => server.Broadcast(frame, key, ms);
+            enc.Done = spare.Add;
             encoder = enc;
         }
 
@@ -180,15 +217,35 @@ namespace Hearthwick.Stream
             var rd = RenderingServer.GetRenderingDevice();
             var rid = RenderingServer.TextureGetRdTexture(root.GetTexture().GetRid());
             if (rd == null || !rid.IsValid) return;
-                        var enc = encoder;
+            var enc = encoder;
             inFlight++;
             requested++;
-            rd.TextureGetDataAsync(rid, 0, Callable.From<byte[]>(data =>
+            rd.TextureGetDataAsync(rid, 0, Callable.From<Variant>(data =>
             {
                 inFlight--;
                 captured++;
-                if (enc == encoder) enc?.Write(data, now);   // (RGBA16F of the HDR window: converted on the encoder's thread)
+                if (enc == null || enc != encoder) { data.Dispose(); return; }
+                var px = Pixels(data);
+                if (!enc.Write(px, now)) spare.Add(px);   // (RGBA16F of the HDR window: converted on the encoder's thread)
             }));
+        }
+
+        // The pictures lie in a few buffers that are used over and over: a picture is 8 MB, and a new array for each of 60 a second had the
+        // game hold nine gigabytes before the collector came round.
+        readonly ConcurrentBag<byte[]> spare = new();
+
+        /// <summary>A picture out of the engine's own buffer, which is let go of at once, into one of ours.</summary>
+        unsafe byte[] Pixels(Variant data)
+        {
+            using var held = data.CopyNativeVariant();
+            using var native = Godot.NativeInterop.NativeFuncs.godotsharp_variant_as_packed_byte_array(held);
+            // (of another size since the window changed: let go of)
+            byte[] px = null;
+            while (spare.TryTake(out px) && px.Length != native.Size) { }
+            if (px?.Length != native.Size) px = new byte[native.Size];
+            new ReadOnlySpan<byte>(native.Buffer, native.Size).CopyTo(px);
+            data.Dispose();
+            return px;
         }
 
         // The cursor lock of the first-person / fly views (and horde mode), to the viewers: on a change, and every second for
@@ -216,6 +273,19 @@ namespace Hearthwick.Stream
             int n = audioCapture.GetFramesAvailable();
             if (n <= 0) return;
             var frames = audioCapture.GetBuffer(n);
+            if (Stereo)
+            {
+                var all = new byte[5 + frames.Length * 4];
+                all[0] = 0x81;
+                BitConverter.TryWriteBytes(all.AsSpan(1, 4), (uint)AudioServer.GetMixRate());
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    BitConverter.TryWriteBytes(all.AsSpan(5 + i * 4, 2), (short)Math.Clamp((int)(frames[i].X * 32767f), -32768, 32767));
+                    BitConverter.TryWriteBytes(all.AsSpan(7 + i * 4, 2), (short)Math.Clamp((int)(frames[i].Y * 32767f), -32768, 32767));
+                }
+                server.BroadcastAudio(all);
+                return;
+            }
             double step = AudioServer.GetMixRate() / AudioRate;
             int count = (int)Math.Max(0, Math.Floor((frames.Length - 1 - resamplePos) / step) + 1);
             if (count <= 0) { resamplePos -= frames.Length; return; }

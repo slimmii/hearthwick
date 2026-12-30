@@ -100,6 +100,10 @@ namespace Hearthwick.Core
             return caps[action] = "?";
         }
 
+        /// <summary>The keyboard the player sits at, when it is not this machine's (Stream/PlayBody.cs): what is on the key at each place.</summary>
+        public static void Keyboard(IReadOnlyDictionary<Key, Key> theirs) { layout = theirs; caps.Clear(); names.Clear(); }
+        static IReadOnlyDictionary<Key, Key> layout;
+
         static readonly Dictionary<string, string> caps = new();
         static readonly Dictionary<Key, string> names = new();
 
@@ -108,7 +112,8 @@ namespace Hearthwick.Core
             if (names.TryGetValue(key, out var had)) return had;
             var shown = key;
             // (the digits are called digits, also where they are typed with Shift)
-            if (physical && key is < Key.Key0 or > Key.Key9 && DisplayServer.GetName() != "headless")
+            if (physical && layout != null) { if (layout.TryGetValue(key, out var there)) shown = there; }
+            else if (physical && key is < Key.Key0 or > Key.Key9 && DisplayServer.GetName() != "headless")
             {
                 var here = DisplayServer.KeyboardGetKeycodeFromPhysical(key);
                 if (here != Key.None) shown = here;

@@ -55,7 +55,7 @@ namespace Hearthwick.World
         /// <summary>What the game was started with. Godot's own list leaves out what it took for itself (--path, --resolution,
         /// --position ...) and .NET inside Godot knows of none at all, so on Linux it is read from the system. Elsewhere it is Godot's
         /// list: the game's own flags, which is all there is when it is started by its launcher or its icon.</summary>
-        static string[] Arguments()
+        public static string[] Arguments()
         {
             const string line = "/proc/self/cmdline";
             if (OS.GetName() == "Linux" && System.IO.File.Exists(line))

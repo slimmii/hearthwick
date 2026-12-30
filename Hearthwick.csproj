@@ -9,6 +9,8 @@
     <NoWarn>$(NoWarn);CS0649;CS0414</NoWarn>
     <!-- the world is generated in C# at every start (heights, layout, vegetation): optimised code even in Debug -->
     <Optimize>true</Optimize>
+    <!-- one place: the stream's pictures, copied straight out of the engine's own buffer (Stream/StreamHost.cs) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease' Or '$(Configuration)' == 'ExportDebug'">
     <PublishReadyToRun>true</PublishReadyToRun>
@@ -17,6 +19,11 @@
     <!-- engine-free test harnesses and the dedicated server have their own projects -->
     <Compile Remove="Tests/**" />
     <Compile Remove="Server/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the video library (Native/video, tools/build_video_lib.sh): the platform's own beside the exported game's assemblies -->
+    <None Include="Native/video/lib/$(RuntimeIdentifier)/*hwvideo.*" Condition="'$(RuntimeIdentifier)' != ''" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Native/video/README.md" Condition="'$(RuntimeIdentifier)' != ''" Link="hwvideo-license.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- multiplayer transport (UDP with reliable and sequenced channels): Scripts/Net/Shared/Transport.cs -->

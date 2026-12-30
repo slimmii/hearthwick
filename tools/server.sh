@@ -9,6 +9,8 @@
 # server instead (Server/, ~50 MB, no game: the living world is run by one of the players' games).
 # The world file is the server's save (copy a user://save.json there to start from that world); it is written every
 # two minutes and on stop. Guests need the UDP port open: sudo ufw allow from 192.168.128.0/23 to any port 7777 proto udp
+# --play-streamed lets one player at a time play in pictures this machine draws (docs/streaming.md): needs an NVIDIA card, tools/get_xvfb.sh once,
+# and the same port open for TCP: sudo ufw allow from 192.168.128.0/23 to any port 7777 proto tcp
 # GODOT picks the game's binary (default godot-mono, on this project; an exported game works too: GODOT=./Hearthwick.x86_64).
 set -uo pipefail
 cd "$(dirname "$0")/.."

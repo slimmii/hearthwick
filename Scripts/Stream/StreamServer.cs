@@ -40,7 +40,7 @@ namespace Hearthwick.Stream
             public readonly string Address;
             internal readonly Channel<(byte[] Data, bool Binary, bool Key)> Queue = Channel.CreateUnbounded<(byte[], bool, bool)>();
             internal int Pending;
-            internal bool WaitingForKey = true;
+            internal bool WaitingForKey = true, Behind;
             internal double LastSeenMs;
             public int Sent, Skipped;
 
@@ -50,7 +50,12 @@ namespace Hearthwick.Stream
         public readonly ConcurrentQueue<(int Client, string Message)> Inbox = new();
         /// <summary>A client joined (it needs the configuration and a keyframe).</summary>
         public event Action KeyframeWanted;
+        /// <summary>A client that had fallen behind has caught up and waits for a keyframe (the graphics card's encoder makes one at once; the
+        /// other has one every 2 s).</summary>
+        public event Action CaughtUp;
         public event Action<Client> Joined, Left;
+        /// <summary>How much may lie in the connection itself, unseen by the count of frames behind (bytes; 0: as the system has it).</summary>
+        public int SendBuffer;
         public int ClientCount { get { lock (clients) return clients.Count; } }
         public bool Tls => certificate != null;
         public int Port { get; private set; }
@@ -112,6 +117,7 @@ namespace Hearthwick.Stream
             msg[0] = (byte)(key ? 1 : 0);
             BitConverter.TryWriteBytes(msg.AsSpan(1, 8), double.IsNaN(captureMs) ? -1.0 : captureMs);
             avccFrame.CopyTo(msg, 9);
+            bool caughtUp = false;
             lock (clients)
             {
                 double now = NowMs;
@@ -120,14 +126,20 @@ namespace Hearthwick.Stream
                     // a viewer silent for 20 s (it pings every second): a closed or sleeping tab whose connection a proxy kept
                     // open; dropped, so it neither fills its queue nor counts as a viewer
                     if (now - Volatile.Read(ref c.LastSeenMs) > 20000) { try { c.Socket.Abort(); } catch (Exception) { } continue; }
-                    if (c.WaitingForKey && !key) { c.Skipped++; continue; }
+                    if (c.WaitingForKey && !key)
+                    {
+                        c.Skipped++;
+                        if (c.Behind && Volatile.Read(ref c.Pending) <= 1) { c.Behind = false; caughtUp = true; }
+                        continue;
+                    }
                     // more than 8 frames behind: this viewer skips to the next keyframe (the others are not disturbed)
-                    if (Volatile.Read(ref c.Pending) > 8 && !key) { c.WaitingForKey = true; c.Skipped++; continue; }
-                    c.WaitingForKey = false;
+                    if (Volatile.Read(ref c.Pending) > 8 && !key) { c.WaitingForKey = c.Behind = true; c.Skipped++; continue; }
+                    c.WaitingForKey = c.Behind = false;
                     Interlocked.Increment(ref c.Pending);
                     c.Queue.Writer.TryWrite((msg, true, key));
                 }
             }
+            if (caughtUp) CaughtUp?.Invoke();
         }
 
         /// <summary>a chunk of the app's sound, [0x80][rate, uint32 LE]
@@ -170,6 +182,7 @@ namespace Hearthwick.Stream
         async Task Handle(TcpClient tcp, CancellationToken ct)
         {
             tcp.NoDelay = true;
+            if (SendBuffer > 0) tcp.SendBufferSize = SendBuffer;
             string address = (tcp.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "?";
             System.IO.Stream s = tcp.GetStream();
             try
@@ -188,9 +201,7 @@ namespace Hearthwick.Stream
                 if (path == "/ws" && headers.TryGetValue("upgrade", out var up) && up.Equals("websocket", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!authorized) { await Respond(s, 403, "text/plain", "forbidden"); tcp.Close(); return; }
-                    string accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
-                    await WriteAscii(s, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
-                    var ws = WebSocket.CreateFromStream(s, new WebSocketCreationOptions { IsServer = true, KeepAliveInterval = TimeSpan.FromSeconds(20) });
+                    var ws = await Upgrade(s, headers);
                     await Serve(new Client(Interlocked.Increment(ref nextId), ws, address), ct);
                 }
                 else if (path == "/" || path == "/index.html")
@@ -259,12 +270,20 @@ namespace Hearthwick.Stream
             await sender;
         }
 
-        static JsonNode TryParse(string json)
+        /// <summary>Answers a browser's or a game's wish for a WebSocket.</summary>
+        internal static async Task<WebSocket> Upgrade(System.IO.Stream s, Dictionary<string, string> headers)
+        {
+            string accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(headers.GetValueOrDefault("sec-websocket-key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            await WriteAscii(s, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
+            return WebSocket.CreateFromStream(s, new WebSocketCreationOptions { IsServer = true, KeepAliveInterval = TimeSpan.FromSeconds(20) });
+        }
+
+        internal static JsonNode TryParse(string json)
         {
             try { return JsonNode.Parse(json); } catch (Exception) { return null; }
         }
 
-        static async Task<(string Method, string Target, Dictionary<string, string> Headers)> ReadRequest(System.IO.Stream s, CancellationToken ct)
+        internal static async Task<(string Method, string Target, Dictionary<string, string> Headers)> ReadRequest(System.IO.Stream s, CancellationToken ct)
         {
             var buf = new List<byte>(1024);
             var one = new byte[1];
@@ -288,7 +307,7 @@ namespace Hearthwick.Stream
             return (first[0], first[1], headers);
         }
 
-        static async Task Respond(System.IO.Stream s, int status, string type, string body)
+        internal static async Task Respond(System.IO.Stream s, int status, string type, string body)
         {
             var bytes = Encoding.UTF8.GetBytes(body);
             string reason = status switch { 200 => "OK", 403 => "Forbidden", _ => "Not Found" };

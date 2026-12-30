@@ -125,9 +125,14 @@ namespace Hearthwick.UI
                 Side("save", Loc.T("Save game"), () => { SaveSystem.Save(w); w.Toast(Loc.T("Game saved")); });
             Side("help", Loc.T("I am stuck"), Stuck);
             side.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
-            if (Net_ is { Role: Net.NetRole.Guest } net) Side("exit", Loc.F("Leave {0}", net.ServerName), () => { Close(); net.Leave(); });
-            Side("home", Loc.T("Quit to title"), () => { Close(); SaveSystem.Save(w); Main.Instance.ShowTitle(); });
-            Side("exit", Loc.T("Quit game"), () => { SaveSystem.Save(w); GetTree().Quit(); });
+            // (played streamed: there is nothing here to go back to, what is the player's own goes home to their computer)
+            if (Stream.PlayBody.Active) Side("exit", Loc.T("Stop playing"), () => { Close(); Stream.PlayBody.Instance?.Leave(); });
+            else
+            {
+                if (Net_ is { Role: Net.NetRole.Guest } net) Side("exit", Loc.F("Leave {0}", net.ServerName), () => { Close(); net.Leave(); });
+                Side("home", Loc.T("Quit to title"), () => { Close(); SaveSystem.Save(w); Main.Instance.ShowTitle(); });
+                Side("exit", Loc.T("Quit game"), () => { SaveSystem.Save(w); GetTree().Quit(); });
+            }
 
             foreach (var t in MenuTabs.All.All)
             {

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Engine-free tests of the stream and of playing streamed (Scripts/Stream, docs/streaming.md): the video library, the player's own
+       files going along and coming home, the gateway with a make-believe game, connections that break at every step. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>12</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="../../Scripts/Stream/Shared/*.cs" />
+    <Compile Include="../../Scripts/Stream/StreamServer.cs" />
+    <Compile Include="../../Scripts/Stream/H264Encoder.cs" />
+  </ItemGroup>
+</Project>

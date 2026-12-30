@@ -68,6 +68,8 @@ pack launcher-linux HearthwickLauncher-linux-x86_64.zip
 pack launcher-windows HearthwickLauncher-windows-x86_64.zip
 cp "$EXP/launcher-macos/HearthwickLauncher.zip" "$OUT/HearthwickLauncher-macos-universal.zip"
 cp tools/install.sh tools/install.ps1 "$OUT/"
+# (the video library's source and how it is built: its licence asks for that, Native/video/README.md)
+zip -qr -9 "$OUT/Hearthwick-video-library-source.zip" Native/video/README.md Native/video/COPYING.LGPLv2.1 Native/video/hwvideo.c Native/video/exports.map tools/build_video_lib.sh
 
 python3 -I - "$OUT" "$VERSION" "$(git rev-parse HEAD)" <<'PY'
 import hashlib, json, os, sys, datetime

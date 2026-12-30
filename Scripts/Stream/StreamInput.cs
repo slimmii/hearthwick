@@ -3,6 +3,8 @@
 //   {"t":"btn","x","y","b","d","dbl"}  button b (browser numbering: 0 left, 1 middle, 2 right, 3 back, 4 forward) down / up
 //   {"t":"wheel","x","y","dx","dy"}    wheel (browser pixels: 100 = one notch)
 //   {"t":"key","d","code","key","s","c","a","m"}  KeyboardEvent.code (physical), .key (logical), shift / ctrl / alt / meta
+//   {"t":"gkey","d","k","p","u","s","c","a","m","r"}  a key from the game's own player side (PlayScreen.cs): Godot's key codes (logical,
+//                     physical), the letter it types
 //   {"t":"release"}  the viewer lost focus: everything it holds is released
 //   {"t":"rel","dx","dy"}  raw mouse movement while the page holds the pointer lock
 //                     (browser pixels); a motion event at the last position with that Relative, as a captured mouse gives
@@ -55,6 +57,13 @@ namespace Hearthwick.Stream
                     break;
                 }
                 case "key": KeyEvent(m); break;
+                case "gkey":
+                {
+                    var logical = (Key)((long?)m["k"] ?? 0);
+                    var physical = (Key)((long?)m["p"] ?? 0);
+                    Press("g" + (long)physical + "/" + (physical == Key.None ? (long)logical : 0), logical, physical, (uint)((long?)m["u"] ?? 0), m);
+                    break;
+                }
                 case "release": ReleaseAll(); break;
                 case "rel":
                 {
@@ -136,8 +145,7 @@ namespace Hearthwick.Stream
         {
             string code = (string)m["code"] ?? "";
             string key = (string)m["key"] ?? "";
-            bool down = (bool?)m["d"] ?? false;
-            bool shift = (bool?)m["s"] ?? false, ctrl = (bool?)m["c"] ?? false, alt = (bool?)m["a"] ?? false, meta = (bool?)m["m"] ?? false;
+            bool ctrl = (bool?)m["c"] ?? false, meta = (bool?)m["m"] ?? false;
             Key physical = Physical(code);
             Key logical = physical;
             uint unicode = 0;
@@ -148,6 +156,13 @@ namespace Hearthwick.Stream
                 else if (cp >= '0' && cp <= '9') logical = Key.Key0 + (cp - '0');
                 if (!ctrl && !meta) unicode = (uint)cp;
             }
+            Press(code, logical, physical, unicode, m);
+        }
+
+        void Press(string code, Key logical, Key physical, uint unicode, JsonNode m)
+        {
+            bool down = (bool?)m["d"] ?? false;
+            bool shift = (bool?)m["s"] ?? false, ctrl = (bool?)m["c"] ?? false, alt = (bool?)m["a"] ?? false, meta = (bool?)m["m"] ?? false;
             if (physical == Key.None && logical == Key.None && unicode == 0) return;
             if (down) keys[code] = (logical, physical);
             else if (keys.Remove(code, out var held)) (logical, physical) = held;

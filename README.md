@@ -604,6 +604,16 @@ It walks, climbs, rides, takes the train and the cable car, fishes, talks and bu
 planning presses the same keys, and it cannot teleport or use the tester's tools (unless `--agents-cheats`). The pause
 menu shows who is playing and sends them home. docs/agents.md has the details.
 
+## Play streamed: the server draws
+
+On a slow computer the server can draw the game for you: **Join a game**, then **Play streamed** beside a server that offers it (the loading screen
+offers it too). Your computer builds no world, it shows the pictures and sends your keys. Your bag, journal and friends go along and come home
+while you play. F10 has the picture, the sound and stopping; *Start this way: Always* skips the question at the next start.
+
+On the server (Linux, with an NVIDIA card): `tools/get_xvfb.sh` once, then `tools/server.sh start --play-streamed`, and
+`sudo ufw allow from 192.168.128.0/23 to any port 7777 proto tcp`. One player at a time, on the network at home only: the line is not
+encrypted. It takes about 25 seconds before the first picture of the world. docs/streaming.md has the details.
+
 ## Playing in a browser: local network and remote
 
 `tools/stream.sh start` runs the game on this machine's display and streams its window to a web page that takes your
@@ -720,7 +730,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Journal` | the journal: the book (engine-free, `Model/`: entries and deeds), what gets written in it, and the book on screen drawn in pencil |
 | `Scripts/Runestones` | the rune stones: the runes, where their stones stand and their sound (engine-free, `Model/`), the feature (the stones, waking a rune, the glow, the map), their meshes |
 | `Scripts/UI` | the kit (theme, buttons, icons, scale), HUD (action bar, dock, wheel), the frame of build and plot mode, title, menu and settings, creator, the world map |
-| `Scripts/Mcp`, `Scripts/Stream` | the MCP server and the browser stream |
+| `Scripts/Mcp`, `Scripts/Stream` | the MCP server; the browser stream and *Play streamed* (docs/streaming.md) |
 | `Scripts/Net` | multiplayer: the feature (`NetFeature.cs`), other players (`RemotePlayer.cs`), join panel (`NetUi.cs`) and chat (`ChatBox.cs`); `Shared/` is the engine-free protocol, transports and server |
 | `Server` | the dedicated server (a console program around `Scripts/Net/Shared`) |
 | `Shaders` | toon, terrain, water, sky and clouds, foliage (wind sway), critters, fish under water |

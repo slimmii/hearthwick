@@ -15,8 +15,11 @@ using LiteNetLib.Utils;
 namespace Hearthwick.Net
 {
     /// <summary>A game that answered: where to join it (Address:Port) and what it is.</summary>
-    public sealed record LanGame(string Address, int Port, string Name, int Players, int Max, int Seed, int Protocol, bool Dedicated)
+    public sealed record LanGame(string Address, int Port, string Name, int Players, int Max, int Seed, int Protocol, bool Dedicated,
+        int PlayPort = 0, string Playing = "")
     {
+        /// <summary>It draws the game for who asks (play streamed: Stream/Shared/PlayGateway.cs), on this TCP port; it does so now for Playing ("": nobody).</summary>
+        public bool Streams => PlayPort > 0;
         public string Join => $"{Address}:{Port}";
         /// <summary>This game can join it (the same protocol).</summary>
         public bool Compatible => Protocol == NetInfo.ProtocolVersion;
@@ -44,17 +47,22 @@ namespace Hearthwick.Net
             var w = new NetDataWriter();
             w.Put(AnswerTag);
             w.Put(g.Protocol); w.Put(g.Port); w.Put(g.Name ?? ""); w.Put(g.Players); w.Put(g.Max); w.Put(g.Seed); w.Put(g.Dedicated);
+            // (what older games do not know comes last: they do not read on)
+            w.Put(g.PlayPort); w.Put(g.Playing ?? "");
             return w.CopyData();
         }
 
-        static LanGame Read(string address, NetDataReader r)
+        public static LanGame Read(string address, NetDataReader r)
         {
             if (r.GetString(32) != AnswerTag) return null;
             int proto = r.GetInt(), port = r.GetInt();
             string name = r.GetString(64);
             int players = r.GetInt(), max = r.GetInt(), seed = r.GetInt();
             bool dedicated = r.GetBool();
-            return new LanGame(address, port, name, players, max, seed, proto, dedicated);
+            int play = 0;
+            string playing = "";
+            if (r.AvailableBytes >= 4) { play = r.GetInt(); if (r.AvailableBytes >= 2) playing = r.GetString(64); }
+            return new LanGame(address, port, name, players, max, seed, proto, dedicated, play, playing);
         }
 
         /// <summary>Looks for games on these ports (the game port by default).</summary>

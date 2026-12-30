@@ -62,12 +62,17 @@ namespace Hearthwick.Net
         string shown = "";
         double looked;
         static string LastPath => ProjectSettings.GlobalizePath("user://net_last_join.txt");
+        /// <summary>The address joined last, as it was typed ("": none yet).</summary>
+        public static string LastJoined
+        {
+            get { try { return System.IO.File.Exists(LastPath) ? System.IO.File.ReadAllText(LastPath).Trim() : ""; } catch (Exception) { return ""; } }
+        }
 
         public override void _Ready()
         {
             MouseFilter = MouseFilterEnum.Stop;
             var col = UiTheme.VBox(12);
-            col.CustomMinimumSize = new Vector2(440, 0);
+            col.CustomMinimumSize = new Vector2(520, 0);
             var t = title = UiTheme.Label("Join a game", 34);
             t.HorizontalAlignment = HorizontalAlignment.Center;
             col.AddChild(t);
@@ -107,8 +112,7 @@ namespace Hearthwick.Net
 
         public void Open()
         {
-            try { if (System.IO.File.Exists(LastPath)) address.Text = System.IO.File.ReadAllText(LastPath).Trim(); }
-            catch (Exception) { }
+            if (LastJoined is { Length: > 0 } last) address.Text = last;
             status.Text = "";
             Relabel();
             Visible = true;
@@ -146,7 +150,7 @@ namespace Hearthwick.Net
         void Refresh()
         {
             var games = lan?.Games ?? new System.Collections.Generic.List<LanGame>();
-            string key = string.Join("|", System.Linq.Enumerable.Select(games, g => $"{g.Join}/{g.Name}/{g.Players}/{g.Seed}/{g.Protocol}"));
+            string key = string.Join("|", System.Linq.Enumerable.Select(games, g => $"{g.Join}/{g.Name}/{g.Players}/{g.Seed}/{g.Protocol}/{g.PlayPort}/{g.Playing}"));
             if (key == shown) return;
             shown = key;
             foreach (var c in found.GetChildren()) c.QueueFree();
@@ -160,10 +164,22 @@ namespace Hearthwick.Net
                 if (!g.Compatible) what += " · " + Loc.T("another version of Hearthwick");
                 else if (g.Seed != World.WorldLayout.Seed) what += " · " + Loc.F("world {0}", g.Seed);
                 info.AddChild(UiTheme.Label(what, 14, g.Compatible ? UiTheme.Brown : UiTheme.Accent));
+                bool streams = g.Streams && Stream.PlayStreamed.Possible;
+                if (streams) info.AddChild(UiTheme.Wrapped(g.Playing == "" ? Loc.T("Streamed: this server draws the game for you, your own computer has little to do.")
+                    : Loc.F("{0} plays streamed here now; there is room for one.", g.Playing), 330, 13));
                 row.AddChild(info);
                 var b = UiTheme.Button("play", Loc.T("Join"), () => Go(g.Join), UiTheme.ButtonLook.Plain, 17, new Vector2(100, 40));
                 b.Disabled = !g.Compatible;
-                row.AddChild(b);
+                var both = UiTheme.VBox(5);
+                both.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                both.AddChild(b);
+                if (streams)
+                {
+                    var st = UiTheme.Button("screen", Loc.T("Play streamed"), () => Stream.PlayStreamed.Go(GetTree(), $"{g.Address}:{g.PlayPort}", g.Name), UiTheme.ButtonLook.Plain, 15, new Vector2(100, 38));
+                    st.Disabled = g.Playing != "";
+                    both.AddChild(st);
+                }
+                row.AddChild(both);
                 found.AddChild(row);
             }
         }

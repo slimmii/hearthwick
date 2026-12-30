@@ -7,3 +7,4 @@ obj/
 /tools/ffmpeg/
 .stream-token
 __pycache__/
+/tools/xvfb/

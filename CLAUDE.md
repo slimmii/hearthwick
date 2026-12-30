@@ -1054,6 +1054,14 @@ README.md has the overview, controls and the extension points.
   A dedicated host (`Net/DedicatedFeature.cs`, `--headless -- --dedicated --world=file`, `tools/server.sh`) is a host
   whose own player is hidden (`GameServer` `Player.Hidden`, `SharedWorld.LocalAbsent`): never let it show up to the
   others or count as a player. Servers answer games looking on the network (`Shared/LanDiscovery.cs`, the join panel).
+- **Play streamed** (`Scripts/Stream/Play*.cs`, docs/streaming.md): a dedicated host with `--play-streamed` draws the game for one player at a time;
+  the player's game shows pictures and sends keys (`PlayScreen`: no `GameWorld` there, so nothing it uses may need one). `Stream/Shared/` is
+  engine-free (`PlayGateway` the server's seat, `PlayConnection` the player's line, `PlayProfile` the files, `PlayPace`, `VideoLib`), tested by
+  `Tests/StreamTest`: run it after touching any of it. The game that draws (`PlayBody.Active`) is an ordinary guest: a feature that keeps something of the
+  player's own in a file beside the save adds it to `PlayFiles.Names` and `OwnFiles`, or it stays behind at the server. Anything that quits, saves or goes to the
+  title asks `PlayBody.Active` (`PlayBody.Leave`). It never puts its picture on a screen (`Unseen`). A text field is typed in at the player's side: a
+  `LineEdit` works by itself, any other kind of editor has to be taught to `PlayBody.TellField`. `Native/video` is the video library (LGPL: its README and
+  source go along with a release); after changing `hwvideo.c` run `tools/build_video_lib.sh` for all four platforms.
 - **The chat** (`Net/ChatBox.cs`; Enter): the last lines fade on the world; open, it holds all said since joining and scrolls back
   (wheel, Page Up / Down, arrows; MCP `pointer` `wheel`), staying where one reads. Nothing said is cut: `Net/Shared/ChatText.cs`
   (engine-free) has the longest line (`Max`), a game sends more as several lines, the server ends what is still too long with "…".

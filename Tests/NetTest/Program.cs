@@ -657,6 +657,12 @@ static class Program
             guest.Link.Close();
         }
         Check(LanDiscovery.IsQuery(System.Text.Encoding.ASCII.GetBytes("HEARTHWICK?1")) && !LanDiscovery.IsQuery(new byte[] { 1, 2, 3 }), "only the call is answered");
+        // what a server that draws for others adds comes last: a game without it reads the rest, and such a game's answer is read as before
+        var draws = new LanGame("", 7777, "Draws", 2, 16, 5, 9, true, 7778, "Fern");
+        var whole = LanDiscovery.Answer(draws);
+        Check(LanDiscovery.Read("10.0.0.2", new LiteNetLib.Utils.NetDataReader(whole)) == draws with { Address = "10.0.0.2" }, "a server says one can play streamed there, and who does");
+        int tail = 4 + 2 + "Fern".Length;
+        Check(LanDiscovery.Read("10.0.0.2", new LiteNetLib.Utils.NetDataReader(whole[..^tail])) == draws with { Address = "10.0.0.2", PlayPort = 0, Playing = "" }, "the answer of an older server is read as well");
         server.Stop();
         Thread.Sleep(50);
         lan.Poll(LanDiscovery.Forget + 1);

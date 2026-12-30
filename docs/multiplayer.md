@@ -40,7 +40,7 @@ How playing together works, and where to change it. For how to play it, see the 
   message) every 1.5 s to the game port at 255.255.255.255, each network's own broadcast address, 127.0.0.1 and the
   last address joined; every server's UDP listener answers with a `LanGame` (`GameServer.Advert`: name, players,
   max, world seed, protocol, dedicated). The panel lists them (a game of another protocol cannot be joined) and drops
-  one that stops answering for 5 s. The console server answers too (`ServerOptions.Dedicated`).
+  one that stops answering for 5 s. A server one can play streamed at says so there too (`PlayPort`, `Playing`: docs/streaming.md). The console server answers too (`ServerOptions.Dedicated`).
 
 ## Who owns what
 

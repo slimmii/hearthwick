@@ -17,9 +17,11 @@ using System.Threading;
 
 namespace Hearthwick.Stream
 {
-    public sealed class H264Encoder : IDisposable
+    public sealed class H264Encoder : IStreamEncoder
     {
-        public readonly int Width, Height, Fps;
+        public int Width { get; }
+        public int Height { get; }
+        public readonly int Fps;
         public string Codec { get; private set; }
         /// <summary>The avcC record (WebCodecs' description), once the encoder sent it.</summary>
         public byte[] Config { get; private set; }
@@ -27,6 +29,7 @@ namespace Hearthwick.Stream
         public event Action<byte[], bool, double> Frame;
         /// <summary>The avcC record arrived (on the reader thread).</summary>
         public event Action<byte[]> ConfigReady;
+        public Action<byte[]> Done { get; set; }
         public int Written => written;
         public int Dropped => dropped;
         public bool Running => process != null && !process.HasExited;
@@ -74,6 +77,9 @@ namespace Hearthwick.Stream
             writer.Start(); reader.Start(); errors.Start();
         }
 
+        /// <summary>(only a new process begins with a keyframe)</summary>
+        public bool AskKey() => false;
+
         /// <summary>Queues a frame captured at ms, rows top-down: RGBA8 (sRGB), or RGBA16F with linear values (an HDR viewport:
         /// converted to sRGB on the encoder's thread); false when it was dropped.</summary>
         public bool Write(byte[] rgba, double ms)
@@ -94,6 +100,7 @@ namespace Hearthwick.Stream
                     captureTimes[written] = ms;
                     var pixels = rgba.Length == Width * Height * 8 ? HalfLinearToSrgb8(rgba, eight ??= new byte[Width * Height * 4]) : rgba;
                     ToI420(pixels, Width, yuv ??= new byte[outW * outH * 3 / 2], outW, outH);
+                    Done?.Invoke(rgba);
                     stdin.Write(yuv, 0, yuv.Length);
                     stdin.Flush();
                     written++;
@@ -141,7 +148,7 @@ namespace Hearthwick.Stream
         }
 
         // RGBA16F (linear) -> RGBA8 (sRGB, alpha 255), rows in parallel.
-        static byte[] HalfLinearToSrgb8(byte[] half, byte[] dst)
+        internal static byte[] HalfLinearToSrgb8(byte[] half, byte[] dst)
         {
             int pixels = dst.Length / 4;
             int chunk = Math.Max(4096, pixels / Environment.ProcessorCount);
