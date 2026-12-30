@@ -92,6 +92,8 @@ namespace Hearthwick.Agents
             "Cooking: town shops sell herbs (shop_list, shop_buy); at any fire that burns (your own from fire_make, a stove, a forge) cook makes a dish of one herb and one to three " +
             "things to eat from your bag. The herb decides what the dish does for whoever eats it (walking, swimming, fishing, breath under water, climbing, digging and rowing), " +
             "and the more of the three sorts of food go in the stronger it is: cook_state says it all, meal_eat eats one, and a dish makes a good present in a trade. " +
+            "Spring water: every town shop sells glass bottles. Fill them (spring_fill) at the small lakes the rivers rise in, high up in the mountains (spring_list, climb_to), and sell the water in the valley or cook " +
+            "with it: any dish is a star stronger for it. While the northern lights are in the sky it is star-touched: worth far more, and two stars in a dish. " +
             "Building together: large things nobody pays for alone (a clock tower, hot springs to sit in, an evening of fireworks). project_list says what there is, how far it is and what one can found; project_found lays " +
             "a first stone near you on open ground (ask the others where they would like it), project_give puts coins in at its board, and it goes up as far as the money goes. Be kind in chat: other players may be children.";
 

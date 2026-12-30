@@ -135,10 +135,10 @@ namespace Hearthwick.Household
             var g = Grid(Feature.Dishes.Count);
             foreach (var e in Feature.Dishes)
             {
-                var (herb, dish) = Recipes.Of(e.Id);
+                var herb = Recipes.Of(e.Id).Herb;
                 string id = e.Id;
                 g.AddChild(UiTheme.Card(Loc.T(BagItems.All.Get(id).Name), pictures.Of(id), false, () => { Feature.Close(); if (Feature.Eat(id) is string why) GameWorld.Current.Toast(Loc.T(why)); },
-                    new Vector2(120, 150), $"x{e.Count}", Meals.Does(herb.Boost, dish.Stars)));
+                    new Vector2(120, 150), $"x{e.Count}", Meals.Does(herb.Boost, Recipes.StarsOf(e.Id))));
             }
         }
 

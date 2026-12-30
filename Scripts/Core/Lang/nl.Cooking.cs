@@ -13,9 +13,13 @@ namespace Hearthwick
 
         static (string, string)[] MealNames(string[] herbs, string[] kruiden, string[] dishes, string[] gerechten)
         {
-            var all = new (string, string)[herbs.Length * dishes.Length];
+            // (as they are, with a bottle of spring water in them, and with star-touched water)
+            string[] with = { "{0}", "{0} with spring water", "{0} with starlight" }, met = { "{0}", "{0} en bronwater", "{0} en sterrenlicht" };
+            var all = new (string, string)[herbs.Length * dishes.Length * with.Length];
+            int n = 0;
             for (int h = 0; h < herbs.Length; h++)
-                for (int d = 0; d < dishes.Length; d++) all[h * dishes.Length + d] = (string.Format(dishes[d], herbs[h]), string.Format(gerechten[d], kruiden[h]));
+                for (int d = 0; d < dishes.Length; d++)
+                    for (int w = 0; w < with.Length; w++) all[n++] = (string.Format(with[w], string.Format(dishes[d], herbs[h])), string.Format(met[w], string.Format(gerechten[d], kruiden[h])));
             return all;
         }
 

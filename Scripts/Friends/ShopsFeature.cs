@@ -3,7 +3,7 @@
 // opens the page to buy gifts with the coins in the purse (ShopScreen.cs); they go into the bag, to be given to the
 // villagers and residents (FriendsFeature.cs). Each shop sells one of every kind of gift's two, the next town the other; and three
 // of the six herbs one cooks with (Cooking/), which hang in bunches along the front of the awning. And every one of them sells the next
-// bigger bag than one has (Bag/Model/BagSizes.cs); one stands beside the stall.
+// bigger bag than one has (Bag/Model/BagSizes.cs); one stands beside the stall; and glass bottles, to keep something in (spring water, so far: Springs/).
 // The purse and the bag are each player's own, so nothing is sent and nothing is in the world's save. The map shows them.
 using System;
 using System.Collections.Generic;
@@ -108,6 +108,13 @@ namespace Hearthwick.Friends
                         Transform = new Transform3D(new Basis(Vector3.Up, turn) * new Basis(Vector3.Right, Mathf.Pi) * Basis.FromScale(Vector3.One * size), at),
                     });
                 }
+                // a few glass bottles on the counter
+                foreach (var (at, turn) in GiftMeshes.BottleSpots)
+                    stall.AddChild(new MeshInstance3D
+                    {
+                        Name = "Bottle", Mesh = Springs.SpringMeshes.Of(BagItems.GlassBottle), VisibilityRangeEnd = 60f,
+                        Transform = new Transform3D(new Basis(Vector3.Up, turn).Scaled(Vector3.One * 1.05f), at),
+                    });
                 // a bag to show, beside the stall: another one in every town
                 var bag = BagSizes.At(1 + spot.Index % (BagSizes.All.Count - 1));
                 float tall = BagMeshes.Size(bag.Id).Height;
@@ -160,8 +167,8 @@ namespace Hearthwick.Friends
 
         // ---------------------------------------------------------------- buying
 
-        /// <summary>What a shop sells this player: its gifts and herbs, and the next bigger bag than theirs (the same in every shop).</summary>
-        public string[] WaresOf(ShopKeeper k) => Bag?.Size.Next is BagSize b ? [.. k.Spot.Wares, b.Id] : k.Spot.Wares;
+        /// <summary>What a shop sells this player: its gifts and herbs, and, the same in every shop, glass bottles and the next bigger bag than theirs.</summary>
+        public string[] WaresOf(ShopKeeper k) => Bag?.Size.Next is BagSize b ? [.. k.Spot.Wares, BagItems.GlassBottle, b.Id] : [.. k.Spot.Wares, BagItems.GlassBottle];
         /// <summary>A thing a shop sells, a bag among them.</summary>
         public static BagItem Ware(string id) => BagSizes.Get(id)?.Ware ?? BagItems.All.Get(id);
 
@@ -256,7 +263,7 @@ namespace Hearthwick.Friends
                 ["distance"] = Math.Round(k.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1), ["saying"] = k.Saying,
                 ["wares"] = new JsonArray(WaresOf(k).Select(Ware).Select(i => (JsonNode)new JsonObject
                 {
-                    ["id"] = i.Id, ["name"] = i.Name, ["cost"] = i.Cost, ["kind"] = BagSizes.Get(i.Id) != null ? "bag" : Recipes.Herbs.Has(i.Id) ? "herb" : Gifts.KindOf(i).ToString().ToLowerInvariant(), ["in_bag"] = Bag?.Count(i.Id) ?? 0, ["room"] = BagSizes.Get(i.Id) != null ? 1 : Bag?.Room(i.Id) ?? 0, ["holds_times"] = BagSizes.Get(i.Id) is BagSize b ? b.Halves / 2.0 : null,
+                    ["id"] = i.Id, ["name"] = i.Name, ["cost"] = i.Cost, ["kind"] = BagSizes.Get(i.Id) != null ? "bag" : Recipes.Herbs.Has(i.Id) ? "herb" : i.Id == BagItems.GlassBottle ? "bottle" : Gifts.KindOf(i).ToString().ToLowerInvariant(), ["in_bag"] = Bag?.Count(i.Id) ?? 0, ["room"] = BagSizes.Get(i.Id) != null ? 1 : Bag?.Room(i.Id) ?? 0, ["holds_times"] = BagSizes.Get(i.Id) is BagSize b ? b.Halves / 2.0 : null,
                 }).ToArray()),
             };
         }
@@ -264,14 +271,14 @@ namespace Hearthwick.Friends
         public void RegisterMcp(McpRegistry r)
         {
             r.AddSync("shop_list", "The town shops (gifts and herbs), nearest first: who keeps each, where one stands to buy (x, z), and what it sells (each of the six kinds of gift has two: every shop sells one of them, " +
-                "the next town the other; and three of the six herbs one cooks with, the next town the other three) for how many coins; and in every shop (kind bag) the next bigger bag than the player has, which holds more of everything (holds_times: compared with the first bag); and the coins in the purse. Buy with shop_buy, give gifts with gift_give, cook with cook.", S.Object(), (c, a) =>
+                "the next town the other; and three of the six herbs one cooks with, the next town the other three) for how many coins; and in every shop glass bottles (kind bottle: to keep something in, such as spring water, spring_list) and (kind bag) the next bigger bag than the player has, which holds more of everything (holds_times: compared with the first bag); and the coins in the purse. Buy with shop_buy, give gifts with gift_give, cook with cook.", S.Object(), (c, a) =>
                 McpToolResult.Json(new JsonObject
                 {
                     ["coins"] = Bag?.Coins ?? 0,
                     ["shops"] = new JsonArray(Keepers.OrderBy(k => k.GlobalPosition.DistanceTo(world.Player.GlobalPosition)).Select(k => (JsonNode)Row(k)).ToArray()),
                 }));
 
-            r.Add("shop_buy", "Buys gifts, herbs or a bigger bag at the shop the player stands by, with the coins in the purse; gifts and herbs go into the bag, and everything goes over into a new bag. item: its id (shop_list), count: how many (default 1).", S.Object(
+            r.Add("shop_buy", "Buys gifts, herbs, glass bottles or a bigger bag at the shop the player stands by, with the coins in the purse; what one buys goes into the bag, and everything goes over into a new bag. item: its id (shop_list), count: how many (default 1).", S.Object(
                 ("item", S.Str("Its id.")), ("count", S.Num("How many (default 1).", 1, 48))), async (c, a) =>
             {
                 if (Nearest(4.5f) is not ShopKeeper k) throw new McpToolException("no shop here: go to one first (shop_list)");

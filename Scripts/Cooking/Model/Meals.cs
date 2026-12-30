@@ -14,7 +14,7 @@ namespace Hearthwick.Cooking.Model
     public sealed class Running
     {
         public Boost Boost;
-        /// <summary>1..3.</summary>
+        /// <summary>1..5 (Recipes.StarsOf).</summary>
         public int Stars;
         /// <summary>Seconds of play left.</summary>
         public double Left;
@@ -43,7 +43,7 @@ namespace Hearthwick.Cooking.Model
         /// <summary>Eats a helping (false: no room for it). A weaker one than what is at work adds less time to it.</summary>
         public bool Eat(Boost b, int stars, bool warm)
         {
-            stars = Math.Clamp(stars, 1, 3);
+            stars = Math.Clamp(stars, 1, Recipes.MostStars);
             if (!CanEat(b, stars)) return false;
             double time = Lasts * (warm ? Warm : 1.0);
             if (Get(b) is Running r)
@@ -93,25 +93,26 @@ namespace Hearthwick.Cooking.Model
             {
                 if (!Enum.TryParse<Boost>((string)j?["boost"] ?? "", true, out var b) || !Enum.IsDefined(b) || m.Get(b) != null) continue;
                 double left = Math.Min(Most, (double?)j["left"] ?? 0);
-                if (left > 0) m.running.Add(new Running { Boost = b, Stars = Math.Clamp((int?)j["stars"] ?? 1, 1, 3), Left = left });
+                if (left > 0) m.running.Add(new Running { Boost = b, Stars = Math.Clamp((int?)j["stars"] ?? 1, 1, Recipes.MostStars), Left = left });
             }
             return m;
         }
 
         // ---------------------------------------------------------------- what the stars are worth
 
-        static float Pick(int stars, float one, float two, float three) => stars switch { <= 0 => 0f, 1 => one, 2 => two, _ => three };
+        /// <summary>(Four and five only with water from a spring in the pan.)</summary>
+        static float Pick(int stars, float one, float two, float three, float four, float five) => stars switch { <= 0 => 0f, 1 => one, 2 => two, 3 => three, 4 => four, _ => five };
 
         /// <summary>How much better (0.2: a fifth) so many stars make one at it: faster on foot, faster in the water, fish sooner at the
         /// float, breath lasting longer, less breath for a climb (and a quicker one), quicker at the rock and the oars.</summary>
         public static float Gain(Boost b, int stars) => b switch
         {
-            Boost.Walk => Pick(stars, 0.12f, 0.2f, 0.3f),
-            Boost.Swim => Pick(stars, 0.2f, 0.35f, 0.5f),
-            Boost.Fish => Pick(stars, 0.3f, 0.45f, 0.6f),
-            Boost.Breath => Pick(stars, 0.4f, 0.75f, 1.2f),
-            Boost.Climb => Pick(stars, 0.25f, 0.4f, 0.55f),
-            _ => Pick(stars, 0.15f, 0.25f, 0.35f),
+            Boost.Walk => Pick(stars, 0.12f, 0.2f, 0.3f, 0.38f, 0.45f),
+            Boost.Swim => Pick(stars, 0.2f, 0.35f, 0.5f, 0.62f, 0.75f),
+            Boost.Fish => Pick(stars, 0.3f, 0.45f, 0.6f, 0.7f, 0.8f),
+            Boost.Breath => Pick(stars, 0.4f, 0.75f, 1.2f, 1.6f, 2f),
+            Boost.Climb => Pick(stars, 0.25f, 0.4f, 0.55f, 0.64f, 0.72f),
+            _ => Pick(stars, 0.15f, 0.25f, 0.35f, 0.43f, 0.5f),
         };
 
         /// <summary>What it is at work now (0: nothing).</summary>
@@ -119,7 +120,7 @@ namespace Hearthwick.Cooking.Model
 
         /// <summary>What it does, in a line ("Walk and run 20% faster").</summary>
         public static string Does(Boost b, int stars) => Does(b, Percent(b, stars).ToString());
-        /// <summary>The same from one star to three ("Walk and run 12-30% faster"): what a herb can do.</summary>
+        /// <summary>The same from one star to three ("Walk and run 12-30% faster"): what a herb can do (without water from a spring).</summary>
         public static string Does(Boost b) => Does(b, $"{Percent(b, 1)}-{Percent(b, 3)}");
         static int Percent(Boost b, int stars) => (int)MathF.Round(Gain(b, stars) * 100f);
         static string Does(Boost b, string by)

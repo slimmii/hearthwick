@@ -1,4 +1,4 @@
-// A town shop's page (E at the stall: ShopsFeature.cs): on the left its six gifts, its three herbs (Cooking/) and the next bigger bag than one has, each with what it
+// A town shop's page (E at the stall: ShopsFeature.cs): on the left its six gifts, its three herbs (Cooking/), glass bottles (Springs/) and the next bigger bag than one has, each with what it
 // costs and how many are in the bag; on the right the one picked: its picture, what kind of thing it is and who would like it (or
 // what it does in a dish), and the button to buy one (E). Over it the purse; under it that the other gift of each kind is sold in another town. W / S or a click
 // pick, Esc closes. The player stands still; the game goes on.
@@ -201,7 +201,7 @@ namespace Hearthwick.Friends
             string over = null;
             foreach (var id in Wares)
             {
-                string part = BagSizes.Get(id) != null ? Loc.T("A bigger bag") : Recipes.Herbs.Has(id) ? Loc.T("Herbs to cook with") : Loc.T("Gifts");
+                string part = BagSizes.Get(id) != null ? Loc.T("A bigger bag") : Recipes.Herbs.Has(id) ? Loc.T("Herbs to cook with") : id == BagItems.GlassBottle ? Loc.T("Handy things") : Loc.T("Gifts");
                 if (part != over) list.AddChild(UiTheme.Section(over = part));
                 var row = RowOf(ShopsFeature.Ware(id));
                 list.AddChild(row);
@@ -225,7 +225,7 @@ namespace Hearthwick.Friends
             names.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             names.AddChild(Bold(Loc.T(item.Name), 18, can ? UiTheme.Ink : Poor));
             int have = Feature.Bag.Count(item.Id);
-            var what = UiTheme.Label(BagSizes.Get(item.Id) is BagSize s ? Holds(s) : have > 0 ? Loc.F("{0} in your bag", have) : Recipes.Herbs.Get(item.Id) is Herb h ? Loc.T(Meals.Called(h.Boost)) : Gifts.KindOf(item) is GiftKind kind ? Loc.T(Gifts.Called(kind)) : "", 14, UiTheme.Brown);
+            var what = UiTheme.Label(BagSizes.Get(item.Id) is BagSize s ? Holds(s) : have > 0 ? Loc.F("{0} in your bag", have) : Recipes.Herbs.Get(item.Id) is Herb h ? Loc.T(Meals.Called(h.Boost)) : Gifts.KindOf(item) is GiftKind kind ? Loc.T(Gifts.Called(kind)) : item.Id == BagItems.GlassBottle ? Loc.T("to keep something in") : "", 14, UiTheme.Brown);
             what.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             names.AddChild(what);
             row.AddChild(names);
@@ -255,6 +255,7 @@ namespace Hearthwick.Friends
             detail.AddChild(about);
             var bag = BagSizes.Get(item.Id);
             if (bag != null) detail.AddChild(UiTheme.Wrapped(Loc.F("It holds {0} apples where yours holds {1}, and as much more of everything else. What you carry goes over into it.", bag.Holds(BagItems.All.Get(BagItems.Apple)), Feature.Bag.Holds(BagItems.All.Get(BagItems.Apple))), 340, 16, UiTheme.Brown));
+            if (item.Id == BagItems.GlassBottle) detail.AddChild(UiTheme.Wrapped(Loc.F(item.Use, PlayerAction.CapText(item.UseKey)), 340, 15, UiTheme.Brown));
             if (Recipes.Herbs.Get(item.Id) is Herb leaf) detail.AddChild(BoostChips.Line(leaf.Boost, 0, 340, 16));
             detail.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
             string why = Feature.Problem(item.Id);

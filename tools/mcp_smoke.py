@@ -373,6 +373,27 @@ def main():
         fed = ran()
         check(fed > plain * 1.15, f"quick feet: {plain:.1f} m in two seconds, {fed:.1f} m after eating")
 
+        # spring water: a bottle from the shop, filled where a river rises, by day and under the northern lights; in a dish it does a star or two more
+        call("shop_open", {"shop": "Hearthwick", "go": True, "open": False})
+        check(not call("shop_buy", {"item": "glass_bottle", "count": 2}).get("isError"), "the shop sells glass bottles")
+        call("time_set", {"hour": 11})
+        r = text(call("spring_fill", {"go": True, "count": 1}))
+        check(r["spring_water"] == 1 and r["glass_bottles"] == 1, f"a bottle of spring water ({r})")
+        call("time_set", {"hour": 23})
+        call("sky_debug", {"aurora": 1})
+        r = text(call("spring_fill", {"count": 1}, "04h_spring.png"))
+        check(r["star_water"] == 1 and r["glass_bottles"] == 0, f"star-touched under the northern lights ({r})")
+        check(call("spring_fill", {}).get("isError"), "no bottle, no water")
+        call("sky_debug", {"aurora": -1})
+        call("time_set", {"hour": 11})
+        call("bag_put", {"id": "hares_mint", "count": 2})
+        call("bag_put", {"id": "cabbage", "count": 2})
+        call("cook", {"go": True, "herb": "hares_mint", "with": ["cabbage"], "water": "spring_water"})
+        r = text(call("cook", {"herb": "hares_mint", "with": ["cabbage"], "water": "star_water"}))
+        made = {m["id"]: m["stars"] for m in r.get("meals", [])}
+        check(made.get("meal_hares_mint_soup_spring") == 2 and made.get("meal_hares_mint_soup_starlight") == 3, f"spring water a star more, star-touched two ({made})")
+        check(text(call("game_state"))["springs"]["glass_bottles"] == 2, "the empty bottles come back")
+
         # building together: a tower begins as a scaffold and is finished once it is paid for; the fireworks go up at nine
         call("bag_put", {"id": "cabbage", "coins": 60000})
         call("player_teleport", {"point": [40, -60]})

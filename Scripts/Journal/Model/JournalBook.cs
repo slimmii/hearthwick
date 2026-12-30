@@ -88,7 +88,7 @@ namespace Hearthwick.Journal
         const string OldPalaceId = "hold:tidecoil", OldPalace = "Tidecoil";
 
         /// <summary>What there is to find and sell, in the trade chapter's order (a fish has a chapter of its own).</summary>
-        public static readonly BagItem[] Finds = BagItems.All.All.Where(i => i.Price > 0 && i.Fish == null).ToArray();
+        public static readonly BagItem[] Finds = BagItems.All.All.Where(i => i.Price > 0 && i.Cost == 0 && i.Fish == null).ToArray();
 
         public readonly List<JournalEntry> Entries = new();
         /// <summary>Goes up with every change (the screen draws again, the file is written).</summary>
@@ -264,6 +264,8 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "meal", Name = Loc.N("Second helping"), How = Loc.N("Ate something you cooked, and felt it."), Doodle = "bowl" });
             All.Add(new Deed { Id = "feast", Name = Loc.N("A proper feast"), How = Loc.N("Cooked all three sorts of food in one pan."), Doodle = "feast" });
             All.Add(new Deed { Id = "every_herb", Name = Loc.N("Knows their herbs"), How = Loc.N("Cooked with every herb the shops sell."), Doodle = "herbs" });
+            All.Add(new Deed { Id = "spring_water", Name = Loc.N("Straight from the mountain"), How = Loc.N("Filled a glass bottle where a river rises."), Doodle = "bottle" });
+            All.Add(new Deed { Id = "star_water", Name = Loc.N("Bottled starlight"), How = Loc.N("Filled a bottle at a spring while the northern lights danced over it."), Doodle = "star_bottle" });
             All.Add(new Deed { Id = "rowboat", Name = Loc.N("Oars in the water"), How = Loc.N("Rowed a boat out on the water."), Doodle = "rowboat" });
             All.Add(new Deed { Id = "boat_fish", Name = Loc.N("A catch from the boat"), How = Loc.N("Caught a fish from a rowboat."), Doodle = "boat_fish" });
             All.Add(new Deed { Id = "boat_song", Name = Loc.N("A song on the water"), How = Loc.N("Played the guitar adrift in a rowboat."), Doodle = "boat_song" });

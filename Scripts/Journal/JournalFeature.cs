@@ -205,7 +205,7 @@ namespace Hearthwick.Journal
             if (world.Feature<Bags.BagFeature>()?.Bag is Bags.Bag bag)
             {
                 foreach (var i in bag.Known.ToList())
-                    if (BagItems.All.Get(i.Id) is { Price: > 0, Fish: null } item) Note(JournalBook.Goods, i.Id, item.Name, string.IsNullOrEmpty(i.Place) ? null : i.Place);
+                    if (BagItems.All.Get(i.Id) is { Price: > 0, Cost: 0, Fish: null } item) Note(JournalBook.Goods, i.Id, item.Name, string.IsNullOrEmpty(i.Place) ? null : i.Place);
                 if (bag.Coins >= 1000) Deed("full_purse");
             }
             if (world.Time.Aurora > 0.35f) Deed("northern_lights");

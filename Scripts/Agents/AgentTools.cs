@@ -117,6 +117,8 @@ namespace Hearthwick.Agents
                 l.Add(new Place("station", s.Name, s.Id, G(s.PlatformCenter), "the railway: train_board here"));
             foreach (var pk in WorldLayout.Peaks)
                 l.Add(new Place("peak", pk.Name, "peak_" + pk.Index, new Vector3(pk.At.X, pk.Height, pk.At.Z), $"{pk.Height:0} m high: climbed, not walked: climb_to"));
+            foreach (var s in Springs.Model.SpringWater.Get(w.HF))
+                l.Add(new Place("spring", s.Name, s.Id, G(s.Stand), "a small lake high in the mountains: fill glass bottles here (spring_fill; spring_list says more): climbed, not walked: climb_to"));
             if (w.Feature<Caves.CavesFeature>()?.Layout is { } cl)
                 foreach (var c in cl.Caves) l.Add(new Place("cave", c.Name, null, G(c.Outside), "its mouth in the rock"));
             if (w.Feature<CableCar.CableCarFeature>() is { Line: not null } cc)
@@ -155,7 +157,7 @@ namespace Hearthwick.Agents
             foreach (var t in Trade.Model.TraderSpots.Get(w.HF))
                 l.Add(new Place("trader", t.Trader.Name, "trader_" + t.Trader.Id, G(t.ToWorld(Trade.Model.TraderSpot.Customer)), $"{t.Trader.Trade}: buys what you find (trader_list, trader_sell)"));
             foreach (var gs in Friends.Model.Shops.Get(w.HF))
-                l.Add(new Place("shop", $"{gs.Town.Name} shop", gs.Id, G(gs.ToWorld(Friends.Model.ShopSpot.Customer)), $"{gs.Name} sells gifts, herbs and bigger bags for coins (shop_list, shop_buy); gifts are for the friendship of villagers and residents (friend_list, gift_give), herbs for cooking at a fire (cook_state, cook)"));
+                l.Add(new Place("shop", $"{gs.Town.Name} shop", gs.Id, G(gs.ToWorld(Friends.Model.ShopSpot.Customer)), $"{gs.Name} sells gifts, herbs, glass bottles and bigger bags for coins (shop_list, shop_buy); gifts are for the friendship of villagers and residents (friend_list, gift_give), herbs for cooking at a fire (cook_state, cook)"));
             if (w.Feature<Carriages.CarriagesFeature>() is { Yard: not null } cy)
                 l.Add(new Place("shop", $"{Carriages.Model.CarriageYard.Cartwright}, the cartwright", "cartwright", cy.YardFront(), "sells carriages that a horse of yours draws and that take others along (carriage_list, carriage_buy)"));
             foreach (var b in w.Feature<Trade.NoticeFeature>()?.Sheets ?? Array.Empty<Trade.NoticeSheet>())

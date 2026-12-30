@@ -74,6 +74,7 @@ namespace Hearthwick.Agents
             ["mine_lift"] = new[] { ("go", "walk into the cage yourself (walk_to mine_gallery goes as far as that)") },
             ["mine_dig"] = new[] { ("go", "walk up to the block yourself, or dig your way to it (ahead)") },
             ["cook"] = new[] { ("go", "walk up to a fire that burns yourself (cook_state lists those near; fire_make lights one)"), ("page", "the page is for the eye: pass herb and with") },
+            ["spring_fill"] = new[] { ("go", "climb up there yourself (climb_to with the spring's name, spring_list)"), ("spring", "it is the one you stand by") },
             ["meal_eat"] = new[] { ("left", "it wears off by itself") },
             ["store_list"] = new[] { ("all", "you see what is in the houses near you: walk there") },
             ["store_put"] = new[] { ("go", "walk up to it yourself (store_list gives x and z; go in by the door)") },
@@ -110,7 +111,7 @@ namespace Hearthwick.Agents
             "boat_list", "boat_row", "boat_leave",
             "snowman_list", "snowball_roll", "snowball_carry", "snowball_put", "snowman_decorate",
             "hop_list", "hop_act",
-            "friend_list", "use_list", "shop_list", "shop_buy", "cook_state", "project_list", "project_found",
+            "friend_list", "use_list", "shop_list", "shop_buy", "cook_state", "spring_list", "project_list", "project_found",
             "player_trade_offer", "player_trade_agree", "player_trade_close", "respawn", "carriage_list", "carriage_leave",
         };
 

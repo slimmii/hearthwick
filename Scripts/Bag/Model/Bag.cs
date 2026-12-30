@@ -28,7 +28,7 @@ namespace Hearthwick.Bags
         /// <summary>What a trader pays for one, in coins (Trade/Model/Market.cs: double where it is wanted, half where it
         /// comes from). 0: it is not for sale.</summary>
         public int Price { get; init; }
-        /// <summary>What a town's shop asks for one, in coins (Friends/Model/Gifts.cs: a gift; Cooking/Model/Recipes.cs: a herb). 0: no shop sells it.</summary>
+        /// <summary>What a town's shop asks for one, in coins (Friends/Model/Gifts.cs: a gift; Cooking/Model/Recipes.cs: a herb; a glass bottle). 0: no shop sells it.</summary>
         public int Cost { get; init; }
         /// <summary>The part of the world it comes from (None: one finds it all over).</summary>
         public Area From { get; init; }
@@ -41,6 +41,8 @@ namespace Hearthwick.Bags
         public bool Bound { get; init; }
         /// <summary>It comes out of the rock of Emberhold's mine (Dwarves/Model/MinePlan.cs): a gem.</summary>
         public bool Mined { get; init; }
+        /// <summary>A bottle of water from a spring (Springs/SpringsFeature.cs): how many stars it adds to a dish (Cooking/Model/Recipes.cs). 0: it is none.</summary>
+        public int Water { get; init; }
     }
 
     /// <summary>The parts of the world things come from and traders stand in.</summary>
@@ -52,6 +54,7 @@ namespace Hearthwick.Bags
         public const string Beans = "beans", Honey = "honey", Lavender = "lavender", Blackberry = "blackberry", Mushroom = "mushroom", Cockle = "cockle";
         public const string BlackPearl = "black_pearl", Winterberry = "winterberry", GlowCrystal = "glow_crystal", Edelweiss = "edelweiss";
         public const string Pickaxe = "pickaxe", RoseQuartz = "rose_quartz", Amethyst = "amethyst", Garnet = "garnet", Topaz = "topaz", Emerald = "emerald", Sapphire = "sapphire", Ruby = "ruby", Diamond = "diamond", EmberOpal = "ember_opal";
+        public const string GlassBottle = "glass_bottle", SpringWater = "spring_water", StarWater = "star_water";
         /// <summary>The thing a caught fish is in the bag, and how many of a kind fit in.</summary>
         public static string FishId(string species) => "fish_" + species;
         public const int FishMax = 6;
@@ -173,6 +176,28 @@ namespace Hearthwick.Bags
             Gem(Ruby, Loc.N("Ruby"), 5, 48, Loc.N("deep in the mine under Emberhold"), Loc.N("It glows like a coal, and it is quite cold. Old miners still blow on it first."));
             Gem(Diamond, Loc.N("Diamond"), 2, 90, Loc.N("deep in the mine under Emberhold, with some luck"), Loc.N("Nothing scratches it, and it scratches everything. Keep it away from the pearls."));
             Gem(EmberOpal, Loc.N("Ember opal"), 1, 130, Loc.N("at the very bottom of the mine under Emberhold"), Loc.N("A brown stone with a fire burning in it. The dwarves say the mountain dreams, and that this is what it dreams of."));
+            // a bottle, and what one fills it with where the rivers rise (Springs/SpringsFeature.cs). Every shop sells the bottle; a trader
+            // takes an empty one back for less than it cost
+            All.Add(new BagItem
+            {
+                Id = GlassBottle, Name = Loc.N("Glass bottle"), Max = 12, Price = 3, Cost = 8,
+                About = Loc.N("Green glass, a little crooked, with a good cork. It is waiting for something worth keeping in it."),
+                Use = Loc.N("Good for spring water, for one: climb to the lake a river rises in, high up in the mountains, and press {0} at the water."), UseKey = "rotate",
+            });
+            All.Add(new BagItem
+            {
+                Id = SpringWater, Name = Loc.N("Spring water"), Max = 8, Price = 20, From = Area.Mountains, Water = 1,
+                Where = Loc.N("where the rivers rise, high up in the mountains (bring a glass bottle)"),
+                About = Loc.N("So cold that the glass mists over, and so clear that the bottle looks empty. Down in the valley the rivers have had cows in them by then."),
+                Use = Loc.N("Pour it in the pan when you cook ({0}): the dish does one star more."), UseKey = Cooking.Model.Recipes.Action,
+            });
+            All.Add(new BagItem
+            {
+                Id = StarWater, Name = Loc.N("Star-touched spring water"), Max = 3, Price = 75, From = Area.Mountains, Water = 2,
+                Where = Loc.N("where the rivers rise, while the northern lights are in the sky (bring a glass bottle)"),
+                About = Loc.N("Bottled while the northern lights danced on the water, and some of them went in with it. It still glows a little when nobody is looking."),
+                Use = Loc.N("Pour it in the pan when you cook ({0}): the dish does two stars more."), UseKey = Cooking.Model.Recipes.Action,
+            });
             // what one catches and keeps (a fish's name and what there is to say about it are the journal's)
             foreach (var f in FishKinds.All.All)
                 All.Add(new BagItem

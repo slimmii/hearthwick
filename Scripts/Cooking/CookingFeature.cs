@@ -1,6 +1,7 @@
 // Cooking (what comes of what: Model/Recipes.cs). At any fire that burns (World/Hearths.cs) Y opens the cooking page
 // (CookingScreen.cs): one herb from the town shops and up to three things to eat out of the bag. The cook then stands at the fire
 // with a pan (RigPose.Cook) for a few seconds; what went in is only used up when it is done, so walking off costs nothing. The
+// A bottle of water from a spring (Springs/) in it as well makes it stronger; the empty bottle comes back. The
 // dishes go into the bag and are eaten there (or with Y while they are still warm): Meals (Model/Meals.cs) has what they do and for
 // how long, BoostChips.cs shows it on the screen.
 // The pan and the dish follow from a rig's pose, so the other players see somebody cook and eat and nothing of it is sent; what one
@@ -51,7 +52,7 @@ namespace Hearthwick.Cooking
         enum Doing { Nothing, Up, Cook, Eat }
         Doing doing;
         float t;
-        string herb, eaten;
+        string herb, water, eaten;
         string[] with = Array.Empty<string>();
         Hearth fire;
         string warm;
@@ -108,25 +109,25 @@ namespace Hearthwick.Cooking
         }
 
         /// <summary>Why this cannot be cooked from what is in the bag (English, Loc.N), or null.</summary>
-        public string Lacking(string herb, IReadOnlyList<string> with)
+        public string Lacking(string herb, IReadOnlyList<string> with, string water = null)
         {
-            var (meal, count, why) = Recipes.Cook(herb, with);
+            var (meal, count, why) = Recipes.Cook(herb, with, water);
             if (why != null) return why;
-            if (Bag == null || !Bag.Has(herb) || with.GroupBy(x => x).Any(g => Bag.Count(g.Key) < g.Count())) return Loc.N("You haven't got all of that any more");
+            if (Bag == null || !Bag.Has(herb) || water != null && !Bag.Has(water) || with.GroupBy(x => x).Any(g => Bag.Count(g.Key) < g.Count())) return Loc.N("You haven't got all of that any more");
             if (Bag.Room(meal) < count) return Loc.N("There's no room in your bag for so much of it. Eat some first");
             return null;
         }
 
         // ---------------------------------------------------------------- cooking
 
-        /// <summary>Puts the pan on the fire: null, or why not (English, Loc.N).</summary>
-        public string Cook(string herb, IReadOnlyList<string> with)
+        /// <summary>Puts the pan on the fire (water: a bottle that goes in as well): null, or why not (English, Loc.N).</summary>
+        public string Cook(string herb, IReadOnlyList<string> with, string water = null)
         {
             if (Busy) return Loc.N("Not now");
             if (Problem() is string why) return why;
-            if (Lacking(herb, with) is string lack) return lack;
+            if (Lacking(herb, with, water) is string lack) return lack;
             fire = Hearths.Near(world.Player.GlobalPosition);
-            this.herb = herb; this.with = with.ToArray();
+            this.herb = herb; this.with = with.ToArray(); this.water = water;
             warm = null;
             t = 0f;
             if (world.Player.Seated != null) { world.Player.StandUp(); doing = Doing.Up; }
@@ -144,11 +145,13 @@ namespace Hearthwick.Cooking
         /// <summary>It is done: what went in is taken, what came out is in the bag.</summary>
         void Done()
         {
-            var (meal, count, _) = Recipes.Cook(herb, with);
+            var (meal, count, _) = Recipes.Cook(herb, with, water);
             Stop();
-            if (Lacking(herb, with) is string why) { world.Toast(Loc.T(why)); return; }
+            if (Lacking(herb, with, water) is string why) { world.Toast(Loc.T(why)); return; }
             Bag.Take(herb);
             foreach (var x in with) Bag.Take(x);
+            // (the bottle is empty again, and good for the next climb)
+            if (water != null) { Bag.Take(water); world.Feature<BagFeature>().Put(BagItems.GlassBottle, quiet: true); }
             world.Feature<BagFeature>().Put(meal, count);
             Bag.Meals.Cooked.Add(meal);
             Bag.Touch();
@@ -172,12 +175,12 @@ namespace Hearthwick.Cooking
         /// <summary>Why one cannot eat this now (English, Loc.N), or null.</summary>
         public string EatProblem(string id)
         {
-            var (h, d) = Recipes.Of(id);
+            var h = Recipes.Of(id).Herb;
             if (h == null || Bag == null || !Bag.Has(id)) return Loc.N("You have none of that");
             var p = world.Player;
             if (p.Fainted || p.Spirit != null || p.Gliding || p.OnCliff || Busy) return Loc.N("Not now");
             if (p.Diving) return Loc.N("Not under water");
-            if (!Bag.Meals.CanEat(h.Boost, d.Stars)) return Loc.N("You're full of that. Let it wear off a little first");
+            if (!Bag.Meals.CanEat(h.Boost, Recipes.StarsOf(id))) return Loc.N("You're full of that. Let it wear off a little first");
             return null;
         }
 
@@ -185,11 +188,11 @@ namespace Hearthwick.Cooking
         public string Eat(string id)
         {
             if (EatProblem(id) is string why) return why;
-            var (h, d) = Recipes.Of(id);
+            var h = Recipes.Of(id).Herb;
             var p = world.Player;
             bool cosy = Hearths.Near(p.GlobalPosition) != null || world.Feature<Household.HouseholdFeature>()?.AtTable == true;
             Bag.Take(id);
-            Bag.Meals.Eat(h.Boost, d.Stars, cosy);
+            Bag.Meals.Eat(h.Boost, Recipes.StarsOf(id), cosy);
             Bag.Touch();
             p.Meals = Bag.Meals;
             if (!Bag.Has(id) && warm == id) warm = null;
@@ -439,7 +442,7 @@ namespace Hearthwick.Cooking
         {
             if (doing is Doing.Cook or Doing.Up)
             {
-                yield return PlayerAction.Note(Loc.F("Cooking: {0}", Loc.T(BagItems.All.Get(Recipes.Cook(herb, with).Meal).Name)));
+                yield return PlayerAction.Note(Loc.F("Cooking: {0}", Loc.T(BagItems.All.Get(Recipes.Cook(herb, with, water).Meal).Name)));
                 yield return PlayerAction.Key(Action, Loc.T("Take the pan off"), ActionSlot.Context, 40);
             }
             else if (Warm is string id) yield return PlayerAction.Key(Action, Loc.F("Eat it warm: {0}", Loc.T(BagItems.All.Get(id).Name)), ActionSlot.Context, 5);
@@ -469,24 +472,25 @@ namespace Hearthwick.Cooking
                 ["id"] = h.Id, ["name"] = h.Name, ["in_bag"] = Bag.Count(h.Id), ["cost"] = h.Cost, ["dishes_give"] = Meals.Called(h.Boost), ["three_stars"] = Meals.Does(h.Boost, 3), ["sold_nearest_in"] = Seller(h.Id)?.Spot.Town.Name,
             }).ToArray());
             o["food"] = new JsonArray(Bag.Known.Where(e => Recipes.FoodOf(e.Id) != Food.None).Select(e => (JsonNode)new JsonObject { ["id"] = e.Id, ["sort"] = Recipes.FoodOf(e.Id).ToString().ToLowerInvariant(), ["in_bag"] = e.Count }).ToArray());
+            o["water"] = new JsonArray(Recipes.AllWater.Select(w => (JsonNode)new JsonObject { ["id"] = w, ["adds_stars"] = Recipes.Adds(w), ["in_bag"] = Bag.Count(w) }).ToArray());
             o["meals"] = new JsonArray(Bag.Known.Where(e => Recipes.IsMeal(e.Id)).Select(e => (JsonNode)new JsonObject
             {
-                ["id"] = e.Id, ["name"] = BagItems.All.Get(e.Id).Name, ["in_bag"] = e.Count, ["stars"] = Recipes.Of(e.Id).Dish.Stars, ["does"] = Meals.Does(Recipes.Of(e.Id).Herb.Boost, Recipes.Of(e.Id).Dish.Stars),
+                ["id"] = e.Id, ["name"] = BagItems.All.Get(e.Id).Name, ["in_bag"] = e.Count, ["stars"] = Recipes.StarsOf(e.Id), ["does"] = Meals.Does(Recipes.Of(e.Id).Herb.Boost, Recipes.StarsOf(e.Id)),
             }).ToArray());
             o["fires"] = new JsonArray(Hearths.Within(p, 60f).Take(6).Select(h => (JsonNode)new JsonObject { ["kind"] = h.Kind, ["x"] = Math.Round(h.At.X, 1), ["z"] = Math.Round(h.At.Z, 1), ["distance"] = Math.Round(h.At.DistanceTo(p), 1) }).ToArray());
-            o["dishes_ever_cooked"] = $"{Bag.Meals.Cooked.Count} of {Recipes.Herbs.Count * Recipes.Dishes.Count}";
+            o["dishes_ever_cooked"] = $"{Bag.Meals.Cooked.Count} of {Recipes.Herbs.Count * Recipes.Dishes.Count * (1 + Recipes.AllWater.Count())}";
             return o;
         }
 
         public void RegisterMcp(McpRegistry r)
         {
             r.AddSync("cook_state", "Cooking: whether a fire that burns is in reach (campfires, stoves, fireplaces, ovens, forges, braziers), what of the bag can be cooked, the dishes in the bag, and what the player's meals still do. " +
-                "A dish is one herb (from the town shops: it says what the dish does) and one to three things to eat (each makes a helping). Of the three sorts, garden, sweet and catch, the more go in the stronger it is (1 to 3 stars). Cook with cook, eat with meal_eat.",
+                "A dish is one herb (from the town shops: it says what the dish does) and one to three things to eat (each makes a helping). Of the three sorts, garden, sweet and catch, the more go in the stronger it is (1 to 3 stars), and a bottle of water with it makes it stronger still: spring_water a star, star_water two (spring_list says where to fill one). Cook with cook, eat with meal_eat.",
                 S.Object(), (c, a) => McpToolResult.Json(Listed()));
 
-            r.Add("cook", "Cooks at the fire in reach (as the Y key's page does): one herb and one to three things to eat out of the bag (cook_state). It takes a few seconds, standing still; the helpings go into the bag. " +
+            r.Add("cook", "Cooks at the fire in reach (as the Y key's page does): one herb and one to three things to eat out of the bag (cook_state), and a bottle of spring_water or star_water for a stronger dish (the empty bottle comes back). It takes a few seconds, standing still; the helpings go into the bag. " +
                 "go: puts the player at the nearest fire first (for tests); page: opens the page instead (herb and with picked), false shuts it.", S.Object(
-                ("herb", S.Str("The herb's id.")), ("with", S.Arr("The things to eat, by id; the same one twice is fine.", S.Str("An id."))), ("go", S.Bool("Go to the nearest fire first.")), ("page", S.Bool("Open (or shut) the page."))), async (c, a) =>
+                ("herb", S.Str("The herb's id.")), ("with", S.Arr("The things to eat, by id; the same one twice is fine.", S.Str("An id."))), ("water", S.Str("A bottle of water to go in: spring_water or star_water.")), ("go", S.Bool("Go to the nearest fire first.")), ("page", S.Bool("Open (or shut) the page."))), async (c, a) =>
             {
                 if (a.Bool("go", false))
                 {
@@ -507,14 +511,14 @@ namespace Hearthwick.Cooking
                 var with = (a.Node("with") as JsonArray)?.Select(x => (string)x).ToArray() ?? Array.Empty<string>();
                 if (a.Has("page"))
                 {
-                    if (a.Bool("page", true)) { lookT = 0f; await c.Frames(3); Open(); screen?.Fill(a.Str("herb"), with); } else Close();
+                    if (a.Bool("page", true)) { lookT = 0f; await c.Frames(3); Open(); screen?.Fill(a.Str("herb"), with, a.Str("water")); } else Close();
                     await c.Frames(2);
                     return McpToolResult.Json(Listed());
                 }
                 if (!a.Has("herb")) return McpToolResult.Json(Listed());
-                string herb = a.ReqStr("herb");
-                if (Cook(herb, with) is string why) throw new McpToolException(why);
-                string meal = Recipes.Cook(herb, with).Meal;
+                string herb = a.ReqStr("herb"), water = a.Str("water") is { Length: > 0 } wet ? wet : null;
+                if (Cook(herb, with, water) is string why) throw new McpToolException(why);
+                string meal = Recipes.Cook(herb, with, water).Meal;
                 int before = Bag.Count(meal);
                 await c.WaitUntil(() => !Busy, CookTime + 20f, "the pan");
                 await c.Frames(2);

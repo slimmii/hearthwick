@@ -54,7 +54,7 @@ namespace Hearthwick.Cooking
             Visible = hud != null && all is { Count: > 0 } && World.Mode == GameMode.Play && hud.ShowHud && !hud.PageOpen();
             if (!Visible) return;
             int now = all.Count;
-            foreach (var r in all) now = now * 31 + (int)r.Boost * 4 + r.Stars;
+            foreach (var r in all) now = now * 31 + (int)r.Boost * 8 + r.Stars;
             if (now != sig) { sig = now; Make(all); }
             for (int i = 0; i < all.Count; i++)
             {

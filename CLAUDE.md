@@ -184,8 +184,19 @@ README.md has the overview, controls and the extension points.
   hour, `CookingMeshes.cs` how it all looks. A new herb is an entry in `Recipes.Herbs`, a mesh and its Dutch name
   (`nl.Cooking.cs` makes the 42 names); a new thing to eat a line in `Recipes.foods`. Sketched in
   `tools/blender_sketch/cooking.py` (headless; herbs, dishes, pan). `Tests/ModelTest` checks the recipes and the meals
-  (`Cooking.cs`). MCP `cook_state`, `cook` (`herb`, `with`, `go`: to the nearest fire, `page`), `meal_eat` (`item`, `left`),
+  (`Cooking.cs`). MCP `cook_state`, `cook` (`herb`, `with`, `water`, `go`: to the nearest fire, `page`), `meal_eat` (`item`, `left`),
   `game_state.cooking`.
+  *Water in it* (`Recipes.Waters`): one bottle of spring water goes in beside the food, makes no helping, and adds its `BagItem.Water` in stars
+  (`Recipes.MostStars` 5; `Meals.Pick` has the numbers for each). Every dish is therefore there three times (`meal_<herb>_<dish>`, `_spring`,
+  `_starlight`: 126 in all, one mesh for the three). Ask `Recipes.StarsOf(id)` how strong a meal is, never `Dish.Stars`, which knows no water. The empty bottle comes back.
+- **Spring water** (`Springs/`, R): a glass bottle (`BagItems.GlassBottle`, in every town shop: `ShopsFeature.WaresOf`; nobody pays for an empty one what it cost) is
+  filled at the lake a river rises in, high in the mountains. `Model/SpringWater.cs` (engine-free): where they are and where one stands (`Get`, `Near`; from
+  `RiverPath.Spring`), and whether the stars touch the water: `Touched`, only while `WorldLayout.NorthernLights` stand over it (`Lit`), so every game agrees. Then a bottle
+  becomes `BagItems.StarWater` instead of `SpringWater`: worth far more, on no notice (`Market.Notices`). Neither is a find of the day (`Harvest`): what counts those
+  skips `BagItem.Water` and `Cost`. `SpringsFeature` (`springs`) is the filling (`RigPose.Offer`; the others see the bottle by the pose, nothing is sent or saved; walked off, nothing is lost) and
+  the stars that twinkle on the water; `SpringMeshes.cs` the three bottles, sketched in `tools/blender_sketch/springwater.py`. Deeds `spring_water`, `star_water`. `Tests/ModelTest -- --springs`
+  checks a place to stand at every spring and that it is climbed to (`--where` prints them). MCP `spring_list`, `spring_fill` (`count`, `go`, `spring`), `game_state.springs`;
+  `sky_debug` `aurora` 1 at night makes star-touched water anywhere.
 - **Using the furniture** (`Household/`, E): everything that can stand in a room has a use; `docs/furniture.md` lists them all. `Model/` is
   engine-free: `Uses.cs` is the table (`Use`: its `UseKind`, the verb, the pose, what it gives; a new piece of furniture needs a line there or
   `Uses.Elsewhere`, or `Tests/ModelTest` fails), `HomeState.cs` what is out and what the chalkboards say, by lot and `Prop` id. That state is

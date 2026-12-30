@@ -244,12 +244,12 @@ namespace Hearthwick.Bags
                 use.CustomMinimumSize = new Vector2(320, 0);
                 detail.AddChild(use);
             }
-            var (herb, dish) = Recipes.Of(e.Id);
+            var herb = Recipes.Of(e.Id).Herb;
             if (herb != null)
             {
                 // a dish: what it does, and it is eaten from here
-                detail.AddChild(new StarsRow(dish.Stars, 22f));
-                detail.AddChild(BoostChips.Line(herb.Boost, dish.Stars, 330, 17));
+                detail.AddChild(new StarsRow(Recipes.StarsOf(e.Id), 22f));
+                detail.AddChild(BoostChips.Line(herb.Boost, Recipes.StarsOf(e.Id), 330, 17));
                 detail.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
                 string why = Kitchen?.EatProblem(e.Id);
                 if (why != null) detail.AddChild(UiTheme.Wrapped(Loc.T(why), 330, 15, UiTheme.Accent));

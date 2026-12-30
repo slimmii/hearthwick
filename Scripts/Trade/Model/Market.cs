@@ -47,14 +47,14 @@ namespace Hearthwick.Trade.Model
         {
             Traders.Add(new Trader { Id = Grocer, Name = "Pomona", Trade = Loc.N("the grocer"), Lives = Area.Snow, 
                 Wants = new[] { BagItems.Apple, BagItems.Cabbage, BagItems.Pumpkin, BagItems.Beans, BagItems.Honey, Fish("carp"), Fish("pike"), Fish("catfish") } });
-            Traders.Add(new Trader { Id = Jeweller, Name = "Opaline", Trade = Loc.N("the jeweller"), Lives = Area.Farm, Wants = new[] { BagItems.Nacre, BagItems.Pearl, BagItems.BlackPearl, BagItems.Sapphire, BagItems.Diamond, BagItems.EmberOpal } });
+            Traders.Add(new Trader { Id = Jeweller, Name = "Opaline", Trade = Loc.N("the jeweller"), Lives = Area.Farm, Wants = new[] { BagItems.Nacre, BagItems.Pearl, BagItems.BlackPearl, BagItems.StarWater, BagItems.Sapphire, BagItems.Diamond, BagItems.EmberOpal } });
             Traders.Add(new Trader { Id = Innkeeper, Name = "Hopkin", Trade = Loc.N("the innkeeper"), Lives = Area.Farm,
-                Wants = new[] { BagItems.Cockle, BagItems.Winterberry, BagItems.Garnet, Fish("mackerel"), Fish("cod"), Fish("wrasse") } });
+                Wants = new[] { BagItems.Cockle, BagItems.Winterberry, BagItems.SpringWater, BagItems.Garnet, Fish("mackerel"), Fish("cod"), Fish("wrasse") } });
             Traders.Add(new Trader { Id = Merchant, Name = "Halyard", Trade = Loc.N("the ship's merchant"), Lives = Area.Sea,
                 Wants = new[] { BagItems.Mushroom, BagItems.GlowCrystal, BagItems.Emerald, BagItems.Ruby, Fish("char"), Fish("whitefish") } });
             // (the fields are not far, but nobody needs as much lavender as an apothecary)
             Traders.Add(new Trader { Id = Apothecary, Name = "Comfrey", Trade = Loc.N("the apothecary"), Lives = Area.Farm,
-                Wants = new[] { BagItems.Lavender, BagItems.Blackberry, BagItems.Edelweiss, BagItems.RoseQuartz, BagItems.Amethyst, Fish("lanternfish") } });
+                Wants = new[] { BagItems.Lavender, BagItems.Blackberry, BagItems.Edelweiss, BagItems.SpringWater, BagItems.StarWater, BagItems.RoseQuartz, BagItems.Amethyst, Fish("lanternfish") } });
             // (things that do not grow in the sea, and no fish: she would know them by name)
             Traders.Add(new Trader { Id = Nerissa, Name = "Nerissa", Trade = Loc.N("on the beach"), Lives = Area.Sea, NoFish = true, Home = true, Wants = new[] { BagItems.Apple, BagItems.Honey, BagItems.Topaz } });
             // (at a stall in the dwarves' city: Dwarves/MineFeature.cs. Whatever does not grow under a mountain)
@@ -74,9 +74,9 @@ namespace Hearthwick.Trade.Model
         public static bool Buys(Trader t, BagItem i) => t != null && i is { Price: > 0 } && !(t.NoFish && i.Fish != null);
 
         /// <summary>What can be on a notice: what whoever has a wagon wants and anybody can find on any day (so no fish, no
-        /// black pearl, which takes a tail, and nothing out of the dwarves' mine, which takes a pickaxe).</summary>
+        /// black pearl, which takes a tail, no star-touched water, which takes a night with northern lights, and nothing out of the dwarves' mine, which takes a pickaxe).</summary>
         static List<Notice> Notices(IEnumerable<Trader> among) =>
-            among.Where(t => !t.Home).SelectMany(t => t.Wants.Select(BagItems.All.Get).Where(i => i.Fish == null && !i.Mined && i.Id != BagItems.BlackPearl).Select(i => new Notice(t, i))).ToList();
+            among.Where(t => !t.Home).SelectMany(t => t.Wants.Select(BagItems.All.Get).Where(i => i.Fish == null && !i.Mined && i.Id != BagItems.BlackPearl && i.Id != BagItems.StarWater).Select(i => new Notice(t, i))).ToList();
 
         /// <summary>What is wanted on a trade day, by one of the traders there are in this world: they all come round before one
         /// comes back, in another order every time, and never the same one twice running.</summary>

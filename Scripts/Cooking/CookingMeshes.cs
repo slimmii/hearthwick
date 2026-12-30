@@ -35,7 +35,8 @@ namespace Hearthwick.Cooking
         {
             if (Recipes.Herbs.Get(id) is Herb h) return Made(id, b => Bunch(b, h.Id));
             var (herb, dish) = Recipes.Of(id);
-            return herb == null ? null : Made(id, b => Serve(b, dish.Id, herb));
+            // (what water went into it one does not see)
+            return herb == null ? null : Made(Recipes.MealId(herb.Id, dish.Id), b => Serve(b, dish.Id, herb));
         }
         public static Node3D New(string id) => Of(id) is Mesh m ? Node(id, m) : null;
         /// <summary>How tall it stands, and from how far (in heights) its picture is taken.</summary>

@@ -19,7 +19,7 @@ static partial class Program
         Check(gifts.All(g => !JournalBook.Finds.Contains(g)) && Market.Traders.All.All(t => gifts.All(g => !Market.Buys(t, g))), "a gift is no find, and nobody buys it back");
         Check(Gifts.Kinds.All(k => Gifts.Of(k).Length == 2 && Gifts.Of(k).All(id => Gifts.KindOf(BagItems.All.Get(id)) == k) && BagItems.All.Get(Gifts.Of(k)[0]).Cost < BagItems.All.Get(Gifts.Of(k)[1]).Cost),
             "two gifts of every kind, the cheaper first");
-        Check(BagItems.All.All.Where(i => i.Price > 0).All(Gifts.Giftable) && !Gifts.Giftable(BagItems.All.Get(BagItems.SeaCrystal)), "everything found or caught can be given, the crystal not");
+        Check(BagItems.All.All.Where(i => i.Price > 0 && i.Cost == 0).All(Gifts.Giftable) && !Gifts.Giftable(BagItems.All.Get(BagItems.SeaCrystal)), "everything found or caught can be given, the crystal not");
         Check(gifts.All(g => !string.IsNullOrEmpty(g.About) && !string.IsNullOrEmpty(g.Name)), "every gift says what it is");
 
         // tastes: three kinds apart, a favourite they love, the same every time; between them everybody loves everything

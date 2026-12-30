@@ -8,6 +8,7 @@ using System.Linq;
 using Hearthwick.CableCar;
 using Hearthwick.Caves;
 using Hearthwick.Runestones.Model;
+using Hearthwick.Springs.Model;
 using Hearthwick.World;
 
 static partial class Program
@@ -23,6 +24,7 @@ static partial class Program
             var wrong = SpringProblems();
             if (wrong.Count > 0) bad++;
             if (args.Contains("--joins")) Joins();
+            if (args.Contains("--where")) foreach (var q in SpringWater.Get(WorldGen.Generate())) Console.WriteLine($"  {q.Name}: ({q.At.X:0}, {q.At.Z:0}), {q.Level:0} m up, stand at ({q.Stand.X:0.0}, {q.Stand.Z:0.0})");
             Console.WriteLine($"seed {s}: {Headwaters.Report}{(wrong.Count > 0 ? "\n  WRONG: " + string.Join("; ", wrong) : "")}");
         }
         Console.WriteLine(bad == 0 ? "every river comes from the mountains" : $"{bad} seeds are wrong");
@@ -127,6 +129,18 @@ static partial class Program
             }
             if (dry > n / 50) wrong.Add($"{b.Name}'s brook is dry in {dry} of {n} places (at {dryAt.X:0}, {dryAt.Z:0})");
             if (open > Math.Max(2, n / 15)) wrong.Add($"{b.Name}'s brook runs over its banks in {open} of {n} places (at {openAt.X:0}, {openAt.Z:0})");
+        }
+        // one can fill a bottle at every one of them: a dry place by the water, got to on 70 of 100 breath
+        var reach = Cliffs.Explore(hf, 70f);
+        var springs = SpringWater.Get(hf);
+        if (springs.Count != WorldLayout.Rivers.Count(r => !r.Brook && !r.Flat)) wrong.Add($"{springs.Count} springs for {WorldLayout.Rivers.Count(r => !r.Brook && !r.Flat)} rivers");
+        foreach (var s in springs)
+        {
+            float h = hf.Height(s.Stand.X, s.Stand.Z);
+            if (SpringWater.Near(hf, s.Stand.X, h, s.Stand.Z) != s) wrong.Add($"nowhere to stand by {s.Name}");
+            else if (hf.WaterAt(s.Stand.X, s.Stand.Z) > h || hf.Steepness(s.Stand.X, s.Stand.Z) > 40f) wrong.Add($"no footing by {s.Name} ({hf.Steepness(s.Stand.X, s.Stand.Z):0} degrees)");
+            if (!reach.ClimbedTo(s.Stand.X, s.Stand.Z)) wrong.Add($"nobody gets to {s.Name}");
+            if (WorldLayout.Latitude(s.At.Z) < 0.5f && s.River.Brook && WorldLayout.InMountains(s.At)) wrong.Add($"no northern lights over {s.Name}");
         }
         return wrong;
     }

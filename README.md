@@ -214,6 +214,13 @@ helping. Eat it out of the bag (I), or right away with Y while it is warm. It wo
 if you eat it by a fire; dishes of different herbs work side by side, and what is at work stands beside the clock. Walk
 off while it is on the fire and nothing is lost.
 
+**Spring water:** every town's shop sells glass bottles, for 8 coins. High up in the mountains lie the small lakes the rivers
+rise in: climb to one, and R at the water fills a bottle (hold it to go on with the next). Down in the valley the innkeeper and
+the apothecary pay double for spring water. On a night when the northern lights are in the sky stars twinkle on the lakes, and
+what you bottle then is **star-touched spring water**, worth nearly four times as much; the jeweller and the apothecary want it. Either goes
+in the pan as well, next to the herb and the food: spring water gives any dish a star more, star-touched water two, so a feast can
+have five. You keep the empty bottle.
+
 **Snowmen:** in the snowy north, N starts a snowball at your feet and you push it along in front of you wherever you
 walk; it grows as it rolls over open snow (quick at first, slower as it gets big) and leaves a track of pressed snow
 behind it that fills in again after a while. N lets go of it, and N by a lone ball rolls it on. E picks up a ball that

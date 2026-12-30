@@ -4,6 +4,8 @@
 // it is (one, two or three stars). Six herbs with each of the seven ways the sorts go together are the 42 dishes, all of them
 // made here as things for the bag (Bag/Model/Bag.cs): a new herb is one entry in Herbs (its looks in Cooking/CookingMeshes.cs,
 // its Dutch name in Core/Lang/nl.Cooking.cs), a new thing to cook with one line in FoodOf.
+// A bottle of water from a spring (BagItem.Water: Springs/) may go in as well: it makes no helping, but whatever the dish is it does a
+// star more, star-touched water two (so five at most). Each dish is there three times for it: as it is, with spring water, with starlight (Waters).
 // What a dish does to whoever ate it, and for how long, is Meals (Meals.cs).
 using System;
 using System.Collections.Generic;
@@ -41,7 +43,7 @@ namespace Hearthwick.Cooking.Model
         /// <summary>English, a template: {0} is the herb.</summary>
         public string Name { get; init; }
         public string About { get; init; }
-        /// <summary>How strong it is (1..3).</summary>
+        /// <summary>How strong it is by itself (1..3); with water in it: Recipes.StarsOf.</summary>
         public int Stars => Recipes.Sorts(Of);
     }
 
@@ -53,7 +55,17 @@ namespace Hearthwick.Cooking.Model
         /// <summary>How many things to eat a pan holds, and how many helpings of a dish and herbs of a kind a bag does.</summary>
         public const int MostIn = 3, MealMax = 6, HerbMax = 12;
         const string Prefix = "meal_";
-        static readonly Dictionary<string, (Herb, Dish)> meals = new();
+        static readonly Dictionary<string, (Herb Herb, Dish Dish, string Water)> meals = new();
+        /// <summary>What water there is to cook with (null: none), how a dish's id ends for it, and what the dish is called then (English,
+        /// Loc.N, a template: {0} is the dish).</summary>
+        static readonly (string Water, string Ending, string Name)[] Waters =
+        {
+            (null, "", "{0}"), (BagItems.SpringWater, "_spring", Loc.N("{0} with spring water")), (BagItems.StarWater, "_starlight", Loc.N("{0} with starlight")),
+        };
+        /// <summary>The bottles of water that go in a pan, the plainer first.</summary>
+        public static IEnumerable<string> AllWater => Waters.Skip(1).Select(w => w.Water);
+        /// <summary>The most stars a dish can have.</summary>
+        public const int MostStars = 5;
 
         static Recipes()
         {
@@ -80,7 +92,7 @@ namespace Hearthwick.Cooking.Model
             D("stew", Food.Garden | Food.Catch, Loc.N("{0} stew"), Loc.N("Thick enough to stand a spoon in. Somebody in it still has a tail."));
             D("glazed", Food.Sweet | Food.Catch, Loc.N("{0} glazed fish"), Loc.N("Fish under a sauce of fruit. It sounds odd, and then the plate is empty."));
             D("feast", Food.All, Loc.N("{0} feast"), Loc.N("A pumpkin with stew in it, a fish, and something sweet for after. You need a board to carry it."));
-            foreach (var h in Herbs.All) foreach (var d in Dishes.All) meals[MealId(h.Id, d.Id)] = (h, d);
+            foreach (var h in Herbs.All) foreach (var d in Dishes.All) foreach (var w in Waters) meals[MealId(h.Id, d.Id, w.Water)] = (h, d, w.Water);
         }
 
         // ---------------------------------------------------------------- what goes in
@@ -106,14 +118,21 @@ namespace Hearthwick.Cooking.Model
 
         // ---------------------------------------------------------------- what comes out
 
-        public static string MealId(string herb, string dish) => Prefix + herb + "_" + dish;
+        /// <summary>water: the bottle that went in as well (null: none).</summary>
+        public static string MealId(string herb, string dish, string water = null) => Prefix + herb + "_" + dish + Waters.First(w => w.Water == water).Ending;
 
         /// <summary>The herb and the dish a thing in the bag is, or null twice: it is no meal.</summary>
-        public static (Herb Herb, Dish Dish) Of(string id) => id != null && meals.TryGetValue(id, out var m) ? m : (null, null);
+        public static (Herb Herb, Dish Dish) Of(string id) => id != null && meals.TryGetValue(id, out var m) ? (m.Herb, m.Dish) : (null, null);
+        /// <summary>The bottle of water that went into a meal, or null: none did.</summary>
+        public static string WaterOf(string id) => id != null && meals.TryGetValue(id, out var m) ? m.Water : null;
+        /// <summary>How strong a meal is (1..5): a star for each sort of food in it, and what the water adds. 0: it is no meal.</summary>
+        public static int StarsOf(string id) => Of(id).Dish is Dish d ? Math.Min(MostStars, d.Stars + Adds(WaterOf(id))) : 0;
+        /// <summary>How many stars a bottle of water adds to a dish (0: it is no water).</summary>
+        public static int Adds(string water) => BagItems.All.Get(water ?? "")?.Water ?? 0;
         public static bool IsMeal(string id) => Of(id).Herb != null;
 
-        /// <summary>What a pan with this in it becomes: the meal's id and how many helpings; or null and why not (English, Loc.N).</summary>
-        public static (string Meal, int Count, string Why) Cook(string herb, IReadOnlyList<string> with)
+        /// <summary>water: a bottle of spring water to go in with it, or null. What a pan with this in it becomes: the meal's id and how many helpings; or null and why not (English, Loc.N).</summary>
+        public static (string Meal, int Count, string Why) Cook(string herb, IReadOnlyList<string> with, string water = null)
         {
             if (!Herbs.Has(herb ?? "")) return (null, 0, Loc.N("A pan wants a herb"));
             if (with == null || with.Count == 0) return (null, 0, Loc.N("Put something to eat in with it"));
@@ -125,7 +144,8 @@ namespace Hearthwick.Cooking.Model
                 if (f == Food.None) return (null, 0, Loc.N("That does not go in a pan"));
                 of |= f;
             }
-            return (MealId(herb, Dishes.All.First(d => d.Of == of).Id), with.Count, null);
+            if (water != null && Adds(water) == 0) return (null, 0, Loc.N("That does not go in a pan"));
+            return (MealId(herb, Dishes.All.First(d => d.Of == of).Id, water), with.Count, null);
         }
 
         /// <summary>The herbs and the dishes, as things for the bag.</summary>
@@ -139,7 +159,8 @@ namespace Hearthwick.Cooking.Model
                 };
             foreach (var h in Herbs.All)
                 foreach (var d in Dishes.All)
-                    yield return new BagItem { Id = MealId(h.Id, d.Id), Name = string.Format(d.Name, h.Name), About = d.About, Max = MealMax };
+                    foreach (var w in Waters)
+                        yield return new BagItem { Id = MealId(h.Id, d.Id, w.Water), Name = string.Format(w.Name, string.Format(d.Name, h.Name)), About = d.About, Max = MealMax };
         }
         /// <summary>The key one cooks with (an input of GameInput).</summary>
         public const string Action = "cook";

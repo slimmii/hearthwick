@@ -2516,7 +2516,8 @@ static partial class Program
             foreach (var i in BagItems.All.All)
                 for (int n = 1; n < 30; n += 7) Check(Market.Total(t, i, 0, n) >= Market.Total(t, i, 0, n - 1), $"more {i.Id} is never worth less");
         }
-        foreach (var i in BagItems.All.All.Where(i => i.Price > 0))
+        // (what a shop sells too, an empty bottle, is never worth buying to sell: below)
+        foreach (var i in BagItems.All.All.Where(i => i.Price > 0 && i.Cost == 0))
         {
             // (a fish nobody asks for is still worth its plain price)
             Check(i.Fish != null || Market.Traders.All.Any(t => t.Want(i.Id)), $"somebody wants {i.Id}");
@@ -2565,8 +2566,8 @@ static partial class Program
             var all = Market.Traders.All;
             var run = Enumerable.Range(-20, 400).Select(d => Market.Wanted(seed, d, all)).ToList();
             var kinds = run.Distinct().ToList();
-            Check(run.All(n => !n.Trader.Home && n.Trader.Want(n.Item.Id) && n.Item.Fish == null && n.Item.Id != BagItems.BlackPearl), "a notice asks for what its trader wants and anybody can find");
-            Check(kinds.Count == all.Where(t => !t.Home).Sum(t => t.Wants.Count(w => BagItems.All.Get(w) is { Fish: null, Mined: false } && w != BagItems.BlackPearl)), "everything comes round on the notices");
+            Check(run.All(n => !n.Trader.Home && n.Trader.Want(n.Item.Id) && n.Item.Fish == null && n.Item.Id is not (BagItems.BlackPearl or BagItems.StarWater)), "a notice asks for what its trader wants and anybody can find");
+            Check(kinds.Count == all.Where(t => !t.Home).Sum(t => t.Wants.Count(w => BagItems.All.Get(w) is { Fish: null, Mined: false } && w is not (BagItems.BlackPearl or BagItems.StarWater))), "everything comes round on the notices");
             Check(!run.Zip(run.Skip(1)).Any(p => p.First == p.Second), "never the same notice two days running");
             Check(run.GroupBy(n => n).All(g => g.Count() >= run.Count / kinds.Count - 1 && g.Count() <= run.Count / kinds.Count + 2), "and all as often");
             Check(run.SequenceEqual(Enumerable.Range(-20, 400).Select(d => Market.Wanted(seed, d, all))), "the same notice in every game");
@@ -2628,7 +2629,7 @@ static partial class Program
         foreach (var (day, i) in days.Select((d, i) => (d, i)))
         {
             for (int n = 1; n <= Harvest.MaxPlayers; n++)
-                foreach (var it in BagItems.All.All.Where(x => x.Price > 0 && x.Fish == null && !x.Mined))
+                foreach (var it in BagItems.All.All.Where(x => x.Price > 0 && x.Fish == null && !x.Mined && x.Water == 0 && x.Cost == 0))
                 {
                     int there = day.Count(f => f.Item == it.Id && f.Players <= n);
                     // (for every player something, for one a bagful)

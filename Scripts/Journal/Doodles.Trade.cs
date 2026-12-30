@@ -12,6 +12,29 @@ namespace Hearthwick.Journal
     {
         static readonly Color Coins = Palette.Hex("#f2c14e"), LeafGreen = Palette.Hex("#5f9a4b"), Straw = Palette.Hex("#d9a648"), Clay = Palette.Hex("#c8743c"), PearlPink = Palette.Hex("#e6b9c4"), NacreBlue = Palette.Hex("#8fc9c9");
 
+        /// <summary>A corked bottle with water from a spring in it, or with the northern lights and a few stars.</summary>
+        static void Flask(Sketch k, bool full, bool stars)
+        {
+            k.C(0.42f, 0.2f, 0.41f, 0.3f, 0.36f, 0.36f, 0.26f, 0.45f, 0.23f, 0.56f, 0.23f, 0.84f, 0.29f, 0.92f, 0.5f, 0.93f, 0.71f, 0.92f, 0.77f, 0.84f, 0.77f, 0.56f, 0.74f, 0.45f, 0.64f, 0.36f, 0.59f, 0.3f, 0.58f, 0.2f);
+            k.E(0.5f, 0.19f, 0.11f, 0.025f); k.L(0.42f, 0.17f, 0.4f, 0.07f, 0.6f, 0.07f, 0.58f, 0.17f);
+            k.C(0.4f, 0.31f, 0.5f, 0.34f, 0.6f, 0.31f); k.C(0.39f, 0.34f, 0.5f, 0.37f, 0.61f, 0.34f);
+            if (!full) return;
+            k.C(0.25f, 0.5f, 0.38f, 0.53f, 0.5f, 0.5f, 0.62f, 0.47f, 0.75f, 0.5f);
+            k.Fill(Palette.Hex("#c9a26a"), 40f, false, 0.42f, 0.16f, 0.41f, 0.08f, 0.59f, 0.08f, 0.58f, 0.16f);
+            if (stars)
+            {
+                foreach (var (x, y) in new[] { (0.35f, 0.6f), (0.6f, 0.58f), (0.68f, 0.72f), (0.33f, 0.82f), (0.52f, 0.86f) }) { k.L(x - 0.03f, y, x + 0.03f, y); k.L(x, y - 0.035f, x, y + 0.035f); }
+                k.C(0.25f, 0.72f, 0.38f, 0.64f, 0.5f, 0.74f, 0.62f, 0.8f, 0.75f, 0.68f);
+                k.Fill(Palette.Hex("#3f56b8"), -40f, true, 0.25f, 0.51f, 0.5f, 0.51f, 0.75f, 0.51f, 0.75f, 0.84f, 0.5f, 0.91f, 0.25f, 0.84f);
+                k.Fill(Palette.Hex("#3fae8a"), 80f, true, 0.26f, 0.72f, 0.38f, 0.65f, 0.5f, 0.74f, 0.62f, 0.8f, 0.74f, 0.69f, 0.74f, 0.58f, 0.6f, 0.66f, 0.42f, 0.56f, 0.26f, 0.62f);
+                return;
+            }
+            // (a drop on its label, and one running down the cold glass)
+            k.L(0.32f, 0.6f, 0.68f, 0.6f, 0.68f, 0.84f, 0.32f, 0.84f, 0.32f, 0.6f); k.C(0.5f, 0.64f, 0.44f, 0.74f, 0.47f, 0.8f, 0.53f, 0.8f, 0.56f, 0.74f, 0.5f, 0.64f);
+            k.C(0.84f, 0.5f, 0.81f, 0.56f, 0.84f, 0.59f, 0.87f, 0.56f, 0.84f, 0.5f);
+            k.Fill(Palette.Hex("#6cc0e6"), -40f, false, 0.25f, 0.51f, 0.75f, 0.51f, 0.75f, 0.59f, 0.25f, 0.59f); k.Fill(Palette.Hex("#6cc0e6"), -40f, false, 0.25f, 0.85f, 0.75f, 0.85f, 0.7f, 0.91f, 0.3f, 0.91f);
+        }
+
         /// <summary>Something to find and sell, by its item.</summary>
         public static void Find(Pencil pen, string id, Rect2 box, int seed, bool known = true)
         {
@@ -146,6 +169,9 @@ namespace Hearthwick.Journal
                     break;
                 case BagItems.Cockle:
                     Shell(k, known, Palette.Hex("#e0a27a"));
+                    break;
+                case BagItems.SpringWater: case BagItems.StarWater:
+                    Flask(k, known, id == BagItems.StarWater);
                     break;
                 case BagItems.GlowCrystal:
                     k.L(0.4f, 0.86f, 0.32f, 0.36f, 0.44f, 0.08f, 0.6f, 0.34f, 0.6f, 0.86f); k.L(0.32f, 0.36f, 0.46f, 0.42f, 0.6f, 0.34f); k.L(0.46f, 0.42f, 0.48f, 0.86f); k.L(0.44f, 0.08f, 0.46f, 0.42f);
@@ -381,6 +407,9 @@ namespace Hearthwick.Journal
                     Coin(0.5f, 0.65f, 0.13f);
                     k.Fill(Timber, -40f, true, 0.38f, 0.34f, 0.18f, 0.5f, 0.12f, 0.74f, 0.25f, 0.88f, 0.5f, 0.91f, 0.35f, 0.75f, 0.35f, 0.56f, 0.5f, 0.49f, 0.5f, 0.38f);
                     k.Fill(Timber, -40f, true, 0.62f, 0.34f, 0.82f, 0.5f, 0.88f, 0.74f, 0.75f, 0.88f, 0.5f, 0.91f, 0.65f, 0.75f, 0.65f, 0.56f, 0.5f, 0.49f, 0.5f, 0.38f);
+                    return true;
+                case "bottle": case "star_bottle":
+                    Flask(k, done, doodle == "star_bottle");
                     return true;
                 case "strongpack":
                     // the dwarves' pack: a flap with a clasp, bands round it, a roll on top

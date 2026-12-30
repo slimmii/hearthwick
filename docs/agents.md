@@ -213,6 +213,7 @@ characters at most) of a kind (plan, promise, person, place, fact), mostly about
 | `mine` | a job: `count`, `level`, `up`: down the lift under Emberhold and digging for gems till it has so many |
 | `follow_player` | a job: `player` (default: who spoke to it last), `near`: goes along with a player till it is stopped |
 | `guide_player` | a job: `to` (or `x`, `z`), `player` (default: who spoke to it last), `lag`: goes ahead of a player to a place and waits for them on the way |
+| `spring_list`, `spring_fill` | the lakes the rivers rise in, up in the mountains, and filling glass bottles there (a shop sells them): `climb_to` with a spring's name goes up |
 | `climb_to` | a job: `to` (or `x`, `z`), `within`: to a place in the mountains, or down from them, on foot and up the rock |
 | `glide_to` | a job: `to` (or `x`, `z`), or `bearing`: by paraglider from a place near by where one can leap off, then the last bit on foot |
 
