@@ -205,6 +205,7 @@ characters at most) of a kind (plan, promise, person, place, fact), mostly about
 | `gather` | a job: `items`, `count`, `radius`, `sell_to` (a trader or `best`): goes round picking the day's finds and sells them; dives for oysters |
 | `fish` | a job: `count`, `species`, `keep`, `x` and `z`, `boat`: fishes till it has so many, from the bank, a jetty or a rowboat it takes and brings back |
 | `mine` | a job: `count`, `level`, `up`: down the lift under Emberhold and digging for gems till it has so many |
+| `follow_player` | a job: `player` (default: who spoke to it last), `near`: goes along with a player till it is stopped |
 
 ### Jobs
 
@@ -219,6 +220,11 @@ oyster has a pearl shows when it is open; a gem in the rock when a side of its b
   (`job`) if nobody was waiting for it. A tool that acts but is registered without `mutates` belongs in `acting` there.
 - `mine` chooses where to dig by `MinePlan.Prospect` (engine-free): a gem in sight, else the tunnel that shows the most new
   rock for its time. `Tests/ModelTest -- --mine` says what that brings in.
+- `follow_player` has no end of its own: it ends at `stop`, at another tool that acts, when the player has been gone for half a minute, or when
+  there has been no way to them for 45 s, or they went off on a train without it (it says which). It stays a few steps behind at the player's pace
+  and stands by them, turned to them, when they stand; it gets on and off the train and the cable car with them, rides after a rider on the horse it rode last
+  if that is near or comes when whistled for, steps into the mine's lift with them or takes it after them, knocks at Emberhold's gate, and waits on the bank for who is in a boat. The way
+  finder knows one floor at a time, so up and down the stairs of a house, and up a rock they climb, it goes in the player's own footsteps (`KeepTrail`).
 - A new job: a file with its `Register...` (arguments are checked in the function given to `Tool`, before anything begins)
   and an async method that goes by `Job.C`, sets `Doing` and counts with `Add`; its name in `AgentTools.Names`.
 

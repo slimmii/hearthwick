@@ -11,6 +11,8 @@ namespace Hearthwick.Agents
     public sealed partial class Navigator
     {
         HorseWay ride;
+        /// <summary>The way to where the goal has got to since (it moves), while it is worked out.</summary>
+        HorseWay rideNext;
         /// <summary>The horse was meant to get on since the last frame (standing to turn, or while the way is worked out, is not being stuck).</summary>
         bool urged;
         /// <summary>A horse does not get nearer than this: whoever rides there gets off for the rest.</summary>
@@ -26,17 +28,18 @@ namespace Hearthwick.Agents
 
         void Ride(Horse horse, Vector3 me, float dt)
         {
+            if (rideNext != null && (rideNext.Next(me, dt, false) != null || rideNext.State is HorseWay.Phase.Arrived or HorseWay.Phase.Failed)) { ride = rideNext; rideNext = null; }
             var next = ride.Next(me, dt, urged);
             float left = Flat(Goal - me);
             Remaining = left;
             urged = false;
-            if (ride.State == HorseWay.Phase.Arrived)
+            if (ride.State == HorseWay.Phase.Arrived && rideNext == null)
             {
                 Finish(NavState.Arrived, left <= Math.Max(RideWithin, Within) + 0.5f ? "arrived (still on horseback)"
                     : $"as near as the horse gets, {left:0} m from it: get off (horse_mount dismount=true), then walk_to for the rest");
                 return;
             }
-            if (ride.State == HorseWay.Phase.Failed)
+            if (ride.State == HorseWay.Phase.Failed && rideNext == null)
             {
                 Finish(NavState.Failed, $"no way on for a horse from ({me.X:0}, {me.Z:0}), {left:0} m short: get off (horse_mount dismount=true) and walk_to from here");
                 return;

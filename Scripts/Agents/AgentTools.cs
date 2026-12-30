@@ -27,7 +27,7 @@ namespace Hearthwick.Agents
         public static readonly HashSet<string> Names = new()
         {
             "look", "places", "walk_to", "stop", "face", "climb", "interact", "say", "inbox", "emote", "agent_join", "agent_leave", "agent_info",
-            "agent_peers", "agent_wake", "gather", "fish", "mine", "remember", "recall", "forget",
+            "agent_peers", "agent_wake", "gather", "fish", "mine", "follow_player", "remember", "recall", "forget",
         };
 
         /// <summary>The tools an agent gets walked versions of (Fair).</summary>
@@ -356,7 +356,7 @@ namespace Hearthwick.Agents
 
             r.Add("walk_to", "Walks (runs by default) to a point or a named target, finding the way round houses, fences, water and " +
                 "cliffs, the way a player who knows the way would: x, z, or to (a place from places, a lot id or name, a player, " +
-                "a villager, a horse, a dog: it follows them if they move). Waits until there, or until wait_s (default 60): then it keeps " +
+                "a villager, a horse, a dog: it goes after them if they move; to stay with a player, follow_player). Waits until there, or until wait_s (default 60): then it keeps " +
                 "walking in the background (call walk_to with no arguments to wait again, look to see how far, stop to stop); it also " +
                 "stops waiting when someone speaks to you, so you can answer (the walk goes on). " +
                 "Riding a horse, it rides there (round deep water; as near as a horse gets: not into houses; pace sprint gallops). It does not climb: the mountains are climbed (cliff_find).",
@@ -418,7 +418,7 @@ namespace Hearthwick.Agents
                     return McpToolResult.Compact(o);
                 }, mutates: true, timeout: 960);
 
-            r.Add("stop", "Stops walking (walk_to) where you are, and ends a job that goes on (gather, fish, mine).", S.Object(), async (c, a) =>
+            r.Add("stop", "Stops walking (walk_to) where you are, and ends a job that goes on (gather, fish, mine, follow_player).", S.Object(), async (c, a) =>
             {
                 bool was = f.Nav.Busy || f.Jobs.Running;
                 await f.Jobs.End("stopped");

@@ -39,6 +39,8 @@ namespace Hearthwick.Agents
         readonly GameWorld world;
         Func<Vector3?> goalFn;
         Pace pace;
+        /// <summary>How fast it goes; may be changed on the way (following somebody).</summary>
+        public Pace Pace { get => pace; set => pace = value; }
         bool stopAtWater;
         List<P2> coarse = new();
         bool coarseReached;
@@ -131,7 +133,7 @@ namespace Hearthwick.Agents
             float flat = (b - a).Length;
             Remaining = flat;
             heights = null; gated = Gated.No; gateWait = 0f; passing = false;
-            ride = null;
+            ride = rideNext = null;
             if (P.Riding is Horses.Horse mount) { PlanRide(mount); return; }
             if (Halls?.Plan is { } city)
             {
@@ -304,13 +306,19 @@ namespace Hearthwick.Agents
             goalCheck -= dt;
             if (goalCheck <= 0)
             {
-                goalCheck = 1f;
-                if (goalFn?.Invoke() is Vector3 ng && Flat(ng - Goal) > Math.Max(3f, Within))
+                // (what is near and gets away is looked after more often)
+                goalCheck = Flat(Goal - Me) < 14f ? 0.4f : 1f;
+                // (a horse goes on along the way it has till the new one is worked out: one at a time)
+                if (rideNext == null && goalFn?.Invoke() is Vector3 ng && Flat(ng - Goal) > Math.Max(Flat(Goal - Me) < 14f ? 1.5f : 3f, Within))
                 {
                     Goal = ng;
-                    probes.Clear();
-                    Plan();
-                    return;
+                    if (ride != null) rideNext = new Horses.HorseWay(world, Me, Goal, Math.Max(RideWithin, Within));
+                    else
+                    {
+                        probes.Clear();
+                        Plan();
+                        return;
+                    }
                 }
             }
 
@@ -499,6 +507,8 @@ namespace Hearthwick.Agents
             int gx0 = (int)MathF.Floor(x0 / FineCell), gz0 = (int)MathF.Floor(z0 / FineCell);
             int w = (int)MathF.Ceiling((x1 - x0) / FineCell) + 1, h = (int)MathF.Ceiling((z1 - z0) / FineCell) + 1;
             refY = me.Y;
+            // (on something high over the ground, as the cable car's platform at the summit: floors are looked for from up there)
+            raised = world.Player.IsOnFloor() && me.Y - world.Terrain.HeightAt(me.X, me.Z) > 3f;
             if (heights != null) Stretch(me);
             float Cost(int x, int z) => Probe(gx0 + x, gz0 + z).Cost;
             bool Step(int ax, int az, int bx, int bz)
@@ -543,6 +553,7 @@ namespace Hearthwick.Agents
         }
 
         float refY;
+        bool raised;
         static readonly CapsuleShape3D body = new() { Radius = 0.3f, Height = 1.2f };
         const uint Solid = Terrain.LayerWorld | Terrain.LayerBuilding | Terrain.LayerProp | Terrain.LayerHidden;
 
@@ -572,7 +583,7 @@ namespace Hearthwick.Agents
             float depth = float.IsNaN(water) ? 0f : water - h;
             if (depth > 0.9f) return stopAtWater ? (water, 1.5f) : (water - PlayerCharacter.FloatDepth, CoarseMap.Swim);
             var space = world.GetWorld3D().DirectSpaceState;
-            float top = MathF.Max(h, MathF.Min(refY, h + 3f)) + 1.7f;
+            float top = MathF.Max(h, raised ? refY : MathF.Min(refY, h + 3f)) + 1.7f;
             var ray = PhysicsRayQueryParameters3D.Create(new Vector3(x, top, z), new Vector3(x, h - 0.6f, z), Solid);
             var hit = space.IntersectRay(ray);
             float floor = hit.Count > 0 ? hit["position"].AsVector3().Y : h;

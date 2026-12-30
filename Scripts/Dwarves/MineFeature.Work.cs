@@ -57,6 +57,8 @@ namespace Hearthwick.Dwarves
 
         /// <summary>Is the player in the cage as it stands?</summary>
         public bool PlayerInCage => InCage(Local(world.Player.GlobalPosition));
+        /// <summary>Whether somebody who stands here is in the lift's cage, wherever that is.</summary>
+        public bool CageHolds(Vector3 at) => plan != null && halls?.Plan != null && InCage(Local(at));
         /// <summary>The player rings for the lift at an end, or pulls the lever in it. Null, or why not (English).</summary>
         public string RingFor(int end) => Call(end);
         public string PullLever() => Pull();

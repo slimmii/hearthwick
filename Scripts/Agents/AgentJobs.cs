@@ -1,5 +1,5 @@
 // Jobs: things an agent sets its player to do for a while by itself (docs/agents.md), so that what takes a player no thought takes the
-// agent no steps: gather (AgentJobs.Gather.cs), fish (.Fish.cs) and mine (.Mine.cs). A job is done with the same legs, hands and keys as
+// agent no steps: gather (AgentJobs.Gather.cs), fish (.Fish.cs), mine (.Mine.cs) and follow_player (.Follow.cs). A job is done with the same legs, hands and keys as
 // the agent's own steps: it walks (Navigator), swims, rows and digs, and it knows no more than the agent's other tools tell.
 //
 // A job goes on in the game after its tool has answered. The tool waits for it, but not for ever: until it is done, until wait_s, or
@@ -111,6 +111,7 @@ namespace Hearthwick.Agents
         public void Tick()
         {
             if (!Running) return;
+            KeepTrail();
             if (P.Fainted) Break("you fainted");
             else if (W.Mode != GameMode.Play) Break($"you are in {W.Mode} mode");
             else if (W.Feature<PlayerTrade.PlayerTradeFeature>() is { IsOpen: true }) Break("a player opened a trade with you");
@@ -190,6 +191,7 @@ namespace Hearthwick.Agents
             RegisterGather(r);
             RegisterFish(r);
             RegisterMine(r);
+            RegisterFollow(r);
         }
 
         // ---------------------------------------------------------------- what the jobs have in common

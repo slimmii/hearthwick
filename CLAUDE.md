@@ -1199,7 +1199,7 @@ README.md has the overview, controls and the extension points.
   AI agents: add `--agents=8781` to the host (or run one body alone: `--headless -- --agent --new --save=memory
   --mcp=8795`), then `tools/mcp_call.py --port 8781 --script steps.json` with `join` first (one session is one player).
   Agent tools: `look`, `places`, `walk_to`, `stop`, `face`, `climb`, `interact`, `say`, `inbox`, `emote`, `remember`, `recall`, `forget`, and the jobs `gather` (`items`, `count`,
-  `sell_to`), `fish` (`count`, `species`, `x`, `z`, `boat`), `mine` (`count`, `level`, `up`), which go on after their tool has answered
+  `sell_to`), `fish` (`count`, `species`, `x`, `z`, `boat`), `mine` (`count`, `level`, `up`), `follow_player` (`player`, `near`), which go on after their tool has answered
   (`Agents/AgentJobs*.cs`; docs/agents.md, Jobs): any other tool that acts puts one down.
   `Tests/AgentTest` checks the gateway with fake bodies.
 - **Display:** the desktop's X server is `:0` with GDM's Xauthority, and `tools/run.sh` sets both. The GPU is an

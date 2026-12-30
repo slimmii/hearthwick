@@ -24,7 +24,7 @@ namespace Hearthwick.Agents
         public sealed record Heard(long Seq, string Clock, string Kind, string From, string Text, bool Mine);
 
         public Navigator Nav { get; private set; }
-        /// <summary>What it does for a while by itself (gather, fish, mine).</summary>
+        /// <summary>What it does for a while by itself (gather, fish, mine, follow_player).</summary>
         public AgentJobs Jobs { get; private set; }
         /// <summary>Whether this body is stuck somewhere (the tool respawn).</summary>
         public readonly StuckWatch Stuck = new();
@@ -140,6 +140,9 @@ namespace Hearthwick.Agents
 
         /// <summary>Whether someone spoke to this player after the line `since` (Seq): a wait ends then.</summary>
         public bool SpokenTo(long since) => spokenTo > since;
+
+        /// <summary>The player whose chat was last meant for this one (null: nobody yet).</summary>
+        public string LastSpeaker => inbox.LastOrDefault(h => h.Kind == "chat" && ForMe(h))?.From;
 
         /// <summary>The chat lines for this player that it has not been shown yet (agent_info: the gateway asks between
         /// turns).</summary>

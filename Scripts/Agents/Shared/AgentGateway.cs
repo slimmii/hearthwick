@@ -74,6 +74,7 @@ namespace Hearthwick.Agents
             "a station (walks onto the platform, waits, boards), train_skip to the next stop, train_alight. " +
             "Jobs, for what takes many of the same steps: gather (walks round picking the day's finds you name, and sells them if you say to whom), fish (so many fish, from the bank or a boat) and mine (gems, under Emberhold). " +
             "One call does all of it and tells you what came of it; it goes on while you talk to people, and called with no arguments it waits again. Use them rather than picking, casting or digging one by one, and give your thoughts to people and plans. " +
+            "When a player asks you to come along, follow them or stay with them: follow_player with their name keeps you beside them wherever they go (on the train and the cable car too) while you talk, until you stop. " +
             "By hand: harvest_list and harvest_pick, fish_list and fish_cast with auto=true. Trading with another player: stand by them, player_trade with their name opens a window for you both; " +
             "player_trade_offer puts things from your bag (bag_list) and coins in, player_trade_agree agrees (any change takes both " +
             "agreements back; once both agree the bags swap), player_trade_close ends it. Someone may open one with you: you " +
