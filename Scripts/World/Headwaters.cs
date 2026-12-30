@@ -89,6 +89,10 @@ namespace Hearthwick.World
 
         // ------------------------------------------------------------------ what a brook keeps off
 
+        /// <summary>Where players had built in a world before there were brooks in it, and how far one stays off: the ground must
+        /// be the same in every game, so it cannot go by a save. (Duckspring Cottage, by the pond the Willow River sprang from.)</summary>
+        static readonly (int Seed, P2 At, float R)[] Settled = { (1207, new P2(-261.75f, -429.75f), 24f) };
+
         /// <summary>A grid over the mountains and the valley's north: which of it a brook may not go through.</summary>
         sealed class Keeps
         {
@@ -146,6 +150,7 @@ namespace Hearthwick.World
                 foreach (var p in finds.Summits.Concat(finds.Ledges)) Disc(p, 22f);
                 if (cable != null) { foreach (var (c, r) in cable.Footprints()) Disc(c, r + 12f); foreach (var (c, r) in cable.Clearings()) Disc(c, r + 6f); }
                 foreach (var (c, r) in caves.Clearings()) Disc(c, r + 10f);
+                foreach (var (seed, at, r) in Settled) if (seed == WorldLayout.Seed) Disc(at, r);
                 foreach (var cave in caves.Caves)
                 {
                     foreach (var room in cave.Rooms) Disc(room.At, MathF.Max(room.RU, room.RV) + 10f);
