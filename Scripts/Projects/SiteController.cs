@@ -36,10 +36,14 @@ namespace Hearthwick.Projects
         /// <summary>Where it would come, and why it cannot (null: it can).</summary>
         public LotSite Site { get; private set; }
         public Plots.Reason? Wrong { get; private set; }
+        /// <summary>A town's own project has no place to pick: the line it would run along (null: not worked out yet, or there is none).</summary>
+        public TownWall Line { get; private set; }
+        public bool Routing => routing != null;
+        Task<(TownWall Line, Plots.Reason? Why)> routing;
         /// <summary>It was put down there (else it follows the pointer).</summary>
         public bool Placed { get; private set; }
         /// <summary>The one just founded.</summary>
-        public ProjectNode Founded { get; private set; }
+        public SiteNode Founded { get; private set; }
         bool asked;
         int turns;
         bool turned;
@@ -80,6 +84,7 @@ namespace Hearthwick.Projects
             LetGo();
             panel.Close();
             var w = W;
+            routing = null;
             w.Cam.MinDistance = 2.2f; w.Cam.MaxDistance = 16f;
             w.Cam.OrbitPanLimit = new Vector2(1e6f, 1e6f);
             if (w.Mode == GameMode.Plot) w.SetMode(GameMode.Play);
@@ -93,11 +98,69 @@ namespace Hearthwick.Projects
         }
 
         /// <summary>Picks what to build (null: none).</summary>
-        public void Pick(ProjectKind k) { Founded = null; Kind = k; LetGo(); if (k != null) Make(k); }
+        public void Pick(ProjectKind k)
+        {
+            Founded = null; Kind = k; Line = null; routing = null;
+            LetGo();
+            W.Cam.MaxDistance = k?.Town != null ? 260f : 120f;
+            if (k?.Town != null)
+            {
+                Wrong = feature.WhyTown(k);
+                if (Wrong == null) routing = feature.Route(k);
+                panel.Refresh();
+            }
+            else if (k != null) Make(k);
+        }
+
+        /// <summary>The line is worked out: it lies over the land, and the camera looks down on all of it.</summary>
+        void Routed()
+        {
+            if (routing is not { IsCompleted: true } t) return;
+            routing = null;
+            if (t.IsFaulted) { GD.PrintErr($"[projects] the line of {Kind?.Id}: {t.Exception?.InnerException}"); Wrong = new Plots.Reason(Loc.N("Nobody can build that here")); }
+            else (Line, Wrong) = t.Result;
+            if (Line != null)
+            {
+                area.Mesh = Ghost(Line).ToMesh();
+                area.Visible = true;
+                var cam = W.Cam;
+                var (x0, z0, x1, z1) = Line.Bounds;
+                cam.OrbitPan = new Vector2(Mathf.Clamp(Line.Middle.X - cam.OrbitCenter.X, -Reach, Reach), Mathf.Clamp(Line.Middle.Z + (z1 - z0) * 0.07f - cam.OrbitCenter.Z, -Reach, Reach));
+                cam.Distance = Mathf.Clamp(Mathf.Max(x1 - x0, z1 - z0) * 1.08f, 60f, 260f);
+                cam.Pitch = 0.95f; cam.Yaw = 0f;
+            }
+            panel.Refresh();
+        }
+
+        /// <summary>A wall as it would run: its stretches, towers and gates as plain shapes one sees through.</summary>
+        static MeshBuilder Ghost(TownWall w)
+        {
+            var b = new MeshBuilder(onGround);
+            Color stone = new(Palette.Hex("#ffe6b0"), 0.85f), side = new(Palette.Hex("#f0b860"), 0.75f), roof = new(Palette.Hex("#e8603c"), 0.95f);
+            static Vector3 V(P2 p, float y) => new(p.X, y, p.Z);
+            void Box(P2 a, P2 c, P2 o, float half, float y0, float y1, float low)
+            {
+                b.Quad(V(a - o * half, y0), V(c - o * half, y1), V(c + o * half, y1), V(a + o * half, y0), stone, Vector3.Up);
+                foreach (int s in new[] { -1, 1 }) b.Quad(V(a + o * (half * s), y0), V(c + o * (half * s), y1), V(c + o * (half * s), y1 - low), V(a + o * (half * s), y0 - low), side, new Vector3(o.X * s, 0, o.Z * s));
+            }
+            foreach (var r in w.Runs) Box(r.A, r.C, r.Out, TownWall.Half, r.YA + 1f, r.YC + 1f, TownWall.High + 1f);
+            foreach (var p in w.Posts)
+            {
+                var at = p.Gate ? new[] { p.World(-TownWall.DrumX, TownWall.DrumZ), p.World(TownWall.DrumX, TownWall.DrumZ) } : new[] { p.At };
+                float r = p.Gate ? TownWall.DrumR : TownWall.HatR, top = p.Walk + (p.Kind == WallPostKind.Open ? 1.2f : 4.6f);
+                foreach (var q in at)
+                {
+                    b.Cylinder(V(q, p.Walk - TownWall.High), V(q, top), r, r, side, 16, false, true);
+                    if (p.Kind != WallPostKind.Open) b.Cylinder(V(q, top), V(q, top + 5f), r + 0.7f, 0.05f, roof, 16, false, false);
+                }
+                if (p.Gate) Box(p.World(-4f, 0f), p.World(4f, 0f), p.Out, 2.6f, p.Walk + 3f, p.Walk + 3f, 3.2f);
+            }
+            return b;
+        }
 
         public void Turn()
         {
-            if (Kind == null) return;
+            if (Kind == null || Kind.Town != null) return;
             turns = (turns + 1) & 3; turned = true;
             if (Site != null) At(Site.Center);
         }
@@ -129,6 +192,13 @@ namespace Hearthwick.Projects
         /// <summary>Lays the first stone where it was put down.</summary>
         public void Found()
         {
+            if (Kind?.Town != null && !asked && routing == null && Line != null)
+            {
+                if (feature.Found(Kind) is { } not) { panel.Say(not.Shown); panel.Refresh(); return; }
+                asked = true;
+                panel.Refresh();
+                return;
+            }
             if (Kind == null || Site == null || asked) return;
             Placed = true;
             if (feature.Found(Kind, Site) is { } why) { panel.Say(why.Shown); panel.Refresh(); return; }
@@ -136,13 +206,14 @@ namespace Hearthwick.Projects
         }
 
         /// <summary>Goes to the one just founded, or to the one there is of a kind, if it is in sight.</summary>
-        public void Look(ProjectNode n)
+        public void Look(SiteNode n)
         {
             var c = W.Cam.OrbitCenter;
-            W.Cam.OrbitPan = new Vector2(n.GlobalPosition.X - c.X, n.GlobalPosition.Z - c.Z);
+            var at = n.Sight.At;
+            W.Cam.OrbitPan = new Vector2(at.X - c.X, at.Z - c.Z);
         }
 
-        public static float Metres(ProjectNode n) => new Vector2(n.GlobalPosition.X - W.Cam.OrbitCenter.X, n.GlobalPosition.Z - W.Cam.OrbitCenter.Z).Length();
+        public static float Metres(SiteNode n) => new Vector2(n.Sight.At.X - W.Cam.OrbitCenter.X, n.Sight.At.Z - W.Cam.OrbitCenter.Z).Length();
 
         // ---------------------------------------------------------------- how it will look
 
@@ -256,14 +327,15 @@ namespace Hearthwick.Projects
             var oc = cam.OrbitCenter;
             cam.OrbitCenter = new Vector3(oc.X, Mathf.Lerp(oc.Y, w.HF.Height(oc.X + cam.OrbitPan.X, oc.Z + cam.OrbitPan.Y), 1f - Mathf.Exp(-(float)delta * 4f)), oc.Z);
             Show();
+            Routed();
             if (asked && !feature.Busy)
             {
                 asked = false;
-                if (feature.LastWhy is string why) { panel.Say(Loc.T(why)); panelStale = true; At(Site.Center); panel.Refresh(); }
-                else { var n = feature.NodeOf(feature.LastId); Pick(null); Founded = n; panel.Refresh(); SaveSystem.Save(w, later: true); }
+                if (feature.LastWhy is string why) { panel.Say(Loc.T(why)); if (Kind?.Town != null) Pick(Kind); else { panelStale = true; At(Site.Center); } panel.Refresh(); }
+                else { var n = feature.NodeOf(feature.LastId); Pick(null); Founded = n; area.Visible = n is WallNode; panel.Refresh(); SaveSystem.Save(w, later: true); }
                 return;
             }
-            if (Kind == null || Placed || asked || panel.PointerOverUi() || PointerGround() is not Vector3 g) return;
+            if (Kind == null || Kind.Town != null || Placed || asked || panel.PointerOverUi() || PointerGround() is not Vector3 g) return;
             At(new P2(g.X, g.Z));
         }
 
@@ -283,7 +355,7 @@ namespace Hearthwick.Projects
             else if (e.IsActionPressed(Names.Of(GameInput.Rotate))) { Turn(); Used(); }
             else if (e.IsActionPressed(Names.Of(GameInput.Accept))) { if (Founded != null) Exit(); else Found(); Used(); }
             else if (e.IsActionPressed(Names.Of(GameInput.ToggleHud))) { panel.ToggleKeys(); Used(); }
-            else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && Kind != null && !asked && !panel.PointerOverUi() && PointerGround() is Vector3 g)
+            else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && Kind is { Town: null } && !asked && !panel.PointerOverUi() && PointerGround() is Vector3 g)
             {
                 Placed = true;
                 At(new P2(g.X, g.Z));

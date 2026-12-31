@@ -24,9 +24,9 @@ namespace Hearthwick.Projects
         };
 
         Vector3 Here => world.Player.GlobalPosition;
-        bool Reached(ProjectNode n) => new Vector2(n.Board.InteractPoint.X - Here.X, n.Board.InteractPoint.Z - Here.Z).Length() <= n.Board.InteractRadius;
+        bool Reached(SiteNode n) => new Vector2(n.Board.InteractPoint.X - Here.X, n.Board.InteractPoint.Z - Here.Z).Length() <= n.Board.InteractRadius;
 
-        JsonObject Row(ProjectNode n)
+        JsonObject Row(SiteNode n)
         {
             var p = n.P;
             var o = new JsonObject
@@ -34,13 +34,23 @@ namespace Hearthwick.Projects
                 ["project"] = p.Id, ["kind"] = p.Kind.Id, ["name"] = p.Kind.Name, ["where"] = WorldLayout.RegionAt(p.Site.Center), ["x"] = Math.Round(n.BoardStand.X, 1), ["z"] = Math.Round(n.BoardStand.Z, 1),
                 ["distance"] = Math.Round(n.BoardStand.DistanceTo(Here)), ["at_its_board"] = Reached(n), ["founded_by"] = p.FounderName, ["finished"] = p.Finished, ["cost"] = p.Cost, ["paid"] = p.Paid, ["left"] = p.Finished ? 0 : p.Left,
                 ["you_gave"] = p.GivenBy(Me), ["givers"] = new JsonArray(p.Givers.Take(8).Select(g => (JsonNode)$"{g.Name}: {g.Coins}").ToArray()),
-                ["next"] = p.Next is { } next ? new JsonObject { ["what"] = next.Piece.Name, ["coins_more"] = next.Coins } : null,
+                ["next"] = p.Next is { } next ? new JsonObject { ["what"] = next.Piece.English, ["coins_more"] = next.Coins } : null,
             };
+            if (p.Ahead is { } far) o["next_milestone"] = new JsonObject { ["what"] = far.Name.English, ["coins_more"] = far.Coins };
+            if (p.Wall is { } wall)
+            {
+                o["steps"] = $"{wall.Done(p.Share)} of {wall.Steps.Count}";
+                o["boards"] = new JsonArray(n.Boards.Select(b => (JsonNode)new JsonObject { ["x"] = Math.Round(b.Stand.X, 1), ["z"] = Math.Round(b.Stand.Z, 1) }).ToArray());
+                o["stairs_up"] = new JsonArray(wall.Line.Runs.Where(r => r.Stair != 0 && wall.Parts[r.Index * 2 + 1].StageAt(p.Share) >= 4).Select(r => { var q = StairFoot(r); return (JsonNode)new JsonObject { ["x"] = Math.Round(q.X, 1), ["z"] = Math.Round(q.Z, 1) }; }).ToArray());
+            }
             if (p.Kind.Pot) o["fireworks"] = ShowAt(p) is double t ? $"going up now ({t:0} of {ShowOf(p).Length:0} s)" : Commons.Lit(p) ? "this evening at nine" : $"not yet: at nine in the evening once the pot is full, or (at least {Commons.LeastShow} coins in it) somebody who gave says so (project_tonight)";
             return o;
         }
 
-        ProjectNode Which(McpArgs a, bool atBoard)
+        /// <summary>Before the lowest step of a stretch's stairs.</summary>
+        static P2 StairFoot(WallRun r) => r.At(r.Stair == 1 ? r.StairLong + 1.1f : r.Long - r.StairLong - 1.1f, -TownWall.StairOut);
+
+        SiteNode Which(McpArgs a, bool atBoard)
         {
             string q = a.Str("project");
             var n = q != null ? NodeOf(q) ?? nodes.Values.Where(x => x.P.Kind.Id == q || string.Equals(x.P.Kind.Name, q, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.P.Finished ? 1 : 0).FirstOrDefault()
@@ -58,10 +68,10 @@ namespace Hearthwick.Projects
             if (LastWhy != null) throw new McpToolException(LastWhy);
         }
 
-        async Task GoTo(McpCtx c, ProjectNode n)
+        async Task GoTo(McpCtx c, SiteNode n)
         {
             Close();
-            float yaw = n.GlobalRotation.Y + Mathf.Pi;
+            float yaw = n.Board.Facing;
             world.Player.Teleport(n.BoardStand + Vector3.Up * 0.1f, yaw);
             c.W.Cam.Yaw = yaw; c.W.Cam.Pitch = 0.2f; c.W.Cam.Snap();
             await c.Frames(6);
@@ -77,16 +87,29 @@ namespace Hearthwick.Projects
                     ["projects"] = new JsonArray(nodes.Values.OrderBy(n => n.BoardStand.DistanceTo(Here)).Select(n => (JsonNode)Row(n)).ToArray()),
                     ["kinds"] = new JsonArray(ProjectKinds.All.Select(k => (JsonNode)new JsonObject
                     {
-                        ["kind"] = k.Id, ["name"] = k.Name, ["what"] = k.About, ["cost"] = Commons.CostOf(k), ["first_stone"] = k.First, ["ground"] = $"{k.Tiles * WorldLayout.Tile:0.#} m a side",
+                        ["kind"] = k.Id, ["name"] = k.Name, ["what"] = k.About, ["cost"] = Commons.CostOf(k), ["first_stone"] = k.First, ["ground"] = k.Town != null ? $"round {k.Town}, clear of all that stands" : $"{k.Tiles * WorldLayout.Tile:0.#} m a side",
                         ["can_be_founded"] = Commons.Problem(k) is { } why ? why.English : "yes",
                     }).ToArray()),
                 }));
 
             r.Add("project_found", $"Lays the first stone of something to build together (project_list has the kinds): costs the kind's first_stone coins, everybody can give for it from then on. x, z: its middle, on open level ground within {SiteController.Reach:0} m " +
-                "of the player, clear of roads, water, houses and plots; turns: which way its front looks (0 north, 1 west, 2 south, 3 east; default toward the road). check=true only says whether it could stand there.", S.Object(
-                ("kind", S.Str("clock_tower, hot_springs or fireworks.")), ("x", S.Num("World x.")), ("z", S.Num("World z.")), ("turns", S.Int("0..3.", 0, 3)), ("check", S.Bool("Only look whether it can go there."))), async (c, a) =>
+                "of the player, clear of roads, water, houses and plots; turns: which way its front looks (0 north, 1 west, 2 south, 3 east; default toward the road). A town's own project (town_wall: Hearthwick's) takes no x and z: be in that town, and its line is worked out (some seconds). check=true only says whether it could stand there.", S.Object(
+                ("kind", S.Str("clock_tower, hot_springs, fireworks or town_wall.")), ("x", S.Num("World x.")), ("z", S.Num("World z.")), ("turns", S.Int("0..3.", 0, 3)), ("check", S.Bool("Only look whether it can go there."))), async (c, a) =>
             {
-                var k = ProjectKinds.Get(a.ReqStr("kind")) ?? throw new McpToolException("kind is clock_tower, hot_springs or fireworks");
+                var k = ProjectKinds.Get(a.ReqStr("kind")) ?? throw new McpToolException("kind is clock_tower, hot_springs, fireworks or town_wall");
+                if (k.Town != null)
+                {
+                    var not0 = WhyTown(k);
+                    if (a.Bool("check", false))
+                    {
+                        TownWall line = null;
+                        if (not0 == null) { var t = Route(k); while (!t.IsCompleted) await c.Frames(1); (line, not0) = t.Result; }
+                        return McpToolResult.Json(new JsonObject { ["can_stand_there"] = line != null, ["why_not"] = not0?.English, ["metres_round"] = line == null ? null : Math.Round(line.Length), ["gates"] = line?.Gates.Count(), ["towers"] = line?.Posts.Count(q => !q.Gate) });
+                    }
+                    if ((not0 ?? Found(k)) is { } bad) throw new McpToolException(bad.English);
+                    await Answer(c);
+                    return McpToolResult.Json(new JsonObject { ["coins"] = Bag.Coins, ["project"] = Row(NodeOf(LastId)) });
+                }
                 var at = new P2((float)a.ReqNum("x"), (float)a.ReqNum("z"));
                 if (new Vector2(at.X - Here.X, at.Z - Here.Z).Length() > SiteController.Reach) throw new McpToolException($"that is more than {SiteController.Reach:0} m from you: go there first");
                 int turns = a.OptInt("turns") ?? 0;
@@ -135,9 +158,9 @@ namespace Hearthwick.Projects
                 return McpToolResult.Json(new JsonObject { ["coins"] = Bag?.Coins ?? 0, ["projects"] = nodes.Count });
             }, mutates: true);
 
-            r.Add("project_view", "For tests: shows a project (default the nearest). go: board, side (from a little way off, looking at it), gallery (the tower's), pool (sits down in the hot springs), ladder (at the foot of the scaffold or the gallery's ladder); share: sets how much is paid, 0..1 (by itself, for nothing); " +
+            r.Add("project_view", "For tests: shows a project (default the nearest). go: board, side (from a little way off, looking at it), gallery (the tower's), pool (sits down in the hot springs), ladder (at the foot of the scaffold or the gallery's ladder), and of a town's wall: gate (before it, outside), inside (behind it), walk (up on it), tower, site (where they are at work), part (`part` says which: gate0, wall3, tower5...); share: sets how much is paid, 0..1 (by itself, for nothing); " +
                 "now: all of it stands at once; page: opens or shuts its page; choose: opens the choosing of a place, kind picks one; show: the fireworks begin now with so many coins. Gives its pieces and triangles.", S.Object(
-                ("project", S.Str("Which.")), ("go", S.Str("board, side, gallery, pool or ladder.")), ("share", S.Num("0..1", 0, 1)), ("now", S.Bool("Stands at once.")), ("page", S.Bool("Its page.")), ("choose", S.Bool("The choosing of a place.")), ("kind", S.Str("What to pick there.")),
+                ("project", S.Str("Which.")), ("go", S.Str("board, side, gallery, pool or ladder; a wall's: gate, inside, walk, tower, site, part, ladder.")), ("part", S.Str("Which part of a wall (gate0, wall3...; the nearest of what `go` asks for by default).")), ("share", S.Num("0..1", 0, 1)), ("now", S.Bool("Stands at once.")), ("page", S.Bool("Its page.")), ("choose", S.Bool("The choosing of a place.")), ("kind", S.Str("What to pick there.")),
                 ("show", S.Int("Fireworks with so many coins.", 0, 100000))), async (c, a) =>
             {
                 if (a.Has("choose"))
@@ -161,7 +184,8 @@ namespace Hearthwick.Projects
                     world.Time.Hour = Commons.ShowHour;
                     Set(n.P); Spread(n.P);
                 }
-                switch (a.Str("go"))
+                if (n is WallNode wn && a.Str("go") is string place and not ("board" or "ladder")) await WallGo(c, wn, place, a.Str("part"));
+                else switch (a.Str("go"))
                 {
                     case "board": await GoTo(c, n); break;
                     case "side":
@@ -187,7 +211,7 @@ namespace Hearthwick.Projects
                     }
                     case "ladder":
                     {
-                        var l = Ladders.All.Where(x => x.Name?.StartsWith(n.P.Id + ":", StringComparison.Ordinal) == true).OrderBy(x => x.Foot.Y).ThenBy(x => x.Name).FirstOrDefault() ?? throw new McpToolException("no ladder there now");
+                        var l = Ladders.All.Where(x => x.Name?.StartsWith(n.P.Id + ":" + a.Str("part"), StringComparison.Ordinal) == true).OrderBy(x => x.Foot.Y).ThenBy(x => x.Name).FirstOrDefault() ?? throw new McpToolException("no ladder there now");
                         var back = new Vector3(Mathf.Sin(l.Yaw), 0, Mathf.Cos(l.Yaw)) * 0.5f;
                         world.Player.Teleport(l.Foot + back + Vector3.Up * 0.05f, l.Yaw);
                         c.W.Cam.Yaw = l.Yaw; c.W.Cam.Snap();
@@ -197,9 +221,52 @@ namespace Hearthwick.Projects
                 }
                 if (a.Has("page")) { if (a.Bool("page", true)) Open(n); else Close(); await c.Frames(4); }
                 var o = Row(n);
+                // (the line one walks on top, from post to post: its middle, and where each stretch leaves one and comes to the next)
+                if (n is WallNode wl && a.Str("go") == "walk")
+                {
+                    static JsonNode At(P2 p, float y) => new JsonArray(Math.Round(p.X, 2), Math.Round(y, 2), Math.Round(p.Z, 2));
+                    o["walk"] = new JsonArray(wl.Line.Runs.SelectMany(r => new[] { At(wl.Line.Posts[r.Index].Gate ? wl.Line.Posts[r.Index].World(0f, ProjectMeshes.RoomDoor) : wl.Line.Posts[r.Index].At, wl.Line.Posts[r.Index].Walk), At(r.At(2f, -0.38f), r.WalkAt(2f)), At(r.At(r.Long - 2f, -0.38f), r.WalkAt(r.Long - 2f)) }).ToArray());
+                }
                 o["shown"] = Math.Round(n.Shown, 3); o["busy"] = n.Busy; o["pieces"] = string.Join(" ", n.Pieces); o["triangles"] = n.Triangles;
                 return McpToolResult.Json(o);
             }, mutates: true);
+        }
+
+        /// <summary>For tests: to a place on a town's wall, looking at what there is to see.</summary>
+        async Task WallGo(McpCtx c, WallNode n, string to, string part)
+        {
+            Close();
+            var plan = n.Plan; var hf = world.HF;
+            var here = new P2(Here.X, Here.Z);
+            WallPart Near(Func<WallPart, bool> of) => part != null ? plan.Get(part) ?? throw new McpToolException($"no part '{part}': gate0, wall0, tower1... (pieces lists them)") : plan.Parts.Where(of).MinBy(p => (p.Middle - here).Length);
+            P2 at, look;
+            float? up = null;
+            switch (to)
+            {
+                case "gate": case "inside": { var g = Near(p => p.Post?.Gate == true).Post; at = g.World(2.4f, to == "gate" ? -19f : 19f); look = g.At; break; }
+                case "tower": { var p = Near(q => q.Post is { Gate: false }).Post; at = p.At + p.Out * 19f; look = p.At; break; }
+                case "walk":
+                {
+                    var p = Near(q => q.Run != null);
+                    if (p.Run == null) { at = p.Post.At; look = at + p.Post.Out; up = p.Post.Walk; }
+                    else { at = p.Run.At(p.Run.Long * 0.35f, -0.3f); look = p.Run.C; up = p.Run.WalkAt(p.Run.Long * 0.35f); }
+                    break;
+                }
+                case "site": case "part": case "side":
+                {
+                    var p = part != null || to != "site" ? Near(_ => true) : (plan.Next(n.Shown) ?? plan.Last(n.Shown)).Part;
+                    var o = p.Run?.Out ?? p.Post.Out;
+                    at = p.Middle + o * (p.Post?.Gate == true ? 19f : 16f); look = p.Middle; break;
+                }
+                default: throw new McpToolException("go: board, gate, inside, walk, tower, site, part or ladder");
+            }
+            // (a river before it: nearer, or from the other side)
+            if (up == null) foreach (float f in new[] { 1f, 0.7f, 0.5f, -1f }) { var q = look + (at - look) * f; if (float.IsNaN(hf.WaterAt(q.X, q.Z))) { at = q; break; } }
+            var d = look - at;
+            float yaw = Mathf.Atan2(-d.X, -d.Z);
+            world.Player.Teleport(new Vector3(at.X, (up ?? hf.Height(at.X, at.Z)) + 0.15f, at.Z), yaw);
+            c.W.Cam.Yaw = yaw; c.W.Cam.Pitch = up != null ? 0.3f : 0.1f; c.W.Cam.Snap();
+            await c.Frames(6);
         }
     }
 }

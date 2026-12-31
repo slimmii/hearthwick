@@ -8,7 +8,6 @@ using Godot;
 using Hearthwick.Core;
 using Hearthwick.Projects.Model;
 using Hearthwick.UI;
-using Hearthwick.World;
 
 namespace Hearthwick.Projects
 {
@@ -16,7 +15,7 @@ namespace Hearthwick.Projects
     {
         const int PicW = 400, PicH = 470, Wide = 440;
         public ProjectsFeature Feature;
-        public ProjectNode With { get; private set; }
+        public SiteNode With { get; private set; }
         SubViewport view;
         Camera3D eye;
         Label title, about;
@@ -26,7 +25,8 @@ namespace Hearthwick.Projects
         ulong opened;
         string note;
         float noteT, round;
-        bool sure;
+        bool sure, aimed;
+        (Vector3 At, float High, float Wide, float Yaw) sight;
 
         static string C(int n) => ProjectsFeature.Count(n);
 
@@ -60,12 +60,12 @@ namespace Hearthwick.Projects
             Visible = false;
         }
 
-        public void Open(ProjectNode n)
+        public void Open(SiteNode n)
         {
             With = n;
             note = null; sure = false;
             opened = Engine.GetProcessFrames();
-            round = 0f; since = 0;
+            round = 0f; since = 0; aimed = false;
             title.Text = Loc.T(n.P.Kind.Name);
             about.Text = Loc.T(n.P.Kind.About);
             view.World3D = GameWorld.Current.GetViewport().World3D;
@@ -94,13 +94,17 @@ namespace Hearthwick.Projects
         void Look(float dt)
         {
             round += dt;
-            var k = With.P.Kind;
-            float high = k.Height, wide = k.Tiles * WorldLayout.Tile;
-            float shownHigh = k.Id == ProjectKinds.Tower ? Mathf.Lerp(9f, high, Mathf.Clamp(With.Shown * 1.35f, 0f, 1f)) : high;
-            float dist = Mathf.Max(shownHigh * 1.15f, wide * 0.85f) + 6f;
-            float a = 0.5f + 0.3f * Mathf.Sin(round * 0.12f);
-            var mid = With.ToGlobal(new Vector3(0, shownHigh * 0.47f, 0));
-            var at = With.ToGlobal(new Vector3(-Mathf.Sin(a) * dist, shownHigh * 0.45f + dist * 0.2f, -Mathf.Cos(a) * dist));
+            // (along a wall they are at work now here, now there: the picture goes after them)
+            var to = With.Sight;
+            float ease = aimed ? 1f - Mathf.Exp(-dt * 2.2f) : 1f;
+            if (!aimed) sight = to;
+            sight = (sight.At.Lerp(to.At, ease), Mathf.Lerp(sight.High, to.High, With is WallNode ? ease : 1f), Mathf.Lerp(sight.Wide, to.Wide, ease), Mathf.LerpAngle(sight.Yaw, to.Yaw, ease));
+            aimed = true;
+            float high = sight.High, wide = sight.Wide;
+            float dist = Mathf.Max(high * 1.15f, wide * 0.85f) + 6f;
+            float a = 0.5f + 0.3f * Mathf.Sin(round * 0.12f) + sight.Yaw;
+            var mid = sight.At + new Vector3(0, high * 0.47f, 0);
+            var at = sight.At + new Vector3(-Mathf.Sin(a) * dist, high * 0.45f + dist * 0.2f, -Mathf.Cos(a) * dist);
             at.Y = Mathf.Max(at.Y, GameWorld.Current.HF.Height(at.X, at.Z) + 1.5f);
             eye.GlobalPosition = at;
             eye.LookAt(mid, Vector3.Up);
@@ -133,6 +137,8 @@ namespace Hearthwick.Projects
                 fill.Size = new Vector2(Mathf.Max(26f, Wide * p.Share), 34);
                 box.AddChild(fill);
             }
+            // (a tick at every milestone)
+            if (p.Wall != null) foreach (var m in p.Wall.Milestones) if (m.At < 0.995f) box.AddChild(new ColorRect { Color = new Color(UiTheme.Brown, 0.55f), Position = new Vector2(Wide * m.At - 1f, 5), Size = new Vector2(2, 24), MouseFilter = MouseFilterEnum.Ignore });
             var l = L(p.Finished ? Loc.F("Finished on day {0}", p.Done) : Loc.F("{0} of {1} coins", C(p.Paid), C(p.Cost)), 17, UiTheme.Ink, true);
             l.SetAnchorsPreset(LayoutPreset.FullRect);
             l.HorizontalAlignment = HorizontalAlignment.Center; l.VerticalAlignment = VerticalAlignment.Center;
@@ -151,7 +157,8 @@ namespace Hearthwick.Projects
             if (show) side.AddChild(UiTheme.Wrapped(Loc.T("They are going up right now. Look at the sky!"), Wide, 16));
             else if (!p.Finished)
             {
-                if (p.Next is { } next) side.AddChild(UiTheme.Wrapped(Loc.F("Next comes {0}: {1} coins more", Loc.T(next.Piece.Name), C(next.Coins)), Wide, 16));
+                if (p.Next is { } next) side.AddChild(UiTheme.Wrapped(Loc.F("Next comes {0}: {1} coins more", next.Piece.Shown, C(next.Coins)), Wide, 16));
+                if (p.Ahead is { } far) side.AddChild(UiTheme.Wrapped(Loc.F("The next milestone, in {0} coins: {1}", C(far.Coins), far.Name.Shown), Wide, 15, UiTheme.Brown));
                 if (p.Kind.Pot) side.AddChild(UiTheme.Wrapped(Commons.Lit(p) ? Loc.T("They go up this evening at nine!") : p.Left == 0 ? "" : Loc.T("They go up at nine in the evening once the pot is full, or sooner if somebody who gave says so."), Wide, 15, UiTheme.Brown));
                 side.AddChild(UiTheme.Section(Loc.F("Give something (you have {0} coins)", C(bag.Coins))));
                 var row = UiTheme.HBox(8);

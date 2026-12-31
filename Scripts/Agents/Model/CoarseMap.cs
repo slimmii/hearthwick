@@ -74,12 +74,27 @@ namespace Hearthwick.Agents.Model
             float depth = float.IsNaN(water) ? 0f : water - h;
             if (deg > MaxSlope && depth < 1f) return -1f;
             var p = new P2(x, z);
+            // (a town's wall: nobody walks through it but by its gates, whose cells stay open)
+            if (TownWall.All.Count > 0 && Walled(p)) return -1f;
             float c = 1f + MathF.Max(0f, deg - 12f) / 28f;
             if (depth > 0.9f) c = Swim;
             else if (depth > 0.2f) c = MathF.Max(c, Wade);
             else if (WorldLayout.RoadEdgeDist(p) < 0.5f || WorldLayout.PlazaEdgeDist(p, out _) < 0f) c = Math.Min(c, Road);
             else if (WorldLayout.NearestLot(p, out float ld) != null && ld < 0.5f) c = MathF.Max(c, InLot);
             return c;
+        }
+
+        /// <summary>Is the way through a cell shut by a wall? By a gate the cells its road runs through are open.</summary>
+        static bool Walled(P2 p)
+        {
+            foreach (var w in TownWall.All)
+            {
+                if (w.Dist(p, 2.4f, false) > 2.2f) continue;
+                bool open = false;
+                foreach (var g in w.Posts) if (g.Gate && g.Local(p) is var l && MathF.Abs(l.X) <= 2.9f && MathF.Abs(l.Z) < 9f) { open = true; break; }
+                if (!open) return true;
+            }
+            return false;
         }
 
         /// <summary>The nearest walkable cell to (x, z) within r cells, or (-1, -1).</summary>

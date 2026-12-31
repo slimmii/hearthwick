@@ -247,7 +247,7 @@ README.md has the overview, controls and the extension points.
   `tools/blender_sketch/showlook.py`. MCP: `store_list` (`within`, `lot`, `all`), `store_put` (`item`, `count`, `store`, `at`, `go`),
   `store_take`, `store_lock` (`buy`, `locked`, `go`), `store_open`, `game_state.storage`; `build_prop` with a showpiece needs `bag_put` `coins` first.
 - **Building together** (`Projects/`, F2): large things everybody pays for, put down where a player says: a clock tower, hot springs, a
-  fireworks night. `Model/Projects.cs` (engine-free): `ProjectKinds.All` (cost, first stone, ground, and its `Piece`s: each stands while
+  fireworks night; and what is a town's own (`ProjectKind.Town`), whose place nobody picks: Hearthwick's wall. `Model/Projects.cs` (engine-free): `ProjectKinds.All` (cost, first stone, ground, and its `Piece`s: each stands while
   the share of the money that is in lies in `From` to `Until`, so the scaffold comes before its wall and goes again; a new kind is an
   entry there, a case in `ProjectMeshes.Build` and its icon and map sign) and `Commons` (all of them: found, give, give up, `Lit` / `Light` for
   the pot; one unfinished of a kind at a time, the next 1.5 times as dear). People go by their bag's key, as on the showpieces.
@@ -261,12 +261,22 @@ README.md has the overview, controls and the extension points.
     all at once), each a node with its own collision (`Work.Box`, `Bar`, `Ramp`), ladders and seats, a clustered stand-in from afar; the
     board (E: `GiveScreen.cs`), the hands and the bell, the steam. The scaffold's ladders are climbed for real, each from the planks of the
     lift below: after touching `Inner`, `LadderZs` or the gallery climb them all.
+  - *Hearthwick's wall* (kind `town_wall`; every town is to get projects of its own, this is the first: whoever adds one sets `Town`). Its line is worked out once, when
+    it is founded (`Model/WallRoute.cs`: a loop round every lot of the town that keeps off lots, plots, fields, water, the railway, set pieces; a gate where a road goes through; off
+    the main thread, `ProjectsFeature.Lay` on the authority), and is then saved and sent with the project (`Project.Wall`), never worked out again: plots come from players, not from the seed.
+    No ground is levelled. The line is `World/TownWall.cs` (engine-free: `Posts`, `Runs`, `Stairs`, its sizes; `Dist`, `Inside`, `Between`): while one stands it is in `TownWall.All`, and whoever puts
+    something down asks `TownWall.Near` (plots do), whoever walks straight ahead `TownWall.Through` (villagers and residents: by a gate), whoever plans a way `CoarseMap`.
+    `Model/WallPlan.cs` is what goes up when: a part per gate, tower and stretch, each with its stages (`GateStages`...), some 280 to 300 `Steps` in all, and the `Milestones` everybody hears of.
+    `WallNode.cs` draws it: a part whose stage changes is made anew off the main thread (`ProjectMeshes.Wall(plan, part, stage, ...)`: `.WallSite` stakes and scaffolds, `.Wall` the stretches,
+    `.WallTowers`, `.WallGates`), fine meshes only near the camera; the collision is hulls of its own (`Work.Hulls`) and is there wherever anybody is. The gates are never shut: keep it so. Its boards
+    are several (`SiteNode.Boards`, one inside every gate); `SiteNode.cs` is what it has in common with `ProjectNode.cs`. Deed `wall_walk`. Sketched in `tools/blender_sketch/citywall.py`.
+    `Tests/ModelTest -- --wall` (`--seeds=a-b`, `--live=save.json`, `--posts`, `--steps`) lays it out and says what is wrong; run it after touching Hearthwick, roads, rivers, fields or the route.
   - *The show* (`Model/FireworksShow.cs`, engine-free): the shells from the seed, the day and what was in the pot, at `Commons.ShowHour` on
     the shared clock, never more than `Slots` at once; `FireworksNode.cs` and `Shaders/firework.gdshader` draw it.
   - Soaking (`SoakTime` in a seat of the pool) is a meal's boost (`Boost.Walk`). Sounds in code (`Model/ProjectSounds.cs`). Deeds `first_stone`,
     `benefactor`, `gallery`, `soak`, `fireworks`. Sketched in `tools/blender_sketch/projectlook.py`. `Tests/ModelTest` checks the kinds, the pot and
-    the show (`Projects.cs`). MCP `project_list`, `project_found` (`kind`, `x`, `z`, `turns`, `check`), `project_give` (`coins`, `go`), `project_tonight`,
-    `project_drop`, `project_view` (tests: `go` board / side / gallery / pool / ladder, `share`, `now`, `show`, `choose`), `game_state.projects`.
+    the show (`Projects.cs`). MCP `project_list`, `project_found` (`kind`, `x`, `z`, `turns`, `check`; `town_wall` takes no place, but one is to be in Hearthwick), `project_give` (`coins`, `go`), `project_tonight`,
+    `project_drop`, `project_view` (tests: `go` board / side / gallery / pool / ladder, a wall's gate / inside / walk / tower / site / part with `part` `gate0`, `share`, `now`, `show`, `choose`), `game_state.projects`.
 - **Rune stones** (`Runestones/`): twenty-four menhirs, each with a rune of its own (`Model/Runes.cs`, engine-free: `Runes.All`,
   strokes in the rune's units in the order they were cut and light; the name is the rune's own in every language, the
   meaning, `Where` and saying are English through `Loc`; the blender sketch's `RUNES` mirrors it). One per `RuneSetting`

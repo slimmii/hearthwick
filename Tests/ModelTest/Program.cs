@@ -96,6 +96,7 @@ static partial class Program
         if (args.Contains("--halls")) return HallsMain(args);
         if (args.Contains("--mine")) return MineMain(args);
         if (args.Contains("--springs")) return SpringsMain(args);
+        if (args.Contains("--wall")) return WallMain(args);
         if (args.Contains("--hold")) return HoldMain(args);
         if (args.Contains("--weather")) return WeatherMain(args);
         // (what a seed lays out is asked for as it is before the brooks are laid over it: World/Headwaters.cs, `--springs`)

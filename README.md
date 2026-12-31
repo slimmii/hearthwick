@@ -149,7 +149,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | Right-drag, Q / Z, wheel | camera |
 | Enter | chat (in a multiplayer game); the mouse wheel, Page Up / Down or the arrows scroll back through what was said. What villagers and traders answer you is in it too, in a softer colour |
 | Esc | the menu: your things, settings (language, size of the interface, camera, minimap, graphics), playing together, the controls, save, quit |
-| F2 | build together: choose something large for the whole valley (a clock tower, hot springs, a fireworks night) and where it is to come |
+| F2 | build together: choose something large for the whole valley (a clock tower, hot springs, a fireworks night, Hearthwick's own town wall) and where it is to come |
 | F1 | all the keys at the bottom left (F1 again: hide them) |
 
 **Riding:** W / S speed up and slow down, A / D steer, Shift gallops, Space jumps, E gets off. A horse wades through
@@ -317,6 +317,12 @@ gets back what they gave. Of each kind one is built at a time, and the next one 
 - In the hot springs you sit down in the water with E. After a good soak you walk faster for a while.
 - The fireworks go up at nine in the evening once the pot is full, or sooner when somebody who gave says *This evening!* at
   the board. The fuller the pot, the longer and the bigger the show. Then the pot begins again.
+- A town can have a project that is its own. Hearthwick's is a **town wall** (100,000 coins, the first stone 1,000; stand in Hearthwick
+  to begin it). You do not pick a place: the masons work out a line round the whole town that keeps clear of every house, plot, field
+  and water, and you see it lie over the land before you pay. By every gate stands a board. It goes up in some three hundred steps,
+  behind scaffolds you can climb: the gates first, one after the other, then the wall from gate to gate, the towers' tops, and
+  the flowers and banners last; everybody hears of it at each milestone. The gates are never shut. Stairs by each gate lead up, and you
+  can walk all the way round on top, through the towers.
 
 **Using what stands in a house:** everything that can stand in a room is there to be used, with E. Put a fire or a lamp out and
 light it again, read a book (it may tell of a rune stone and mark it on your map), spin a globe (a cave you did not know), write to

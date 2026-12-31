@@ -61,7 +61,7 @@ Informal and warm: *je* / *jij*, never *u*. Short sentences, the cozy tone of th
 | cable car / cabin / valley station / summit station | kabelbaan / gondel / dalstation / bergstation |
 | campfire / log | kampvuur / boomstam |
 | build together / first stone / pot / give up | samen bouwen / eerste steen / pot / opgeven |
-| clock tower / hot springs / fireworks night | klokkentoren / warmwaterbron / vuurwerkavond |
+| clock tower / hot springs / fireworks night / town wall | klokkentoren / warmwaterbron / vuurwerkavond / stadsmuur |
 | cooking / pan / dish / helping / herb | koken / pan / gerecht / portie / kruid |
 | fishing / cast / float / bite / line / rod | vissen / uitwerpen / dobber / beet / lijn / hengel |
 | cave / chasm / pillar / den / grotto | grot / kloof / pilaar / hol / grot (achter de kloof) |

@@ -10,36 +10,14 @@ using Godot;
 using Hearthwick.Art;
 using Hearthwick.Building;
 using Hearthwick.Core;
-using Hearthwick.Player;
 using Hearthwick.Projects.Model;
 using Hearthwick.SeaLife;
 using Hearthwick.World;
 
 namespace Hearthwick.Projects
 {
-    /// <summary>The board before a project: E gives something for it.</summary>
-    public sealed class ProjectBoard : IInteractable
+    public sealed partial class ProjectNode : SiteNode
     {
-        public readonly ProjectsFeature Feature;
-        public readonly ProjectNode Node;
-        public ProjectBoard(ProjectsFeature f, ProjectNode n) { Feature = f; Node = n; }
-        Project P => Node.P;
-        public string Name => Loc.T(P.Kind.Name);
-        public Vector3 InteractPoint => Node.ToGlobal(Node.BoardAt + new Vector3(0, 0.6f, -0.3f));
-        public Vector3 MarkerPoint => Node.ToGlobal(Node.BoardAt + new Vector3(0, 2.75f, 0));
-        public float InteractRadius => 2.6f;
-        public string InteractPrompt => P.Finished ? Loc.F("{0}: see who paid for it", Name) : Loc.F("{0}: give something for it", Name);
-        public string InteractTitle => P.Finished ? Name : Loc.F("{0}, {1} of {2} coins", Name, ProjectsFeature.Count(P.Paid), ProjectsFeature.Count(P.Cost));
-        public string InteractVerb => P.Finished ? Loc.T("See who paid for it") : Loc.T("Give something");
-        public void Interact(PlayerCharacter p) => Feature.Open(Node);
-    }
-
-    public sealed partial class ProjectNode : Node3D
-    {
-        /// <summary>Up to this near all of it is drawn, piece by piece.</summary>
-        static readonly bool Soon = GraphicsFeature.Started.SimpleAfar;
-        const float LampsTo = 90f;
-
         sealed class Up
         {
             public string Id;
@@ -52,61 +30,34 @@ namespace Hearthwick.Projects
             public float Age = 9f;
         }
 
-        public Project P { get; private set; }
-        public ProjectBoard Board { get; }
-        /// <summary>How much of it is shown: it runs after the share that is paid.</summary>
-        public float Shown { get; private set; }
-        public Vector3 BoardAt { get; }
-        readonly ProjectsFeature feature;
-        readonly bool snow;
         readonly Dictionary<string, Up> up = new();
         readonly Dictionary<string, Task<(Work, List<MeshClusters.Surface>)>> making = new();
         readonly Node3D near = new() { Name = "Near" };
         readonly MeshInstance3D far;
-        readonly MeshInstance3D gauge;
         bool linked, farStale = true;
         float still;
         int farGen;
         FireworksNode show;
         MeshInstance3D steam, steam2;
-        AudioStreamPlayer3D bell, hammer, spring;
-        static Task<AudioStreamWav> bellWav, hammerWav, springWav;
-        float hammerIn;
+        AudioStreamPlayer3D bell, spring;
+        static Task<AudioStreamWav> bellWav, springWav;
 
-        public ProjectNode(ProjectsFeature f, Project p)
+        public ProjectNode(ProjectsFeature f, Project p) : base(f, p)
         {
-            feature = f; P = p;
-            Name = p.Id;
-            snow = WorldLayout.Snowy(p.Site.Center);
-            BoardAt = new Vector3(p.Kind.Board.X, 0, p.Kind.Board.Z);
+            AddBoard(new Transform3D(Basis.Identity, new Vector3(p.Kind.Board.X, 0, p.Kind.Board.Z)));
             Transform = new Transform3D(new Basis(Vector3.Up, p.Site.Turns * Mathf.Pi * 0.5f), new Vector3(p.Site.Center.X, p.Pad, p.Site.Center.Z));
             float from = p.Kind.Id == ProjectKinds.Tower ? (Soon ? 150f : 260f) : Soon ? 110f : 170f;
             far = new MeshInstance3D { Name = "Far", Visible = false, VisibilityRangeBegin = from, VisibilityRangeBeginMargin = from * 0.08f };
             AddChild(far);
             AddChild(near);
-            Board = new ProjectBoard(f, this);
-            gauge = new MeshInstance3D { Name = "Gauge", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 60f };
         }
-
-        static readonly Dictionary<(string, bool), (Mesh Mesh, Work Work)> boards = new();
-        static Mesh gaugeMesh;
 
         public override void _Ready()
         {
             if (P.Kind.Id == ProjectKinds.Springs) Lawn.KeepOff(P.Site.Center, Dug);
-            var key = (P.Kind.Id, snow);
-            if (!boards.TryGetValue(key, out var bd)) { var w = ProjectMeshes.Board(P.Kind.Id, snow); boards[key] = bd = (w.B.ToMesh(), w); }
-            var board = new MeshInstance3D { Name = "Board", Mesh = bd.Mesh, Position = BoardAt, VisibilityRangeEnd = 220f };
-            AddChild(board);
-            gauge.Mesh = gaugeMesh ??= ProjectMeshes.Gauge().ToMesh();
-            gauge.Position = ProjectMeshes.GaugeAt;
-            board.AddChild(gauge);
-            Solid(board, bd.Work, Terrain.LayerProp);
+            PutBoards();
             if (P.Kind.Pot) { show = new FireworksNode { Name = "Show" }; AddChild(show); }
         }
-
-        /// <summary>It was given to, or finished.</summary>
-        public void Update(Project p) { P = p; }
 
         public override void _ExitTree()
         {
@@ -128,12 +79,7 @@ namespace Hearthwick.Projects
 
         IEnumerable<Piece> Wanted(float share) => P.Kind.Pieces.Where(p => p.Stands(share));
 
-        /// <summary>Stands as it should at once.</summary>
-        public void Now() { foreach (var _ in Rising()) { } }
-
-        /// <summary>The same in parts, a piece at a time (a world that is loaded, behind the loading screen): the pieces are built off the
-        /// main thread meanwhile.</summary>
-        public IEnumerable<float> Rising()
+        public override IEnumerable<float> Rising()
         {
             Shown = Target();
             foreach (var id in up.Keys.Where(k => !P.Kind.Pieces.First(p => p.Id == k).Stands(Shown)).ToList()) Drop(id);
@@ -154,15 +100,6 @@ namespace Hearthwick.Projects
             var parts = new List<(MeshBuilder, Transform3D)> { (w.B, Transform3D.Identity) };
             foreach (var (name, at, yaw, shape) in w.Moving) if (name is "bell") parts.Add((shape, new Transform3D(new Basis(Vector3.Up, yaw), at)));
             return (w, MeshClusters.Simplify(MeshClusters.Gather(parts), id == "dials" ? 0.16f : P.Kind.Id == ProjectKinds.Tower ? 0.34f : 0.26f).ConvertAll(s => s.Kept()));
-        }
-
-        static void Solid(Node3D to, Work w, uint layer)
-        {
-            if (w.Boxes.Count == 0 && w.Solid.TriangleCount == 0) return;
-            var body = new StaticBody3D { Name = "Body", CollisionLayer = layer, CollisionMask = 0 };
-            foreach (var (at, size) in w.Boxes) body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Transform = at });
-            if (w.Solid.TriangleCount > 0) body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = w.Solid.Faces(), BackfaceCollision = true } });
-            to.AddChild(body);
         }
 
         void Put(Piece piece, (Work Work, List<MeshClusters.Surface> Far) made, bool now)
@@ -189,7 +126,7 @@ namespace Hearthwick.Projects
             if (piece.Id == "pool2") foreach (var (at, stand, yaw) in ProjectMeshes.Soaks()) Sit(u, "hot spring", n++, at, stand, yaw);
             foreach (var at in w.Lamps)
             {
-                var l = new OmniLight3D { Position = at, LightColor = Palette.Hex("#ffd59a"), LightEnergy = 1.7f, OmniRange = 7f, Visible = false, ShadowEnabled = false, DistanceFadeEnabled = true, DistanceFadeBegin = LampsTo, DistanceFadeLength = 25f };
+                var l = Lamp(at);
                 u.Node.AddChild(l);
                 u.Lamps.Add(l);
             }
@@ -203,12 +140,9 @@ namespace Hearthwick.Projects
             if (Sees(140f))
             {
                 var (c, size) = Middle(w);
-                var puff = Dwarves.HallsFeature.Dust(c, size * 0.5f + Vector3.One * 0.3f, Mathf.Clamp((int)(size.X * size.Y + size.X * size.Z), 8, 40), true);
-                AddChild(puff);
-                puff.Emitting = true;
-                GetTree().CreateTimer(4.0).Timeout += () => { if (IsInstanceValid(puff)) puff.QueueFree(); };
+                Dusty(c, size);
             }
-            if (hammerIn <= 0f) { hammerIn = 1.9f; Play(ref hammer, "Hammer", SeaSound.Get(ref hammerWav, ProjectSounds.RenderHammer), Middle(w).C, 9f, 130f, -4f); }
+            Hammer(Middle(w).C);
         }
 
         void Sit(object owner, string name, int k, Vector3 at, Vector3 stand, float yaw) => Seats.Add(new Seat
@@ -236,19 +170,9 @@ namespace Hearthwick.Projects
                 {
                     var q = (xf.AffineInverse() * at).Abs() - size * 0.5f;
                     if (q.X > 0.2f || q.Y > 0.05f || q.Z > 0.2f) continue;
-                    p.Teleport(BoardStand + Vector3.Up * 0.1f, GlobalRotation.Y + Mathf.Pi);
+                    p.Teleport(BoardStand + Vector3.Up * 0.1f, Board.Facing);
                     return;
                 }
-            }
-        }
-
-        /// <summary>Where one stands to read the board (world).</summary>
-        public Vector3 BoardStand
-        {
-            get
-            {
-                var p = ToGlobal(BoardAt + new Vector3(0, 0, -1.35f));
-                return new Vector3(p.X, GameWorld.Current.HF.Height(p.X, p.Z), p.Z);
             }
         }
 
@@ -299,22 +223,17 @@ namespace Hearthwick.Projects
         // ------------------------------------------------------------------ every frame
 
         /// <summary>The share that should be shown: what is paid, and during a show what is not yet shot off.</summary>
-        float Target()
+        protected override float Target()
         {
             if (feature.ShowAt(P) is double t && show != null) return Mathf.Lerp(P.ShowPaid / (float)P.Cost, P.Share, (float)Math.Clamp(t / Math.Max(1.0, feature.ShowOf(P).Length - 4.0), 0, 1));
             return P.Share;
         }
 
-        bool Sees(float within) => GameWorld.Current?.Cam?.Camera is Camera3D cam && cam.GlobalPosition.DistanceTo(GlobalPosition) < within;
+        bool Sees(float within) => Eye is Vector3 e && e.DistanceTo(GlobalPosition) < within;
 
-        public void Step(float dt)
+        public override void Step(float dt)
         {
-            float to = Target();
-            if (Shown != to)
-            {
-                Shown = Mathf.MoveToward(Shown, to, dt * Mathf.Max(0.03f, Mathf.Abs(to - Shown) / 6f));
-                Gauge();
-            }
+            Follow(dt);
             Raise();
             foreach (var u in up.Values)
                 if (u.Age < 0.6f)
@@ -324,7 +243,7 @@ namespace Hearthwick.Projects
                     float k = Mathf.Clamp(1f - u.Age / 0.45f, 0f, 1f);
                     u.Node.Position = new Vector3(0, 0.35f * k * k, 0);
                 }
-            hammerIn -= dt;
+            StepHammer(dt);
             MakeFar(dt);
             var world = GameWorld.Current;
             float away = world.Cam?.Camera is Camera3D cam ? cam.GlobalPosition.DistanceTo(GlobalPosition) : 1e6f;
@@ -361,17 +280,7 @@ namespace Hearthwick.Projects
             return false;
         }
 
-        void Gauge() => gauge.Scale = new Vector3(Mathf.Max(0.004f, ProjectMeshes.GaugeLong * Shown), 1f, 1f);
-
         Node3D Turn(string piece, string part) => up.TryGetValue(piece, out var u) ? u.Node.GetNodeOrNull<Node3D>(part + "/Turn") : null;
-
-        void Play(ref AudioStreamPlayer3D p, string name, AudioStreamWav wav, Vector3 at, float unit, float far, float db)
-        {
-            if (wav == null || DisplayServer.GetName() == "headless") return;
-            if (p == null) AddChild(p = new AudioStreamPlayer3D { Name = name, UnitSize = unit, MaxDistance = far, AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance });
-            p.Position = at; p.Stream = wav; p.VolumeDb = db;
-            p.Play();
-        }
 
         // ---- the clock tower
 
@@ -438,7 +347,7 @@ namespace Hearthwick.Projects
         }
 
         /// <summary>How high the water stands in the pool (NaN: there is none), and is somebody at a point in it?</summary>
-        public bool Soaking(Vector3 world) => up.ContainsKey("pool2") && ProjectMeshes.InPool(ToLocal(world), ProjectMeshes.WaterY + 0.1f);
+        public override bool Soaking(Vector3 world) => up.ContainsKey("pool2") && ProjectMeshes.InPool(ToLocal(world), ProjectMeshes.WaterY + 0.1f);
 
         // ---- the fireworks
 
@@ -453,10 +362,19 @@ namespace Hearthwick.Projects
             show.Step(t ?? 0, dt, wheels, world.Cam?.Camera);
         }
 
-        public bool Has(string piece) => up.ContainsKey(piece);
-        public int Standing => up.Count;
-        public bool Busy => Shown != Target() || making.Count > 0;
-        public IEnumerable<string> Pieces => up.Keys;
-        public int Triangles => up.Values.Sum(u => u.Work.B.TriangleCount);
+        public override bool Has(string piece) => up.ContainsKey(piece);
+        public override bool Busy => Shown != Target() || making.Count > 0;
+        public override IEnumerable<string> Pieces => up.Keys;
+        public override int Triangles => up.Values.Sum(u => u.Work.B.TriangleCount);
+
+        public override (Vector3 At, float High, float Wide, float Yaw) Sight
+        {
+            get
+            {
+                var k = P.Kind;
+                float high = k.Id == ProjectKinds.Tower ? Mathf.Lerp(9f, k.Height, Mathf.Clamp(Shown * 1.35f, 0f, 1f)) : k.Height;
+                return (GlobalPosition, high, k.Tiles * WorldLayout.Tile, GlobalRotation.Y);
+            }
+        }
     }
 }

@@ -13,8 +13,8 @@ static partial class Program
     static void ProjectChecks()
     {
         // the kinds: something stands from the first stone on, all that is worked with goes again, and coins always buy something soon
-        Check(ProjectKinds.All.Count == 3 && ProjectKinds.All.Select(k => k.Id).Distinct().Count() == 3 && ProjectKinds.Get("nonsense") == null, "three things to build together");
-        foreach (var k in ProjectKinds.All)
+        Check(ProjectKinds.All.Count == 4 && ProjectKinds.All.Select(k => k.Id).Distinct().Count() == 4 && ProjectKinds.Get("nonsense") == null, "four things to build together");
+        foreach (var k in ProjectKinds.All.Where(k => k.Town == null))
         {
             Check(k.First > 0 && k.First * 10 < k.Cost && k.Pieces.Select(p => p.Id).Distinct().Count() == k.Pieces.Count && k.Pieces.All(p => p.From >= 0f && p.From <= 1f && p.Until > p.From), $"{k.Id}: its pieces are in order");
             float first = k.First / (float)k.Cost;
@@ -69,6 +69,8 @@ static partial class Program
         Check(Commons.Read(JsonNode.Parse("{\"all\":[{\"kind\":\"zeppelin\",\"id\":\"project_9\"},7,{\"kind\":\"fireworks\"}]}")).Count == 0 && Commons.Read(null).Count == 0, "what this version does not know is left out");
         while (c.All.Count < Commons.Most) { var k = ProjectKinds.Get(ProjectKinds.Springs); var p = c.Found(k, Commons.SiteOf(k, new P2(0, 0), 0), 0f, "a", "Ann", 8); c.Give(p, "a", "Ann", p.Cost, 8); }
         Check(c.Problem(ProjectKinds.Get(ProjectKinds.Springs)) != null && c.All.Select(p => p.Id).Distinct().Count() == c.All.Count, "at some point the valley is full");
+
+        WallChecks();
 
         // the show: the same everywhere, another every night, bigger for more, and never more at once than there is room for
         for (int day = 1; day <= 60; day++)

@@ -669,13 +669,15 @@ namespace Hearthwick.Villagers
                     var closer = near.Where(w => Flat(w, front) < dh - 4f).OrderBy(w => Flat(w, front)).FirstOrDefault();
                     if (closer != default && dh > 12f) strollTo = closer;
                 }
+                // (a town's wall between: by its gate)
+                strollTo = VillagersFeature.Round(here, strollTo);
                 return;
             }
             hops--;
             if (wps != null && wps.Count > 0)
             {
                 var near = wps.Where(w => Flat(w, here) > 3f).OrderBy(w => Flat(w, here)).Take(4).ToList();
-                strollTo = near.Count > 0 ? near[rnd.Next(near.Count)] : wps[rnd.Next(wps.Count)];
+                strollTo = VillagersFeature.Round(here, near.Count > 0 ? near[rnd.Next(near.Count)] : wps[rnd.Next(wps.Count)]);
             }
             else
             {

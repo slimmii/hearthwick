@@ -8,6 +8,8 @@
 // purses are each player's own files: coins leave the purse as one asks and come back if they were not taken, one request on its way at
 // a time, asked again with the same number when no answer comes (as with the chests: Storage/StorageFeature.cs, which also keeps what is
 // owed to those who gave for something that was given up). Their ground is levelled as a plot's is (PlotsFeature.AddGround).
+// A town's own project (ProjectKind.Town: Hearthwick's wall) has no place to pick: the authority works out where it runs, off the main
+// thread, before it answers (Lay), and it levels no ground; it goes up in some three hundred steps, and a milestone is told to all.
 // The fireworks go up at nine in the evening if the pot is full or somebody who gave says so; the show is a function of the shared
 // clock (Model/FireworksShow.cs).
 using System;
@@ -46,7 +48,7 @@ namespace Hearthwick.Projects
         GiveScreen screen;
         bool controlsWere = true, pointerWas;
         readonly HashSet<int> known = new();
-        readonly Dictionary<string, ProjectNode> nodes = new();
+        readonly Dictionary<string, SiteNode> nodes = new();
 
         public Commons Commons { get; } = new();
         public SiteController Sites { get; private set; }
@@ -58,8 +60,8 @@ namespace Hearthwick.Projects
         static double Clock => Time.GetTicksMsec() / 1000.0;
         /// <summary>A number of coins as one reads it: 40,000 (in Dutch 40.000).</summary>
         public static string Count(int n) => n.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", Loc.T(","));
-        public ProjectNode NodeOf(string id) => id != null && nodes.TryGetValue(id, out var n) ? n : null;
-        public IEnumerable<ProjectNode> Nodes => nodes.Values;
+        public SiteNode NodeOf(string id) => id != null && nodes.TryGetValue(id, out var n) ? n : null;
+        public IEnumerable<SiteNode> Nodes => nodes.Values;
 
         public void Init(GameWorld w)
         {
@@ -117,6 +119,7 @@ namespace Hearthwick.Projects
             Close();
             Sites.Exit();
             GiveBack();
+            laying = null;
             foreach (var id in nodes.Keys.ToList()) Gone(id, false);
             if (Commons.All.Count > 0) world.Terrain.CommitCollision();
             Commons.Clear();
@@ -134,13 +137,24 @@ namespace Hearthwick.Projects
             if (at >= 0) Commons.All[at] = p; else Commons.All.Add(p);
             if (!nodes.TryGetValue(p.Id, out var node))
             {
-                Plots_.AddGround(p.Site, p.Pad, collision);
-                AddChild(node = nodes[p.Id] = new ProjectNode(this, p));
-                world.Interactables.Add(node.Board);
+                if (p.Wall != null)
+                {
+                    TownWall.Add(p.Wall.Line);
+                    Cleared(p.Wall.Line);
+                    node = new WallNode(this, p);
+                }
+                else
+                {
+                    Plots_.AddGround(p.Site, p.Pad, collision);
+                    node = new ProjectNode(this, p);
+                }
+                AddChild(nodes[p.Id] = node);
+                foreach (var b in node.Boards) world.Interactables.Add(b);
             }
             else
             {
-                p.Site = node.P.Site;   // (the ground is levelled for that one)
+                p.Site = node.P.Site;   // (the ground is levelled for that one, the wall runs along that line)
+                p.Wall = node.P.Wall;
                 node.Update(p);
             }
             Revision++;
@@ -152,9 +166,20 @@ namespace Hearthwick.Projects
             Revision++;
             if (!nodes.Remove(id, out var node)) return;
             if (screen?.With == node) Close();
-            world.Interactables.Remove(node.Board);
-            Plots_.RemoveGround(node.P.Site, collision);
+            foreach (var b in node.Boards) world.Interactables.Remove(b);
+            if (node.P.Wall is { } wall) { TownWall.Remove(wall.Line); Cleared(wall.Line); }
+            else Plots_.RemoveGround(node.P.Site, collision);
             node.QueueFree();
+        }
+
+        /// <summary>A wall came or went along a line: the ground is as it was, but what grows and lies there goes (or is there again), and
+        /// whoever finds their way by a map needs a new one.</summary>
+        void Cleared(TownWall w)
+        {
+            var (x0, z0, x1, z1) = w.Bounds;
+            static int I(float v, int most) => Math.Clamp(Mathf.RoundToInt(v / WorldLayout.Cell), 0, most);
+            Events.Emit(Events.GroundChanged, new GroundChange(world.HF, (I(x0 + WorldLayout.HalfSize, world.HF.NX - 1), I(z0 - WorldLayout.MinZ, world.HF.NZ - 1), I(x1 + WorldLayout.HalfSize, world.HF.NX - 1), I(z1 - WorldLayout.MinZ, world.HF.NZ - 1))));
+            Navigator.Forget();
         }
 
         // ---------------------------------------------------------------- asking
@@ -192,6 +217,36 @@ namespace Hearthwick.Projects
             if (bag.Coins < k.First) return new Plots.Reason(Loc.N("The first stone costs {0} coins"), k.First);
             bag.Earn(-k.First);
             Ask(new Want { Op = "found", Kind = k.Id, Coins = k.First, X = s.Center.X, Z = s.Center.Z, Turns = s.Turns });
+            return null;
+        }
+
+        /// <summary>How near a town's middle one is to be to begin what is its own.</summary>
+        const float TownReach = 170f;
+        static Town TownOf(ProjectKind k) => WorldLayout.Towns.FirstOrDefault(t => t.Id == k.Town);
+
+        /// <summary>Why a town's own project cannot be begun now, from here (null: it can, as far as one knows before its line is worked out).</summary>
+        public Plots.Reason? WhyTown(ProjectKind k)
+        {
+            if (Commons.Problem(k) is { } not) return not;
+            if (TownOf(k) is not { } t) return new Plots.Reason(Loc.N("Nobody can build that here"));
+            return (new P2(world.Player.GlobalPosition.X, world.Player.GlobalPosition.Z) - t.Center).Length > TownReach ? new Plots.Reason(Loc.N("Go to {0} first: it is that town's own"), t.Name) : null;
+        }
+
+        /// <summary>Works out where a town's wall would run (any answer: off the main thread, some seconds).</summary>
+        public System.Threading.Tasks.Task<(TownWall Line, Plots.Reason? Why)> Route(ProjectKind k)
+        {
+            var t = TownOf(k); var hf = world.HF; var lots = WorldLayout.Lots.ToList();
+            return System.Threading.Tasks.Task.Run(() => { var w = WallRoute.Make(t, hf, lots, out var why); return (w, why); });
+        }
+
+        /// <summary>Founds a town's own project, for the coins of the first stone. Why not, or null: on its way.</summary>
+        public Plots.Reason? Found(ProjectKind k)
+        {
+            if (Bag is not Bag bag || Busy) return new Plots.Reason(Loc.N("One moment..."));
+            if (WhyTown(k) is { } not) return not;
+            if (bag.Coins < k.First) return new Plots.Reason(Loc.N("The first stone costs {0} coins"), k.First);
+            bag.Earn(-k.First);
+            Ask(new Want { Op = "found", Kind = k.Id, Coins = k.First });
             return null;
         }
 
@@ -271,12 +326,20 @@ namespace Hearthwick.Projects
             int coins = (int?)o["n"] ?? 0;
             if (string.IsNullOrEmpty(req) || string.IsNullOrEmpty(owner)) return;
             if (answered.TryGetValue(owner, out var last) && last.Req == req) { SharedWorld.Tell(who, "project_did", last.Answer); return; }
+            if (laying is { } l && l.Req == req) return;   // (asked again while its line is being worked out)
             int n = 0, day = world.Time.Day;
             string why = null;
             var p = Commons.Get((string)o["id"]);
             if (op == "found")
             {
                 if (ProjectKinds.Get((string)o["kind"]) is not { } k || coins != k.First) why = Loc.N("Nobody can build that here");
+                else if (k.Town != null)
+                {
+                    if (Commons.Problem(k) is { } no) why = no.English;
+                    else if (TownOf(k) == null) why = Loc.N("Nobody can build that here");
+                    else if (laying != null) why = Loc.N("Somebody else is laying it out just now");
+                    else { laying = (Route(k), k, who, req, owner, name); return; }
+                }
                 else
                 {
                     var site = Commons.SiteOf(k, new P2((float?)o["x"] ?? 0f, (float?)o["z"] ?? 0f), (int?)o["turns"] ?? 0);
@@ -295,11 +358,14 @@ namespace Hearthwick.Projects
             else switch (op)
             {
                 case "give":
+                    float was = p.Share;
                     n = Commons.Give(p, owner, name, coins, day);
                     if (n == 0) { why = Loc.N("The pot is full"); break; }
                     Set(p); Spread(p);
                     if (p.Finished) Tell("finished", p, name);
                     else if (p.Kind.Pot && p.Left == 0) Tell("full", p, name);
+                    // (many at once: only how far it has come by now)
+                    else if (p.Wall?.Passed(was, p.Share).LastOrDefault() is { } m) Tell("milestone", p, name, p.Wall.Milestones.IndexOf(m));
                     break;
                 case "drop":
                     if ((why = Commons.DropProblem(p, owner)) != null) break;
@@ -317,18 +383,47 @@ namespace Hearthwick.Projects
                     if (p.Tonight) Tell("tonight", p, name);
                     break;
             }
+            Answer(who, owner, req, n, why, p);
+        }
+
+        void Answer(IAvatar who, string owner, string req, int n, string why, Project p)
+        {
             var answer = new JsonObject { ["req"] = req, ["n"] = n, ["why"] = why, ["id"] = p?.Id, ["given"] = p?.GivenBy(owner) ?? 0 }.ToJsonString();
             answered[owner] = (req, answer);
             SharedWorld.Tell(who, "project_did", answer);
+        }
+
+        /// <summary>A town's own project somebody asked for, while its line is being worked out.</summary>
+        (System.Threading.Tasks.Task<(TownWall Line, Plots.Reason? Why)> Route, ProjectKind Kind, IAvatar Who, string Req, string Owner, string Name)? laying;
+
+        void Lay()
+        {
+            if (laying is not { } l || !l.Route.IsCompleted) return;
+            laying = null;
+            // (gone by now: their coins went back into the purse as they left)
+            if (l.Who != world.Player && !SharedWorld.Others.Contains(l.Who)) return;
+            if (l.Route.IsFaulted) GD.PrintErr($"[projects] the line of {l.Kind.Id}: {l.Route.Exception?.InnerException}");
+            var (line, not) = l.Route.IsFaulted ? (null, null) : l.Route.Result;
+            string why = line == null ? not?.English ?? Loc.N("Nobody can build that here") : Commons.Problem(l.Kind)?.English;
+            // (a plot marked out in the meantime)
+            if (why == null && WallRoute.InTheWay(line, WorldLayout.Lots) != null) why = Loc.N("Something new stands in its way: try again");
+            Project p = null;
+            if (why == null)
+            {
+                p = Commons.Found(l.Kind, Commons.SiteOf(l.Kind, line), 0f, l.Owner, l.Name, world.Time.Day, line);
+                Set(p); Spread(p);
+                Tell("founded", p, l.Name);
+            }
+            Answer(l.Who, l.Owner, l.Req, p == null ? 0 : l.Kind.First, why, p);
         }
 
         void Spread(Project p) => SharedWorld.Tell(null, "project", p.ToJson().ToJsonString());
 
         // ---- what everybody hears
 
-        void Tell(string what, Project p, string by)
+        void Tell(string what, Project p, string by, int milestone = -1)
         {
-            var s = new JsonObject { ["what"] = what, ["kind"] = p.Kind.Id, ["by"] = by, ["at"] = WorldLayout.ShowRegion(WorldLayout.RegionAt(p.Site.Center)) }.ToJsonString();
+            var s = new JsonObject { ["what"] = what, ["kind"] = p.Kind.Id, ["by"] = by, ["id"] = p.Id, ["m"] = milestone, ["at"] = WorldLayout.ShowRegion(WorldLayout.RegionAt(p.Site.Center)) }.ToJsonString();
             SharedWorld.Tell(null, "project_news", s);
             News(s);
         }
@@ -343,6 +438,8 @@ namespace Hearthwick.Projects
                 "founded" when k.Pot => Loc.F("{0} puts up a stand for {1}. Everybody can give something for it!", by, the),
                 "founded" => Loc.F("{0} laid the first stone of {1}. Everybody can give something for it!", by, the),
                 "finished" => Loc.F("It is finished: {0}! The last coins came from {1}", the, by),
+                "milestone" when Commons.Get((string)o["id"])?.Wall?.Milestones is { } ms && (int?)o["m"] is int m && m >= 0 && m < ms.Count => Loc.F("{0} grows! {1}", Loc.T(k.Name), ms[m].Name.Shown),
+                "milestone" => Loc.F("{0} grows!", Loc.T(k.Name)),
                 "full" => Loc.F("The pot is full: {0} go up at nine this evening!", the),
                 "tonight" => Loc.F("{0} says it: {1} go up at nine this evening!", by, the),
                 "soon" => Loc.F("In an hour {0} go up. Find a good place to watch!", the),
@@ -399,7 +496,7 @@ namespace Hearthwick.Projects
         bool soaked;
 
         /// <summary>The pool the player sits in (null: none).</summary>
-        ProjectNode Soaker()
+        SiteNode Soaker()
         {
             if (world.Player?.Sitting != true) return null;
             foreach (var n in nodes.Values) if (n.P.Kind.Id == ProjectKinds.Springs && n.Soaking(world.Player.GlobalPosition + Vector3.Up * 0.2f)) return n;
@@ -439,10 +536,12 @@ namespace Hearthwick.Projects
             else if (known.Count > 0) known.Clear();
             if (waiting != null && session != (SharedWorld.MyId, SharedWorld.Follower)) GiveBack();
             if (waiting != null && Clock - asked > Patience) Send();
+            Lay();
             Fires();
             foreach (var n in nodes.Values) n.Step((float)delta);
             Soak((float)delta);
             Gallery();
+            Rounds((float)delta);
             if (GameInput.JustPressed(Action) && world.Mode == GameMode.Play && UiRoot.Instance?.Hud?.PageOpen() != true) Enter();
             if (!IsOpen) return;
             if (world.Mode != GameMode.Play || world.Player.Fainted || !IsInstanceValid(screen.With)) Close();
@@ -460,6 +559,29 @@ namespace Hearthwick.Projects
                     world.Feature<Journal.JournalFeature>()?.Deed("gallery");
         }
 
+        float roundsIn;
+        readonly HashSet<int> rounds = new();
+        TownWall roundsOn;
+        /// <summary>All the way round on top of a town's wall is a deed: past every post of it, without coming down.</summary>
+        void Rounds(float dt)
+        {
+            if ((roundsIn -= dt) > 0f || SharedWorld.LocalAbsent || TownWall.All.Count == 0) return;
+            roundsIn = 0.25f;
+            var at = world.Player.GlobalPosition;
+            var p = new P2(at.X, at.Z);
+            foreach (var w in TownWall.All)
+            {
+                if (w.Dist(p, 1f) > 0.6f) continue;
+                int near = 0; float best = float.MaxValue;
+                for (int i = 0; i < w.Posts.Count; i++) { float d = (w.Posts[i].At - p).Length; if (d < best) { best = d; near = i; } }
+                if (at.Y < w.Posts[near].Walk - 2.6f) break;
+                if (roundsOn != w) { roundsOn = w; rounds.Clear(); }
+                if (best < 6f && rounds.Add(near) && rounds.Count == w.Posts.Count) world.Feature<Journal.JournalFeature>()?.Deed("wall_walk");
+                return;
+            }
+            rounds.Clear();
+        }
+
         /// <summary>Opens the choosing of a place (F2). Says why it does not.</summary>
         public void Enter()
         {
@@ -473,9 +595,12 @@ namespace Hearthwick.Projects
 
         // ---------------------------------------------------------------- the page
 
+        /// <summary>Is its page open (then what the page shows is drawn finely, however far off)?</summary>
+        public bool Watching(SiteNode n) => IsOpen && screen.With == n;
+
         public bool IsOpen => screen != null && screen.Visible;
 
-        public void Open(ProjectNode n)
+        public void Open(SiteNode n)
         {
             if (AgentMode.Active) { world.Toast($"You are at the board of {n.P.Kind.The}: project_list says how far it is, project_give puts coins in."); return; }
             if (screen == null || IsOpen) return;
@@ -497,7 +622,12 @@ namespace Hearthwick.Projects
         public IEnumerable<MapMark> MapMarks(GameWorld w)
         {
             foreach (var n in nodes.Values)
-                yield return new MapMark(n.GlobalPosition, n.P.Finished || n.P.Kind.Pot ? Loc.T(n.P.Kind.Name) : Loc.F("{0} ({1}%)", Loc.T(n.P.Kind.Name), (int)(n.P.Share * 100)), n.P.Id,
+                if (n is WallNode wall)
+                {
+                    string label = n.P.Finished ? Loc.T(n.P.Kind.Name) : Loc.F("{0} ({1}%)", Loc.T(n.P.Kind.Name), (int)(n.P.Share * 100));
+                    foreach (var g in wall.Line.Gates) { yield return new MapMark(new Vector3(g.At.X, g.Road, g.At.Z), label, n.P.Id, MapSign.Gate); label = null; }
+                }
+                else yield return new MapMark(n.GlobalPosition, n.P.Finished || n.P.Kind.Pot ? Loc.T(n.P.Kind.Name) : Loc.F("{0} ({1}%)", Loc.T(n.P.Kind.Name), (int)(n.P.Share * 100)), n.P.Id,
                     n.P.Kind.Id switch { ProjectKinds.Tower => MapSign.Clock, ProjectKinds.Springs => MapSign.Springs, _ => MapSign.Rocket });
         }
     }

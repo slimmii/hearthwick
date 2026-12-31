@@ -16,7 +16,10 @@ namespace Hearthwick.Projects
     /// <summary>A piece as it is made.</summary>
     public sealed class Work
     {
-        public readonly MeshBuilder B = new();
+        public readonly MeshBuilder B;
+        /// <summary>lent: its builders' lists are borrowed and go back with Release (what is made in play again and again).</summary>
+        public Work(bool lent = false) { B = lent ? MeshBuilder.Lent() : new(); Fresh = lent ? MeshBuilder.Lent() : new(); }
+        public void Release() { B.Release(); Fresh.Release(); }
         /// <summary>What one bumps into where a box would not do: only its faces count, always as fine.</summary>
         public readonly MeshBuilder Solid = new() { Coarse = 1, Bevel = 0f };
         public readonly List<(Transform3D At, Vector3 Size)> Boxes = new();
@@ -27,6 +30,26 @@ namespace Hearthwick.Projects
         /// <summary>Parts that move: what each is, the point it turns about, the way its face looks.</summary>
         public readonly List<(string Id, Vector3 At, float Yaw, MeshBuilder Shape)> Moving = new();
         public bool Snow;
+
+        // ---- a town wall's (ProjectMeshes.Wall*.cs)
+        /// <summary>The stage of a part this is, and what came with it, by itself (so it can be let down onto its place) when Apart.</summary>
+        public int Stage;
+        public bool Apart;
+        public readonly MeshBuilder Fresh;
+        public MeshBuilder At(int stage) => Apart && stage == Stage ? Fresh : B;
+        /// <summary>Convex bodies by their corners; Soft: the camera looks through them (rails, battlements, scaffolding).</summary>
+        public readonly List<(Vector3[] Points, bool Soft)> Hulls = new();
+        /// <summary>Ladders that each look their own way, and fires one can cook at.</summary>
+        public readonly List<(Vector3 Foot, Vector3 Top, Vector3 Exit, float Yaw)> Climbs = new();
+        public readonly List<Vector3> Fires = new();
+        public void Hull(bool soft, params Vector3[] p) => Hulls.Add((p, soft));
+        /// <summary>An upright one: its outline seen from above (convex), from y0 to y1.</summary>
+        public void Upright(bool soft, float y0, float y1, params Vector3[] outline)
+        {
+            var p = new Vector3[outline.Length * 2];
+            for (int i = 0; i < outline.Length; i++) { p[i * 2] = new Vector3(outline[i].X, y0, outline[i].Z); p[i * 2 + 1] = new Vector3(outline[i].X, y1, outline[i].Z); }
+            Hulls.Add((p, soft));
+        }
 
         public void Box(Vector3 c, Vector3 size, float yaw = 0f) => Boxes.Add((new Transform3D(new Basis(Vector3.Up, yaw), c), size));
         public void Box(float x, float y, float z, float w, float h, float d) => Box(new Vector3(x, y, z), new Vector3(w, h, d));
@@ -212,6 +235,15 @@ namespace Hearthwick.Projects
                 F(StoneC, 0.004f, -0.13f, -0.36f, 0.13f, -0.36f, 0.12f, -0.12f, -0.12f, -0.12f); F(White, 0.006f, -0.115f, -0.12f, 0.115f, -0.12f, 0.115f, 0.0f, -0.115f, 0.0f); F(Dark, 0.008f, -0.16f, -0.01f, 0.16f, -0.01f, 0.16f, 0.02f, -0.16f, 0.02f);
                 F(Blue, 0.006f, -0.11f, 0.02f, 0.11f, 0.02f, 0.11f, 0.21f, -0.11f, 0.21f); Round(Gold, 0.009f, 0, 0.115f, 0.085f); Round(Dial, 0.012f, 0, 0.115f, 0.068f); F(Palette.Ink, 0.015f, -0.008f, 0.115f, 0.008f, 0.115f, 0.004f, 0.17f, -0.004f, 0.17f); F(Palette.Ink, 0.0155f, 0f, 0.108f, 0.045f, 0.128f, 0.042f, 0.135f, 0f, 0.122f);
                 F(Slate, 0.01f, -0.15f, 0.2f, 0.15f, 0.2f, 0.05f, 0.33f, 0f, 0.5f, -0.05f, 0.33f);
+            }
+            else if (kind == ProjectKinds.Wall)
+            {
+                // (the gate: two drums under their hats, the arch between them open)
+                F(Honey[1], 0.004f, -0.56f, -0.34f, 0.56f, -0.34f, 0.56f, -0.06f, -0.56f, -0.06f);
+                for (int i = -1; i <= 1; i += 2) for (int j = 0; j < 2; j++) F(RoofC, 0.0045f, i * (0.36f + 0.14f * j) - 0.045f, -0.06f, i * (0.36f + 0.14f * j) + 0.045f, -0.06f, i * (0.36f + 0.14f * j) + 0.045f, 0.0f, i * (0.36f + 0.14f * j) - 0.045f, 0.0f);
+                F(White, 0.006f, -0.15f, -0.02f, 0.15f, -0.02f, 0.15f, 0.12f, -0.15f, 0.12f); F(RoofC, 0.007f, -0.2f, 0.11f, 0.2f, 0.11f, 0.13f, 0.26f, -0.13f, 0.26f);
+                foreach (int s in Sides) { F(Honey[0], 0.009f, s * 0.21f - 0.085f, -0.36f, s * 0.21f + 0.085f, -0.36f, s * 0.21f + 0.085f, 0.18f, s * 0.21f - 0.085f, 0.18f); F(RoofC, 0.011f, s * 0.21f - 0.115f, 0.17f, s * 0.21f + 0.115f, 0.17f, s * 0.21f, 0.46f); F(SlitC, 0.012f, s * 0.21f - 0.012f, -0.1f, s * 0.21f + 0.012f, -0.1f, s * 0.21f + 0.012f, 0.03f, s * 0.21f - 0.012f, 0.03f); }
+                F(SlitC, 0.008f, -0.105f, -0.36f, 0.105f, -0.36f, 0.105f, -0.17f, 0.075f, -0.1f, 0f, -0.07f, -0.075f, -0.1f, -0.105f, -0.17f);
             }
             else if (kind == ProjectKinds.Springs)
             {

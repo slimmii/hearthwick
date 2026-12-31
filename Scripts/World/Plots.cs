@@ -21,6 +21,8 @@ namespace Hearthwick.World
         /// <summary>How far a plot keeps from a road's edge (the street lamps stand 1.1 m out), the other lots, a plaza's
         /// rim, a set piece's clearing and a river's bank.</summary>
         public const float RoadGap = 2.5f, LotGap = 2f, PlazaGap = 3f, SiteGap = 3f, RiverGap = 10f;
+        /// <summary>And from a town's wall: nobody builds against its foot, and there is room for its stairs.</summary>
+        public const float WallGap = 2.5f;
         static readonly float RailGap = Railway.BedHalfWidth + 7f;
         /// <summary>On the seabed: how deep the water is over all of a plot at least (a house of one floor and its roof stay
         /// under), and how much the bottom may rise across it.</summary>
@@ -56,12 +58,12 @@ namespace Hearthwick.World
         /// <summary>Does a plot lie on the seabed (its middle beyond the coast)? What is built there is built under water.</summary>
         public static bool AtSea(LotSite s) => s != null && s.Custom && WorldLayout.CoastDist(s.Center.X, s.Center.Z) < 0f;
 
-        /// <summary>Is p on a player's plot (grown by margin, at most 24 m)?</summary>
+        /// <summary>Is p on a player's plot, or in the way of a town's wall (grown by margin, at most 24 m)?</summary>
         public static bool Covers(P2 p, float margin)
         {
             foreach (var l in WorldLayout.LotsAt(p))
                 if (l.Custom && WorldLayout.InLot(p, l, margin)) return true;
-            return false;
+            return TownWall.All.Count > 0 && TownWall.Near(p, margin + 0.01f) <= margin;
         }
 
         /// <summary>The quarter turns that face a plot over a world rectangle toward the nearest road (looking up to 40 m out
@@ -156,6 +158,10 @@ namespace Hearthwick.World
             // (nor into the nereids')
             if (WorldLayout.Palace is NereidPalace palace && NearPalace(palace, x0, z0, x1, z1))
                 return new Reason(Loc.N("Too close to {0}"), NereidPalace.Name);
+            // (a wall round a town: its foot, and the ground a pad would blend into under it)
+            if (TownWall.All.Count > 0)
+                for (float x = x0; x <= x1 + 0.01f; x += T) for (float z = z0; z <= z1 + 0.01f; z += T)
+                    if (TownWall.Near(new P2(x, z), WallGap) < WallGap) return new Reason(Loc.N("Too close to the town wall"));
             float lo = float.MaxValue, hi = float.MinValue, sum = 0;
             int nx = Math.Max(2, (int)MathF.Ceiling(x1 - x0) + 1), nz = Math.Max(2, (int)MathF.Ceiling(z1 - z0) + 1);
             for (int j = 0; j < nz; j++)
@@ -291,6 +297,7 @@ namespace Hearthwick.World
             if (pd < PlazaGap) w *= Noise.Smooth(0.5f, PlazaGap, pd);
             var site = WorldLayout.SiteAt(p, SiteGap);
             if (site != null) w *= Noise.Smooth(site.Radius + 0.5f, site.Radius + SiteGap, (p - site.Center).Length);
+            if (TownWall.All.Count > 0 && TownWall.Near(p, WallGap) is var wd && wd < WallGap) w *= Noise.Smooth(0.5f, WallGap, wd);
             foreach (var o in WorldLayout.LotsAt(p))
             {
                 if (o == s) continue;

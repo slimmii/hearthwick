@@ -415,9 +415,26 @@ def main():
         call("project_view", {"project": tower, "go": "gallery"})
         r = text(call("game_state"))["player"]["position"]
         check(r[1] > 14, f"one stands on its gallery ({r[1]:.1f} m)")
-        call("player_teleport", {"point": [-80, 62]})
+        # Hearthwick's own wall: no place to pick, the masons find the line; it goes up part by part, and one walks on top of it
+        call("bag_put", {"id": "cabbage", "coins": 9000})
+        call("player_teleport", {"point": [300, 300]})
+        check(call("project_found", {"kind": "town_wall"}).get("isError"), "a town's own project is begun in that town")
+        call("player_teleport", {"point": [2, 14]})
+        r = text(call("project_found", {"kind": "town_wall"}))
+        check(isinstance(r, dict) and r["project"]["paid"] == 1000 and len(r["project"]["boards"]) >= 3, f"the first stone of the town wall ({str(r)[:200]})")
+        wall = r["project"]["project"]
+        r = text(call("project_give", {"project": wall, "coins": 6000, "go": True}))["project"]
+        check(int(r["steps"].split()[0]) > 8 and r["next_milestone"], f"with every bit more of it stands ({r['steps']})")
+        r = text(call("project_view", {"project": wall, "share": 1, "now": True, "go": "walk", "part": "wall0"}))
+        here = text(call("game_state"))["player"]["position"]
+        check(r["finished"] and here[1] > r["walk"][0][1] - 0.8, f"one stands on its walk ({here[1]:.1f} m)")
+        call("get_screenshot", {"max_width": 1280}, "04i_town_wall.png")
+        call("player_teleport", {"point": [-75, 104]})
         call("bag_put", {"id": "cabbage", "coins": 2000})
-        call("project_found", {"kind": "fireworks", "x": -80, "z": 40})
+        r = text(call("project_found", {"kind": "fireworks", "x": -80, "z": 62, "check": True}))
+        check(not r["can_stand_there"] and "wall" in r["why_not"], f"nothing is put down on the wall's line ({r['why_not']})")
+        r = call("project_found", {"kind": "fireworks", "x": -75, "z": 90})
+        check(not r.get("isError"), f"beside the wall there is room ({str(text(r))[:120]})")
         call("project_give", {"coins": 900, "project": "fireworks", "go": True})
         r = text(call("project_tonight", {"project": "fireworks"}))
         check(r["fireworks"] == "this evening at nine", f"the fireworks are called for this evening ({r.get('fireworks')})")

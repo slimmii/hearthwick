@@ -839,6 +839,16 @@ namespace Hearthwick.Journal
                     k.Fill(red, 50f, false, 0.3f, 0.3f, 0.5f, 0.05f, 0.7f, 0.3f); k.FillE(Palette.Hex("#f2c763"), 40f, 0.5f, 0.44f, 0.1f, 0.1f);
                     k.Fill(grey, -40f, false, 0.34f, 0.95f, 0.35f, 0.62f, 0.65f, 0.62f, 0.66f, 0.95f);
                     break;
+                case "town_wall":
+                    // a gate between two towers, merlons to either side
+                    foreach (float x in new[] { 0.3f, 0.7f }) { k.L(x - 0.09f, 0.94f, x - 0.09f, 0.4f); k.L(x + 0.09f, 0.94f, x + 0.09f, 0.4f); k.L(x - 0.13f, 0.4f, x, 0.1f, x + 0.13f, 0.4f, x - 0.13f, 0.4f); }
+                    k.C(0.4f, 0.94f, 0.4f, 0.74f, 0.44f, 0.68f, 0.5f, 0.66f, 0.56f, 0.68f, 0.6f, 0.74f, 0.6f, 0.94f); k.L(0.02f, 0.94f, 0.98f, 0.94f); k.L(0.39f, 0.5f, 0.61f, 0.5f);
+                    if (!done) break;
+                    foreach (float x in new[] { 0.02f, 0.79f }) k.L(x, 0.62f, x, 0.54f, x + 0.06f, 0.54f, x + 0.06f, 0.6f, x + 0.12f, 0.6f, x + 0.12f, 0.54f, x + 0.18f, 0.54f, x + 0.18f, 0.62f);
+                    k.L(0.3f, 0.6f, 0.3f, 0.68f); k.L(0.7f, 0.6f, 0.7f, 0.68f);
+                    foreach (float x in new[] { 0.3f, 0.7f }) k.Fill(red, 50f, false, x - 0.13f, 0.4f, x, 0.1f, x + 0.13f, 0.4f);
+                    k.Fill(Palette.Hex("#d3b27e"), -40f, false, 0.21f, 0.94f, 0.21f, 0.4f, 0.39f, 0.4f, 0.39f, 0.94f); k.Fill(Palette.Hex("#d3b27e"), -40f, false, 0.61f, 0.94f, 0.61f, 0.4f, 0.79f, 0.4f, 0.79f, 0.94f);
+                    break;
                 case "hot_spring":
                     // a pool between boulders, a head in it, steam
                     k.E(0.5f, 0.74f, 0.4f, 0.14f); k.C(0.08f, 0.72f, 0.02f, 0.6f, 0.12f, 0.52f, 0.2f, 0.62f); k.C(0.8f, 0.62f, 0.88f, 0.5f, 0.98f, 0.6f, 0.92f, 0.74f);

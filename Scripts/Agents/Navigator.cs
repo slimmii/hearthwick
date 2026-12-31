@@ -90,6 +90,9 @@ namespace Hearthwick.Agents
             });
         }
 
+        /// <summary>The world's ways are others than they were (a town's wall): the map is made anew when somebody asks for it.</summary>
+        public static void Forget() => map = null;
+
         PlayerCharacter P => world.Player;
         Vector3 Me => P.Riding is Horses.Horse h ? h.GlobalPosition : P.GlobalPosition;
 

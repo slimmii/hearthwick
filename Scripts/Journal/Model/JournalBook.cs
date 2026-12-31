@@ -292,6 +292,7 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "first_stone", Name = Loc.N("The first stone"), How = Loc.N("Began something that the whole valley builds together."), Doodle = "scaffold" });
             All.Add(new Deed { Id = "benefactor", Name = Loc.N("Open purse"), How = Loc.N("Gave two thousand coins for one thing that everybody builds together."), Doodle = "coins_pot" });
             All.Add(new Deed { Id = "gallery", Name = Loc.N("Over the roofs"), How = Loc.N("Climbed up to the gallery of the clock tower."), Doodle = "clock_tower" });
+            All.Add(new Deed { Id = "wall_walk", Name = Loc.N("Round the town"), How = Loc.N("Walked all the way round Hearthwick on top of its wall."), Doodle = "town_wall" });
             All.Add(new Deed { Id = "soak", Name = Loc.N("Up to the chin"), How = Loc.N("Sat in the hot springs till everything felt light."), Doodle = "hot_spring" });
             All.Add(new Deed { Id = "fireworks", Name = Loc.N("Stars of our own"), How = Loc.N("Watched the fireworks over the valley."), Doodle = "fireworks" });
             All.Add(new Deed { Id = "rune_first", Name = Loc.N("Hand on the stone"), How = Loc.N("Woke the rune of a standing stone."), Doodle = "menhir" });

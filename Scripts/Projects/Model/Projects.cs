@@ -2,7 +2,8 @@
 // scaffold's go again, at a share of the money), and the ones there are in this world: where, how much is in the pot and who gave
 // what. A project is paid for by everybody: whoever founds one puts in the first stone, anybody adds to it at its board, and it is
 // finished once the pot holds what it costs. The fireworks are a pot of another sort: it is filled up, spent in one evening's show
-// (FireworksShow.cs) and then begins again.
+// (FireworksShow.cs) and then begins again. A town's own project (ProjectKind.Town) there is once, where that town is: Hearthwick's is
+// the wall round it, whose place nobody picks (WallRoute.cs finds it) and which goes up in hundreds of steps (WallPlan.cs).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,6 +19,10 @@ namespace Hearthwick.Projects.Model
         /// <summary>Something to work with (the scaffold, a pile of stone), not part of the finished thing.</summary>
         public bool Works => Until < 2f;
         public bool Stands(float share) => share >= From && share < Until;
+        /// <summary>Its name where there is more to it than Name (a wall's: "the arch of the north gate").</summary>
+        public Called Full { get; init; }
+        public string Shown => Full?.Shown ?? Loc.T(Name);
+        public string English => Full?.English ?? Name;
     }
 
     public sealed class ProjectKind
@@ -35,6 +40,8 @@ namespace Hearthwick.Projects.Model
         public int First { get; init; }
         /// <summary>A pot that is spent and filled again (the fireworks), not a building that is finished once.</summary>
         public bool Pot { get; init; }
+        /// <summary>The town whose own it is, by id: there and nowhere else, once and for all (null: anybody's, anywhere).</summary>
+        public string Town { get; init; }
         /// <summary>How high it is.</summary>
         public float Height { get; init; }
         /// <summary>Where its board stands on its ground (from the middle; the front is at -z).</summary>
@@ -47,7 +54,7 @@ namespace Hearthwick.Projects.Model
 
     public static class ProjectKinds
     {
-        public const string Tower = "clock_tower", Springs = "hot_springs", Fireworks = "fireworks";
+        public const string Tower = "clock_tower", Springs = "hot_springs", Fireworks = "fireworks", Wall = "town_wall";
 
         static Piece P(string id, float from, float until = 9f) => new(id, from, until, Called(id));
 
@@ -97,12 +104,18 @@ namespace Hearthwick.Projects.Model
                     P("stage", 0), P("frame", 0), P("small", .05f), P("rack0", .15f), P("mid", .3f), P("rack1", .4f), P("big", .55f), P("rack2", .65f), P("dress", .75f), P("wheels", .85f), P("wheel", 1f),
                 },
             },
+            new ProjectKind
+            {
+                Id = Wall, Name = Loc.N("Town wall"), The = Loc.N("Hearthwick's town wall"), Icon = "wall", Tiles = 8, Cost = 100000, First = 1000, Height = 13f, Town = "hearthwick",
+                About = Loc.N("Honey-coloured stone all round Hearthwick, with towers, a gate on every road that is never shut, and a walk on top to stroll along. It runs clear of everybody's house and land."),
+                Pieces = Array.Empty<Piece>(),
+            },
         };
 
         public static ProjectKind Get(string id) => All.FirstOrDefault(k => k.Id == id);
 
         /// <summary>What a next one of a kind costs, with so many finished already: half as much again each time.</summary>
-        public static int CostOf(ProjectKind k, int finished) => k.Pot ? k.Cost : (int)(Math.Round(k.Cost * Math.Pow(1.5, finished) / 100.0) * 100);
+        public static int CostOf(ProjectKind k, int finished) => k.Pot || k.Town != null ? k.Cost : (int)(Math.Round(k.Cost * Math.Pow(1.5, finished) / 100.0) * 100);
     }
 
     /// <summary>What somebody put in, all together.</summary>
@@ -119,6 +132,8 @@ namespace Hearthwick.Projects.Model
         public ProjectKind Kind;
         public LotSite Site;
         public float Pad;
+        /// <summary>A town wall: where it runs and how it goes up (null: anything else).</summary>
+        public WallPlan Wall;
         public int Cost, Paid;
         /// <summary>Who founded it (their bag's key, and what they were called), and on which day.</summary>
         public string Founder, FounderName;
@@ -136,10 +151,22 @@ namespace Hearthwick.Projects.Model
         public bool Finished => Done > 0;
         public int Left => Math.Max(0, Cost - Paid);
         /// <summary>What comes next, and for how many coins more (null: nothing more).</summary>
-        public (Piece Piece, int Coins)? Next => Finished || Kind.Next(Share) is not { } n ? null : (n, Math.Max(1, (int)Math.Ceiling(n.From * (double)Cost - 0.01) - Paid));
+        public (Piece Piece, int Coins)? Next => Finished || NextPiece is not { } n ? null : (n, CoinsTo(n.From));
+        Piece NextPiece => Wall == null ? Kind.Next(Share) : Wall.Next(Share) is { } s ? new Piece($"{s.Part.Id}:{s.Stage}", s.From, 9f, s.Name.Text) { Full = s.Name } : null;
+        /// <summary>So many coins more bring it to a share.</summary>
+        public int CoinsTo(float share) => Math.Max(1, (int)Math.Ceiling(share * (double)Cost - 0.01) - Paid);
+        /// <summary>The next milestone, and for how many coins more (null: there is none).</summary>
+        public (Called Name, int Coins)? Ahead => Finished || Wall?.Ahead(Share) is not { } m ? null : (m.Name, CoinsTo(m.At));
         public int GivenBy(string key) => Givers.FirstOrDefault(g => g.Key == key)?.Coins ?? 0;
 
-        public JsonObject ToJson() => new()
+        public JsonObject ToJson()
+        {
+            var o = Plain();
+            if (Wall != null) o["wall"] = Wall.Line.ToJson();
+            return o;
+        }
+
+        JsonObject Plain() => new()
         {
             ["id"] = Id, ["kind"] = Kind.Id, ["x"] = Site.Center.X, ["z"] = Site.Center.Z, ["turns"] = Site.Turns, ["pad"] = Pad, ["cost"] = Cost, ["paid"] = Paid,
             ["founder"] = Founder, ["founder_name"] = FounderName, ["day"] = Day, ["done"] = Done, ["tonight"] = Tonight, ["show_day"] = ShowDay, ["show_paid"] = ShowPaid,
@@ -156,6 +183,12 @@ namespace Hearthwick.Projects.Model
                 Day = (int?)o["day"] ?? 1, Done = (int?)o["done"] ?? 0, Tonight = (bool?)o["tonight"] ?? false, ShowDay = (int?)o["show_day"] ?? 0, ShowPaid = (int?)o["show_paid"] ?? 0,
                 Site = Commons.SiteOf(kind, new P2((float?)o["x"] ?? 0f, (float?)o["z"] ?? 0f), (int?)o["turns"] ?? 0),
             };
+            if (kind.Town != null)
+            {
+                if (TownWall.FromJson(o["wall"]) is not { } line) return null;
+                p.Wall = new WallPlan(line);
+                p.Site = Commons.SiteOf(kind, line);
+            }
             p.Site.Id = id;
             foreach (var g in o["givers"] as JsonArray ?? new JsonArray())
                 if (g is JsonObject q && (string)q["key"] is { Length: > 0 } key) p.Givers.Add(new Giver { Key = key, Name = (string)q["name"] ?? "", Coins = (int?)q["n"] ?? 0 });
@@ -192,19 +225,23 @@ namespace Hearthwick.Projects.Model
             return s;
         }
 
+        /// <summary>A wall takes no ground of its own: its first gate stands for it.</summary>
+        public static LotSite SiteOf(ProjectKind k, TownWall w) => new() { Center = w.Posts[0].At, Width = 1, Depth = 1, Custom = true, Project = k.Id, Name = k.Name, Region = WorldLayout.Towns.FirstOrDefault(t => t.Id == w.Town)?.Name ?? k.Name };
+
         /// <summary>Why no project of a kind can be founded now (null: it can; where is another matter: Plots.Why).</summary>
         public Plots.Reason? Problem(ProjectKind k)
         {
+            if (k.Town != null && All.Any(q => q.Kind == k && q.Finished)) return new Plots.Reason(Loc.N("It stands already, all of it"));
             if (Open(k) is { } p) return k.Pot ? new Plots.Reason(Loc.N("The valley has its fireworks already")) : new Plots.Reason(Loc.N("One is being built already: finish that one first"));
             if (All.Count >= Most) return new Plots.Reason(Loc.N("The valley is full of what was built together"));
             return null;
         }
 
         /// <summary>Founds one (whoever does puts in the first stone).</summary>
-        public Project Found(ProjectKind k, LotSite site, float pad, string key, string name, int day)
+        public Project Found(ProjectKind k, LotSite site, float pad, string key, string name, int day, TownWall wall = null)
         {
             while (Get("project_" + next) != null) next++;
-            var p = new Project { Id = "project_" + next++, Kind = k, Site = site, Pad = pad, Cost = CostOf(k), Founder = key, FounderName = name, Day = day };
+            var p = new Project { Id = "project_" + next++, Kind = k, Site = site, Pad = pad, Cost = CostOf(k), Founder = key, FounderName = name, Day = day, Wall = wall == null ? null : new WallPlan(wall) };
             site.Id = p.Id;
             All.Add(p);
             Give(p, key, name, k.First, day);

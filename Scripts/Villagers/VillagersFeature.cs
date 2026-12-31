@@ -340,7 +340,7 @@ namespace Hearthwick.Villagers
             if (Evening)
             {
                 if (v.GlobalPosition.DistanceTo(v.Home) < 1.5f) { v.AtHome = true; v.Visible = false; }
-                else v.Target = v.Home;
+                else v.Target = Round(v.GlobalPosition, v.Home);
                 return;
             }
             v.Target = NextWaypoint(v, v.GlobalPosition);
@@ -351,8 +351,18 @@ namespace Hearthwick.Villagers
         Vector3 NextWaypoint(Villager v, Vector3 p)
         {
             var wps = v.Waypoints;
-            var near = wps.Where(w => w.DistanceTo(p) > 3f).OrderBy(w => w.DistanceTo(p)).Take(4).ToList();
-            return near.Count == 0 ? wps[rnd.Next(wps.Count)] : near[rnd.Next(near.Count)];
+            var near = wps.Where(w => w.DistanceTo(p) > 3f && !Walled(p, w)).OrderBy(w => w.DistanceTo(p)).Take(4).ToList();
+            return near.Count == 0 ? Round(p, wps[rnd.Next(wps.Count)]) : near[rnd.Next(near.Count)];
+        }
+
+        static bool Walled(Vector3 a, Vector3 b) => TownWall.All.Count > 0 && TownWall.Crosses(new P2(a.X, a.Z), new P2(b.X, b.Z));
+
+        /// <summary>Where one goes first to get from a to b: by a gate, if a town's wall is between.</summary>
+        internal static Vector3 Round(Vector3 a, Vector3 b)
+        {
+            if (!Walled(a, b)) return b;
+            var p = TownWall.Through(new P2(a.X, a.Z), new P2(b.X, b.Z));
+            return GameWorld.Current.Terrain.OnGround(p.X, p.Z);
         }
 
         public void Tick(double dt)
@@ -389,7 +399,7 @@ namespace Hearthwick.Villagers
                 // (where no player sees them, nor hears of them from this game, a few steps a second do)
                 v.Waited += dt;
                 if (!near && v.Waited < 0.15 && !(SharedWorld.Others.Count > 0 && SharedWorld.AnyoneNear(world.Player, at, Net.NetInfo.EntityRange + 20f))) continue;
-                if (evening && v.Target != v.Home && rnd.NextDouble() < v.Waited * 0.2) v.Target = v.Home;
+                if (evening && v.Target != v.Home && rnd.NextDouble() < v.Waited * 0.2) v.Target = Round(at, v.Home);
                 v.Step(v.Waited, world);
                 v.Waited = 0;
             }

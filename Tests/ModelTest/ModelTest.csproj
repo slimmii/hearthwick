@@ -18,6 +18,7 @@
     <Compile Include="../../Scripts/World/WorldGen.cs" />
     <Compile Include="../../Scripts/World/Headwaters.cs" />
     <Compile Include="../../Scripts/World/Plots.cs" />
+    <Compile Include="../../Scripts/World/TownWall.cs" />
     <Compile Include="../../Scripts/World/Cliffs.cs" />
     <Compile Include="../../Scripts/World/Beach.cs" />
     <Compile Include="../../Scripts/World/Bridges.cs" />

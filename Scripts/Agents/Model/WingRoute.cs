@@ -48,6 +48,7 @@ namespace Hearthwick.Agents.Model
                     // (over the valley's trees and roofs, higher over what is built together there: the clock tower)
                     clear[i] = WorldLayout.Into(p.X, p.Z) > 0f ? 6f : 13f;
                     if (WorldLayout.NearestLot(p, out float ld) is { } lot && ld < 10f) clear[i] = lot.Project != null ? 42f : 20f;
+                    if (TownWall.All.Count > 0 && TownWall.Near(p, 8f) < 8f) clear[i] = MathF.Max(clear[i], 24f);
                     if (CableCar.CableLine.Current?.Blocks(p, 8f) == true) clear[i] = 26f;
                 }
             });
