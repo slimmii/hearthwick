@@ -223,6 +223,12 @@ namespace Hearthwick.Dwarves
         Task making;
         volatile bool solidMade, meshesMade;
         StaticBody3D shaftBody;
+        /// <summary>What is made with them and hung where it goes, a mesh a frame: the lift's pieces, what is first wanted below.</summary>
+        sealed class Ahead { public Action<MeshBuilder> Shape; public Action<Mesh> To; public MeshBuilder Mesh; }
+        readonly List<Ahead> ahead = new();
+        int aheadPut;
+        Vector3[] cageSolid;
+        CollisionShape3D cageShape;
         /// <summary>One can stand on all of it; so much as is drawn is there.</summary>
         public bool Solid { get; private set; }
         public bool Built { get; private set; }
@@ -233,13 +239,19 @@ namespace Hearthwick.Dwarves
             parts = new Part[] { new() { Name = "Shaft", Shape = HoldMeshes.Shaft }, new() { Name = "Station", Shape = HoldMeshes.Station }, new() { Name = "Galleries", Shape = HoldMeshes.Galleries } };
             chunks = Enumerable.Range(0, MineRock.Chunks).Select(_ => new Chunk()).ToArray();
             BuildLift();
-            var all = parts;
+            var (all, more) = (parts, ahead.ToArray());
             bool seen = !unseen;
             making = Task.Run(() =>
             {
                 foreach (var p in all) p.Solid = HoldMeshes.Solid(p.Shape);
+                cageSolid = HoldMeshes.Solid(HoldMeshes.Cage);
                 solidMade = true;
-                if (seen) Parallel.ForEach(all, p => { var b = HoldMeshes.City(); p.Shape(b); p.Mesh = b.Prepare(); });
+                if (seen)
+                {
+                    // (the lift first: it stands in the city's yard)
+                    foreach (var p in more) p.Mesh = HoldMeshes.CityPart(p.Shape);
+                    Parallel.ForEach(all, p => p.Mesh = HoldMeshes.CityPart(p.Shape));
+                }
                 meshesMade = true;
             });
         }
@@ -254,6 +266,7 @@ namespace Hearthwick.Dwarves
                 if (!all) return false;
                 while (!solidMade) { if (making.IsFaulted) { GD.PushError("the mine: " + making.Exception); return false; } System.Threading.Thread.Sleep(1); }
             }
+            if (cageShape.Shape == null) { cageShape.Shape = new ConcavePolygonShape3D { Data = cageSolid, BackfaceCollision = true }; cageSolid = null; }
             foreach (var p in parts)
             {
                 if (p.Body != null) continue;
@@ -306,8 +319,10 @@ namespace Hearthwick.Dwarves
             if (shaped != null)
             {
                 int most = shaped.Count > 12 ? 3 : shaped.Count;
+                long from = System.Diagnostics.Stopwatch.GetTimestamp();
                 for (int k = 0; k < most; k++)
                 {
+                    if (most == 3 && k > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds > 2.5) break;
                     var (i, mesh) = shaped[^1];
                     shaped.RemoveAt(shaped.Count - 1);
                     var c = chunks[i];
@@ -320,7 +335,7 @@ namespace Hearthwick.Dwarves
             if (shaping != null) return;
             List<int> dirty = null;
             for (int i = 0; i < chunks.Length; i++) if (chunks[i].Dirty) { chunks[i].Dirty = false; (dirty ??= new()).Add(i); }
-            if (dirty == null) { Built = parts.All(p => p.Put); return; }
+            if (dirty == null) { Built = aheadPut == ahead.Count && parts.All(p => p.Put); return; }
             var now = new MP(plan);
             shaping = Task.Run(() =>
             {
@@ -332,9 +347,17 @@ namespace Hearthwick.Dwarves
 
         readonly List<(OmniLight3D Light, float Energy, float Beat)> lamps = new();
 
-        void PutParts()
+        /// <summary>Hangs a part or a piece, if one is ready. Did it?</summary>
+        bool PutParts()
         {
-            if (!meshesMade || unseen) return;
+            if (!meshesMade || unseen) return false;
+            if (aheadPut < ahead.Count)
+            {
+                var a = ahead[aheadPut++];
+                a.To(a.Mesh.ToMesh());
+                a.Mesh = null;
+                return true;
+            }
             foreach (var p in parts)
             {
                 if (p.Put) continue;
@@ -349,8 +372,9 @@ namespace Hearthwick.Dwarves
                         below.AddChild(o);
                         lamps.Add((o, l.Energy, lamps.Count * 1.7f));
                     }
-                return;
+                return true;
             }
+            return false;
         }
 
         // ---------------------------------------------------------------- every frame
@@ -381,8 +405,8 @@ namespace Hearthwick.Dwarves
             if (yard.Visible != (deep || halls.Posing)) yard.Visible = deep || halls.Posing;
             if (!unseen)
             {
-                PutParts();
-                Shape();
+                // (one or the other: each is a few meshes)
+                if (!PutParts()) Shape();
                 float t = (float)FilmFeature.Seconds;
                 if (seen) foreach (var (l, energy, beat) in lamps) l.LightEnergy = energy * (0.96f + 0.03f * Mathf.Sin(t * 6.1f + beat) + 0.025f * Mathf.Sin(t * 10.7f + beat * 3f));
             }

@@ -120,16 +120,17 @@ namespace Hearthwick.Dwarves
             if (Plan == null || works != null) return;
             watch = System.Diagnostics.Stopwatch.StartNew();
             var plan = Plan;
-            works = new() { new() { Name = "Passage", To = front, Shape = b => HoldMeshes.Passage(b, plan) } };
-            foreach (var p in HoldMeshes.HallsParts(plan)) works.Add(new() { Name = p.Name, To = p.Deep ? deep : front, Shape = p.Shape, Side = p.Side, Terrace = p.Terrace });
-            foreach (var t in HoldMeshes.HallsThings())
-                foreach (var g in t.Places.GroupBy(p => On(p.At))) works.Add(new() { Name = t.Name, To = deep, Shape = t.Shape, Faces = t.Faces, Thing = t with { Places = g.ToList() }, Side = g.Key.Side, Terrace = g.Key.Terrace });
+            // (filled on the other thread: nobody looks into it before solidMade)
+            var all = works = new();
             stop = new();
             var token = stop.Token;
-            var all = works;
             bool seen = !unseen;
             making = Task.Run(() =>
             {
+                all.Add(new() { Name = "Passage", To = front, Shape = b => HoldMeshes.Passage(b, plan) });
+                foreach (var p in HoldMeshes.HallsParts(plan)) all.Add(new() { Name = p.Name, To = p.Deep ? deep : front, Shape = p.Shape, Side = p.Side, Terrace = p.Terrace });
+                foreach (var t in HoldMeshes.HallsThings())
+                    foreach (var g in t.Places.GroupBy(p => On(p.At))) all.Add(new() { Name = t.Name, To = deep, Shape = t.Shape, Faces = t.Faces, Thing = t with { Places = g.ToList() }, Side = g.Key.Side, Terrace = g.Key.Terrace });
                 // (what one stands on first; a few threads, so the game itself keeps its own)
                 var few = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, System.Environment.ProcessorCount / 2), CancellationToken = token };
                 Parallel.ForEach(all, few, w => { if (w.Faces) w.Solid = HoldMeshes.Solid(w.Shape); });
@@ -137,9 +138,7 @@ namespace Hearthwick.Dwarves
                 if (seen)
                     Parallel.ForEach(all, few, w =>
                     {
-                        var b = HoldMeshes.City();
-                        w.Shape(b);
-                        w.Mesh = b.Prepare();
+                        w.Mesh = HoldMeshes.CityPart(w.Shape);
                         Volatile.Write(ref w.Done, true);
                     });
             }, token);
@@ -160,16 +159,20 @@ namespace Hearthwick.Dwarves
             Begin();
             while (!Volatile.Read(ref solidMade)) { if (making.IsFaulted) { GD.PushError("the halls: " + making.Exception); return; } Thread.Sleep(2); }
             solidifying ??= Solidify().GetEnumerator();
-            while (solidifying.MoveNext()) { }
+            while (solidifying.MoveNext()) if (!solidifying.Current) Thread.Sleep(1);
         }
 
         IEnumerator<bool> solidifying, lighting;
 
-        /// <summary>So much of it as a frame can spare.</summary>
+        /// <summary>So much of it as a frame can spare; a step that gives false waits for another thread.</summary>
         static bool Some(IEnumerator<bool> steps, double ms = 3.0)
         {
             long from = System.Diagnostics.Stopwatch.GetTimestamp();
-            while (System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds < ms) if (!steps.MoveNext()) return true;
+            while (System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds < ms)
+            {
+                if (!steps.MoveNext()) return true;
+                if (!steps.Current) break;
+            }
             return false;
         }
 
@@ -355,19 +358,28 @@ namespace Hearthwick.Dwarves
         public bool Outside { get; private set; } = true;
         float farWas;
 
+        /// <summary>What is still to be taken away of it: a little a frame (all at once is thousands of nodes).</summary>
+        readonly Queue<Node3D> leaving = new();
+        void StepOutside()
+        {
+            long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            while (leaving.Count > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds < 1.5)
+                if (leaving.Dequeue() is { } n && IsInstanceValid(n) && n.Visible) { n.Visible = false; hidden.Add(n); }
+        }
+
         void ShowOutside(bool on)
         {
-            if (Outside == on || unseen) return;
+            if (Outside == on || unseen) { StepOutside(); return; }
             Outside = on;
             var cam = world.Cam.Camera;
             if (on)
             {
                 foreach (var n in hidden) if (IsInstanceValid(n)) n.Visible = true;
-                hidden.Clear();
+                hidden.Clear(); leaving.Clear();
                 if (farWas > 0f) cam.Far = farWas;
                 return;
             }
-            void Hide(Node3D n) { if (n is { Visible: true }) { n.Visible = false; hidden.Add(n); } }
+            void Hide(Node3D n) { if (n is { Visible: true }) leaving.Enqueue(n); }
             Hide(world.Terrain);
             foreach (var e in FeatureCatalog.All)
                 if (Array.IndexOf(Out, e.Id) >= 0 && world.Features.FirstOrDefault(f => f.GetType() == e.Type) is Node3D n)

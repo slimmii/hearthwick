@@ -28,7 +28,17 @@ namespace Hearthwick.Dwarves
         internal static string RuneOf(int k) => RuneIds[((k % RuneIds.Length) + RuneIds.Length) % RuneIds.Length];
 
         /// <summary>A builder for the city: stone, but for what is metal, wood or cloth.</summary>
-        public static MeshBuilder City() => new() { Finish = Finish.Stone, Finishes = CityFinishes, Grain = 1.6f };
+        public static MeshBuilder City() => City(new MeshBuilder());
+        static MeshBuilder City(MeshBuilder b) { b.Finish = Finish.Stone; b.Finishes = CityFinishes; b.Grain = 1.6f; return b; }
+        /// <summary>A part of it made on any thread, ready to be handed over (ToMesh), in lists others have built in.</summary>
+        public static MeshBuilder CityPart(Action<MeshBuilder> shape)
+        {
+            var b = City(MeshBuilder.Lent());
+            shape(b);
+            b.PrepareAll();
+            b.Release();
+            return b;
+        }
         // (made when first asked for: which file's fields are set first is nobody's to say)
         static List<(Color, Finish)> cityFinishes;
         static List<(Color, Finish)> CityFinishes => cityFinishes ??= Mix(new() { (Ash, Finish.Stone), (AshL, Finish.Stone), (AshD, Finish.Stone), (Rk, Finish.Stone), (RkL, Finish.Stone), (RkD, Finish.Stone) }, metals.Concat(new (Color, Finish)[] { (WoodM, Finish.Wood), (WoodD, Finish.Wood), (WoodL, Finish.Wood), (RedC, Finish.Cloth), (TealC, Finish.Cloth), (Plum, Finish.Cloth), (GreenC, Finish.Cloth), (Cream, Finish.Cloth) }).ToArray());

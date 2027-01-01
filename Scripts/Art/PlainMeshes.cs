@@ -88,6 +88,8 @@ namespace Hearthwick.Art
         /// <summary>The vertices of what is done and not handed over yet (some 60 bytes each).</summary>
         static long held;
         const long Most = 1_000_000;
+        /// <summary>Somebody plays: then the frames do the handing over, a little each, and what comes in a burst waits its turn.</summary>
+        static bool Playing => Core.GameWorld.Current is { Ready: true, Loading: false };
         /// <summary>How many meshes got simpler versions, and what giving them took the main thread (MCP world_perf).</summary>
         public static int Given;
         public static double Ms;
@@ -99,7 +101,10 @@ namespace Hearthwick.Art
             todo.Enqueue(new Job { Mesh = new(mesh), Parts = parts });
             if (Volatile.Read(ref working) < Workers) { Interlocked.Increment(ref working); Task.Run(Work); }
             // (while the game starts the frames do not come: no more than so much is held till they do)
-            if (Volatile.Read(ref held) > Most) Apply(double.MaxValue);
+            // (in play all of it at once stood still for half a second on a slow driver: two thousand buffers; far too much of it goes faster)
+            long waits = Volatile.Read(ref held);
+            if (waits > Most && !Playing) Apply(double.MaxValue);
+            else if (waits > Most * 5) Apply(3.0);
         }
 
         static void Free(List<Part> parts) { foreach (var p in parts) p.Free(); }
@@ -120,6 +125,9 @@ namespace Hearthwick.Art
             catch (Exception e) { GD.PushError(e.ToString()); }
             finally { Interlocked.Decrement(ref working); }
         }
+
+        /// <summary>A frame's share of it, more when much is waiting.</summary>
+        public static void Step() => Apply(Volatile.Read(ref held) > Most ? 3.0 : 1.5);
 
         /// <summary>Hands over the versions that are done, for at most ms (main thread).</summary>
         public static void Apply(double ms)

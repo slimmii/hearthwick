@@ -187,11 +187,8 @@ namespace Hearthwick.Dwarves
         {
             if (c.Node == null)
             {
-                if (cartMesh == null)
-                {
-                    var b = HoldMeshes.City(); HoldMeshes.RideCart(b); cartMesh = b.ToMesh();
-                    b = HoldMeshes.City(); HoldMeshes.CartWheels(b); axleMesh = b.ToMesh();
-                }
+                // (made with the rest of the mine: a frame or two)
+                if (cartMesh == null || axleMesh == null) return;
                 MeshInstance3D Part(Mesh m, Vector3 at) => new() { Mesh = m, Position = at, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 c.Node = new Node3D { Name = "Cart" };
                 c.Node.AddChild(Part(cartMesh, Vector3.Zero));

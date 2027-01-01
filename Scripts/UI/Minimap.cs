@@ -243,7 +243,7 @@ namespace Hearthwick.UI
                 if (v.Length() <= R - 9f)
                 {
                     if (p.Sign == MapSign.Player) others.Add((c + v, p));
-                    else inside.Next().Put(c + v, p.Sign, null);
+                    else inside.Next(MinimapMark.Key(p.Sign, null)).Put(c + v, p.Sign, null);
                     continue;
                 }
                 var at = v.Normalized() * R;
@@ -255,7 +255,7 @@ namespace Hearthwick.UI
             // (the farthest first, so the nearer are drawn over them, and the players' over the rest)
             onRim.Sort((a, b) => (a.Pin.Sign == MapSign.Player) != (b.Pin.Sign == MapSign.Player)
                 ? (a.Pin.Sign == MapSign.Player ? 1 : -1) : b.Pin.Metres.CompareTo(a.Pin.Metres));
-            foreach (var (at, pin) in onRim) rim.Next().Put(c + at, pin.Sign, pin.Tint, MinimapMark.Point.Out, at.Normalized());
+            foreach (var (at, pin) in onRim) rim.Next(MinimapMark.Key(pin.Sign, pin.Tint)).Put(c + at, pin.Sign, pin.Tint, MinimapMark.Point.Out, at.Normalized());
             // how far, inside the rim next to each sign: the players' first (who, and how far), then the nearest; one that
             // finds no room clear of those already written is moved up or down a line, or left out
             written.Clear();
@@ -279,8 +279,8 @@ namespace Hearthwick.UI
             // the other players, over every other sign, each with the way they face and their name under them
             foreach (var (at, p) in others)
             {
-                if (float.IsNaN(p.Yaw)) players.Next().Put(at, p.Sign, p.Tint);
-                else players.Next().Put(at, p.Sign, p.Tint, MinimapMark.Point.Faces, ToView(here.X - Mathf.Sin(p.Yaw), here.Z - Mathf.Cos(p.Yaw), 1f).Normalized());
+                if (float.IsNaN(p.Yaw)) players.Next(MinimapMark.Key(p.Sign, p.Tint)).Put(at, p.Sign, p.Tint);
+                else players.Next(MinimapMark.Key(p.Sign, p.Tint)).Put(at, p.Sign, p.Tint, MinimapMark.Point.Faces, ToView(here.X - Mathf.Sin(p.Yaw), here.Z - Mathf.Cos(p.Yaw), 1f).Normalized());
             }
             foreach (var (at, p) in others)
             {
@@ -313,19 +313,37 @@ namespace Hearthwick.UI
         }
 
         /// <summary>Pieces of a kind on a layer of their own, made as they are needed and kept: ask for one after the other
-        /// (each is drawn over those before it), then say that was all.</summary>
+        /// (each is drawn over those before it), then say that was all. Pieces that do not all look the same are asked for by what they
+        /// look like (a key): one that looks like it already is moved to its place in the row. Were they only handed out in turn, one
+        /// more mark at the front would have all those after it painted anew, some hundreds of buffers in one frame.</summary>
         sealed class Pool<T> where T : Node2D, new()
         {
             readonly Node2D layer;
             public readonly List<T> Made = new();
+            readonly List<int> keys = new();
             int used, showing;
 
             public Pool(Node parent) { layer = new Node2D(); parent.AddChild(layer); }
 
-            public T Next()
+            public T Next(int key = 0)
             {
-                if (used == Made.Count) { var t = new T(); layer.AddChild(t); Made.Add(t); }
-                if (used == showing) { Made[used].Visible = true; showing++; }
+                int k = used;
+                while (k < keys.Count && keys[k] != key) k++;
+                if (k == Made.Count)
+                {
+                    var t = new T { Modulate = Colors.Transparent };
+                    layer.AddChild(t); Made.Add(t); keys.Add(key);
+                }
+                if (k != used)
+                {
+                    var t = Made[k];
+                    Made.RemoveAt(k); keys.RemoveAt(k);
+                    Made.Insert(used, t); keys.Insert(used, key);
+                    layer.MoveChild(t, used);
+                    // (from among those that do not show: one more of them does now)
+                    if (k >= showing) { t.Modulate = Colors.White; showing++; }
+                }
+                else if (used >= showing) { Made[used].Modulate = Colors.White; showing++; }
                 return Made[used++];
             }
 
@@ -334,7 +352,8 @@ namespace Hearthwick.UI
 
             public void Done()
             {
-                while (showing > used) Made[--showing].Visible = false;
+                // (made clear, not hidden: what was hidden is painted anew when it shows again)
+                while (showing > used) Made[--showing].Modulate = Colors.Transparent;
                 used = 0;
             }
         }
@@ -354,6 +373,9 @@ namespace Hearthwick.UI
     internal sealed partial class MinimapMark : Node2D
     {
         public enum Point { None, Out, Faces }
+
+        /// <summary>What marks that look the same have in common.</summary>
+        public static int Key(MapSign s, Color? t) => t is Color c ? HashCode.Combine((int)s, c.ToRgba32()) : (int)s;
 
         MapSign sign = (MapSign)(-1);
         Color? tint;

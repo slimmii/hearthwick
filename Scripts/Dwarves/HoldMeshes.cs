@@ -135,10 +135,13 @@ namespace Hearthwick.Dwarves
         public static Vector3[] Solid(Action<MeshBuilder> shape)
         {
             // (the same on every graphics level)
-            var b = new MeshBuilder { Coarse = 1, Bevel = 0f };
+            var b = MeshBuilder.Lent();
+            b.Coarse = 1; b.Bevel = 0f;
             solid = true;
             try { shape(b); } finally { solid = false; }
-            return b.Faces();
+            var faces = b.Faces();
+            b.Release();
+            return faces;
         }
 
         /// <summary>The courses and blocks are this much larger where shapes are plain.</summary>

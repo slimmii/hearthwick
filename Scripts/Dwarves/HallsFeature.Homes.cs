@@ -82,7 +82,9 @@ namespace Hearthwick.Dwarves
             homesUp = !any;
             if (next == null) return;
             var model = next.Model;
-            waking.Add(new Waking { Lot = next, Revision = next.Revision, Made = Task.Run(() => BuildingMesher.Begin(model, false).Prepare()) });
+            // (a mesh a frame, or the card has a whole home of them to take in at once; who is in there already wants to see them)
+            bool hurry = PlayerIn && !Laid && best < 12f * 12f;
+            waking.Add(new Waking { Lot = next, Revision = next.Revision, Made = Task.Run(() => BuildingMesher.Begin(model, false).Prepare(gently: !hurry)) });
         }
 
         void Wake(LotNode l, BuildingMeshes made)
@@ -97,6 +99,7 @@ namespace Hearthwick.Dwarves
         {
             foreach (var l in Rooms.ToList()) if (IsInstanceValid(l) && l.Asleep) { Plug(l); yield return true; }
             while (StepFaces()) yield return true;
+            while (System.Array.Exists(faces, f => f.Making != null)) yield return StepFaces();
         }
 
         void Plug(LotNode l)
@@ -117,7 +120,7 @@ namespace Hearthwick.Dwarves
             public string Key;
             public MeshInstance3D Node;
             public StaticBody3D Body;
-            public Task<MeshBuilder> Making;
+            public Task<(Vector3[] Solid, MeshBuilder Mesh)> Making;
         }
         Face[] faces;
 
@@ -157,8 +160,12 @@ namespace Hearthwick.Dwarves
                 {
                     f.Making = null;
                     if (made.IsFaulted) GD.PushError("[halls] " + made.Exception);
-                    else if (made.Result is { IsEmpty: false } b)
+                    else
                     {
+                        if (f.Body == null) { f.Body = Block(f.Terrace); AddChild(f.Body); if (laid != null) Uncover(); }
+                        foreach (var ch in f.Body.GetChildren()) ch.QueueFree();
+                        f.Body.AddChild(new CollisionShape3D { Shape = World.Solids.Of(made.Result.Solid), Transform = City });
+                        if (made.Result.Mesh is not { IsEmpty: false } b) return true;
                         if (f.Node == null) { f.Node = new MeshInstance3D { Name = $"Rock{f.Terrace}{(f.Side < 0 ? "L" : "R")}", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; deep.AddChild(f.Node); if (laid != null) Uncover(); }
                         f.Node.Mesh = b.ToMesh();
                         return true;
@@ -169,10 +176,8 @@ namespace Hearthwick.Dwarves
                 if (key == f.Key || f.Making != null) continue;
                 f.Key = key;
                 var shape = Shape(f.Side, f.Terrace, carved);
-                if (f.Body == null) { f.Body = Block(f.Terrace); AddChild(f.Body); }
-                foreach (var ch in f.Body.GetChildren()) ch.QueueFree();
-                f.Body.AddChild(new CollisionShape3D { Shape = World.Solids.Of(HoldMeshes.Solid(shape)), Transform = City });
-                if (!unseen) f.Making = Task.Run(() => { var b = HoldMeshes.City(); shape(b); return b.Prepare(); });
+                bool seen = !unseen;
+                f.Making = Task.Run(() => (HoldMeshes.Solid(shape), seen ? HoldMeshes.CityPart(shape) : null));
                 return true;
             }
             return false;

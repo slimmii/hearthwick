@@ -233,21 +233,27 @@ namespace Hearthwick.Dwarves
         int chipAt, voiceAt;
         static Task<AudioStreamWav> pickSound, crumbleSound, gemSound;
 
-        void MakeFx()
+        IEnumerator<bool> fx;
+        /// <summary>Its nodes, one a frame; the marker comes last, and says that they are there.</summary>
+        IEnumerable<bool> MakeFx()
         {
-ShaderMaterial Flat(Color c) { var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/mine_mark.gdshader"), RenderPriority = 1 }; m.SetShaderParameter(Names.Of("tint"), c); return m; }
+            ShaderMaterial Flat(Color c) { var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/mine_mark.gdshader"), RenderPriority = 1 }; m.SetShaderParameter(Names.Of("tint"), c); return m; }
             markMat = Flat(new Color(1f, 0.86f, 0.5f, 0.75f)); crackMat = Flat(new Color(0.05f, 0.04f, 0.05f, 0.85f));
             MeshInstance3D Node(string name, Mesh m, Material mat) => new() { Name = name, Mesh = m, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
-            below.AddChild(marker = Node("Marker", MineRock.Marker(), markMat));
             cracked = new[] { MineRock.Cracks(0.25f), MineRock.Cracks(0.55f), MineRock.Cracks(0.9f) };
             below.AddChild(cracks = Node("Cracks", cracked[0], crackMat));
+            yield return true;
             for (int i = 0; i < chips.Length; i++)
+            {
                 below.AddChild(chips[i] = new CpuParticles3D
                 {
                     Emitting = false, OneShot = true, Amount = 12, Lifetime = 0.8f, Explosiveness = 0.95f, Randomness = 0.6f, LocalCoords = false, Mesh = HallsFeature.Chip, Spread = 50f, InitialVelocityMin = 1.4f, InitialVelocityMax = 4f,
                     Gravity = new Vector3(0f, -9.8f, 0f), ScaleAmountMin = 0.35f, ScaleAmountMax = 1.1f, AngularVelocityMin = -400f, AngularVelocityMax = 400f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 });
+                yield return true;
+            }
             for (int i = 0; i < voices.Length; i++) below.AddChild(voices[i] = new AudioStreamPlayer3D { Name = "Voice" + i, UnitSize = 5f, MaxDistance = 60f });
+            below.AddChild(marker = Node("Marker", MineRock.Marker(), markMat));
         }
 
         void Sound(ref Task<AudioStreamWav> what, Func<float[]> render, Vector3 at, float pitch, float loud)
@@ -311,7 +317,7 @@ ShaderMaterial Flat(Color c) { var m = new ShaderMaterial { Shader = GD.Load<Sha
         void StepGear(float dt)
         {
             if (unseen) return;
-            if (marker == null) { if (!Built) return; MakeFx(); }
+            if (marker == null) { if (Built) (fx ??= MakeFx().GetEnumerator()).MoveNext(); return; }
             // the block it would hit
             bool mark = target >= 0 && PlayerIn;
             if (marker.Visible != mark) marker.Visible = mark;
@@ -341,7 +347,7 @@ ShaderMaterial Flat(Color c) { var m = new ShaderMaterial { Shader = GD.Load<Sha
                     if (who.Rig == null || p.Y > -1.2f && !(Running && InCage(p)) || !MP.Holds(p.X, p.Y, p.Z, 1f)) continue;
                     if (!gears.TryGetValue(who, out var g))
                     {
-                        if (pickMesh == null) { var b = HoldMeshes.City(); HoldMeshes.Pickaxe(b); pickMesh = b.ToMesh(); }
+                        if (pickMesh == null) continue;   // (made with the rest of the mine: a frame or two)
                         gears[who] = g = new Gear { Rig = who.Rig, Pick = new MeshInstance3D { Name = "Pick", Mesh = pickMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off } };
                         g.Lamp = new OmniLight3D { Name = "Lantern", LightColor = Palette.Hex("#ffd59a"), OmniRange = 9.5f, OmniAttenuation = 1.2f, ShadowEnabled = false, LightSpecular = 0.5f, DistanceFadeEnabled = true, DistanceFadeBegin = 30f, DistanceFadeLength = 8f };
                         AddChild(g.Pick); AddChild(g.Lamp);

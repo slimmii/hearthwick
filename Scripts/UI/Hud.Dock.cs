@@ -38,14 +38,33 @@ namespace Hearthwick.UI
             if (sig != dockSig)
             {
                 dockSig = sig;
-                UiTheme.Clear(dock);
-                if (deeds) dock.AddChild(new DockButton(PlayerAction.Page(GameInput.CycleFocus, Loc.T("Actions"), "wheel", 0), Expanded, () => wheel.Toggle()));
-                foreach (var a in pages) dock.AddChild(new DockButton(a, Expanded, () => GameInput.Tap(a.Inputs[0])));
+                int n = 0;
+                if (deeds) Put(n++, PlayerAction.Page(GameInput.CycleFocus, Loc.T("Actions"), "wheel", 0), () => wheel.Toggle());
+                foreach (var a in pages) Put(n++, a, () => GameInput.Tap(a.Inputs[0]));
+                while (dockSigs.Count > n) { dockSigs.RemoveAt(n); Drop(n); }
                 dock.ResetSize();
             }
             var vs = GetViewportRect().Size;
             dock.Position = vs - dock.Size - new Vector2(Margin, Margin);
         }
+
+        /// <summary>What each button shows. One with nothing new to it stays as it is: all ten made anew for one more new thing in the
+        /// journal are a few hundred buffers in one frame.</summary>
+        readonly List<int> dockSigs = new();
+        readonly List<PlayerAction> one = new();
+
+        void Put(int at, PlayerAction a, Action press)
+        {
+            one.Clear(); one.Add(a);
+            int sig = PlayerAction.Sig(one, Expanded);
+            if (at < dockSigs.Count) { if (dockSigs[at] == sig) return; Drop(at); dockSigs[at] = sig; }
+            else dockSigs.Add(sig);
+            var b = new DockButton(a, Expanded, press);
+            dock.AddChild(b);
+            dock.MoveChild(b, at);
+        }
+
+        void Drop(int at) { var old = dock.GetChild(at); dock.RemoveChild(old); old.QueueFree(); }
 
         /// <summary>A page's button: a disc with its icon, its key under it.</summary>
         sealed partial class DockButton : Control

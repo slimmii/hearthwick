@@ -1055,7 +1055,7 @@ README.md has the overview, controls and the extension points.
   list themselves). It is all laid out for 1600 x 900 units and scaled to the window and the player's choice
   (`UI/UiScale.cs`, `--ui-scale=1.4`): the interface's units are not window pixels, so whoever injects a pointer goes
   through `UiScale.ToWindow`. Look at a change at `--resolution 1280x720`, at `--ui-scale=1.4` and with `--lang=nl`.
-- **Nothing of the interface is drawn anew every frame** (`QueueRedraw` in `_Process`): every polyline, circle and polygon of a `_Draw` is a mesh of
+- **Nothing of the interface is drawn anew every frame** (`QueueRedraw` in `_Process`), nor all of it because one thing changed: every polyline, circle and polygon of a `_Draw` is a mesh of
   its own to the renderer, two buffers made and thrown away a frame. On the RTX 2060 that is a few ms; with a
   driver slowed down to 0.25 ms a buffer a slip of the journal (650 of them) came to 5.5 frames a second, as was seen on an AMD mini PC (never measured there). Paint a layer once (`MinimapPiece`), then move, turn, stretch, fade or hide it
   (the town's name: `Hud.Banner`), or let a shader show more and more of it (the journal's pencil: all strokes of a drawing are one mesh, `Pencil.Flush`,
@@ -1063,7 +1063,8 @@ README.md has the overview, controls and the extension points.
   draws a `Control` anew when it is turned or scaled, a `Node2D` (`MinimapPiece`) not: what turns is one of those. The same holds in the world: a mesh made every frame is
   two buffers too, so a led animal's rope is one mesh on bones (`HerdingFeature.NewRope`), a fishing line a ribbon its shader hangs (`fishing_line.gdshader`). What was hidden is painted anew when it is shown
   again, all of it: what comes and goes with every page is made clear instead (`MinimapView.On`), which the renderer skips. A page keeps its rows and tells them what changed
-  (`ShopScreen.Row`), rather than put itself together anew at every press; a picture repeated on it (`CoinIcon`) is one texture, never circles. Lots that come near hand their meshes over one a frame (`LotNode.Fetch`, `gently`).
+  (`ShopScreen.Row`), rather than put itself together anew at every press; a picture repeated on it (`CoinIcon`) is one texture, never circles. So do the dock (a button is made anew only when what it
+  shows changes) and the minimap (a mark is asked for by what it looks like, `Pool.Next(key)`, and moved to its place in the row: one more mark leaves the others as they are). Lots that come near hand their meshes over one a frame (`LotNode.Fetch`, `gently`).
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
   shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,
@@ -1076,6 +1077,10 @@ README.md has the overview, controls and the extension points.
 - **No stalls in play** (`World/Hitches.cs`): a mesh made while one plays is built off the main thread (`Art/Baked.cs`, or a
   `Task` and `MeshBuilder.Prepare`, which shades the creases on that thread), only `ToMesh` and the nodes on it, a part a
   frame (`SeaRuinsFeature`, `SeaGardenFeature`, `SeaCreaturesFeature`); what a place needs is ready before one gets there.
+  *Count what is handed to the card, not only the milliseconds*: a mesh surface is some four to eight buffers, and a slow driver takes its time over each. So a mesh goes over
+  once, with its simpler versions in it (`MeshBuilder.PrepareAll` on the worker; else they follow, `PlainMeshes.Step`, a few a frame, never all at once while one plays); a mesh made on
+  a worker is still handed over by the main thread, so make few a frame: `CharacterRig.MakeSome` for a person's parts, `MeshBuilder.MakeAhead` (made now, given by the next `ToMesh`) for the
+  pieces of a thing, `HoldMeshes.CityPart` for a part of Emberhold's city.
   A string passed every frame where Godot wants a `StringName` (shader and instance parameters, input actions) goes
   through `Names.Of`: each conversion leaves a native object to finalise, and they made the collector stop the game
   for 20 ms every few seconds. So does what the engine answers with a Dictionary: a ray cast every frame goes through

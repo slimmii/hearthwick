@@ -66,7 +66,12 @@ namespace Hearthwick.Dwarves
             Node3D Of(Action<MeshBuilder> shape, Node3D to, Transform3D at, string name)
             {
                 var n = new Node3D { Name = name, Transform = at };
-                if (!unseen) { var b = HoldMeshes.City(); shape(b); n.AddChild(new MeshInstance3D { Mesh = b.ToMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); }
+                if (!unseen)
+                {
+                    var m = new MeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    n.AddChild(m);
+                    ahead.Add(new() { Shape = shape, To = mesh => m.Mesh = mesh });
+                }
                 to.AddChild(n);
                 return n;
             }
@@ -77,7 +82,8 @@ namespace Hearthwick.Dwarves
             cut = Of(HoldMeshes.Cut, yard, Transform3D.Identity, "Cut"); cut.Visible = false;
             if (!unseen) cage.AddChild(new OmniLight3D { Position = new Vector3(0f, 2.2f, 0f), LightColor = Palette.Hex("#ffc27a"), LightEnergy = 1.5f, OmniRange = 7f, ShadowEnabled = false, LightSpecular = 0.4f });
             cageBody = new StaticBody3D { Name = "CageBody", CollisionLayer = Terrain.LayerProp, CollisionMask = 0 };
-            cageBody.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = HoldMeshes.Solid(HoldMeshes.Cage), BackfaceCollision = true }, Transform = new Transform3D(turned, Vector3.Zero) });
+            // (its faces are made with the shaft's: MakeSolid)
+            cageBody.AddChild(cageShape = new CollisionShape3D { Transform = new Transform3D(turned, Vector3.Zero) });
             AddChild(cageBody);
             for (int end = 0; end < 2; end++)
             {
@@ -98,6 +104,12 @@ namespace Hearthwick.Dwarves
             {
                 AudioStreamPlayer3D Player(string name) => new() { Name = name, UnitSize = 7f, MaxDistance = 90f, Position = new Vector3(0f, 1.5f, 0f) };
                 cage.AddChild(rumble = Player("Rumble")); yard.AddChild(ding = Player("Ding"));
+            }
+            if (!unseen)
+            {
+                ahead.Add(new() { Shape = HoldMeshes.RideCart, To = m => cartMesh ??= m });
+                ahead.Add(new() { Shape = b => HoldMeshes.CartWheels(b), To = m => axleMesh ??= m });
+                ahead.Add(new() { Shape = b => HoldMeshes.Pickaxe(b), To = m => pickMesh ??= m });
             }
             PlaceLift(0f);
         }

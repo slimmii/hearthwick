@@ -63,6 +63,7 @@ namespace Hearthwick.Villagers
             {
                 var (who, look, made) = rising[i];
                 if (!made.IsCompleted) continue;
+                if (!made.IsFaulted && !CharacterRig.MakeSome(made.Result)) break;
                 rising.RemoveAt(i);
                 if (made.IsFaulted) GD.PushError("[residents] " + made.Exception);
                 // (gone, or somebody else by now: next time)

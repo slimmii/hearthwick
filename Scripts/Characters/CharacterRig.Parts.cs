@@ -36,9 +36,20 @@ namespace Hearthwick.Characters
             return Task.Run(() =>
             {
                 var made = new Dictionary<string, MeshBuilder>();
-                foreach (var p in parts) made[p] = BuildPart(p, a).Prepare();
+                foreach (var p in parts) made[p] = BuildPart(p, a).PrepareAll();
                 return made;
             });
+        }
+
+        /// <summary>Makes the meshes of what Bake made, so many as a frame can spare (one at least), for the Build to come: all of somebody at
+        /// once is a hundred buffers. Are they all made?</summary>
+        public static bool MakeSome(Dictionary<string, MeshBuilder> parts, double ms = 2.5)
+        {
+            if (PlainMeshes.Unseen) return true;
+            long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            foreach (var b in parts.Values)
+                if (b.MakeAhead() && System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds >= ms) return false;
+            return true;
         }
 
         /// <summary>Builds the look of `a` from the parts Bake made of it.</summary>

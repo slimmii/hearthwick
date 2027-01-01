@@ -38,13 +38,14 @@ namespace Hearthwick.Art
         readonly bool lent;
 
         /// <summary>A builder that builds in lists others have used, for what is made in play again and again. Whoever has all they want of it
-        /// Releases it; nobody may count on what it built after that.</summary>
+        /// Releases it; nobody may count on what it built after that but for what PrepareAll made of it.</summary>
         public static MeshBuilder Lent(Material mat = null) => new(mat, true);
 
         /// <summary>Gives a Lent builder's lists back (any thread): it is empty from here on, but for what PrepareAll made of it.</summary>
         public void Release()
         {
             if (!lent || traced) return;
+            if (prepared != null || ahead != null) (leftV, leftT) = (VertexCount, TriangleCount);
             foreach (var s in surfs.Values)
             {
                 long room = s.Room;
@@ -138,8 +139,10 @@ namespace Hearthwick.Art
 
         int Less(int n, int min) => Coarse > 1 ? Math.Max(min, (n + Coarse - 1) / Coarse) : n;
 
-        public int VertexCount { get { int n = 0; foreach (var s in surfs.Values) n += s.V.Count; return n; } }
-        public int TriangleCount { get { int n = 0; foreach (var s in surfs.Values) n += s.I.Count / 3; return n; } }
+        /// <summary>What was in it when it was Released with its mesh still to come.</summary>
+        int leftV, leftT;
+        public int VertexCount { get { int n = leftV; foreach (var s in surfs.Values) n += s.V.Count; return n; } }
+        public int TriangleCount { get { int n = leftT; foreach (var s in surfs.Values) n += s.I.Count / 3; return n; } }
         public bool IsEmpty => VertexCount == 0;
         /// <summary>How far before z = 0 what is built so far comes at height y (its foremost point near the middle).</summary>
         public float FrontAt(float y, float within = 0.02f, float wide = 0.05f)
@@ -1002,8 +1005,19 @@ namespace Hearthwick.Art
             return r;
         }
 
+        /// <summary>Makes the mesh now, for the ToMesh to come: so what somebody is put together of can be made over a few frames
+        /// (main thread). Was there anything left to make?</summary>
+        public bool MakeAhead()
+        {
+            if (ahead != null || IsEmpty) return false;
+            ahead = ToMesh();
+            return true;
+        }
+        ArrayMesh ahead;
+
         public ArrayMesh ToMesh(ArrayMesh into = null)
         {
+            if (into == null && ahead is { } done) { ahead = null; return done; }
             ShadeCreases();
             var mesh = into ?? new ArrayMesh();
             if (into != null) mesh.ClearSurfaces();
@@ -1103,13 +1117,16 @@ namespace Hearthwick.Art
         /// <summary>All triangles as a flat face list (a ConcavePolygonShape3D's faces).</summary>
         public Vector3[] Faces()
         {
-            var f = new List<Vector3>();
+            int n = 0;
+            foreach (var m in order) n += surfs[m].I.Count;
+            var f = new Vector3[n];
+            n = 0;
             foreach (var m in order)
             {
                 var s = surfs[m];
-                foreach (int i in s.I) f.Add(s.V[i]);
+                foreach (int i in s.I) f[n++] = s.V[i];
             }
-            return f.ToArray();
+            return f;
         }
     }
 }

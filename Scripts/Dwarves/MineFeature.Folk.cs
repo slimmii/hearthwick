@@ -92,6 +92,7 @@ namespace Hearthwick.Dwarves
                 // (without a screen there is nothing to bake: they are built where they stand)
                 baking ??= System.Array.ConvertAll(Folk, m => CharacterRig.Bake(m.Look));
                 if (!baking[folkPut].IsCompleted) return;
+                if (!baking[folkPut].IsFaulted && !CharacterRig.MakeSome(baking[folkPut].Result)) return;
                 var who = Folk[folkPut];
                 if (!baking[folkPut].IsFaulted) who.Baked = baking[folkPut].Result;
                 AddChild(who);
