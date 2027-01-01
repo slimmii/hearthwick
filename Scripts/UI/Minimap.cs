@@ -27,7 +27,7 @@ namespace Hearthwick.UI
         /// <summary>0 near, 1 far, 2 off.</summary>
         public int Mode { get; private set; }
         public float Range => Ranges[Math.Min(Mode, Ranges.Length - 1)];
-        public bool Shown => view != null && view.Visible;
+        public bool Shown => view != null && view.On;
 
         public void Init(GameWorld w)
         {
@@ -68,7 +68,7 @@ namespace Hearthwick.UI
             var hud = UiRoot.Instance.Hud;
             bool show = Mode < 2 && world.Mode == GameMode.Play && hud.ShowHud && !hud.PageOpen() && world.Player.ControlsEnabled
                 && DisplayServer.GetName() != "headless";
-            view.Visible = show;
+            view.On = show;
             MinimapView.Bottom = show ? MinimapView.Reach : 0f;
             if (show) view.Refresh(dt);
         }
@@ -101,6 +101,10 @@ namespace Hearthwick.UI
         /// <summary>How far down the window the minimap reaches while it shows (px), else 0: what goes in the top right
         /// corner keeps under it (the journal's slips).</summary>
         public static float Bottom;
+        /// <summary>Whether it is on the screen. It is made clear, which the renderer skips, and not hidden: what was hidden is painted anew when it comes
+        /// back (Godot does so with everything), and that was hundreds of meshes each time a page closed.</summary>
+        public bool On { get => on; set { if (on != value) { on = value; Modulate = value ? Colors.White : Colors.Transparent; } } }
+        bool on;
         /// <summary>The marks' signs, against the map's.</summary>
         public const float Sign = 0.8f;
         /// <summary>How many marks on the rim say how far off they are.</summary>
@@ -135,6 +139,7 @@ namespace Hearthwick.UI
         public override void _Ready()
         {
             font = GetThemeDefaultFont();
+            Modulate = Colors.Transparent;
             all = new Node2D { Name = "All", Visible = false };
             AddChild(all);
             MinimapPiece Add(Action<MinimapPiece> paint, Material mat = null)
@@ -201,7 +206,7 @@ namespace Hearthwick.UI
         }
 
         /// <summary>(The world stands still behind the menu, and the feature with it: the map steps aside as the plaque does.)</summary>
-        public override void _Process(double delta) { if (Visible && GetTree().Paused) Visible = false; }
+        public override void _Process(double delta) { if (On && GetTree().Paused) On = false; }
 
         void Lay(Texture2D tex)
         {

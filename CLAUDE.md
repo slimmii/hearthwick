@@ -1061,7 +1061,9 @@ README.md has the overview, controls and the extension points.
   (the town's name: `Hud.Banner`), or let a shader show more and more of it (the journal's pencil: all strokes of a drawing are one mesh, `Pencil.Flush`,
   and `Shaders/pencil.gdshader` shows as much as the lead goes: `Inked`; a climber's or diver's breath: `UI/BreathRing.cs`, `breath.gdshader`). Godot
   draws a `Control` anew when it is turned or scaled, a `Node2D` (`MinimapPiece`) not: what turns is one of those. The same holds in the world: a mesh made every frame is
-  two buffers too, so a led animal's rope is one mesh on bones (`HerdingFeature.NewRope`), a fishing line a ribbon its shader hangs (`fishing_line.gdshader`). Lots that come near hand their meshes over one a frame (`LotNode.Fetch`, `gently`).
+  two buffers too, so a led animal's rope is one mesh on bones (`HerdingFeature.NewRope`), a fishing line a ribbon its shader hangs (`fishing_line.gdshader`). What was hidden is painted anew when it is shown
+  again, all of it: what comes and goes with every page is made clear instead (`MinimapView.On`), which the renderer skips. A page keeps its rows and tells them what changed
+  (`ShopScreen.Row`), rather than put itself together anew at every press; a picture repeated on it (`CoinIcon`) is one texture, never circles. Lots that come near hand their meshes over one a frame (`LotNode.Fetch`, `gently`).
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
   shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,

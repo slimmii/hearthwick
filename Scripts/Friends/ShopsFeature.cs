@@ -55,11 +55,16 @@ namespace Hearthwick.Friends
     public sealed partial class ShopsFeature : Node3D, IGameFeature, IMapMarks, IMcpState
     {
         const float Sight = 230f;
+        /// <summary>How near one comes before the page's pictures are made (m).</summary>
+        const float Near = 9f;
+        static bool Blind => World.Sight.Blind || AgentMode.Active;
         GameWorld world;
         readonly List<(ShopKeeper Who, OmniLight3D Lantern)> shops = new();
         ShopScreen screen;
         bool controlsWere = true, pointerWas;
         int chat;
+        /// <summary>The stall whose page has all its pictures, and for which bag.</summary>
+        (ShopKeeper, BagSize) ready;
 
         public Bag Bag => world.Feature<BagFeature>()?.Bag;
         public bool IsOpen => screen != null && screen.Visible;
@@ -151,6 +156,7 @@ namespace Hearthwick.Friends
                 screen = new ShopScreen { Name = "Shop", Feature = this };
                 UiRoot.Instance.AddScreen(screen);
             }
+            ShopKeeper by = null;
             foreach (var (k, lantern) in shops)
             {
                 float far = world.Cam?.Camera is Camera3D cam ? cam.GlobalPosition.DistanceTo(k.GlobalPosition) : 0f;
@@ -158,9 +164,16 @@ namespace Hearthwick.Friends
                 if (k.Visible != show) k.Visible = show;
                 k.Rig.Animate = far < 100f;
                 lantern.Visible = show && world.Time.Night > 0.3f;
-                if (show) k.Step(dt, world);
+                if (!show) continue;
+                k.Step(dt, world);
+                if (k.Position.DistanceSquaredTo(world.Player.GlobalPosition) < Near * Near) by = k;
             }
-            if (!IsOpen) return;
+            if (!IsOpen)
+            {
+                // (whoever walks up to a stall finds its pictures ready: one a frame, for the one they stand by)
+                if (by != null && screen != null && !Blind && world.Mode == GameMode.Play && ready != (by, Bag?.Size) && !screen.Prepare(by)) ready = (by, Bag?.Size);
+                return;
+            }
             if (world.Mode != GameMode.Play || world.Player.Fainted) Close();
             else world.InteractUsed = true;
         }

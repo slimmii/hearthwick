@@ -2,6 +2,8 @@
 // costs and how many are in the bag; on the right the one picked: its picture, what kind of thing it is and who would like it (or
 // what it does in a dish), and the button to buy one (E). Over it the purse; under it that the other gift of each kind is sold in another town. W / S or a click
 // pick, Esc closes. The player stands still; the game goes on.
+// The rows are made once for what a shop sells and from then on only told what changed (Row), the pictures while one walks up (Prepare): a page
+// put together anew at every press was hundreds of meshes to the renderer.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -68,10 +70,10 @@ namespace Hearthwick.Friends
             scroll = new ScrollContainer { CustomMinimumSize = new Vector2(440, 590), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill };
             list = UiTheme.VBox(5);
             list.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            var rows = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            rows.AddThemeConstantOverride("margin_right", 8);
-            rows.AddChild(list);
-            scroll.AddChild(rows);
+            var edge = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            edge.AddThemeConstantOverride("margin_right", 8);
+            edge.AddChild(list);
+            scroll.AddChild(edge);
             body.AddChild(scroll);
             detail = UiTheme.VBox(10);
             card = UiTheme.Panel(detail, UiTheme.Box(Paper, Line, 2, 14, 14, 0));
@@ -122,6 +124,36 @@ namespace Hearthwick.Friends
         }
 
         string[] Wares => Feature.WaresOf(With);
+
+        /// <summary>A bit of this shop's page, made before it is asked for: a picture, or a row; false when all is there.</summary>
+        public bool Prepare(ShopKeeper k)
+        {
+            var wares = Feature.WaresOf(k);
+            foreach (var id in wares)
+                if (!pictures.Has(id)) { pictures.Of(id); return true; }
+            List(wares);
+            if (rows.Count == listed.Length) return false;
+            NextRow();
+            return true;
+        }
+
+        /// <summary>What the rows are of: begins them anew when that is something else.</summary>
+        void List(string[] wares)
+        {
+            if (wares.AsSpan().SequenceEqual(listed)) return;
+            listed = wares;
+            rows.Clear();
+            UiTheme.Clear(list);
+        }
+
+        void NextRow()
+        {
+            static string Part(string id) => BagSizes.Get(id) != null ? Loc.T("A bigger bag") : Recipes.Herbs.Has(id) ? Loc.T("Herbs to cook with") : id == BagItems.GlassBottle ? Loc.T("Handy things") : Loc.T("Gifts");
+            int i = rows.Count;
+            string part = Part(listed[i]);
+            if (i == 0 || part != Part(listed[i - 1])) list.AddChild(UiTheme.Section(part));
+            rows.Add(new Row(this, ShopsFeature.Ware(listed[i])));
+        }
 
         public void Open(ShopKeeper k)
         {
@@ -197,52 +229,76 @@ namespace Hearthwick.Friends
             shownRev = Feature.Bag.Revision;
             title.Text = Loc.F("{0}'s gifts and herbs", With.Spot.Name);
             sub.Text = With.Spot.Town.Name;
-            UiTheme.Clear(list);
-            string over = null;
-            foreach (var id in Wares)
-            {
-                string part = BagSizes.Get(id) != null ? Loc.T("A bigger bag") : Recipes.Herbs.Has(id) ? Loc.T("Herbs to cook with") : id == BagItems.GlassBottle ? Loc.T("Handy things") : Loc.T("Gifts");
-                if (part != over) list.AddChild(UiTheme.Section(over = part));
-                var row = RowOf(ShopsFeature.Ware(id));
-                list.AddChild(row);
-                if (id == Selected) Callable.From(() => { if (IsInstanceValid(row) && row.IsInsideTree()) scroll.EnsureControlVisible(row); }).CallDeferred();
-            }
+            List(Wares);
+            while (rows.Count < listed.Length) NextRow();
+            foreach (var r in rows) r.Tell(this);
+            if (rows.Find(r => r.Item.Id == Selected)?.Panel is Control row) Callable.From(() => { if (IsInstanceValid(row) && row.IsInsideTree()) scroll.EnsureControlVisible(row); }).CallDeferred();
+            var now = (Selected, Low, Selected == null ? null : Feature.Problem(Selected), Feature.Bag.Size);
+            if (now == detailed) return;
+            detailed = now;
             UiTheme.Clear(detail);
             card.Visible = Selected != null;
             if (Selected != null) Detail(ShopsFeature.Ware(Selected));
         }
+        string[] listed = [];
+        readonly List<Row> rows = new();
+        /// <summary>What the card on the right was made for.</summary>
+        (string, bool, string, BagSize) detailed;
 
         /// <summary>How much more than one's own a bag holds, in apples: what everybody has carried.</summary>
         string Holds(BagSize s) { var apple = BagItems.All.Get(BagItems.Apple); return Loc.F("holds {0} apples, yours {1}", s.Holds(apple), Feature.Bag.Holds(apple)); }
 
-        Control RowOf(BagItem item)
+        /// <summary>A thing on the list: made once, then told whether it is the one picked, can be bought and how many one has.</summary>
+        sealed class Row
         {
-            bool on = item.Id == Selected, can = Feature.Problem(item.Id) == null;
-            var row = UiTheme.HBox(10);
-            row.AddChild(Framed(Picture(item.Id, 38), 2));
-            var names = UiTheme.VBox(-4);
-            names.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            names.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            names.AddChild(Bold(Loc.T(item.Name), 18, can ? UiTheme.Ink : Poor));
-            int have = Feature.Bag.Count(item.Id);
-            var what = UiTheme.Label(BagSizes.Get(item.Id) is BagSize s ? Holds(s) : have > 0 ? Loc.F("{0} in your bag", have) : Recipes.Herbs.Get(item.Id) is Herb h ? Loc.T(Meals.Called(h.Boost)) : Gifts.KindOf(item) is GiftKind kind ? Loc.T(Gifts.Called(kind)) : item.Id == BagItems.GlassBottle ? Loc.T("to keep something in") : "", 14, UiTheme.Brown);
-            what.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            names.AddChild(what);
-            row.AddChild(names);
-            row.AddChild(Coin(22));
-            var price = Bold(item.Cost.ToString(), 20, can ? UiTheme.Ink : Poor);
-            price.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            price.CustomMinimumSize = new Vector2(44, 0);
-            row.AddChild(price);
-            row.AddChild(new Control { CustomMinimumSize = new Vector2(2, 0) });
-            var p = UiTheme.Panel(row, UiTheme.Box(on ? Pick : Paper, on ? UiTheme.Accent : Line, on ? 3 : 2, 12, 3, 0));
-            p.MouseFilter = MouseFilterEnum.Stop;
-            p.MouseDefaultCursorShape = CursorShape.PointingHand;
-            foreach (var c in row.GetChildren()) if (c is Control k) k.MouseFilter = MouseFilterEnum.Ignore;
-            row.MouseFilter = MouseFilterEnum.Ignore;
-            string id = item.Id;
-            p.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) Select(id); };
-            return p;
+            static StyleBox plain, picked;
+            public readonly BagItem Item;
+            public readonly PanelContainer Panel;
+            readonly Label name, what, price;
+            bool on, can = true;
+
+            public Row(ShopScreen page, BagItem item)
+            {
+                Item = item;
+                plain ??= UiTheme.Box(Paper, Line, 2, 12, 3, 0);
+                picked ??= UiTheme.Box(Pick, UiTheme.Accent, 3, 12, 3, 0);
+                var row = UiTheme.HBox(10);
+                row.AddChild(Framed(page.Picture(item.Id, 38), 2));
+                var names = UiTheme.VBox(-4);
+                names.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                names.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                names.AddChild(name = Bold(Loc.T(item.Name), 18, UiTheme.Ink));
+                what = UiTheme.Label("", 14, UiTheme.Brown);
+                what.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+                names.AddChild(what);
+                row.AddChild(names);
+                row.AddChild(Coin(22));
+                price = Bold(item.Cost.ToString(), 20, UiTheme.Ink);
+                price.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                price.CustomMinimumSize = new Vector2(44, 0);
+                row.AddChild(price);
+                row.AddChild(new Control { CustomMinimumSize = new Vector2(2, 0) });
+                Panel = UiTheme.Panel(row, plain);
+                Panel.MouseFilter = MouseFilterEnum.Stop;
+                Panel.MouseDefaultCursorShape = CursorShape.PointingHand;
+                foreach (var c in row.GetChildren()) if (c is Control k) k.MouseFilter = MouseFilterEnum.Ignore;
+                row.MouseFilter = MouseFilterEnum.Ignore;
+                Panel.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) page.Select(item.Id); };
+                page.list.AddChild(Panel);
+            }
+
+            public void Tell(ShopScreen page)
+            {
+                bool nowOn = Item.Id == page.Selected, nowCan = page.Feature.Problem(Item.Id) == null;
+                if (nowOn != on) Panel.AddThemeStyleboxOverride("panel", (on = nowOn) ? picked : plain);
+                if (nowCan != can)
+                {
+                    can = nowCan;
+                    foreach (var l in new[] { name, price }) l.AddThemeColorOverride("font_color", can ? UiTheme.Ink : Poor);
+                }
+                int have = page.Feature.Bag.Count(Item.Id);
+                what.Text = BagSizes.Get(Item.Id) is BagSize s ? page.Holds(s) : have > 0 ? Loc.F("{0} in your bag", have) : Recipes.Herbs.Get(Item.Id) is Herb h ? Loc.T(Meals.Called(h.Boost)) : Gifts.KindOf(Item) is GiftKind kind ? Loc.T(Gifts.Called(kind)) : Item.Id == BagItems.GlassBottle ? Loc.T("to keep something in") : "";
+            }
         }
 
         void Detail(BagItem item)
