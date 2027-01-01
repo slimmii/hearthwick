@@ -1027,6 +1027,9 @@ README.md has the overview, controls and the extension points.
   turned or hidden (`MinimapPiece`, kept in `Pool`s; the sheet is cut round and turned by `Shaders/minimap.gdshader`): to the
   renderer each circle and polygon painted this frame is a new mesh, and painting it all anew every frame took 1 to 2 ms. What
   else goes in the top right corner keeps under `MinimapView.Bottom`. MCP `game_state.minimap`.
+  The map itself (`UI/MapFeature.cs`, the halls' plans `.Halls.cs`) is layers of the same pieces (`MapCanvas`): `Step` moves what moves (the train, you) and asks for the
+  marks a few times a second; a layer is painted again only when what is on it changed (`Relaid`, `Another`, `Legend`). Never `QueueRedraw` it all every frame: that took 6 ms
+  of the processor at 4K.
 - **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud*.cs`): every key's meaning here and now is a
   `PlayerAction` yielded by whoever owns it (`IActionSource`: a feature, the thing in focus, the thing ridden;
   `Player/PlayerMoves.cs` for walking, swimming, ladders, cliffs). The slot says where it shows: `Focus` / `Context` in the
