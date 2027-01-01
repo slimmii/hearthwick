@@ -232,6 +232,7 @@ static partial class Program
         if (args.Contains("--carriages")) return CarriageYards(args, seed);
         if (args.Contains("--records")) return RecordPlaces(args, seed);
         if (args.Contains("--archery")) return ArcheryPlaces(args, seed);
+        if (args.Contains("--soaring")) return SoaringPlaces(args, seed);
         if (args.Contains("--friends"))
         {
             // the town shops: one in every town, where, what they sell, and what is wrong with them
@@ -425,6 +426,7 @@ static partial class Program
         CarriageChecks();
         RecordChecks();
         ArcheryChecks();
+        SoaringChecks();
         MoonChecks();
         SwapChecks();
         NotebookChecks();

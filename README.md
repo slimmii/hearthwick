@@ -127,7 +127,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | ` (left of the 1; ² on a Belgian keyboard) | run on by yourself, on a horse too, and along the road when you are on one: see below |
 | Space | jump; again in the air: a second jump with a front flip, or with the ground well below, the paraglider (in the water: climb out onto a dock or bank, or hop) |
-| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, buy, drive or get into a carriage, take a record, buy a bow and shoot a round at the archery range, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone, knock on the dwarves' gate, trade with another player |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, buy, drive or get into a carriage, take a record, challenge Falka to fly the farthest, buy a bow and shoot a round at the archery range, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone, knock on the dwarves' gate, trade with another player |
 | Tab | more than one thing in reach: E goes to the next one (the marker over it moves). Held (or tapped when there is nothing to choose between): the wheel with everything you can do anywhere |
 | X | give the tame dog in front of you a treat |
 | V | tell your dog in front of you to stay (V again: come along) |
@@ -403,6 +403,13 @@ faster than any horse in the meadows. Oriel is yours for good, comes when you wh
 shoot, and mind the wind on the streamer. Every ring of the target is worth coins, 1 for the white to 5 for the gold, and whoever hits more than
 Corwin and Aldith takes the purse as well (10, 25 or 50 coins). Arrows that hit come back to you, those that miss are gone. The best archers
 are on the board beside the booth.
+
+**Who flies the farthest?** On the summit of the highest peak, beside the cable car's station, Falka has built a platform out over the drop, and
+challenges whoever comes by to a contest. You both leap off with a racing wing; on the way stand columns of rising air (pale threads of light): each lifts you
+once, and the higher you are, the farther you get. Steer with W A S D; the speed bar (Shift) costs height. Whoever comes down the farthest from the
+platform has won. Every 100 metres are worth a coin and the winner takes 15, 30 or 60 on top: the *Gosling's Flight* is friendly, the *Falcon's* and the
+*Eagle's* (each opens when the one before it is won) have narrower columns that wander, and a better Falka. Afterwards T takes you back up with
+her, for another. The farthest flights hang on the board there, for everybody in the world.
 
 **The cable car** runs from a station at the foot of the mountains (a lane through the woods leads to it from the
 nearest road; the map draws it as a dashed line) up to the summit of the highest peak, over timber towers where the
@@ -721,6 +728,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | carriages: the kinds and prices, how they follow the horse, the cartwright's yard | `Scripts/Carriages/Model/` (`CarriageMeshes*.cs`, `CartwrightMeshes.cs` for the looks) |
 | records: the races, the coins, where the keeper and the rings stand, the prize horse (`Scripts/Horses/HorsesFeature.Prize.cs`) | `Scripts/Records/Model/` (`RecordKinds.cs` a new record, `RecordBook.cs` the book and the coins, `TownRings.cs`); how a try goes is a `RecordRun` (`RecordRun.cs`) |
 | archery: the rounds, the prices, how an arrow flies, where the range lies | `Scripts/Archery/Model/` (`ArcheryKinds.cs` a new round or price, `ArrowFlight.cs`, `ArcherySpot.cs`) |
+| the gliding contest: the flights, what they pay, the rising air, how well Falka flies | `Scripts/Soaring/Model/` (`SoarKinds.cs` a new flight or price, `SoarAir.cs`, `SoarRival.cs`, `SoarSpot.cs`) |
 | the cable car: where its line runs and its towers stand, the cabins' timetable | `Scripts/CableCar/Model/CableLine.cs` (`CableCarMeshes.cs` for the looks) |
 | village clutter, fences, crops, set pieces (windmill, barn, docks...), what is in the pens and pastures | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing; the windmill with its ground floor and loft is `WorldDecor.Windmill.cs`) |
 | plants and nature | `Scripts/World/Vegetation.cs`, meshes in `NatureMeshes.cs` |
@@ -775,6 +783,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Carriages` | carriages: the kinds, the towing, the book and the yard (engine-free, `Model/`), the feature (hitching, riding along), the cartwright's page, meshes |
 | `Scripts/Records` | the record keeper: the kinds, the book, his place and the rings (engine-free, `Model/`), a try (`RecordRun.cs`), his page, the clock on screen, meshes |
 | `Scripts/Archery` | the archery range: the rounds, the flight, the book and the spot (engine-free, `Model/`), a round being shot (`ArcheryRound.cs`), Robyn and the two regulars, the page, the score card, meshes |
+| `Scripts/Soaring` | the gliding contest on the highest summit: the flights, the rising air, Falka's flight, the book and the spot (engine-free, `Model/`), a flight being flown (`SoarRun.cs`), Falka, the page, the panel, meshes |
 | `Scripts/CableCar` | the cable car up the highest peak: its line (engine-free, `Model/`), the feature (riding, the bell), its meshes |
 | `Scripts/Caves` | the caves of the mountains: their layout, distance fields and surface (engine-free, `Model/`), the feature (meshes, decor, the dark, the lantern, the chasms' falls) |
 | `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, mountain goats, polar bears, dolphins (petted with E), butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |

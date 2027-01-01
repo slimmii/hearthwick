@@ -168,6 +168,8 @@ namespace Hearthwick.Agents
             }
             if (w.Feature<Archery.ArcheryFeature>() is { Spot: not null } af)
                 l.Add(new Place("landmark", $"{Archery.Model.ArcheryKinds.Keeper}, keeper of the archery range", "archery", af.CustomerAt, "the archery range in the woods: she sells a bow and arrows (archery_buy), and a round of nine arrows against two others pays coins for every hit (archery_list, archery_start, archery_shoot)"));
+            if (w.Feature<Soaring.SoaringFeature>() is { Spot: not null } sf)
+                l.Add(new Place("landmark", $"{Soaring.Model.SoarKinds.Keeper}, who flies the farthest", "soaring", sf.CustomerAt, $"on the highest summit ({WorldLayout.Peaks[0].Name}), a platform over the edge: a gliding contest against her, who comes down the farthest (soar_list, soar_start, soar_fly); the metres and a purse are worth coins. Up there by cablecar_ride or climb_to"));
             foreach (var b in w.Feature<Trade.NoticeFeature>()?.Sheets ?? Array.Empty<Trade.NoticeSheet>())
                 if (b.Town != null) l.Add(new Place("notice board", $"{b.Town.Name} notice board", "notices_" + b.Town.Id, b.Front, "says what a trader pays triple for today: notice_read"));
             l.Add(new Place("landmark", "the lake", "lake", G(WorldLayout.LakeCenter), "water: fish here"));

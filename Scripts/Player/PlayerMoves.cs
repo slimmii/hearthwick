@@ -22,7 +22,8 @@ namespace Hearthwick.Player
                     yield return A.Key(GameInput.Sprint, Loc.T("Speed up"), Slot.Move, 1);
                     yield return A.Key(GameInput.Walk, Loc.T("Brake"), Slot.Move, 2);
                     yield return A.Key(GameInput.Jump, Loc.T("Fold the wing"), Slot.Context, 10);
-                    if (p.GlideLift > 0.5f) yield return A.Note(Loc.T("Warm air from the fire: circle in it to climb"));
+                    if (p.Racing) yield return A.Note(p.Updraft > 0.5f ? Loc.T("Up you go!") : Loc.T("Fly through the columns of rising air"));
+                    else if (p.GlideLift > 0.5f) yield return A.Note(Loc.T("Warm air from the fire: circle in it to climb"));
                 }
                 else if (p.OnLadder != null)
                 {

@@ -455,6 +455,46 @@ namespace Hearthwick.Journal
                     k.Fill(Palette.Hex("#3f8f8a"), -40f, true, 0.31f, 0.37f, 0.42f, 0.41f, 0.74f, 0.43f, 0.7f, 0.54f, 0.62f, 0.61f, 0.42f, 0.61f, 0.33f, 0.54f);
                     k.Fill(Palette.Hex("#8a4f34"), 30f, false, 0.72f, 0.42f, 0.68f, 0.4f, 0.75f, 0.21f, 0.83f, 0.17f, 0.78f, 0.42f);
                     return true;
+                case "race_wing": case "two_wings":
+                {
+                    // a wing in the air with its pilot under it, the edge it left; or two of them, one behind
+                    void Wing(float x, float y, float z, Color c)
+                    {
+                        k.L(x, y - 0.1f * z, x + 0.42f * z, y + 0.1f * z, x + 0.14f * z, y + 0.07f * z, x, y + 0.13f * z, x - 0.14f * z, y + 0.07f * z, x - 0.42f * z, y + 0.1f * z, x, y - 0.1f * z);
+                        k.L(x, y - 0.1f * z, x, y + 0.13f * z); k.L(x, y + 0.04f * z, x - 0.09f * z, y + 0.3f * z); k.L(x, y + 0.04f * z, x + 0.09f * z, y + 0.3f * z); k.L(x - 0.12f * z, y + 0.3f * z, x + 0.12f * z, y + 0.3f * z);
+                        k.E(x, y + 0.22f * z, 0.035f * z, 0.04f * z);
+                        if (done) k.Fill(c, 30f, false, x, y - 0.09f * z, x + 0.4f * z, y + 0.095f * z, x + 0.14f * z, y + 0.06f * z, x, y + 0.12f * z, x - 0.14f * z, y + 0.06f * z, x - 0.4f * z, y + 0.095f * z);
+                    }
+                    if (doodle == "two_wings") { Wing(0.62f, 0.3f, 0.85f, Palette.Hex("#2f7f8f")); Wing(0.25f, 0.62f, 0.5f, Palette.Hex("#c8473a")); k.C(0.06f, 0.95f, 0.3f, 0.9f, 0.6f, 0.94f, 0.95f, 0.88f); return true; }
+                    Wing(0.56f, 0.28f, 1f, Palette.Hex("#2f7f8f"));
+                    k.L(0.02f, 0.62f, 0.2f, 0.62f, 0.24f, 0.74f, 0.2f, 0.82f, 0.28f, 0.97f); k.L(0.08f, 0.62f, 0.08f, 0.55f); k.L(0.17f, 0.62f, 0.17f, 0.55f);
+                    k.C(0.5f, 0.95f, 0.64f, 0.85f, 0.78f, 0.92f, 0.96f, 0.84f);
+                    return true;
+                }
+                case "updrafts":
+                    // air that winds upward in three columns, a small wing over them
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float x = 0.2f + 0.3f * i, top = 0.5f - 0.12f * i;
+                        for (int s = 0; s < 4; s++) { float y = 0.94f - (0.94f - top) * s / 4f, h = (0.94f - top) / 4f; k.C(x - 0.07f, y, x - 0.03f, y - h * 0.15f, x + 0.05f, y - h * 0.4f, x + 0.07f, y - h * 0.6f); k.C(x + 0.07f, y - h * 0.6f, x, y - h * 0.9f, x - 0.07f, y - h); }
+                        k.L(x - 0.035f, top + 0.02f, x, top - 0.05f, x + 0.035f, top + 0.02f);
+                    }
+                    k.L(0.62f, 0.14f, 0.82f, 0.06f, 0.98f, 0.18f, 0.82f, 0.15f, 0.62f, 0.14f);
+                    if (done) k.Fill(Palette.Hex("#f0b93a"), 80f, false, 0.14f, 0.94f, 0.14f, 0.55f, 0.27f, 0.55f, 0.27f, 0.94f);
+                    return true;
+                case "eagle":
+                    // an eagle seen from below, its feathers spread
+                    k.C(0.5f, 0.3f, 0.36f, 0.2f, 0.2f, 0.16f, 0.04f, 0.26f); k.C(0.5f, 0.3f, 0.64f, 0.2f, 0.8f, 0.16f, 0.96f, 0.26f);
+                    foreach (int s in new[] { -1, 1 })
+                    {
+                        for (int i = 0; i < 6; i++) { float x = 0.5f + s * (0.46f - 0.062f * i), y = 0.26f - 0.012f * i; k.L(x, y, x - s * 0.01f, y + 0.2f + 0.012f * i, x - s * 0.06f, y + 0.02f); }
+                        k.L(0.5f + s * 0.07f, 0.5f, 0.5f + s * 0.16f, 0.88f, 0.5f + s * 0.04f, 0.84f);
+                    }
+                    k.C(0.43f, 0.3f, 0.4f, 0.44f, 0.44f, 0.6f, 0.5f, 0.68f, 0.56f, 0.6f, 0.6f, 0.44f, 0.57f, 0.3f); k.E(0.5f, 0.22f, 0.055f, 0.065f); k.L(0.48f, 0.17f, 0.5f, 0.1f, 0.52f, 0.17f);
+                    if (!done) return true;
+                    k.Fill(Palette.Hex("#8a5a34"), 35f, false, 0.06f, 0.27f, 0.3f, 0.19f, 0.48f, 0.3f, 0.48f, 0.46f, 0.3f, 0.44f, 0.08f, 0.44f); k.Fill(Palette.Hex("#8a5a34"), -35f, false, 0.94f, 0.27f, 0.7f, 0.19f, 0.52f, 0.3f, 0.52f, 0.46f, 0.7f, 0.44f, 0.92f, 0.44f);
+                    k.Fill(Palette.Hex("#f2c14e"), 60f, false, 0.48f, 0.17f, 0.5f, 0.1f, 0.52f, 0.17f);
+                    return true;
                 case "longbow":
                     // a bow standing on its tip, its string, an arrow across
                     k.C(0.36f, 0.05f, 0.5f, 0.16f, 0.62f, 0.34f, 0.62f, 0.5f, 0.62f, 0.66f, 0.5f, 0.84f, 0.36f, 0.95f); k.C(0.36f, 0.05f, 0.54f, 0.2f, 0.66f, 0.36f, 0.66f, 0.5f, 0.66f, 0.64f, 0.54f, 0.8f, 0.36f, 0.95f);

@@ -385,6 +385,7 @@ namespace Hearthwick.World
             if (Hearthwick.Carriages.Model.CarriageYard.Get(world.HF)?.Near(new P2(s.X, s.Z), s.K.CollideRadius > 0f ? 2.5f : tall ? 0.8f : 0f) == true) return true;
             // (nor at the record keeper's)
             if (Hearthwick.Records.Model.RecordSpot.Get(world.HF)?.Near(new P2(s.X, s.Z), s.K.CollideRadius > 0f ? 2f : tall ? 0.8f : 0f) == true) return true;
+            if (Hearthwick.Soaring.Model.SoarSpot.Get(world.HF)?.Near(new P2(s.X, s.Z), 1.5f) == true) return true;
             // (nor on the archery range: the trees stand back far enough for every target to be seen)
             if (Hearthwick.Archery.Model.ArcherySpot.Get(world.HF)?.Near(new P2(s.X, s.Z), s.K.CollideRadius > 0f ? 1.6f : tall ? 0.6f : 0f) == true) return true;
             // (nothing of the reeds and the bushes stands between the great water lilies and the bank one watches them from)

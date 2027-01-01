@@ -145,6 +145,7 @@ namespace Hearthwick.World
             var yard = Hearthwick.Carriages.Model.CarriageYard.Get(hf);
             var records = Hearthwick.Records.Model.RecordSpot.Get(hf);
             var range = Hearthwick.Archery.Model.ArcherySpot.Get(hf);
+            var leap = Hearthwick.Soaring.Model.SoarSpot.Get(hf);
             bool sea = AtSea(s);
             if (sea && SeaLifeProblem(x0, z0, x1, z1, hf) is Reason life) return life;
             // the rune stones (Runestones/Model/RuneStones.cs), and the ground the pad would blend into round one
@@ -178,6 +179,7 @@ namespace Hearthwick.World
                     foreach (var t in shops) if ((p - t.At).Length < Hearthwick.Friends.Model.ShopSpot.Clear) return new Reason(Loc.N("Too close to a shop"));
                     if (yard?.Near(p, 6f) == true) return new Reason(Loc.N("Too close to the cartwright's yard"));
                     if (records?.Near(p, 6f) == true) return new Reason(Loc.N("Too close to the record keeper"));
+                    if (leap?.Near(p, 9f) == true) return new Reason(Loc.N("Too close to Falka's platform"));
                     if (range?.Near(p, 6f) == true) return new Reason(Loc.N("Too close to the archery range"));
                     float h = hf.Height(p.X, p.Z);
                     lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); sum += h;

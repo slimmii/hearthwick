@@ -36,11 +36,21 @@ namespace Hearthwick.Paragliding
         static readonly Color Cord = Palette.Hex("#8e8a86"), WheelC = Palette.Hex("#d9a46a"), WheelDark = Palette.Hex("#a8703f");
         static readonly Color Leather = Palette.Hex("#6e4529"), LeatherDark = Palette.Hex("#4f3020"), Brass = Palette.Hex("#e2b33c"), Gilt = Palette.Hex("#e3b54e");
 
+        /// <summary>The racing wings of the contest (Soaring/): the one lent to whoever flies, and Falka's own. Coloured all over, so each is known from afar.</summary>
+        static readonly Color[][] Racers =
+        {
+            new[] { Palette.Hex("#3f9db0"), Palette.Hex("#f4eedd") },   // teal, chalk
+            new[] { Palette.Hex("#c8473a"), Palette.Hex("#31405e") },   // madder, ink
+        };
+        static readonly Baked[] racing = new Baked[Racers.Length];
+        /// <summary>Racing wing i (0: lent, 1: Falka's), being built off the main thread from the first time it is asked for.</summary>
+        public static Baked Racing(int i) => racing[i] ??= new Baked(() => Build(Racers[i])).Start();
+
         static readonly Mesh[] wings = new Mesh[Palettes.Length];
         static Mesh harness;
 
         /// <summary>The glider (sail and frame) in the dyes of palette i.</summary>
-        public static Mesh Wing(int i) => wings[i] ??= BuildWing(Palettes[i]);
+        public static Mesh Wing(int i) => wings[i] ??= Build(Palettes[i]).ToMesh();
         public static Mesh Harness => harness ??= BuildHarness();
 
         /// <summary>Whose glider has which dyes: by the name, so every game agrees.</summary>
@@ -226,13 +236,13 @@ namespace Hearthwick.Paragliding
             b.Beam(new Vector3(0, KeelY - 0.05f, 0.02f), new Vector3(0, 0.22f, 0.17f), 0.03f, 0.01f, Leather);
         }
 
-        static Mesh BuildWing(Color[] pal)
+        static MeshBuilder Build(Color[] pal)
         {
             var b = new MeshBuilder(Mat.Toon);
             Sail(b, pal);
             Head(b, pal);
             Frame(b);
-            return b.ToMesh();
+            return b;
         }
 
         // ---- the harness

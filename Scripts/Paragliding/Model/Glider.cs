@@ -34,6 +34,8 @@ namespace Hearthwick.Paragliding.Model
         /// <summary>How fast airspeed and sink ease toward the polar's (1/s); while the canopy fills it catches the fall
         /// quicker.</summary>
         public const float Accel = 1.6f, SinkEase = 2.2f, CatchEase = 4.5f;
+        /// <summary>A racing wing (Soaring/: lent for the contest) flies so many times as fast, and sinks so many times as much.</summary>
+        public const float RaceSpeed = 1.5f, RaceSink = 2.3f;
         /// <summary>A fire's column of warm air: its radius (where it is down to a third), how fast it rises over a fire
         /// in full flame, full up to ThermalFull over the fire and none above ThermalTop.</summary>
         public const float ThermalRadius = 13f, ThermalRise = 4.5f, ThermalFull = 50f, ThermalTop = 130f;
@@ -78,12 +80,15 @@ namespace Hearthwick.Paragliding.Model
         public struct Flight
         {
             public float X, Y, Z, Yaw, Speed, Vy;
+            /// <summary>It is a racing wing.</summary>
+            public bool Racing;
 
             /// <summary>A step: turn -1..1 (positive to the left, the yaw growing), the bar, the rising air, how far the
             /// canopy is open (0..1: filling, it catches a fall quicker) and the wind that holds one back (0..1).</summary>
             public void Step(float dt, float turn, float bar, float lift = 0f, float open = 1f, float hold = 0f)
             {
                 var (want, sink) = Polar(bar);
+                if (Racing) { want *= RaceSpeed; sink *= RaceSink; }
                 want *= 1f - 0.55f * Math.Clamp(hold, 0f, 1f);
                 turn = Math.Clamp(turn, -1f, 1f);
                 Speed += (want - Speed) * (1f - MathF.Exp(-Accel * dt));

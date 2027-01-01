@@ -283,6 +283,10 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "archery_gold", Name = Loc.N("Right in the middle"), How = Loc.N("Shot an arrow into the gold."), Doodle = "bullseye" });
             All.Add(new Deed { Id = "archery_won", Name = Loc.N("Steady hands"), How = Loc.N("Won a round at the archery range."), Doodle = "arrow_coins" });
             All.Add(new Deed { Id = "archery_master", Name = Loc.N("Master of the range"), How = Loc.N("Won the Master's Round."), Doodle = "arrow_cup" });
+            All.Add(new Deed { Id = "soar_flight", Name = Loc.N("Off the edge"), How = Loc.N("Flew against Falka from the highest summit."), Doodle = "race_wing" });
+            All.Add(new Deed { Id = "soar_air", Name = Loc.N("Six times up"), How = Loc.N("Flew through six columns of rising air in one flight."), Doodle = "updrafts" });
+            All.Add(new Deed { Id = "soar_won", Name = Loc.N("Farther than Falka"), How = Loc.N("Came down beyond Falka."), Doodle = "two_wings" });
+            All.Add(new Deed { Id = "soar_eagle", Name = Loc.N("The eagle"), How = Loc.N("Won the Eagle's Flight."), Doodle = "eagle" });
             All.Add(new Deed { Id = "first_sale", Name = Loc.N("Open for business"), How = Loc.N("Sold something to a trader."), Doodle = "coin" });
             All.Add(new Deed { Id = "wanted", Name = Loc.N("Just in time"), How = Loc.N("Brought a trader what the notice boards asked for."), Doodle = "notice" });
             All.Add(new Deed { Id = "full_purse", Name = Loc.N("A heavy purse"), How = Loc.N("Had a thousand coins at once."), Doodle = "purse" });

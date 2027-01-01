@@ -31,7 +31,10 @@ namespace Hearthwick.Paragliding
         GameWorld world;
         CampfireFeature fires;
         Func<float, float, float> ground;
-        readonly Dictionary<IAvatar, Wing> wings = new();
+        /// <summary>By who flies them: an IAvatar, or the rig of somebody who is none (Fly).</summary>
+        readonly Dictionary<object, Wing> wings = new();
+        /// <summary>People of this game's own who fly (Falka), and their wings.</summary>
+        readonly Dictionary<CharacterRig, Mesh> own = new();
 
         /// <summary>A glider someone flies: the sail on its frame, the harness, and how far out it is.</summary>
         sealed class Wing
@@ -69,24 +72,29 @@ namespace Hearthwick.Paragliding
             if (world.Cam != null) world.Cam.Pull = Mathf.MoveToward(world.Cam.Pull, p.Gliding ? CameraPull : 0f, dt * (p.Gliding ? 3f : 1.5f));
             Deeds(p);
 
-            Tend(p, dt);
-            foreach (var o in SharedWorld.Others) Tend(o, dt);
-            List<IAvatar> gone = null;
+            Tend(p, ((IAvatar)p).Present ? p.Rig : null, dt);
+            foreach (var o in SharedWorld.Others) Tend(o, o.Present ? o.Rig : null, dt);
+            foreach (var (rig, _) in own) Tend(rig, rig, dt);
+            List<object> gone = null;
             foreach (var (who, wg) in wings)
-                if (who != p && !SharedWorld.Others.Contains(who)) (gone ??= new()).Add(who);
+                if (who != p && !(who is IAvatar a ? SharedWorld.Others.Contains(a) : own.ContainsKey((CharacterRig)who))) (gone ??= new()).Add(who);
             if (gone != null) foreach (var who in gone) Drop(who);
         }
 
-        void Drop(IAvatar who)
+        /// <summary>Somebody who is no player gets this wing whenever they are in the glide pose (null: no more).</summary>
+        public void Fly(CharacterRig rig, Mesh wing) { if (wing == null) own.Remove(rig); else own[rig] = wing; }
+
+        Mesh WingOf(object who) => who is CharacterRig r ? own[r] : who == (object)world.Player && world.Player.Racing ? GliderMeshes.Racing(0).Mesh : GliderMeshes.Wing(GliderMeshes.PaletteOf(((IAvatar)who).DisplayName));
+
+        void Drop(object who)
         {
             var wg = wings[who];
             wg.Canopy.QueueFree(); wg.Harness.QueueFree();
             wings.Remove(who);
         }
 
-        void Tend(IAvatar who, float dt)
+        void Tend(object who, CharacterRig rig, float dt)
         {
-            var rig = who.Present ? who.Rig : null;
             bool valid = rig != null && GodotObject.IsInstanceValid(rig);
             bool on = valid && rig.Pose == RigPose.Glide;
             wings.TryGetValue(who, out var wg);
@@ -95,7 +103,7 @@ namespace Hearthwick.Paragliding
                 if (!on) return;
                 wg = new Wing
                 {
-                    Canopy = new MeshInstance3D { Name = "Wing", Mesh = GliderMeshes.Wing(GliderMeshes.PaletteOf(who.DisplayName)) },
+                    Canopy = new MeshInstance3D { Name = "Wing", Mesh = WingOf(who) },
                     Harness = new MeshInstance3D { Name = "Harness", Mesh = GliderMeshes.Harness },
                 };
                 AddChild(wg.Canopy); AddChild(wg.Harness);
@@ -148,7 +156,7 @@ namespace Hearthwick.Paragliding
             var hf = world.Terrain.HF;
             var others = new JsonArray();
             foreach (var (who, wg) in wings)
-                if (who != p) others.Add(new JsonObject { ["who"] = who.DisplayName, ["open"] = Math.Round(wg.Open, 2) });
+                if (who != p) others.Add(new JsonObject { ["who"] = (who as IAvatar)?.DisplayName ?? Soaring.Model.SoarKinds.Keeper, ["open"] = Math.Round(wg.Open, 2) });
             return new JsonObject
             {
                 ["gliding"] = p.Gliding, ["ready"] = p.GliderReady, ["why_not"] = p.Gliding ? null : p.GlideProblem(),

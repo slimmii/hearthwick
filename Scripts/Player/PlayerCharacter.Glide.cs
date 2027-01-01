@@ -33,6 +33,13 @@ namespace Hearthwick.Player
         /// <summary>Flights flown since the game started.</summary>
         public int Flights { get; private set; }
 
+        /// <summary>The contest's (Soaring/SoarRun.cs): they fly a lent racing wing, which is faster and sinks more; the air rising where they are
+        /// (m/s, beside the fires' warmth); the yaw they fly to with no key held, if any; asked before Space folds the wing.</summary>
+        public bool Racing;
+        public float Updraft;
+        public float? GlideTo;
+        public Func<bool> MayFold;
+
         Glider.Flight flight;
         float glideCool;              // just folded: not again for a moment
 
@@ -60,15 +67,29 @@ namespace Hearthwick.Player
         public bool OpenGlider()
         {
             if (GlideProblem() != null) return false;
+            Open();
+            return true;
+        }
+
+        /// <summary>Off the edge at the end of a run, at this speed and so much upward, the wing opening at once (the contest's leap).</summary>
+        public void LaunchGlider(Vector3 from, float yaw, float speed, float hop)
+        {
+            GlobalPosition = from;
+            Facing = yaw;
+            Velocity = FacingDir * speed + Vector3.Up * hop;
+            Open();
+        }
+
+        void Open()
+        {
             Gliding = true; GliderReady = false;
             GlideOpen = 0f; GlideLift = 0f; Flown = 0f; GlideTime = 0f;
             var p = GlobalPosition;
             GlideLowest = p.Y;
             Flights++;
             // the canopy catches what speed there was
-            flight = new Glider.Flight { X = p.X, Y = p.Y, Z = p.Z, Yaw = Facing, Speed = new Vector2(Velocity.X, Velocity.Z).Length(), Vy = Velocity.Y };
+            flight = new Glider.Flight { X = p.X, Y = p.Y, Z = p.Z, Yaw = Facing, Speed = new Vector2(Velocity.X, Velocity.Z).Length(), Vy = Velocity.Y, Racing = Racing };
             flipT = -1f; Rig.Flip = 0f; airJumped = true;
-            return true;
         }
 
         /// <summary>Folds the wing away (in the air they fall on).</summary>
@@ -92,11 +113,12 @@ namespace Hearthwick.Player
         void GlideStep(float dt, Vector3 wish, bool jump, bool sprint, bool slow)
         {
             GliderReady = false;
-            if (jump && GlideOpen >= 0.5f) { StowGlider(); return; }
+            if (jump && GlideOpen >= 0.5f && (MayFold == null || MayFold())) { StowGlider(); return; }
             var w = GameWorld.Current;
             var p = GlobalPosition;
             GlideLift = ParagliderFeature.LiftAt(p.X, p.Y, p.Z);
             float turn = 0f;
+            if (GlideTo is float to && wish.LengthSquared() <= 0.04f) wish = new Vector3(-Mathf.Sin(to), 0f, -Mathf.Cos(to));
             if (wish.LengthSquared() > 0.04f)
             {
                 float diff = Mathf.Wrap(Mathf.Atan2(-wish.X, -wish.Z) - Facing, -Mathf.Pi, Mathf.Pi);
@@ -104,8 +126,8 @@ namespace Hearthwick.Player
             }
             float bar = sprint ? 1f : slow ? -1f : 0f;
             GlideOpen = Mathf.Min(1f, GlideOpen + dt / Glider.OpenTime);
-            flight.X = p.X; flight.Y = p.Y; flight.Z = p.Z; flight.Yaw = Facing;
-            flight.Step(dt, turn, bar, GlideLift, GlideOpen, Hindered);
+            flight.X = p.X; flight.Y = p.Y; flight.Z = p.Z; flight.Yaw = Facing; flight.Racing = Racing;
+            flight.Step(dt, turn, bar, GlideLift + Updraft, GlideOpen, Hindered);
             Facing = Mathf.Wrap(flight.Yaw, -Mathf.Pi, Mathf.Pi);
             var dir = FacingDir;
             Velocity = dir * flight.Speed + Vector3.Up * flight.Vy;

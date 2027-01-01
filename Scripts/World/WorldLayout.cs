@@ -668,6 +668,7 @@ namespace Hearthwick.World
             if (Hold != null && (p - Hold.At).Length < 70f) return DwarfHold.Name;
             if (Mountains(p.X, p.Z) > 0.5f)
             {
+                if (Soaring.Model.SoarSpot.Known is { } leap && leap.Near(p, 0.3f)) return Soaring.Model.SoarSpot.Name;
                 foreach (var pk in Peaks) if ((p - pk.At).Length < 30f) return pk.Name;
                 return MountainsName;
             }

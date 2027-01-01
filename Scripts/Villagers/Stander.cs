@@ -59,9 +59,12 @@ namespace Hearthwick.Villagers
 
         public void Wave() { Rig.Pose = RigPose.Wave; waveT = 1.4f; }
 
+        /// <summary>What they said goes again after a while (a part of Step, for who is moved about by something else).</summary>
+        public void Voice(float dt) { if (bubbleT > 0f && (bubbleT -= dt) <= 0f) bubble.Hush(); }
+
         public void Step(float dt, GameWorld w)
         {
-            if (bubbleT > 0f && (bubbleT -= dt) <= 0f) bubble.Hush();
+            Voice(dt);
             if (waveT > 0f && (waveT -= dt) <= 0f) Rig.Pose = RigPose.Normal;
             // (whoever is talking to them first, else whoever is nearest)
             Vector3 at = Speaking ? w.Player.GlobalPosition : SharedWorld.Nearest(w.Player, GlobalPosition, out _).Ground;
@@ -78,7 +81,7 @@ namespace Hearthwick.Villagers
         public string InteractTitle => Called;
         public virtual string InteractVerb => Loc.T("Talk");
         public Vector3 MarkerPoint => GlobalPosition + Vector3.Up * 2.02f;
-        public bool CanInteract(PlayerCharacter p) => p.Riding == null;
+        public virtual bool CanInteract(PlayerCharacter p) => p.Riding == null;
         public abstract void Interact(PlayerCharacter p);
     }
 }
