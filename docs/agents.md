@@ -267,6 +267,7 @@ characters at most) of a kind (plan, promise, person, place, fact), mostly about
 | `guide_player` | a job: `to` (or `x`, `z`), `player` (default: who spoke to it last), `lag`: goes ahead of a player to a place and waits for them on the way |
 | `spring_list`, `spring_fill` | the lakes the rivers rise in, up in the mountains, and filling glass bottles there (a shop sells them): `climb_to` with a spring's name goes up |
 | `record_list`, `record_start`, `record_leave` | the records one can take, the book and where the rings are; starting by Osric (`walk_to` `records`), then `walk_to` `ring_<town>` for every town and back to `records` on horseback; ending the ride |
+| `archery_list`, `archery_buy`, `archery_start`, `archery_shoot`, `archery_leave` | the archery range in the woods: what it costs, the rounds and the best archers; a bow or arrows from Robyn, and beginning a round (both by her booth: `walk_to` `archery`); shooting the next of nine arrows, aimed so far off the gold to make up for the wind; giving up |
 | `climb_to` | a job: `to` (or `x`, `z`), `within`: to a place in the mountains, or down from them, on foot and up the rock |
 | `glide_to` | a job: `to` (or `x`, `z`), or `bearing`: by paraglider from a place near by where one can leap off, then the last bit on foot |
 

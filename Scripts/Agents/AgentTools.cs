@@ -166,6 +166,8 @@ namespace Hearthwick.Agents
                 foreach (var ring in Records.Model.TownRings.Get(w.HF))
                     l.Add(new Place("landmark", $"{ring.Town.Name} ring", "ring_" + ring.Town.Id, G(ring.At), "where the ring of the tour of the towns stands: only there for whoever rides the tour (record_start)"));
             }
+            if (w.Feature<Archery.ArcheryFeature>() is { Spot: not null } af)
+                l.Add(new Place("landmark", $"{Archery.Model.ArcheryKinds.Keeper}, keeper of the archery range", "archery", af.CustomerAt, "the archery range in the woods: she sells a bow and arrows (archery_buy), and a round of nine arrows against two others pays coins for every hit (archery_list, archery_start, archery_shoot)"));
             foreach (var b in w.Feature<Trade.NoticeFeature>()?.Sheets ?? Array.Empty<Trade.NoticeSheet>())
                 if (b.Town != null) l.Add(new Place("notice board", $"{b.Town.Name} notice board", "notices_" + b.Town.Id, b.Front, "says what a trader pays triple for today: notice_read"));
             l.Add(new Place("landmark", "the lake", "lake", G(WorldLayout.LakeCenter), "water: fish here"));

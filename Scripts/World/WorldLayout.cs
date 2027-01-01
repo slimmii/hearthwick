@@ -671,6 +671,7 @@ namespace Hearthwick.World
                 foreach (var pk in Peaks) if ((p - pk.At).Length < 30f) return pk.Name;
                 return MountainsName;
             }
+            if (Archery.Model.ArcherySpot.Known is { } range && range.Near(p, 3f)) return Archery.Model.ArcherySpot.Name;
             if (RimOut(p.X, p.Z) > 800f) return Loc.N("The Highlands");
             if (Snowy(p)) return SnowName;
             return Loc.N("Countryside");

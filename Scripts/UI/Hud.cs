@@ -254,7 +254,7 @@ namespace Hearthwick.UI
             UpdateBar(w, acts);
             UpdateMarker(w, keys && !wheel.Open);
             float up = bar.Visible ? GetViewportRect().Size.Y - bar.Position.Y + 12f : 44f;
-            if (!play) up = Mathf.Max(up, Taken + 12f);
+            if (!play || Taken > 0f) up = Mathf.Max(up, Taken + 12f);
             // (a wide one, or a long dock: over the dock rather than across it)
             if (dock.Visible && dock.Position.X < (GetViewportRect().Size.X + WidestToast()) * 0.5f + 8f) up = Mathf.Max(up, GetViewportRect().Size.Y - dock.Position.Y + 10f);
             toasts.OffsetTop = toasts.OffsetBottom = -up;

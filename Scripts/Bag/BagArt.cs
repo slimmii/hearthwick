@@ -37,6 +37,7 @@ namespace Hearthwick.Bags
             [BagItems.GlassBottle] = (() => Springs.SpringMeshes.New(BagItems.GlassBottle), Springs.SpringMeshes.Tall, 2.6f), [BagItems.SpringWater] = (() => Springs.SpringMeshes.New(BagItems.SpringWater), Springs.SpringMeshes.Corked, 2.5f),
             [BagItems.StarWater] = (() => Springs.SpringMeshes.New(BagItems.StarWater), Springs.SpringMeshes.Corked, 2.5f),
             [BagItems.Pickaxe] = (() => Mined(b => Dwarves.HoldMeshes.Pickaxe(b, 0.6f)), 0.57f, 2.1f),
+            [BagItems.Bow] = (() => Of(bow ??= Made(Archery.ArcheryMeshes.Standing)), 1.06f, 1.9f), [BagItems.Arrow] = (() => Of(arrows ??= Made(Archery.ArcheryMeshes.Bundle)), 0.54f, 2.1f),
             [BagItems.RoseQuartz] = (() => Gem(BagItems.RoseQuartz), 0.3f, 2.8f), [BagItems.Amethyst] = (() => Gem(BagItems.Amethyst), 0.32f, 2.8f), [BagItems.Garnet] = (() => Gem(BagItems.Garnet), 0.24f, 3f),
             [BagItems.Topaz] = (() => Gem(BagItems.Topaz), 0.32f, 2.8f), [BagItems.Emerald] = (() => Gem(BagItems.Emerald), 0.32f, 2.8f), [BagItems.Sapphire] = (() => Gem(BagItems.Sapphire), 0.32f, 2.8f),
             [BagItems.Ruby] = (() => Gem(BagItems.Ruby), 0.3f, 2.8f), [BagItems.Diamond] = (() => Gem(BagItems.Diamond), 0.3f, 2.8f), [BagItems.EmberOpal] = (() => Gem(BagItems.EmberOpal), 0.3f, 3f),
@@ -57,7 +58,7 @@ namespace Hearthwick.Bags
         // what the dwarves' mine is worked with, and what comes out of it (Dwarves/HoldMeshes.Mine.cs), each mesh made once
         static readonly Dictionary<string, Mesh> gems = new();
         static Node3D Gem(string id) => Of(gems.TryGetValue(id, out var m) ? m : gems[id] = Made(b => Dwarves.HoldMeshes.Loose(b, id)));
-        static Mesh pick;
+        static Mesh pick, bow, arrows;
         static Node3D Mined(Action<Art.MeshBuilder> shape) => Of(pick ??= Made(shape));
         static Mesh Made(Action<Art.MeshBuilder> shape) { _ = Dwarves.HoldMeshes.GemMat; var b = new Art.MeshBuilder(); shape(b); return b.ToMesh(); }
         static Node3D Of(Mesh m) { var n = new Node3D(); n.AddChild(new MeshInstance3D { Mesh = m }); return n; }

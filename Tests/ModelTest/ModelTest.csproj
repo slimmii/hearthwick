@@ -36,6 +36,7 @@
     <Compile Include="../../Scripts/Projects/Model/*.cs" />
     <Compile Include="../../Scripts/Carriages/Model/*.cs" />
     <Compile Include="../../Scripts/Records/Model/*.cs" />
+    <Compile Include="../../Scripts/Archery/Model/*.cs" />
     <Compile Include="../../Scripts/Diving/Model/*.cs" />
     <Compile Include="../../Scripts/Shack/Model/*.cs" />
     <Compile Include="../../Scripts/SeaLife/Model/*.cs" />

@@ -55,6 +55,7 @@ namespace Hearthwick.Bags
         public const string BlackPearl = "black_pearl", Winterberry = "winterberry", GlowCrystal = "glow_crystal", Edelweiss = "edelweiss";
         public const string Pickaxe = "pickaxe", RoseQuartz = "rose_quartz", Amethyst = "amethyst", Garnet = "garnet", Topaz = "topaz", Emerald = "emerald", Sapphire = "sapphire", Ruby = "ruby", Diamond = "diamond", EmberOpal = "ember_opal";
         public const string GlassBottle = "glass_bottle", SpringWater = "spring_water", StarWater = "star_water";
+        public const string Bow = "bow", Arrow = "arrow";
         /// <summary>The thing a caught fish is in the bag, and how many of a kind fit in.</summary>
         public static string FishId(string species) => "fish_" + species;
         public const int FishMax = 6;
@@ -176,6 +177,19 @@ namespace Hearthwick.Bags
             Gem(Ruby, Loc.N("Ruby"), 5, 48, Loc.N("deep in the mine under Emberhold"), Loc.N("It glows like a coal, and it is quite cold. Old miners still blow on it first."));
             Gem(Diamond, Loc.N("Diamond"), 2, 90, Loc.N("deep in the mine under Emberhold, with some luck"), Loc.N("Nothing scratches it, and it scratches everything. Keep it away from the pearls."));
             Gem(EmberOpal, Loc.N("Ember opal"), 1, 130, Loc.N("at the very bottom of the mine under Emberhold"), Loc.N("A brown stone with a fire burning in it. The dwarves say the mountain dreams, and that this is what it dreams of."));
+            // what one shoots with at the archery range (Archery/ArcheryFeature.cs: Robyn sells both)
+            All.Add(new BagItem
+            {
+                Id = Bow, Name = Loc.N("Longbow"), Max = 1, Bound = true,
+                About = Loc.N("Yew, waxed string, and a grip of green leather. Robyn fitted it to your arm and made you promise to point it at straw, and at nothing else."),
+                Use = Loc.N("At the range in the woods: Robyn starts a round ({0})."), UseKey = "interact",
+            });
+            All.Add(new BagItem
+            {
+                Id = Arrow, Name = Loc.N("Arrow"), Max = 36,
+                About = Loc.N("Ash, a steel tip, and three goose feathers. What hits the straw you get back. What goes into the bushes belongs to the bushes."),
+                Use = Loc.N("At the range in the woods: Robyn starts a round ({0})."), UseKey = "interact",
+            });
             // a bottle, and what one fills it with where the rivers rise (Springs/SpringsFeature.cs). Every shop sells the bottle; a trader
             // takes an empty one back for less than it cost
             All.Add(new BagItem

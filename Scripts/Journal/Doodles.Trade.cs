@@ -455,6 +455,51 @@ namespace Hearthwick.Journal
                     k.Fill(Palette.Hex("#3f8f8a"), -40f, true, 0.31f, 0.37f, 0.42f, 0.41f, 0.74f, 0.43f, 0.7f, 0.54f, 0.62f, 0.61f, 0.42f, 0.61f, 0.33f, 0.54f);
                     k.Fill(Palette.Hex("#8a4f34"), 30f, false, 0.72f, 0.42f, 0.68f, 0.4f, 0.75f, 0.21f, 0.83f, 0.17f, 0.78f, 0.42f);
                     return true;
+                case "longbow":
+                    // a bow standing on its tip, its string, an arrow across
+                    k.C(0.36f, 0.05f, 0.5f, 0.16f, 0.62f, 0.34f, 0.62f, 0.5f, 0.62f, 0.66f, 0.5f, 0.84f, 0.36f, 0.95f); k.C(0.36f, 0.05f, 0.54f, 0.2f, 0.66f, 0.36f, 0.66f, 0.5f, 0.66f, 0.64f, 0.54f, 0.8f, 0.36f, 0.95f);
+                    k.L(0.37f, 0.06f, 0.37f, 0.94f); k.L(0.14f, 0.5f, 0.92f, 0.5f); k.L(0.86f, 0.46f, 0.95f, 0.5f, 0.86f, 0.54f);
+                    if (!done) return true;
+                    for (int i = 0; i < 3; i++) { float x = 0.15f + 0.06f * i; k.L(x + 0.05f, 0.5f, x, 0.44f); k.L(x + 0.05f, 0.5f, x, 0.56f); }
+                    k.Fill(Palette.Hex("#2f5a3a"), 20f, false, 0.6f, 0.42f, 0.67f, 0.42f, 0.67f, 0.58f, 0.6f, 0.58f);
+                    k.Fill(Palette.Hex("#a8683a"), 60f, false, 0.38f, 0.07f, 0.56f, 0.22f, 0.66f, 0.42f, 0.61f, 0.42f, 0.5f, 0.2f); k.Fill(Palette.Hex("#a8683a"), 60f, false, 0.38f, 0.93f, 0.56f, 0.78f, 0.66f, 0.58f, 0.61f, 0.58f, 0.5f, 0.8f);
+                    return true;
+                case "arrows":
+                    // three arrows, bound together
+                    foreach (int s in new[] { -1, 0, 1 })
+                    {
+                        k.L(0.5f - s * 0.16f, 0.9f, 0.5f + s * 0.22f, 0.1f); float x = 0.5f + s * 0.22f; k.L(x - 0.035f, 0.17f, x + s * 0.01f, 0.05f, x + 0.035f, 0.17f);
+                        for (int i = 0; i < 3; i++) { float y = 0.9f - 0.055f * i, m = 0.5f - s * (0.16f - 0.026f * i); k.L(m, y, m - 0.05f, y + 0.05f); k.L(m, y, m + 0.05f, y + 0.05f); }
+                    }
+                    k.C(0.4f, 0.56f, 0.5f, 0.59f, 0.6f, 0.56f); k.C(0.4f, 0.6f, 0.5f, 0.63f, 0.6f, 0.6f);
+                    if (!done) return true;
+                    k.C(0.58f, 0.6f, 0.7f, 0.66f, 0.66f, 0.74f); k.C(0.58f, 0.6f, 0.74f, 0.6f, 0.78f, 0.68f);
+                    k.Fill(Palette.Hex("#b8382f"), -40f, false, 0.28f, 0.95f, 0.4f, 0.78f, 0.6f, 0.78f, 0.72f, 0.95f); k.Fill(Palette.Hex("#9aa3ad"), 30f, false, 0.46f, 0.17f, 0.5f, 0.05f, 0.54f, 0.17f);
+                    return true;
+                case "bullseye": case "arrow_coins":
+                    // a target on its legs, an arrow in the gold; or with what it paid at its foot
+                    k.L(0.3f, 0.68f, 0.2f, 0.97f); k.L(0.66f, 0.68f, 0.76f, 0.97f);
+                    k.E(0.48f, 0.42f, 0.36f, 0.36f); k.E(0.48f, 0.42f, 0.24f, 0.24f); k.E(0.48f, 0.42f, 0.11f, 0.11f);
+                    k.L(0.49f, 0.41f, 0.9f, 0.1f); k.L(0.84f, 0.15f, 0.85f, 0.05f, 0.92f, 0.0f); k.L(0.84f, 0.15f, 0.93f, 0.17f, 0.99f, 0.11f);
+                    if (!done) return true;
+                    k.FillE(Palette.Hex("#f2b632"), -40f, 0.48f, 0.42f, 0.11f, 0.11f);
+                    k.Fill(Palette.Hex("#cf3d34"), 40f, true, 0.37f, 0.31f, 0.48f, 0.19f, 0.25f, 0.34f, 0.25f, 0.5f, 0.38f, 0.63f, 0.36f, 0.48f);
+                    if (doodle == "arrow_coins") foreach (var (x, y) in new[] { (0.4f, 0.93f), (0.52f, 0.93f), (0.46f, 0.87f) }) { k.E(x, y, 0.065f, 0.03f); k.FillE(Palette.Hex("#f2c14e"), -40f, x, y, 0.06f, 0.028f); }
+                    return true;
+                case "arrow_cup":
+                    // a cup with two arrows behind it
+                    k.C(0.3f, 0.3f, 0.31f, 0.5f, 0.39f, 0.62f, 0.5f, 0.65f, 0.61f, 0.62f, 0.69f, 0.5f, 0.7f, 0.3f); k.C(0.3f, 0.3f, 0.5f, 0.34f, 0.7f, 0.3f); k.C(0.3f, 0.3f, 0.5f, 0.26f, 0.7f, 0.3f);
+                    k.L(0.47f, 0.65f, 0.46f, 0.78f); k.L(0.53f, 0.65f, 0.54f, 0.78f); k.L(0.37f, 0.79f, 0.63f, 0.79f, 0.65f, 0.93f, 0.35f, 0.93f, 0.37f, 0.79f);
+                    foreach (int s in new[] { -1, 1 })
+                    {
+                        k.L(0.5f + s * 0.12f, 0.28f, 0.5f + s * 0.32f, 0.06f); k.L(0.5f + s * 0.25f, 0.07f, 0.5f + s * 0.35f, 0.03f, 0.5f + s * 0.34f, 0.13f);
+                        k.L(0.5f - s * 0.21f, 0.58f, 0.5f - s * 0.44f, 0.84f); k.L(0.5f - s * 0.36f, 0.75f, 0.5f - s * 0.46f, 0.74f); k.L(0.5f - s * 0.36f, 0.75f, 0.5f - s * 0.36f, 0.85f); k.L(0.5f - s * 0.4f, 0.8f, 0.5f - s * 0.5f, 0.79f);
+                    }
+                    if (!done) return true;
+                    k.E(0.5f, 0.47f, 0.1f, 0.1f); k.E(0.5f, 0.47f, 0.045f, 0.045f); k.FillE(Palette.Hex("#cf3d34"), 30f, 0.5f, 0.47f, 0.09f, 0.09f);
+                    k.Fill(Palette.Hex("#f2c14e"), -40f, true, 0.31f, 0.32f, 0.33f, 0.49f, 0.41f, 0.61f, 0.5f, 0.64f, 0.59f, 0.61f, 0.67f, 0.49f, 0.69f, 0.32f);
+                    k.Fill(Palette.Hex("#8a5a34"), 30f, false, 0.37f, 0.8f, 0.63f, 0.8f, 0.64f, 0.92f, 0.36f, 0.92f);
+                    return true;
                 case "steed":
                     // a horse's head with a plumed brow and a plaited mane
                     k.C(0.16f, 0.93f, 0.24f, 0.66f, 0.36f, 0.5f, 0.28f, 0.48f, 0.2f, 0.56f, 0.13f, 0.52f, 0.12f, 0.44f, 0.24f, 0.32f, 0.36f, 0.2f, 0.45f, 0.17f);

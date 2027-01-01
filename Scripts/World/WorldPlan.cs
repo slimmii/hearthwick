@@ -250,6 +250,9 @@ namespace Hearthwick.World
             // the record keeper's place (Records/Model/RecordSpot.cs)
             if (Hearthwick.Records.Model.RecordSpot.Get(hf) is { } keeper)
                 foreach (var (c, r) in keeper.Footprints()) Reserve(c.X, c.Z, r);
+            // the archery range in the woods, its path and its signpost (Archery/Model/ArcherySpot.cs)
+            if (Hearthwick.Archery.Model.ArcherySpot.Get(hf) is { } range)
+                foreach (var (c, r) in range.Footprints()) Reserve(c.X, c.Z, r);
             // the rune stones, and where one stands to touch one (Runestones/Model/RuneStones.cs)
             foreach (var st in Hearthwick.Runestones.Model.RuneStones.Get(hf))
             {

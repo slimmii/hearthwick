@@ -17,6 +17,8 @@ namespace Hearthwick.Villagers
         public System.Collections.Generic.Dictionary<string, MeshBuilder> Baked;
         /// <summary>The way they look with nobody about.</summary>
         public float Rest;
+        /// <summary>Do they turn to whoever comes near (not while they are busy with something)?</summary>
+        public bool Heed = true;
         SpeechBubble bubble;
         float yaw, waveT, bubbleT;
         public bool Speaking => bubbleT > 0f;
@@ -65,7 +67,7 @@ namespace Hearthwick.Villagers
             Vector3 at = Speaking ? w.Player.GlobalPosition : SharedWorld.Nearest(w.Player, GlobalPosition, out _).Ground;
             var to = at - GlobalPosition;
             to.Y = 0f;
-            float want = to.Length() < (Speaking ? 14f : 7f) && to.Length() > 0.2f ? Mathf.Atan2(-to.X, -to.Z) : Rest;
+            float want = Heed && to.Length() < (Speaking ? 14f : 7f) && to.Length() > 0.2f ? Mathf.Atan2(-to.X, -to.Z) : Rest;
             yaw = Mathf.LerpAngle(yaw, want, 1f - Mathf.Exp(-dt * 4f));
             Rig.Rotation = new Vector3(0, yaw, 0);
         }

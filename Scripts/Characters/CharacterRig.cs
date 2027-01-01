@@ -16,7 +16,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch, Dance, Mine, Cook, Eat, Read, Work, Drink, Water, Reach }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch, Dance, Mine, Cook, Eat, Read, Work, Drink, Water, Reach, Bow, BowDraw }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show; a
     /// snowball carried in both arms, or pushed along the ground in front (Snowmen/: its size in HoldSize); a pickaxe
     /// over the shoulder (Dwarves/MineFeature.cs).</summary>
@@ -744,6 +744,22 @@ namespace Hearthwick.Characters
                     headPitch = Mathf.Lerp(0.12f + 0.2f * SwingTilt, -0.02f, up); headYaw = 0f;
                     break;
                 }
+                case RigPose.Bow:
+                case RigPose.BowDraw:
+                {
+                    // side on to what one shoots at (CharacterRig.Bow.cs: where the hands go): the bow low before one with an arrow on it,
+                    // or up, its string drawn to the cheek
+                    BowArms(dt);
+                    float b = bowUp, breath = Mathf.Sin(time * 1.5f);
+                    lL = 0.03f; lR = -0.03f; lLz = -0.2f; lRz = 0.2f; kL = -0.05f; kR = -0.05f; fL = 0.02f; fR = 0.08f; fLz = 0.16f; fRz = -0.16f; kLz = kRz = 0f;
+                    bodyYaw = Mathf.Lerp(-0.75f, BowTurn, b); bodyPitch = 0.02f; bodyRoll = 0.04f * b; headYaw = Mathf.Lerp(0.55f, -BowTurn - 0.06f, b); headPitch = Mathf.Lerp(-0.12f, 0f, b) + 0.01f * breath;
+                    var inv = body.Transform.AffineInverse();
+                    (aL, aLy, aLz, eL) = ReachArm(-1, inv * BowHand, new Vector4(1.3f, 0.2f, -0.5f, 0.15f));
+                    (aR, aRy, aRz, eR) = ReachArm(1, inv * StringHand, new Vector4(1.1f, -0.2f, 0.4f, 1.3f));
+                    eLz = eRz = 0f;
+                    skX = 0f; skZ = 0f; capeX = -0.04f;
+                    break;
+                }
                 case RigPose.Cook:
                 {
                     // at a fire (Cooking/CookingFeature.cs): a pan held out over it in the right hand (PanNow), given a shake now and
@@ -909,7 +925,7 @@ namespace Hearthwick.Characters
             // on the ground the lower sole stays on the floor, whatever the legs are doing (landing from a jump, turning,
             // a wave mid-stride); in the air, riding or sitting the pose places the hips
             // (swimming and climbing out place the hips themselves, so the feet are let go until those blends are done)
-            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Mine or RigPose.Cook or RigPose.Eat or RigPose.Read or RigPose.Work or RigPose.Drink or RigPose.Water or RigPose.Reach or RigPose.Offer or RigPose.Trance or RigPose.Touch || Pose == RigPose.Dance && Dance.Planted) && swimW <= 0.02f && climbW <= 0.02f;
+            bool planted = Grounded && (Pose is RigPose.Normal or RigPose.Wave or RigPose.Hammer or RigPose.Mine or RigPose.Cook or RigPose.Eat or RigPose.Read or RigPose.Work or RigPose.Drink or RigPose.Water or RigPose.Reach or RigPose.Offer or RigPose.Trance or RigPose.Touch or RigPose.Bow or RigPose.BowDraw || Pose == RigPose.Dance && Dance.Planted) && swimW <= 0.02f && climbW <= 0.02f;
             plant = Mathf.MoveToward(plant, planted ? 1f : 0f, ease * 8f);
             freeY = Mathf.Lerp(freeY, bodyY, k);
             freeZ = Mathf.Lerp(freeZ, bodyZ, k);

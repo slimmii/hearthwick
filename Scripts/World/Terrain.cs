@@ -64,6 +64,7 @@ namespace Hearthwick.World
                 Caves = Hearthwick.Caves.CaveLayout.Get(hf);
                 GD.Print($"[terrain] caves: {Hearthwick.Caves.CaveLayout.Report} ({sw.ElapsedMilliseconds} ms)");
             }
+            _ = Hearthwick.Archery.Model.ArcherySpot.Get(hf);   // (its ground is trodden: GroundColor)
             prepChunks = (hf.NX - 1) / ChunkCells;
             ChunkRows = (hf.NZ - 1) / ChunkCells;
             var data = new ChunkData[prepChunks * ChunkRows];
@@ -413,6 +414,9 @@ namespace Hearthwick.World
                     Lay(Trodden.Lerp(Trampled, cover), tw);
                 }
             }
+
+            // the archery range in the woods: trodden where people stand and walk, and the path to it
+            if (Hearthwick.Archery.Model.ArcherySpot.Get(HF)?.Trodden(p) is > 0.01f and float worn) Lay(Dirt.Lerp(Worn, 0.35f + 0.5f * n3), worn * 0.85f);
 
             // the railway: a gravel bed under the sleepers, paving on the station platforms
             if (WorldLayout.RailSide(p, out float raild, out float along, out int side) && raild < Railway.BedHalfWidth + 1.4f + StationSite.PlatformWidth + 1f)

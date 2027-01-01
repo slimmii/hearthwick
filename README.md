@@ -127,7 +127,7 @@ trees and the terrain are built from rounded shapes with a soft toon shader.
 | WASD / arrows | move (runs; Shift sprints, Ctrl walks) |
 | ` (left of the 1; ² on a Belgian keyboard) | run on by yourself, on a horse too, and along the road when you are on one: see below |
 | Space | jump; again in the air: a second jump with a front flip, or with the ground well below, the paraglider (in the water: climb out onto a dock or bank, or hop) |
-| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, buy, drive or get into a carriage, take a record, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone, knock on the dwarves' gate, trade with another player |
+| E | interact: build at a lot's sign, ride a horse, talk, board the train / get off, drive the train (at the locomotive's cab), ride or run the cable car, get in a rowboat, buy, drive or get into a carriage, take a record, buy a bow and shoot a round at the archery range, open a gate, put a rope on an animal, tame a wild dog (and pet a tame one), cast a fishing line into the water you face, pick what is ripe, open an oyster, sell to a trader, lay a hand on a rune stone, knock on the dwarves' gate, trade with another player |
 | Tab | more than one thing in reach: E goes to the next one (the marker over it moves). Held (or tapped when there is nothing to choose between): the wheel with everything you can do anywhere |
 | X | give the tame dog in front of you a treat |
 | V | tell your dog in front of you to stay (V again: come along) |
@@ -393,6 +393,12 @@ he puts you on Argent, a noble white steed faster than any other, counts to thre
 stands in every town, in any order, and back to him. Whoever gets out of the saddle, for whatever reason, is out of the race, so there is
 no taking the train. Finishing pays 100 coins, 50 more for your own best time and 150 more for the record. The names and their
 best times are in his book (E by him) and on the board beside his tent, for everybody in the world.
+
+**Archery:** in the woods outside Hearthwick (a signpost by the road shows the path) Robyn keeps an archery range. Buy a longbow from her
+(90 coins, nine arrows with it), choose a round and step up to the line: aim with the mouse, hold the left button (or E) to draw, let go to
+shoot, and mind the wind on the streamer. Every ring of the target is worth coins, 1 for the white to 5 for the gold, and whoever hits more than
+Corwin and Aldith takes the purse as well (10, 25 or 50 coins). Arrows that hit come back to you, those that miss are gone. The best archers
+are on the board beside the booth.
 
 **The cable car** runs from a station at the foot of the mountains (a lane through the woods leads to it from the
 nearest road; the map draws it as a dashed line) up to the summit of the highest peak, over timber towers where the
@@ -710,6 +716,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | the train, the track, stations, rail bridges, level crossings | `Scripts/Railway/` (`TrainMeshes.cs` for the looks) |
 | carriages: the kinds and prices, how they follow the horse, the cartwright's yard | `Scripts/Carriages/Model/` (`CarriageMeshes*.cs`, `CartwrightMeshes.cs` for the looks) |
 | records: what can be taken, the coins, where the keeper and the rings stand | `Scripts/Records/Model/` (`RecordKinds.cs` a new record, `RecordBook.cs` the book and the coins, `TownRings.cs`); how a try goes is a `RecordRun` (`RecordRun.cs`) |
+| archery: the rounds, the prices, how an arrow flies, where the range lies | `Scripts/Archery/Model/` (`ArcheryKinds.cs` a new round or price, `ArrowFlight.cs`, `ArcherySpot.cs`) |
 | the cable car: where its line runs and its towers stand, the cabins' timetable | `Scripts/CableCar/Model/CableLine.cs` (`CableCarMeshes.cs` for the looks) |
 | village clutter, fences, crops, set pieces (windmill, barn, docks...), what is in the pens and pastures | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing; the windmill with its ground floor and loft is `WorldDecor.Windmill.cs`) |
 | plants and nature | `Scripts/World/Vegetation.cs`, meshes in `NatureMeshes.cs` |
@@ -763,6 +770,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | `Scripts/Railway` | the railway feature, the train and its meshes |
 | `Scripts/Carriages` | carriages: the kinds, the towing, the book and the yard (engine-free, `Model/`), the feature (hitching, riding along), the cartwright's page, meshes |
 | `Scripts/Records` | the record keeper: the kinds, the book, his place and the rings (engine-free, `Model/`), a try (`RecordRun.cs`), his page, the clock on screen, meshes |
+| `Scripts/Archery` | the archery range: the rounds, the flight, the book and the spot (engine-free, `Model/`), a round being shot (`ArcheryRound.cs`), Robyn and the two regulars, the page, the score card, meshes |
 | `Scripts/CableCar` | the cable car up the highest peak: its line (engine-free, `Model/`), the feature (riding, the bell), its meshes |
 | `Scripts/Caves` | the caves of the mountains: their layout, distance fields and surface (engine-free, `Model/`), the feature (meshes, decor, the dark, the lantern, the chasms' falls) |
 | `Scripts/Ambient` | chickens, ducks, sheep, cows, pigs, mountain goats, polar bears, dolphins (petted with E), butterflies, fireflies, bees, birds; leading animals on a rope into pens; the dogs |
