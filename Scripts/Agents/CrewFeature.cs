@@ -181,6 +181,7 @@ namespace Hearthwick.Agents
                 emptyFor += dt;
                 if (emptyFor > 3 && net.Role == NetRole.Host && !net.OpenToOthers && AgentGatewayFeature.Instance?.Open != true) { net.Leave(); bodies = null; }
             }
+            if (!Net.Dedicated.Active) world.Player.NoteStand();
             crew.Here(net.Online && bodies != null && AnybodyThere(net));
             Tell(net);
         }
@@ -198,8 +199,28 @@ namespace Hearthwick.Agents
             var o = AgentGatewayFeature.ThisGame(net);
             (o.Port, o.MaxAgents, o.Spares) = (FreePort(), MaxPlaying, 0);
             // (who they are in one's own game is not who they are at a server on the same computer, whose valley may be another)
-            if (!Net.Dedicated.Active) o.Dir = Home;
+            if (!Net.Dedicated.Active) (o.Dir, o.Arrive) = (Home, Arrive);
             return o;
+        }
+
+        /// <summary>In one's own game they come to where the player is (asked by the gateway, from a thread of its own).</summary>
+        Task<JsonObject> Arrive()
+        {
+            var t = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Callable.From(() =>
+            {
+                try { t.TrySetResult(ByThePlayer()); }
+                catch (Exception e) { t.TrySetException(e); }
+            }).CallDeferred();
+            return t.Task;
+        }
+
+        JsonObject ByThePlayer()
+        {
+            if (!Playing || NetFeature.Instance is not { } net) return null;
+            bool Taken(Vector3 at) => net.Others.Any(o => new Vector3(o.Latest.X, o.Latest.Y, o.Latest.Z).DistanceTo(at) < 0.9f);
+            if (world.Player.Company(Taken) is not { } place) return null;
+            return new JsonObject { ["position"] = new JsonArray(place.At.X, place.At.Y, place.At.Z), ["facing"] = place.Yaw, ["beside"] = net.MyName };
         }
 
         static int FreePort()
@@ -423,7 +444,12 @@ namespace Hearthwick.Agents
 
         public void RegisterMcp(McpRegistry r)
         {
-            r.AddSync("crew_state", "This game's own AI players (the page of F3): who is signed in to Claude, who they are and how each stands.", S.Object(), (c, a) => McpToolResult.Json(McpState() as JsonObject));
+            r.AddSync("crew_state", "This game's own AI players (the page of F3): who is signed in to Claude, who they are and how each stands. arrival: also where somebody would come in now.", S.Object(("arrival", S.Bool("Where somebody would come in now."))), (c, a) =>
+            {
+                var s = McpState() as JsonObject;
+                if (a.Bool("arrival", false)) s["arrival"] = ByThePlayer();
+                return McpToolResult.Json(s);
+            });
 
             r.AddSync("crew_open", "Opens the page of the AI players (open=false shuts it); select: one of them, or 'new' or 'all' for its other two sheets; dress: opens the character creator on them.", S.Object(
                 ("open", S.Bool("Open (default) or shut.")), ("select", S.Str("A name, new or all.")), ("dress", S.Bool("The character creator."))), (c, a) =>

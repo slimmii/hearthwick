@@ -44,7 +44,9 @@ open. They stop with it, and rest while nobody plays, so they never use up a pla
 
 - **In one's own game**: F3, or *Esc > Play together > Choose the AI players* (`CrewScreen.cs`). One signs in to Claude there, picks somebody from
   the roster or makes somebody up (name, character, look, model, language), and calls them in or sends them home. Nobody else gets in by it: the game is
-  hosted for this computer alone (`NetFeature.Host(open: false)`) until one opens it to the network. *For all of them*: whether they come by
+  hosted for this computer alone (`NetFeature.Host(open: false)`) until one opens it to the network. They come in beside the player, wherever that is
+  (`GatewayOptions.Arrive`, `PlayerCharacter.Company`: on the same floor with no wall between, by the track of a train, on the bank by a boat); at a server on the
+  plaza, or where they left it. *For all of them*: whether they come by
   themselves the next time, what they speak, how long a line of theirs may be, how much of the plan they may use, whether they stay in their role when you ask, something they all know.
 - **On a dedicated server** (`tools/server.sh start`): the server runs them itself, on the Claude account signed in on that computer. Who decides
   is whoever has that computer, with `tools/agents.py`; in the game one only sees who is an AI player.

@@ -66,7 +66,7 @@ static class Program
                 "agent_info" => McpToolResult.Json(new JsonObject { ["ready"] = true, ["online"] = name != null, ["name"] = name, ["chat_waiting"] = 0 }),
                 "agent_peers" => McpToolResult.Json(new JsonObject { ["peers"] = (peers = a["names"]?.DeepClone() ?? new JsonArray()).DeepClone() }),
                 "agent_join" when a["name"]?.GetValue<string>() == "Refused" => McpToolResult.Error("the server said no"),
-                "agent_join" => McpToolResult.Json(new JsonObject { ["joined"] = "Test", ["name"] = name = a["name"]?.GetValue<string>(), ["address"] = a["address"]?.DeepClone(), ["home"] = a["home"]?.DeepClone() }),
+                "agent_join" => McpToolResult.Json(new JsonObject { ["joined"] = "Test", ["name"] = name = a["name"]?.GetValue<string>(), ["address"] = a["address"]?.DeepClone(), ["home"] = a["home"]?.DeepClone(), ["arrive"] = a["arrive"]?.DeepClone() }),
                 // (Hazel has written nothing down)
                 "agent_wake" => McpToolResult.Json(new JsonObject { ["notes"] = name == "Hazel" ? new JsonArray() : new JsonArray($"[1] plan (today, 08:00): {name}, wake {++wakes}") }),
                 // (Mute never answers again)
@@ -122,10 +122,13 @@ static class Program
         File.WriteAllText(Path.Combine(dir, "tools.json"), "[{\"name\":\"long_gone\",\"description\":\"\",\"inputSchema\":{\"type\":\"object\"}}]");
         int port = FreePort();
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        int arrivals = 0;
         var gw = new AgentGateway(new GatewayOptions
         {
             Port = port, JoinAddress = "127.0.0.1:7999", WorldSeed = 42,
             GameExe = Environment.ProcessPath, MaxAgents = 2, Spares = 1, PerProgram = 1, Dir = dir, Log = log.Enqueue,
+            // (the first is told where to come in, the second's answer fails: they come in all the same)
+            Arrive = () => ++arrivals == 1 ? Task.FromResult(new JsonObject { ["position"] = new JsonArray(1, 2, 3), ["beside"] = "Maple" }) : Task.FromException<JsonObject>(new Exception("nowhere")),
         });
         var err = gw.Start();
         Check(err == null, "the gateway starts: " + err);
@@ -148,6 +151,7 @@ static class Program
             var j = await a.Call("join", new JsonObject { ["name"] = "Rowan" });
             Check(!j.IsError && j.Structured?["name"]?.GetValue<string>() == "Rowan", "join gives the agent a player: " + Text(j));
             Check(j.Structured?["address"]?.GetValue<string>() == "127.0.0.1:7999", "the body joins the gateway's game");
+            Check((string)j.Structured?["arrive"]?["beside"] == "Maple" && (int?)j.Structured?["arrive"]?["position"]?[2] == 3, "the body is told where to come into the world: " + Text(j));
             Check(j.Structured?["home"]?.GetValue<string>()?.StartsWith(dir) == true, "who the player is is kept in the gateway's folder");
             Check(j.Structured?["notebook"]?["notes"]?[0]?.GetValue<string>()?.EndsWith("Rowan, wake 1") == true && Text(j).Contains("Your notebook"), "the notebook's first page comes with the join: " + j.Structured?.ToJsonString());
             var look = await a.Call("look", new JsonObject());
@@ -160,7 +164,7 @@ static class Program
             var b = new McpClient(url, null);
             await b.Initialize();
             var jb = await b.Call("join", new JsonObject { ["name"] = "Wren" });
-            Check(!jb.IsError, "a second agent joins: " + Text(jb));
+            Check(!jb.IsError && jb.Structured?["arrive"] == null, "a second agent joins, with nobody to say where: " + Text(jb));
             var lb = await b.Call("look", new JsonObject());
             Check(lb.Structured?["me"]?.GetValue<string>() == "Wren" && lb.Structured?["pid"]?.GetValue<int>() != pidA, "the second agent has its own game");
             JsonNode peersA = null;

@@ -54,6 +54,9 @@ namespace Hearthwick.Agents
         /// <summary>Bodies started ahead of a join (each holds a whole world in memory).</summary>
         public int Spares = 1;
         public double IdleMinutes = 30;
+        /// <summary>Where who joins comes into the world, asked each time ({ position: [x, y, z], facing, beside: a player's name }). Null, or
+        /// no answer: where the game puts a newcomer, or where they left it.</summary>
+        public Func<Task<JsonObject>> Arrive;
         /// <summary>The gateway's folder: tools.json, players/ (who each agent is), logs/.</summary>
         public string Dir;
         public Action<string> Log;
@@ -355,6 +358,7 @@ namespace Hearthwick.Agents
                 var join = new JsonObject { ["address"] = o.JoinAddress, ["name"] = name, ["home"] = Path.Combine(o.Dir, "players") };
                 if (a.OptInt("look_seed") is int seed) join["look_seed"] = seed;
                 if (a.Obj("appearance") is JsonObject ap) join["appearance"] = ap.DeepClone();
+                if (await Arrival() is { } at) join["arrive"] = at;
                 var r = await body.Client.Call("agent_join", join);
                 if (r.IsError)
                 {
@@ -377,6 +381,13 @@ namespace Hearthwick.Agents
                 joining.Release();
                 TopUp();
             }
+        }
+
+        async Task<JsonObject> Arrival()
+        {
+            if (o.Arrive == null) return null;
+            try { return await o.Arrive().WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (Exception e) { Log($"no place to come in at: {e.Message}"); return null; }
         }
 
         /// <summary>What a player wrote down in earlier conversations (agent_wake) goes along with the answer to its join.</summary>

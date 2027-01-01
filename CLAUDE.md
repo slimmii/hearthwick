@@ -1162,7 +1162,7 @@ README.md has the overview, controls and the extension points.
   (`CrewScreen.cs`, portraits `CrewPortraits.cs`), on a dedicated server through `dist/agents/crew.json`. They stop with the game and go home while nobody plays.
   - `Crew/` is engine-free: `CrewText.cs` (the roster and all they are told: the system prompt `Life`), `CrewBook.cs` (`crew.json`), `ClaudeCode.cs` (finding Claude Code,
     who is signed in), `CrewMember.cs` (one player: a `claude -p` and its turns, tokens, breaks), `Crew.cs` (all of them, their gateway, `Here`, `Stop`). `CrewFeature` says whether anybody is there
-    (`AnybodyThere`: people who did something lately), hosts the game for them alone (`NetFeature.Host(open: false)`), and tells every game who they are (event `crew`, `CrewFeature.IsAi`).
+    (`AnybodyThere`: people who did something lately), has them come in beside the player in one's own game (`Arrive`; `Player/PlayerCharacter.Company.cs` finds the spot: MCP `crew_state` `arrival`), hosts the game for them alone (`NetFeature.Host(open: false)`), and tells every game who they are (event `crew`, `CrewFeature.IsAi`).
   - **The game never sees anything of a Claude sign-in**: it starts the player's own, unmodified Claude Code (`claude auth login` in the browser). No field for a key, a code or
     a token, no reading of its output, no Claude or Anthropic in the feature's name: those are Anthropic's rules (`ClaudeCode.cs`'s head).
   - *What they speak*: a player's own language, else the crew's, else the game's (`CrewBook.SpokenBy`); how long a line they say may be is the crew's (`SayMax`; `AgentGateway.SayMax` refuses what is longer).

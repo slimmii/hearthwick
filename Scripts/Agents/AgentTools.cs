@@ -592,7 +592,8 @@ namespace Hearthwick.Agents
                     ("address", S.Str("host[:port], e.g. 127.0.0.1:7777.")), ("name", S.Str("The player's name.")),
                     ("look_seed", S.Int("A random look from this seed (default: from the name).")),
                     ("appearance", S.Any("Appearance fields (player_appearance), over the remembered or random look.")),
-                    ("home", S.Str("Folder for the player's file and journal (default user://agents)."))), async (c, a) =>
+                    ("home", S.Str("Folder for the player's file and journal (default user://agents).")),
+                    ("arrive", S.Any("Where they come into the world: { position: [x, y, z], facing, beside: whose place that is } (default: where they left it, or the plaza)."))), async (c, a) =>
                 {
                     var net = NetFeature.Instance ?? throw new McpToolException("no multiplayer in this game");
                     if (net.Online) throw new McpToolException($"already in {net.ServerName} as {net.MyName} (agent_leave first)");
@@ -612,19 +613,22 @@ namespace Hearthwick.Agents
                     f.SaveIdentity();
                     f.Nav.Stop("joining");
                     f.ClearInbox();
-                    net.Join(a.ReqStr("address"), look);
+                    var arrive = a.Obj("arrive");
+                    net.Join(a.ReqStr("address"), look, arrive);
                     await c.WaitUntil(() => net.Online && !Main.Instance.Busy || !net.Online && !net.Connecting, 30, "the game's world");
                     if (!net.Online) throw new McpToolException(net.Status ?? "could not join");
                     await c.Frames(10);
                     var me = f.Me;
-                    return McpToolResult.Compact(new JsonObject
+                    var answer = new JsonObject
                     {
                         ["joined"] = net.ServerName, ["name"] = net.MyName, ["position"] = McpCtx.V3(me),
                         ["where"] = RegionOf(w, me),
                         ["players"] = new JsonArray(net.Others.Select(o => (JsonNode)o.PlayerName).ToArray()),
                         ["look"] = look.ToJson(),
                         ["next"] = "look around (look), see the world (places), walk (walk_to), say hello (say)",
-                    });
+                    };
+                    if (arrive?["beside"] is { } by) answer["beside"] = by.DeepClone();
+                    return McpToolResult.Compact(answer);
                 }, mutates: true, timeout: 45);
 
             r.AddSync("agent_leave", "Leaves the multiplayer game (whatever this player's agent was doing is broken off).", S.Object(), (c, a) =>

@@ -77,6 +77,7 @@ namespace Hearthwick.Net
         readonly NetWriter w = new();
         readonly Random rnd = new();
         Appearance joinLook;
+        JsonObject joinAt;
         bool helloSent;
         string heldLot;
         double sendAcc, sinceSent, baseAcc;
@@ -201,9 +202,11 @@ namespace Hearthwick.Net
         }
 
         /// <summary>Joins someone's game at "address[:port]" (the result comes later: Status, then the world).</summary>
-        public void Join(string address, Appearance look)
+        /// <param name="arrive">Where one comes into the world ({ position, facing }); null: where one left it, or the plaza.</param>
+        public void Join(string address, Appearance look, JsonObject arrive = null)
         {
             if (link != null) Shutdown(null);
+            joinAt = arrive?["position"] is JsonArray { Count: 3 } ? arrive : null;
             var (host, port) = ParseAddress(address);
             if (string.IsNullOrEmpty(host)) { Status = Loc.N("Type the host's address, like 192.168.1.20"); return; }
             Role = NetRole.Guest;
@@ -672,6 +675,12 @@ namespace Hearthwick.Net
         async Task Enter(JsonObject doc, List<(int, string, string)> others)
         {
             SaveSystem.Suspended = true;
+            if (joinAt != null && doc != null)
+            {
+                if (doc["player"] is not JsonObject me) doc["player"] = me = new JsonObject { ["appearance"] = joinLook.ToJson() };
+                me["position"] = joinAt["position"].DeepClone();
+                me["facing"] = (float?)joinAt["facing"] ?? 0f;
+            }
             bool placed = doc?["player"]?["position"] is JsonArray;
             applying = entering = true;
             try

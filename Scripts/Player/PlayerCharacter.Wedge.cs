@@ -81,8 +81,9 @@ namespace Hearthwick.Player
         static bool UnderGround(Vector3 p) => Caves.Caverns.Around(p.X, p.Y, p.Z) != null || Caves.Caverns.InHalls(p.X, p.Y, p.Z);
 
         /// <summary>The nearest place to stand, with room to walk on from: on the ground or on a wall's top, under the open
-        /// sky (in a cave: in sight), hardly higher than here. Null where there is none in reach.</summary>
-        public Vector3? WayOut(Vector3 p)
+        /// sky (in a cave: in sight), hardly higher than here, apart metres off at least and not on the railway's track where
+        /// offTrack says so. Null where there is none in reach.</summary>
+        public Vector3? WayOut(Vector3 p, float apart = 0.6f, bool offTrack = false)
         {
             var w = GameWorld.Current;
             if (w?.Terrain == null) return null;
@@ -107,7 +108,7 @@ namespace Hearthwick.Player
 
             Vector3? best = null;
             float cost = float.MaxValue;
-            for (float r = 0.6f; r <= ScrambleReach && r < cost; r += r < 6f ? 0.5f : 1f)
+            for (float r = apart; r <= ScrambleReach && r < cost; r += r < 6f ? 0.5f : 1f)
             {
                 int n = Math.Max(8, (int)(Mathf.Tau * r / 1.2f));
                 for (int i = 0; i < n; i++)
@@ -117,7 +118,7 @@ namespace Hearthwick.Player
                     // (a long way down costs less than the same way across, a step up more)
                     float c = r + (at.Y < p.Y ? (p.Y - at.Y) * 0.25f : (at.Y - p.Y) * 3f);
                     if (c >= cost) continue;
-                    if (!under && WorldLayout.Lost(at.X, at.Z)) continue;
+                    if (!under && (WorldLayout.Lost(at.X, at.Z) || offTrack && OnTrack(at))) continue;
                     var stand = at + Vector3.Up * 0.06f;
                     var q = new PhysicsShapeQueryParameters3D
                     {
