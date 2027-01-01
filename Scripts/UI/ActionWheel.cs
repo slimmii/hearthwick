@@ -26,6 +26,9 @@ namespace Hearthwick.UI
         Vector2 from;
         VBoxContainer middle;
         Label name, why;
+        /// <summary>The disc and the tip that points at what is picked: drawn once, then only moved.</summary>
+        MinimapPiece disc, tip;
+        float drawn;
 
         /// <summary>The deeds on it now, and the one pointed at (for the MCP).</summary>
         public IReadOnlyList<PlayerAction> Deeds => deeds;
@@ -35,6 +38,8 @@ namespace Hearthwick.UI
         {
             MouseFilter = MouseFilterEnum.Stop;
             ZIndex = 20;
+            AddChild(disc = new MinimapPiece { Paint = PaintDisc });
+            AddChild(tip = new MinimapPiece { Paint = ci => ci.DrawColoredPolygon(new[] { Vector2.Zero, new Vector2(10f, 12f), new Vector2(-10f, 12f) }, UiTheme.Brown) });
             middle = UiTheme.VBox(0);
             middle.Alignment = BoxContainer.AlignmentMode.Center;
             middle.MouseFilter = MouseFilterEnum.Ignore;
@@ -95,7 +100,7 @@ namespace Hearthwick.UI
             shown += dt;
             Layout();
             Point();
-            QueueRedraw();
+            Behind();
         }
 
         /// <summary>From the middle to an item, wide enough for all of them to stand side by side.</summary>
@@ -199,17 +204,20 @@ namespace Hearthwick.UI
             else if (a.Blocked.Length > 0) GameWorld.Current?.Toast(a.Blocked);
         }
 
-        public override void _Draw()
+        /// <summary>What lies behind the buttons, round its own middle (drawn when it is another size).</summary>
+        void PaintDisc(MinimapPiece ci)
         {
-            float r = Ring;
-            DrawCircle(Middle, r + Item * 0.5f + 14f, new Color(0.16f, 0.09f, 0.05f, 0.45f), true, -1f, true);
-            DrawCircle(Middle, r - Item * 0.5f - 4f, new Color(UiTheme.Cream, 0.97f), true, -1f, true);
-            DrawArc(Middle, r - Item * 0.5f - 4f, 0, Mathf.Tau, 72, UiTheme.Brown, 2f, true);
-            if (picked < 0) return;
-            var w = Way(picked);
-            var side = new Vector2(-w.Y, w.X);
-            var tip = Middle + w * (r - Item * 0.5f + 7f);
-            DrawColoredPolygon(new[] { tip, tip - w * 12f + side * 10f, tip - w * 12f - side * 10f }, UiTheme.Brown);
+            ci.DrawCircle(Vector2.Zero, drawn + Item * 0.5f + 14f, new Color(0.16f, 0.09f, 0.05f, 0.45f), true, -1f, true);
+            ci.DrawCircle(Vector2.Zero, drawn - Item * 0.5f - 4f, new Color(UiTheme.Cream, 0.97f), true, -1f, true);
+            ci.DrawArc(Vector2.Zero, drawn - Item * 0.5f - 4f, 0, Mathf.Tau, 72, UiTheme.Brown, 2f, true);
+        }
+
+        void Behind()
+        {
+            if (drawn != Ring) { drawn = Ring; disc.QueueRedraw(); }
+            disc.Position = Middle;
+            tip.Visible = picked >= 0;
+            if (picked >= 0) tip.Transform = MinimapPiece.Toward(Way(picked), Middle + Way(picked) * (drawn - Item * 0.5f + 7f));
         }
 
         public override void _GuiInput(InputEvent e)

@@ -1059,7 +1059,9 @@ README.md has the overview, controls and the extension points.
   its own to the renderer, two buffers made and thrown away a frame. On the RTX 2060 that is a few ms; with a
   driver slowed down to 0.25 ms a buffer a slip of the journal (650 of them) came to 5.5 frames a second, as was seen on an AMD mini PC (never measured there). Paint a layer once (`MinimapPiece`), then move, turn, stretch, fade or hide it
   (the town's name: `Hud.Banner`), or let a shader show more and more of it (the journal's pencil: all strokes of a drawing are one mesh, `Pencil.Flush`,
-  and `Shaders/pencil.gdshader` shows as much as the lead goes: `Inked`). Lots that come near hand their meshes over one a frame (`LotNode.Fetch`, `gently`).
+  and `Shaders/pencil.gdshader` shows as much as the lead goes: `Inked`; a climber's or diver's breath: `UI/BreathRing.cs`, `breath.gdshader`). Godot
+  draws a `Control` anew when it is turned or scaled, a `Node2D` (`MinimapPiece`) not: what turns is one of those. The same holds in the world: a mesh made every frame is
+  two buffers too, so a led animal's rope is one mesh on bones (`HerdingFeature.NewRope`), a fishing line a ribbon its shader hangs (`fishing_line.gdshader`). Lots that come near hand their meshes over one a frame (`LotNode.Fetch`, `gently`).
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
   shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,

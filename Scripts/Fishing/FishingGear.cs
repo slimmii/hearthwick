@@ -35,7 +35,6 @@ namespace Hearthwick.Fishing
         const float FloatLift = 0.05f;
 
         MeshInstance3D rod, bobber, fish, lineNode;
-        ImmediateMesh line;
         Label3D bang;
         int rodLevel = -1;
         FishSpecies fishKind;
@@ -49,7 +48,7 @@ namespace Hearthwick.Fishing
         float stow = 1f, stowLen = 0.4f;
         bool splashed;
         readonly Random rnd = new();
-        static StandardMaterial3D lineMat;
+        static ArrayMesh ribbon;
 
         public FishingGear()
         {
@@ -57,12 +56,7 @@ namespace Hearthwick.Fishing
             rod = new MeshInstance3D { Name = "Rod", Visible = false };
             bobber = new MeshInstance3D { Name = "Float", Mesh = FishMeshes.Bobber(), Visible = false };
             fish = new MeshInstance3D { Name = "Fish", Visible = false };
-            line = new ImmediateMesh();
-            lineMat ??= new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Palette.Hex("#f6f1df"), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            };
-            lineNode = new MeshInstance3D { Name = "Line", Mesh = line, MaterialOverride = lineMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+            lineNode = new MeshInstance3D { Name = "Line", Mesh = ribbon ??= Ribbon(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(-20f, -20f, -20f, 40f, 40f, 40f), Visible = false };
             // (the float going under is the moment: an exclamation mark over it)
             bang = new Label3D
             {
@@ -220,34 +214,33 @@ namespace Hearthwick.Fishing
             {
                 var end = phase == FishPhase.Hooked && T >= HookThrash ? fishAt : floatAt + Vector3.Up * 0.02f;
                 float sag = phase switch { FishPhase.Hooked => 0f, FishPhase.Bite => 0.03f, FishPhase.Cast => 0.05f, _ => 0.16f } * tip.DistanceTo(end);
-                DrawLine(w, tip, end, sag);
+                HangLine(tip, end, sag);
             }
         }
 
         static float Smooth(float x) { x = Mathf.Clamp(x, 0f, 1f); return x * x * (3f - 2f * x); }
 
-        /// <summary>A thin ribbon turned toward the camera, hanging between two points.</summary>
-        void DrawLine(GameWorld w, Vector3 a, Vector3 b, float sag)
+        /// <summary>A thin ribbon, made once: the shader hangs it between two points and turns it toward the camera.</summary>
+        static ArrayMesh Ribbon()
         {
-            lineNode.GlobalTransform = Transform3D.Identity;
-            line.ClearSurfaces();
-            var cam = GetViewport()?.GetCamera3D();
-            var eye = cam != null ? cam.GlobalPosition : a + Vector3.Back * 5f;
             const int n = 10;
-            line.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
+            var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/fishing_line.gdshader") };
+            mat.SetShaderParameter("color", Palette.Hex("#f6f1df"));
+            var b = new MeshBuilder();
+            b.Use(mat);
             for (int i = 0; i <= n; i++)
-            {
-                float u = i / (float)n;
-                var p = a.Lerp(b, u) - Vector3.Up * sag * 4f * u * (1f - u);
-                var along = (b - a).Normalized();
-                var side = along.Cross(eye - p);
-                side = side.LengthSquared() > 1e-8f ? side.Normalized() : Vector3.Right;
-                // (a little wider far from the eye, so it does not vanish to less than a pixel)
-                float hw = Mathf.Max(0.006f, p.DistanceTo(eye) * 0.0011f);
-                line.SurfaceSetNormal(Vector3.Up); line.SurfaceAddVertex(p - side * hw);
-                line.SurfaceSetNormal(Vector3.Up); line.SurfaceAddVertex(p + side * hw);
-            }
-            line.SurfaceEnd();
+                for (int side = 0; side < 2; side++)
+                    b.Vert(new Vector3(side, 0f, i), Vector3.Up, Colors.White, new Vector2(side, i / (float)n));
+            for (int i = 0; i < n; i++) { b.Tri(2 * i, 2 * i + 1, 2 * i + 3); b.Tri(2 * i, 2 * i + 3, 2 * i + 2); }
+            return b.ToMesh(new ArrayMesh());
+        }
+
+        void HangLine(Vector3 a, Vector3 b, float sag)
+        {
+            lineNode.GlobalTransform = new Transform3D(Basis.Identity, (a + b) * 0.5f);
+            lineNode.SetInstanceShaderParameter(Names.Of("from_at"), a);
+            lineNode.SetInstanceShaderParameter(Names.Of("to_at"), b);
+            lineNode.SetInstanceShaderParameter(Names.Of("sag"), sag);
         }
     }
 }

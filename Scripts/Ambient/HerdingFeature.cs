@@ -40,8 +40,8 @@ namespace Hearthwick.Ambient
 
         sealed class Rope
         {
-            public MeshInstance3D Node;
-            public ArrayMesh Mesh;
+            public BoneMesh Node;
+            public readonly Vector3[] Path = new Vector3[Links + 1];
         }
 
         /// <summary>Where the player left an animal: in a pen (the lot and one of the pen's tiles) or loose.</summary>
@@ -419,8 +419,7 @@ namespace Hearthwick.Ambient
                 }
                 if (rope == null)
                 {
-                    rope = new Rope { Mesh = new ArrayMesh() };
-                    rope.Node = new MeshInstance3D { Name = "Rope", Mesh = rope.Mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    rope = new Rope { Node = NewRope() };
                     AddChild(rope.Node);
                     ropes[a] = rope;
                 }
@@ -436,21 +435,48 @@ namespace Hearthwick.Ambient
             var to = a.NeckPoint;
             float d = from.DistanceTo(to);
             float sag = Mathf.Sqrt(Mathf.Max(RopeLength * RopeLength - d * d, 0f)) * 0.3f;
-            var path = new List<Vector3>();
-            const int n = 10;
-            for (int i = 0; i <= n; i++)
+            var path = rope.Path;
+            for (int i = 0; i <= Links; i++)
             {
-                float t = i / (float)n;
+                float t = i / (float)Links;
                 var p = from.Lerp(to, t) + Vector3.Down * (sag * 4f * t * (1f - t));
                 float ground = world.HF.Height(p.X, p.Z) + 0.04f;
-                if (p.Y < ground && i > 0 && i < n) p.Y = ground;
-                path.Add(p);
+                if (p.Y < ground && i > 0 && i < Links) p.Y = ground;
+                path[i] = p;
             }
-            var b = new MeshBuilder();
-            b.Tube(path, 0.018f, RopeC, 5);
-            b.Sphere(to, 0.04f, RopeC.Darkened(0.12f), 4, 6);
-            b.Sphere(from, 0.03f, RopeC.Darkened(0.12f), 4, 6);
-            b.ToMesh(rope.Mesh);
+            var mid = (from + to) * 0.5f;
+            rope.Node.Position = mid;
+            for (int i = 0; i <= Links; i++)
+            {
+                var t = (path[Math.Min(i + 1, Links)] - path[Math.Max(i - 1, 0)]).Normalized();
+                if (t == Vector3.Zero) t = Vector3.Back;
+                var x = (Mathf.Abs(t.Y) > 0.95f ? Vector3.Right : Vector3.Up).Cross(t).Normalized();
+                rope.Node.Place(i, new Transform3D(new Basis(x, t.Cross(x), t), path[i] - mid));
+            }
+        }
+
+        const int Links = 10;
+        const float Link = 0.3f;
+        static ArrayMesh ropeMesh;
+
+        /// <summary>A rope lying straight, a bone to each of its rings: it is made once, and bent by placing those (a mesh made anew
+        /// every frame is two new buffers on the card every frame).</summary>
+        static BoneMesh NewRope()
+        {
+            var rest = new Vector3[Links + 1];
+            for (int i = 0; i <= Links; i++) rest[i] = new Vector3(0f, 0f, i * Link);
+            if (ropeMesh == null)
+            {
+                var b = new MeshBuilder();
+                b.Tube(rest, 0.018f, RopeC, 5);
+                b.Sphere(rest[Links], 0.04f, RopeC.Darkened(0.12f), 4, 6);
+                b.Sphere(rest[0], 0.03f, RopeC.Darkened(0.12f), 4, 6);
+                b.Skin(p => MeshBuilder.Bones.One(Mathf.Clamp(Mathf.RoundToInt(p.Z / Link), 0, Links)));
+                // (into a mesh of ours: so it gets no simpler versions, which would take a straight rope's rings for needless)
+                ropeMesh = b.ToMesh(new ArrayMesh());
+            }
+            const float far = SlipDistance * 0.5f + 1f;
+            return new BoneMesh { Name = "Rope", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }.Setup(ropeMesh, rest, new Aabb(-far, -far, -far, 2f * far, 2f * far, 2f * far));
         }
 
         // ---- new game / save / load

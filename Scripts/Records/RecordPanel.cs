@@ -10,18 +10,6 @@ using Hearthwick.UI;
 
 namespace Hearthwick.Records
 {
-    /// <summary>An arrow that is turned the way to go (drawn once).</summary>
-    public sealed partial class WayArrow : Control
-    {
-        public WayArrow() { MouseFilter = MouseFilterEnum.Ignore; Size = CustomMinimumSize = new Vector2(20, 20); PivotOffset = new Vector2(10, 10); }
-        public override void _Draw()
-        {
-            var p = new[] { new Vector2(10, 1), new Vector2(17, 18), new Vector2(10, 14), new Vector2(3, 18) };
-            DrawColoredPolygon(new[] { p[0], p[1], p[2] }, UiTheme.Accent);
-            DrawColoredPolygon(new[] { p[0], p[2], p[3] }, UiTheme.Accent);
-        }
-    }
-
     public sealed partial class RecordPanel : Control
     {
         const double ResultFor = 14;
@@ -30,7 +18,7 @@ namespace Hearthwick.Records
         PanelContainer card;
         Label clock, beat, done, count;
         VBoxContainer rows;
-        readonly List<(Vector3 At, Label Far, WayArrow Arrow)> todo = new();
+        readonly List<(Vector3 At, Label Far, Node2D Arrow)> todo = new();
         RecordRun shown;
         int shownStep = -1, shownBook = -1, shownTime = -1, shownCount = -2;
         double farT, goT, shownResult = -1;
@@ -114,13 +102,21 @@ namespace Hearthwick.Records
             Shrink();
         }
 
+        /// <summary>An arrow round its own middle, pointing up. (A piece, as it is turned all the time: a Control that is turned is drawn anew.)</summary>
+        static void PaintArrow(MinimapPiece ci)
+        {
+            var p = new[] { new Vector2(0, -9), new Vector2(7, 8), new Vector2(0, 4), new Vector2(-7, 8) };
+            ci.DrawColoredPolygon(new[] { p[0], p[1], p[2] }, UiTheme.Accent);
+            ci.DrawColoredPolygon(new[] { p[0], p[2], p[3] }, UiTheme.Accent);
+        }
+
         void Line(bool ok, string name, string at, Vector3 where)
         {
             var row = UiTheme.HBox(7);
             // (a container would turn the arrow back: it lies in a holder of its own)
             var holder = new Control { CustomMinimumSize = new Vector2(20, 20), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore };
-            WayArrow arrow = null;
-            if (ok) holder.AddChild(UiTheme.Icon("check", 20, UiTheme.Leaf)); else holder.AddChild(arrow = new WayArrow());
+            MinimapPiece arrow = null;
+            if (ok) holder.AddChild(UiTheme.Icon("check", 20, UiTheme.Leaf)); else holder.AddChild(arrow = new MinimapPiece { Position = new Vector2(10, 10), Paint = PaintArrow });
             row.AddChild(holder);
             var l = UiTheme.Label(name, 16, ok ? UiTheme.Mute : UiTheme.Ink);
             l.AddThemeFontOverride("font", UiTheme.Bold);

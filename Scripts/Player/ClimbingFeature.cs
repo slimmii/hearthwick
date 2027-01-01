@@ -140,46 +140,13 @@ namespace Hearthwick.Player
         }
     }
 
-    /// <summary>The climber's breath, drawn as a ring beside them.</summary>
-    public sealed partial class StaminaWheel : Control
+    /// <summary>The climber's breath: a ring beside them, throbbing red when it is spent.</summary>
+    public sealed partial class StaminaWheel : UI.BreathRing
     {
-        public GameWorld World;
-        float shown, level = 1f;
-
-        static readonly Color Back = new(0.17f, 0.11f, 0.07f, 0.6f), Rim = new(1f, 0.97f, 0.9f, 0.9f);
-        static readonly Color Full = new(0.56f, 0.84f, 0.36f), Low = new(0.96f, 0.67f, 0.22f), Out = new(0.92f, 0.33f, 0.24f);
-
-        public override void _Ready() { MouseFilter = MouseFilterEnum.Ignore; }
-
-        public override void _Process(double delta)
-        {
-            var p = World?.Player;
-            bool want = p != null && World.Mode == GameMode.Play && (p.OnCliff || p.Stamina < Cliffs.Stamina - 0.5f);
-            shown = Mathf.MoveToward(shown, want ? 1f : 0f, (float)delta * (want ? 8f : 2.5f));
-            if (p != null) level = Mathf.Lerp(level, p.Stamina / Cliffs.Stamina, 1f - Mathf.Exp(-(float)delta * 18f));
-            Visible = shown > 0.01f;
-            if (Visible) QueueRedraw();
-        }
-
-        public override void _Draw()
-        {
-            var p = World?.Player;
-            var cam = World?.Cam?.Camera;
-            if (p == null || cam == null) return;
-            var head = p.GlobalPosition + Vector3.Up * (1.2f * p.Rig.Scale.Y);
-            if (cam.IsPositionBehind(head)) return;
-            // beside the climber, nearer when they are far from the camera
-            float dist = cam.GlobalPosition.DistanceTo(head);
-            var c = cam.UnprojectPosition(head) + new Vector2(Mathf.Clamp(420f / Mathf.Max(dist, 1f), 34f, 96f), -4f);
-            float r = 17f, a = shown;
-            // out of breath: the ring throbs red
-            float throb = p.Winded ? 0.6f + 0.4f * Mathf.Sin(Time.GetTicksMsec() / 1000f * 9f) : 1f;
-            var col = p.Winded ? Out : level < Cliffs.Tired / Cliffs.Stamina ? Low : Full;
-            DrawArc(c, r, 0f, Mathf.Tau, 40, new Color(Back, Back.A * a), 10f, true);
-            if (level > 0.004f)
-                DrawArc(c, r, -Mathf.Pi / 2f, -Mathf.Pi / 2f + Mathf.Tau * level, Math.Max(4, (int)(40 * level)), new Color(col, a * throb), 6.5f, true);
-            else if (p.Winded) DrawArc(c, r, 0f, Mathf.Tau, 40, new Color(Out, a * throb * 0.5f), 6.5f, true);
-            DrawArc(c, r + 5.6f, 0f, Mathf.Tau, 40, new Color(Rim, Rim.A * a * 0.55f), 1.2f, true);
-        }
+        static readonly Color Full = new(0.56f, 0.84f, 0.36f);
+        protected override (Color, Color, bool) Frame => (new Color(0.17f, 0.11f, 0.07f, 0.6f), new Color(1f, 0.97f, 0.9f, 0.9f), false);
+        protected override bool Wanted(PlayerCharacter p) => p.OnCliff || p.Stamina < Cliffs.Stamina - 0.5f;
+        protected override float Left(PlayerCharacter p) => p.Stamina / Cliffs.Stamina;
+        protected override (Color, bool) Shade(PlayerCharacter p, float level) => (p.Winded ? Out : level < Cliffs.Tired / Cliffs.Stamina ? Low : Full, p.Winded);
     }
 }

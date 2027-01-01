@@ -308,48 +308,15 @@ namespace Hearthwick.Diving
         }
     }
 
-    /// <summary>The diver's breath, drawn as a ring beside them: blue, amber when little is left, throbbing red at the end.</summary>
-    public sealed partial class AirWheel : Control
+    /// <summary>The diver's breath: a ring beside them, blue, amber when little is left, throbbing red at the end.</summary>
+    public sealed partial class AirWheel : UI.BreathRing
     {
-        public GameWorld World;
-        float shown, level = 1f;
-
-        static readonly Color Back = new(0.05f, 0.1f, 0.16f, 0.6f), Rim = new(0.92f, 0.98f, 1f, 0.9f);
-        static readonly Color Full = new(0.45f, 0.8f, 0.98f), Low = new(0.96f, 0.67f, 0.22f), Out = new(0.92f, 0.33f, 0.24f);
-
-        public override void _Ready() { MouseFilter = MouseFilterEnum.Ignore; }
-
-        public override void _Process(double delta)
-        {
-            var p = World?.Player;
-            bool want = p != null && World.Mode == GameMode.Play && !p.Fainted && (p.HoldingBreath || p.Air < 0.995f);
-            shown = Mathf.MoveToward(shown, want ? 1f : 0f, (float)delta * (want ? 8f : 2.5f));
-            if (p != null) level = Mathf.Lerp(level, p.Air, 1f - Mathf.Exp(-(float)delta * 18f));
-            Visible = shown > 0.01f;
-            if (Visible) QueueRedraw();
-        }
-
-        public override void _Draw()
-        {
-            var p = World?.Player;
-            var cam = World?.Cam?.Camera;
-            if (p == null || cam == null) return;
-            var head = p.GlobalPosition + Vector3.Up * (1.2f * p.Rig.Scale.Y);
-            if (cam.IsPositionBehind(head)) return;
-            float dist = cam.GlobalPosition.DistanceTo(head);
-            var c = cam.UnprojectPosition(head) + new Vector2(Mathf.Clamp(420f / Mathf.Max(dist, 1f), 34f, 96f), -4f);
-            float r = 17f, a = shown;
-            bool last = level < 0.12f;
-            float throb = last ? 0.6f + 0.4f * Mathf.Sin(Time.GetTicksMsec() / 1000f * 9f) : 1f;
-            var col = last ? Out : level < 0.3f ? Low : Full;
-            DrawArc(c, r, 0f, Mathf.Tau, 40, new Color(Back, Back.A * a), 10f, true);
-            if (level > 0.004f)
-                DrawArc(c, r, -Mathf.Pi / 2f, -Mathf.Pi / 2f + Mathf.Tau * level, Math.Max(4, (int)(40 * level)), new Color(col, a * throb), 6.5f, true);
-            DrawArc(c, r + 5.6f, 0f, Mathf.Tau, 40, new Color(Rim, Rim.A * a * 0.55f), 1.2f, true);
-            // a bubble in the middle
-            DrawArc(c + new Vector2(-1.5f, 1.5f), 4.2f, 0f, Mathf.Tau, 16, new Color(Rim, a * 0.8f), 1.4f, true);
-            DrawArc(c + new Vector2(-2.6f, 0.4f), 1.6f, Mathf.Pi, Mathf.Pi * 1.5f, 6, new Color(Rim, a * 0.8f), 1.1f, true);
-        }
+        const float Last = 0.12f;
+        static readonly Color Full = new(0.45f, 0.8f, 0.98f);
+        protected override (Color, Color, bool) Frame => (new Color(0.05f, 0.1f, 0.16f, 0.6f), new Color(0.92f, 0.98f, 1f, 0.9f), true);
+        protected override bool Wanted(PlayerCharacter p) => !p.Fainted && (p.HoldingBreath || p.Air < 0.995f);
+        protected override float Left(PlayerCharacter p) => p.Air;
+        protected override (Color, bool) Shade(PlayerCharacter p, float level) => (level < Last ? Out : level < 0.3f ? Low : Full, level < Last);
     }
 
     /// <summary>The bubbles divers breathe out: a puff every few breaths from the mouth, rising and wobbling to the surface.
