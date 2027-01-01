@@ -59,6 +59,7 @@ How playing together works, and where to change it. For how to play it, see the 
 | a rowboat being rowed | its rower's game | as a horse: the rower's state names the boat (`boatN` in the horse's place); the others' copies follow the rower (`Boat.Puppet`); one sent home by the storm is asked of the authority (`boat_home`) |
 | a seat on the train | the passenger's game | `StateFlags.OnTrain` with the car and seat; the others seat them in their own copy of the train, so they never lag behind it |
 | carriages (`Carriages/`) | the authority keeps who owns which and which horse draws it | buying, bringing, selling, hitching and unhitching are asked for (`carriage_do`); the authority answers whoever asked (`carriage_did`, granted or why not; coins come back if refused) and tells everyone (`carriages`: the whole book, also to a newcomer; saved with the world). Whoever drives goes as the horse's rider, whoever rides along as on the train (`StateFlags.OnTrain`, car 100 plus the carriage's number, the seat). Where a hitched carriage is, is not sent: every game draws it behind its own copy of the horse, and whoever sits in it on that |
+| who of the players are AIs (`Agents/CrewFeature.cs`) | the host's game | nobody asks; the host tells every game and a newcomer (`crew`, a list of names), for the list of players and the page of F3 |
 | records (`Records/`) | the authority keeps the book | whoever finishes a ride hands in the time (`record_do`, asked again till it is answered); the authority writes it down and answers them alone (`record_did`: their place, the coins), tells everyone the book (`records`, also to a newcomer; saved with the world) and of a new record the news (`record_news`). The time is added up by the racer's own game, so nobody loses by a slow line; one no horse could ride is refused. The steed is the racer's own: the rider's state names it (`steed:<net id>` in the horse's place) and the others make one of their own for it. Rings are only in the racer's game |
 | a fishing line: the rod, the float, the fish on it | the angler's game | `StateFlags.Fishing` with where the float is, the phase and the fish (`FishPhase`, `FishCode`, `FishKind`, `FishCm`); the others draw the rod, the float, the bite and the catch from it (`FishingFeature.Remote`), and their own float leaves that fish alone |
 | playing the guitar by a campfire | the player's game | the pose (`RigPose.Guitar`); every game puts a guitar in the hands of whoever sits in it and plays the tune from it (`Campfire/GuitarFeature.cs`), so nothing else is sent |
@@ -153,6 +154,9 @@ the server keeps:
   likely its firewall), so there discovery finds a game through 127.0.0.1 or the last address joined. The broadcast
   path is checked from a second machine (or with 127.255.255.255, which stays on the loopback).
 
+- The game's own AI players (docs/agents.md) join through a second port that listens on this computer alone (`GameServer.LocalPort`), so a game can
+  have them without being open to anybody: `NetFeature.Host(open: false)` hosts for them only, `OpenPort` / `ClosePort` let others in and out again while they
+  play on (`NetFeature.OpenToOthers`).
 - AI agents (docs/agents.md) are guests too: each is a headless game joining over the loopback address, so the server
   does not know them from people. `Tests/AgentTest` checks the gateway that starts them.
 

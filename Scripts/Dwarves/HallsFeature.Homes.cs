@@ -171,7 +171,7 @@ namespace Hearthwick.Dwarves
                 var shape = Shape(f.Side, f.Terrace, carved);
                 if (f.Body == null) { f.Body = Block(f.Terrace); AddChild(f.Body); }
                 foreach (var ch in f.Body.GetChildren()) ch.QueueFree();
-                f.Body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = HoldMeshes.Solid(shape), BackfaceCollision = true }, Transform = City });
+                f.Body.AddChild(new CollisionShape3D { Shape = World.Solids.Of(HoldMeshes.Solid(shape)), Transform = City });
                 if (!unseen) f.Making = Task.Run(() => { var b = HoldMeshes.City(); shape(b); return b.Prepare(); });
                 return true;
             }

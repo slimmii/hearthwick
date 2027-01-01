@@ -324,6 +324,7 @@ namespace Hearthwick.Boats
             float dt = (float)Math.Min(delta, 0.05);
             CharacterRig rig = Rider?.Rig ?? (Puppet && puppetRig != null && IsInstanceValid(puppetRig) ? puppetRig : null);
             if (Puppet) R.Advance(ref Motion, dt);
+            if (rig == null && Art.PlainMeshes.Unseen) { lastPhase = Motion.Phase; return; }
             bool rowing = rig != null && rig.Pose == RigPose.Row && rig.Hold == RigHold.None && !Drifting;
             var hx = hull.GlobalTransform;
             // a stroke's catch: the blades go in with a splash

@@ -12,6 +12,15 @@ namespace Hearthwick
     {
         static readonly Dictionary<string, StringName> made = new();
 
+        /// <summary>The engine has one list of actions and keys held for the whole program. Where several games run in one (Core/Copies.cs)
+        /// each calls its actions by names of its own, or one player's step forward would be everybody's: from here on Of(action)
+        /// is that name (GameInput.Define says so for every action there is).</summary>
+        public static StringName Own(string action)
+        {
+            if (Core.Copies.Name is not { } copy) return Of(action);
+            lock (made) return made[action] = new StringName(copy + ":" + action);
+        }
+
         /// <summary>The StringName of s, made the first time it is asked for and kept.</summary>
         public static StringName Of(string s)
         {

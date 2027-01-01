@@ -26,7 +26,7 @@ namespace Hearthwick.Agents
     {
         public static readonly HashSet<string> Names = new()
         {
-            "look", "places", "walk_to", "stop", "face", "climb", "interact", "say", "inbox", "emote", "agent_join", "agent_leave", "agent_info",
+            "look", "places", "walk_to", "stop", "face", "climb", "interact", "say", "inbox", "emote", "agent_join", "agent_leave", "agent_another", "agent_info",
             "agent_peers", "agent_wake", "gather", "fish", "mine", "follow_player", "guide_player", "climb_to", "glide_to", "remember", "recall", "forget",
         };
 
@@ -494,15 +494,15 @@ namespace Hearthwick.Agents
                     if (!p.OnCliff)
                     {
                         // grab on: walk into the rock
-                        Input.ActionPress(GameInput.Forward);
+                        Input.ActionPress(Hearthwick.Names.Of(GameInput.Forward));
                         try { await c.WaitUntil(() => p.OnCliff, 4, "a hold on the rock"); }
                         catch (McpToolException) { throw new McpToolException("there is no rock to climb in front of you (cliff_find go=true stands you at one)"); }
-                        finally { Input.ActionRelease(GameInput.Forward); }
+                        finally { Input.ActionRelease(Hearthwick.Names.Of(GameInput.Forward)); }
                     }
                     double secs = a.Num("seconds", 20), keep = a.Num("keep_breath", 15);
                     ulong t0 = Godot.Time.GetTicksMsec();
                     string why = "time is up";
-                    Input.ActionPress(key);
+                    Input.ActionPress(Hearthwick.Names.Of(key));
                     try
                     {
                         while (true)
@@ -513,7 +513,7 @@ namespace Hearthwick.Agents
                             if ((Godot.Time.GetTicksMsec() - t0) / 1000.0 >= secs) break;
                         }
                     }
-                    finally { Input.ActionRelease(key); }
+                    finally { Input.ActionRelease(Hearthwick.Names.Of(key)); }
                     return McpToolResult.Compact(new JsonObject
                     {
                         ["why"] = why, ["on_rock"] = p.OnCliff, ["breath"] = R(p.Stamina, 0), ["winded"] = p.Winded,
@@ -577,9 +577,9 @@ namespace Hearthwick.Agents
 
             r.Add("emote", "Waves (the emote key, G). Sitting on a log of a burning fire it plays the guitar instead (guitar_play).", S.Object(), async (c, a) =>
             {
-                Input.ParseInputEvent(new InputEventAction { Action = GameInput.Emote, Pressed = true, Strength = 1f });
+                GameInput.Send(GameInput.Emote, true);
                 await c.Frames(2);
-                Input.ParseInputEvent(new InputEventAction { Action = GameInput.Emote, Pressed = false });
+                GameInput.Send(GameInput.Emote, false);
                 await c.Frames(10);
                 return McpToolResult.Compact(new JsonObject { ["pose"] = w.Player.Rig.Pose.ToString() });
             }, mutates: true);
@@ -598,14 +598,8 @@ namespace Hearthwick.Agents
                     if (net.Online) throw new McpToolException($"already in {net.ServerName} as {net.MyName} (agent_leave first)");
                     string name = CleanName(a.ReqStr("name"));
                     string home = a.Str("home") is { Length: > 0 } hd ? hd : ProjectSettings.GlobalizePath("user://agents");
-                    string file = System.IO.Path.Combine(home, FileName(name) + ".json");
-                    Appearance look = null;
-                    if (!a.Has("look_seed") && System.IO.File.Exists(file))
-                    {
-                        try { look = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(file))?["player"]?["appearance"] is JsonNode an ? Appearance.FromJson(an) : null; }
-                        catch (Exception e) { GD.PrintErr($"[agent] {file}: {e.Message}"); }
-                    }
-                    look ??= Appearance.Random(new Random(a.OptInt("look_seed") ?? StableHash(name)));
+                    string file = IdentityFile(home, name);
+                    var look = a.OptInt("look_seed") is int ls ? Appearance.Random(new Random(ls)) : LookOf(home, name);
                     if (a.Obj("appearance") is JsonObject ap) look = look.With(ap);
                     look.Name = name;
                     f.IdentityFile = file;
@@ -633,13 +627,23 @@ namespace Hearthwick.Agents
                     });
                 }, mutates: true, timeout: 45);
 
-            r.AddSync("agent_leave", "Leaves the multiplayer game.", S.Object(), (c, a) =>
+            r.AddSync("agent_leave", "Leaves the multiplayer game (whatever this player's agent was doing is broken off).", S.Object(), (c, a) =>
             {
                 var net = NetFeature.Instance;
+                McpHost.BreakOff();
                 f.Nav.Stop("left");
                 if (net?.Online == true) net.Leave();
                 return McpToolResult.Compact(new JsonObject { ["left"] = true });
-            }, mutates: true);
+            }, mutates: true).Aside = true;
+
+            r.AddSync("agent_another", "Starts another agent's game in this same program (the agent gateway, which then waits for its MCP port): what " +
+                "they would each have in memory for themselves they share.", S.Object(
+                    ("port", S.Int("The MCP port it listens on.", 1024, 65535)), ("token", S.Str("The token it wants."))), (c, a) =>
+                {
+                    var flags = new Dictionary<string, string> { ["mcp"] = a.Int("port", 0).ToString(), ["mcp-token"] = a.Str("token") ?? "" };
+                    if (Copies.Open(w.GetTree(), flags) is { } no) throw new McpToolException(no);
+                    return McpToolResult.Compact(new JsonObject { ["starting"] = true });
+                }, mutates: true).Aside = true;
 
             r.AddSync("agent_info", "This game as an agent's body: whether it is in a game, as whom, and whether it plays by the rules.", S.Object(), (c, a) =>
             {
@@ -671,6 +675,23 @@ namespace Hearthwick.Agents
             var s = new string((n ?? "").Trim().Where(ch => char.IsLetterOrDigit(ch) || ch is ' ' or '-' or '\'' or '_').ToArray()).Trim();
             if (s.Length == 0) throw new McpToolException("give your player a name (letters)");
             return s.Length > 24 ? s[..24] : s;
+        }
+
+        /// <summary>The file that keeps who this player is (their look; their journal, bag and notebook lie next to it).</summary>
+        public static string IdentityFile(string home, string name) => System.IO.Path.Combine(home, FileName(name) + ".json");
+
+        /// <summary>The look they come with: the one they had, or one that goes with the name.</summary>
+        public static Appearance LookOf(string home, string name)
+        {
+            string file = IdentityFile(home, name);
+            try
+            {
+                if (System.IO.File.Exists(file) && JsonNode.Parse(System.IO.File.ReadAllText(file))?["player"]?["appearance"] is JsonNode an) return Appearance.FromJson(an);
+            }
+            catch (Exception e) { GD.PrintErr($"[agent] {file}: {e.Message}"); }
+            var look = Appearance.Random(new Random(StableHash(name)));
+            look.Name = name;
+            return look;
         }
 
         static string FileName(string name) => new string(name.ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());

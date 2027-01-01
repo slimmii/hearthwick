@@ -211,6 +211,9 @@ namespace Hearthwick.Net
 
         public void Poll() => net.PollEvents();
 
+        /// <summary>Who is connected by it (a copy).</summary>
+        public List<ServerConn> Conns => new(conns.Values);
+
         public void Stop(string reason)
         {
             var w = new LiteNetLib.Utils.NetDataWriter();

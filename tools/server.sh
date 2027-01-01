@@ -11,6 +11,8 @@
 # two minutes and on stop. Guests need the UDP port open: sudo ufw allow from 192.168.128.0/23 to any port 7777 proto udp
 # --play-streamed lets one player at a time play in pictures this machine draws (docs/streaming.md): needs an NVIDIA card, tools/get_xvfb.sh once,
 # and the same port open for TCP: sudo ufw allow from 192.168.128.0/23 to any port 7777 proto tcp
+# It runs AI players of its own, who think with the Claude Code signed in on this machine and play while somebody is there: tools/agents.py
+# says who (nobody, till you do); --no-crew does without, --crew-dir=folder keeps them somewhere else than in dist/agents.
 # GODOT picks the game's binary (default godot-mono, on this project; an exported game works too: GODOT=./Hearthwick.x86_64).
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -32,6 +34,8 @@ case "${1:-start}" in
       READY="listening on UDP"
     else
       GAME=${GODOT:-godot-mono}
+      # (the server's own AI players: who they are is in dist/agents/crew.json, tools/agents.py)
+      printf '%s\n' "${FLAGS[@]}" | grep -q -e '--crew-dir=' -e '--no-crew' || FLAGS+=(--crew-dir="$PWD/dist/agents")
       if [ -z "${GODOT:-}" ]; then
         dotnet build -nologo Hearthwick.csproj > dist/server-build.log 2>&1 || { tail -20 dist/server-build.log; exit 1; }
         setsid nohup "$GAME" --headless --path . -- --dedicated "${FLAGS[@]}" > "$LOG" 2>&1 < /dev/null &

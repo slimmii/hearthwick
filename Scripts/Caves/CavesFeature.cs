@@ -339,8 +339,7 @@ namespace Hearthwick.Caves
 
         static void Collision(Node3D node, string name, Vector3[] faces, uint layer)
         {
-            var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
-            shape.SetFaces(faces);
+            var shape = Solids.Of(faces);
             var body = new StaticBody3D { Name = name, CollisionLayer = layer, CollisionMask = 0 };
             body.AddChild(new CollisionShape3D { Shape = shape });
             node.AddChild(body);

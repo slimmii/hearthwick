@@ -1,12 +1,16 @@
 // The agent gateway (docs/agents.md), engine-free: one MCP server where AI agents join a multiplayer game as players.
-// Each MCP session that calls join gets a body of its own: a headless copy of the game (--agent) that joins the game
+// Each MCP session that calls join gets a body of its own: a headless game (--agent) that joins the game
 // like any other player, so it walks, climbs, rides, builds and fishes exactly as people do, and everyone sees it as
 // a player. Every other tool call of that session goes to that game's own MCP server and its answer comes back as it is.
 //
-//   gateway (host's game or Server/)          agents' games (headless, one each)
+//   gateway (host's game or Server/)          agents' games (headless, PerProgram to a program)
 //   MCP :8780 ── session A ─────────────────► game A (MCP 127.0.0.1:<port>, token) ──┐
-//             └─ session B ─────────────────► game B                                  ├─► the game server (UDP)
+//             └─ session B ─────────────────► game B, in the same program             ├─► the game server (UDP)
 //                                             (a spare, started ahead, waits)         ┘
+//
+// A game by itself takes 750 MB; each further one in its program 300 (Core/Copies.cs; the tool agent_another starts it). A body
+// that is not needed any more leaves the game but stays in its program, for whoever joins next; the program ends once
+// nobody in it plays. So the players of a program share its fate: when it crashes all of them have to join again.
 //
 // A spare body is started ahead (generating the world takes ~15 s), so a join is quick, and its tools/list is what every
 // session sees (kept in Dir/tools.json for the next start of the same build). A body leaves the game and quits when its session ends
@@ -45,7 +49,9 @@ namespace Hearthwick.Agents
         /// <summary>Extra game flags after "--" (e.g. --agent-cheats).</summary>
         public List<string> GameFlags = new();
         public int MaxAgents = 4;
-        /// <summary>Bodies started ahead of a join (each holds a whole world in memory, about a gigabyte).</summary>
+        /// <summary>How many games run in one program at most (they share one processor core; 1: each has a program of its own).</summary>
+        public int PerProgram = 4;
+        /// <summary>Bodies started ahead of a join (each holds a whole world in memory).</summary>
         public int Spares = 1;
         public double IdleMinutes = 30;
         /// <summary>The gateway's folder: tools.json, players/ (who each agent is), logs/.</summary>
@@ -55,6 +61,10 @@ namespace Hearthwick.Agents
 
     public sealed class AgentGateway : IDisposable
     {
+        /// <summary>The most characters an agent says at a time (null or 0: as much as the chat takes). What is longer is not said: it is told so,
+        /// and says it in fewer words, so nothing is ever cut off.</summary>
+        public Func<int> SayMax { get; set; }
+
         /// <summary>How to play, for the agents (the gateway's and each agent's game's MCP instructions).</summary>
         public const string PlayInstructions =
             "You are a player in Hearthwick, a cozy medieval village builder shared with other players. " +
@@ -102,11 +112,26 @@ namespace Hearthwick.Agents
             "the world and every other tool acts as that player; leave when you are done. " + PlayInstructions;
 
         /// <summary>The gateway's own tools; the agents' games' tools that sessions do not see (the gateway uses them).</summary>
-        static readonly HashSet<string> internalTools = new() { "agent_join", "agent_leave", "agent_info", "agent_peers", "agent_wake" };
+        static readonly HashSet<string> internalTools = new() { "agent_join", "agent_leave", "agent_another", "agent_info", "agent_peers", "agent_wake" };
+
+        /// <summary>A program with agents' games in it.</summary>
+        sealed class House
+        {
+            public Process Proc;
+            public string LogPath;
+            /// <summary>Every game in it (they stay in it as long as it runs), and the one that is starting: one at a time.</summary>
+            public readonly List<Body> Bodies = new();
+            public Task Opening = Task.CompletedTask;
+            /// <summary>It could not take another one: it is not asked again.</summary>
+            public bool Full;
+            public bool Alive { get { try { return Proc != null && !Proc.HasExited; } catch { return false; } } }
+        }
 
         sealed class Body
         {
-            public Process Proc;
+            public House House;
+            /// <summary>It did not start, or no longer answers: nobody gets it any more.</summary>
+            public bool Broken;
             public int Port;
             public string Token;
             public McpClient Client;
@@ -114,15 +139,17 @@ namespace Hearthwick.Agents
             public string Session, Name;
             public DateTime LastUsed = DateTime.UtcNow;
             public int Busy;   // the session's calls in flight
-            public string LogPath;
-            public bool Alive { get { try { return Proc != null && !Proc.HasExited; } catch { return false; } } }
+            public string LogPath => House.LogPath;
+            public bool Alive => !Broken && House.Alive;
         }
 
         readonly GatewayOptions o;
         readonly McpServerRunner runner = new();
         McpServerCore core;
         readonly ConcurrentDictionary<string, Body> bySession = new();
+        /// <summary>The bodies nobody has: started ahead, or come home.</summary>
         readonly List<Body> spares = new();
+        readonly List<House> houses = new();
         readonly object gate = new();
         readonly SemaphoreSlim joining = new(1, 1);
         List<McpToolInfo> agentTools;
@@ -166,6 +193,9 @@ namespace Hearthwick.Agents
             if (!McpServerSettings.IsLoopback(o.Bind) && string.IsNullOrEmpty(o.Token)) return "on the network the agent gateway needs a token";
             Directory.CreateDirectory(Path.Combine(o.Dir, "players"));
             Directory.CreateDirectory(Path.Combine(o.Dir, "logs"));
+            // (each body writes one: the last forty are kept)
+            foreach (var f in new DirectoryInfo(Path.Combine(o.Dir, "logs")).GetFiles("agent-*.log").OrderByDescending(f => f.LastWriteTimeUtc).Skip(40))
+                try { f.Delete(); } catch (IOException) { }
             LoadToolCache();
             core = new McpServerCore
             {
@@ -191,10 +221,13 @@ namespace Hearthwick.Agents
             stopping = true;
             reaper?.Dispose();
             runner.Stop();
-            List<Body> all;
-            lock (gate) { all = spares.Concat(bySession.Values).ToList(); spares.Clear(); }
+            List<House> all;
+            List<Body> playing = bySession.Values.ToList();
+            lock (gate) { all = houses.ToList(); houses.Clear(); spares.Clear(); }
             bySession.Clear();
-            foreach (var b in all) Kill(b, leave: true);
+            // (side by side: the game that closes waits for it)
+            Parallel.ForEach(playing, b => Leave(b, 1500).Wait(2000));
+            Parallel.ForEach(all, End);
         }
 
         public void Dispose() => Stop();
@@ -231,17 +264,7 @@ namespace Hearthwick.Agents
                 {
                     var bodies = bySession.Values.ToList();
                     // (only a body that is not running a tool answers at once: its game does one tool at a time)
-                    var waiting = await Task.WhenAll(bodies.Select(async b =>
-                    {
-                        if (Volatile.Read(ref b.Busy) > 0 || !b.Alive) return (int?)null;
-                        try
-                        {
-                            using var cts = new CancellationTokenSource(1500);
-                            var info = await b.Client.Call("agent_info", new JsonObject(), cts.Token);
-                            return info.Structured?["chat_waiting"] is JsonValue v && v.TryGetValue(out int n) ? n : null;
-                        }
-                        catch (Exception) { return null; }
-                    }));
+                    var waiting = await Task.WhenAll(bodies.Select(Waiting));
                     var arr = new JsonArray();
                     for (int i = 0; i < bodies.Count; i++)
                     {
@@ -260,10 +283,24 @@ namespace Hearthwick.Agents
                 return McpToolResult.Error($"your player's game stopped (see {body.LogPath}); call join again");
             }
             body.LastUsed = DateTime.UtcNow;
+            if (name is "say" or "net_chat" && SayMax?.Invoke() is > 0 and var most && args?["text"] is JsonValue tv && tv.TryGetValue(out string words) && words.Trim().Length > most)
+                return McpToolResult.Error($"nobody heard that: it is {words.Trim().Length} characters, and the people here want at most {most} at a time. Say it again in fewer words (one line, not several).");
             Interlocked.Increment(ref body.Busy);
             try { return await body.Client.Call(name, args); }
             catch (Exception e) { return McpToolResult.Error($"{name}: {e.Message}"); }
             finally { body.LastUsed = DateTime.UtcNow; Interlocked.Decrement(ref body.Busy); }
+        }
+
+        static async Task<int?> Waiting(Body b)
+        {
+            if (Volatile.Read(ref b.Busy) > 0 || !b.Alive) return null;
+            try
+            {
+                using var cts = new CancellationTokenSource(1500);
+                var info = await b.Client.Call("agent_info", new JsonObject(), cts.Token);
+                return info.Structured?["chat_waiting"] is JsonValue v && v.TryGetValue(out int n) ? n : null;
+            }
+            catch (Exception) { return null; }
         }
 
         async Task<McpToolResult> Join(string sid, McpArgs a)
@@ -305,15 +342,14 @@ namespace Hearthwick.Agents
                     if (bySession.Count >= o.MaxAgents) return McpToolResult.Error($"the game is full for agents ({o.MaxAgents}); try again later");
                     lock (gate)
                     {
-                        body = spares.FirstOrDefault(b => b.Alive && (!b.Ready.IsCompleted || b.Ready.Result == null));
-                        if (body != null) spares.Remove(body);
+                        body = spares.FirstOrDefault(b => b.Alive && b.Ready.IsCompleted && b.Ready.Result == null) ?? spares.FirstOrDefault(b => b.Alive && !b.Ready.IsCompleted);
+                        if (body != null) spares.Remove(body); else body = Spawn();
                     }
-                    body ??= Spawn();
                 }
                 var ready = await Task.WhenAny(body.Ready, Task.Delay(TimeSpan.FromSeconds(150)));
                 if (ready != body.Ready || body.Ready.Result != null)
                 {
-                    Kill(body, false);
+                    Fail(body);
                     return McpToolResult.Error("could not start your player's game: " + (ready == body.Ready ? body.Ready.Result : "it took too long") + $" (log: {body.LogPath})");
                 }
                 var join = new JsonObject { ["address"] = o.JoinAddress, ["name"] = name, ["home"] = Path.Combine(o.Dir, "players") };
@@ -329,7 +365,7 @@ namespace Hearthwick.Agents
                 body.Name = r.Structured?["name"]?.GetValue<string>() ?? name;
                 body.LastUsed = DateTime.UtcNow;
                 bySession[sid] = body;
-                Log($"{body.Name} joined (game pid {body.Proc.Id})");
+                Log($"{body.Name} joined (game pid {body.House.Proc.Id})");
                 TellPeers();
                 const string inWorld = "You are in the world now. Every tool acts as your player; leave when you are done.";
                 r.AddNote("note", inWorld, inWorld);
@@ -375,14 +411,41 @@ namespace Hearthwick.Agents
         {
             if (sid == null || !bySession.TryRemove(sid, out var b)) return;
             Log($"{b.Name} leaves ({why})");
-            if (b.Alive)
-            {
-                try { using var cts = new CancellationTokenSource(3000); await b.Client.Call("agent_leave", new JsonObject(), cts.Token); }
-                catch (Exception) { }
-            }
-            Kill(b, false);
+            // (the others of its program play on, so it has to go home properly; one that does not answer is stuck, and so are they all)
+            if (await Leave(b, 8000)) { (b.Session, b.Name) = (null, null); lock (gate) spares.Add(b); }
+            else if (b.House.Alive) { Log($"its game does not answer: its program is stopped (log: {b.LogPath})"); End(b.House); }
             TopUp();
             TellPeers();
+        }
+
+        /// <summary>What an agent can do is known, so a session that starts now sees all its tools (ToolsFor). The spare that tells it is
+        /// waited for, this long at most.</summary>
+        public async Task<bool> ToolsKnown(TimeSpan most)
+        {
+            var end = DateTime.UtcNow + most;
+            while (Running && (agentTools == null || toolsOld) && DateTime.UtcNow < end) await Task.Delay(250);
+            return agentTools != null && !toolsOld;
+        }
+
+        /// <summary>Takes this player out of the game, whatever became of their session.</summary>
+        public async Task SendHome(string name)
+        {
+            var sid = bySession.FirstOrDefault(kv => string.Equals(kv.Value.Name, name, StringComparison.OrdinalIgnoreCase)).Key;
+            if (sid == null) return;
+            await Release(sid, "sent home");
+            core?.EndSession(sid);
+        }
+
+        /// <summary>How much chat waits for this player (0 while their agent is at something: it hears it there).</summary>
+        public async Task<int> ChatWaiting(string name) =>
+            bySession.Values.FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase)) is { } body ? await Waiting(body) ?? 0 : 0;
+
+        /// <summary>Gives a player who is in the game this look. Whether they are in it.</summary>
+        public async Task<bool> Dress(string name, JsonObject appearance)
+        {
+            if (bySession.Values.FirstOrDefault(b => b.Alive && string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase)) is not { } body) return false;
+            using var cts = new CancellationTokenSource(60000);   // (its game does one tool at a time: after the one it is at)
+            return !(await body.Client.Call("player_appearance", new JsonObject { ["set"] = appearance }, cts.Token)).IsError;
         }
 
         void Reap()
@@ -399,7 +462,6 @@ namespace Hearthwick.Agents
                         core?.EndSession(kv.Key);
                     }
                 }
-                lock (gate) spares.RemoveAll(b => !b.Alive);
                 TopUp();
             }
             catch (Exception e) { Log("reaper: " + e.Message); }
@@ -412,8 +474,23 @@ namespace Hearthwick.Agents
             if (stopping) return;
             lock (gate)
             {
-                spares.RemoveAll(b => !b.Alive || (b.Ready.IsCompleted && b.Ready.Result != null && Kill(b, false)));
-                int want = Math.Min(o.Spares, Math.Max(0, o.MaxAgents - bySession.Count));
+                foreach (var b in spares) if (b.Ready.IsCompleted && b.Ready.Result != null) b.Broken = true;
+                spares.RemoveAll(b => !b.Alive);
+                houses.RemoveAll(h => !h.Alive);
+                // (one is started ahead all the same as long as nobody knows what a body of this build can do: ToolsFor; the first to join has it)
+                int want = Math.Min(Math.Max(o.Spares, agentTools == null || toolsOld ? 1 : 0), Math.Max(0, o.MaxAgents - bySession.Count));
+                // a program nobody plays in goes, unless it holds just what is to be kept ready
+                // (the newest first: the others have been played in)
+                int kept = 0;
+                foreach (var h in Enumerable.Reverse(houses).ToList())
+                {
+                    var idle = h.Bodies.Where(b => !b.Broken).ToList();
+                    if (idle.Any(b => !spares.Contains(b))) { kept += idle.Count(spares.Contains); continue; }
+                    if (idle.Count > 0 && kept + idle.Count <= want) { kept += idle.Count; continue; }
+                    spares.RemoveAll(b => b.House == h);
+                    houses.Remove(h);
+                    End(h);
+                }
                 while (spares.Count < want) spares.Add(Spawn());
             }
         }
@@ -427,38 +504,88 @@ namespace Hearthwick.Agents
             return p;
         }
 
+        /// <summary>Another body: in a program that has room for one, else in a new one (within the gate).</summary>
         Body Spawn()
         {
             var b = new Body { Port = FreePort(), Token = McpServerSettings.GenerateToken() };
-            b.LogPath = Path.Combine(o.Dir, "logs", $"agent-{DateTime.Now:yyyyMMdd-HHmmss}-{b.Port}.log");
+            b.Client = new McpClient($"http://127.0.0.1:{b.Port}/mcp", b.Token);
+            var house = houses.FirstOrDefault(h => h.Alive && !h.Full && h.Bodies.Count < o.PerProgram && h.Bodies.Any(x => !x.Broken));
+            if (house != null)
+            {
+                b.House = house;
+                // (after those that are starting in it)
+                var before = house.Opening;
+                b.Ready = Task.Run(async () =>
+                {
+                    await before;
+                    if (await OpenIn(house, b) is { } no)
+                    {
+                        // it cannot: a program of its own after all
+                        Log($"no other game in pid {house.Proc.Id}: {no}");
+                        lock (gate) { house.Full = true; house.Bodies.Remove(b); if (stopping) return "the gateway is shutting down"; Start(b); }
+                    }
+                    return await WaitReady(b);
+                });
+                house.Opening = b.Ready;
+            }
+            else
+            {
+                Start(b);
+                b.Ready = b.House.Proc == null ? Task.FromResult($"could not start the game ({o.GameExe})") : WaitReady(b);
+                b.House.Opening = b.Ready;
+            }
+            if (!b.House.Bodies.Contains(b)) b.House.Bodies.Add(b);
+            return b;
+        }
+
+        /// <summary>Asks the first game of this program to start another beside it. Null, or why not.</summary>
+        async Task<string> OpenIn(House h, Body b)
+        {
+            Body door;
+            lock (gate) door = h.Bodies[0];
+            if (!door.Alive || await door.Ready != null) return "it did not start";
+            try
+            {
+                using var cts = new CancellationTokenSource(30000);
+                var r = await door.Client.Call("agent_another", new JsonObject { ["port"] = b.Port, ["token"] = b.Token }, cts.Token);
+                if (r.IsError) return r.Content.FirstOrDefault()?["text"]?.ToString();
+                Log($"starting a body (in pid {h.Proc.Id}, its game {h.Bodies.Count}, MCP port {b.Port})");
+                return null;
+            }
+            catch (Exception e) { return e.Message; }
+        }
+
+        /// <summary>Starts a program with this body as its first game.</summary>
+        void Start(Body b)
+        {
+            var h = b.House = new House { LogPath = Path.Combine(o.Dir, "logs", $"agent-{DateTime.Now:yyyyMMdd-HHmmss}-{b.Port}.log") };
+            h.Bodies.Add(b);
             var psi = new ProcessStartInfo(o.GameExe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
             foreach (var x in o.GameArgs) psi.ArgumentList.Add(x);
             psi.ArgumentList.Add("--");
             foreach (var x in new[] { "--agent", "--new", "--save=memory", $"--mcp={b.Port}", $"--mcp-token={b.Token}", $"--agent-parent={Environment.ProcessId}", $"--world-seed={o.WorldSeed}" })
                 psi.ArgumentList.Add(x);
             foreach (var x in o.GameFlags) psi.ArgumentList.Add(x);
-            var log = new StreamWriter(b.LogPath, true) { AutoFlush = true };
+            var log = new StreamWriter(h.LogPath, true) { AutoFlush = true };
             try
             {
-                b.Proc = Process.Start(psi) ?? throw new InvalidOperationException("no process");
+                h.Proc = Process.Start(psi) ?? throw new InvalidOperationException("no process");
             }
             catch (Exception e)
             {
                 log.WriteLine($"could not start {o.GameExe}: {e.Message}");
                 log.Dispose();
-                b.Ready = Task.FromResult($"could not start the game ({o.GameExe}): {e.Message}");
-                return b;
+                Log($"could not start the game ({o.GameExe}): {e.Message}");
+                return;
             }
-            b.Proc.OutputDataReceived += (_, e) => { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
-            b.Proc.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
-            b.Proc.EnableRaisingEvents = true;
-            b.Proc.Exited += (_, _) => { lock (log) { log.WriteLine("[gateway] the game exited"); } };
-            b.Proc.BeginOutputReadLine();
-            b.Proc.BeginErrorReadLine();
-            b.Client = new McpClient($"http://127.0.0.1:{b.Port}/mcp", b.Token);
-            b.Ready = WaitReady(b);
-            Log($"starting a body (pid {b.Proc.Id}, MCP port {b.Port})");
-            return b;
+            h.Proc.OutputDataReceived += (_, e) => { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
+            h.Proc.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
+            h.Proc.EnableRaisingEvents = true;
+            h.Proc.Exited += (_, _) => { lock (log) { log.WriteLine("[gateway] the game exited"); } };
+            h.Proc.BeginOutputReadLine();
+            h.Proc.BeginErrorReadLine();
+            houses.Add(h);
+            Log($"starting a body (pid {h.Proc.Id}, MCP port {b.Port})");
         }
 
         async Task<string> WaitReady(Body b)
@@ -478,25 +605,32 @@ namespace Hearthwick.Agents
                 if (info.IsError) return "agent_info: " + info.Content.FirstOrDefault()?["text"];
                 var tools = await b.Client.ListTools();
                 if (tools.Count > 0) { agentTools = tools; toolsOld = false; SaveToolCache(tools); }
-                Log($"body ready (pid {b.Proc.Id}) in {(DateTime.UtcNow - t0).TotalSeconds:0} s");
+                Log($"body ready (pid {b.House.Proc.Id}) in {(DateTime.UtcNow - t0).TotalSeconds:0} s");
                 return null;
             }
             catch (Exception e) { return e.Message; }
         }
 
-        bool Kill(Body b, bool leave)
+        /// <summary>Has a body leave the game (whatever its agent was doing is broken off). Whether it did.</summary>
+        static async Task<bool> Leave(Body b, int ms)
         {
-            try
-            {
-                if (leave && b.Alive && b.Client != null)
-                {
-                    using var cts = new CancellationTokenSource(1500);
-                    try { b.Client.Call("agent_leave", new JsonObject(), cts.Token).Wait(2000); } catch { }
-                }
-                if (b.Alive) b.Proc.Kill(true);
-            }
-            catch (Exception) { }
-            return true;
+            if (!b.Alive) return false;
+            try { using var cts = new CancellationTokenSource(ms); return !(await b.Client.Call("agent_leave", new JsonObject(), cts.Token)).IsError; }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>A body that did not start: nobody gets it, and its program goes if nobody else is in it.</summary>
+        void Fail(Body b)
+        {
+            b.Broken = true;
+            bool alone;
+            lock (gate) alone = b.House.Bodies.All(x => x.Broken);
+            if (alone) End(b.House);
+        }
+
+        static void End(House h)
+        {
+            try { if (h.Alive) h.Proc.Kill(true); } catch (Exception) { }
         }
 
         // ---- the tools an agent has, kept for the next start (so tools/list answers at once)

@@ -26,6 +26,9 @@ namespace Hearthwick.Core
             }
         }
 
+        /// <summary>These instead of the command line's: a game that is one of several in its program (Copies).</summary>
+        public static void Use(IReadOnlyDictionary<string, string> args) => all = new(args);
+
         public static bool Has(string name) => All.ContainsKey(name);
         public static string Get(string name, string def = null) => All.TryGetValue(name, out var v) ? v : def;
         public static float GetFloat(string name, float def) => All.TryGetValue(name, out var v) && float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : def;

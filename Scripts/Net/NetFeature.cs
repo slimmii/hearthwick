@@ -141,16 +141,25 @@ namespace Hearthwick.Net
 
         /// <summary>Opens this game to the network: starts the server with this world and joins it. Null, or why not.
         /// name: what the network's games list shows; hidden: a dedicated host (no player of its own); guests: where the
-        /// server remembers its guests.</summary>
-        public string Host(int port = NetInfo.DefaultPort, string name = null, bool hidden = false, string guests = null, string bind = null)
+        /// server remembers its guests. open: false hosts it for the AI players alone (Agents/CrewFeature.cs: their games are on
+        /// this computer, GameServer.LocalPort): nobody else can come in, till it is opened.</summary>
+        public string Host(int port = NetInfo.DefaultPort, string name = null, bool hidden = false, string guests = null, string bind = null, bool open = true)
         {
+            if (Role == NetRole.Host && open && !OpenToOthers)
+            {
+                if (server.OpenPort(port, bind) is string no) { GD.PrintErr($"[net] could not open: {no}"); return $"Could not open the game: {no}"; }
+                JoinAddress = $"{(string.IsNullOrEmpty(bind) ? LanAddress() : bind)}:{server.Port}";
+                GD.Print($"[net] hosting on UDP {server.Port}: others join at {JoinAddress}");
+                ChatLine?.Invoke(null, $"Others can join at {JoinAddress}");
+                return null;
+            }
             if (link != null) return Loc.N("Already in a multiplayer game");
             var doc = WorldDoc.ForServer(world.SaveState());
             try
             {
                 server = new GameServer(new ServerOptions
                 {
-                    Port = port, Bind = bind,
+                    Port = port, Bind = bind, Listen = open,
                     Name = name ?? $"{world.Player.Appearance.Name}'s Hearthwick",
                     Dedicated = hidden,
                     GuestsPath = guests ?? ProjectSettings.GlobalizePath("user://net_guests.json"),
@@ -167,12 +176,28 @@ namespace Hearthwick.Net
             Role = NetRole.Host;
             Hidden = hidden;
             SharedWorld.LocalAbsent = hidden;
-            JoinAddress = $"{(string.IsNullOrEmpty(bind) ? LanAddress() : bind)}:{server.Port}";
+            JoinAddress = open ? $"{(string.IsNullOrEmpty(bind) ? LanAddress() : bind)}:{server.Port}" : null;
             link = new LoopbackLink(server, admin: true, hidden: hidden);
             joinLook = world.Player.Appearance;
             SendHello();
-            GD.Print($"[net] hosting on UDP {server.Port}: others join at {JoinAddress}");
+            GD.Print(open ? $"[net] hosting on UDP {server.Port}: others join at {JoinAddress}" : "[net] hosting for this computer's AI players alone");
             return null;
+        }
+
+        /// <summary>Who builds on this lot now (their net id), or null.</summary>
+        public int? BuilderOf(string lot) => locks.TryGetValue(lot, out int id) ? id : null;
+
+        /// <summary>Others can join this game (hosting for the AI players alone does not let anybody in).</summary>
+        public bool OpenToOthers => JoinAddress != null;
+
+        /// <summary>Closes the game to the network: the guests go. keep: AI players are in it and stay, so it goes on hosting for them.</summary>
+        public void CloseToOthers(bool keep)
+        {
+            if (Role != NetRole.Host || !OpenToOthers) return;
+            if (!keep) { Leave(); return; }
+            server.ClosePort("The host closed the game");
+            JoinAddress = null;
+            world.Toast(Loc.T("Your game is closed to the network again"));
         }
 
         /// <summary>Joins someone's game at "address[:port]" (the result comes later: Status, then the world).</summary>
@@ -193,7 +218,7 @@ namespace Hearthwick.Net
         public void Leave(string why = null)
         {
             var role = Role;
-            bool was = joined;
+            bool was = joined, toOthers = OpenToOthers;
             if (role == NetRole.Guest && was)
             {
                 // (out of build or plot mode first: the world is about to go)
@@ -204,7 +229,7 @@ namespace Hearthwick.Net
             Shutdown(why);
             if (role == NetRole.Guest && was) Main.Instance.ShowTitle(leaveNet: false);
             if (why != null) world.Toast(NetText.Shown(why));
-            else if (role == NetRole.Host && was) world.Toast(Loc.T("Your game is closed to the network again"));
+            else if (role == NetRole.Host && was && toOthers) world.Toast(Loc.T("Your game is closed to the network again"));
         }
 
         void Shutdown(string why)
@@ -673,7 +698,7 @@ namespace Hearthwick.Net
             clockSeen = false;
             if (admin) SendClock();
             GD.Print($"[net] joined {ServerName} as {MyName} (id {myId}{(admin ? ", host" : "")}), {others.Count} others");
-            ChatLine?.Invoke(null, Role == NetRole.Host ? $"Others can join at {JoinAddress}" : $"Joined {ServerName}");
+            if (Role != NetRole.Host || OpenToOthers) ChatLine?.Invoke(null, Role == NetRole.Host ? $"Others can join at {JoinAddress}" : $"Joined {ServerName}");
         }
 
         void AddRemote(int id, string name, string look)
@@ -786,6 +811,7 @@ namespace Hearthwick.Net
         public JsonNode McpState() => new JsonObject
         {
             ["role"] = Role.ToString(),
+            ["open_to_others"] = OpenToOthers,
             ["online"] = Online,
             ["simulates_world"] = Online ? IsAuthority : null,
             ["status"] = Status,

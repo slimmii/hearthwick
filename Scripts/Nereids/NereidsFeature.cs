@@ -301,7 +301,7 @@ namespace Hearthwick.Nereids
                         CarvedIn += m.Took;
                         var at = f.At[0];
                         var normals = at.Basis.Inverse().Transposed();
-                        var paint = new Color[m.P.Length];
+                        var paint = new Color[PlainMeshes.Unseen ? 0 : m.P.Length];
                         Parallel.For(0, paint.Length, i => { var p = at * m.P[i]; paint[i] = PalaceMeshes.Weathered(p, (normals * m.N[i]).Normalized(), m.C[i], p.Y, coated: true); });
                         var held = PalaceMeshes.Masonry();
                         held.Bevel = 0f; held.Coarse = 1; held.Grain /= f.Size;
@@ -320,7 +320,7 @@ namespace Hearthwick.Nereids
             if (!carved.TryDequeue(out var c)) return;
             toCarve--;
             var f = c.Figure;
-            stone.AddChild(new CollisionShape3D { Name = f.Name, Shape = new ConcavePolygonShape3D { Data = c.Solid, BackfaceCollision = true } });
+            stone.AddChild(new CollisionShape3D { Name = f.Name, Shape = World.Solids.Of(c.Solid) });
             if (DisplayServer.GetName() == "headless") return;
             int skip = !GraphicsFeature.Started.PlainShapes ? 0 : f.Size < 10f ? 2 : 1;
             Mesh marble = c.Marble.ToMesh(f.Size, c.Paint, skip), held = c.Held.ToMesh();
@@ -397,7 +397,7 @@ namespace Hearthwick.Nereids
             Box(-PalaceMeshes.R0, PalaceMeshes.R0, g - 1f, g + bodyH, PalaceMeshes.DoorZ, PalaceMeshes.DoorZ + 4f);
             foreach (int s in new[] { -1, 1 }) Box(Mathf.Min(s * PalaceMeshes.R0, s * hw), Mathf.Max(s * PalaceMeshes.R0, s * hw), g - 2f, g + bodyH, 0.2f, 9.8f);
             var body = stone = new StaticBody3D { Name = "Stone", CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
-            void Faces(Vector3[] faces) => body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces, BackfaceCollision = true } });
+            void Faces(Vector3[] faces) => body.AddChild(new CollisionShape3D { Shape = World.Solids.Of(faces) });
             // (the same on every graphics level: built anew where the shapes one sees are plainer)
             Vector3[] Built(Action<MeshBuilder> shape) { var b = new MeshBuilder { Coarse = 1, Bevel = MeshBuilder.Edge }; shape(b); return b.Faces(); }
             foreach (var p in parts)

@@ -51,27 +51,31 @@ namespace Hearthwick.Agents
                 var err = net.Host();
                 if (err != null) return err;
             }
-            int gamePort = net.Server?.Port ?? NetInfo.DefaultPort;
-            var args = new List<string>();
-            // run from the editor's binary: the project; an exported game carries its own
-            if (!OS.HasFeature("template")) { args.Add("--path"); args.Add(ProjectSettings.GlobalizePath("res://")); }
-            args.Add("--headless");
-            var opt = new GatewayOptions
-            {
-                Port = port, Bind = bind, Token = token,
-                JoinAddress = $"127.0.0.1:{gamePort}",
-                WorldSeed = World.WorldLayout.Seed,
-                GameExe = OS.GetExecutablePath(), GameArgs = args,
-                GameFlags = cheats ? new List<string> { "--agent-cheats" } : new List<string>(),
-                MaxAgents = max, Spares = spares,
-                Dir = ProjectSettings.GlobalizePath("user://agents"),
-                Log = m => GD.Print(m),
-            };
+            var opt = ThisGame(net);
+            (opt.Port, opt.Bind, opt.Token, opt.MaxAgents, opt.Spares) = (port, bind, token, max, spares);
+            if (cheats) opt.GameFlags.Add("--agent-cheats");
             gateway = new AgentGateway(opt);
             var e = gateway.Start();
             if (e != null) { gateway = null; return e; }
             GD.Print($"[agents] connect an agent with: {ClaudeCommand(token)}");
             return null;
+        }
+
+        /// <summary>A gateway whose bodies are headless copies of this program and join this game, on this computer. (The main thread.)</summary>
+        internal static GatewayOptions ThisGame(NetFeature net)
+        {
+            var args = new List<string>();
+            // run from the editor's binary: the project; an exported game carries its own
+            if (!OS.HasFeature("template")) { args.Add("--path"); args.Add(ProjectSettings.GlobalizePath("res://")); }
+            args.Add("--headless");
+            int port = net.Server?.LocalPort() ?? 0;
+            if (port == 0) port = net.Server?.Port ?? NetInfo.DefaultPort;
+            return new GatewayOptions
+            {
+                JoinAddress = $"127.0.0.1:{port}", WorldSeed = World.WorldLayout.Seed,
+                GameExe = OS.GetExecutablePath(), GameArgs = args,
+                Dir = ProjectSettings.GlobalizePath("user://agents"), Log = m => GD.Print(m),
+            };
         }
 
         public void Close()

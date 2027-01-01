@@ -627,6 +627,13 @@ program. The server code (`Scripts/Net/Shared/`) never uses Godot. The train, ho
 simulated by one game (`Core/SharedWorld.cs`) that sends their states ten times a second to the players near them
 (`Net/EntitySync.cs`); the other games show copies that follow, and ask that game for what their players do.
 
+## AI players
+
+Characters who think with Claude can live in your valley: **F3** (or *Esc > Play together > Choose the AI players*). Sign in with your Claude account
+(they think with [Claude Code](https://code.claude.com/docs/en/setup), which has to be on your computer; signing in happens in your browser, and the
+game sees nothing of it), pick somebody or make somebody up, and let them come. They play only while you do, and stop when you close the game.
+A dedicated server has its own: `tools/agents.py start`. docs/agents.md has the details.
+
 ## AI agents playing along
 
 AI agents can join a game as players of their own: **Esc > Play together > Let AI agents join** (or start with `--host --agents`, or the

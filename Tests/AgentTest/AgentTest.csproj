@@ -15,5 +15,7 @@
     <Compile Include="../../Scripts/Core/Lang/*.cs" />
     <Compile Include="../../Scripts/Mcp/Protocol/*.cs" />
     <Compile Include="../../Scripts/Agents/Shared/*.cs" />
+    <Compile Include="../../Scripts/Agents/Crew/*.cs" />
+    <Compile Include="../../Scripts/Net/Shared/ChatText.cs" />
   </ItemGroup>
 </Project>

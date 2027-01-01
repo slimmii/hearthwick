@@ -224,6 +224,8 @@ namespace Hearthwick.UI
 
         public override void _Process(double delta)
         {
+            // (an agent's tools ask what the HUD asks: it need not write it all out thirty times a second)
+            if (Agents.AgentMode.Active) return;
             time += delta;
             var w = GameWorld.Current;
             bool play = w != null && w.Mode == GameMode.Play;

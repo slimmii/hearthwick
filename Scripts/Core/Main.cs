@@ -20,6 +20,7 @@
 //                        playing in it (run it with Godot's --headless; Net/DedicatedFeature.cs, docs/multiplayer.md)
 //   --mcp[=port] [--mcp-token=t]                             the MCP server (docs/mcp.md)
 //   --agents[=port]      let AI agents join over MCP (hosts the game if needed; docs/agents.md)
+//   --crew-dir=folder, --crew=Larkspur,Teasel:opus   a dedicated host's own AI players (Agents/CrewFeature.cs); --no-crew: none in any game
 //   --agent              this game is an AI agent's body (headless, started by the agent gateway; docs/agents.md)
 //   --stream[=port] [--stream-bind=addr] [--stream-token=t]  the browser stream (docs/streaming.md)
 //   --play-streamed[=port]   a dedicated host draws the game for who wants to play streamed (Stream/PlayStreamedFeature.cs)
@@ -51,8 +52,8 @@ namespace Hearthwick.Core
             Language.Init();
             GameInput.Setup();
             Mat.RegisterGlobals();
-            GetTree().Root.CallDeferred(Node.MethodName.AddChild, new InputTracker { Name = "InputTracker" });
-            UiScale.Init(GetTree().Root);
+            Copies.Root(GetTree()).CallDeferred(Node.MethodName.AddChild, new InputTracker { Name = "InputTracker" });
+            UiScale.Init(Copies.Root(GetTree()));
             // (one plays on a server's pictures: no world here, only a screen)
             if (Stream.PlayStreamed.Address is { } server) { AddChild(new Stream.PlayScreen(server) { Name = "PlayScreen" }); return; }
             if (Stream.PlayBody.Active) Stream.PlayBody.Start(GetTree());
@@ -108,6 +109,7 @@ namespace Hearthwick.Core
             {
                 if (Net.DedicatedFeature.Instance?.Begin() is string err) { GD.PrintErr($"[main] the dedicated host could not open: {err}"); GetTree().Quit(1); return; }
                 if (Args.Has("agents")) Agents.AgentGatewayFeature.Instance?.OpenFromArgs();
+                Agents.CrewFeature.Instance?.OpenFromArgs();
                 if (Stream.PlayStreamedFeature.Instance?.OpenFromArgs() is string no) GD.PrintErr($"[play] nobody can play streamed here: {no}");
                 return;
             }
@@ -216,6 +218,7 @@ namespace Hearthwick.Core
             // (the large arrays are never moved together of themselves: the gaps between them kept 3 GB of memory for 1.5 GB in use)
             System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            GiveBack();
             GD.Print($"[main] cleaned up in {watch.ElapsedMilliseconds} ms: {was:0} MB, now {GC.GetTotalMemory(false) / 1048576.0:0}");
             _ = TidyUp();
         });
@@ -225,10 +228,12 @@ namespace Hearthwick.Core
         /// much has gathered again: left to itself the runtime lets the large arrays pile up to gigabytes first.</summary>
         static async Task TidyUp()
         {
-            const long much = 750L << 20;
+            bool unseen = Art.PlainMeshes.Unseen;
+            // (a game nobody looks at is one of several on the computer, or in its program: it keeps less lying about)
+            long much = unseen ? 250L << 20 : 750L << 20;
             int mine = ++tidying;
             await Task.Delay(25000);
-            long least = 0;
+            long least = unseen ? -much : 0;
             while (mine == tidying)
             {
                 long now = GC.GetTotalMemory(false);
@@ -238,8 +243,19 @@ namespace Hearthwick.Core
                     least = long.MaxValue - much;
                 }
                 await Task.Delay(8000);
+                if (least > now) GiveBack();
                 least = Math.Min(least, GC.GetTotalMemory(false));
+                // (the others of a program leave it to the first)
+                if (Copies.Name != null) return;
             }
+        }
+
+        [System.Runtime.InteropServices.DllImport("libc")] static extern int malloc_trim(nuint pad);
+
+        /// <summary>What the engine let go of goes back to the computer (Linux keeps it with the program otherwise: 200 MB of a world just built).</summary>
+        static void GiveBack()
+        {
+            if (Art.PlainMeshes.Unseen && OperatingSystem.IsLinux()) try { malloc_trim(0); } catch (Exception) { }
         }
         static volatile int tidying;
 

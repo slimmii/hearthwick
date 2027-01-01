@@ -231,7 +231,16 @@ namespace Hearthwick.UI
                 b.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
                 col.AddChild(b);
             }
-            if (net.Role == Net.NetRole.None)
+            // the game's own AI players (Agents/CrewFeature.cs)
+            void Crew()
+            {
+                if (Agents.CrewFeature.Instance is not { There: true } crew) return;
+                col.AddChild(UiTheme.Section(Loc.T("AI players")));
+                Text(Loc.T("Let characters who think for themselves live in your valley. They stop when you close the game."));
+                Press("robot", Loc.T("Choose the AI players"), () => { Close(); crew.Toggle(true); });
+            }
+            bool alone = net.Role != Net.NetRole.Guest && !net.OpenToOthers;
+            if (alone)
             {
                 Text(Loc.T("You play by yourself. Open your village and others on your network can walk in, build along and meet your neighbours; they find it under Join a game."));
                 Press("globe", Loc.T("Open to network"), () =>
@@ -240,7 +249,7 @@ namespace Hearthwick.UI
                     GameWorld.Current.Toast(err != null ? Net.NetText.Shown(err) : Loc.F("Others can join at {0}", net.JoinAddress));
                     Open();
                 });
-                return;
+                if (net.Role == Net.NetRole.None) { Crew(); return; }
             }
             var others = net.Others.ToList();
             col.AddChild(UiTheme.Section(Loc.T("Who is here")));
@@ -248,14 +257,17 @@ namespace Hearthwick.UI
             foreach (var o in others)
             {
                 var h = UiTheme.HBox(8);
-                h.AddChild(UiTheme.Icon("people", 20));
-                h.AddChild(UiTheme.Label(o.PlayerName, 17));
+                bool ai = Agents.CrewFeature.IsAi(o.PlayerName);
+                h.AddChild(UiTheme.Icon(ai ? "robot" : "people", 20));
+                h.AddChild(UiTheme.Label(ai ? Loc.F("{0} (AI player)", o.PlayerName) : o.PlayerName, 17));
                 col.AddChild(h);
             }
             if (net.Role != Net.NetRole.Host) return;
+            if (alone) { Crew(); return; }
             col.AddChild(UiTheme.Section(Loc.T("Your village is open")));
             Address(col, Loc.F("Others join at {0}", net.JoinAddress), net.JoinAddress);
-            Press("close", Loc.T("Close to network"), () => { Agents.AgentGatewayFeature.Instance?.Close(); net.Leave(); Open(); });
+            Press("close", Loc.T("Close to network"), () => { Agents.AgentGatewayFeature.Instance?.Close(); net.CloseToOthers(keep: Agents.CrewFeature.Instance?.Wanted == true); Open(); });
+            Crew();
 
             // AI agents (docs/agents.md): open the gateway, or say where they join and close it
             var ag = Agents.AgentGatewayFeature.Instance;

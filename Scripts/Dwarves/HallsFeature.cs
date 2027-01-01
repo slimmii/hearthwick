@@ -192,11 +192,11 @@ namespace Hearthwick.Dwarves
                     foreach (var (p, yaw) in t.Places)
                     {
                         var at = city * new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yaw)), p);
-                        if (w.Solid != null) Shape(body, at, new ConcavePolygonShape3D { Data = w.Solid, BackfaceCollision = true });
+                        if (w.Solid != null) Shape(body, at, World.Solids.Of(w.Solid));
                         else if (t.Radius > 0f) Shape(body, at.TranslatedLocal(new Vector3(0f, t.Height * 0.5f, 0f)), new CylinderShape3D { Radius = t.Radius, Height = t.Height });
                     }
                 else if (w.Solid is { Length: > 0 })
-                    Shape(body, frame, new ConcavePolygonShape3D { Data = w.Solid, BackfaceCollision = true });
+                    Shape(body, frame, World.Solids.Of(w.Solid));
                 w.Solid = null;
                 AddChild(body);
                 yield return true;

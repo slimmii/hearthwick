@@ -42,7 +42,9 @@ namespace Hearthwick.Net
     {
         readonly ServerOptions opt;
         readonly ConcurrentQueue<Action> work = new();
-        LiteNetListener udp;
+        /// <summary>The port others join at (none: nobody from outside comes in), and one of its own on this computer alone for the
+        /// games of the AI players (Agents/Crew), which so need no open door.</summary>
+        LiteNetListener udp, local;
         Thread thread;
         volatile bool running;
 
@@ -90,7 +92,7 @@ namespace Hearthwick.Net
         readonly NetWriter w = new();
 
         public int Seed { get; private set; }
-        public int Port => udp?.Port ?? 0;
+        public int Port => (udp ?? opening)?.Port ?? 0;
         public bool Full => players.Values.Count(p => !p.Hidden) >= NetInfo.MaxPlayers;
         public string Name => opt.Name;
         /// <summary>Who is playing (a copy, safe to read from any thread).</summary>
@@ -123,6 +125,52 @@ namespace Hearthwick.Net
             Log($"{opt.Name}: world {Seed}, {lots.Count} lots, {plots.Count} plots" + (udp != null ? $", listening on UDP {udp.Port}" : ""));
         }
 
+        /// <summary>Opens the game to others at this port and address (while it runs). Null, or why not.</summary>
+        public string OpenPort(int port, string bind = null)
+        {
+            if (udp != null) return null;
+            try
+            {
+                var l = new LiteNetListener(this, port, bind);
+                work.Enqueue(() => { if (running) udp = l; else l.Stop(null); });
+                opening = l;
+                Log($"{opt.Name}: listening on UDP {l.Port}");
+                return null;
+            }
+            catch (Exception e) { return e.Message; }
+        }
+
+        /// <summary>Shuts that port again: who came in by it has to go, the host and the AI players of this computer stay.</summary>
+        public void ClosePort(string reason)
+        {
+            opening = null;
+            work.Enqueue(() =>
+            {
+                var l = udp;
+                udp = null;
+                if (l == null) return;
+                foreach (var c in l.Conns) Disconnected(c, reason);
+                l.Stop(reason);
+                SaveGuests();
+                Log("closed to the network");
+            });
+        }
+
+        LiteNetListener opening;
+
+        /// <summary>The port the games on this computer join at (opened when first asked for), or 0.</summary>
+        public int LocalPort()
+        {
+            if (local != null) return local.Port;
+            try
+            {
+                var l = new LiteNetListener(this, 0, "127.0.0.1");
+                local = l;
+                return l.Port;
+            }
+            catch (Exception e) { Log($"no port for this computer's own games: {e.Message}"); return 0; }
+        }
+
         /// <summary>Runs on the calling thread until stopped (the dedicated server).</summary>
         public void RunHere(CancellationToken stop)
         {
@@ -142,7 +190,8 @@ namespace Hearthwick.Net
             foreach (var p in players.Values.ToList()) Remember(p);
             foreach (var p in players.Values.ToList()) if (!p.Conn.Remote) p.Conn.Kick(reason);
             udp?.Stop(reason);
-            udp = null;
+            local?.Stop(reason);
+            udp = local = opening = null;
             SaveGuests();
             Log("stopped");
         }
@@ -163,7 +212,7 @@ namespace Hearthwick.Net
         /// <summary>One step: take in what arrived, move the clock on, send states and the clock. (Tests call this.)</summary>
         public void Pump(double dt)
         {
-            try { udp?.Poll(); }
+            try { udp?.Poll(); local?.Poll(); }
             catch (Exception e) { Log($"poll: {e.Message}"); }
             while (work.TryDequeue(out var a))
             {

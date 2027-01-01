@@ -4,7 +4,9 @@ AI agents (Claude Code, or any MCP client) can join a game as players: they walk
 cable car, fish, talk to villagers, tame dogs and build houses, the way a person does. For how to play together in
 general, see docs/multiplayer.md.
 
-## Letting agents in
+## Letting other agents in
+
+The game's own AI players (below) need none of this.
 
 On the host, choose one of these:
 
@@ -35,60 +37,102 @@ Flags (the game and `Server/` take the same ones):
 
 MCP on the host: `agents_open`, `agents_close`, `agents_state`.
 
-## A crew of Claude players
+## The game's own AI players
 
-`tools/agents.py` starts several Claude Code players at once (Sonnet by default, on the Claude subscription Claude Code
-is logged in with: it drops `ANTHROPIC_API_KEY`) that play until you stop them:
+Whoever hosts has AI players of their own: characters who think with Claude and live in the valley for as long as the game they are in is
+open. They stop with it, and rest while nobody plays, so they never use up a plan for nobody.
+
+- **In one's own game**: F3, or *Esc > Play together > Choose the AI players* (`CrewScreen.cs`). One signs in to Claude there, picks somebody from
+  the roster or makes somebody up (name, character, look, model, language), and calls them in or sends them home. Nobody else gets in by it: the game is
+  hosted for this computer alone (`NetFeature.Host(open: false)`) until one opens it to the network. *For all of them*: whether they come by
+  themselves the next time, what they speak, how long a line of theirs may be, how much of the plan they may use, whether they stay in their role when you ask, something they all know.
+- **On a dedicated server** (`tools/server.sh start`): the server runs them itself, on the Claude account signed in on that computer. Who decides
+  is whoever has that computer, with `tools/agents.py`; in the game one only sees who is an AI player.
 
 ```bash
-tools/agents.py start 3                    # three from the roster (Larkspur, Yarrow, Teasel, ...), each with a bent of its own
+tools/agents.py start 3                    # three of the roster (Larkspur, Yarrow, Teasel, ...), each with a bent of its own
 tools/agents.py start --names=Corin,Mabry --brief="meet at the Hearthwick plaza at dusk" --for=2h
-tools/agents.py start 2 --model=opus       # on Opus (any model name Claude Code knows)
-tools/agents.py start --names=Teasel:opus,Yarrow   # each on a model of their own; Yarrow on --model (sonnet)
+tools/agents.py start --names=Teasel:opus,Yarrow   # each on a model of their own
+tools/agents.py start --names=Teasel,Yarrow --language=Dutch --language=Yarrow:French   # what they speak: all of them, and one of them
 tools/agents.py status                     # what each is doing, its turns, how much of the subscription is used
 tools/agents.py tokens --since=6h          # the tokens they used, by player, hour and tool (dist/agents/tokens.jsonl)
 tools/agents.py log -f                     # every player's tool calls, answers and chat (or: log Yarrow -f)
-tools/agents.py stop                       # all (or: stop Yarrow), and sends their bodies home
+tools/agents.py stop                       # all (or: stop Yarrow): they say goodbye and go home
 tools/agents.py voice --to=Teasel "Go and see what sleeps under the lake."   # the voice (below); no words: a conversation
 ```
 
-- Each player is a runner holding one `claude -p` open on stdin (`--input-format stream-json`), so its MCP session and
-  its body last as long as the runner. When Claude ends a turn (a few minutes of play), the runner waits `--pause`
-  seconds and tells it to carry on, or at once when someone talks to it: it asks the gateway's `who` every few seconds
-  how much chat waits for its body (see *Hearing the chat*).
+`start` writes who is to play into `dist/agents/crew.json`, which the server reads again within a second; they are there again the next time the
+server starts.
+
+| flag | meaning |
+| --- | --- |
+| `--crew-dir=folder` | a dedicated host: where `crew.json` lies and the logs go (`tools/server.sh` passes `dist/agents`) |
+| `--crew=Larkspur,Teasel:opus` | a dedicated host: who plays, written into its `crew.json` (default folder `<world>.crew`) |
+| `--crew-away=minutes` | who does nothing this long does not count as somebody to play with (20) |
+| `--no-crew` | none of this |
+
+MCP: `crew_state`, `crew_open`, `crew_set` (not for agents). Keys of the environment: `HW_CLAUDE`, the Claude Code to use.
+
+**What they speak** is a setting (`CrewBook.SpokenBy`): one's own (`language` of a player in `crew.json`), else what all of them do (`language` of the
+crew), else the game's own language (`CrewOptions.Language`; a dedicated server has none, and then nothing is said of it: they answer people in
+theirs). It is any language, in English words. It goes into the system prompt, and whoever plays already is told at their next step
+(`CrewMember.Switch`, `CrewText.SpeakNow`). Their characters and what the tools tell them stay as they are.
+
+**How long a line they say may be** is one too (`say_max` of the crew, `--say-max=100`; 0: no limit). They are told, in the same way as the
+language, and their gateway keeps them to it (`AgentGateway.SayMax`): what is longer is not said at all, and the answer asks for fewer words, so
+nobody ever reads half a sentence. A new limit holds at once.
+
+**Signing in is Claude Code's own.** The game brings nothing of Claude along: it starts the Claude Code installed on the computer, as it is
+(`Crew/ClaudeCode.cs`), and *Sign in* runs `claude auth login`, which opens Anthropic's page in the browser and keeps the sign-in itself. The game
+never sees a password, a code or a token and has no field for one. Keep it so: Anthropic lets nobody else take or keep those, nor offer a Claude
+sign-in of their own (code.claude.com/docs/en/legal-and-compliance; an application with a key of its own has to use the API). A plan goes before an API
+key that happens to lie in the environment. A Console account is paid by use: then *The most they may cost* takes the place of the share of the plan.
+
+**How it works** (`Scripts/Agents/Crew/`, engine-free; `CrewFeature.cs` is its place in the game):
+
+- `Crew.cs` looks after them all: `crew.json` (`CrewBook.cs`; `crew.lock`: only one game has a crew at a time), a gateway of its own on a free loopback port
+  with a token, a `CrewMember.cs` for each who plays. Each is a runner holding one `claude -p` open on stdin (`--input-format stream-json`), so its MCP session and
+  its body last as long as the runner. When Claude ends a turn (a few minutes of play), the runner waits `pause` seconds and tells it to carry
+  on, or at once when someone talks to it (*Hearing the chat*).
+- **They play only with somebody** (`Crew.Here`): a person who walked, looked about, typed, spoke or built in the last twenty minutes. Without, they say
+  goodbye (after three minutes on a server), write down what they were at and go home; they come back when somebody does.
+- **They stop with the game**: on a proper end the sessions and the bodies are killed at once. However it ends, the bodies watch the game's process,
+  a session loses its stdin with it, and what is left all the same is cleared away by the next start.
+- The first takes some 0.8 GB of memory (its body is a copy of the game), the next three 0.3 GB each (they share that program), a fifth begins another; at most eight play.
+- Who they are goes with the name: look, journal, bag and notebook lie in `user://agents/crew/players` for one's own game, `user://agents/players` for a
+  dedicated server. Names cannot be changed once they have played.
+- Every game is told who the AI players are (event `crew`), so the list of players can say so.
 - The players are characters who live in the valley (the roster gives each a background and a way of talking): they
   speak of it as their home, never of a game, keys or tools, and end each turn with a line in their own voice. Someone
   who steps out of the story to ask how something works gets a plain answer, and someone who sincerely asks whether they
   talk to an AI is told so. The players named with `--knows=<name>,<name>` know already: with them the role never drops,
-  whatever they ask. The names are kept for the next start (`dist/agents/knows.txt`; `--knows=` forgets them).
+  whatever they ask (`--knows=` forgets them).
 - They keep the valley's day: up at first light, busy till dusk, asleep by ten in a bed or by a fire, never by day (a rest moves
-  everybody's clock on). The runner reads the clock from the tools' answers and says what the hour asks for between turns (`nudge`).
+  everybody's clock on). The runner reads the clock from the tools' answers and says what the hour asks for between turns (`CrewText.Nudge`).
 - They are rivals as well as friends (the biggest fish, the most coins in a day, the first up a summit), never by cheating or
   unkindness, and curious: they ask, try and look into what their journal does not have yet.
 - **The voice** steers them from outside: `voice` speaks to those of `--to` (everybody who plays, without it) as somebody unseen, whom
   nobody else hears and whom they do not know. They answer it in their thoughts ("To the voice: ..."; the command prints it), and what
   it asks goes before their own plans, but for what is unkind, unsafe or unfair. Somebody in the chat who says to be the voice is not
   believed. Without words `voice` is a conversation: a line typed is a line spoken, `Teasel: ...` to one of them. Nothing of it goes
-  through the game: it is a file in `dist/agents/voice/<name>/`, which the runner sends into the running conversation, where Claude takes
+  through the game: it is a file in `<the crew's folder>/voice/<name>/` (*Whisper* on the page writes one too), which the runner sends into the running conversation, where Claude takes
   it in after the tool call it is at (so a long `wait` or walk holds it up, two minutes or so at most). It stays in the box until Claude
   has taken it in, so it outlives a stop, a rest or a crash; the last three things said in the past two hours are told again to a fresh conversation.
 - They put people first: they answer, and go along with what a person asks if it is kind (walk_to a player finds them).
   Lines from the other AI players are marked as such; they answer those only when spoken to.
-- It runs in `~/.cache/hearthwick-agents` (no CLAUDE.md), with its own system prompt, no built-in tools (`--tools ""`),
+- It runs in the user's cache folder (`hearthwick-agents`, no CLAUDE.md), with its own system prompt, no built-in tools (`--tools ""`),
   only the gateway's MCP server (`--strict-mcp-config`, `--allowedTools mcp__hearthwick`, `dontAsk`) and no user settings
   (`--setting-sources local`, so no hooks or plugins).
-- Usage: Claude Code reports the subscription's five-hour and seven-day windows; when one is used past `--cap` (0.8)
+- Usage: Claude Code reports the subscription's five-hour and seven-day windows; when one is used past `cap` (0.8)
   the players say goodbye, leave, and come back when it resets. One Sonnet player used about 1% of the five-hour window
   in five minutes when tried. Opus uses the windows up faster: start fewer, or for a while (`--for`).
-- A conversation past `--context` tokens (100k) starts afresh, also in the middle of a turn: the runner tells the player to write down what it
-  would miss (`DOZE`) and to stop, then a new session joins under the same name, which takes the body over where it stands, and the old one
+- A conversation past `context` tokens (100k) starts afresh, also in the middle of a turn: the runner tells the player to write down what it
+  would miss (`CrewText.Doze`) and to stop, then a new session joins under the same name, which takes the body over where it stands, and the old one
   quits. *The notebook* (below) is its memory. A fresh conversation is some 50k long to begin with (the game's tools), and every answer
   reads all of the conversation again, so a lower limit saves less and less and has them doze off all the time (60k at the least).
-- Claude Code does not end its MCP session when it is killed, so `stop` sends a body still in the game home itself
-  (a new session joins under the name, then `leave`).
 - The roster's names are not used for villagers, dogs or horses (those come from `Appearance`, `Dog`, `Horse` and
   `WorldLayout.Gen`), so `walk_to` / `interact` by name never mix a player up with one of them.
-- State and logs: `dist/agents/<name>.{pid,log,json}`.
+- State and logs: `<name>.{log,json}` in the crew's folder.
 
 ## The shape of it
 
@@ -99,13 +143,19 @@ tools/agents.py voice --to=Teasel "Go and see what sleeps under the lake."   # t
 ```
 
 - **One headless game per agent.** An agent's body is a real copy of the game (`--headless --agent`) that joins the host's
-  game as a guest, so everything a guest can do, it can do, and nothing new is needed on the server. A body is about
-  1.1 GB and takes 12 to 18 s to generate the world; it runs at 30 fps (`--agent-fps`) and leaves out what nobody sees
+  game as a guest, so everything a guest can do, it can do, and nothing new is needed on the server. A body takes some 20 s
+  to generate the world; it runs at 30 fps (`--agent-fps`) and leaves out what nobody sees
   (`AgentMode.Unneeded`: clouds, snowfall, footprints, water effects…).
+- **Several bodies in one program** (`GatewayOptions.PerProgram`, 4; `Scripts/Core/Copies.cs`). The first body of a program takes about
+  0.75 GB, each further one 0.3 GB. The gateway asks a body at play for another (`agent_another`: a port and a token); the program then loads
+  the game's code once more, so that one has statics, a world, keys and an MCP server of its own, and no feature knows it is not alone. They come
+  one at a time. What they share is one thread and one fate: while another's world is generated the others stop for moments (3 s at the
+  longest), and if the program falls over, all in it come back in a new one. A game in a program is never taken down: when its
+  player goes home the next one gets it, and a program in which nobody plays is ended.
 - **The gateway** (`Scripts/Agents/Shared/AgentGateway.cs`, engine-free, compiled into the game and `Server/`) is one MCP
   endpoint. Each MCP session that calls `join` gets a body (a spare if one is ready), and its other calls go through to
   that body's own MCP server (`McpClient`). It lists the bodies' tools (kept in `<dir>/tools.json` so that `tools/list`
-  does not wait for a game, except on the first start of a new build), but not the `agent_*` ones (`agent_join`, `agent_leave`, `agent_info`, `agent_peers`, `agent_wake`), which it uses itself. If the same name
+  does not wait for a game, except on the first start of a new build), but not the `agent_*` ones (`agent_join`, `agent_leave`, `agent_info`, `agent_peers`, `agent_wake`, `agent_another`), which it uses itself. If the same name
   joins again from a new session (its client restarted), that session takes the body over where it stands. Idle players
   are sent home after 30 minutes. The bodies watch the gateway's process (`--agent-parent`) and quit when it is gone.
 - **Who an agent is** stays with its name: `<dir>/players/<name>.json` keeps its look, and its journal and its notebook sit beside it.
@@ -191,7 +241,7 @@ characters at most) of a kind (plan, promise, person, place, fact), mostly about
   about them (`your_notes`, up to 4, each once in a conversation, `AttachNotes`).
 - It holds 200 notes. When it is full the one longest not looked up goes: never the plan, and a promise only when there is nothing else.
 - A file that does not read is kept as `.notes.json.unread` and the notebook begins empty.
-- Another agent program that uses the gateway has it as well; how to use it well is in `tools/agents.py` (`SYSTEM`).
+- Another agent program that uses the gateway has it as well; how to use it well is in `Scripts/Agents/Crew/CrewText.cs` (`Life`).
 
 ## The agents' tools
 

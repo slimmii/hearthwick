@@ -123,6 +123,7 @@ static class Program
         DedicatedHost();
         Trades();
         Udp();
+        Doors();
         Discovery();
         Console.WriteLine($"{passed} passed, {failed} failed ({sw.ElapsedMilliseconds} ms)");
         return failed == 0 ? 0 : 1;
@@ -484,6 +485,50 @@ static class Program
         Check(Wait(() => guest.Link.State == LinkState.Closed) && (guest.Link.Error ?? "").Contains("closed"), $"a guest hears that the host closed the game ({guest.Link.Error})");
         guest.Link.Close();
         wrong.Link.Close();
+    }
+
+    /// <summary>A game its host plays alone with AI players: they come in by a port on this computer alone, and the door for others opens and
+    /// shuts again without anybody of this computer noticing.</summary>
+    static void Doors()
+    {
+        var server = new GameServer(new ServerOptions { Listen = false, Name = "Own game", Log = null }, WorldDoc.ForServer(SampleSave()));
+        server.Start();
+        var host = new Bot("Host", new LoopbackLink(server, admin: true));
+        host.Hello();
+        Check(server.Port == 0, "a game nobody was let into has no door");
+        int own = server.LocalPort();
+        Check(own > 0 && server.LocalPort() == own && server.Port == 0, "its AI players have one of their own");
+        var ai = new Bot("Teasel", new LiteNetClientLink("127.0.0.1", own));
+        Bot guest = null;
+        bool Wait(Func<bool> done, int ms = 4000)
+        {
+            var t = Stopwatch.StartNew();
+            while (t.ElapsedMilliseconds < ms) { host.Poll(); ai.Poll(); guest?.Poll(); if (done()) return true; Thread.Sleep(5); }
+            return false;
+        }
+        Check(Wait(() => ai.Link.State == LinkState.Connected), "one of them connects");
+        ai.Hello();
+        Check(Wait(() => ai.Count(Msg.Welcome) > 0) && ai.ReadWelcome(), "and is in");
+        for (int round = 1; round <= 2; round++)
+        {
+            string wrong = server.OpenPort(0, "127.0.0.1");
+            Check(wrong == null && server.Port > 0 && server.Port != own, $"the door opens ({wrong}; {round})");
+            guest = new Bot("Remote", new LiteNetClientLink("127.0.0.1", server.Port));
+            Check(Wait(() => guest.Link.State == LinkState.Connected), "somebody comes");
+            guest.Hello();
+            Check(Wait(() => guest.Count(Msg.Welcome) > 0) && guest.ReadWelcome() && server.Roster.Count() == 3, "and is in too");
+            server.ClosePort("The host closed the game to others");
+            Check(Wait(() => guest.Link.State == LinkState.Closed) && (guest.Link.Error ?? "").Contains("closed"), $"the door shuts: they have to go, and hear why ({guest.Link.Error})");
+            Check(Wait(() => server.Roster.Count() == 2) && server.Port == 0 && ai.Link.State == LinkState.Connected, "the AI player stays");
+            guest.Link.Close();
+            guest = null;
+        }
+        host.Inbox.Clear();
+        ai.Send(x => x.Begin(Msg.Chat).Str("still here"));
+        Check(Wait(() => host.Count(Msg.PeerChat) > 0), "and goes on talking");
+        server.Stop();
+        Check(Wait(() => ai.Link.State == LinkState.Closed), "till the game closes");
+        ai.Link.Close();
     }
 
     /// <summary>A headless game hosting with --dedicated: its link is hidden. It simulates the living world and may set

@@ -21,6 +21,8 @@ namespace Hearthwick.Mcp
         public McpToolInfo Info;
         public Func<McpCtx, McpArgs, Task<McpToolResult>> Run;
         public double TimeoutSec = 120;
+        /// <summary>It does not wait for the tool that is at work: it runs beside it (the gateway's, which must get through at any time).</summary>
+        public bool Aside;
         public string Name => Info.Name;
     }
 
@@ -76,7 +78,10 @@ namespace Hearthwick.Mcp
             public CancellationTokenSource Cancel;
         }
 
-        static readonly ConcurrentQueue<Work> queue = new();
+        static readonly ConcurrentQueue<Work> queue = new(), aside = new();
+
+        /// <summary>Breaks off the tool that is at work (its player leaves).</summary>
+        public static void BreakOff() => current?.Cancel.Cancel();
         static Work current;
         static readonly List<TaskCompletionSource<bool>> frameWaiters = new();
         static readonly object frameLock = new();
@@ -129,7 +134,7 @@ namespace Hearthwick.Mcp
             string error = runner.Start(core, port);
             if (error != null) { GD.PrintErr($"[mcp] could not start on 127.0.0.1:{port}: {error}"); return error; }
             pump = new McpPump { Name = "McpPump", ProcessMode = Node.ProcessModeEnum.Always, ProcessPriority = -3000 };
-            tree.Root.CallDeferred(Node.MethodName.AddChild, pump);
+            Core.Copies.Root(tree).CallDeferred(Node.MethodName.AddChild, pump);
             GD.Print($"[mcp] MCP server listening on {runner.Url} ({Registry.Tools.Count} tools{(core.Token != null ? ", bearer token required" : "")})");
             GD.Print($"[mcp] connect Claude Code with: {McpServerSettings.ClaudeCommand(port, null)}");
             return null;
@@ -148,7 +153,7 @@ namespace Hearthwick.Mcp
             };
             double timeout = tool.TimeoutSec;
             if (args.TryGetPropertyValue("timeout_s", out var tn) && tn is JsonValue tv && tv.TryGetValue(out double ts) && ts > 0) timeout = Math.Min(ts, 3600);
-            queue.Enqueue(work);
+            (tool.Aside ? aside : queue).Enqueue(work);
             var finished = await Task.WhenAny(work.Done.Task, Task.Delay(TimeSpan.FromSeconds(timeout)));
             if (finished != work.Done.Task)
             {
@@ -170,6 +175,7 @@ namespace Hearthwick.Mcp
             try
             {
                 if (due != null) foreach (var w in due) w.TrySetResult(true);
+                while (aside.TryDequeue(out var now)) _ = Run(now);
                 // (while a game is put into the world nobody asks it anything; a tool that started that is current)
                 if (current != null || Main.Instance?.Busy == true || !queue.TryDequeue(out var work)) return;
                 current = work;
@@ -199,7 +205,7 @@ namespace Hearthwick.Mcp
                 GD.PrintErr($"[mcp] tool {work.Name} threw: {e}");
                 result = McpToolResult.Error($"{work.Name} failed: {e.GetType().Name}: {e.Message}");
             }
-            finally { current = null; }
+            finally { if (current == work) current = null; }
             if (!work.Name.StartsWith("agent_")) Agents.AgentFeature.Instance?.Jobs?.Attach(result);
             // an agent hears the chat with every answer (not with the gateway's own calls, agent_*)
             if (Agents.AgentMode.Active && !work.Name.StartsWith("agent_")) Agents.AgentFeature.Instance?.Attach(result);

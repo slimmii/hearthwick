@@ -26,7 +26,7 @@ namespace Hearthwick.Art
             return this;
         }
 
-        public void Place(int bone, in Transform3D at) => RenderingServer.SkeletonBoneSetTransform(skeleton, bone, at * back[bone]);
+        public void Place(int bone, in Transform3D at) { if (!PlainMeshes.Unseen) RenderingServer.SkeletonBoneSetTransform(skeleton, bone, at * back[bone]); }
 
         // (a MeshInstance3D without a Skeleton3D takes the renderer's skeleton off again whenever it enters the tree)
         void Attach() { if (skeleton.IsValid) RenderingServer.InstanceAttachSkeleton(GetInstance(), skeleton); }

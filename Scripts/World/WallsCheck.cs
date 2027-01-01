@@ -25,6 +25,7 @@ namespace Hearthwick.World
         /// found there is somebody else's.</summary>
         public static async Task<JsonObject> Run(McpCtx c, Node3D building, IEnumerable<MeshInstance3D> parts, int rays, int seed = 1, Func<Vector3, bool> within = null, bool under = false, Func<Vector3, bool> leave = null)
         {
+            if (Art.PlainMeshes.Unseen) throw new McpToolException("a game without a window makes no real meshes: start it with --build-unseen to check them");
             var body = new StaticBody3D { Name = "WallsCheck", CollisionLayer = Drawn, CollisionMask = 0 };
             var names = new List<string>();
             var P = new List<Vector3>(); var N = new List<Vector3>(); var sum = new List<float>();

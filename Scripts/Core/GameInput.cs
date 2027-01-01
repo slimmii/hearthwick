@@ -3,6 +3,7 @@
 // capture, which respects remote viewing (the stream viewer locks its own browser pointer instead of the desktop's).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Hearthwick.Core
@@ -63,29 +64,30 @@ namespace Hearthwick.Core
             Define(LevelUp, Key.Pageup);
             Define(LevelDown, Key.Pagedown);
             foreach (var a in new[] { Undo, Redo }) if (!gameActions.Contains(a)) gameActions.Add(a);
-            if (!InputMap.HasAction(CamZoomIn))
+            foreach (var a in new[] { CamZoomIn, CamZoomOut, Undo, Redo }) Names.Own(a);
+            if (!InputMap.HasAction(Names.Of(CamZoomIn)))
             {
-                InputMap.AddAction(CamZoomIn);
-                InputMap.ActionAddEvent(CamZoomIn, new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp });
-                InputMap.AddAction(CamZoomOut);
-                InputMap.ActionAddEvent(CamZoomOut, new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown });
+                InputMap.AddAction(Names.Of(CamZoomIn));
+                InputMap.ActionAddEvent(Names.Of(CamZoomIn), new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp });
+                InputMap.AddAction(Names.Of(CamZoomOut));
+                InputMap.ActionAddEvent(Names.Of(CamZoomOut), new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown });
             }
-            if (!InputMap.HasAction(Undo))
+            if (!InputMap.HasAction(Names.Of(Undo)))
             {
-                InputMap.AddAction(Undo);
-                InputMap.ActionAddEvent(Undo, new InputEventKey { PhysicalKeycode = Key.Z, CtrlPressed = true });
-                InputMap.AddAction(Redo);
-                InputMap.ActionAddEvent(Redo, new InputEventKey { PhysicalKeycode = Key.Y, CtrlPressed = true });
+                InputMap.AddAction(Names.Of(Undo));
+                InputMap.ActionAddEvent(Names.Of(Undo), new InputEventKey { PhysicalKeycode = Key.Z, CtrlPressed = true });
+                InputMap.AddAction(Names.Of(Redo));
+                InputMap.ActionAddEvent(Names.Of(Redo), new InputEventKey { PhysicalKeycode = Key.Y, CtrlPressed = true });
             }
         }
 
         /// <summary>Adds an action bound to physical keys (keeps an existing one).</summary>
         public static void Define(string action, params Key[] keys)
         {
-            if (!gameActions.Contains(action)) gameActions.Add(action);
-            if (InputMap.HasAction(action)) return;
-            InputMap.AddAction(action, 0.2f);
-            foreach (var k in keys) InputMap.ActionAddEvent(action, new InputEventKey { PhysicalKeycode = k });
+            if (!gameActions.Contains(action)) { gameActions.Add(action); Names.Own(action); }
+            if (InputMap.HasAction(Names.Of(action))) return;
+            InputMap.AddAction(Names.Of(action), 0.2f);
+            foreach (var k in keys) InputMap.ActionAddEvent(Names.Of(action), new InputEventKey { PhysicalKeycode = k });
         }
 
         /// <summary>What stands on the key of an action: actions go by where a key is (as on a US keyboard), so on an AZERTY one
@@ -94,8 +96,8 @@ namespace Hearthwick.Core
         {
             // (the HUD asks for a score of them every frame: asking the engine once each will do, nothing binds keys anew)
             if (caps.TryGetValue(action, out var had)) return had;
-            if (!InputMap.HasAction(action)) return "?";
-            foreach (var e in InputMap.ActionGetEvents(action))
+            if (!InputMap.HasAction(Names.Of(action))) return "?";
+            foreach (var e in InputMap.ActionGetEvents(Names.Of(action)))
                 if (e is InputEventKey k) return caps[action] = NameOf(k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode, k.PhysicalKeycode != Key.None);
             return caps[action] = "?";
         }
@@ -137,7 +139,7 @@ namespace Hearthwick.Core
         /// <summary>Presses an action for `seconds` (MCP and scripted tests).</summary>
         public static void Hold(string action, double seconds)
         {
-            if (!InputMap.HasAction(action)) return;
+            if (!InputMap.HasAction(Names.Of(action))) return;
             Input.ActionPress(Names.Of(action));
             held[action] = seconds;
         }
@@ -157,13 +159,27 @@ namespace Hearthwick.Core
         /// <summary>Presses or lets go of an action as its key would: as an event, so whoever listens for those hears it too.</summary>
         public static void Send(string action, bool pressed)
         {
-            if (InputMap.HasAction(action)) Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = pressed, Strength = pressed ? 1f : 0f });
+            if (InputMap.HasAction(Names.Of(action))) Feed(new InputEventAction { Action = Names.Of(action), Pressed = pressed, Strength = pressed ? 1f : 0f });
+        }
+
+        /// <summary>The names of all the actions.</summary>
+        public static IEnumerable<string> Actions => gameActions.Concat(new[] { CamZoomIn, CamZoomOut });
+        /// <summary>Whether there is an action of this name.</summary>
+        public static bool Has(string action) => InputMap.HasAction(Names.Of(action));
+
+        /// <summary>An event as if it came from the keyboard or the mouse. (Those of the engine reach the program's own window alone: where this
+        /// game is one of several in it, it goes to this one.)</summary>
+        public static void Feed(InputEvent e)
+        {
+            if (Copies.Top is not { } top) { Input.ParseInputEvent(e); return; }
+            if (e is InputEventAction a) { if (a.Pressed) Input.ActionPress(a.Action, a.Strength); else Input.ActionRelease(a.Action); }
+            top.PushInput(e, inLocalCoords: true);
         }
 
         /// <summary>A short press of an action's key.</summary>
         public static void Tap(string action)
         {
-            if (!InputMap.HasAction(action)) return;
+            if (!InputMap.HasAction(Names.Of(action))) return;
             Send(action, true);
             tapped[action] = 0.05;
         }

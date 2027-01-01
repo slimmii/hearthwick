@@ -81,12 +81,13 @@ namespace Hearthwick.World
                     });
                 });
             r.Add("planes_check", "Looks for faces that lie in one plane, one over the other, in different colours: those flicker as the camera moves (World/PlanesCheck.cs). " +
-                "Goes through what is drawn round the player (or x, y, z); needs no screen.",
+                "Goes through what is drawn round the player (or x, y, z); needs no screen, but then --build-unseen.",
                 S.Object(("radius", S.Num("How far round (default 25 m).")), ("x", S.Num("")), ("y", S.Num("")), ("z", S.Num("")), ("tol", S.Num("How far apart two planes still count as one (metres, default 0.0005).")),
                     ("least", S.Num("The smallest spot told of (square metres, default 0.002).")), ("differ", S.Num("How different the colours must be (0..1, default 0.03).")),
                     ("only", S.Str("Only nodes whose path has this in it.")), ("hidden", S.Bool("Also what nobody can see.")), ("far", S.Bool("The stand-ins one sees from afar, instead of what stands close by.")), ("most", S.Int("How many to list (default 30)."))),
                 async (c, a) =>
                 {
+                    if (Art.PlainMeshes.Unseen) throw new McpToolException("a game without a window makes no real meshes: start it with --build-unseen to check them");
                     var p = world.Player?.GlobalPosition ?? Vector3.Zero;
                     var at = new Vector3((float)a.Num("x", p.X), (float)a.Num("y", p.Y), (float)a.Num("z", p.Z));
                     return McpToolResult.Json(await PlanesCheck.Run(c, world, at, (float)a.Num("radius", 25), (float)a.Num("tol", 0.0005), (float)a.Num("least", 0.002), (float)a.Num("differ", 0.03), a.Str("only"), a.Bool("hidden", false), a.Int("most", 30), far: a.Bool("far", false)));

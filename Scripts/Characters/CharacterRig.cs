@@ -961,7 +961,7 @@ namespace Hearthwick.Characters
 
         /// <summary>All of them in the tree.</summary>
         public static readonly StringName Group = "rigs";
-        public override void _EnterTree() { stage = GetViewport() != GetTree().Root; AddToGroup(Group); }
+        public override void _EnterTree() { stage = GetViewport() != Core.Copies.Root(GetTree()); AddToGroup(Group); }
 
         /// <summary>Is how it stands worth working out this frame: does anybody see it, or its shadow? What its hands or its feet are
         /// for (a rod, reins, oars, a splash) goes by where they are, so in the poses for that it is always posed.</summary>

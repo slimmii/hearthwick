@@ -986,8 +986,8 @@ README.md has the overview, controls and the extension points.
     slabs over their bed, a panel's field before its frame); what repeats and overlaps goes by its number (`own` in `PalaceMeshes.Wall`).
     After adding or changing meshes run MCP `planes_check` there (`World/PlanesCheck.cs`; `radius`, `x`/`y`/`z`, `only`, `far`: the
     stand-ins): it lists the spots one can see, worst first. `--trace-faces=HoldMeshes,PropMeshes` (`Art/FaceTrace.cs`; slow, for a test
-    run) adds the lines of code that drew them; with `--graphics=lowest` it sees that level's plain meshes, without a window too;
-    `--build-unseen` builds Emberhold's city and mine in a game without a window (else they are not there to check). Plants and what a
+    run) adds the lines of code that drew them; with `--graphics=lowest` it sees that level's plain meshes. In a game without a window
+    it needs `--build-unseen`, which makes the real meshes there, those of Emberhold's city and mine as well. Plants and what a
     shader moves (the water) it leaves out.
   - *Versions*: every mesh gets simpler versions of itself inside (`Art/PlainMeshes.cs`), whatever the level, so detail costs its
     triangles only from close by. What stands in its hundreds still stays at a few hundred triangles.
@@ -1153,8 +1153,24 @@ README.md has the overview, controls and the extension points.
   (`SpokenTo`). Its notebook (`Agents/Model/Notebook.cs`, engine-free; `AgentFeature.Notes.cs`: tools `remember`, `recall`, `forget`, a file next to
   its journal) is what stays when its conversation starts afresh: the first page comes with `join`, what it wrote about somebody when they speak. Claude Code shows the model only `structuredContent` when a result has one, so anything added to an
   answer after it belongs in the structured object too (`McpToolResult.AddNote`), not only in a text block.
-  `tools/agents.py start [n]` runs a crew of Claude Code players (Sonnet, or `--model=opus`, `--names=Teasel:opus`; on the subscription) against the gateway
-  until `tools/agents.py stop`; `status`, `log -f`, `tokens` (what they used, by player, hour and tool); `voice [--to=Teasel] "..."` steers them as a voice only they hear.
+  *Four of them share a program* (`Core/Copies.cs`; docs/agents.md): each further game there is a load of `Hearthwick.dll` of its own, so statics need no care, but what the
+  engine or the program has only one of does: ask `Copies.Root(tree)`, never `tree.Root`; name an action for the engine through `Names.Own` (or go by `GameInput`), put events in by `GameInput.Feed`; never
+  quit the program for one of them. What is large, made once and never changed after may be shared (`World/Solids.cs`).
+  *A game without a window has no meshes* (`PlainMeshes.Unseen`; the dedicated server too): every surface is one triangle as large as the real one, and no `Instancer` puts anything down. What one bumps into
+  must never be read back from a mesh (`GetFaces`): make it from the `MeshBuilder`'s faces. `--build-unseen` makes the real ones, for `check` and `planes_check`.
+- **The game's own AI players** (`Scripts/Agents/Crew/`, `CrewFeature.cs`; F3; docs/agents.md): whoever hosts has them, in one's own game on a page
+  (`CrewScreen.cs`, portraits `CrewPortraits.cs`), on a dedicated server through `dist/agents/crew.json`. They stop with the game and go home while nobody plays.
+  - `Crew/` is engine-free: `CrewText.cs` (the roster and all they are told: the system prompt `Life`), `CrewBook.cs` (`crew.json`), `ClaudeCode.cs` (finding Claude Code,
+    who is signed in), `CrewMember.cs` (one player: a `claude -p` and its turns, tokens, breaks), `Crew.cs` (all of them, their gateway, `Here`, `Stop`). `CrewFeature` says whether anybody is there
+    (`AnybodyThere`: people who did something lately), hosts the game for them alone (`NetFeature.Host(open: false)`), and tells every game who they are (event `crew`, `CrewFeature.IsAi`).
+  - **The game never sees anything of a Claude sign-in**: it starts the player's own, unmodified Claude Code (`claude auth login` in the browser). No field for a key, a code or
+    a token, no reading of its output, no Claude or Anthropic in the feature's name: those are Anthropic's rules (`ClaudeCode.cs`'s head).
+  - *What they speak*: a player's own language, else the crew's, else the game's (`CrewBook.SpokenBy`); how long a line they say may be is the crew's (`SayMax`; `AgentGateway.SayMax` refuses what is longer).
+    Both are a `CrewManner`; a change is said into the running conversation too (`CrewMember.Switch`).
+  - A test never uses the real one: `HW_CLAUDE=<a fake>` (`Tests/AgentTest` is its own: `dotnet run -c Release -- --crew`, `FAKE_CLAUDE_DIR`); a real player costs tokens of whoever is signed in.
+    MCP `crew_state`, `crew_open` (`select`, `dress`), `crew_set` (`name`, `come`, `whisper`, `language`, `say_max`, ...), `game_state.crew`.
+  - `tools/agents.py start [n]` (`--names=Teasel:opus`, `--model`, `--for`, `--language=[Yarrow:]French`, `--say-max`), `stop`, `status`, `log -f`, `tokens` (what they used, by player, hour and tool) and `voice [--to=Teasel] "..."` (a voice only they
+    hear) are the server's: they write and read its crew's folder.
 - **Godot winding:** front faces are clockwise. `MeshBuilder.Tri` fixes the winding from the normals.
 
 ## Testing

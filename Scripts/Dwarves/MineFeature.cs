@@ -258,7 +258,7 @@ namespace Hearthwick.Dwarves
             {
                 if (p.Body != null) continue;
                 p.Body = Block(p.Name, Terrain.LayerWorld);
-                p.Body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = p.Solid, BackfaceCollision = true }, Transform = city });
+                p.Body.AddChild(new CollisionShape3D { Shape = World.Solids.Of(p.Solid), Transform = city });
                 p.Solid = null;
                 AddChild(p.Body);
                 if (p.Name == "Shaft") shaftBody = p.Body;

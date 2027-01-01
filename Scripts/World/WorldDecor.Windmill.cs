@@ -230,7 +230,7 @@ namespace Hearthwick.World
             into = millMidBody;
             var floorOnly = new MeshBuilder { Coarse = 1, Bevel = 0f };   // (walked on: alike at every graphics level)
             LoftFloor(floorOnly, MillLoft, rLoft, Palette.Wood);
-            Shape(new ConcavePolygonShape3D { Data = floorOnly.Faces(), BackfaceCollision = true }, Transform3D.Identity);
+            Shape(World.Solids.Of(floorOnly.Faces()), Transform3D.Identity);
             float rc2 = MillOuter(MillLoft + 0.7f) - 0.2f;
             for (int i = 0; i < Ring; i++)
             {

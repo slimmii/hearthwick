@@ -245,7 +245,7 @@ namespace Hearthwick.Dwarves
             // (nobody sinks into the metal)
             for (int i = 0; i < 2; i++) if (Plan.Pours(i)) Post(i == 0 ? -HoldPlan.BasinX : HoldPlan.BasinX, Plan.BasinY[i] - 4f, HoldPlan.BasinZ, HoldPlan.BasinR + 0.3f, 4f + HoldMeshes.MetalUp);
             var body = new StaticBody3D { Name = "Stone", CollisionLayer = Terrain.LayerWorld, CollisionMask = 0 };
-            void Faces(Action<MeshBuilder> shape) => body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = HoldMeshes.Solid(shape), BackfaceCollision = true } });
+            void Faces(Action<MeshBuilder> shape) => body.AddChild(new CollisionShape3D { Shape = World.Solids.Of(HoldMeshes.Solid(shape)) });
             Faces(b => { HoldMeshes.GateArch(b); HoldMeshes.GateHead(b); });
             Faces(HoldMeshes.KingLegs);
             Faces(b => { HoldMeshes.KingBody(b); HoldMeshes.KingArms(b); HoldMeshes.EmberBowl(b); HoldMeshes.KingHammer(b); });

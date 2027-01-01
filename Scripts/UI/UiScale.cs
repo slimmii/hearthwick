@@ -22,8 +22,10 @@ namespace Hearthwick.UI
         public static float Unit { get; private set; } = 1f;
         static Window window;
 
-        public static void Init(Window w)
+        /// <summary>(The program's own window; a game that is one of several in it has none, and its interface is as it is laid out.)</summary>
+        public static void Init(Viewport v)
         {
+            if (v is not Window w) return;
             window = w;
             var cfg = new ConfigFile();
             if (cfg.Load(File) == Error.Ok) Chosen = Math.Clamp((float)(double)cfg.GetValue("hud", "scale", 1.0), 0.5f, 2f);

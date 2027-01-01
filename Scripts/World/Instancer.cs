@@ -64,6 +64,8 @@ namespace Hearthwick.World
         public int Build(Node parent, string prefix = "")
         {
             int nodes = 0;
+            // (a game nobody looks at: what stands here and there is only looked at, and would be a hundred megabytes of places)
+            if (Art.PlainMeshes.Unseen) { placed.Clear(); return 0; }
             foreach (var ((cx, cz, k), list) in placed)
             {
                 int stride = k.Tinted ? 16 : 12;

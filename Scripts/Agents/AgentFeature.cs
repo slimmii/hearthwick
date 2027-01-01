@@ -175,19 +175,24 @@ namespace Hearthwick.Agents
 
         public void SaveIdentity()
         {
-            if (IdentityFile == null || World == null) return;
+            if (IdentityFile != null && World != null) SaveLook(IdentityFile, World.Player.Appearance);
+        }
+
+        /// <summary>Writes the look down that a player of this file comes with (AgentTools.LookOf reads it).</summary>
+        public static void SaveLook(string file, Characters.Appearance look)
+        {
             try
             {
-                var dir = System.IO.Path.GetDirectoryName(IdentityFile);
+                var dir = System.IO.Path.GetDirectoryName(file);
                 if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
                 var doc = new JsonObject
                 {
                     ["version"] = 1, ["game"] = GameInfo.Title, ["agent"] = true,
-                    ["player"] = new JsonObject { ["appearance"] = World.Player.Appearance.ToJson() },
+                    ["player"] = new JsonObject { ["appearance"] = look.ToJson() },
                 };
-                System.IO.File.WriteAllText(IdentityFile, doc.ToJsonString(McpJson.Pretty));
+                System.IO.File.WriteAllText(file, doc.ToJsonString(McpJson.Pretty));
             }
-            catch (Exception e) { GD.PrintErr($"[agent] could not write {IdentityFile}: {e.Message}"); }
+            catch (Exception e) { GD.PrintErr($"[agent] could not write {file}: {e.Message}"); }
         }
 
         // ---- walking for a tool, and using things the way a player does

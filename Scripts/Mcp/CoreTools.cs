@@ -84,7 +84,7 @@ namespace Hearthwick.Mcp
                     double s = a.Num("seconds", 1);
                     foreach (var act in acts)
                     {
-                        if (!InputMap.HasAction(act)) throw new McpToolException($"unknown action '{act}' (one of {string.Join(", ", InputMap.GetActions().Where(x => !x.ToString().StartsWith("ui_")))})");
+                        if (!GameInput.Has(act)) throw new McpToolException($"unknown action '{act}' (one of {string.Join(", ", GameInput.Actions)})");
                         GameInput.Hold(act, s);
                     }
                     if (a.Bool("wait", true)) await c.Seconds(s + 0.1);
@@ -97,11 +97,11 @@ namespace Hearthwick.Mcp
                 {
                     foreach (var act in a.StrList("actions") ?? new List<string>())
                     {
-                        if (!InputMap.HasAction(act)) throw new McpToolException($"unknown action '{act}'");
+                        if (!GameInput.Has(act)) throw new McpToolException($"unknown action '{act}'");
                         // as real input events (like a key), so screens that listen for events see them too (Esc opens the menu)
-                        Input.ParseInputEvent(new InputEventAction { Action = act, Pressed = true, Strength = 1f });
+                        GameInput.Send(act, true);
                         await c.Frames(2);
-                        Input.ParseInputEvent(new InputEventAction { Action = act, Pressed = false });
+                        GameInput.Send(act, false);
                         await c.Frames(2);
                     }
                     return McpToolResult.Json(new JsonObject { ["mode"] = c.W.Mode.ToString(), ["focus"] = c.W.Focus?.InteractPrompt });
@@ -334,14 +334,14 @@ namespace Hearthwick.Mcp
         {
             // (the interface's units to the window's pixels)
             Vector2 px = UiScale.ToWindow(p), was = UiScale.ToWindow(lastPointer);
-            Input.ParseInputEvent(new InputEventMouseMotion { Position = px, GlobalPosition = px, Relative = px - was, ButtonMask = mask });
+            GameInput.Feed(new InputEventMouseMotion { Position = px, GlobalPosition = px, Relative = px - was, ButtonMask = mask });
             lastPointer = p;
         }
 
         static void Button(Vector2 p, MouseButton b, bool down)
         {
             var px = UiScale.ToWindow(p);
-            Input.ParseInputEvent(new InputEventMouseButton { Position = px, GlobalPosition = px, ButtonIndex = b, Pressed = down, ButtonMask = down ? (b == MouseButton.Right ? MouseButtonMask.Right : MouseButtonMask.Left) : 0 });
+            GameInput.Feed(new InputEventMouseButton { Position = px, GlobalPosition = px, ButtonIndex = b, Pressed = down, ButtonMask = down ? (b == MouseButton.Right ? MouseButtonMask.Right : MouseButtonMask.Left) : 0 });
         }
 
         /// <summary>Injects pointer input (shared by the build tools' MCP helpers).</summary>

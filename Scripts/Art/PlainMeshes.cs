@@ -32,6 +32,25 @@ namespace Hearthwick.Art
         const float Pixels = 3f, Fine = 1f;
         static readonly bool Versions = DisplayServer.GetName() != "headless";
 
+        /// <summary>Nobody ever looks at this game (a dedicated host, an AI player's: no window). The engine would keep every mesh all the
+        /// same, half a gigabyte of them: each surface is one triangle as large as the mesh instead (Stand), so whoever asks how big a thing
+        /// is still hears it. What one bumps into is made apart from the meshes and is always there. (--build-unseen: the real ones, to
+        /// check them without a window.)</summary>
+        public static readonly bool Unseen = !Versions && !Core.Args.Has("build-unseen");
+
+        /// <summary>Adds a surface of one triangle that fills the box round these points.</summary>
+        public static void Stand(ArrayMesh mesh, ReadOnlySpan<Vector3> points)
+        {
+            if (points.Length == 0) return;
+            Vector3 lo = points[0], hi = points[0];
+            foreach (var p in points) { lo = lo.Min(p); hi = hi.Max(p); }
+            using var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            using (var v = Variant.CreateFrom(stackalloc Vector3[] { lo, hi, lo })) arrays[(int)Mesh.ArrayType.Vertex] = v;
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            GC.KeepAlive(arrays);
+        }
+
         /// <summary>Tells the window how simple a mesh may be drawn: a step of World/Pace.cs takes it further, and turned off the
         /// versions are used only where nobody sees them.</summary>
         public static void SetThreshold(Viewport vp)
@@ -134,6 +153,7 @@ namespace Hearthwick.Art
         /// the collector, megabytes of it would stay till that comes round.</summary>
         public static void Hand(ArrayMesh mesh, MeshClusters.Surface s, List<(float Cell, int[] I, int N)> versions)
         {
+            if (Unseen) { Stand(mesh, s.V.AsSpan(0, s.Verts)); return; }
             using var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
             void Put(Mesh.ArrayType at, Variant v) { using (v) arrays[(int)at] = v; }
@@ -231,6 +251,12 @@ namespace Hearthwick.Art
         /// What one leaves out is made on the spot and is as little held, so nothing is left out.</summary>
         public static void AddSurface(ArrayMesh mesh, Godot.Collections.Array arrays, Godot.Collections.Dictionary lods = null)
         {
+            if (Unseen)
+            {
+                using var v = arrays[(int)Mesh.ArrayType.Vertex];
+                Stand(mesh, v.AsVector3Array());
+                return;
+            }
             lods ??= new();
             var blend = new Godot.Collections.Array<Godot.Collections.Array>();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, blend, lods);

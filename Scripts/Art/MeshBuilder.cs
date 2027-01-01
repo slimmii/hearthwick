@@ -34,7 +34,7 @@ namespace Hearthwick.Art
         // as much again behind on its way there, and the next house needs one just like it.
         static readonly System.Collections.Concurrent.ConcurrentBag<Surf> stock = new();
         static long stocked;
-        const long MostStocked = 96L << 20;
+        static readonly long MostStocked = PlainMeshes.Unseen ? 4L << 20 : 96L << 20;
         readonly bool lent;
 
         /// <summary>A builder that builds in lists others have used, for what is made in play again and again. Whoever has all they want of it
@@ -947,6 +947,7 @@ namespace Hearthwick.Art
         /// each surface over once, versions and all. For what is made in great numbers; nothing may be built on after it.</summary>
         public MeshBuilder PrepareAll()
         {
+            if (PlainMeshes.Unseen) return this;
             ShadeCreases();
             var parts = Parts();
             foreach (var (_, p) in parts) PlainMeshes.MakeVersions(p);
@@ -1006,6 +1007,16 @@ namespace Hearthwick.Art
             ShadeCreases();
             var mesh = into ?? new ArrayMesh();
             if (into != null) mesh.ClearSurfaces();
+            if (PlainMeshes.Unseen)
+            {
+                foreach (var m in order)
+                {
+                    if (surfs[m].I.Count == 0) continue;
+                    PlainMeshes.Stand(mesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(surfs[m].V));
+                    mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
+                }
+                return mesh;
+            }
             var whole = into == null ? prepared : null;
             prepared = null;
             var parts = whole ?? Parts();
