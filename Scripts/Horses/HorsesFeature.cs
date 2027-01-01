@@ -35,6 +35,7 @@ namespace Hearthwick.Horses
             // another player whistles (their game asks ours, which moves the horses)
             SharedWorld.On("whistle", (who, id) => { var h = Horses.FirstOrDefault(x => x.Id == id); if (h != null) Call(h, who); });
             InitNames();
+            InitPrize();
         }
 
         // ---- the paddock fence (a ring of posts and rails with a gate toward the stable)
@@ -146,10 +147,7 @@ namespace Hearthwick.Horses
             foreach (var _ in Bred(looks)) yield return 0f;
             foreach (var n in arr)
             {
-                var pos = V(n["pos"]); var home = V(n["home"]);
-                float g = world.Terrain.HeightAt(pos);
-                if (pos.Y < g) pos.Y = g;
-                Spawn((string)n["id"], looks[Horses.Count], pos, (float?)n["yaw"] ?? 0, home, (float?)n["radius"] ?? 20f, (bool?)n["owned"] ?? false);
+                Put(n, looks[Horses.Count]);
                 yield return Horses.Count / (float)arr.Count;
             }
             LastRidden = Horses.FirstOrDefault(h => h.Id == (string)data["last"]);
@@ -168,6 +166,7 @@ namespace Hearthwick.Horses
         /// <summary>Gets on a horse in reach, but not through a wall: one would be on its other side (a fence is no wall).</summary>
         public void Climb(Horse h)
         {
+            if (!Carries(h)) { world.Toast(Loc.F("{0} is the prize of {1}, and carries nobody else", h.Look.Name, h.Winner)); return; }
             var up = Vector3.Up * 1.5f;
             if (Rays.Hit(GetWorld3D().DirectSpaceState, world.Player.GlobalPosition + up, h.GlobalPosition + up, Walls, out _)) world.Toast(Loc.T("There is a wall in between."));
             else Mount(h);
@@ -266,11 +265,11 @@ namespace Hearthwick.Horses
                 yield return PlayerAction.Keys(Loc.T("Steer"), ActionSlot.Move, 1, GameInput.Left, GameInput.Right);
                 yield return PlayerAction.Key(GameInput.Sprint, behind != null ? Loc.T("Faster") : Loc.T("Gallop"), ActionSlot.Move, 2);
                 if (behind == null) yield return PlayerAction.Key(GameInput.Jump, Loc.T("Jump"), ActionSlot.Move, 3);
-                if (world.Focus == null) yield return PlayerAction.Key(GameInput.Interact, behind != null ? Loc.T("Get down") : on.Steed ? Loc.T("Get off and end the ride") : Loc.T("Get off the horse"), ActionSlot.Context, 40);
+                if (world.Focus == null) yield return PlayerAction.Key(GameInput.Interact, behind != null ? Loc.T("Get down") : on.MayGetOff != null ? Loc.T("Get off and end the ride") : Loc.T("Get off the horse"), ActionSlot.Context, 40);
                 yield break;
             }
             if (p.Riding != null || p.OnCliff || p.OnLadder != null) yield break;
-            bool any = LastRidden != null || Horses.Any(x => x.Owned);
+            bool any = LastRidden != null || AnyMine();
             yield return PlayerAction.Deed(GameInput.Whistle, Loc.T("Whistle for your horse"), "horse", 12, any ? null : Loc.T("You don't have a horse yet"));
             if (p.Seated == null && !p.Swimming) yield return PlayerAction.Deed(GameInput.Emote, Loc.T("Wave"), "wave", 20);
         }
@@ -279,7 +278,7 @@ namespace Hearthwick.Horses
         public void Whistle(Horse pick = null)
         {
             whistleCooldown = 1.5;
-            var h = pick ?? LastRidden ?? Horses.FirstOrDefault(x => x.Owned);
+            var h = pick ?? LastRidden ?? Horses.FirstOrDefault(Mine);
             if (h == null) { world.Toast(Loc.T("You don't have a horse yet. Visit Clover Ranch!")); return; }
             var p = world.Player;
             if (!SharedWorld.Ask("whistle", h.Id)) Call(h, p);
@@ -363,7 +362,7 @@ namespace Hearthwick.Horses
                     arr.Add(new JsonObject
                     {
                         ["id"] = h.Id, ["name"] = h.Look.Name, ["position"] = McpCtx.V3(h.GlobalPosition), ["state"] = h.State.ToString(),
-                        ["speed"] = Math.Round(h.Speed, 2), ["owned"] = h.Owned, ["distance"] = Math.Round(h.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1),
+                        ["speed"] = Math.Round(h.Speed, 2), ["owned"] = h.Owned, ["prize_of"] = h.PrizeOf == null ? null : h.Winner, ["yours"] = Mine(h), ["distance"] = Math.Round(h.GlobalPosition.DistanceTo(world.Player.GlobalPosition), 1),
                         ["look"] = h.Look.ToJson(),
                     });
                 return McpToolResult.Json(new JsonObject { ["horses"] = arr });
@@ -375,6 +374,7 @@ namespace Hearthwick.Horses
                     else
                     {
                         var h = Horses.FirstOrDefault(x => x.Id == a.Str("id")) ?? LastRidden ?? throw new McpToolException("which horse? (horse_list)");
+                        if (!Carries(h)) throw new McpToolException($"{h.Look.Name} is the prize of {h.Winner}, and carries nobody else");
                         if (world.Player.Riding != null) Dismount();
                         if (h.GlobalPosition.DistanceTo(world.Player.GlobalPosition) > 3f)
                         {

@@ -56,9 +56,9 @@ namespace Hearthwick.Ambient
         {
             Color coat = look.CoatC, mane = look.ManeC, white = Palette.White, dark = coat.Darkened(0.35f);
             bool pinto = look.Pattern == "pinto", dapple = look.Pattern == "dapple", blaze = look.Pattern == "blaze", socks = look.Pattern == "socks", noble = look.Noble;
-            var hoof = noble ? Palette.Hex("#e0b04a") : dark.Darkened(0.3f);
-            var points = noble ? C("#c3c8d3") : look.Pattern is "solid" or "dapple" ? coat.Darkened(0.28f) : coat;     // (its legs and muzzle run darker)
-            var muzzle = noble ? C("#d9c6c4") : blaze ? white : coat.Lerp(C("#d8b7a6"), 0.45f);
+            var hoof = noble ? Palette.Hex(look.Prize ? "#e8bd55" : "#e0b04a") : dark.Darkened(0.3f);
+            var points = look.Prize ? C("#a8672a") : noble ? C("#c3c8d3") : look.Pattern is "solid" or "dapple" ? coat.Darkened(0.28f) : coat;     // (its legs and muzzle run darker)
+            var muzzle = look.Prize ? C("#c98f68") : noble ? C("#d9c6c4") : blaze ? white : coat.Lerp(C("#d8b7a6"), 0.45f);
             var rnd = new Random(look.Coat * 31 + look.Mane * 7 + 5);
             Color Hair(float k) => Tone(mane, k);
             bool Sock(int leg) => socks || pinto && leg % 2 == 0;
@@ -93,7 +93,7 @@ namespace Hearthwick.Ambient
                 {
                     if (at.X * p.X <= 0f) continue;
                     float d = (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z);
-                    if (d < r * r) { c = c.Lerp(noble ? C("#d3d6e0") : coat.Lightened(0.4f), 0.7f * Step01(1.7f * (1f - Mathf.Sqrt(d) / r))); break; }
+                    if (d < r * r) { c = c.Lerp(noble && !look.Prize ? C("#d3d6e0") : coat.Lightened(0.4f), 0.7f * Step01(1.7f * (1f - Mathf.Sqrt(d) / r))); break; }
                 }
                 if (p.Y < 0.5f)
                 {
@@ -198,7 +198,7 @@ namespace Hearthwick.Ambient
             foreach (float s in Sides)
             {
                 Nostril(hb, skull, 1.015f, 0.25f - s * 0.135f, s, 0.027f, muzzle.Darkened(0.14f), C("#33272a"));
-                Eye(hb, V(s * 0.17f, 0.088f, -0.208f), V(s, 0.12f, -0.5f), 0.053f, noble ? C("#33518f") : look.Coat % 4 == 3 ? C("#5f86a8") : C("#5a3520"), coat.Darkened(0.22f), 1.12f, false, 0.12f);
+                Eye(hb, V(s * 0.17f, 0.088f, -0.208f), V(s, 0.12f, -0.5f), 0.053f, noble && !look.Prize ? C("#33518f") : look.Coat % 4 == 3 ? C("#5f86a8") : C("#5a3520"), coat.Darkened(0.22f), 1.12f, false, 0.12f);
             }
             // the forelock, falling between the ears down the brow
             int fl = noble ? 0 : Rich ? 11 : 6;     // (the chamfron lies there)
@@ -217,7 +217,7 @@ namespace Hearthwick.Ambient
             if (look.Tack)
             {
                 var leather = noble ? look.SaddleC : Strapping;
-                if (noble) Chamfron(hb, skull);
+                if (noble) Chamfron(hb, skull, LiveryOf(look));
                 using (hb.Of(Finish.Leather))
                 {
                     Band(hb, skull, 0.66f, 0.03f, 0f, 1f, 0.01f, leather);                       // the noseband
@@ -266,7 +266,7 @@ namespace Hearthwick.Ambient
                 }
             }
             hb.Skin(TailBones);
-            if (look.Tack && noble) NobleTack(hb);
+            if (look.Tack && noble) NobleTack(hb, LiveryOf(look));
             else if (look.Tack) using (hb.PushXf(V(0, HorseBack.Up, 0))) Saddlery(hb, new HorseBack(), look.SaddleC);
             if (look.Tack) Reins(hb, noble ? look.SaddleC : Strapping);
             return hb;

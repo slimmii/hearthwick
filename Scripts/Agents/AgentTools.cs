@@ -162,9 +162,9 @@ namespace Hearthwick.Agents
                 l.Add(new Place("shop", $"{Carriages.Model.CarriageYard.Cartwright}, the cartwright", "cartwright", cy.YardFront(), "sells carriages that a horse of yours draws and that take others along (carriage_list, carriage_buy)"));
             if (w.Feature<Records.RecordsFeature>() is { Spot: not null } rf)
             {
-                l.Add(new Place("landmark", $"{Records.Model.RecordKinds.Towns.Keeper}, keeper of records", "records", rf.FinishAt, "times who rides to every town and back the fastest, on a steed he lends; finishing pays coins (record_list, record_start)"));
+                l.Add(new Place("landmark", $"{Records.Model.RecordKinds.Towns.Keeper}, keeper of records", "records", rf.FinishAt, "has races on a steed he lends: one to every other town, and the tour of them all and back; finishing pays coins, and whoever rode them all gets a golden horse of their own (record_list, record_start)"));
                 foreach (var ring in Records.Model.TownRings.Get(w.HF))
-                    l.Add(new Place("landmark", $"{ring.Town.Name} ring", "ring_" + ring.Town.Id, G(ring.At), "where the ring of the tour of the towns stands: only there for whoever rides the tour (record_start)"));
+                    l.Add(new Place("landmark", $"{ring.Town.Name} ring", "ring_" + ring.Town.Id, G(ring.At), "where the ring stands that a race goes through: only there for whoever rides one to this town, or the tour (record_start)"));
             }
             if (w.Feature<Archery.ArcheryFeature>() is { Spot: not null } af)
                 l.Add(new Place("landmark", $"{Archery.Model.ArcheryKinds.Keeper}, keeper of the archery range", "archery", af.CustomerAt, "the archery range in the woods: she sells a bow and arrows (archery_buy), and a round of nine arrows against two others pays coins for every hit (archery_list, archery_start, archery_shoot)"));
@@ -254,7 +254,7 @@ namespace Hearthwick.Agents
                         ["mode"] = w.Mode.ToString(),
                     };
                     if (p.Swimming) mine["swimming"] = true;
-                    if (p.Riding is Horse h) mine["riding"] = h.Steed ? "Argent, the record keeper's steed: you are taking a record (record_list; getting off ends it)" : h.Harness != null ? $"driving a carriage behind {h.Look.Name}" : "horse " + h.Look.Name;
+                    if (p.Riding is Horse h) mine["riding"] = h.Steed ? h.MayGetOff != null ? "Argent, the record keeper's steed: you are in a race (record_list; getting off ends it)" : "Argent, the record keeper's steed: your race is over, ride back to records for the next, or get off" : h.Harness != null ? $"driving a carriage behind {h.Look.Name}" : "horse " + h.Look.Name;
                     else if (p.Riding is Carriages.Carriage) mine["riding"] = "a carriage";
                     else if (p.Riding is Trains.TrainCar) mine["riding"] = "the train";
                     else if (p.Riding is CableCar.CableCabin) mine["riding"] = "the cable car";
@@ -786,6 +786,7 @@ namespace Hearthwick.Agents
                 var hf = w.Feature<HorsesFeature>() ?? throw new McpToolException("no horses");
                 var h = hf.Horses.FirstOrDefault(x => x.Id == a.Str("id")) ?? hf.LastRidden ?? throw new McpToolException("which horse? (horse_list)");
                 if (h.Harness != null) throw new McpToolException("it stands before a carriage: carriage_board drives that, carriage_hitch off=true lets the horse out");
+                if (!hf.Carries(h)) throw new McpToolException($"{h.Look.Name} is the prize of {h.Winner}, and carries nobody else");
                 if (w.Player.Riding != null) hf.Dismount();
                 await f.Use(c, h, h.Look.Name);
                 await c.WaitUntil(() => w.Player.Riding == h, 4, "getting on");

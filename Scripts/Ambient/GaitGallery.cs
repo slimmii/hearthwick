@@ -5,7 +5,7 @@
 //   speed: metres a second, or several with > between them ("horse@0>2.2>5.2>9.5>14>0"), each held for
 //          --gait-gallery-hold=S seconds (3), for the changes from one gait to the next
 //   what else it does, after a colon: dog:sit, cow:rest, sheep:graze, bear:call, dog:swim, dog:air; it does it every other
-//          --gait-gallery-hold seconds. Which look, after a #: cow#2 (or --gait-gallery-look=N for all); horse#99: the noble steed
+//          --gait-gallery-hold seconds. Which look, after a #: cow#2 (or --gait-gallery-look=N for all); horse#99: the noble steed, #98: the prize horse
 //   --gait-gallery-view=side|34|front|back|top  (default side), -zoom=k, -focus=y
 //   --gait-gallery-turn=deg                     (going round a bend: so many degrees a second)
 //   --gait-gallery-quit=S                       (ends the game after S seconds)
@@ -121,7 +121,7 @@ namespace Hearthwick.Ambient
                 case "horse" or "ridden":
                 {
                     var h = new Horse { Puppet = true, Name = "GaitHorse", Position = at, Yaw = Across };
-                    h.SetLook(new HorseLook { Coat = look, Mane = look % 6, Pattern = look == 99 ? HorseLook.NoblePattern : HorseLook.Patterns[(look + 1) % 5], Saddle = 4, Tack = l.Who == "ridden" });
+                    h.SetLook(new HorseLook { Coat = look, Mane = look % 6, Pattern = look == 99 ? HorseLook.NoblePattern : look == 98 ? HorseLook.PrizePattern : HorseLook.Patterns[(look + 1) % 5], Saddle = 4, Tack = l.Who == "ridden" });
                     AddChild(h);
                     CharacterRig rig = null;
                     if (l.Who == "ridden") h.PuppetRider = rig = Person(at, 0);

@@ -11,14 +11,13 @@ static partial class Program
 {
     static void RecordChecks()
     {
-        Check(RecordKinds.All.Select(k => k.Id).Distinct().Count() == RecordKinds.All.Length && RecordKinds.Get("towns") == RecordKinds.Towns && RecordKinds.Get("zeppelin") == null, "every record once");
         Check(RecordBook.Clock(42438) == "7:04.38" && RecordBook.Clock(5) == "0:00.05" && RecordBook.Clock(372950) == "1:02:09.50", "times as they are written");
 
         var b = new RecordBook();
         Check(b.Best("towns") == null && b.Of("towns").Count == 0 && b.Of("towns", "me", out int none) == null && none == 0, "an empty book");
-        Check(b.Enter("towns", "me", "Fern", 60000, 3) is { Place: 1, Better: true, Record: true, Before: 0, Old: 0, Coins: 300 }, "the first time is the record");
-        Check(b.Enter("towns", "you", "Pip", 65000, 3) is { Place: 2, Better: true, Record: false, Before: 0, Old: 60000, OldName: "Fern", Coins: 150 }, "a slower one comes second");
-        Check(b.Enter("towns", "you", "Pip", 70000, 4) is { Place: 2, Better: false, Record: false, Before: 65000, Coins: 100 } && b.Of("towns", "you", out _) is { Best: 65000, Times: 2, Day: 3 }, "a slower ride changes no best");
+        Check(b.Enter("towns", "me", "Fern", 60000, 3) is { Place: 1, Better: true, Record: true, Before: 0, Old: 0 } first && RecordKinds.Towns.Coins(first) == 300, "the first time is the record");
+        Check(b.Enter("towns", "you", "Pip", 65000, 3) is { Place: 2, Better: true, Record: false, Before: 0, Old: 60000, OldName: "Fern" } second && RecordKinds.Towns.Coins(second) == 150, "a slower one comes second");
+        Check(b.Enter("towns", "you", "Pip", 70000, 4) is { Place: 2, Better: false, Record: false, Before: 65000 } third && RecordKinds.Towns.Coins(third) == 100 && b.Of("towns", "you", out _) is { Best: 65000, Times: 2, Day: 3 }, "a slower ride changes no best");
         Check(b.Enter("towns", "you", "Pippa", 59999, 5) is { Place: 1, Better: true, Record: true, Before: 65000, Old: 60000, OldName: "Fern" } && b.Best("towns").Name == "Pippa", "faster: the record passes on");
         Check(b.Enter("towns", "third", "Moss", 59999, 6) is { Place: 2, Record: false }, "who had a time first keeps the place");
         Check(b.Of("towns").Count == 3, "everybody once");
@@ -57,6 +56,25 @@ static partial class Program
         Go(new P2(0f, 0f), 18f);
         Check(ride.Phase == RidePhase.Home && ride.Hundredths == (int)(ride.Time * 100), "home: the clock stands");
         double end = ride.Time; ride.Step(dt, p); Check(ride.Time == end, "and stays");
+
+        // a race to one town: it ends at the ring
+        var race = new TownRide(new[] { rings[0] }, default, default, oneWay: true);
+        p = new P2(0f, 0f);
+        for (int i = 0; i < 181; i++) race.Step(dt, p);
+        bool started = race.Phase == RidePhase.Riding;
+        while (p.Z > -120f && race.Phase == RidePhase.Riding) { p += new P2(0f, -0.3f); race.Step(dt, p); }
+        double atRing = race.Time; race.Step(dt, p);
+        Check(started && race.Phase == RidePhase.Home && race.Done == 1 && MathF.Abs(p.Z + 100f) < 2f && race.Time == atRing && MathF.Abs(race.PassedAt(0) - (float)atRing) < 0.001f, "a race to a town ends as one rides through its ring");
+
+        // who rode them all
+        RecordKind[] kinds = { new("to_a", "O", "A", Array.Empty<string>()) { Metres = 500f, ForFinish = 15, ForBetter = 7, ForRecord = 22 }, RecordKinds.Towns with { Metres = 3000f } };
+        var all = new RecordBook();
+        Check(RecordKinds.Ridden(kinds, all, "me") == 0 && RecordKinds.Ridden(kinds, all, null) == 0, "no race ridden");
+        all.Enter("towns", "me", "Fern", 30000, 1); all.Enter("towns", "me", "Fern", 29000, 1); all.Enter("to_a", "you", "Pip", 3000, 1); all.Enter("boats", "me", "Fern", 3000, 1);
+        Check(RecordKinds.Ridden(kinds, all, "me") == 1, "one race counts once, another's and another record not");
+        Check(kinds[0].Coins(all.Enter("to_a", "me", "Fern", 2900, 2)) == 44 && RecordKinds.Ridden(kinds, all, "me") == kinds.Length && RecordKinds.Ridden(kinds, all, "you") == 1, "and then they are all ridden");
+        Check(RecordKinds.Possible(kinds[0], 2800) && !RecordKinds.Possible(kinds[0], 2000) && !RecordKinds.Possible(new("x", "O", "X", Array.Empty<string>()), 99999), "no race is ridden faster than the steed gallops");
+
         float way = TownRings.Shortest(default, rings);
         Check(MathF.Abs(way - (200f + 141.42f)) < 0.1f, "the shortest way round");
         Check(TownRide.Possible(ride.Hundredths, way) && !TownRide.Possible(1000, way), "nobody is faster than the steed");
@@ -78,12 +96,16 @@ static partial class Program
             WorldLayout.Build(sd);
             var hf = WorldGen.Generate();
             var wrong = RecordSpot.Problems(hf).Concat(TownRings.Problems(hf)).ToList();
+            var races = RecordKinds.Of(hf);
+            if (races.Count != TownRings.Get(hf).Count || races.Count(k => k.To == null) != 1 || races.Select(k => k.Id).Distinct().Count() != races.Count) wrong.Add("not a race to every other town, and one tour");
+            foreach (var k in races) if (k.To?.Town == WorldLayout.Hearthwick || k.Metres < 150f || RecordKinds.Get(hf, k.Id) != k) wrong.Add($"the race {k.Id} is no race ({k.Metres:0} m)");
             if (live != null) wrong.AddRange(LiveProblems(hf, live));
             if (wrong.Count > 0) bad++;
             var y = RecordSpot.Get(hf);
             var rings = TownRings.Get(hf);
             float way = y == null ? 0f : TownRings.Shortest(y.Finish, rings);
             Console.WriteLine($"seed {sd}: " + (y == null ? "no keeper" : $"({y.At.X:0.0}, {y.At.Z:0.0}) yaw {y.Yaw:0.00}") + $", {rings.Count} rings, {way:0} m round, {RecordBook.Clock((int)(way / 18f * 100f))} at a gallop" + (wrong.Count > 0 ? "  WRONG: " + string.Join("; ", wrong) : ""));
+            if (one) foreach (var k in races) Console.WriteLine($"   {k.English} ({k.Id}): {k.Metres:0} m, {RecordBook.Clock((int)(k.Metres / 18f * 100f))} at a gallop, {k.ForFinish} + {k.ForBetter} + {k.ForRecord} coins");
             if (one) foreach (var r in rings) Console.WriteLine($"   {r.Town.Name}: ({r.At.X:0.0}, {r.At.Z:0.0}), {(r.At - r.Town.Center).Length - r.Town.PlazaRadius:0.0} m off the plaza, R {r.R:0.0}");
         }
         Console.WriteLine(bad == 0 ? "every seed has its record keeper and its rings" : $"{bad} wrong");

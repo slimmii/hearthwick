@@ -93,7 +93,7 @@ namespace Hearthwick.Pets
         {
             if (w.Player.Fainted) yield break;
             // (asked every frame: only whether there are any, which the dogs and horses know cheaply)
-            bool any = (w.Feature<Ambient.DogsFeature>()?.MyDogs.Any() ?? false) || (w.Feature<Horses.HorsesFeature>()?.Horses.Any(h => h.Owned) ?? false);
+            bool any = (w.Feature<Ambient.DogsFeature>()?.MyDogs.Any() ?? false) || (w.Feature<Horses.HorsesFeature>()?.HasHorse ?? false);
             yield return PlayerAction.Page(Action, Loc.T("Pets"), "paw", 13, any ? null : Loc.T("No pets yet: tame a wild dog"));
         }
 

@@ -66,7 +66,8 @@ namespace Hearthwick.Records
         static readonly string[] Hello =
         {
             Loc.N("Welcome! Names, times, glory: I write it all down."), Loc.N("Argent stands ready. The question is: do you?"),
-            Loc.N("Every town, one ring each, and back to me. How hard can it be?"), Loc.N("The board is only as good as the last rider. Show me something!"),
+            Loc.N("Every town, one ring each, and back to me. How hard can it be?"),
+            Loc.N("Short of time? Race to just one town! Ride them all, and a golden horse is yours."), Loc.N("The board is only as good as the last rider. Show me something!"),
         };
 
         public bool IsOpen => screen != null && screen.Visible;
@@ -219,8 +220,11 @@ namespace Hearthwick.Records
             if (screen != null || UiRoot.Instance == null) return;
             UiRoot.Instance.AddScreen(panel = new RecordPanel { Name = "RecordPanel", Feature = this, World = world });
             panel.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            UiRoot.Instance.AddScreen(screen = new RecordScreen { Name = "Records", Feature = this });
+            NewScreen();
         }
+
+        string screenLang;
+        void NewScreen() { screenLang = Loc.Lang; UiRoot.Instance.AddScreen(screen = new RecordScreen { Name = "Records", Feature = this }); }
 
         /// <summary>Is the player with him?</summary>
         public bool AtKeeper(float within = 4.5f) => osric != null && osric.GlobalPosition.DistanceTo(world.Player.GlobalPosition) < within;
@@ -230,13 +234,15 @@ namespace Hearthwick.Records
             if (osric == null) return;
             if (AgentMode.Active) { osric.Say("record_list has the names, the times and where the rings are. record_start puts you in the saddle!"); return; }
             if (screen == null || IsOpen) return;
+            // (its words are written once: in another language it is another page)
+            if (screenLang != Loc.Lang) { screen.QueueFree(); NewScreen(); }
             osric.Wave();
             osric.Say(Hello[chat++ % Hello.Length]);
             controlsWere = world.Player.ControlsEnabled;
             world.Player.ControlsEnabled = false;
             pointerWas = GameInput.WantsPointerLock;
             GameInput.SetPointerLock(false);
-            screen.Open(RecordKinds.Towns);
+            screen.Open();
         }
 
         public void Close()

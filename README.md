@@ -388,11 +388,15 @@ follows the road by itself. Anybody can get in behind (E), and R puts you in the
 drive. G plays the guitar on the way, for passengers and driver alike. Axel brings a carriage you left somewhere back to
 the yard for nothing, and buys it back for half.
 
-**Records:** Osric, the keeper of records, has a blue and white pavilion in Hearthwick. His record is the *Tour of the Towns*:
-he puts you on Argent, a noble white steed faster than any other, counts to three, and the clock runs. Ride through the golden ring that
-stands in every town, in any order, and back to him. Whoever gets out of the saddle, for whatever reason, is out of the race, so there is
-no taking the train. Finishing pays 100 coins, 50 more for your own best time and 150 more for the record. The names and their
-best times are in his book (E by him) and on the board beside his tent, for everybody in the world.
+**Records:** Osric, the keeper of records, has a blue and white pavilion in Hearthwick, and horse races to ride from there:
+one to every other town, and the big one, the *Tour of the Towns*. He puts you on Argent, a noble white steed faster than any other, counts to
+three, and the clock runs. A race to a town ends at the golden ring that stands there (then ride Argent back, or get off: he finds his own way
+home); the tour goes through the ring of every town, in any order, and back to Osric. Whoever gets out of the saddle before the end, for
+whatever reason, is out of the race, so there is no taking the train. A race to a town pays 20 coins, 10 more for your own best time and 30 more for the record;
+the tour 100, 50 and 150. The names and their best times are in his book (E by him), those of the tour on the board beside his tent as well, for everybody in the world.
+
+Whoever has ridden every race, the tour among them, is given the prize horse: *Oriel*, golden, with a garland of laurel and roses,
+faster than any horse in the meadows. Oriel is yours for good, comes when you whistle, takes the name you give, draws your carriage and carries nobody else.
 
 **Archery:** in the woods outside Hearthwick (a signpost by the road shows the path) Robyn keeps an archery range. Buy a longbow from her
 (90 coins, nine arrows with it), choose a round and step up to the line: aim with the mouse, hold the left button (or E) to draw, let go to
@@ -715,7 +719,7 @@ Content lives in **registries**, so menus pick new entries up automatically:
 | where the rivers come from: the brooks down the mountains, their lakes, falls and ice | `Scripts/World/Headwaters.cs` (where), `Scripts/World/BrooksFeature.cs` (the falls), `Scripts/World/Terrain.cs` (the water) |
 | the train, the track, stations, rail bridges, level crossings | `Scripts/Railway/` (`TrainMeshes.cs` for the looks) |
 | carriages: the kinds and prices, how they follow the horse, the cartwright's yard | `Scripts/Carriages/Model/` (`CarriageMeshes*.cs`, `CartwrightMeshes.cs` for the looks) |
-| records: what can be taken, the coins, where the keeper and the rings stand | `Scripts/Records/Model/` (`RecordKinds.cs` a new record, `RecordBook.cs` the book and the coins, `TownRings.cs`); how a try goes is a `RecordRun` (`RecordRun.cs`) |
+| records: the races, the coins, where the keeper and the rings stand, the prize horse (`Scripts/Horses/HorsesFeature.Prize.cs`) | `Scripts/Records/Model/` (`RecordKinds.cs` a new record, `RecordBook.cs` the book and the coins, `TownRings.cs`); how a try goes is a `RecordRun` (`RecordRun.cs`) |
 | archery: the rounds, the prices, how an arrow flies, where the range lies | `Scripts/Archery/Model/` (`ArcheryKinds.cs` a new round or price, `ArrowFlight.cs`, `ArcherySpot.cs`) |
 | the cable car: where its line runs and its towers stand, the cabins' timetable | `Scripts/CableCar/Model/CableLine.cs` (`CableCarMeshes.cs` for the looks) |
 | village clutter, fences, crops, set pieces (windmill, barn, docks...), what is in the pens and pastures | `Scripts/World/WorldPlan*.cs` (where) + `WorldDecor.cs` (drawing; the windmill with its ground floor and loft is `WorldDecor.Windmill.cs`) |

@@ -64,7 +64,7 @@ namespace Hearthwick.Records
             bool on = (run != null || result) && hud != null && World.Mode == GameMode.Play && hud.ShowHud && !hud.PageOpen();
             if (Visible != on) Visible = on;
             if (!on) return;
-            if (result && (run == null || run.Phase == RunPhase.Done)) { ShowResult(); count.Visible = false; return; }
+            if (result && (run == null || run.Phase is RunPhase.Done or RunPhase.Back)) { ShowResult(); count.Visible = false; return; }
             if (run == null) return;
             if (run != shown || run.Revision != shownStep || Feature.Revision != shownBook) { Make(run); }
             int now = run.Phase == RunPhase.Counting ? 0 : run.Hundredths;
@@ -88,10 +88,10 @@ namespace Hearthwick.Records
             shown = run; shownStep = run.Revision; shownBook = Feature.Revision; shownResult = -1;
             int ready = 0;
             foreach (var s in run.Steps) if (s.Done) ready++;
-            done.Text = $"{ready} / {run.Steps.Count}";
+            done.Text = run.Steps.Count > 1 ? $"{ready} / {run.Steps.Count}" : "";
             var best = Feature.Book.Best(run.Kind.Id);
             var mine = Feature.Book.Of(run.Kind.Id, Feature.Me, out _);
-            string text = best == null ? Loc.T("No time to beat yet") : Loc.F("Record: {0}, {1}", RecordBook.Clock(best.Best), best.Key == Feature.Me ? Loc.T("yours") : best.Name);
+            string text = run.Kind.Title + "\n" + (best == null ? Loc.T("No time to beat yet") : Loc.F("Record: {0}, {1}", RecordBook.Clock(best.Best), best.Key == Feature.Me ? Loc.T("yours") : best.Name));
             if (mine != null && mine != best) text += "\n" + Loc.F("Your best: {0}", RecordBook.Clock(mine.Best));
             beat.Text = text;
             UiTheme.Clear(rows);
@@ -150,7 +150,7 @@ namespace Hearthwick.Records
             var (kind, time, what) = Feature.Result.Value;
             clock.Text = RecordBook.Clock(time);
             done.Text = "";
-            beat.Text = Loc.T(kind.Name);
+            beat.Text = kind.Title;
             UiTheme.Clear(rows);
             todo.Clear();
             string say = what.Record ? Loc.T("A new record!") : what.Better && what.Before > 0 ? Loc.F("Your best time! It was {0}", RecordBook.Clock(what.Before)) : what.Better ? Loc.T("Your first time in the book") : Loc.F("Your best stays {0}", RecordBook.Clock(what.Before));
@@ -160,8 +160,10 @@ namespace Hearthwick.Records
             rows.AddChild(UiTheme.Label(what.Record && what.Old > 0 ? Loc.F("It was {0}, by {1}", RecordBook.Clock(what.Old), what.OldName) : Loc.F("Place {0} of {1}", what.Place, Feature.Book.Of(kind.Id).Count), 16, UiTheme.Brown));
             var coins = UiTheme.HBox(6);
             coins.AddChild(new CoinIcon { CustomMinimumSize = new Vector2(26, 26), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore });
-            coins.AddChild(UiTheme.Title("+" + what.Coins, 22));
+            coins.AddChild(UiTheme.Title("+" + kind.Coins(what), 22));
             rows.AddChild(coins);
+            string prize = Feature.PrizeNews();
+            if (prize != null) rows.AddChild(UiTheme.Wrapped(prize, 262, 15, UiTheme.Brown));
             Shrink();
         }
 

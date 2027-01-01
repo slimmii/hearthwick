@@ -15,7 +15,7 @@ namespace Hearthwick.Horses
         {
             var p = w.Player;
             var me = p.Riding?.GlobalPosition ?? p.GlobalPosition;
-            foreach (var h in Horses.Where(x => x.Owned).OrderBy(x => x.Id))
+            foreach (var h in Horses.Where(Mine).OrderBy(x => x.Id))
             {
                 var horse = h;
                 float far = new Vector2(h.GlobalPosition.X - me.X, h.GlobalPosition.Z - me.Z).Length();

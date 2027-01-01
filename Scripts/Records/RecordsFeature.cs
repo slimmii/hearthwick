@@ -1,6 +1,7 @@
 // Records (Records/): somebody keeps the times of what is done as fast as one can, and pays whoever comes to the end. The first is Osric in
-// Hearthwick, with the tour of the towns: on Argent, the noble steed he lends, through a ring in every town and back to him. This file is
-// the feature: his book, the steeds, the run being taken; .Place.cs has him and his place, RecordRun.cs what one does, RecordScreen.cs his
+// Hearthwick, with the races on Argent, the noble steed he lends: one to each of the other towns, and the big one, through a ring in every town and
+// back to him (Model/RecordKinds.cs). Whoever came to the end of every one of them is given a horse of their own (Horses/HorsesFeature.Prize.cs).
+// This file is the feature: his book, the steeds, the run being taken; .Place.cs has him and his place, RecordRun.cs what one does, RecordScreen.cs his
 // page, RecordPanel.cs what one sees on the way, .Mcp.cs the tools.
 //
 // The book is the living world's (SharedWorld): the authority keeps it (Model/RecordBook.cs) and saves it with the world; whoever comes
@@ -55,6 +56,7 @@ namespace Hearthwick.Records
             world = w;
             Name = "Records";
             AnimalMeshes.HorseOf(SteedLook).Start();
+            AnimalMeshes.HorseOf(HorsesFeature.PrizeLook).Start();
             _ = RingNode.Hoop;
             RecordLight.Prepare();
             BuildPlace();
@@ -63,6 +65,19 @@ namespace Hearthwick.Records
             SharedWorld.OnEvent("record_news", News);
             SharedWorld.OnEvent("records", d => { Book.Read(JsonNode.Parse(d)); Revision++; });
         }
+
+        /// <summary>The records of this world: the races and the tour.</summary>
+        public IReadOnlyList<RecordKind> Kinds => RecordKinds.Of(world.HF);
+        HorsesFeature Stable => world.Feature<HorsesFeature>();
+
+        /// <summary>How many of the races this player rode.</summary>
+        public int Ridden => RecordKinds.Ridden(Kinds, Book, Me);
+        /// <summary>The horse they won by it, or null.</summary>
+        public Horse MyPrize => Stable?.PrizeFor(Me);
+        bool won;
+        /// <summary>What is to be said about the prize after a race (shown), or null: they have had it for long.</summary>
+        public string PrizeNews() => won ? Loc.F("Every race ridden: {0} is yours!", MyPrize?.Look.Name ?? RecordKinds.Prize)
+            : MyPrize != null ? null : Loc.F("{0} of {1} races ridden. Ride them all and {2} is yours.", Ridden, Kinds.Count, RecordKinds.Prize);
 
         // ---------------------------------------------------------------- the world's
 
@@ -144,14 +159,14 @@ namespace Hearthwick.Records
         public (RecordKind Kind, int Time, RecordResult What)? Result { get; private set; }
         public double ResultAt { get; private set; }
 
-        RecordRun New(RecordKind kind) => kind == RecordKinds.Towns ? new TownsRun() : null;
+        static RecordRun New(RecordKind kind) => new TownsRun { Kind = kind };
 
         /// <summary>Why the player cannot begin now (English), or null.</summary>
         public string Problem(RecordKind kind)
         {
             if (Run != null) return Loc.N("You are taking a record already");
             if (waiting != null) return Loc.N("Your last time is still being written down");
-            return kind == RecordKinds.Towns ? TownsRun.Problem(world, this) : Loc.N("Nobody keeps that record");
+            return kind != null ? TownsRun.Problem(world, this) : Loc.N("Nobody keeps that record");
         }
 
         /// <summary>Begins; or why not (English).</summary>
@@ -160,6 +175,7 @@ namespace Hearthwick.Records
             if (Problem(kind) is string why) return why;
             Close();
             Result = null;
+            won = false;
             var r = New(kind);
             r.Feature = this; r.World = world;
             Run = r;
@@ -212,6 +228,8 @@ namespace Hearthwick.Records
             int[] scale = { 0, 2, 4, 5, 7, 9, 11, 12 };
             Sound(ref ringSound, RecordSounds.RenderRing, Mathf.Pow(2f, (scale[Math.Min(done - 1, scale.Length - 1)] - 5) / 12f), 0.6f);
             string town = r.Ride.Rings[ring].Town.Name;
+            // (a race ends there: its time is told instead)
+            if (r.Ride.OneWay) return;
             world.Toast(done == all ? Loc.F("{0} is done, and that was the last ring. Back to {1}!", town, r.Kind.Keeper) : Loc.F("{0} is done! {1} of {2}", town, done, all));
         }
 
@@ -247,16 +265,32 @@ namespace Hearthwick.Records
             var what = new RecordResult((int?)o["place"] ?? 0, (bool?)o["better"] ?? false, (bool?)o["record"] ?? false, (int?)o["before"] ?? 0, (int?)o["old"] ?? 0, (string)o["oldname"]);
             Result = (w.Kind, w.Time, what);
             ResultAt = Clock;
-            Bag?.Earn(what.Coins);
+            int coins = w.Kind.Coins(what);
+            Bag?.Earn(coins);
+            won = (bool?)o["prize"] ?? false;
             string time = RecordBook.Clock(w.Time);
             if (what.Record) Sound(ref recordSound, RecordSounds.RenderRecord, 1f, 0.7f); else Sound(ref homeSound, RecordSounds.RenderHome, 1f, 0.6f);
-            osric?.Say(what.Record ? Loc.N("{0}! Nobody ever did it faster. I write your name at the top!") : what.Better && what.Before > 0 ? Loc.N("{0}! Faster than ever before, for you. Well ridden!")
+            // (from a race to a town nobody hears him)
+            if (w.Kind.To == null) osric?.Say(what.Record ? Loc.N("{0}! Nobody ever did it faster. I write your name at the top!") : what.Better && what.Before > 0 ? Loc.N("{0}! Faster than ever before, for you. Well ridden!")
                 : what.Better ? Loc.N("{0}! That goes in the book, with your name to it.") : Loc.N("{0}. You did better once, but a ride is a ride. Here, you earned it."), time);
-            osric?.Wave();
-            world.Toast(Loc.F("Your time: {0}. {1} gives you {2} coins", time, w.Kind.Keeper, what.Coins));
+            if (w.Kind.To == null) osric?.Wave();
+            world.Toast(w.Kind.To == null ? Loc.F("Your time: {0}. {1} gives you {2} coins", time, w.Kind.Keeper, coins) : Loc.F("{0} in {1}! That is worth {2} coins", w.Kind.Title, time, coins));
             var j = world.Feature<Journal.JournalFeature>();
-            j?.Deed("record_tour");
+            j?.Deed(w.Kind.To == null ? "record_tour" : "record_race");
             if (what.Record) j?.Deed("record_held");
+            if (won) Given(j);
+        }
+
+        /// <summary>Every race is ridden: the prize is this player's.</summary>
+        void Given(Journal.JournalFeature j)
+        {
+            Sound(ref recordSound, RecordSounds.RenderRecord, 1f, 0.7f);
+            j?.Deed("prize_horse");
+            if (MyPrize is not { } h) return;
+            Stable.LastRidden = h;
+            bool near = h.GlobalPosition.DistanceTo(world.Player.Here) < 60f;
+            if (near) { var n = new SteedGone(); AddChild(n); n.GlobalPosition = h.GlobalPosition + Vector3.Up * 1.2f; osric?.Say(Loc.N("Every race, every road! {0} is yours, for good. Look after each other."), h.Look.Name); }
+            world.Toast(near ? Loc.F("You rode every race: {0} is yours, for good!", h.Look.Name) : Loc.F("You rode every race: {0} is yours, for good! Your horse waits by {1}; whistle and it comes.", h.Look.Name, RecordKinds.Towns.Keeper));
         }
 
         // ---- as the game that keeps the book (alone: this one)
@@ -267,16 +301,18 @@ namespace Hearthwick.Records
         {
             var o = JsonNode.Parse(arg);
             string req = (string)o["req"], key = (string)o["key"];
-            if (string.IsNullOrEmpty(req) || string.IsNullOrEmpty(key) || RecordKinds.Get((string)o["kind"]) is not { } kind) return;
+            if (string.IsNullOrEmpty(req) || string.IsNullOrEmpty(key) || RecordKinds.Get(world.HF, (string)o["kind"]) is not { } kind) return;
             if (answered.TryGetValue(key, out var last) && last.Req == req) { SharedWorld.Tell(who, "record_did", last.Answer); return; }
             int time = (int?)o["time"] ?? 0;
             var a = new JsonObject { ["req"] = req };
             RecordResult what = null;
-            if (time <= 0 || time > RecordBook.Longest || !Possible(kind, time)) a["why"] = Loc.N("No horse is that fast: the time does not count");
+            if (time <= 0 || time > RecordBook.Longest || !RecordKinds.Possible(kind, time)) a["why"] = Loc.N("No horse is that fast: the time does not count");
             else
             {
                 what = Book.Enter(kind.Id, key, who.DisplayName, time, world.Time.Day);
                 a["place"] = what.Place; a["better"] = what.Better; a["record"] = what.Record; a["before"] = what.Before; a["old"] = what.Old; a["oldname"] = what.OldName;
+                // (before the answer, so that the horse is there when its rider hears of it)
+                if (Spot != null && RecordKinds.Ridden(Kinds, Book, key) == Kinds.Count && Stable.Award(key, who.DisplayName, HomeAt, Spot.Yaw) != null) a["prize"] = true;
             }
             string answer = a.ToJsonString();
             answered[key] = (req, answer);
@@ -284,6 +320,12 @@ namespace Hearthwick.Records
             {
                 Revision++;
                 SharedWorld.Tell(null, "records", Book.ToJson().ToJsonString());
+                if (a["prize"] != null)
+                {
+                    string news = new JsonObject { ["prize"] = true, ["name"] = who.DisplayName, ["id"] = who.NetId }.ToJsonString();
+                    SharedWorld.Tell(null, "record_news", news);
+                    News(news);
+                }
                 if (what.Record)
                 {
                     string news = new JsonObject { ["kind"] = kind.Id, ["name"] = who.DisplayName, ["time"] = time, ["id"] = who.NetId }.ToJsonString();
@@ -294,18 +336,13 @@ namespace Hearthwick.Records
             SharedWorld.Tell(who, "record_did", answer);
         }
 
-        bool Possible(RecordKind kind, int time)
-        {
-            if (kind != RecordKinds.Towns) return true;
-            return Spot != null && TownRide.Possible(time, shortest ??= TownRings.Shortest(Spot.Finish, TownRings.Get(world.HF)));
-        }
-        float? shortest;
-
         void News(string data)
         {
             var o = JsonNode.Parse(data);
-            if (SharedWorld.LocalAbsent || RecordKinds.Get((string)o["kind"]) is not { } k || ((int?)o["id"] ?? 0) == SharedWorld.MyId) return;
-            world.Toast(Loc.F("A new record! {0}: {1} did it in {2}", Loc.T(k.Name), (string)o["name"], RecordBook.Clock((int?)o["time"] ?? 0)));
+            if (SharedWorld.LocalAbsent || ((int?)o["id"] ?? 0) == SharedWorld.MyId) return;
+            if ((bool?)o["prize"] ?? false) { world.Toast(Loc.F("{0} rode every race, and {1} is theirs!", (string)o["name"], RecordKinds.Prize)); return; }
+            if (RecordKinds.Get(world.HF, (string)o["kind"]) is not { } k) return;
+            world.Toast(Loc.F("A new record! {0}: {1} did it in {2}", k.Title, (string)o["name"], RecordBook.Clock((int?)o["time"] ?? 0)));
         }
 
         // ---------------------------------------------------------------- every frame

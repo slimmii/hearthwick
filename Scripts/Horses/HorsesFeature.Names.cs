@@ -33,7 +33,7 @@ namespace Hearthwick.Horses
         /// <summary>This game's player gives one of their horses a new name (blank: it keeps its name).</summary>
         public void AskName(Horse h, string name)
         {
-            if (h == null || !h.Owned || name == null) return;
+            if (h == null || !Mine(h) || name == null) return;
             name = DogsFeature.CleanName(name);
             if (name.Length == 0 || name == h.Look.Name) return;
             if (!SharedWorld.Ask("horse_name", $"{h.Id}|{name}")) Rename(h, world.Player, name);
@@ -66,6 +66,7 @@ namespace Hearthwick.Horses
             foreach (var o in SharedWorld.Others)
             {
                 if (!toldNames.Add(o.NetId)) continue;
+                foreach (var h in Horses) if (h.PrizeOf != null) SharedWorld.Tell(o, "horse_prize", h.ToJson().ToJsonString());
                 foreach (var h in Horses.Where(x => x.Owned)) SharedWorld.Tell(o, "horse_name", $"{h.Id}|{h.Look.Name}");
             }
             SharedWorld.KeepPresent(toldNames);
@@ -78,8 +79,9 @@ namespace Hearthwick.Horses
                 ("name", S.Str("Its new name."))), async (c, a) =>
                 {
                     var h = a.Has("id") ? Horses.FirstOrDefault(x => x.Id == a.Str("id")) ?? throw new McpToolException("unknown horse")
-                        : (LastRidden is { Owned: true } ? LastRidden : Horses.FirstOrDefault(x => x.Owned)) ?? throw new McpToolException("the player has no horse");
+                        : (LastRidden is { Owned: true } ? LastRidden : Horses.FirstOrDefault(Mine)) ?? throw new McpToolException("the player has no horse");
                     if (!h.Owned) throw new McpToolException($"{h.Look.Name} is one of the ranch's horses: only an own horse can be renamed");
+                    if (!Mine(h)) throw new McpToolException($"{h.Look.Name} is {h.Winner}'s prize, not yours to rename");
                     string name = DogsFeature.CleanName(a.Str("name"));
                     if (name.Length == 0) throw new McpToolException("give it a name (name)");
                     AskName(h, name);

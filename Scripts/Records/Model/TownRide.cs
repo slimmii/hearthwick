@@ -1,5 +1,5 @@
-// One ride of the tour of the towns (engine-free): the start that is counted down, the clock, which rings were ridden through, and
-// when it is over. The clock is the racer's own game's: the time its physics went on while they rode, so a slow connection costs
+// One ride on the record keeper's steed (engine-free): the start that is counted down, the clock, which rings were ridden through, and
+// when it is over: back at the keeper's after the last ring (the tour), or at that ring (a race to one town). The clock is the racer's own game's: the time its physics went on while they rode, so a slow connection costs
 // nobody a second.
 using System;
 using System.Collections.Generic;
@@ -18,6 +18,8 @@ namespace Hearthwick.Records.Model
 
         public readonly IReadOnlyList<TownRing> Rings;
         public readonly P2 Finish;
+        /// <summary>It ends at the last ring: nobody need come back.</summary>
+        public readonly bool OneWay;
         readonly bool[] passed;
         /// <summary>When each ring was ridden through (seconds on the clock).</summary>
         readonly float[] at;
@@ -25,7 +27,7 @@ namespace Hearthwick.Records.Model
         double time;
         P2 last;
 
-        public TownRide(IReadOnlyList<TownRing> rings, P2 finish, P2 from) { Rings = rings; Finish = finish; passed = new bool[rings.Count]; at = new float[rings.Count]; last = from; }
+        public TownRide(IReadOnlyList<TownRing> rings, P2 finish, P2 from, bool oneWay = false) { Rings = rings; Finish = finish; OneWay = oneWay; passed = new bool[rings.Count]; at = new float[rings.Count]; last = from; }
 
         public RidePhase Phase { get; private set; } = RidePhase.Counting;
         public int Done { get; private set; }
@@ -62,6 +64,7 @@ namespace Hearthwick.Records.Model
                 passed[i] = true;
                 at[i] = (float)time;
                 Done++;
+                if (OneWay && AllDone) Phase = RidePhase.Home;
                 return i;
             }
             if (AllDone && (now - Finish).Length <= RecordSpot.Home) Phase = RidePhase.Home;
@@ -77,7 +80,7 @@ namespace Hearthwick.Records.Model
             return best;
         }
 
-        /// <summary>Can the tour have been ridden in so many hundredths?</summary>
+        /// <summary>Can so long a way have been ridden in so many hundredths?</summary>
         public static bool Possible(int hundredths, float shortest) => hundredths / 100f * Fastest >= shortest - 2f * RecordSpot.Home;
     }
 }

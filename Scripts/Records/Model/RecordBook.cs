@@ -26,13 +26,7 @@ namespace Hearthwick.Records.Model
     /// <param name="Record">The fastest of all, and nobody had it before with this time.</param>
     /// <param name="Before">Their best before this (hundredths), 0: they had none.</param>
     /// <param name="Old">The record before this (hundredths), 0: there was none; and whose it was.</param>
-    public sealed record RecordResult(int Place, bool Better, bool Record, int Before, int Old, string OldName)
-    {
-        /// <summary>What the keeper pays (coins): for every ride that comes to its end, for being faster than ever, and for the
-        /// record. About what a bagful of finds is worth: taking records earns a living, it does not make rich.</summary>
-        public const int ForFinish = 100, ForBetter = 50, ForRecord = 150;
-        public int Coins => ForFinish + (Better ? ForBetter : 0) + (Record ? ForRecord : 0);
-    }
+    public sealed record RecordResult(int Place, bool Better, bool Record, int Before, int Old, string OldName);     // (what it pays: RecordKind.Coins)
 
     public sealed class RecordBook
     {

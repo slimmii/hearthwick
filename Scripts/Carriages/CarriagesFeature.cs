@@ -341,6 +341,7 @@ namespace Hearthwick.Carriages
         public string HitchProblem(Carriage c, Horse h)
         {
             if (h is { Steed: true }) return Loc.N("A steed like that draws no carriage");
+            if (h != null && !world.Feature<HorsesFeature>().Carries(h)) return Loc.N("That horse is somebody else's prize");
             if (Book.HitchProblem(c.Entry, h?.Id, Me) is string why) return why;
             if (h == null) return Loc.N("You have no horse near here. Whistle for it first");
             if (h.Puppet || h.Rider != null && h.Rider != world.Player) return Loc.N("Somebody rides that horse");
@@ -352,10 +353,11 @@ namespace Hearthwick.Carriages
         {
             Horse best = null;
             float near = FetchFrom;
-            var last = world.Feature<HorsesFeature>().LastRidden;
+            var horses = world.Feature<HorsesFeature>();
+            var last = horses.LastRidden;
             foreach (var h in Horses)
             {
-                if (!h.Owned || h.Harness != null || h.Rider != null || h.Puppet) continue;
+                if (!horses.Mine(h) || h.Harness != null || h.Rider != null || h.Puppet) continue;
                 float d = h.GlobalPosition.DistanceTo(c.GlobalPosition) * (h == last ? 0.25f : 1f);
                 if (d < near) { near = d; best = h; }
             }

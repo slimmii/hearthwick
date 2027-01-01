@@ -21,7 +21,7 @@ namespace Hearthwick.Net
         /// Emberhold and their lots; 12: the mine under them; 14: chests that hold things, and showpieces;
         /// 15: what the valley builds together; 16: carriages; 17: fires put out and boards written on in the houses; 18: a town's wall;
         /// 19: the record keeper, their steed and their rings; 20: the archery range and its arrows); the server refuses another version.</summary>
-        public const int ProtocolVersion = 20;
+        public const int ProtocolVersion = 21;
         /// <summary>The connection key LiteNetLib checks before a peer is let in (only Hearthwick clients connect).</summary>
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;

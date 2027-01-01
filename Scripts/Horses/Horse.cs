@@ -19,7 +19,7 @@ namespace Hearthwick.Horses
         public string Name = "Clover";
         public int Coat;        // HorseLook.Coats index
         public int Mane;        // HorseLook.Manes index
-        public string Pattern = "socks";   // solid | socks | blaze | pinto | dapple; NoblePattern
+        public string Pattern = "socks";   // solid | socks | blaze | pinto | dapple; NoblePattern, PrizePattern
         public int Saddle = 0;  // Palette.Fabric index
         public bool Tack = true;
 
@@ -35,7 +35,11 @@ namespace Hearthwick.Horses
         public static readonly string[] Patterns = { "solid", "socks", "blaze", "pinto", "dapple" };
         /// <summary>The record keeper's steed (Ambient/AnimalMeshes.Noble.cs): no horse one meets in a meadow looks so.</summary>
         public const string NoblePattern = "noble";
-        public bool Noble => Pattern == NoblePattern;
+        /// <summary>The prize of whoever rode every race (the same file; HorsesFeature.Prize.cs).</summary>
+        public const string PrizePattern = "prize";
+        public bool Prize => Pattern == PrizePattern;
+        /// <summary>Either: a long mane, gilt hooves, its own tack.</summary>
+        public bool Noble => Pattern == NoblePattern || Prize;
 
         public JsonObject ToJson() => new() { ["name"] = Name, ["coat"] = Coat, ["mane"] = Mane, ["pattern"] = Pattern, ["saddle"] = Saddle, ["tack"] = Tack };
         public static HorseLook FromJson(JsonNode n) => n is not JsonObject o ? new HorseLook() : new HorseLook
@@ -52,9 +56,9 @@ namespace Hearthwick.Horses
             Pattern = Patterns[r.Next(Patterns.Length)], Saddle = r.Next(Palette.Fabric.Length), Tack = r.NextDouble() < 0.5,
         };
 
-        public Color CoatC => Noble ? Palette.Hex("#f3eee6") : Coats[((Coat % Coats.Length) + Coats.Length) % Coats.Length];
-        public Color ManeC => Noble ? Palette.Hex("#dfe0e8") : Manes[((Mane % Manes.Length) + Manes.Length) % Manes.Length];
-        public Color SaddleC => Noble ? Palette.Hex("#2f4fa8") : Palette.Fabric[((Saddle % Palette.Fabric.Length) + Palette.Fabric.Length) % Palette.Fabric.Length];
+        public Color CoatC => Prize ? Palette.Hex("#d99a3e") : Noble ? Palette.Hex("#f3eee6") : Coats[((Coat % Coats.Length) + Coats.Length) % Coats.Length];
+        public Color ManeC => Prize ? Palette.Hex("#f7ecd0") : Noble ? Palette.Hex("#dfe0e8") : Manes[((Mane % Manes.Length) + Manes.Length) % Manes.Length];
+        public Color SaddleC => Prize ? Palette.Hex("#a3263a") : Noble ? Palette.Hex("#2f4fa8") : Palette.Fabric[((Saddle % Palette.Fabric.Length) + Palette.Fabric.Length) % Palette.Fabric.Length];
     }
 
     public enum HorseState { Idle, Graze, Wander, Follow, Ridden }
@@ -82,8 +86,12 @@ namespace Hearthwick.Horses
         /// <summary>Asked before its rider gets off by the key: false: not yet.</summary>
         public Func<bool> MayGetOff;
         /// <summary>How fast this one canters and gallops.</summary>
-        public float Canter => Steed ? 12f : CanterSpeed;
-        public float Gallop => Steed ? 18f : GallopSpeed;
+        public float Canter => Steed ? 12f : Look.Prize ? 11f : CanterSpeed;
+        public float Gallop => Steed ? 18f : Look.Prize ? 16f : GallopSpeed;
+
+        /// <summary>A prize (HorsesFeature.Prize.cs): whose it is (their bag's key) and what they were called when they won it; null: an
+        /// ordinary horse, that carries anybody.</summary>
+        public string PrizeOf, Winner;
 
         Node3D rig;
         float speed, held = 1f, stateTime, time;
@@ -411,7 +419,14 @@ namespace Hearthwick.Horses
             if (s > 2.5f && deep < 1f) fx.Flick(legs + fwd.Cross(Vector3.Up) * (rnd.NextDouble() < 0.5 ? 0.25f : -0.25f), 2 + (s > 6f ? 2 : 0), 0.5f + s * 0.05f);
         }
 
-        public JsonObject ToJson() => new()
+        public JsonObject ToJson()
+        {
+            var o = Plain();
+            if (PrizeOf != null) { o["prize"] = PrizeOf; o["winner"] = Winner; }
+            return o;
+        }
+
+        JsonObject Plain() => new()
         {
             ["id"] = Id, ["look"] = Look.ToJson(), ["pos"] = new JsonArray(GlobalPosition.X, GlobalPosition.Y, GlobalPosition.Z), ["yaw"] = Yaw,
             ["home"] = new JsonArray(Home.X, Home.Y, Home.Z), ["radius"] = HomeRadius, ["owned"] = Owned,

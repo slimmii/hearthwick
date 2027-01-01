@@ -275,6 +275,8 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "carriage_song", Name = Loc.N("A song on the road"), How = Loc.N("Played the guitar in a rolling carriage."), Doodle = "carriage_song" });
             All.Add(new Deed { Id = "record_try", Name = Loc.N("A noble steed"), How = Loc.N("Rode off on Argent to take a record."), Doodle = "steed" });
             All.Add(new Deed { Id = "record_tour", Name = Loc.N("The Tour of the Towns"), How = Loc.N("Rode through the ring in every town, and back to Osric."), Doodle = "gold_ring" });
+            All.Add(new Deed { Id = "record_race", Name = Loc.N("Out of the gate"), How = Loc.N("Raced to another town on Argent."), Doodle = "gold_ring" });
+            All.Add(new Deed { Id = "prize_horse", Name = Loc.N("Worth its weight in gold"), How = Loc.N("Rode every race of Osric's, and was given a golden horse."), Doodle = "prize_horse" });
             All.Add(new Deed { Id = "record_held", Name = Loc.N("The fastest of all"), How = Loc.N("Held a record in Osric's book."), Doodle = "record_cup" });
             All.Add(new Deed { Id = "archery_bow", Name = Loc.N("A bow of one's own"), How = Loc.N("Bought a longbow at the range in the woods."), Doodle = "longbow" });
             All.Add(new Deed { Id = "archery_round", Name = Loc.N("Nine arrows"), How = Loc.N("Shot a round against Corwin and Aldith."), Doodle = "arrows" });
