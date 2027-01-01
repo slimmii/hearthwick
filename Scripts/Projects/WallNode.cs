@@ -106,6 +106,7 @@ namespace Hearthwick.Projects
 
         public override IEnumerable<float> Rising()
         {
+            PutBoards(wait: true);
             Shown = Target();
             var eye = Eye;
             var want = parts.Where(u => u.Stage != u.Of.StageAt(Shown)).ToList();
@@ -256,6 +257,7 @@ namespace Hearthwick.Projects
 
         public override void Step(float dt)
         {
+            PutBoards();
             Follow(dt, 0.004f, 14f);
             StepHammer(dt);
             var eye = Eye ?? GameWorld.Current.Player.GlobalPosition;

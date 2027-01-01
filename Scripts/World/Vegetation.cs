@@ -71,7 +71,7 @@ namespace Hearthwick.World
             long tScatter = sw.ElapsedMilliseconds;
             int nodes = inst.Build(this);
             // a player's plot: what grows on it (and a little around it) goes, the rest follows the new ground
-            Events.On(Events.GroundChanged, o => { if (o is GroundChange ch) { inst.Adjust(ch, 2f); shapes.Adjust(ch, 2f); } });
+            Events.On(Events.GroundChanged, o => { if (o is GroundChange ch) { GroundWork.Add(inst.Adjust(ch, 2f)); GroundWork.Add(shapes.Adjust(ch, 2f)); } });
             var top = new List<string>();
             foreach (var (k, n) in counts) top.Add($"{k} {n}");
             top.Sort();

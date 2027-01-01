@@ -120,12 +120,14 @@ namespace Hearthwick.World
             int chunks = (HF.NX - 1) / ChunkCells, rows = (HF.NZ - 1) / ChunkCells;
             int cx0 = Math.Max(0, (r.X0 - 2) / ChunkCells), cx1 = Math.Min(chunks - 1, (r.X1 + 1) / ChunkCells);
             int cz0 = Math.Max(0, (r.Z0 - 2) / ChunkCells), cz1 = Math.Min(rows - 1, (r.Z1 + 1) / ChunkCells);
+            int wide = cx1 - cx0 + 1, all = Math.Max(0, wide * (cz1 - cz0 + 1));
+            var made = new (ChunkData Near, ChunkData Far)[all];
+            System.Threading.Tasks.Parallel.For(0, all, i => { var d = ChunkArrays(cx0 + i % wide, cz0 + i / wide); made[i] = (d, FarArrays(d)); });
             for (int cz = cz0; cz <= cz1; cz++)
                 for (int cx = cx0; cx <= cx1; cx++)
                 {
                     if (!chunkNodes.TryGetValue((cx, cz), out var nodes)) continue;
-                    var d = ChunkArrays(cx, cz);
-                    var lo = FarArrays(d);
+                    var (d, lo) = made[(cz - cz0) * wide + cx - cx0];
                     // (the far one first: Godot complains when the near one, which hangs on it, has only just been given its mesh)
                     nodes.Far.Mesh = ChunkArrayMesh(lo);
                     nodes.Near.Mesh = ChunkArrayMesh(d);

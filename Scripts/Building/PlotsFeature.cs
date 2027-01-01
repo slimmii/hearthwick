@@ -54,12 +54,14 @@ namespace Hearthwick.Building
 
         public override void _ExitTree()
         {
+            GroundWork.Forget();
             // the world map is static: leave it as generated
             foreach (var s in Sites.Concat(Grounds)) WorldLayout.RemoveLot(s);
         }
 
         public void Tick(double dt)
         {
+            GroundWork.Step();
             if (world.Mode != GameMode.Play || !GameInput.JustPressed(GameInput.Plot)) return;
             if (world.Player.Riding != null) { world.Toast(Loc.T("Hop off first, then press P to mark out a plot")); return; }
             if (world.Player.Diving && !world.Player.Mermaid) { world.Toast(Loc.T("Not while holding your breath: only a mermaid can build down here")); return; }
@@ -143,6 +145,7 @@ namespace Hearthwick.Building
         {
             world.HF.LotHeight[s.Id] = pad;
             if (s.Halls) { Sites.Add(s); return Lots.AddLot(s); }   // (nothing of the ground over it changes, nor does the map)
+            GroundWork.Finish();
             WorldLayout.AddLot(s);
             Sites.Add(s);
             Reground(Plots.SampleRange(world.HF, s), collision);
@@ -164,6 +167,7 @@ namespace Hearthwick.Building
             if (node != null) Lots.RemoveLot(node);
             Sites.Remove(s);
             if (s.Halls) { world.HF.LotHeight.Remove(s.Id); return; }
+            GroundWork.Finish();
             WorldLayout.RemoveLot(s);
             Reground(Plots.SampleRange(world.HF, s), collision);
             world.HF.LotHeight.Remove(s.Id);
@@ -173,6 +177,7 @@ namespace Hearthwick.Building
         /// follow (then Terrain.CommitCollision).</summary>
         public void AddGround(LotSite s, float pad, bool collision = true)
         {
+            GroundWork.Finish();
             world.HF.LotHeight[s.Id] = pad;
             WorldLayout.AddLot(s);
             Grounds.Add(s);
@@ -182,6 +187,7 @@ namespace Hearthwick.Building
         public void RemoveGround(LotSite s, bool collision = true)
         {
             if (!Grounds.Remove(s)) return;
+            GroundWork.Finish();
             WorldLayout.RemoveLot(s);
             Reground(Plots.SampleRange(world.HF, s), collision);
             world.HF.LotHeight.Remove(s.Id);
@@ -218,9 +224,17 @@ namespace Hearthwick.Building
             GD.Print($"[plots] ground changed over {range.X1 - range.X0 + 1} x {range.Z1 - range.Z0 + 1} samples in {sw.ElapsedMilliseconds} ms (pads {tStamp}, terrain {tTerrain - tStamp}, the rest {tEvents - tTerrain})");
         }
 
-        /// <summary>Everybody under a node that is moved by the physics (the engine's own search: going through the tree from C# took
-        /// a tenth of a second).</summary>
-        static IEnumerable<CharacterBody3D> Bodies(Node n) => n.FindChildren("*", nameof(CharacterBody3D), true, false).OfType<CharacterBody3D>();
+        /// <summary>Everybody in the world that is moved by the physics (the engine's own search: going through the tree from C# took
+        /// a tenth of a second), but not looked for among the ten thousands of nodes where nobody is.</summary>
+        static IEnumerable<CharacterBody3D> Bodies(GameWorld w)
+        {
+            foreach (var n in w.GetChildren())
+            {
+                if (n is Terrain or Vegetation or WorldDecor or LotsFeature) continue;
+                if (n is CharacterBody3D own) yield return own;
+                foreach (var b in n.FindChildren("*", nameof(CharacterBody3D), true, false)) if (b is CharacterBody3D body) yield return body;
+            }
+        }
 
         // ---- new game / save / load
 

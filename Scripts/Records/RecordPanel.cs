@@ -57,7 +57,7 @@ namespace Hearthwick.Records
 
         public override void _Process(double delta)
         {
-            var run = Feature.Run is { Phase: not RunPhase.Over } r ? r : null;
+            var run = Feature.Run is { Phase: not RunPhase.Over, Fresh: false } r ? r : null;
             double since = Time.GetTicksMsec() / 1000.0 - Feature.ResultAt;
             bool result = Feature.Result != null && since < ResultFor;
             var hud = UiRoot.Instance?.Hud;
@@ -66,7 +66,7 @@ namespace Hearthwick.Records
             if (!on) return;
             if (result && (run == null || run.Phase == RunPhase.Done)) { ShowResult(); count.Visible = false; return; }
             if (run == null) return;
-            if (run != shown || run.Revision != shownStep || Feature.Revision != shownBook) Make(run);
+            if (run != shown || run.Revision != shownStep || Feature.Revision != shownBook) { Make(run); }
             int now = run.Phase == RunPhase.Counting ? 0 : run.Hundredths;
             if (now != shownTime) { shownTime = now; clock.Text = RecordBook.Clock(now); }
             Counting(run, (float)delta);

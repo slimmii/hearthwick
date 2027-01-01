@@ -122,6 +122,9 @@ namespace Hearthwick.UI
 
         // ---- the keys of moving about
 
+        /// <summary>The lines that are still to be put in.</summary>
+        readonly Queue<PlayerAction> keysToCome = new();
+
         void BuildKeys()
         {
             keysCol = UiTheme.VBox(5);
@@ -148,8 +151,14 @@ namespace Hearthwick.UI
             {
                 keysSig = sig;
                 UiTheme.Clear(keysCol);
-                foreach (var a in shown) keysCol.AddChild(KeyLine(a));
-                keysCol.AddChild(KeyLine(PlayerAction.Key(GameInput.ToggleHud, Expanded ? Loc.T("Hide the keys") : Loc.T("All keys"), ActionSlot.Global)));
+                keysToCome.Clear();
+                foreach (var a in shown) keysToCome.Enqueue(a);
+                keysToCome.Enqueue(PlayerAction.Key(GameInput.ToggleHud, Expanded ? Loc.T("Hide the keys") : Loc.T("All keys"), ActionSlot.Global));
+            }
+            // (two lines a frame: every key's cap is some ten buffers on the card, and getting on a horse changes them all)
+            if (keysToCome.Count > 0)
+            {
+                for (int i = 0; i < 2 && keysToCome.TryDequeue(out var a); i++) keysCol.AddChild(KeyLine(a));
                 keysPanel.ResetSize();
             }
             float a1 = Expanded ? helpPinned ? 1f : (float)Math.Clamp(helpT / 0.8, 0, 1) : (float)Math.Clamp(movesT / 0.8, 0, 1);

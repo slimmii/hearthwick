@@ -55,6 +55,8 @@ namespace Hearthwick.Records
             world = w;
             Name = "Records";
             AnimalMeshes.HorseOf(SteedLook).Start();
+            _ = RingNode.Hoop;
+            RecordLight.Prepare();
             BuildPlace();
             SharedWorld.On("record_do", Do);
             SharedWorld.OnEvent("record_did", Did);
@@ -164,6 +166,7 @@ namespace Hearthwick.Records
             AddChild(r);
             r.Begin();
             _ = RingSound(); _ = SeaSound.Get(ref homeSound, RecordSounds.RenderHome); _ = SeaSound.Get(ref recordSound, RecordSounds.RenderRecord); _ = SeaSound.Get(ref lostSound, RecordSounds.RenderLost); _ = SeaSound.Get(ref goSound, RecordSounds.RenderGo);
+
             osric?.Say(Loc.N("Ready? On my count!"));
             world.Feature<Journal.JournalFeature>()?.Deed("record_try");
             return null;

@@ -438,6 +438,9 @@ README.md has the overview, controls and the extension points.
   Their pads are stamped into the heights from `Heightfield.Pristine`, `Terrain.Refresh` redraws only the touched chunks,
   and `Events.GroundChanged` (a `GroundChange`) tells features to lift, lower or hide what they put on the ground
   (`Instancer.Adjust`, `StaticShapes.Adjust`). Anything new standing on the ground should listen to it.
+  What takes long about it (the plants, the decor, the finds) is put in `GroundWork` (`World/GroundWork.cs`: an iterator, true after a part, false to wait for the next frame; some
+  2.5 ms a frame in play, at once while loading), and whoever changes the ground calls `GroundWork.Finish()` first: that work goes by the heights as they are. Never read a
+  `MultiMesh` back (`mm.Buffer`): the processor waits for the card each time; `Instancer` keeps what it put in.
   The ground's collision (`Terrain.Body`) is one body of square heightmaps (`TileCells`, 64 cells a side: the world must stay a
   whole number of them), of which only the touched ones are made again: the physics turns a heightmap that is not square into a
   mesh, and the whole world's took over four seconds for every plot.
@@ -1028,7 +1031,9 @@ README.md has the overview, controls and the extension points.
   renderer each circle and polygon painted this frame is a new mesh, and painting it all anew every frame took 1 to 2 ms. What
   else goes in the top right corner keeps under `MinimapView.Bottom`. MCP `game_state.minimap`.
   The map itself (`UI/MapFeature.cs`, the halls' plans `.Halls.cs`) is layers of the same pieces (`MapCanvas`): `Step` moves what moves (the train, you) and asks for the
-  marks a few times a second; a layer is painted again only when what is on it changed (`Relaid`, `Another`, `Legend`). Never `QueueRedraw` it all every frame: that took 6 ms
+  marks a few times a second; a layer is painted again only when what is on it changed (`Relaid`, `Another`, `Legend`; `Again(layer)`, never its `QueueRedraw`). The
+  valley's page is painted ahead while the map is shut, a layer or two signs a frame (`Ahead`), on a `Board` that is always there and only made clear, so that opening it paints nothing; the signs are
+  `MinimapMark`s of a `Pool`, as on the minimap. Never `QueueRedraw` it all every frame: that took 6 ms
   of the processor at 4K.
 - **What the player can do** (`Core/PlayerActions.cs`, drawn by `UI/Hud*.cs`): every key's meaning here and now is a
   `PlayerAction` yielded by whoever owns it (`IActionSource`: a feature, the thing in focus, the thing ridden;
@@ -1063,7 +1068,8 @@ README.md has the overview, controls and the extension points.
   draws a `Control` anew when it is turned or scaled, a `Node2D` (`MinimapPiece`) not: what turns is one of those. The same holds in the world: a mesh made every frame is
   two buffers too, so a led animal's rope is one mesh on bones (`HerdingFeature.NewRope`), a fishing line a ribbon its shader hangs (`fishing_line.gdshader`). What was hidden is painted anew when it is shown
   again, all of it: what comes and goes with every page is made clear instead (`MinimapView.On`), which the renderer skips. A page keeps its rows and tells them what changed
-  (`ShopScreen.Row`), rather than put itself together anew at every press; a picture repeated on it (`CoinIcon`) is one texture, never circles. So do the dock (a button is made anew only when what it
+  (`ShopScreen.Row`), rather than put itself together anew at every press; a picture repeated on it (`CoinIcon`) is one texture, never circles. The lines of keys at the bottom left come in two a frame, a journal's slip
+  has its strokes worked out in a `Task` (`Pencil.Take`, handed over by `Drawn.Hand`), the tour's rings are put up one a step. So do the dock (a button is made anew only when what it
   shows changes) and the minimap (a mark is asked for by what it looks like, `Pool.Next(key)`, and moved to its place in the row: one more mark leaves the others as they are). Lots that come near hand their meshes over one a frame (`LotNode.Fetch`, `gently`).
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text

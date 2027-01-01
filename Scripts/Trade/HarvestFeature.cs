@@ -106,7 +106,7 @@ namespace Hearthwick.Trade
             {
                 if (o is not GroundChange ch) return;
                 foreach (var n in nodes.Values) if (ch.Contains(n.Find.At.X, n.Find.At.Z)) Lay(n);
-                bushes.Adjust(ch, BushRoom);
+                GroundWork.Add(bushes.Adjust(ch, BushRoom));
             });
             InstKind bramble = new() { Id = "bramble", Mesh = TradeMeshes.BrambleBush, VisibleTo = 260f }, holly = new() { Id = "winterberry", Mesh = TradeMeshes.WinterberryBush, VisibleTo = 220f };
             foreach (var b in Harvest.Places(w.HF).Bushes) bushes.Add(b.Item == BagItems.Winterberry ? holly : bramble, Instancer.Stand(b.At.X, w.HF.Height(b.At.X, b.At.Z) - 0.04f, b.At.Z, b.Yaw, b.Scale));

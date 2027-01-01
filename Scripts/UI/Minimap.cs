@@ -311,51 +311,51 @@ namespace Hearthwick.UI
             }
             return null;
         }
+    }
 
-        /// <summary>Pieces of a kind on a layer of their own, made as they are needed and kept: ask for one after the other
-        /// (each is drawn over those before it), then say that was all. Pieces that do not all look the same are asked for by what they
-        /// look like (a key): one that looks like it already is moved to its place in the row. Were they only handed out in turn, one
-        /// more mark at the front would have all those after it painted anew, some hundreds of buffers in one frame.</summary>
-        sealed class Pool<T> where T : Node2D, new()
+    /// <summary>Pieces of a kind on a layer of their own, made as they are needed and kept: ask for one after the other
+    /// (each is drawn over those before it), then say that was all. Pieces that do not all look the same are asked for by what they
+    /// look like (a key): one that looks like it already is moved to its place in the row. Were they only handed out in turn, one
+    /// more mark at the front would have all those after it painted anew, some hundreds of buffers in one frame.</summary>
+    internal sealed class Pool<T> where T : Node2D, new()
+    {
+        readonly Node2D layer;
+        public readonly List<T> Made = new();
+        readonly List<int> keys = new();
+        int used, showing;
+
+        public Pool(Node parent) { layer = new Node2D(); parent.AddChild(layer); }
+
+        public T Next(int key = 0)
         {
-            readonly Node2D layer;
-            public readonly List<T> Made = new();
-            readonly List<int> keys = new();
-            int used, showing;
-
-            public Pool(Node parent) { layer = new Node2D(); parent.AddChild(layer); }
-
-            public T Next(int key = 0)
+            int k = used;
+            while (k < keys.Count && keys[k] != key) k++;
+            if (k == Made.Count)
             {
-                int k = used;
-                while (k < keys.Count && keys[k] != key) k++;
-                if (k == Made.Count)
-                {
-                    var t = new T { Modulate = Colors.Transparent };
-                    layer.AddChild(t); Made.Add(t); keys.Add(key);
-                }
-                if (k != used)
-                {
-                    var t = Made[k];
-                    Made.RemoveAt(k); keys.RemoveAt(k);
-                    Made.Insert(used, t); keys.Insert(used, key);
-                    layer.MoveChild(t, used);
-                    // (from among those that do not show: one more of them does now)
-                    if (k >= showing) { t.Modulate = Colors.White; showing++; }
-                }
-                else if (used >= showing) { Made[used].Modulate = Colors.White; showing++; }
-                return Made[used++];
+                var t = new T { Modulate = Colors.Transparent };
+                layer.AddChild(t); Made.Add(t); keys.Add(key);
             }
-
-            /// <summary>The last one is not needed after all.</summary>
-            public void Back() => used--;
-
-            public void Done()
+            if (k != used)
             {
-                // (made clear, not hidden: what was hidden is painted anew when it shows again)
-                while (showing > used) Made[--showing].Modulate = Colors.Transparent;
-                used = 0;
+                var t = Made[k];
+                Made.RemoveAt(k); keys.RemoveAt(k);
+                Made.Insert(used, t); keys.Insert(used, key);
+                layer.MoveChild(t, used);
+                // (from among those that do not show: one more of them does now)
+                if (k >= showing) { t.Modulate = Colors.White; showing++; }
             }
+            else if (used >= showing) { Made[used].Modulate = Colors.White; showing++; }
+            return Made[used++];
+        }
+
+        /// <summary>The last one is not needed after all.</summary>
+        public void Back() => used--;
+
+        public void Done()
+        {
+            // (made clear, not hidden: what was hidden is painted anew when it shows again)
+            while (showing > used) Made[--showing].Modulate = Colors.Transparent;
+            used = 0;
         }
     }
 
@@ -373,6 +373,8 @@ namespace Hearthwick.UI
     internal sealed partial class MinimapMark : Node2D
     {
         public enum Point { None, Out, Faces }
+        /// <summary>How large it is beside the map's own signs (before the first Put).</summary>
+        public float Size = MinimapView.Sign;
 
         /// <summary>What marks that look the same have in common.</summary>
         public static int Key(MapSign s, Color? t) => t is Color c ? HashCode.Combine((int)s, c.ToRgba32()) : (int)s;
@@ -393,13 +395,13 @@ namespace Hearthwick.UI
                 tip.Visible = p != Point.None;
                 tip.Paint = p == Point.Out
                     ? ci => ci.DrawColoredPolygon(new[] { new Vector2(0f, -15f), new Vector2(5f, -7f), new Vector2(-5f, -7f) }, UiTheme.Brown)
-                    : ci => MapCanvas.DrawFacing(ci, Vector2.Zero, Vector2.Up, MinimapView.Sign);
+                    : ci => MapCanvas.DrawFacing(ci, Vector2.Zero, Vector2.Up, Size);
                 tip.QueueRedraw();
             }
             if (p != Point.None) tip.Transform = MinimapPiece.Toward(dir, Vector2.Zero);
         }
 
-        public override void _Draw() { if ((int)sign >= 0) MapCanvas.DrawSign(this, Vector2.Zero, sign, MinimapView.Sign, tint); }
+        public override void _Draw() { if ((int)sign >= 0) MapCanvas.DrawSign(this, Vector2.Zero, sign, Size, tint); }
     }
 
     /// <summary>A few words on the minimap. The node itself stays where it is and draws them where they belong: letters are set on

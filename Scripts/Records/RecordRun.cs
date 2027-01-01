@@ -28,6 +28,8 @@ namespace Hearthwick.Records
         public RunPhase Phase { get; protected set; } = RunPhase.Counting;
         /// <summary>Seconds to go before the start.</summary>
         public abstract float Count { get; }
+        /// <summary>It began a moment ago: the panel waits till the saddle, the keys and the rings are there.</summary>
+        public abstract bool Fresh { get; }
         /// <summary>The time on the clock (hundredths of a second).</summary>
         public abstract int Hundredths { get; }
         /// <summary>What there is to do, for the panel; it changes when Revision does.</summary>
@@ -74,6 +76,7 @@ namespace Hearthwick.Records
         public Horse Steed => steed;
         public TownRide Ride => ride;
         public override float Count => ride?.Count ?? 0f;
+        public override bool Fresh => clock < 0.25f;
         public override int Hundredths => ride?.Hundredths ?? 0;
         public override IReadOnlyList<RunStep> Steps => steps;
         public override bool Homeward => ride is { AllDone: true };
@@ -95,13 +98,13 @@ namespace Hearthwick.Records
             if (p.Seated != null) p.StandUp(now: true);
             var spot = Feature.Spot;
             var (at, yaw) = Feature.StartAt();
+
             steed = Feature.Saddle(at, yaw);
             steed.Held = true;
             steed.MayGetOff = MayGetOff;
             World.Feature<HorsesFeature>().Mount(steed);
             var all = TownRings.Get(World.HF);
             ride = new TownRide(all, spot.Finish, new P2(at.X, at.Z));
-            foreach (var r in all) { var n = new RingNode(r); rings.Add(n); AddChild(n); }
             List();
         }
 
@@ -128,6 +131,8 @@ namespace Hearthwick.Records
         protected override void Step(float dt)
         {
             clock += dt;
+            // (the rings one after the other: in the frame one gets into the saddle there is enough to do)
+            if (rings.Count < ride.Rings.Count) { var n = new RingNode(ride.Rings[rings.Count]); rings.Add(n); AddChild(n); }
             var p = World.Player;
             if (Phase == RunPhase.Done)
             {
@@ -178,7 +183,7 @@ namespace Hearthwick.Records
         public override IEnumerable<MapMark> Marks()
         {
             if (ride == null) yield break;
-            for (int i = 0; i < steps.Count; i++)
+            for (int i = 0; i < rings.Count; i++)
                 if (!steps[i].Done) yield return new MapMark(steps[i].Where, Loc.F("Ring of {0}", steps[i].Name), "record:ring" + i, MapSign.Ring);
         }
 

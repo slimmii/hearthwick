@@ -62,27 +62,39 @@ namespace Hearthwick.Projects
 
         // ---- the boards
 
-        static readonly Dictionary<(string, bool), (Mesh Mesh, Work Work)> looks = new();
+        /// <summary>What a board looks like, made off the main thread the first time one is put up.</summary>
+        static readonly Dictionary<(string, bool), Task<Work>> looks = new();
+        static readonly Dictionary<(string, bool), Mesh> lookMeshes = new();
         static Mesh gaugeMesh;
+        Task<Work> look;
+        bool boardsUp;
 
-        /// <summary>A board, in the project's own frame (in the constructor; Raise puts them up).</summary>
+        /// <summary>A board, in the project's own frame (in the constructor; PutBoards puts them up).</summary>
         protected void AddBoard(Transform3D at) => boards.Add(new ProjectBoard(feature, this, at));
 
-        protected void PutBoards()
+        /// <summary>Puts the boards up, as soon as what they look like is made (asked every frame till then). wait: now.</summary>
+        protected void PutBoards(bool wait = false)
         {
+            if (boardsUp) return;
             var key = (P.Kind.Id, snow);
-            if (!looks.TryGetValue(key, out var bd)) { var w = ProjectMeshes.Board(P.Kind.Id, snow); looks[key] = bd = (w.B.ToMesh(), w); }
+            if (look == null && !looks.TryGetValue(key, out look)) looks[key] = look = MakeBoard(P.Kind.Id, snow);
+            if (!wait && !look.IsCompleted) return;
+            boardsUp = true;
+            var work = look.Result;
+            if (!lookMeshes.TryGetValue(key, out var mesh)) lookMeshes[key] = mesh = work.B.ToMesh();
             foreach (var b in boards)
             {
-                var board = new MeshInstance3D { Name = "Board", Mesh = bd.Mesh, Transform = b.At, VisibilityRangeEnd = 220f };
+                var board = new MeshInstance3D { Name = "Board", Mesh = mesh, Transform = b.At, VisibilityRangeEnd = 220f };
                 AddChild(board);
                 var gauge = new MeshInstance3D { Name = "Gauge", Mesh = gaugeMesh ??= ProjectMeshes.Gauge().ToMesh(), Position = ProjectMeshes.GaugeAt, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 60f };
                 board.AddChild(gauge);
                 gauges.Add(gauge);
-                Solid(board, bd.Work, Terrain.LayerProp);
+                Solid(board, work, Terrain.LayerProp);
             }
             Gauge();
         }
+
+        static Task<Work> MakeBoard(string kind, bool snow) => Task.Run(() => { var w = ProjectMeshes.Board(kind, snow); w.B.PrepareAll(); return w; });
 
         protected void Gauge() { foreach (var g in gauges) g.Scale = new Vector3(Mathf.Max(0.004f, ProjectMeshes.GaugeLong * Shown), 1f, 1f); }
 

@@ -38,8 +38,9 @@ namespace Hearthwick.World
     {
         readonly Dictionary<(int, int, InstKind), List<(Transform3D T, Color C)>> placed = new();
         /// <summary>The MultiMeshes Build made, the square their instances stand in (min x, min z, size) and their kind's
-        /// Bounds.</summary>
-        readonly List<(MultiMesh Mm, float X, float Z, float Size, Aabb? Bounds)> built = new();
+        /// Bounds; and their buffer as it is on the card (to read it back from there, the processor waits till the card has done all it
+        /// was asked: for a plot that was sixty to three hundred times over).</summary>
+        readonly List<(MultiMesh Mm, float[] Buf, float X, float Z, float Size, Aabb? Bounds)> built = new();
         /// <summary>The instances hidden by Adjust (a zero basis) and the basis they had, per MultiMesh.</summary>
         readonly Dictionary<MultiMesh, Dictionary<int, Basis>> hidden = new();
         public int Count { get; private set; }
@@ -91,7 +92,7 @@ namespace Hearthwick.World
                 };
                 if (k.Override != null) mi.MaterialOverride = k.Override;
                 parent.AddChild(mi);
-                built.Add((mm, cx * k.Chunk - WorldLayout.HalfSize, cz * k.Chunk - WorldLayout.HalfSize, k.Chunk, k.Bounds));
+                built.Add((mm, buf, cx * k.Chunk - WorldLayout.HalfSize, cz * k.Chunk - WorldLayout.HalfSize, k.Chunk, k.Bounds));
                 nodes++;
             }
             placed.Clear();
@@ -115,14 +116,14 @@ namespace Hearthwick.World
         }
 
         /// <summary>The ground changed: moves the instances standing in the changed area up or down with it, hides the ones
-        /// within clearMargin of a plot and brings back the ones a plot no longer covers.</summary>
-        public void Adjust(GroundChange ch, float clearMargin)
+        /// within clearMargin of a plot and brings back the ones a plot no longer covers. A MultiMesh at a time (GroundWork).</summary>
+        public IEnumerable<bool> Adjust(GroundChange ch, float clearMargin)
         {
-            foreach (var (mm, x0, z0, size, bounds) in built)
+            int given = 0;
+            foreach (var (mm, buf, x0, z0, size, bounds) in built)
             {
                 if (!ch.Overlaps(x0, z0, x0 + size, z0 + size)) continue;
                 int stride = 12 + (mm.UseColors ? 4 : 0) + (mm.UseCustomData ? 4 : 0);
-                var buf = mm.Buffer;
                 hidden.TryGetValue(mm, out var hid);
                 bool changed = false;
                 for (int i = 0, n = mm.InstanceCount; i < n; i++)
@@ -151,10 +152,12 @@ namespace Hearthwick.World
                         buf[o + 8] = b.Row2.X; buf[o + 9] = b.Row2.Y; buf[o + 10] = b.Row2.Z;
                     }
                 }
-                if (!changed) continue;
+                if (!changed) { yield return true; continue; }
                 mm.Buffer = buf;
                 // (a hidden instance keeps its place in the box, so the kinds that hand over to each other keep one box)
                 if (bounds is Aabb bb) mm.CustomAabb = BoundsOf(buf, stride, mm.InstanceCount, bb);
+                // (few to the card in one frame)
+                yield return ++given % 8 != 0;
             }
         }
     }
@@ -208,8 +211,8 @@ namespace Hearthwick.World
         }
 
         /// <summary>The ground changed: moves the shapes whose centre is in the changed area with it, turns off the ones within
-        /// clearMargin of a plot and back on the ones a plot no longer covers.</summary>
-        public void Adjust(GroundChange ch, float clearMargin)
+        /// clearMargin of a plot and back on the ones a plot no longer covers. A body at a time (GroundWork).</summary>
+        public IEnumerable<bool> Adjust(GroundChange ch, float clearMargin)
         {
             const float slack = 4f;
             foreach (var ((cx, cz), body) in bodies)
@@ -226,6 +229,7 @@ namespace Hearthwick.World
                     PhysicsServer3D.BodySetShapeDisabled(body, i, clear);
                     if (clear) disabled.Add((body, i)); else disabled.Remove((body, i));
                 }
+                yield return true;
             }
         }
 

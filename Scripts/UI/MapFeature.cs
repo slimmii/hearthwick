@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearthwick.Art;
 using Hearthwick.Core;
 using Hearthwick.World;
 
@@ -50,6 +51,8 @@ namespace Hearthwick.UI
             if (screen == null)
             {
                 screen = new MapScreen { Name = "Map", Visible = false, World = world };
+                // (the painted map lies under it, and is always there: clear while the page is shut)
+                UiRoot.Instance.AddScreen(screen.Board);
                 UiRoot.Instance.AddScreen(screen);
             }
             if (GameInput.JustPressed(GameInput.Map) && (world.Mode == GameMode.Play || screen.Visible))
@@ -112,17 +115,23 @@ namespace Hearthwick.UI
             if (Visible) canvas.Opened();
         }
 
-        public override void _Ready()
+        /// <summary>What is painted: the map's layers over the darkened world. Not a child of the page's, which is hidden while it is shut: what
+        /// was hidden is painted anew when it shows again, some hundreds of buffers at every opening. It is made clear instead.</summary>
+        public readonly Control Board = new() { Name = "MapBoard", Modulate = Colors.Transparent, MouseFilter = MouseFilterEnum.Ignore };
+
+        public MapScreen()
         {
             MouseFilter = MouseFilterEnum.Ignore;
             var dim = new ColorRect { Color = new Color(0.1f, 0.08f, 0.05f, 0.45f), MouseFilter = MouseFilterEnum.Ignore };
             dim.SetAnchorsPreset(LayoutPreset.FullRect);
-            AddChild(dim);
+            Board.AddChild(dim);
             canvas = new MapCanvas { Screen = this, MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.LinearWithMipmaps };
             canvas.SetAnchorsPreset(LayoutPreset.FullRect);
-            AddChild(canvas);
-            MakeTabs();
+            Board.AddChild(canvas);
+            VisibilityChanged += () => Board.Modulate = Visible ? Colors.White : Colors.Transparent;
         }
+
+        public override void _Ready() => MakeTabs();
 
         public override void _UnhandledInput(InputEvent e)
         {
@@ -131,7 +140,7 @@ namespace Hearthwick.UI
 
         public override void _Process(double delta)
         {
-            if (Visible) { StepPages(); canvas.Step(delta); }
+            if (Visible) { StepPages(); canvas.Step(delta); } else canvas.Ahead();
             // (a sheet painted in the background is done)
             if (painting != null && painting.IsCompleted)
             {
@@ -465,7 +474,16 @@ namespace Hearthwick.UI
         // when what is on it changes; what moves (the train, you) is a layer of its own that is moved. To the graphics card each
         // circle, line and letter painted this frame is made anew, and the railway, the signs and the names painted all over every
         // frame took 6 ms of the processor on a fast computer.
-        MinimapPiece sheetLayer, train, ring, marksLayer, you, legend;
+        // All of it at once is still some hundred pieces for the card, so while the map is shut it is painted ahead, a piece or two a
+        // frame (Ahead), and opening it only shows it.
+        MinimapPiece sheetLayer, railLayer, peaksLayer, cavesLayer, train, ring, marksLayer, you, legend;
+        Node2D valley;
+        Pool<MinimapMark> signs;
+        Pool<MapRing> rings;
+        /// <summary>Layers to be painted again.</summary>
+        readonly List<MinimapPiece> stale = new();
+        /// <summary>Of the valley's signs, so many are put there by now (Ahead).</summary>
+        int ahead;
         /// <summary>How often the features are asked for their marks (seconds): the valley is small on the sheet, a plan is not.</summary>
         const double ValleyEvery = 0.25, PlanEvery = 0.05;
         double since = double.MaxValue;
@@ -495,9 +513,16 @@ namespace Hearthwick.UI
                 AddChild(p);
                 return p;
             }
-            sheetLayer = Add(ci => { if (Screen.Page == MapScreen.Valley) PaintSheet(ci); else PaintPlan(ci); });
+            sheetLayer = Add(ci => { if (side <= 0f) return; if (Screen.Page == MapScreen.Valley) PaintSheet(ci); else PaintPlan(ci); });
+            // (the valley's own, clear while one of the halls' pages is open)
+            AddChild(valley = new Node2D());
+            MinimapPiece Valley(Action<MinimapPiece> paint) { var p = new MinimapPiece { Paint = ci => { if (side > 0f) paint(ci); } }; valley.AddChild(p); return p; }
+            railLayer = Valley(PaintWays);
+            peaksLayer = Valley(PaintNames);
+            cavesLayer = Valley(PaintCaves);
             train = Add(ci => { ci.DrawCircle(Vector2.Zero, 7f, new Color("#3b3330")); ci.DrawCircle(Vector2.Zero, 5f, new Color("#d9553f")); });
-            ring = Add(ci => ci.DrawArc(ringAt, 15f + 3f * Mathf.Sin(Time.GetTicksMsec() * 0.006f), 0, Mathf.Tau, 40, UiTheme.Accent, 3f, true));
+            ring = Add(ci => ci.DrawArc(Vector2.Zero, 15f, 0, Mathf.Tau, 40, UiTheme.Accent, 3f, true));
+            rings = new Pool<MapRing>(this); signs = new Pool<MinimapMark>(this);
             marksLayer = Add(ci => { if (Screen.Page == MapScreen.Valley) PaintMarks(ci); else PaintPeople(ci); });
             you = Add(ci =>
             {
@@ -513,31 +538,61 @@ namespace Hearthwick.UI
         /// <summary>The map opens: everything is looked up at once.</summary>
         public void Opened() { since = double.MaxValue; Step(0); }
 
+        void Again(MinimapPiece p) { if (!stale.Contains(p)) stale.Add(p); }
+
+        /// <summary>A frame with the map shut: what it would show is painted, a little at a time, so that it need not all be painted as it opens.</summary>
+        public void Ahead()
+        {
+            var w = Screen.World;
+            if (w.Mode != GameMode.Play || w.Loading || PlainMeshes.Unseen || Screen.HerePage != MapScreen.Valley || Screen.Glance() is not { } tex) return;
+            Screen.TurnTo(MapScreen.Valley);
+            LayValley(tex);
+            if (stale.Count > 0) { stale[0].QueueRedraw(); stale.RemoveAt(0); return; }
+            if (ahead < 0) return;
+            if (ahead == 0) Gather();
+            ahead += 2;
+            PutSigns(ahead);
+            if (ahead < marks.Count + areas.Count) return;
+            ahead = -1;
+            Marked();
+        }
+
         /// <summary>A frame with the map open: what moves is moved, the rest drawn again where it changed.</summary>
         public void Step(double dt)
         {
             since += dt;
             if (Screen.Page == MapScreen.Valley) StepValley(); else StepPlan();
-            ring.Visible = ringing;
-            if (ringing) ring.QueueRedraw();
+            ring.Modulate = ringing ? Colors.White : Colors.Transparent;
+            if (ringing) { ring.Position = ringAt; ring.Scale = Vector2.One * (1f + 0.2f * Mathf.Sin(Time.GetTicksMsec() * 0.006f)); }
+            foreach (var p in stale) p.QueueRedraw();
+            stale.Clear();
         }
 
         /// <summary>The window, the page or the sheet is another one: all of it is drawn again, and the marks are asked for.</summary>
         bool Relaid(Texture2D tex)
         {
-            var now = (GetViewportRect().Size, UiScale.Unit, Loc.Lang, Screen.Page, Screen.HerePage != MapScreen.Valley, WorldLayout.Seed, tex);
+            var now = (GetViewportRect().Size, UiScale.Unit, Loc.Lang, Screen.Page, Screen.HerePage != MapScreen.Valley, WorldLayout.Seed, Sheet: tex);
             if (now == laid) return false;
+            // (another sheet of the same world: all that is written over it stays as it is)
+            bool same = now with { Sheet = null } == laid with { Sheet = null } && now.Page == MapScreen.Valley;
             laid = now;
-            since = double.MaxValue; marked = 0; said = null;
-            sheetLayer.QueueRedraw(); you.QueueRedraw();
+            since = double.MaxValue;
+            Again(sheetLayer);
+            if (same) return false;
+            bool onValley = now.Page == MapScreen.Valley;
+            valley.Modulate = onValley ? Colors.White : Colors.Transparent;
+            if (!onValley) { signs.Done(); rings.Done(); }
+            marked = 0; said = null; ahead = 0;
+            you.QueueRedraw();
             return true;
         }
 
-        void StepValley()
+        /// <summary>Lays the valley's page out for the window as it is.</summary>
+        void LayValley(Texture2D tex)
         {
-            var tex = Screen.Glance();
             if (Relaid(tex))
             {
+                Again(railLayer); Again(peaksLayer); Again(cavesLayer);
                 var vp = GetViewportRect().Size;
                 // (side: the map's width on screen; it is taller than wide)
                 side = Mathf.Min(vp.X - 90f, (vp.Y - 150f) / MapScreen.Aspect); tall = side * MapScreen.Aspect;
@@ -554,22 +609,51 @@ namespace Hearthwick.UI
                     townNames.Add((m - new Vector2(wide * 0.5f, 0), name, size, new Rect2(m.X - wide * 0.5f, m.Y - size, wide, size + 4f)));
                 }
             }
+        }
+
+        void StepValley()
+        {
+            LayValley(Screen.Glance());
             // the train, and you (an arrow the way you face)
             var cars = Screen.World.Feature<Trains.RailwayFeature>()?.Train?.Cars;
-            train.Visible = cars != null;
+            train.Modulate = cars != null ? Colors.White : Colors.Transparent;
             if (cars != null) { var tp = cars[0].GlobalPosition; train.Position = ToMap(tp.X, tp.Z); }
             var pl = Screen.World.Player;
             var pp = (pl.Riding ?? (Node3D)pl).GlobalPosition;
             var pm = ToMap(pp.X, pp.Z);
-            you.Visible = true;
+            you.Modulate = Colors.White;
             you.Transform = MinimapPiece.Toward(new Vector2(-Mathf.Sin(pl.Facing), -Mathf.Cos(pl.Facing)), pm);
 
             if (since < ValleyEvery) return;
             since = 0;
             Gather();
+            PutSigns(int.MaxValue);
+            ahead = -1;
+            Marked();
+        }
+
+        /// <summary>The signs and the rings round where something is to be, each a piece of its own, painted once (at most so many of them).</summary>
+        void PutSigns(int most)
+        {
+            foreach (var (at, r) in areas) { if (most-- <= 0) break; rings.Next((int)MathF.Round(r * 4f)).Put(at, r); }
+            foreach (var (at, _, _, sign, tint, facing) in marks)
+            {
+                if (most-- <= 0) break;
+                var m = signs.Next(HashCode.Combine(MinimapMark.Key(sign, tint), facing != null));
+                m.Size = 1f;
+                if (facing is Vector2 f && f.LengthSquared() > 1e-6f) m.Put(at, sign, tint, MinimapMark.Point.Faces, f.Normalized()); else m.Put(at, sign, tint);
+            }
+            rings.Done(); signs.Done();
+        }
+
+        /// <summary>The names beside the signs, where they have changed, and what the signs mean.</summary>
+        void Marked()
+        {
+            var pl = Screen.World.Player;
+            var pp = (pl.Riding ?? (Node3D)pl).GlobalPosition;
+            var pm = ToMap(pp.X, pp.Z);
             var hash = new HashCode();
-            foreach (var (at, names, _, sign, tint, facing) in marks) { Near(ref hash, at, 2f); hash.Add(sign); hash.Add(tint); if (facing is Vector2 f) Near(ref hash, f, 20f); foreach (var n in names) hash.Add(n); }
-            foreach (var (at, r) in areas) { Near(ref hash, at, 2f); hash.Add(r); }
+            foreach (var (at, names, _, _, _, _) in marks) { Near(ref hash, at, 2f); foreach (var n in names) hash.Add(n); }
             // (the names keep off you: laid out again once you have gone some way)
             Near(ref hash, pm, 0.25f);
             hash.Add(Screen.Highlight);
@@ -587,7 +671,7 @@ namespace Hearthwick.UI
         {
             if (now == marked) return false;
             marked = now;
-            marksLayer.QueueRedraw();
+            Again(marksLayer);
             return true;
         }
 
@@ -605,7 +689,7 @@ namespace Hearthwick.UI
                 if (legendRows.Count > 0 && font.GetStringSize(longer, HorizontalAlignment.Left, -1, 16).X <= room) legendRows[^1] = longer;
                 else legendRows.Add(part);
             }
-            legend.QueueRedraw();
+            Again(legend);
         }
 
         void PaintLegend(CanvasItem ci)
@@ -626,6 +710,10 @@ namespace Hearthwick.UI
             ci.DrawRect(sheet, UiTheme.Cream);
             ci.DrawRect(sheet, UiTheme.Brown, false, 3f);
             if (laid.Sheet is Texture2D tex) ci.DrawTextureRect(tex, new Rect2(origin, new Vector2(side, tall)), false);
+        }
+
+        void PaintWays(CanvasItem ci)
+        {
             // the railway (sleepers and rails), its stations
             var rail = WorldLayout.Rail;
             var hf = Screen.World.HF;
@@ -661,6 +749,17 @@ namespace Hearthwick.UI
                     ci.DrawCircle(m, 4f, new Color("#3b8f8a"));
                 }
             }
+        }
+
+        void Label(CanvasItem ci, Vector2 at, string text, int size, Color ink)
+        {
+            var sz = font.GetStringSize(text, HorizontalAlignment.Left, -1, size);
+            ci.DrawStringOutline(font, at - new Vector2(sz.X * 0.5f, 0), text, HorizontalAlignment.Left, -1, size, 6, new Color("#fbf3e0"));
+            ci.DrawString(font, at - new Vector2(sz.X * 0.5f, 0), text, HorizontalAlignment.Left, -1, size, ink);
+        }
+
+        void PaintNames(CanvasItem ci)
+        {
             // town names
             foreach (var (at, name, size, _) in townNames)
             {
@@ -669,35 +768,33 @@ namespace Hearthwick.UI
             }
             // the mountains: the range's name along its foot, a little triangle on every peak with its name and height
             {
-                void Label(Vector2 at, string text, int size, Color ink)
-                {
-                    var sz = font.GetStringSize(text, HorizontalAlignment.Left, -1, size);
-                    ci.DrawStringOutline(font, at - new Vector2(sz.X * 0.5f, 0), text, HorizontalAlignment.Left, -1, size, 6, new Color("#fbf3e0"));
-                    ci.DrawString(font, at - new Vector2(sz.X * 0.5f, 0), text, HorizontalAlignment.Left, -1, size, ink);
-                }
-                Label(ToMap(0, WorldLayout.MountainFront(0f) - 60f), Loc.T(WorldLayout.MountainsName), 19, new Color("#5b5f6b"));
+                Label(ci, ToMap(0, WorldLayout.MountainFront(0f) - 60f), Loc.T(WorldLayout.MountainsName), 19, new Color("#5b5f6b"));
                 foreach (var pk in WorldLayout.Peaks)
                 {
                     var m = ToMap(pk.At.X, pk.At.Z);
                     var tri = new[] { m + new Vector2(0, -8), m + new Vector2(7, 5), m + new Vector2(-7, 5) };
                     ci.DrawColoredPolygon(tri, pk.Index == 0 ? new Color("#d9553f") : new Color("#6b6f7b"));
                     ci.DrawPolyline(new[] { tri[0], tri[1], tri[2], tri[0] }, UiTheme.Ink, 1.5f, true);
-                    Label(m + new Vector2(0, -12), $"{pk.Name}  {pk.Height:0} m", 14, UiTheme.Ink);
+                    Label(ci, m + new Vector2(0, -12), $"{pk.Name}  {pk.Height:0} m", 14, UiTheme.Ink);
                 }
-                // the caves: a dark arch at each mouth, with its name
-                if (Screen.World.Feature<Caves.CavesFeature>()?.Layout is Caves.CaveLayout caves)
-                    foreach (var cv in caves.Caves)
-                    {
-                        var m = ToMap(cv.Foot.X, cv.Foot.Z);
-                        var arch = new List<Vector2> { m + new Vector2(-6, 4) };
-                        for (int i = 0; i <= 8; i++) { float a = Mathf.Pi + i * Mathf.Pi / 8f; arch.Add(m + new Vector2(Mathf.Cos(a) * 6f, 4f + Mathf.Sin(a) * 8f)); }
-                        arch.Add(m + new Vector2(6, 4));
-                        ci.DrawColoredPolygon(arch.ToArray(), new Color("#2f3340"));
-                        arch.Add(arch[0]);
-                        ci.DrawPolyline(arch.ToArray(), new Color("#fbf3e0"), 1.5f, true);
-                        Label(m + new Vector2(0, 18), cv.Name, 12, new Color("#3b3f4b"));
-                    }
             }
+        }
+
+        void PaintCaves(CanvasItem ci)
+        {
+            // the caves: a dark arch at each mouth, with its name
+            if (Screen.World.Feature<Caves.CavesFeature>()?.Layout is Caves.CaveLayout caves)
+                foreach (var cv in caves.Caves)
+                {
+                    var m = ToMap(cv.Foot.X, cv.Foot.Z);
+                    // (each corner once: with one twice over the engine cannot always fill it)
+                    var arch = new List<Vector2>();
+                    for (int i = 0; i <= 8; i++) { float a = Mathf.Pi + i * Mathf.Pi / 8f; arch.Add(m + new Vector2(Mathf.Cos(a) * 6f, 4f + Mathf.Sin(a) * 8f)); }
+                    ci.DrawColoredPolygon(arch.ToArray(), new Color("#2f3340"));
+                    arch.Add(arch[0]);
+                    ci.DrawPolyline(arch.ToArray(), new Color("#fbf3e0"), 1.5f, true);
+                    Label(ci, m + new Vector2(0, 18), cv.Name, 12, new Color("#3b3f4b"));
+                }
         }
 
         /// <summary>The features' marks (the pets' paws, Nerissa's shack, the other players), the one asked for ringed; marks of a
@@ -726,17 +823,12 @@ namespace Hearthwick.UI
             foreach (var x in marks) if (x.Ringed) { ringing = true; ringAt = x.At; }
         }
 
+        /// <summary>The names beside the signs.</summary>
         void PaintMarks(CanvasItem ci)
         {
             var taken = new List<Rect2>();       // what the marks' labels keep off: the towns' names, the signs, each other
             foreach (var t in townNames) taken.Add(t.Box);
-            foreach (var (m, r) in areas)
-                for (int d = 0; d < 24; d += 2) ci.DrawArc(m, r, Mathf.Tau * d / 24f, Mathf.Tau * (d + 1) / 24f, 4, new Color(UiTheme.Brown, 0.75f), 1.6f, true);
-            foreach (var (m, _, _, sign, tint, facing) in marks)
-            {
-                taken.Add(new Rect2(m - new Vector2(11f, 11f), new Vector2(22f, 22f)));
-                DrawSign(ci, m, sign, 1f, tint, facing);
-            }
+            foreach (var (m, _, _, _, _, _) in marks) taken.Add(new Rect2(m - new Vector2(11f, 11f), new Vector2(22f, 22f)));
             taken.Add(new Rect2(youAt - new Vector2(11f, 11f), new Vector2(22f, 22f)));
             // a name goes where there is room for it: the first of these places that is free, or else the freest
             void Name(string text, int size, Color ink, Color? edge, IEnumerable<Vector2> middles)
@@ -772,5 +864,13 @@ namespace Hearthwick.UI
                 Name(WorldLayout.ShowRegion(WorldLayout.CoastName), 17, new Color("#eaf6fb"), null, along);
             }
         }
+    }
+
+    /// <summary>A dashed ring: something is somewhere within it.</summary>
+    internal sealed partial class MapRing : Node2D
+    {
+        float r;
+        public void Put(Vector2 at, float radius) { Position = at; if (radius != r) { r = radius; QueueRedraw(); } }
+        public override void _Draw() { for (int d = 0; d < 24; d += 2) DrawArc(Vector2.Zero, r, Mathf.Tau * d / 24f, Mathf.Tau * (d + 1) / 24f, 4, new Color(UiTheme.Brown, 0.75f), 1.6f, true); }
     }
 }

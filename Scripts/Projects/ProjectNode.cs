@@ -81,6 +81,7 @@ namespace Hearthwick.Projects
 
         public override IEnumerable<float> Rising()
         {
+            PutBoards(wait: true);
             Shown = Target();
             foreach (var id in up.Keys.Where(k => !P.Kind.Pieces.First(p => p.Id == k).Stands(Shown)).ToList()) Drop(id);
             var want = Wanted(Shown).Where(p => !up.ContainsKey(p.Id)).ToList();
@@ -99,7 +100,11 @@ namespace Hearthwick.Projects
             var w = ProjectMeshes.Build(P.Kind.Id, id, snow);
             var parts = new List<(MeshBuilder, Transform3D)> { (w.B, Transform3D.Identity) };
             foreach (var (name, at, yaw, shape) in w.Moving) if (name is "bell") parts.Add((shape, new Transform3D(new Basis(Vector3.Up, yaw), at)));
-            return (w, MeshClusters.Simplify(MeshClusters.Gather(parts), id == "dials" ? 0.16f : P.Kind.Id == ProjectKinds.Tower ? 0.34f : 0.26f).ConvertAll(s => s.Kept()));
+            var far = MeshClusters.Simplify(MeshClusters.Gather(parts), id == "dials" ? 0.16f : P.Kind.Id == ProjectKinds.Tower ? 0.34f : 0.26f).ConvertAll(s => s.Kept());
+            // (handed to the card once, with their simpler versions)
+            if (w.B.VertexCount > 0) w.B.PrepareAll();
+            foreach (var (_, _, _, shape) in w.Moving) shape.PrepareAll();
+            return (w, far);
         }
 
         void Put(Piece piece, (Work Work, List<MeshClusters.Surface> Far) made, bool now)
@@ -233,6 +238,7 @@ namespace Hearthwick.Projects
 
         public override void Step(float dt)
         {
+            PutBoards();
             Follow(dt);
             Raise();
             foreach (var u in up.Values)

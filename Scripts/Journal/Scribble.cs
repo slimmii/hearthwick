@@ -33,11 +33,20 @@ namespace Hearthwick.Journal
         readonly List<(float Lead, Vector2 At)> trail = new();
 
         /// <summary>Hands over all that was drawn since the last time (in the item's _Draw, when it is done).</summary>
-        public void Flush()
+        public void Flush() => Take().Hand(ci);
+
+        /// <summary>All that was drawn since the last time. So a drawing can be made with a pencil on no paper, off the main thread.</summary>
+        public Drawn Take()
         {
-            if (index.Count > 0)
-                RenderingServer.CanvasItemAddTriangleArray(ci.GetCanvasItem(), index.ToArray(), verts.ToArray(), colors.ToArray(), leads.ToArray());
+            var d = new Drawn(index.ToArray(), verts.ToArray(), colors.ToArray(), leads.ToArray());
             verts.Clear(); leads.Clear(); colors.Clear(); index.Clear();
+            return d;
+        }
+
+        public sealed record Drawn(int[] Index, Vector2[] At, Color[] Colors, Vector2[] Leads)
+        {
+            /// <summary>On to the item (in its _Draw).</summary>
+            public void Hand(CanvasItem ci) { if (Index.Length > 0) RenderingServer.CanvasItemAddTriangleArray(ci.GetCanvasItem(), Index, At, Colors, Leads); }
         }
 
         /// <summary>Where the pencil's point is when it has used so much of what was drawn since Begin.</summary>
@@ -250,7 +259,8 @@ namespace Hearthwick.Journal
 
         sealed class Glyph { public float W; public Vector2[][] Strokes; public bool[] Smooth; }
 
-        static Dictionary<char, Glyph> font;
+        /// <summary>(a thread its own: a slip is drawn off the main thread while the book may be open)</summary>
+        [System.ThreadStatic] static Dictionary<char, Glyph> font;
 
         // A glyph: its width, then its strokes ("~" before one: a curve through the points). Units: the baseline is y = 0,
         // small letters are 5 high, capitals and tall letters 9, tails reach down to -3.

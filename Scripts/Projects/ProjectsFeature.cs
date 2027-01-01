@@ -71,7 +71,7 @@ namespace Hearthwick.Projects
             AddChild(Sites = new SiteController(this) { Name = "SiteController" });
             SharedWorld.On("project_do", Do);
             SharedWorld.OnEvent("project_did", Did);
-            SharedWorld.OnEvent("project", d => { var o = JsonNode.Parse(d); if ((string)o["gone"] is string gone) Gone(gone); else if (Project.FromJson(o) is { } p) Set(p); });
+            SharedWorld.OnEvent("project", d => { var o = JsonNode.Parse(d); if ((string)o["gone"] is string gone) Gone(gone); else if (Project.FromJson(o, NodeOf((string)o["id"])?.P.Wall) is { } p) Set(p); });
             SharedWorld.OnEvent("projects", d =>
             {
                 var all = Commons.Read(JsonNode.Parse(d));
@@ -139,6 +139,7 @@ namespace Hearthwick.Projects
             {
                 if (p.Wall != null)
                 {
+                    GroundWork.Finish();
                     TownWall.Add(p.Wall.Line);
                     Cleared(p.Wall.Line);
                     node = new WallNode(this, p);
@@ -167,7 +168,7 @@ namespace Hearthwick.Projects
             if (!nodes.Remove(id, out var node)) return;
             if (screen?.With == node) Close();
             foreach (var b in node.Boards) world.Interactables.Remove(b);
-            if (node.P.Wall is { } wall) { TownWall.Remove(wall.Line); Cleared(wall.Line); }
+            if (node.P.Wall is { } wall) { GroundWork.Finish(); TownWall.Remove(wall.Line); Cleared(wall.Line); }
             else Plots_.RemoveGround(node.P.Site, collision);
             node.QueueFree();
         }
@@ -236,8 +237,12 @@ namespace Hearthwick.Projects
         public System.Threading.Tasks.Task<(TownWall Line, Plots.Reason? Why)> Route(ProjectKind k)
         {
             var t = TownOf(k); var hf = world.HF; var lots = WorldLayout.Lots.ToList();
+            laidBy = new HashSet<LotSite>(lots);
             return System.Threading.Tasks.Task.Run(() => { var w = WallRoute.Make(t, hf, lots, out var why); return (w, why); });
         }
+
+        /// <summary>The lots the last line was laid round.</summary>
+        HashSet<LotSite> laidBy = new();
 
         /// <summary>Founds a town's own project, for the coins of the first stone. Why not, or null: on its way.</summary>
         public Plots.Reason? Found(ProjectKind k)
@@ -338,7 +343,12 @@ namespace Hearthwick.Projects
                     if (Commons.Problem(k) is { } no) why = no.English;
                     else if (TownOf(k) == null) why = Loc.N("Nobody can build that here");
                     else if (laying != null) why = Loc.N("Somebody else is laying it out just now");
-                    else { laying = (Route(k), k, who, req, owner, name); return; }
+                    else
+                    {
+                        var route = Route(k);
+                        laying = (route, route.ContinueWith(t => t.IsCompletedSuccessfully && t.Result.Line is { } line ? new WallPlan(line) : null, System.Threading.Tasks.TaskScheduler.Default), k, who, req, owner, name);
+                        return;
+                    }
                 }
                 else
                 {
@@ -394,11 +404,11 @@ namespace Hearthwick.Projects
         }
 
         /// <summary>A town's own project somebody asked for, while its line is being worked out.</summary>
-        (System.Threading.Tasks.Task<(TownWall Line, Plots.Reason? Why)> Route, ProjectKind Kind, IAvatar Who, string Req, string Owner, string Name)? laying;
+        (System.Threading.Tasks.Task<(TownWall Line, Plots.Reason? Why)> Route, System.Threading.Tasks.Task<WallPlan> Plan, ProjectKind Kind, IAvatar Who, string Req, string Owner, string Name)? laying;
 
         void Lay()
         {
-            if (laying is not { } l || !l.Route.IsCompleted) return;
+            if (laying is not { } l || !l.Plan.IsCompleted) return;
             laying = null;
             // (gone by now: their coins went back into the purse as they left)
             if (l.Who != world.Player && !SharedWorld.Others.Contains(l.Who)) return;
@@ -406,11 +416,11 @@ namespace Hearthwick.Projects
             var (line, not) = l.Route.IsFaulted ? (null, null) : l.Route.Result;
             string why = line == null ? not?.English ?? Loc.N("Nobody can build that here") : Commons.Problem(l.Kind)?.English;
             // (a plot marked out in the meantime)
-            if (why == null && WallRoute.InTheWay(line, WorldLayout.Lots) != null) why = Loc.N("Something new stands in its way: try again");
+            if (why == null && WallRoute.InTheWay(line, WorldLayout.Lots.Where(x => !laidBy.Contains(x))) != null) why = Loc.N("Something new stands in its way: try again");
             Project p = null;
             if (why == null)
             {
-                p = Commons.Found(l.Kind, Commons.SiteOf(l.Kind, line), 0f, l.Owner, l.Name, world.Time.Day, line);
+ p = Commons.Found(l.Kind, Commons.SiteOf(l.Kind, line), 0f, l.Owner, l.Name, world.Time.Day, l.Plan.Result);
                 Set(p); Spread(p);
                 Tell("founded", p, l.Name);
             }

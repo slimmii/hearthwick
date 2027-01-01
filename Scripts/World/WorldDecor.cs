@@ -5,6 +5,7 @@
 // and bunting over the plaza.
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 using Hearthwick.Art;
 using Hearthwick.Building;
@@ -109,6 +110,8 @@ namespace Hearthwick.World
         const float PropClear = 0.4f;
         readonly Dictionary<(int, int, bool), List<PlanProp>> propChunks = new();
         readonly Dictionary<(int, int, bool), MeshInstance3D> propNodes = new();
+        /// <summary>Which of a chunk's props are left out (a plot, a town's wall).</summary>
+        readonly Dictionary<(int, int, bool), bool[]> propGone = new();
 
         void Props()
         {
@@ -128,7 +131,7 @@ namespace Hearthwick.World
                 var light = PropMeshes.Light(p.Id);
                 if (light != null) AddLight(xf * light.Offset, light);
             }
-            foreach (var key in propChunks.Keys) BuildPropChunk(key);
+            foreach (var key in propChunks.Keys) { var b = new MeshBuilder(); BuildProps(b, Standing(key, null)); PutPropChunk(key, b); }
             AddSeats();
         }
 
@@ -151,21 +154,41 @@ namespace Hearthwick.World
         Transform3D PropXf(PlanProp p) =>
             new(new Basis(Vector3.Up, p.Yaw).Scaled(Vector3.One * p.Scale), new Vector3(p.X, world.HF.Height(p.X, p.Z) + p.Lift - 0.02f, p.Z));
 
-        /// <summary>(Re)builds one chunk's merged prop mesh from the plan, standing on the ground as it is now.</summary>
-        void BuildPropChunk((int, int, bool) key)
+        /// <summary>A chunk's props as they are to stand now: where, whether in the snow, and which are left out (null: as they stand already).</summary>
+        List<(PlanProp P, Transform3D At, bool Snow)> Standing((int, int, bool) key, GroundChange ch)
         {
-            var b = new MeshBuilder();
-            int count = 0;
-            foreach (var p in propChunks[key])
+            var list = propChunks[key];
+            bool other = !propGone.TryGetValue(key, out var gone);
+            if (other) propGone[key] = gone = new bool[list.Count];
+            for (int i = 0; i < list.Count; i++)
             {
-                if (Plots.Covers(new P2(p.X, p.Z), PropClear)) continue;
-                PropMeshes.InSnow = WorldLayout.Snowy(new P2(p.X, p.Z));
-                using (b.PushXf(PropXf(p))) PropMeshes.Build(b, p.Id, p.Color, p.Seed);
-                count++;
+                var p = list[i];
+                bool covered = Plots.Covers(new P2(p.X, p.Z), PropClear);
+                if (covered != gone[i] || !covered && ch != null && Mathf.Abs(ch.Delta(p.X, p.Z)) > 1e-4f) other = true;
+                gone[i] = covered;
+            }
+            if (!other) return null;
+            var stand = new List<(PlanProp, Transform3D, bool)>();
+            for (int i = 0; i < list.Count; i++) if (!gone[i]) stand.Add((list[i], PropXf(list[i]), WorldLayout.Snowy(new P2(list[i].X, list[i].Z))));
+            return stand;
+        }
+
+        /// <summary>A chunk's merged prop mesh (any thread).</summary>
+        static void BuildProps(MeshBuilder b, List<(PlanProp P, Transform3D At, bool Snow)> stand)
+        {
+            foreach (var (p, at, snow) in stand)
+            {
+                PropMeshes.InSnow = snow;
+                using (b.PushXf(at)) PropMeshes.Build(b, p.Id, p.Color, p.Seed);
             }
             PropMeshes.InSnow = false;
+        }
+
+        /// <summary>Puts a chunk's mesh there, in place of the one it had.</summary>
+        void PutPropChunk((int, int, bool) key, MeshBuilder b)
+        {
             if (propNodes.Remove(key, out var old)) old.QueueFree();
-            if (count == 0) return;
+            if (b.VertexCount == 0) return;
             bool small = key.Item3;
             var mi = b.ToInstance($"props_{(small ? "small" : "big")}_{key.Item1}_{key.Item2}", shadows: !small);
             float r = small ? 110f : 180f;
@@ -174,17 +197,45 @@ namespace Hearthwick.World
             propNodes[key] = mi;
         }
 
+        /// <summary>The chunks made anew, a few at a time off the main thread, and put in one a frame (GroundWork).</summary>
+        IEnumerable<bool> RebuildProps(List<((int, int, bool) Key, List<(PlanProp P, Transform3D At, bool Snow)> Stand)> chunks)
+        {
+            static Task<MeshBuilder> Begin(List<(PlanProp P, Transform3D At, bool Snow)> stand) => Task.Run(() => { var b = MeshBuilder.Lent(); BuildProps(b, stand); return b.PrepareAll(); });
+            const int Ahead = 3;
+            var making = new Queue<Task<MeshBuilder>>();
+            int begun = 0;
+            foreach (var (key, _) in chunks)
+            {
+                while (begun < chunks.Count && making.Count < Ahead) making.Enqueue(Begin(chunks[begun++].Stand));
+                var t = making.Dequeue();
+                while (!t.IsCompleted) yield return false;
+                if (t.IsFaulted) { GD.PrintErr($"[decor] props {key}: {t.Exception?.InnerException}"); continue; }
+                PutPropChunk(key, t.Result);
+                t.Result.Release();
+                yield return false;
+            }
+        }
+
         /// <summary>A player's plot came or went: the props, fences, crops, their collision and lights follow the ground,
         /// and what is on the plot goes.</summary>
         void OnGroundChanged(GroundChange ch)
         {
+            var anew = new List<((int, int, bool) Key, List<(PlanProp P, Transform3D At, bool Snow)> Stand)>();
             foreach (var key in propChunks.Keys)
             {
                 float x0 = key.Item1 * PropChunk - WorldLayout.HalfSize, z0 = key.Item2 * PropChunk - WorldLayout.HalfSize;
-                if (ch.Overlaps(x0, z0, x0 + PropChunk, z0 + PropChunk)) BuildPropChunk(key);
+                if (ch.Overlaps(x0, z0, x0 + PropChunk, z0 + PropChunk) && Standing(key, ch) is { } stand) anew.Add((key, stand));
             }
-            inst.Adjust(ch, PropClear);
-            shapes.Adjust(ch, PropClear);
+            if (anew.Count > 0)
+            {
+                // (what one stands by first)
+                var eye = world.Player?.GlobalPosition ?? Vector3.Zero;
+                anew.Sort((a, b) => Off(a.Key).CompareTo(Off(b.Key)));
+                float Off((int, int, bool) k) => new Vector2((k.Item1 + 0.5f) * PropChunk - WorldLayout.HalfSize - eye.X, (k.Item2 + 0.5f) * PropChunk - WorldLayout.HalfSize - eye.Z).LengthSquared();
+                GroundWork.Add(RebuildProps(anew));
+            }
+            GroundWork.Add(inst.Adjust(ch, PropClear));
+            GroundWork.Add(shapes.Adjust(ch, PropClear));
             AddSeats();
             foreach (var l in lights)
             {

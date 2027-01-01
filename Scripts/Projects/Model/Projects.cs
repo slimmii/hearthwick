@@ -173,8 +173,9 @@ namespace Hearthwick.Projects.Model
             ["givers"] = new JsonArray(Givers.Select(g => (JsonNode)new JsonObject { ["key"] = g.Key, ["name"] = g.Name, ["n"] = g.Coins }).ToArray()),
         };
 
-        /// <summary>Null when it is of a kind this version does not know.</summary>
-        public static Project FromJson(JsonNode n)
+        /// <summary>Null when it is of a kind this version does not know. known: how its wall goes up, if it is there already (it never changes,
+        /// and is some work to think out: not at every coin somebody gives).</summary>
+        public static Project FromJson(JsonNode n, WallPlan known = null)
         {
             if (n is not JsonObject o || ProjectKinds.Get((string)o["kind"]) is not { } kind || (string)o["id"] is not { Length: > 0 } id) return null;
             var p = new Project
@@ -185,9 +186,13 @@ namespace Hearthwick.Projects.Model
             };
             if (kind.Town != null)
             {
-                if (TownWall.FromJson(o["wall"]) is not { } line) return null;
-                p.Wall = new WallPlan(line);
-                p.Site = Commons.SiteOf(kind, line);
+                if (known == null)
+                {
+                    if (TownWall.FromJson(o["wall"]) is not { } line) return null;
+                    known = new WallPlan(line);
+                }
+                p.Wall = known;
+                p.Site = Commons.SiteOf(kind, known.Line);
             }
             p.Site.Id = id;
             foreach (var g in o["givers"] as JsonArray ?? new JsonArray())
@@ -238,10 +243,10 @@ namespace Hearthwick.Projects.Model
         }
 
         /// <summary>Founds one (whoever does puts in the first stone).</summary>
-        public Project Found(ProjectKind k, LotSite site, float pad, string key, string name, int day, TownWall wall = null)
+        public Project Found(ProjectKind k, LotSite site, float pad, string key, string name, int day, WallPlan wall = null)
         {
             while (Get("project_" + next) != null) next++;
-            var p = new Project { Id = "project_" + next++, Kind = k, Site = site, Pad = pad, Cost = CostOf(k), Founder = key, FounderName = name, Day = day, Wall = wall == null ? null : new WallPlan(wall) };
+            var p = new Project { Id = "project_" + next++, Kind = k, Site = site, Pad = pad, Cost = CostOf(k), Founder = key, FounderName = name, Day = day, Wall = wall };
             site.Id = p.Id;
             All.Add(p);
             Give(p, key, name, k.First, day);
@@ -284,7 +289,7 @@ namespace Hearthwick.Projects.Model
 
         public JsonObject ToJson() => new() { ["v"] = 1, ["next"] = next, ["all"] = new JsonArray(All.Select(p => (JsonNode)p.ToJson()).ToArray()) };
 
-        public static List<Project> Read(JsonNode n) => (n?["all"] as JsonArray ?? new JsonArray()).Select(Project.FromJson).Where(p => p != null).ToList();
+        public static List<Project> Read(JsonNode n) => (n?["all"] as JsonArray ?? new JsonArray()).Select(x => Project.FromJson(x)).Where(p => p != null).ToList();
         public void Next(JsonNode n) => next = Math.Max(1, (int?)n?["next"] ?? 1);
         public void Clear() { All.Clear(); next = 1; }
     }

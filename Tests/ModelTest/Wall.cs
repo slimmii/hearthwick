@@ -96,7 +96,7 @@ static partial class Program
         Check(plan.Parts.Select(p => p.Name.English).Distinct().Count() == plan.Parts.Count && plan.Steps.All(s => !s.Name.English.Contains('{')), "every part has a name of its own");
         var k = ProjectKinds.Get(ProjectKinds.Wall);
         var c = new Commons();
-        var p = c.Found(k, Commons.SiteOf(k, w), w.Posts[0].Road, "a", "Ann", 2, w);
+        var p = c.Found(k, Commons.SiteOf(k, w), w.Posts[0].Road, "a", "Ann", 2, new WallPlan(w));
         Check(p.Cost == 100000 && p.Paid == k.First && plan.Done(p.Share) > 0 && p.Next?.Piece.English != null && p.Ahead != null && c.Problem(k) != null, "founded, something stands at once and it says what comes");
         int was = p.Next.Value.Coins; string next = p.Next.Value.Piece.English;
         c.Give(p, "b", "Ben", was, 2);

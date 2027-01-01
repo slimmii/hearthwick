@@ -81,7 +81,7 @@ namespace Hearthwick.UI
         {
             var halls = Halls;
             int page = Screen.Page;
-            train.Visible = ringing = false;
+            train.Modulate = Colors.Transparent; ringing = false;
             bool due = since >= PlanEvery;
             // (asked for every frame till there is one: asking is what gets it painted, a picture takes some frames)
             if (due || plan == null || laid.Page != page) plan = halls?.MapPlan(page);
@@ -94,14 +94,14 @@ namespace Hearthwick.UI
                 board = new Rect2((vp.X - size.X) * 0.5f, PlanTop + (vp.Y - PlanTop - PlanFoot - size.Y) * 0.5f, size.X, size.Y);
                 places.Clear(); people.Clear();
                 placed = 0; due = true;
-                marksLayer.QueueRedraw();
+                Again(marksLayer);
             }
-            if (plan == null) { you.Visible = false; Legend(Array.Empty<string>(), 0f); return; }
+            if (plan == null) { you.Modulate = Colors.Transparent; Legend(Array.Empty<string>(), 0f); return; }
 
             var pl = Screen.World.Player;
             var pm = Of(pl.Here);
             hereToo = halls.OnPage(page, pl.Here);
-            you.Visible = hereToo;
+            you.Modulate = hereToo ? Colors.White : Colors.Transparent;
             if (hereToo) you.Transform = MinimapPiece.Toward(Way(-Mathf.Sin(pl.Facing), -Mathf.Cos(pl.Facing)).Normalized(), pm);
             if (!due) { foreach (var x in places) Ringed(x); return; }
             since = 0;
@@ -112,7 +112,7 @@ namespace Hearthwick.UI
             foreach (var x in places) { there.Add(x); Ringed(x); }
             there.Add(halls.Pictured);
             int now = there.ToHashCode();
-            if (now != placed) { placed = now; sheetLayer.QueueRedraw(); }
+            if (now != placed) { placed = now; Again(sheetLayer); }
 
             // the other players who are on this page, and you
             people.Clear();

@@ -27,6 +27,10 @@ namespace Hearthwick.Records
             return m;
         }
 
+        static Material[] ready;
+        /// <summary>Reads the light's shader and has it made ready for the card, before anybody rides (some 20 ms).</summary>
+        public static void Prepare() => ready ??= new Material[] { Of(0, Gold, 1f), Of(1, Gold, 1f), Of(2, Gold, 1f) };
+
         static MeshInstance3D Made(string name, Mesh mesh, Material m, Vector3 at) => new() { Name = name, Mesh = mesh, MaterialOverride = m, Position = at, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 
         public static MeshInstance3D Disc(string name, int kind, float half) =>

@@ -722,7 +722,9 @@ namespace Hearthwick.Journal
         readonly Queue<(Noted N, bool Hold)> queue = new();
         Noted cur; bool showing, hold;
         float t, leaving = -1f;
-        Pencil pen;
+        /// <summary>What is written on it, made off the main thread (some twenty milliseconds of strokes), and the one that is hung up.</summary>
+        System.Threading.Tasks.Task<Pencil.Drawn> writing;
+        Pencil.Drawn drawn;
         UI.MinimapPiece slip;
         Inked ink;
         float u = 1f;
@@ -731,11 +733,25 @@ namespace Hearthwick.Journal
         {
             MouseFilter = MouseFilterEnum.Ignore;
             AddChild(slip = new UI.MinimapPiece { Name = "Slip", Paint = PaintSlip, Visible = false });
-            slip.AddChild(ink = new Inked { Name = "Ink", Paint = PaintInk });
-            pen = new Pencil(ink);
+            slip.AddChild(ink = new Inked { Name = "Ink", Paint = on => { if (showing && drawn != null) { drawn.Hand(on); ink.Painted = true; } } });
         }
 
-        void Again() { ink.Painted = false; ink.Lead = 0f; slip.QueueRedraw(); ink.QueueRedraw(); }
+        void Again()
+        {
+            ink.Painted = false; ink.Lead = 0f; drawn = null;
+            writing = Write();
+            slip.QueueRedraw(); ink.QueueRedraw();
+        }
+
+        /// <summary>It is written: on to the slip (the pencil is not there yet: the slip is still sliding in).</summary>
+        void Written()
+        {
+            if (writing is not { IsCompleted: true } t) return;
+            writing = null;
+            if (t.IsFaulted) { GD.PrintErr($"[journal] a slip: {t.Exception?.InnerException}"); return; }
+            drawn = t.Result;
+            ink.QueueRedraw();
+        }
 
         /// <summary>The book is open: it shows what is new itself, so the slips stay away meanwhile (the one held for a fish
         /// in hand comes back when the book shuts).</summary>
@@ -771,6 +787,7 @@ namespace Hearthwick.Journal
         {
             if (bookOpen) { if (!hold) showing = false; queue.Clear(); return; }
             if (!showing) { slip.Visible = false; return; }
+            Written();
             t += (float)delta;
             if (leaving < 0f && !hold && t > Stay) leaving = 0f;
             if (leaving >= 0f)
@@ -817,14 +834,13 @@ namespace Hearthwick.Journal
             on.DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
         }
 
-        void PaintInk(UI.MinimapPiece on)
+        /// <summary>What is written and drawn on the slip: the words here, the strokes off the main thread.</summary>
+        System.Threading.Tasks.Task<Pencil.Drawn> Write()
         {
-            if (!showing) return;
             var e = cur.Entry;
+            float u = this.u;
             bool fish = e.Kind == JournalBook.Fish;
             float w = Wide, h = High;
-            pen.Scale = u;
-            pen.Begin();
             Vector2 D(float x, float y) => new Vector2(x, y) * u;
             int seed = 7000 + Math.Abs((e.Kind + e.Id).GetHashCode() % 5000);
             string head = e.Kind switch
@@ -838,13 +854,11 @@ namespace Hearthwick.Journal
                 JournalBook.Rune => Loc.T("a rune woke!"),
                 _ => Loc.T("for my journal:"),
             };
-            pen.Text(head, D(18f, 34f), 15f * u, cur.New || e.Kind != JournalBook.Fish ? Red : Soft, 1.7f, seed);
+            var headInk = cur.New || e.Kind != JournalBook.Fish ? Red : Soft;
             var box = fish ? new Rect2(D(40f, 44f), D(220f, 110f)) : new Rect2(D(92f, 42f), D(116f, 116f));
-            Doodles.Entry(pen, e, box, seed + 1);
             string name = JournalScreen.NameOf(e);
             float big = 21f;
             while (big > 12f && Pencil.Measure(name, big) > w - 24f) big -= 0.5f;
-            pen.TextCentred(name, D(w * 0.5f, h - 52f), big * u, Lead, 2f, seed + 2);
             string line = e.Kind switch
             {
                 JournalBook.Fish => cur.Record ? Loc.F("{0} cm  - my biggest yet!", (int)MathF.Round(cur.Size))
@@ -869,10 +883,19 @@ namespace Hearthwick.Journal
             };
             float size = 13.5f;
             while (size > 9.5f && Pencil.Measure(line, size) > w - 24f) size -= 0.5f;
-            pen.TextCentred(line, D(w * 0.5f, h - 26f), size * u, fish && cur.Record ? Red : Soft, 1.45f, seed + 3);
-            pen.Text(GameInput.KeyName(JournalFeature.Action), D(w - 30f, 26f), 11f * u, Soft, 1.3f, seed + 4);
-            pen.Flush();
-            ink.Painted = true;
+            var lineInk = fish && cur.Record ? Red : Soft;
+            string key = GameInput.KeyName(JournalFeature.Action);
+            return System.Threading.Tasks.Task.Run(() =>
+            {
+                var pen = new Pencil(null) { Scale = u };
+                pen.Begin();
+                pen.Text(head, D(18f, 34f), 15f * u, headInk, 1.7f, seed);
+                Doodles.Entry(pen, e, box, seed + 1);
+                pen.TextCentred(name, D(w * 0.5f, h - 52f), big * u, Lead, 2f, seed + 2);
+                pen.TextCentred(line, D(w * 0.5f, h - 26f), size * u, lineInk, 1.45f, seed + 3);
+                pen.Text(key, D(w - 30f, 26f), 11f * u, Soft, 1.3f, seed + 4);
+                return pen.Take();
+            });
         }
     }
 
