@@ -230,6 +230,7 @@ static partial class Program
             return bad == 0 ? 0 : 1;
         }
         if (args.Contains("--carriages")) return CarriageYards(args, seed);
+        if (args.Contains("--records")) return RecordPlaces(args, seed);
         if (args.Contains("--friends"))
         {
             // the town shops: one in every town, where, what they sell, and what is wrong with them
@@ -421,6 +422,7 @@ static partial class Program
         MarketChecks();
         FriendChecks();
         CarriageChecks();
+        RecordChecks();
         MoonChecks();
         SwapChecks();
         NotebookChecks();

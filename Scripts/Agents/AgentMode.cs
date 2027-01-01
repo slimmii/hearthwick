@@ -44,7 +44,7 @@ namespace Hearthwick.Agents
             "ui_list", "ui_click", "pointer", "plot_mode", "plot_pointer", "build_pointer", "build_tool", "sky_debug",
             "snowfall", "weather", "footprints", "world_perf", "planes_check", "wedge_check", "hitches", "graphics", "journal_note", "journal_open", "bag_put", "bag_open", "trade_open", "crystal_state", "shack", "hold", "halls", "nereids", "sea_places", "sea_life", "cave_go", "resident_nav",
             "net_host", "net_join", "net_leave", "agents_open", "agents_close", "agents_state", "pets_open", "boat_home",
-            "shop_open", "carriage_open", "friend_note", "moon", "store_open", "project_view",
+            "shop_open", "carriage_open", "friend_note", "moon", "store_open", "project_view", "record_view",
         };
 
         /// <summary>Arguments an agent may not pass, and why.</summary>
@@ -87,6 +87,7 @@ namespace Hearthwick.Agents
             ["carriage_keep"] = new[] { ("go", "walk to the yard yourself (walk_to cartwright)") },
             ["carriage_hitch"] = new[] { ("go", "walk up to the carriage yourself (carriage_list gives where it is)") },
             ["carriage_board"] = new[] { ("go", "walk up to the carriage yourself (carriage_list gives where it is)") },
+            ["record_start"] = new[] { ("go", "walk to the record keeper yourself (walk_to records)") },
             ["use_object"] = new[] { ("go", "leave go out: you walk up to it by yourself"), ("page", "the page is for the eye: pass to, text or item") },
             ["rune_list"] = new[] { ("all", "the stones you were not told of are for finding: rune_list says where to look") },
         };
@@ -112,7 +113,7 @@ namespace Hearthwick.Agents
             "snowman_list", "snowball_roll", "snowball_carry", "snowball_put", "snowman_decorate",
             "hop_list", "hop_act",
             "friend_list", "use_list", "shop_list", "shop_buy", "cook_state", "spring_list", "project_list", "project_found",
-            "player_trade_offer", "player_trade_agree", "player_trade_close", "respawn", "carriage_list", "carriage_leave",
+            "player_trade_offer", "player_trade_agree", "player_trade_close", "respawn", "carriage_list", "carriage_leave", "record_list", "record_leave",
         };
 
         public static bool Visible(string tool) => !Fair || !Hidden.Contains(tool);

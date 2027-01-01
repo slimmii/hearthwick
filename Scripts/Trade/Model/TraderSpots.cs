@@ -116,6 +116,14 @@ namespace Hearthwick.Trade.Model
         /// door as there is room.</summary>
         static TraderSpot Home(Heightfield hf) => Along(hf, "tavern");
 
+        /// <summary>What stands on and round Hearthwick's plaza already (World/WorldDressing.Plaza, the plaza's corners of
+        /// WorldPlan.Places), in the world.</summary>
+        internal static readonly (P2 C, float R)[] HomeFixtures =
+        {
+            (default, 1.6f), (new(-7.5f, 6.5f), 1.7f), (new(-9.5f, 3.6f), 0.6f), (new(-9f, 2.2f), 0.6f), (new(6.5f, 6.5f), 1.4f), (new(-6.5f, -6.5f), 1.4f), (new(6.8f, -6.5f), 1.4f),
+            (new(-8.4f, 10.4f), 2.4f), (new(8.4f, 10.4f), 1.2f), (new(-8.4f, -10.2f), 2.2f), (new(8.2f, -10.4f), 1.2f), (new(10.8f, 5.6f), 1f), (new(-12.4f, -3.6f), 0.6f), (new(9.6f, -2.2f), 0.5f),
+        };
+
         /// <summary>In Hearthwick: along the King's Road, its counter to the road, as near the door of a lot as there is
         /// room, clear of what stands there already (also: circles in the world, as Footprints).</summary>
         internal static TraderSpot Along(Heightfield hf, string lot, IEnumerable<(P2 C, float R)> also = null)
@@ -125,12 +133,7 @@ namespace Hearthwick.Trade.Model
             if (inn == null) return null;
             var door = WalkLines.FrontOf(inn, 2.5f);
             var lines = WalkLines.Of(t);
-            // what stands there already (World/WorldDressing.Plaza, the plaza's corners of WorldPlan.Places)
-            var fixd = new List<(P2 C, float R)>
-            {
-                (default, 1.6f), (new(-7.5f, 6.5f), 1.7f), (new(-9.5f, 3.6f), 0.6f), (new(-9f, 2.2f), 0.6f), (new(6.5f, 6.5f), 1.4f), (new(-6.5f, -6.5f), 1.4f), (new(6.8f, -6.5f), 1.4f),
-                (new(-8.4f, 10.4f), 2.4f), (new(8.4f, 10.4f), 1.2f), (new(-8.4f, -10.2f), 2.2f), (new(8.2f, -10.4f), 1.2f), (new(10.8f, 5.6f), 1f), (new(-12.4f, -3.6f), 0.6f), (new(9.6f, -2.2f), 0.5f),
-            };
+            var fixd = new List<(P2 C, float R)>(HomeFixtures);
             foreach (var l in RoadLamps.Spots()) fixd.Add((l, 0.5f));
             if (also != null) foreach (var (c, r) in also) if ((c - door).Length < 60f) fixd.Add((c, r + 0.6f));
             TraderSpot best = null;

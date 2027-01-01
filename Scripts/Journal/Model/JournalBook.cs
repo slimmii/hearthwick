@@ -273,6 +273,9 @@ namespace Hearthwick.Journal
             All.Add(new Deed { Id = "carriage", Name = Loc.N("At the reins"), How = Loc.N("Drove a carriage from its box."), Doodle = "carriage_box" });
             All.Add(new Deed { Id = "carriage_ride", Name = Loc.N("Room for one more"), How = Loc.N("Rode along in a carriage behind its driver."), Doodle = "carriage" });
             All.Add(new Deed { Id = "carriage_song", Name = Loc.N("A song on the road"), How = Loc.N("Played the guitar in a rolling carriage."), Doodle = "carriage_song" });
+            All.Add(new Deed { Id = "record_try", Name = Loc.N("A noble steed"), How = Loc.N("Rode off on Argent to take a record."), Doodle = "steed" });
+            All.Add(new Deed { Id = "record_tour", Name = Loc.N("The Tour of the Towns"), How = Loc.N("Rode through the ring in every town, and back to Osric."), Doodle = "gold_ring" });
+            All.Add(new Deed { Id = "record_held", Name = Loc.N("The fastest of all"), How = Loc.N("Held a record in Osric's book."), Doodle = "record_cup" });
             All.Add(new Deed { Id = "first_sale", Name = Loc.N("Open for business"), How = Loc.N("Sold something to a trader."), Doodle = "coin" });
             All.Add(new Deed { Id = "wanted", Name = Loc.N("Just in time"), How = Loc.N("Brought a trader what the notice boards asked for."), Doodle = "notice" });
             All.Add(new Deed { Id = "full_purse", Name = Loc.N("A heavy purse"), How = Loc.N("Had a thousand coins at once."), Doodle = "purse" });

@@ -55,10 +55,10 @@ namespace Hearthwick.Ambient
         static MeshBuilder MakeHorse(HorseLook look)
         {
             Color coat = look.CoatC, mane = look.ManeC, white = Palette.White, dark = coat.Darkened(0.35f);
-            bool pinto = look.Pattern == "pinto", dapple = look.Pattern == "dapple", blaze = look.Pattern == "blaze", socks = look.Pattern == "socks";
-            var hoof = dark.Darkened(0.3f);
-            var points = look.Pattern is "solid" or "dapple" ? coat.Darkened(0.28f) : coat;     // (its legs and muzzle run darker)
-            var muzzle = blaze ? white : coat.Lerp(C("#d8b7a6"), 0.45f);
+            bool pinto = look.Pattern == "pinto", dapple = look.Pattern == "dapple", blaze = look.Pattern == "blaze", socks = look.Pattern == "socks", noble = look.Noble;
+            var hoof = noble ? Palette.Hex("#e0b04a") : dark.Darkened(0.3f);
+            var points = noble ? C("#c3c8d3") : look.Pattern is "solid" or "dapple" ? coat.Darkened(0.28f) : coat;     // (its legs and muzzle run darker)
+            var muzzle = noble ? C("#d9c6c4") : blaze ? white : coat.Lerp(C("#d8b7a6"), 0.45f);
             var rnd = new Random(look.Coat * 31 + look.Mane * 7 + 5);
             Color Hair(float k) => Tone(mane, k);
             bool Sock(int leg) => socks || pinto && leg % 2 == 0;
@@ -72,7 +72,7 @@ namespace Hearthwick.Ambient
                 patches.Add((V(Rf(rnd, -0.1f, 0.1f), 1.62f, -0.82f), 0.17f));
             }
             var spots = new List<(Vector3 At, float R)>();
-            if (dapple)
+            if (dapple || noble)
                 for (int i = 0; i < 120; i++)
                 {
                     float z = Mathf.Lerp(-0.5f, 0.75f, Hs(i, 1)), y = Mathf.Lerp(0.86f, 1.36f, Hs(i, 2));
@@ -93,7 +93,7 @@ namespace Hearthwick.Ambient
                 {
                     if (at.X * p.X <= 0f) continue;
                     float d = (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z);
-                    if (d < r * r) { c = c.Lerp(coat.Lightened(0.4f), 0.7f * Step01(1.7f * (1f - Mathf.Sqrt(d) / r))); break; }
+                    if (d < r * r) { c = c.Lerp(noble ? C("#d3d6e0") : coat.Lightened(0.4f), 0.7f * Step01(1.7f * (1f - Mathf.Sqrt(d) / r))); break; }
                 }
                 if (p.Y < 0.5f)
                 {
@@ -127,7 +127,7 @@ namespace Hearthwick.Ambient
                         float a = Mathf.Tau * j / 16f, cs = Mathf.Cos(a);
                         g[i, j] = q + V(Mathf.Sin(a) * rs[i] * 0.92f, ys[i], ds[i] - cs * rs[i] * (cs > 0f ? 1.12f : 0.92f));
                     }
-                using (hb.Of(Finish.Leather)) hb.Grid(g, hoof, true, (i, j) => i is 1 or 2 ? hoof.Lightened(0.22f) : i > 3 ? hoof.Darkened(0.2f) : hoof);
+                using (hb.Of(noble ? Finish.Metal : Finish.Leather)) hb.Grid(g, hoof, true, (i, j) => i is 1 or 2 ? hoof.Lightened(0.22f) : i > 3 ? hoof.Darkened(0.2f) : hoof);
                 var hair = Sock(l) ? white : mane.Lerp(points, 0.5f);
                 int rows = Rich ? 3 : 1, n = Rich ? 11 : 7;
                 for (int r = 0; r < rows; r++)
@@ -148,25 +148,28 @@ namespace Hearthwick.Ambient
                 depth = Mathf.Lerp(p[3], q[3], f); wide = Mathf.Lerp(p[2], q[2], f);
                 return V(0, Mathf.Lerp(p[0], q[0], f), Mathf.Lerp(p[1], q[1], f));
             }
-            int locks = Rich ? 15 : 8;
+            int locks = noble ? (Rich ? 19 : 10) : Rich ? 15 : 8;     // (the noble steed's falls long and full)
+            float fall = noble ? 1.22f : 1f, loose = noble ? 1.8f : 1f;
             for (int layer = 0; layer < 3; layer++)
                 for (int k = 0; k < locks; k++)
                 {
-                    int q = layer * 40 + k; float t = 0.16f + 0.88f * (k + 0.33f * layer) / locks, sx = layer == 2 && k % 2 == 0 ? -1f : 1f, turn = (layer == 2 ? 0.8f : 1.75f - 0.3f * layer) * (0.8f + 0.35f * Hs(q)), slip = 0.1f + 0.12f * Hs(q, 2);
+                    int q = layer * 40 + k; float t = 0.16f + 0.88f * (k + 0.33f * layer) / locks, sx = layer == 2 && k % 2 == 0 ? -1f : 1f, turn = (layer == 2 ? 0.8f : 1.75f - 0.3f * layer) * fall * (0.8f + 0.35f * Hs(q)), slip = 0.1f + 0.12f * Hs(q, 2);
                     var pts = new Vector3[5]; var ups = new Vector3[5];
                     for (int i = 0; i < 5; i++)
                     {
                         float f = i / 4f, th = -0.12f * sx + turn * f * sx + (Hs(q, 3) - 0.5f) * 0.2f * f;
                         var c = At(t - slip * f, out var crest, out float depth, out float wide);
                         ups[i] = (crest * Mathf.Cos(th) + Vector3.Right * Mathf.Sin(th)).Normalized();
-                        pts[i] = c + crest * (Mathf.Cos(th) * depth) + V(Mathf.Sin(th) * wide * 1.02f, 0f, 0f) + ups[i] * (0.008f + 0.011f * layer + 0.016f * Mathf.Sin(Mathf.Pi * f) + 0.02f * f * f);
+                        pts[i] = c + crest * (Mathf.Cos(th) * depth) + V(Mathf.Sin(th) * wide * 1.02f, 0f, 0f) + ups[i] * (0.008f + 0.011f * layer + loose * (0.016f * Mathf.Sin(Mathf.Pi * f) + 0.02f * f * f));
                     }
                     float w = Rich ? 0.04f : 0.07f;
                     hb.Sweep(pts, new[] { w * 0.55f, w, w * 0.95f, w * 0.62f, 0f }, new[] { 0.02f, 0.024f, 0.02f, 0.013f, 0f }, Hair((Hs(q, 1) - 0.5f) * 0.16f), Rich ? 6 : 4, ups, 2f, false, (r, m) => Hair((Hs(q, 1) - 0.5f) * 0.16f - 0.1f + 0.16f * (r / 4f) + 0.03f * layer));
+                    if (noble && Rich && layer == 1 && k % 3 == 1)      // (a gold bead on it here and there)
+                        using (hb.Of(Finish.Metal)) foreach (float f in new[] { 0f, 0.028f }) hb.Sphere(pts[2] + ups[2] * 0.022f + (pts[3] - pts[2]).Normalized() * f, 0.02f, Palette.Gold, 5, 8);
                     Vector3 root = pts[0]; float len = root.DistanceTo(pts[4]);
                     hb.Skin(p => ManeBones(p, p.DistanceTo(root) / len));
                 }
-            if (look.Tack)       // a rosette of ribbon in the mane
+            if (look.Tack && !noble)       // a rosette of ribbon in the mane
             {
                 var c = At(0.78f, out var crest, out float d, out _);
                 using (hb.Of(Finish.Cloth)) for (int k = 0; k < 6; k++) { float a = Mathf.Tau * k / 6f; hb.Ellipsoid(c + crest * d * 0.92f + V(0.1f, 0f, 0) + V(0, Mathf.Cos(a), Mathf.Sin(a)) * 0.026f, V(0.012f, 0.02f, 0.02f), look.SaddleC, 4, 7); }
@@ -195,10 +198,10 @@ namespace Hearthwick.Ambient
             foreach (float s in Sides)
             {
                 Nostril(hb, skull, 1.015f, 0.25f - s * 0.135f, s, 0.027f, muzzle.Darkened(0.14f), C("#33272a"));
-                Eye(hb, V(s * 0.17f, 0.088f, -0.208f), V(s, 0.12f, -0.5f), 0.053f, look.Coat % 4 == 3 ? C("#5f86a8") : C("#5a3520"), coat.Darkened(0.22f), 1.12f, false, 0.12f);
+                Eye(hb, V(s * 0.17f, 0.088f, -0.208f), V(s, 0.12f, -0.5f), 0.053f, noble ? C("#33518f") : look.Coat % 4 == 3 ? C("#5f86a8") : C("#5a3520"), coat.Darkened(0.22f), 1.12f, false, 0.12f);
             }
             // the forelock, falling between the ears down the brow
-            int fl = Rich ? 11 : 6;
+            int fl = noble ? 0 : Rich ? 11 : 6;     // (the chamfron lies there)
             for (int k = 0; k < fl; k++)
             {
                 float q = k / (fl - 1f) - 0.5f, len = 0.5f * (0.75f + 0.45f * Hs(k, 5)) * (1f - 0.5f * Mathf.Abs(q));
@@ -213,7 +216,8 @@ namespace Hearthwick.Ambient
             }
             if (look.Tack)
             {
-                var leather = Strapping;
+                var leather = noble ? look.SaddleC : Strapping;
+                if (noble) Chamfron(hb, skull);
                 using (hb.Of(Finish.Leather))
                 {
                     Band(hb, skull, 0.66f, 0.03f, 0f, 1f, 0.01f, leather);                       // the noseband
@@ -235,7 +239,7 @@ namespace Hearthwick.Ambient
                         hb.Tube(ring, 0.0065f, Palette.Gold, 5, false);
                         var (p2, n2, _) = skull.On(0.2f, s < 0 ? 0.03f : 0.47f); hb.Ellipsoid(p2 + n2 * 0.01f, V(0.012f, 0.024f, 0.024f), Palette.Gold, 5, 9);
                     }
-                using (hb.Of(Finish.Metal)) for (int k = 0; k < 5; k++) { var (p, n, _) = skull.On(0.2f, 0.25f + (k - 2) * 0.045f); hb.Sphere(p + n * 0.011f, 0.0085f, Palette.Gold, 4, 6); }
+                if (!noble) using (hb.Of(Finish.Metal)) for (int k = 0; k < 5; k++) { var (p, n, _) = skull.On(0.2f, 0.25f + (k - 2) * 0.045f); hb.Sphere(p + n * 0.011f, 0.0085f, Palette.Gold, 4, 6); }
             }
             hb.Skin(HorseFrame.Head);
             foreach (float s in Sides)
@@ -258,12 +262,13 @@ namespace Hearthwick.Ambient
                 for (int k = 0; k < n; k++)
                 {
                     float a = Mathf.Tau * (k + 0.5f * (i % 2)) / n; int q = i * 7 + k; var o = (Vector3.Right * Mathf.Cos(a) + u * Mathf.Sin(a)).Normalized();
-                    Lock(hb, tps[i] + o * tw[i] * 0.75f, o, t, (i > 11 ? 0.3f : 0.36f) * (0.8f + 0.4f * Hs(q)), Rich ? 0.044f : 0.07f, 0.024f, Hair((Hs(q, 1) - 0.5f) * 0.16f), null, 0.06f, (Hs(q, 2) - 0.5f) * 0.45f);
+                    Lock(hb, tps[i] + o * tw[i] * 0.75f, o, t, (i > 11 ? 0.3f : 0.36f) * (noble ? 1.35f : 1f) * (0.8f + 0.4f * Hs(q)), Rich ? 0.044f : 0.07f, 0.024f, Hair((Hs(q, 1) - 0.5f) * 0.16f), null, 0.06f, (Hs(q, 2) - 0.5f) * 0.45f);
                 }
             }
             hb.Skin(TailBones);
-            if (look.Tack) using (hb.PushXf(V(0, HorseBack.Up, 0))) Saddlery(hb, new HorseBack(), look.SaddleC);
-            if (look.Tack) Reins(hb);
+            if (look.Tack && noble) NobleTack(hb);
+            else if (look.Tack) using (hb.PushXf(V(0, HorseBack.Up, 0))) Saddlery(hb, new HorseBack(), look.SaddleC);
+            if (look.Tack) Reins(hb, noble ? look.SaddleC : Strapping);
             return hb;
         }
 
@@ -402,10 +407,10 @@ namespace Hearthwick.Ambient
         }
 
         /// <summary>The reins as they lie on its neck, from the bit to where a rider picks them up, and over it to the other side.</summary>
-        static void Reins(MeshBuilder b)
+        static void Reins(MeshBuilder b, Color leather)
         {
             const int n = HorseFrame.ReinJoints;
-            var strap = Strapping.Darkened(0.15f);
+            var strap = leather.Darkened(0.15f);
             for (int side = 0; side < 2; side++)
             {
                 var pts = new Vector3[n]; var ups = new Vector3[n]; var w = new float[n]; var d = new float[n];

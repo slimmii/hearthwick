@@ -161,12 +161,12 @@ namespace Hearthwick.Player
         {
             Watch(h.GlobalPosition, dt);
             if (!On) return (0f, null);
-            float top = slow ? Horse.WalkSpeed : Fast ? Horse.GallopSpeed : Horse.CanterSpeed, keys = side;
+            float top = slow ? Horse.WalkSpeed : Fast ? h.Gallop : h.Canter, keys = side;
             if (Along(h.GlobalPosition, h.Yaw, h.MoveSpeed, true, ref side, dt) is not Vector3 to)
                 return (On ? top : 0f, side == keys ? null : 0f);
             var d = to - h.GlobalPosition;
             float diff = Mathf.AngleDifference(h.Yaw, Mathf.Atan2(-d.X, -d.Z));
-            return (AutoPace.Horse(way, top, diff), AutoPace.Rein(diff, h.MoveSpeed / Horse.GallopSpeed));
+            return (AutoPace.Horse(way, top, diff), AutoPace.Rein(diff, h.MoveSpeed / h.Gallop));
         }
 
         // ---- what the player is told

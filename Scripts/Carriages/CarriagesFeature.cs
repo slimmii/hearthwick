@@ -340,6 +340,7 @@ namespace Hearthwick.Carriages
         /// <summary>Why a horse cannot be hitched to a carriage now (English, Loc.N), or null.</summary>
         public string HitchProblem(Carriage c, Horse h)
         {
+            if (h is { Steed: true }) return Loc.N("A steed like that draws no carriage");
             if (Book.HitchProblem(c.Entry, h?.Id, Me) is string why) return why;
             if (h == null) return Loc.N("You have no horse near here. Whistle for it first");
             if (h.Puppet || h.Rider != null && h.Rider != world.Player) return Loc.N("Somebody rides that horse");

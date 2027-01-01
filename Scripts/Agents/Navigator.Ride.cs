@@ -47,12 +47,12 @@ namespace Hearthwick.Agents
             // (no point to head for while the way is worked out: it stands, turning to where it is to go)
             var d = (next ?? Goal) - me;
             float diff = Mathf.AngleDifference(horse.Yaw, Mathf.Atan2(-d.X, -d.Z)), off = Mathf.Abs(diff);
-            float want = next == null ? 0f : pace switch { Pace.Walk => Horse.WalkSpeed, Pace.Sprint => Horse.GallopSpeed, _ => Horse.CanterSpeed };
+            float want = next == null ? 0f : pace switch { Pace.Walk => Horse.WalkSpeed, Pace.Sprint => horse.Gallop, _ => horse.Canter };
             if (off > 1f) want = 0f;
             else if (off > 0.5f) want = Math.Min(want, Horse.WalkSpeed);
             else if (off > 0.2f) want = Math.Min(want, Horse.TrotSpeed);
             // the reins in before a corner, and for the last stretch (it slows down by 8 m/s a second)
-            float corner = ride.Bend > 1f ? Horse.WalkSpeed : ride.Bend > 0.4f ? Horse.TrotSpeed : Horse.GallopSpeed;
+            float corner = ride.Bend > 1f ? Horse.WalkSpeed : ride.Bend > 0.4f ? Horse.TrotSpeed : horse.Gallop;
             want = Math.Min(want, MathF.Sqrt(corner * corner + 2f * 6f * Math.Max(0f, ride.ToNext - 1.5f)));
             want = Math.Min(want, MathF.Sqrt(Horse.WalkSpeed * Horse.WalkSpeed + 2f * 6f * Math.Max(0f, left - RideWithin)));
 
@@ -63,7 +63,7 @@ namespace Hearthwick.Agents
             bool on = want > 0.1f && speed < want + 0.3f;
             Hold(GameInput.Forward, on ? 1f : 0f);
             Hold(GameInput.Walk, on && want <= Horse.WalkSpeed + 0.1f ? 1f : 0f);
-            Hold(GameInput.Sprint, on && want > Horse.CanterSpeed + 0.5f ? 1f : 0f);
+            Hold(GameInput.Sprint, on && want > horse.Canter + 0.5f ? 1f : 0f);
             urged = want > 0.1f;
             if (ride.Hop) { Input.ActionPress(Names.Of(GameInput.Jump)); jumpHeld = true; }
         }

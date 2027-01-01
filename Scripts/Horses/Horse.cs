@@ -19,7 +19,7 @@ namespace Hearthwick.Horses
         public string Name = "Clover";
         public int Coat;        // HorseLook.Coats index
         public int Mane;        // HorseLook.Manes index
-        public string Pattern = "socks";   // solid | socks | blaze | pinto | dapple
+        public string Pattern = "socks";   // solid | socks | blaze | pinto | dapple; NoblePattern
         public int Saddle = 0;  // Palette.Fabric index
         public bool Tack = true;
 
@@ -33,6 +33,9 @@ namespace Hearthwick.Horses
             Palette.Hex("#2b211d"), Palette.Hex("#5b3a26"), Palette.Hex("#f4e3b0"), Palette.Hex("#fbf7ee"), Palette.Hex("#8a8d96"), Palette.Hex("#c4473a"),
         };
         public static readonly string[] Patterns = { "solid", "socks", "blaze", "pinto", "dapple" };
+        /// <summary>The record keeper's steed (Ambient/AnimalMeshes.Noble.cs): no horse one meets in a meadow looks so.</summary>
+        public const string NoblePattern = "noble";
+        public bool Noble => Pattern == NoblePattern;
 
         public JsonObject ToJson() => new() { ["name"] = Name, ["coat"] = Coat, ["mane"] = Mane, ["pattern"] = Pattern, ["saddle"] = Saddle, ["tack"] = Tack };
         public static HorseLook FromJson(JsonNode n) => n is not JsonObject o ? new HorseLook() : new HorseLook
@@ -49,9 +52,9 @@ namespace Hearthwick.Horses
             Pattern = Patterns[r.Next(Patterns.Length)], Saddle = r.Next(Palette.Fabric.Length), Tack = r.NextDouble() < 0.5,
         };
 
-        public Color CoatC => Coats[((Coat % Coats.Length) + Coats.Length) % Coats.Length];
-        public Color ManeC => Manes[((Mane % Manes.Length) + Manes.Length) % Manes.Length];
-        public Color SaddleC => Palette.Fabric[((Saddle % Palette.Fabric.Length) + Palette.Fabric.Length) % Palette.Fabric.Length];
+        public Color CoatC => Noble ? Palette.Hex("#f3eee6") : Coats[((Coat % Coats.Length) + Coats.Length) % Coats.Length];
+        public Color ManeC => Noble ? Palette.Hex("#dfe0e8") : Manes[((Mane % Manes.Length) + Manes.Length) % Manes.Length];
+        public Color SaddleC => Noble ? Palette.Hex("#2f4fa8") : Palette.Fabric[((Saddle % Palette.Fabric.Length) + Palette.Fabric.Length) % Palette.Fabric.Length];
     }
 
     public enum HorseState { Idle, Graze, Wander, Follow, Ridden }
@@ -68,6 +71,19 @@ namespace Hearthwick.Horses
 
         public const float WalkSpeed = 2.2f, TrotSpeed = 5.2f, CanterSpeed = 9.5f, GallopSpeed = 14f;
         public const float SeatHeight = 1.42f;
+
+        // ---- the noble steed a record is ridden on (Records/)
+
+        /// <summary>The record keeper's, lent for one ride: nobody's own, in no list of horses and no save. Every game moves its own, but for one
+        /// that another player rides.</summary>
+        public bool Steed;
+        /// <summary>Held by the bridle: it stands, or comes to a stand, whatever its rider does.</summary>
+        public bool Held;
+        /// <summary>Asked before its rider gets off by the key: false: not yet.</summary>
+        public Func<bool> MayGetOff;
+        /// <summary>How fast this one canters and gallops.</summary>
+        public float Canter => Steed ? 12f : CanterSpeed;
+        public float Gallop => Steed ? 18f : GallopSpeed;
 
         Node3D rig;
         float speed, held = 1f, stateTime, time;
@@ -86,7 +102,7 @@ namespace Hearthwick.Horses
         /// rides it sits on the box.</summary>
         public Carriages.Carriage Harness;
         /// <summary>Another game moves it.</summary>
-        public bool Elsewhere => Puppet || SharedWorld.Follower && Rider == null;
+        public bool Elsewhere => Puppet || SharedWorld.Follower && Rider == null && !Steed;
 
         /// <summary>Stands there (the shafts say so); on: how fast it goes meanwhile, null leaves that.</summary>
         public void StandAt(Vector3 p, float yaw, float? on)
@@ -167,7 +183,7 @@ namespace Hearthwick.Horses
         public string InteractPrompt => Loc.F("Ride {0}", Look.Name);
         public string InteractTitle => Look.Name;
         public string InteractVerb => Loc.T("Ride");
-        public bool CanInteract(PlayerCharacter p) => Harness == null && Rider == null && p.Riding == null && !Puppet;
+        public bool CanInteract(PlayerCharacter p) => !Steed && Harness == null && Rider == null && p.Riding == null && !Puppet;
         public void Interact(PlayerCharacter p) => GameWorld.Current.Feature<HorsesFeature>()?.Climb(this);
 
         public void SetRider(PlayerCharacter p)
@@ -208,7 +224,7 @@ namespace Hearthwick.Horses
         {
             if (Puppet) return;
             float dt = (float)delta;
-            if (SharedWorld.Follower && Rider == null) { FollowNet(dt); return; }
+            if (SharedWorld.Follower && Rider == null && !Steed) { FollowNet(dt); return; }
             if (Harness is { Backing: true }) { Harness.BackHorse(this, dt); return; }
             var from = GlobalPosition; float fromYaw = Yaw;
             stateTime += dt;
@@ -221,11 +237,11 @@ namespace Hearthwick.Horses
                     bool ctl = w != null && w.Mode == GameMode.Play && !GameInput.Typing;
                     float fwd = ctl ? Input.GetActionStrength(Names.Of(GameInput.Forward)) - Input.GetActionStrength(Names.Of(GameInput.Back)) : 0f;
                     float steer = ctl ? Input.GetActionStrength(Names.Of(GameInput.Right)) - Input.GetActionStrength(Names.Of(GameInput.Left)) : 0f;
-                    if (fwd > 0.1f) want = ctl && Input.IsActionPressed(Names.Of(GameInput.Sprint)) ? GallopSpeed : ctl && Input.IsActionPressed(Names.Of(GameInput.Walk)) ? WalkSpeed : CanterSpeed;
+                    if (fwd > 0.1f) want = ctl && Input.IsActionPressed(Names.Of(GameInput.Sprint)) ? Gallop : ctl && Input.IsActionPressed(Names.Of(GameInput.Walk)) ? WalkSpeed : Canter;
                     else if (fwd < -0.1f) want = speed > 0.5f ? 0f : -1.6f;
                     // (fed and watered: Household/)
-                    if (want > WalkSpeed && Rider is { Fodder: > 0 }) want *= 1f + Household.Model.Uses.FodderGain;
-                    float rate = Mathf.Lerp(2.4f, 1.4f, Mathf.Clamp(Mathf.Abs(speed) / GallopSpeed, 0f, 1f));
+                    if (want > WalkSpeed && !Steed && Rider is { Fodder: > 0 }) want *= 1f + Household.Model.Uses.FodderGain;
+                    float rate = Mathf.Lerp(2.4f, 1.4f, Mathf.Clamp(Mathf.Abs(speed) / Gallop, 0f, 1f));
                     // riding on by itself, also while the rider types (Player/AutoRunFeature.cs)
                     float? rein = null;
                     if (Rider?.Auto is { On: true } auto && w != null && w.Mode == GameMode.Play)
@@ -234,7 +250,8 @@ namespace Hearthwick.Horses
                         fwd = 1f;
                     }
                     turn = rein ?? -steer * rate * (Mathf.Abs(speed) > 0.3f || fwd != 0 ? 1f : 0.7f);
-                    if (ctl && Harness == null && GameInput.JustPressed(GameInput.Jump) && IsOnFloor()) Velocity = new Vector3(Velocity.X, 6.8f, Velocity.Z);
+                    if (Held) want = turn = 0f;
+                    if (ctl && !Held && Harness == null && GameInput.JustPressed(GameInput.Jump) && IsOnFloor()) Velocity = new Vector3(Velocity.X, 6.8f, Velocity.Z);
                     break;
                 }
                 case HorseState.Follow:
@@ -291,7 +308,7 @@ namespace Hearthwick.Horses
             float wading = WaterHere(w);
             if (wading > 0.35f) want = Math.Sign(want) * Math.Min(Math.Abs(want), Mathf.Lerp(CanterSpeed, WalkSpeed, Mathf.Clamp((wading - 0.35f) / 0.8f, 0f, 1f)));
             wanted = want;
-            float accel = want > speed ? (State == HorseState.Ridden ? 8f : 3f) : 8f;
+            float accel = want > speed ? (State == HorseState.Ridden ? Steed ? 10f : 8f : 3f) : Held ? 13f : 8f;
             speed = Mathf.MoveToward(speed, want, accel * dt);
             Yaw += turn * dt;
             var forward = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
@@ -333,7 +350,7 @@ namespace Hearthwick.Horses
                 Rider.GlobalPosition = seat;
                 Rider.Facing = Yaw;
                 Rider.Rig.Rotation = new Vector3(0, Yaw, 0);
-                Rider.Rig.RideBounce = Mathf.Clamp(MoveSpeed / GallopSpeed, 0f, 1f);
+                Rider.Rig.RideBounce = Mathf.Clamp(MoveSpeed / Gallop, 0f, 1f);
             }
         }
 

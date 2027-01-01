@@ -335,6 +335,7 @@ namespace Hearthwick.Net
             if (wantBoat != boat) ReleaseBoat();
             boat = wantBoat;
             if (boat != null) { boat.PuppetTo(pos, facing, speed, speed < -0.05f ? -s.RideBounce : s.RideBounce, Rig); if (horse != null) ReleaseHorse(); return; }
+            if (horse != null && !IsInstanceValid(horse)) horse = null;
             Horse want = null;
             if ((s.Flags & StateFlags.OnHorse) != 0 && !string.IsNullOrEmpty(s.Horse))
             {
@@ -342,7 +343,9 @@ namespace Hearthwick.Net
                 else
                 {
                     var hf = GameWorld.Current?.Feature<HorsesFeature>();
-                    if (hf != null) foreach (var h in hf.Horses) if (h.Id == s.Horse) { want = h; break; }
+                    // (the record keeper's steed: every rider has one of their own, which this game puts there, Records/)
+                    if (Records.RecordsFeature.IsSteed(s.Horse)) want = GameWorld.Current?.Feature<Records.RecordsFeature>()?.SteedOf(s.Horse, pos);
+                    else if (hf != null) foreach (var h in hf.Horses) if (h.Id == s.Horse) { want = h; break; }
                 }
                 // (we ride it ourselves: leave it to us)
                 if (want != null && (want.Rider != null || (want.Puppet && want != horse))) want = null;
@@ -363,7 +366,8 @@ namespace Hearthwick.Net
                 horse.Puppet = false;
                 horse.PuppetRider = null;
                 // (the game that simulates it: it grazes where they got off)
-                if (!SharedWorld.Follower) horse.Settle();
+                if (horse.Steed) GameWorld.Current?.Feature<Records.RecordsFeature>()?.LetGo(horse);
+                else if (!SharedWorld.Follower) horse.Settle();
             }
             horse = null;
         }

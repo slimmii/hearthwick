@@ -34,6 +34,7 @@ namespace Hearthwick.Projects.Model
         readonly List<LotSite> lots;
         readonly List<P2> keep = new();
         readonly Hearthwick.Carriages.Model.CarriageYard yard;
+        readonly Hearthwick.Records.Model.RecordSpot records;
         readonly Hearthwick.CableCar.CableLine cable;
         readonly List<Gate> gates = new();
         readonly K[] kind = new K[N * N];
@@ -51,7 +52,7 @@ namespace Hearthwick.Projects.Model
             foreach (var s in Hearthwick.Trade.Model.TraderSpots.Get(h)) keep.Add(s.At);
             foreach (var s in Hearthwick.Friends.Model.Shops.Get(h)) keep.Add(s.At);
             foreach (var s in Hearthwick.Runestones.Model.RuneStones.Get(h)) if (s.Cave < 0) keep.Add(s.At);
-            yard = Hearthwick.Carriages.Model.CarriageYard.Get(h); cable = Hearthwick.CableCar.CableLine.Get(h);
+            yard = Hearthwick.Carriages.Model.CarriageYard.Get(h); records = Hearthwick.Records.Model.RecordSpot.Get(h); cable = Hearthwick.CableCar.CableLine.Get(h);
         }
 
         /// <summary>The line of a town's wall on this ground, clear of these lots (a copy of the world's, for this takes a while), or null and why not.</summary>
@@ -86,7 +87,7 @@ namespace Hearthwick.Projects.Model
             if (!WorldLayout.Inside(p.X, p.Z, 40f) || WorldLayout.Storm(p.X, p.Z) > 0f) return false;
             if (WorldLayout.PlazaEdgeDist(p, out _) < r + 3f || WorldLayout.SiteAt(p, r + 0.6f) != null || WorldLayout.FieldAt(p, r + 0.35f) != null) return false;
             foreach (var k in keep) if ((k - p).Length < r + 5.5f) return false;
-            if (yard?.Near(p, r + 1f) == true || cable?.Blocks(p, r + 1f) == true) return false;
+            if (yard?.Near(p, r + 1f) == true || records?.Near(p, r + 1f) == true || cable?.Blocks(p, r + 1f) == true) return false;
             foreach (var s in WorldLayout.Rail.Stations) if ((s.PlatformCenter - p).Length < 26f + r) return false;
             if (WorldLayout.RailDist(p) < r + 4f || WorldLayout.RiverEdgeDist(p) < r + 2f || WorldLayout.CoastDist(p.X, p.Z) < 8f) return false;
             return float.IsNaN(hf.WaterAt(p.X, p.Z)) && hf.Steepness(p.X, p.Z) < 34f;

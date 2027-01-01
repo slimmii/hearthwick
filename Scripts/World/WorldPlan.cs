@@ -247,6 +247,9 @@ namespace Hearthwick.World
             // the cartwright's yard (Carriages/Model/CarriageYard.cs)
             if (Hearthwick.Carriages.Model.CarriageYard.Get(hf) is { } yard)
                 foreach (var (c, r) in yard.Footprints()) Reserve(c.X, c.Z, r);
+            // the record keeper's place (Records/Model/RecordSpot.cs)
+            if (Hearthwick.Records.Model.RecordSpot.Get(hf) is { } keeper)
+                foreach (var (c, r) in keeper.Footprints()) Reserve(c.X, c.Z, r);
             // the rune stones, and where one stands to touch one (Runestones/Model/RuneStones.cs)
             foreach (var st in Hearthwick.Runestones.Model.RuneStones.Get(hf))
             {

@@ -160,6 +160,12 @@ namespace Hearthwick.Agents
                 l.Add(new Place("shop", $"{gs.Town.Name} shop", gs.Id, G(gs.ToWorld(Friends.Model.ShopSpot.Customer)), $"{gs.Name} sells gifts, herbs, glass bottles and bigger bags for coins (shop_list, shop_buy); gifts are for the friendship of villagers and residents (friend_list, gift_give), herbs for cooking at a fire (cook_state, cook)"));
             if (w.Feature<Carriages.CarriagesFeature>() is { Yard: not null } cy)
                 l.Add(new Place("shop", $"{Carriages.Model.CarriageYard.Cartwright}, the cartwright", "cartwright", cy.YardFront(), "sells carriages that a horse of yours draws and that take others along (carriage_list, carriage_buy)"));
+            if (w.Feature<Records.RecordsFeature>() is { Spot: not null } rf)
+            {
+                l.Add(new Place("landmark", $"{Records.Model.RecordKinds.Towns.Keeper}, keeper of records", "records", rf.FinishAt, "times who rides to every town and back the fastest, on a steed he lends; finishing pays coins (record_list, record_start)"));
+                foreach (var ring in Records.Model.TownRings.Get(w.HF))
+                    l.Add(new Place("landmark", $"{ring.Town.Name} ring", "ring_" + ring.Town.Id, G(ring.At), "where the ring of the tour of the towns stands: only there for whoever rides the tour (record_start)"));
+            }
             foreach (var b in w.Feature<Trade.NoticeFeature>()?.Sheets ?? Array.Empty<Trade.NoticeSheet>())
                 if (b.Town != null) l.Add(new Place("notice board", $"{b.Town.Name} notice board", "notices_" + b.Town.Id, b.Front, "says what a trader pays triple for today: notice_read"));
             l.Add(new Place("landmark", "the lake", "lake", G(WorldLayout.LakeCenter), "water: fish here"));
@@ -246,7 +252,7 @@ namespace Hearthwick.Agents
                         ["mode"] = w.Mode.ToString(),
                     };
                     if (p.Swimming) mine["swimming"] = true;
-                    if (p.Riding is Horse h) mine["riding"] = h.Harness != null ? $"driving a carriage behind {h.Look.Name}" : "horse " + h.Look.Name;
+                    if (p.Riding is Horse h) mine["riding"] = h.Steed ? "Argent, the record keeper's steed: you are taking a record (record_list; getting off ends it)" : h.Harness != null ? $"driving a carriage behind {h.Look.Name}" : "horse " + h.Look.Name;
                     else if (p.Riding is Carriages.Carriage) mine["riding"] = "a carriage";
                     else if (p.Riding is Trains.TrainCar) mine["riding"] = "the train";
                     else if (p.Riding is CableCar.CableCabin) mine["riding"] = "the cable car";

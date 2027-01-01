@@ -185,8 +185,7 @@ namespace Hearthwick.Horses
             p.Rig.Speed = 0;
             p.Rig.Grounded = true;
             h.SetRider(p);
-            h.Owned = true;
-            LastRidden = h;
+            if (!h.Steed) { h.Owned = true; LastRidden = h; }
             world.SetMode(GameMode.Play);   // the camera follows the horse
             world.Cam.Target = h;
             world.Cam.TargetHeight = 2.0f;
@@ -195,7 +194,7 @@ namespace Hearthwick.Horses
             // (between the shafts of a carriage: one sits on its box)
             if (h.Harness is { } behind) { world.Feature<Carriages.CarriagesFeature>().OnBox(p, behind); return; }
             Events.Emit(Events.Mounted, h);
-            world.Toast(Loc.F("Riding {0}! W to go, Shift to gallop, E to get off.", h.Look.Name));
+            if (!h.Steed) world.Toast(Loc.F("Riding {0}! W to go, Shift to gallop, E to get off.", h.Look.Name));
         }
 
         public void Dismount()
@@ -249,7 +248,7 @@ namespace Hearthwick.Horses
             if (p.Fainted) return;
             if (p.Riding != null)
             {
-                if (p.Riding is Horse && GameInput.JustPressed(GameInput.Interact) && world.Focus == null) { Dismount(); world.InteractUsed = true; }
+                if (p.Riding is Horse h && GameInput.JustPressed(GameInput.Interact) && world.Focus == null) { if (h.MayGetOff?.Invoke() ?? true) Dismount(); world.InteractUsed = true; }
                 return;
             }
             if (GameInput.JustPressed(GameInput.Whistle) && whistleCooldown <= 0) Whistle();
@@ -261,13 +260,13 @@ namespace Hearthwick.Horses
         {
             var p = world.Player;
             if (p.Fainted) yield break;
-            if (p.Riding is Horse { Harness: var behind })
+            if (p.Riding is Horse { Harness: var behind } on)
             {
                 yield return PlayerAction.Keys(Loc.T("Faster / slower"), ActionSlot.Move, 0, GameInput.Forward, GameInput.Back);
                 yield return PlayerAction.Keys(Loc.T("Steer"), ActionSlot.Move, 1, GameInput.Left, GameInput.Right);
                 yield return PlayerAction.Key(GameInput.Sprint, behind != null ? Loc.T("Faster") : Loc.T("Gallop"), ActionSlot.Move, 2);
                 if (behind == null) yield return PlayerAction.Key(GameInput.Jump, Loc.T("Jump"), ActionSlot.Move, 3);
-                if (world.Focus == null) yield return PlayerAction.Key(GameInput.Interact, behind != null ? Loc.T("Get down") : Loc.T("Get off the horse"), ActionSlot.Context, 40);
+                if (world.Focus == null) yield return PlayerAction.Key(GameInput.Interact, behind != null ? Loc.T("Get down") : on.Steed ? Loc.T("Get off and end the ride") : Loc.T("Get off the horse"), ActionSlot.Context, 40);
                 yield break;
             }
             if (p.Riding != null || p.OnCliff || p.OnLadder != null) yield break;
@@ -292,7 +291,7 @@ namespace Hearthwick.Horses
         /// <summary>The horse comes after the player without being called (they were carried off: World/Storm.cs).</summary>
         public void Bring(Horse h)
         {
-            if (h == null || world.Player.Riding != null) return;
+            if (h == null || h.Steed || world.Player.Riding != null) return;
             if (!SharedWorld.Ask("whistle", h.Id)) Call(h, world.Player);
         }
 

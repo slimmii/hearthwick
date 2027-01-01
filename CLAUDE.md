@@ -835,6 +835,18 @@ README.md has the overview, controls and the extension points.
     `Tests/ModelTest -- --carriages` (`--seeds=a-b`) puts the yard down and drives every kind; run it after touching the roads by Hearthwick or the towing.
     AI players get in after whom they follow (`AgentJobs.Follow.cs`). MCP `carriage_list`, `carriage_buy` (`kind`, `paint`, `go`), `carriage_hitch` (`number`, `horse`,
     `off`), `carriage_board` (`number`, `drive`, `seat`), `carriage_leave`, `carriage_keep` (`do`: bring, sell), `carriage_open`, `game_state.carriages`.
+- **Records** (`Records/`): people who keep a record anybody may take. The first is Osric in Hearthwick, with the Tour of the Towns: on Argent, the steed he lends, through a ring in
+  every town and back to him, against the clock. Getting off for whatever reason ends it (`RecordsFeature` sees that `p.Riding` is no longer the steed), so train, storm and teleport need no rule of their own.
+  - `Model/` is engine-free. `RecordKinds.cs`: what can be taken (a new record is an entry there, a `RecordRun` of its own and a keeper with a place). `RecordBook.cs`: names, best times, how often (people go by their `Bag.Key`) and
+    the coins (`RecordResult`: 100 for finishing, 50 more for one's own best, 150 more for the record; a time no horse can ride is refused). `TownRide.cs`: the clock, the rings passed, the way back. `RecordSpot.cs` and
+    `TownRings.cs`: where he and the rings stand, from the seed and the ground; the world plan, plants, plots and the town wall's route keep off his place.
+  - The authority keeps the book, saved with the world (request `record_do`; events `record_did` to who asked, `records` with all of it, `record_news`: docs/multiplayer.md). The time is the racer's own game's, its physics steps added up.
+  - *The steed* (`Horse.Steed`, id `steed:<net id>`) is nobody's: made for the ride (`SteedOf`), let go after it (`LetGo`), in no save, never owned, hitched, whistled for or fed. Whoever goes over all horses, or adds something one does to a horse,
+    minds `Steed`. It canters at 12 m/s and gallops at 18: ask `h.Canter` / `h.Gallop`, never the constants. E asks twice before it ends a ride (`MayGetOff`). Argent in the pavilion is only a stand-in.
+  - `RecordsFeature.Place.cs` is his place (tent, board, desk), `RingNode.cs` the rings with their light (`Shaders/record_light.gdshader`; only in the game of whoever rides), `RecordScreen.cs` his page, `RecordPanel.cs` the clock on screen,
+    `AnimalMeshes.Noble.cs` Argent's tack. Sounds in code (`Model/RecordSounds.cs`). Deeds `record_try`, `record_tour`, `record_held`. Sketched in `tools/blender_sketch/steedlook.py` and `recordlook.py` (headless); `--gait-gallery=horse@18#99` shows Argent.
+  - `Tests/ModelTest -- --records` (`--seeds=a-b`, `--live=save.json`) puts him and the rings down and says what is wrong; run it after touching the towns, the plazas or what stands in Hearthwick. MCP `record_list`, `record_start` (`go`),
+    `record_leave`, `record_view` (tests: `go` keeper / board / tent / ring / finish, `ring`, `back`, `open`, `enter`, `clear`, `clock`), `game_state.records`. Agents walk to `records` and `ring_<town>`.
 - **Rowboats** (`Boats/`): one moored on each kind of water from the seed and the generated ground
   (`Model/Moorings.cs`, engine-free: the lake dock, the port's pier, a river or lake by each town, one across the lake,
   the coast every 260 m; each on deep enough water by a walkable bank, off roads, lots and sites, out of the storm), a
