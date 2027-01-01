@@ -1055,6 +1055,11 @@ README.md has the overview, controls and the extension points.
   list themselves). It is all laid out for 1600 x 900 units and scaled to the window and the player's choice
   (`UI/UiScale.cs`, `--ui-scale=1.4`): the interface's units are not window pixels, so whoever injects a pointer goes
   through `UiScale.ToWindow`. Look at a change at `--resolution 1280x720`, at `--ui-scale=1.4` and with `--lang=nl`.
+- **Nothing of the interface is drawn anew every frame** (`QueueRedraw` in `_Process`): every polyline, circle and polygon of a `_Draw` is a mesh of
+  its own to the renderer, two buffers made and thrown away a frame. On the RTX 2060 that is a few ms; with a
+  driver slowed down to 0.25 ms a buffer a slip of the journal (650 of them) came to 5.5 frames a second, as was seen on an AMD mini PC (never measured there). Paint a layer once (`MinimapPiece`), then move, turn, stretch, fade or hide it
+  (the town's name: `Hud.Banner`), or let a shader show more and more of it (the journal's pencil: all strokes of a drawing are one mesh, `Pencil.Flush`,
+  and `Shaders/pencil.gdshader` shows as much as the lead goes: `Inked`). Lots that come near hand their meshes over one a frame (`LotNode.Fetch`, `gently`).
 - **Languages** (docs/translation.md): the game speaks English and Dutch. Text is written in English and passed
   through `Loc` where it is shown (`Loc.T("...")`, templates `Loc.F("... {0}", x)`, `Loc.N("...")` to mark a text
   shown later through a variable); the Dutch is in `Scripts/Core/Lang/nl.<Part>.cs`. Ids, saves, network messages,

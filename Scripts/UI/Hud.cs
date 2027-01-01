@@ -130,6 +130,21 @@ namespace Hearthwick.UI
         {
             string text = "";
             double left;
+            /// <summary>The lines beside it, as long as they get: they grow by being stretched, so nothing is drawn anew meanwhile.</summary>
+            readonly MinimapPiece[] wings = new MinimapPiece[2];
+            const float Long = 110f;
+
+            static readonly Color white = Color.FromHtml("#fff8e8"), shade = new(0.18f, 0.1f, 0.05f, 0.8f);
+
+            public override void _Ready()
+            {
+                for (int i = 0; i < 2; i++)
+                    AddChild(wings[i] = new MinimapPiece
+                    {
+                        ShowBehindParent = true,
+                        Paint = p => { p.DrawLine(Vector2.Zero, new Vector2(Long, 0), shade, 6f, true); p.DrawLine(Vector2.Zero, new Vector2(Long, 0), white, 2.5f, true); },
+                    });
+            }
 
             public void Show(string t) { text = t ?? ""; left = 4.0; QueueRedraw(); }
 
@@ -138,7 +153,9 @@ namespace Hearthwick.UI
                 if (left <= 0) { if (Modulate.A > 0f) Modulate = new Color(1, 1, 1, 0); return; }
                 left -= delta;
                 Modulate = new Color(1, 1, 1, left > 3.4 ? (float)((4.0 - left) / 0.6) : left > 0.8 ? 1f : (float)Math.Max(0, left / 0.8));
-                QueueRedraw();
+                // (the lines grow out as it comes)
+                float grown = Mathf.Clamp((float)(4.0 - left) / 0.7f, 0.001f, 1f);
+                for (int i = 0; i < 2; i++) wings[i].Scale = new Vector2(i == 0 ? -grown : grown, 1f);
             }
 
             public override void _Draw()
@@ -146,20 +163,14 @@ namespace Hearthwick.UI
                 if (text.Length == 0) return;
                 const int size = 40;
                 var font = UiTheme.Bold;
-                var white = Color.FromHtml("#fff8e8");
-                var shade = new Color(0.18f, 0.1f, 0.05f, 0.8f);
                 float w = font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X, mid = Size.X * 0.5f, y = 36f;
                 var at = new Vector2(mid - w * 0.5f, y + size * 0.35f);
                 DrawStringOutline(font, at, text, HorizontalAlignment.Left, -1, size, 12, shade);
                 DrawString(font, at, text, HorizontalAlignment.Left, -1, size, white);
-                // (the lines grow out as it comes)
-                float len = 110f * Mathf.Clamp((float)(4.0 - left) / 0.7f, 0f, 1f);
-                foreach (float s in new[] { -1f, 1f })
+                for (int i = 0; i < 2; i++)
                 {
-                    var a = new Vector2(mid + s * (w * 0.5f + 22f), y);
-                    var b = a + new Vector2(s * len, 0);
-                    DrawLine(a, b, shade, 6f, true);
-                    DrawLine(a, b, white, 2.5f, true);
+                    var a = new Vector2(mid + (i == 0 ? -1f : 1f) * (w * 0.5f + 22f), y);
+                    wings[i].Position = a;
                     var d = new[] { a + new Vector2(0, -6), a + new Vector2(6, 0), a + new Vector2(0, 6), a + new Vector2(-6, 0) };
                     DrawPolyline(new[] { d[0], d[1], d[2], d[3], d[0] }, shade, 4f, true);
                     DrawColoredPolygon(d, white);

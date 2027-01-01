@@ -12,7 +12,22 @@ namespace Hearthwick.Pets
         public Node3D Pet;
         public Texture2D Sheet;
 
-        public override void _Process(double delta) { if (IsVisibleInTree()) QueueRedraw(); }
+        (Node3D Pet, Texture2D Sheet, Vector3 Me, Vector3 It) drawn;
+        double since;
+
+        /// <summary>Drawn again when one of the two has moved on, a few times a second at most (its dashes are a mesh each to the renderer).</summary>
+        public override void _Process(double delta)
+        {
+            since += delta;
+            if (!IsVisibleInTree() || Pet == null || !IsInstanceValid(Pet) || Core.GameWorld.Current?.Player is not { } p) return;
+            var me = (p.Riding ?? (Node3D)p).GlobalPosition;
+            var it = Pet.GlobalPosition;
+            bool other = drawn.Pet != Pet || drawn.Sheet != Sheet;
+            if (!other && (since < 0.1 || drawn.Me.DistanceSquaredTo(me) + drawn.It.DistanceSquaredTo(it) < 0.04f)) return;
+            since = 0;
+            drawn = (Pet, Sheet, me, it);
+            QueueRedraw();
+        }
 
         public override void _Draw()
         {

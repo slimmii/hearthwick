@@ -5,6 +5,8 @@
 // JournalCard is the slip of paper in the corner of the screen that does the same for one entry, the moment it is
 // written down (a fish just caught, a new friend, a deed).
 // The book is drawn in "design pixels": 1200 x 800, two pages of 600, scaled to the window.
+// Nothing of it is drawn every frame: the book, what is written on its pages and the entry that is being written are layers of their own,
+// each made once; what is being written comes out by the shader (Inked), the pencil and the slip are moved (why: Scribble.cs).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -40,18 +42,27 @@ namespace Hearthwick.Journal
         Vector2 origin;          // the book's top left corner in the window
         float shownT, writeT;    // seconds this spread has been open; seconds the entry being written has been at it
         bool skip;
-        JournalEntry writing, finished;
+        JournalEntry writing;
         readonly HashSet<JournalEntry> fresh = new();     // new on this visit: they keep their "new!"
         readonly Rect2[] tabRects = new Rect2[Sections.Length];
         Rect2 prevRect, nextRect;
+        /// <summary>What writes now: the pages' pen, or the one of the entry being written.</summary>
         Pencil pen;
+        Pencil pagePen, inkPen;
+        UI.MinimapPiece pages, pencil;
+        Inked ink;
+        Action write;            // draws the entry being written
 
         JournalBook Book => Feature.Book;
 
         public override void _Ready()
         {
             MouseFilter = MouseFilterEnum.Ignore;
-            pen = new Pencil(this);
+            AddChild(pages = new UI.MinimapPiece { Name = "Pages", Paint = PaintPages });
+            AddChild(ink = new Inked { Name = "Ink", Paint = PaintInk });
+            AddChild(pencil = new UI.MinimapPiece { Name = "Pencil", Paint = PaintPencil, Visible = false });
+            pen = pagePen = new Pencil(pages);
+            inkPen = new Pencil(ink);
         }
 
         // ---------------------------------------------------------------- turning pages
@@ -66,7 +77,7 @@ namespace Hearthwick.Journal
             _ => Math.Max(1, (Deeds.All.Count + 9) / 10),
         };
 
-        void Shown() { shownT = 0f; writeT = -0.35f; skip = false; writing = null; fresh.Clear(); QueueRedraw(); }
+        void Shown() { shownT = 0f; writeT = -0.35f; skip = false; writing = null; fresh.Clear(); pages.Modulate = ink.Modulate = Colors.Transparent; QueueRedraw(); }
 
         /// <summary>Opens the book: at a chapter, or where something new was written, or where it was left.</summary>
         public void Open(string section = null)
@@ -172,14 +183,23 @@ namespace Hearthwick.Journal
         {
             if (!Visible) return;
             shownT += (float)delta;
-            if (finished != null)
-            {
-                // the entry is written: it is part of the book now, and the pencil rests a moment before the next
-                Book.MarkSeen(finished);
-                finished = null; writeT = -0.3f;
-            }
-            if (writing != null || shownT < 0.5f) { writeT += (float)delta; QueueRedraw(); }
+            pages.Modulate = ink.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(shownT / 0.18f, 0f, 1f));
+            if (writing == null) { pencil.Visible = false; return; }
+            writeT += (float)delta;
+            float lead = LeadNow();
+            ink.Lead = lead;
+            // (not before its first line)
+            pencil.Visible = lead > 0f && lead < inkPen.Used;
+            if (pencil.Visible) pencil.Position = inkPen.PointAt(lead);
+            if (!ink.Painted || lead < inkPen.Used) return;
+            // the entry is written: it is part of the page now, and the pencil rests a moment before the next
+            Book.MarkSeen(writing);
+            writeT = -0.3f;
+            pages.QueueRedraw();
         }
+
+        /// <summary>How much line the entry being written has come to.</summary>
+        float LeadNow() => Math.Max(0f, writeT) * WriteSpeed * u;
 
         // ---------------------------------------------------------------- drawing
 
@@ -200,8 +220,7 @@ namespace Hearthwick.Journal
             DrawRect(new Rect2(Vector2.Zero, size), new Color(0.08f, 0.06f, 0.04f, 0.6f));
             u = Mathf.Min(size.X * 0.92f / (BookW + 52f), size.Y * 0.93f / (BookH + 140f));
             origin = new Vector2((size.X - BookW * u) * 0.5f, (size.Y - BookH * u) * 0.5f + 16f * u);
-            pen.Scale = u;
-            pen.Alpha = Mathf.Clamp(shownT / 0.18f, 0f, 1f);
+            pages.QueueRedraw(); pencil.QueueRedraw();
             int sec = Array.IndexOf(Sections, Section);
 
             // the tabs stick out over the top of the right page (the open chapter's is part of the page)
@@ -234,7 +253,20 @@ namespace Hearthwick.Journal
             // a ribbon to keep the place
             DrawColoredPolygon(new[] { D(548f, -18f), D(574f, -18f), D(574f, 64f), D(561f, 50f), D(548f, 64f) }, Palette.Hex("#c8452f"));
 
-            // ---- everything from here on is pencil
+            string keys = Loc.F("{0} / {1} turn the page     {2} / {3} chapter     {4} close", GameInput.KeyName(GameInput.Left), GameInput.KeyName(GameInput.Right),
+                GameInput.KeyName(GameInput.Forward), GameInput.KeyName(GameInput.Back), GameInput.KeyName(JournalFeature.Action));
+            var font = ThemeDB.FallbackFont;
+            int fs = Math.Max(11, (int)(15f * u));
+            var ts = font.GetStringSize(keys, HorizontalAlignment.Left, -1, fs);
+            DrawString(font, new Vector2((size.X - ts.X) * 0.5f, origin.Y + (BookH + 58f) * u), keys, HorizontalAlignment.Left, -1, fs, new Color(Paper, 0.85f));
+        }
+
+        /// <summary>All that is written in pencil, but for the entry that is being written.</summary>
+        void PaintPages(UI.MinimapPiece on)
+        {
+            pen = pagePen;
+            pen.Scale = inkPen.Scale = u;
+            int sec = Array.IndexOf(Sections, Section);
             pen.Begin();
             for (int i = 0; i < Sections.Length; i++)
             {
@@ -246,7 +278,7 @@ namespace Hearthwick.Journal
                 int nu = Unseen(Sections[i]);
                 if (nu > 0 && i != sec) pen.Stroke(Pencil.Ellipse(r.Position + new Vector2(r.Size.X - 18f * u, 14f * u), 7f * u, 7f * u), Red, 2.2f, 1f, 90 + i);
             }
-            writing = null;
+            writing = null; write = null;
             switch (Section)
             {
                 case "fish": FishPages(); break;
@@ -265,12 +297,17 @@ namespace Hearthwick.Journal
             if (Spread < spreads - 1) { pen.Stroke(new[] { D(BookW - 36f, BookH - 34f), D(BookW - 52f, BookH - 44f) }, Soft, 1.6f); pen.Stroke(new[] { D(BookW - 36f, BookH - 34f), D(BookW - 52f, BookH - 24f) }, Soft, 1.6f); }
             pen.TextCentred((Spread * 2 + 1).ToString(), D(PageW * 0.5f, BookH - 24f), 12f * u, Faint, 1.3f, 11);
             pen.TextCentred((Spread * 2 + 2).ToString(), D(PageW * 1.5f, BookH - 24f), 12f * u, Faint, 1.3f, 12);
-            string keys = Loc.F("{0} / {1} turn the page     {2} / {3} chapter     {4} close", GameInput.KeyName(GameInput.Left), GameInput.KeyName(GameInput.Right),
-                GameInput.KeyName(GameInput.Forward), GameInput.KeyName(GameInput.Back), GameInput.KeyName(JournalFeature.Action));
-            var font = ThemeDB.FallbackFont;
-            int fs = Math.Max(11, (int)(15f * u));
-            var ts = font.GetStringSize(keys, HorizontalAlignment.Left, -1, fs);
-            DrawString(font, new Vector2((size.X - ts.X) * 0.5f, origin.Y + (BookH + 58f) * u), keys, HorizontalAlignment.Left, -1, fs, new Color(Paper, 0.85f));
+            pen.Flush();
+            ink.Painted = false;
+            ink.Lead = LeadNow();
+            ink.QueueRedraw();
+        }
+
+        void PaintInk(UI.MinimapPiece on)
+        {
+            inkPen.Begin();
+            if (write != null) { pen = inkPen; write(); pen = pagePen; inkPen.Flush(); }
+            ink.Painted = true;
         }
 
         /// <summary>One entry of the page: drawn at once if it was seen before, scribbled in as far as the pencil has come if
@@ -286,25 +323,22 @@ namespace Hearthwick.Journal
             }
             fresh.Add(e);
             if (writing != null) return;                       // one at a time: this one waits its turn
-            writing = e;
-            pen.Begin(Math.Max(0f, writeT) * WriteSpeed * u);
-            draw();
-            if (!pen.Writing) { if (finished == null) finished = e; }
-            else if (pen.Limit > 0f) DrawPencil(pen.Point);       // (not before its first line: the point is still where the last entry ended)
+            writing = e; write = draw;                         // (PaintInk)
         }
 
-        /// <summary>The pencil itself, its point where the line ends.</summary>
-        void DrawPencil(Vector2 tip)
+        /// <summary>The pencil itself, its point where it stands.</summary>
+        void PaintPencil(UI.MinimapPiece on)
         {
+            var tip = Vector2.Zero;
             var dir = new Vector2(0.62f, -0.78f); var n = new Vector2(-dir.Y, dir.X);
             float w = 6.5f * u;
             Vector2 P(float along, float side) => tip + dir * along * u + n * side * w;
-            DrawColoredPolygon(new[] { tip, P(16f, -1f), P(16f, 1f) }, Palette.Hex("#e9c9a0"));
-            DrawColoredPolygon(new[] { tip, P(5f, -0.31f), P(5f, 0.31f) }, Palette.Hex("#3a3230"));
-            DrawColoredPolygon(new[] { P(16f, -1f), P(86f, -1f), P(86f, 1f), P(16f, 1f) }, Palette.Hex("#f2c14e"));
-            DrawColoredPolygon(new[] { P(86f, -1f), P(96f, -1f), P(96f, 1f), P(86f, 1f) }, Palette.Hex("#a7a59f"));
-            DrawColoredPolygon(new[] { P(96f, -1f), P(108f, -1f), P(108f, 1f), P(96f, 1f) }, Palette.Hex("#f09aa0"));
-            DrawLine(P(16f, 0f), P(86f, 0f), new Color(0.75f, 0.55f, 0.1f, 0.6f), Math.Max(1f, u));
+            on.DrawColoredPolygon(new[] { tip, P(16f, -1f), P(16f, 1f) }, Palette.Hex("#e9c9a0"));
+            on.DrawColoredPolygon(new[] { tip, P(5f, -0.31f), P(5f, 0.31f) }, Palette.Hex("#3a3230"));
+            on.DrawColoredPolygon(new[] { P(16f, -1f), P(86f, -1f), P(86f, 1f), P(16f, 1f) }, Palette.Hex("#f2c14e"));
+            on.DrawColoredPolygon(new[] { P(86f, -1f), P(96f, -1f), P(96f, 1f), P(86f, 1f) }, Palette.Hex("#a7a59f"));
+            on.DrawColoredPolygon(new[] { P(96f, -1f), P(108f, -1f), P(108f, 1f), P(96f, 1f) }, Palette.Hex("#f09aa0"));
+            on.DrawLine(P(16f, 0f), P(86f, 0f), new Color(0.75f, 0.55f, 0.1f, 0.6f), Math.Max(1f, u));
         }
 
         /// <summary>A page's heading: the chapter in big letters, underlined twice in a hurry, and a few words beside it.</summary>
@@ -689,16 +723,23 @@ namespace Hearthwick.Journal
         Noted cur; bool showing, hold;
         float t, leaving = -1f;
         Pencil pen;
+        UI.MinimapPiece slip;
+        Inked ink;
+        float u = 1f;
 
         public override void _Ready()
         {
             MouseFilter = MouseFilterEnum.Ignore;
-            pen = new Pencil(this);
+            AddChild(slip = new UI.MinimapPiece { Name = "Slip", Paint = PaintSlip, Visible = false });
+            slip.AddChild(ink = new Inked { Name = "Ink", Paint = PaintInk });
+            pen = new Pencil(ink);
         }
+
+        void Again() { ink.Painted = false; ink.Lead = 0f; slip.QueueRedraw(); ink.QueueRedraw(); }
 
         /// <summary>The book is open: it shows what is new itself, so the slips stay away meanwhile (the one held for a fish
         /// in hand comes back when the book shuts).</summary>
-        public bool BookOpen { get => bookOpen; set { if (bookOpen != value) { bookOpen = value; QueueRedraw(); } } }
+        public bool BookOpen { get => bookOpen; set { if (bookOpen != value) { bookOpen = value; Place(); } } }
         bool bookOpen;
 
         public void Show(Noted n, bool holdIt)
@@ -714,7 +755,8 @@ namespace Hearthwick.Journal
                 foreach (var q in rest) queue.Enqueue(q);
             }
             cur = n; hold = holdIt; showing = true; t = 0f; leaving = -1f;
-            QueueRedraw();
+            Again();
+            Place();
         }
 
         /// <summary>The held slip may go now (after it has been there long enough to read).</summary>
@@ -728,7 +770,7 @@ namespace Hearthwick.Journal
         public override void _Process(double delta)
         {
             if (bookOpen) { if (!hold) showing = false; queue.Clear(); return; }
-            if (!showing) return;
+            if (!showing) { slip.Visible = false; return; }
             t += (float)delta;
             if (leaving < 0f && !hold && t > Stay) leaving = 0f;
             if (leaving >= 0f)
@@ -740,33 +782,49 @@ namespace Hearthwick.Journal
                     if (queue.Count > 0) { var (n, h) = queue.Dequeue(); Show(n, h); }
                 }
             }
-            QueueRedraw();
+            Place();
         }
 
-        public override void _Draw()
+        float Wide => 300f;
+        float High => cur.Entry.Kind == JournalBook.Fish ? 236f : 222f;
+
+        /// <summary>The slip where it hangs now, and as much on it as the pencil has come to.</summary>
+        void Place()
         {
-            if (!showing || bookOpen) return;
-            var e = cur.Entry;
+            slip.Visible = showing && !bookOpen;
+            if (!slip.Visible) return;
             float s = Mathf.Clamp(Size.Y / 1080f, 0.65f, 1.7f);
-            bool fish = e.Kind == JournalBook.Fish;
-            float w = 300f, h = fish ? 236f : 222f;
+            if (s != u) { u = s; Again(); }
             float slide = leaving >= 0f ? Mathf.Clamp(leaving / SlideOut, 0f, 1f) : 1f - Mathf.Clamp(t / SlideIn, 0f, 1f);
             slide = slide * slide;
             // (under the minimap when it shows: UI/Minimap.cs; while building nothing hangs up there, and the floors' buttons come under it)
             float top = GameWorld.Current?.Mode is GameMode.Build or GameMode.Plot ? 36f : Math.Max(150f * s, UI.MinimapView.Bottom + 26f);
-            var pos = new Vector2(Size.X - (w + 34f) * s + slide * (w + 80f) * s, top);
-            float u = s;
-            DrawSetTransform(pos, Mathf.DegToRad(-3f + slide * 10f), Vector2.One);
-            DrawRect(new Rect2(5f * u, 7f * u, w * u, h * u), new Color(0f, 0f, 0f, 0.22f));
-            DrawRect(new Rect2(0f, 0f, w * u, h * u), Paper);
-            DrawRect(new Rect2(0f, 0f, w * u, h * u), Palette.Hex("#d9c8a4"), false, Math.Max(1f, 1.5f * u));
-            // a piece of tape holds it
-            DrawSetTransform(pos + new Vector2((w * 0.5f - 44f) * u, -13f * u).Rotated(Mathf.DegToRad(-3f)), Mathf.DegToRad(-7f), Vector2.One);
-            DrawRect(new Rect2(0f, 0f, 88f * u, 26f * u), new Color(0.96f, 0.9f, 0.62f, 0.72f));
-            DrawSetTransform(pos, Mathf.DegToRad(-3f + slide * 10f), Vector2.One);
+            slip.Position = new Vector2(Size.X - (Wide + 34f) * s + slide * (Wide + 80f) * s, top);
+            slip.Rotation = Mathf.DegToRad(-3f + slide * 10f);
+            ink.Lead = Math.Max(0f, t - SlideIn * 0.6f) * WriteSpeed * u;
+        }
 
-            pen.Scale = u; pen.Alpha = 1f;
-            pen.Begin(Math.Max(0f, t - SlideIn * 0.6f) * WriteSpeed * u);
+        void PaintSlip(UI.MinimapPiece on)
+        {
+            if (!showing) return;
+            float w = Wide, h = High;
+            on.DrawRect(new Rect2(5f * u, 7f * u, w * u, h * u), new Color(0f, 0f, 0f, 0.22f));
+            on.DrawRect(new Rect2(0f, 0f, w * u, h * u), Paper);
+            on.DrawRect(new Rect2(0f, 0f, w * u, h * u), Palette.Hex("#d9c8a4"), false, Math.Max(1f, 1.5f * u));
+            // a piece of tape holds it
+            on.DrawSetTransform(new Vector2((w * 0.5f - 44f) * u, -13f * u), Mathf.DegToRad(-4f), Vector2.One);
+            on.DrawRect(new Rect2(0f, 0f, 88f * u, 26f * u), new Color(0.96f, 0.9f, 0.62f, 0.72f));
+            on.DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        }
+
+        void PaintInk(UI.MinimapPiece on)
+        {
+            if (!showing) return;
+            var e = cur.Entry;
+            bool fish = e.Kind == JournalBook.Fish;
+            float w = Wide, h = High;
+            pen.Scale = u;
+            pen.Begin();
             Vector2 D(float x, float y) => new Vector2(x, y) * u;
             int seed = 7000 + Math.Abs((e.Kind + e.Id).GetHashCode() % 5000);
             string head = e.Kind switch
@@ -813,7 +871,22 @@ namespace Hearthwick.Journal
             while (size > 9.5f && Pencil.Measure(line, size) > w - 24f) size -= 0.5f;
             pen.TextCentred(line, D(w * 0.5f, h - 26f), size * u, fish && cur.Record ? Red : Soft, 1.45f, seed + 3);
             pen.Text(GameInput.KeyName(JournalFeature.Action), D(w - 30f, 26f), 11f * u, Soft, 1.3f, seed + 4);
-            DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+            pen.Flush();
+            ink.Painted = true;
         }
+    }
+
+    /// <summary>A drawing in pencil, made once, of which one sees as much as its lead goes (Shaders/pencil.gdshader).</summary>
+    internal sealed partial class Inked : UI.MinimapPiece
+    {
+        static readonly StringName leadName = "lead";
+        readonly ShaderMaterial mat = new() { Shader = GD.Load<Shader>("res://Shaders/pencil.gdshader") };
+        float lead = -1f;
+        /// <summary>It has been drawn as it is to be.</summary>
+        public bool Painted;
+
+        public Inked() { Material = mat; }
+
+        public float Lead { set { if (value != lead) mat.SetShaderParameter(leadName, lead = value); } }
     }
 }

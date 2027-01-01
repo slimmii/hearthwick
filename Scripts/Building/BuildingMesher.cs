@@ -82,8 +82,9 @@ namespace Hearthwick.Building
         static readonly bool noScreen = DisplayServer.GetName() == "headless";
         /// <summary>Makes the meshes on whatever thread this is: working out their simpler versions and packing them for the card is nearly
         /// all of it (a furnished floor is 25 MB, 70 ms; it is made in arrays the last one was made in), and what Godot leaves to the main thread is to send them there. Without a screen
-        /// Godot's stand-in for the card takes meshes from the main thread only, and Finish makes them. leavesOnly: as in Finish.</summary>
-        public BuildingMeshes Prepare(bool leavesOnly = false)
+        /// Godot's stand-in for the card takes meshes from the main thread only, and Finish makes them. leavesOnly: as in Finish.
+        /// gently: a mesh a frame (what another thread hands over, the main thread makes the buffers of, and a whole house at once is a hundred).</summary>
+        public BuildingMeshes Prepare(bool leavesOnly = false, bool gently = false)
         {
             foreach (var (b, _) in leaves) b.PrepareAll();
             if (!leavesOnly)
@@ -92,6 +93,7 @@ namespace Hearthwick.Building
                     b.PrepareAll();
                     if (!Shell.Exists(s => s.Shape == b)) b.Release();
                 }
+            if (!noScreen && gently) while (!FinishNext()) System.Threading.Thread.Sleep(20);
             if (!noScreen) Finish(leavesOnly);
             return this;
         }

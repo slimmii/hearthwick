@@ -18,8 +18,9 @@ namespace Hearthwick.Building
     {
         /// <summary>From how near a lot's meshes are made, and how far off it puts them away (metres, from its corners).</summary>
         static readonly float FetchFrom = FarFrom + 100f, AwayFrom = FarFrom + 170f;
-        /// <summary>So many lots have theirs made at once.</summary>
+        /// <summary>So many lots have theirs made at once, when one is as near as that (metres: somebody has been put down among them); else one.</summary>
         public const int FetchMost = 3;
+        public static readonly float Hurry = FarFrom * 0.6f;
         public static int Fetches { get; private set; }
 
         /// <summary>Its floors have no meshes: they are made when somebody comes near.</summary>
@@ -43,14 +44,14 @@ namespace Hearthwick.Building
         public float DistanceTo(Vector3 eye) => new Vector2(eye.X - Site.Center.X, eye.Z - Site.Center.Z).Length();
 
         /// <summary>Has its meshes made; StepSoon puts them there.</summary>
-        public void Fetch()
+        public void Fetch(bool gently = false)
         {
             var of = Model.Clone();
             bool snowy = Snowy;
             fetching = true;
             changedSince = handed = false;
             Fetches++;
-            making = Task.Run(() => BuildingMesher.Begin(of, snowy).Prepare());
+            making = Task.Run(() => BuildingMesher.Begin(of, snowy).Prepare(gently: gently));
         }
 
         /// <summary>The making is over, or something newer takes its place.</summary>

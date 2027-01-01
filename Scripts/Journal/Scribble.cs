@@ -1,8 +1,11 @@
 // A hand with a pencil, for the journal: strokes that wobble a little, coloured-pencil hatching, and handwriting (a
 // font of single pen strokes, so it can be written on letter by letter). Everything drawn through a Pencil uses up its
-// lead: set Limit to how much lead there is and the drawing stops there, in the order it was drawn. Raising the limit
-// over time is the whole animation: the page scribbles itself in the way a hand would.
+// lead, in the order it is drawn, and each point knows how much was used before it: Shaders/pencil.gdshader shows a drawing as far as
+// a given lead goes. Raising that over time is the whole animation: the page scribbles itself in the way a hand would.
 // The wobble comes from the stroke's own seed and the distance along it, so a drawing is the same every time it is drawn.
+// All strokes of a drawing go to the renderer as one mesh (Flush), and a drawing is made once, never every frame: to the renderer each
+// polyline drawn in a frame is a new mesh, and some graphics drivers take a quarter of a millisecond for each of its buffers (a slip
+// of the journal was 650 of them a frame, and the game went at 6 frames a second while it hung there).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -14,18 +17,88 @@ namespace Hearthwick.Journal
         readonly CanvasItem ci;
         /// <summary>Pixels per unit of line width and wobble (the book's size on the screen).</summary>
         public float Scale = 1f;
-        /// <summary>How much line may be drawn (pixels of stroke), and how much was asked for so far.</summary>
-        public float Limit = float.MaxValue;
+        /// <summary>How much line was drawn since Begin (pixels of stroke).</summary>
         public float Used { get; private set; }
-        /// <summary>Everything is drawn this see-through (a page fading in or out).</summary>
-        public float Alpha = 1f;
-        /// <summary>Where the pencil's point is (the last thing drawn): a pencil can be drawn there.</summary>
-        public Vector2 Point { get; private set; }
-        public bool Writing => Used > Limit;
 
         public Pencil(CanvasItem ci) { this.ci = ci; }
 
-        public void Begin(float limit = float.MaxValue) { Limit = limit; Used = 0f; }
+        public void Begin() { Used = 0f; trail.Clear(); }
+
+        // ---------------------------------------------------------------- what is drawn, as one mesh
+
+        readonly List<Vector2> verts = new(), leads = new();
+        readonly List<Color> colors = new();
+        readonly List<int> index = new();
+        /// <summary>Where the pencil's point is when so much lead is used.</summary>
+        readonly List<(float Lead, Vector2 At)> trail = new();
+
+        /// <summary>Hands over all that was drawn since the last time (in the item's _Draw, when it is done).</summary>
+        public void Flush()
+        {
+            if (index.Count > 0)
+                RenderingServer.CanvasItemAddTriangleArray(ci.GetCanvasItem(), index.ToArray(), verts.ToArray(), colors.ToArray(), leads.ToArray());
+            verts.Clear(); leads.Clear(); colors.Clear(); index.Clear();
+        }
+
+        /// <summary>Where the pencil's point is when it has used so much of what was drawn since Begin.</summary>
+        public Vector2 PointAt(float lead)
+        {
+            if (trail.Count == 0) return Vector2.Zero;
+            int lo = 0, hi = trail.Count - 1;
+            while (lo < hi) { int m = (lo + hi) / 2; if (trail[m].Lead < lead) lo = m + 1; else hi = m; }
+            if (lo == 0) return trail[0].At;
+            var (a, from) = trail[lo - 1]; var (b, to) = trail[lo];
+            return b - a < 1e-3f ? to : from.Lerp(to, Mathf.Clamp((lead - a) / (b - a), 0f, 1f));
+        }
+
+        /// <summary>Over how much of it a line fades out at either edge (pixels, half of it outside), as Godot's antialiased lines do.</summary>
+        const float Feather = 1.25f;
+
+        void Vertex(Vector2 p, Color c, float lead) { verts.Add(p); colors.Add(c); leads.Add(new Vector2(lead, 0f)); }
+
+        /// <summary>Four points across the line: faded out, its two edges, faded out.</summary>
+        void Across(Vector2 at, Vector2 side, float half, float k, Color edge, Color none, float lead)
+        {
+            float core = Mathf.Max(0f, half - Feather * 0.5f), rim = half + Feather * 0.5f;
+            Vertex(at - side * rim * k, none, lead);
+            Vertex(at - side * core * k, edge, lead);
+            Vertex(at + side * core * k, edge, lead);
+            Vertex(at + side * rim * k, none, lead);
+        }
+
+        /// <summary>The line in buf, its lead in lens.</summary>
+        void Ribbon(Color c, float width, float start)
+        {
+            var none = new Color(c, 0f);
+            float half = width * 0.5f;
+            int first = verts.Count, rows = 0;
+            Vector2 before = default;
+            int n = buf.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var after = i + 1 < n ? (buf[i + 1] - buf[i]).Normalized() : before;
+                if (after == Vector2.Zero) after = before;
+                if (after == Vector2.Zero) continue;
+                if (rows == 0) before = after;
+                // (at a corner the edges meet halfway; where it turns right back they do not reach out)
+                var along = before + after;
+                along = along.LengthSquared() < 0.2f ? after : along.Normalized();
+                var side = new Vector2(-along.Y, along.X);
+                float k = 1f / Mathf.Max(0.6f, Mathf.Abs(along.Dot(after)));
+                float lead = start + lens[i];
+                if (rows == 0) { Across(buf[i] - after * Feather, side, half, 1f, none, none, lead); rows++; }
+                Across(buf[i], side, half, k, c, none, lead); rows++;
+                if (i == n - 1) { Across(buf[i] + after * Feather, side, half, 1f, none, none, lead); rows++; }
+                before = after;
+            }
+            for (int r = 0; r + 1 < rows; r++)
+                for (int q = 0; q < 3; q++)
+                {
+                    int a = first + r * 4 + q;
+                    index.Add(a); index.Add(a + 1); index.Add(a + 4);
+                    index.Add(a + 1); index.Add(a + 5); index.Add(a + 4);
+                }
+        }
 
         // ---------------------------------------------------------------- strokes
 
@@ -55,35 +128,32 @@ namespace Hearthwick.Journal
         }
 
         readonly List<Vector2> buf = new();
+        readonly List<float> lens = new();
 
-        /// <summary>One stroke of the pencil along a path (pixels), wobbling a little, as far as the lead goes.</summary>
+        /// <summary>One stroke of the pencil along a path (pixels), wobbling a little.</summary>
         public void Stroke(IReadOnlyList<Vector2> pts, Color c, float width, float wobble = 1f, int seed = 0)
         {
             if (pts.Count < 2) return;
-            float len = Length(pts), start = Used;
-            Used += len;
-            if (start >= Limit) return;
-            float allow = Math.Min(len, Limit - start);
+            float start = Used;
+            Used += Length(pts);
             float step = Math.Max(2.5f, 4f * Scale), amp = 0.7f * Scale * wobble, at = 0f;
-            buf.Clear();
-            void Put(Vector2 p, float s) => buf.Add(p + new Vector2(Noise(seed, s * 0.07f), Noise(seed + 977, s * 0.07f)) * amp);
+            buf.Clear(); lens.Clear();
+            void Put(Vector2 p, float s)
+            {
+                p += new Vector2(Noise(seed, s * 0.07f), Noise(seed + 977, s * 0.07f)) * amp;
+                buf.Add(p); lens.Add(s);
+                trail.Add((start + s, p));
+            }
             Put(pts[0], 0f);
-            for (int i = 1; i < pts.Count && at < allow; i++)
+            for (int i = 1; i < pts.Count; i++)
             {
                 float seg = pts[i].DistanceTo(pts[i - 1]);
                 if (seg < 1e-4f) continue;
                 int n = Math.Max(1, (int)MathF.Ceiling(seg / step));
-                for (int k = 1; k <= n; k++)
-                {
-                    float s = at + seg * k / n;
-                    if (s > allow) { Put(pts[i - 1].Lerp(pts[i], (allow - at) / seg), allow); break; }
-                    Put(pts[i - 1].Lerp(pts[i], k / (float)n), s);
-                }
+                for (int k = 1; k <= n; k++) Put(pts[i - 1].Lerp(pts[i], k / (float)n), at + seg * k / n);
                 at += seg;
             }
-            if (buf.Count < 2) return;
-            Point = buf[^1];
-            ci.DrawPolyline(buf.ToArray(), new Color(c, c.A * Alpha), Math.Max(1f, width * Scale), true);
+            if (buf.Count > 1) Ribbon(c, Math.Max(1f, width * Scale), start);
         }
 
         public void Line(Vector2 a, Vector2 b, Color c, float width, float wobble = 1f, int seed = 0) => Stroke(new[] { a, b }, c, width, wobble, seed);
@@ -93,9 +163,11 @@ namespace Hearthwick.Journal
         {
             float start = Used;
             Used += r * 2f;
-            if (start >= Limit) return;
-            Point = p;
-            ci.DrawCircle(p, r, new Color(c, c.A * Alpha));
+            trail.Add((start, p));
+            int n = Math.Clamp((int)(r * 5f), 10, 40), mid = verts.Count;
+            Vertex(p, c, start);
+            for (int i = 0; i < n; i++) Vertex(p + Vector2.FromAngle(Mathf.Tau * i / n) * r, c, start);
+            for (int i = 0; i < n; i++) { index.Add(mid); index.Add(mid + 1 + i); index.Add(mid + 1 + (i + 1) % n); }
         }
 
         // ---------------------------------------------------------------- shapes (paths in pixels)

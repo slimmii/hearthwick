@@ -607,7 +607,12 @@ namespace Hearthwick.Building
                 Lots[i].StepSoon(until);
                 if (LotNode.Fetches < LotNode.FetchMost && Lots[i].Wanted(eye) && (next == null || Lots[i].DistanceTo(eye) < next.DistanceTo(eye))) next = Lots[i];
             }
-            next?.Fetch();
+            // (one after the other while there is time, as when one comes riding: what the card is sent all at once, one sees on a slow one)
+            if (next != null)
+            {
+                bool near = next.DistanceTo(eye) < LotNode.Hurry;
+                if (near || LotNode.Fetches == 0) next.Fetch(gently: !near);
+            }
             bool night = world.Time.Night > 0.35f;
             foreach (var lot in Lots) if (!lot.Rock || StepHalls || lot.PlayerInside) lot.Step((float)dt, world, here, eye, night);
         }

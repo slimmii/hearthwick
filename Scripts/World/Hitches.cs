@@ -4,7 +4,7 @@
 // follows it, timers and deferred calls; the renderer's drawing; the physics steps; the process_frame signal, where awaits
 // go on), each feature's Tick (GameWorld.TickUs), the renderer's CPU and GPU time, the garbage collector's pauses, the shader pipelines Godot had to compile (draw: a stutter the first time
 // something is seen) and how many objects, nodes and how much video memory came or went. The MCP tool `hitches` lists them;
-// with --hitches each one is also printed ([hitch] ...), so a player's log says where it went. Costs a few counters a frame.
+// with --hitches each one is also printed ([hitch] ...), without it those over 150 ms, so a player's log says where it went. Costs a few counters a frame.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -68,7 +68,8 @@ namespace Hearthwick.World
         }
         Counters before;
         int readyFrames;
-        double threshold = 50;
+        double threshold = 50, printed = -1;
+        const double Long = 150;
         bool print;
         readonly List<Hitch> hitches = new();
         const int Keep = 300;
@@ -262,7 +263,10 @@ namespace Hearthwick.World
             };
             hitches.Add(h);
             if (hitches.Count > Keep) hitches.RemoveAt(0);
-            if (print) GD.Print("[hitch] " + Line(h));
+            // (a really long one always, one a second at most: so the log of whoever's game it was says what it was)
+            if (!print && (ms < Long || h.At - printed < 1.0)) return;
+            printed = h.At;
+            GD.Print("[hitch] " + Line(h));
         }
 
         static string Line(Hitch h)
