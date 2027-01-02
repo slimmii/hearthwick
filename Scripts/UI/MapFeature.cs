@@ -13,7 +13,7 @@ using Hearthwick.World;
 namespace Hearthwick.UI
 {
     /// <summary>What a mark looks like: a pet's paw, a little house, a twinkle, another player.</summary>
-    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint, Hold, Player, Palace, Clock, Springs, Rocket, Wheel, Gate, Cup, Ring, Target, Wing }
+    public enum MapSign { Paw, House, Twinkle, Sunken, Wagon, Shop, Rune, RuneHint, Hold, Player, Palace, Clock, Springs, Rocket, Wheel, Gate, Cup, Ring, Target, Wing, Sled }
 
     /// <summary>Something a feature marks on the map (a pet: Pets/PetsFeature.cs); Id is what MapFeature.Show rings.
     /// Area: the mark only says it is somewhere within that many metres (the map draws a dashed ring of it).
@@ -379,6 +379,14 @@ namespace Hearthwick.UI
                     for (int i = 0; i < 4; i++) ci.DrawCircle(m, (6.6f - 1.7f * i + (i == 0 ? 0.4f : 0f)) * k, i == 0 ? UiTheme.Brown : i == 2 ? new Color("#cf3d34") : i == 1 ? Colors.White : new Color("#f2b632"), antialiased: true);
                     ci.DrawLine(m, m + k * new Vector2(6.6f, -6.6f), UiTheme.Ink, 1.5f * k, true);
                     break;
+                case MapSign.Sled:
+                    // (a red sled seen from its side, its runners curled up at the front)
+                    ci.DrawLine(m + k * new Vector2(-7f, 4f), m + k * new Vector2(4.5f, 4f), UiTheme.Brown, 2f * k, true);
+                    ci.DrawPolyline(new[] { m + k * new Vector2(4.5f, 4f), m + k * new Vector2(7.4f, 2.4f), m + k * new Vector2(8f, -1f), m + k * new Vector2(6.2f, -2.6f) }, UiTheme.Brown, 2f * k, true);
+                    foreach (float x in new[] { -4.6f, 2.4f }) ci.DrawLine(m + k * new Vector2(x, 4f), m + k * new Vector2(x, -0.5f), UiTheme.Brown, 1.6f * k, true);
+                    ci.DrawRect(new Rect2(m + k * new Vector2(-7.4f, -3.4f), k * new Vector2(12.6f, 3.6f)), UiTheme.Brown);
+                    ci.DrawRect(new Rect2(m + k * new Vector2(-6.4f, -2.5f), k * new Vector2(10.6f, 1.8f)), new Color("#d9503f"));
+                    break;
                 case MapSign.Wing:
                     // (a wing seen from below, red, a pale band along its back)
                     ci.DrawColoredPolygon(new[] { m + k * new Vector2(0f, -5.4f), m + k * new Vector2(8.2f, 2.6f), m + k * new Vector2(0f, 1.4f), m + k * new Vector2(-8.2f, 2.6f) }, UiTheme.Brown);
@@ -672,7 +680,7 @@ namespace Hearthwick.UI
             if (Another(hash.ToHashCode())) youAt = pm;
             bool Any(MapSign s) => marks.Exists(x => x.Sign == s);
             // (under the sheet, as wide as the window has room for; only the signs there are)
-            Legend(new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), Any(MapSign.Player) ? Loc.T("Other players: figures") : null, Any(MapSign.Paw) ? Loc.T("Your pets: paws") : null, Any(MapSign.Clock) || Any(MapSign.Springs) || Any(MapSign.Rocket) || Any(MapSign.Gate) ? Loc.T("Built together: a dial, a pool, a burst of stars, a gate") : null, Any(MapSign.Wagon) ? Loc.T("Traders: wagons") : null, Any(MapSign.Shop) ? Loc.T("Gift shops: parcels") : null, Any(MapSign.Wheel) ? Loc.T("The cartwright, your carriages: wheels") : null, Any(MapSign.Cup) ? Loc.T("The record keeper: a cup") : null, Any(MapSign.Target) ? Loc.T("The archery range: a target") : null, Any(MapSign.Wing) ? Loc.T("The gliding contest: a wing") : null, Any(MapSign.Ring) ? Loc.T("Rings to ride through: gold rings") : null, Any(MapSign.Sunken) ? Loc.T("Sunken places: anchors") : null, Any(MapSign.Twinkle) ? Loc.T("Something to find: stars") : null, Any(MapSign.Rune) ? Loc.T("Rune stones: standing stones") : null, Any(MapSign.RuneHint) ? Loc.T("A rune stone somewhere here: ?") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") }, origin.Y + tall + 34f);
+            Legend(new[] { Loc.T("M / Esc close"), Loc.T("You: arrow"), Any(MapSign.Player) ? Loc.T("Other players: figures") : null, Any(MapSign.Paw) ? Loc.T("Your pets: paws") : null, Any(MapSign.Clock) || Any(MapSign.Springs) || Any(MapSign.Rocket) || Any(MapSign.Gate) ? Loc.T("Built together: a dial, a pool, a burst of stars, a gate") : null, Any(MapSign.Wagon) ? Loc.T("Traders: wagons") : null, Any(MapSign.Shop) ? Loc.T("Gift shops: parcels") : null, Any(MapSign.Wheel) ? Loc.T("The cartwright, your carriages: wheels") : null, Any(MapSign.Cup) ? Loc.T("The record keeper: a cup") : null, Any(MapSign.Target) ? Loc.T("The archery range: a target") : null, Any(MapSign.Wing) ? Loc.T("The gliding contest: a wing") : null, Any(MapSign.Sled) ? Loc.T("The sled run: a sled") : null, Any(MapSign.Ring) ? Loc.T("Rings to ride through: gold rings") : null, Any(MapSign.Sunken) ? Loc.T("Sunken places: anchors") : null, Any(MapSign.Twinkle) ? Loc.T("Something to find: stars") : null, Any(MapSign.Rune) ? Loc.T("Rune stones: standing stones") : null, Any(MapSign.RuneHint) ? Loc.T("A rune stone somewhere here: ?") : null, Loc.T("Train: red dot"), Loc.T("Stations: white squares"), Loc.T("Cable car: dashed line"), Loc.T("Peaks: triangles"), Loc.T("Caves: dark arches"), Loc.F("Height lines: every {0:0} m", MapScreen.ContourEvery), Loc.T("Blank: the storm at the world's end") }, origin.Y + tall + 34f);
         }
 
         /// <summary>A place as far as it matters to what is painted: to so many parts of a pixel.</summary>

@@ -42,7 +42,7 @@ namespace Hearthwick.Agents.Model
 
         int x0, z0, w, d;
         float[] mid, steep, cost;   // (steep: NaN not looked at yet; cost: seconds a metre walked, below 0 blocked)
-        bool[] valley;
+        bool[] valley, slips;       // (slips: on the sled run, which one does not get up on foot)
         float[] had;                // the most breath one has come by with, -1 never
         struct Label { public int Cell, From; public float Time, Breath; }
         readonly List<Label> labels = new();
@@ -55,7 +55,7 @@ namespace Hearthwick.Agents.Model
             x0 = Math.Clamp((int)((ax + WorldLayout.HalfSize) / C), 0, nx - 1); int x1 = Math.Clamp((int)((bx + WorldLayout.HalfSize) / C), 0, nx - 1);
             z0 = Math.Clamp((int)((az - WorldLayout.MinZ) / C), 0, nz - 1); int z1 = Math.Clamp((int)((bz - WorldLayout.MinZ) / C), 0, nz - 1);
             w = x1 - x0 + 1; d = z1 - z0 + 1;
-            mid = new float[w * d]; steep = new float[w * d]; cost = new float[w * d]; had = new float[w * d]; valley = new bool[w * d];
+            mid = new float[w * d]; steep = new float[w * d]; cost = new float[w * d]; had = new float[w * d]; valley = new bool[w * d]; slips = new bool[w * d];
             Array.Fill(steep, float.NaN); Array.Fill(had, -1f);
             labels.Clear(); open.Clear();
         }
@@ -85,6 +85,7 @@ namespace Hearthwick.Agents.Model
                 // (what the walkers' map does not know a way over may still be climbed)
                 if (m >= 0f && steep[i] <= Walk) { c = m / Run; valley[i] = true; }
             }
+            slips[i] = Hearthwick.Sledding.Model.SledRun.Slips(p.X, p.Z);
             if (extra != null) c += extra(p.X, p.Z) / C;
             cost[i] = c;
         }
@@ -124,6 +125,7 @@ namespace Hearthwick.Agents.Model
                             if (float.IsNaN(steep[f])) Look(f);
                             if (cost[e] < 0f || cost[f] < 0f) continue;
                         }
+                        if (slips[j] && mid[j] > mid[i] + 0.02f) continue;
                         float run = C * (dx != 0 && dz != 0 ? 1.41421356f : 1f), dh = mid[j] - mid[i], len = MathF.Sqrt(run * run + dh * dh);
                         // (half of the way is on this cell, half on the next)
                         float rock = (steep[i] > Walk ? 0.5f : 0f) + (steep[j] > Walk ? 0.5f : 0f), left = l.Breath, time;

@@ -495,6 +495,55 @@ namespace Hearthwick.Journal
                     k.Fill(Palette.Hex("#8a5a34"), 35f, false, 0.06f, 0.27f, 0.3f, 0.19f, 0.48f, 0.3f, 0.48f, 0.46f, 0.3f, 0.44f, 0.08f, 0.44f); k.Fill(Palette.Hex("#8a5a34"), -35f, false, 0.94f, 0.27f, 0.7f, 0.19f, 0.52f, 0.3f, 0.52f, 0.46f, 0.7f, 0.44f, 0.92f, 0.44f);
                     k.Fill(Palette.Hex("#f2c14e"), 60f, false, 0.48f, 0.17f, 0.5f, 0.1f, 0.52f, 0.17f);
                     return true;
+                case "sled": case "sled_first": case "two_sleds":
+                {
+                    // a sled going down a slope, seen from its side; with a cup beside it; or one behind the other
+                    void Sled(float x, float y, float z, Color c)
+                    {
+                        float X(float a, float b) => x + z * (a * 0.95f - b * 0.3f);
+                        float Y(float a, float b) => y + z * (a * 0.3f + b * 0.95f);
+                        void Ln(params float[] p) { var q = new float[p.Length]; for (int i = 0; i < p.Length; i += 2) { q[i] = X(p[i], p[i + 1]); q[i + 1] = Y(p[i], p[i + 1]); } k.L(q); }
+                        Ln(-0.42f, 0.16f, 0.34f, 0.16f); Ln(0.34f, 0.16f, 0.45f, 0.1f, 0.48f, -0.02f, 0.42f, -0.08f);
+                        Ln(-0.38f, 0f, 0.3f, 0f); Ln(-0.38f, 0.045f, 0.3f, 0.045f); Ln(-0.38f, 0f, -0.38f, 0.045f); Ln(0.3f, 0f, 0.3f, 0.045f);
+                        foreach (float a in new[] { -0.3f, 0f, 0.24f }) Ln(a, 0.045f, a, 0.16f);
+                        Ln(0.42f, -0.08f, 0.2f, -0.14f, -0.02f, -0.02f);
+                        if (done) k.Fill(c, 20f, false, X(-0.36f, 0f), Y(-0.36f, 0f), X(0.28f, 0f), Y(0.28f, 0f), X(0.28f, 0.045f), Y(0.28f, 0.045f), X(-0.36f, 0.045f), Y(-0.36f, 0.045f));
+                    }
+                    if (doodle == "two_sleds") { Sled(0.3f, 0.26f, 0.6f, Palette.Hex("#c8473a")); Sled(0.66f, 0.62f, 0.6f, Palette.Hex("#2f7f8f")); k.L(0.02f, 0.3f, 0.3f, 0.43f, 0.62f, 0.8f, 0.96f, 0.92f); return true; }
+                    bool first = doodle == "sled_first";
+                    Sled(first ? 0.4f : 0.5f, first ? 0.56f : 0.44f, first ? 0.78f : 1f, Palette.Hex("#c8473a"));
+                    if (!first) { k.L(0.02f, 0.5f, 0.4f, 0.68f, 0.98f, 0.86f); k.L(0.03f, 0.34f, 0.12f, 0.37f); k.L(0.05f, 0.22f, 0.17f, 0.26f); k.L(0.02f, 0.44f, 0.08f, 0.46f); return true; }
+                    k.L(0.02f, 0.66f, 0.36f, 0.79f, 0.96f, 0.96f);
+                    k.L(0.66f, 0.08f, 0.92f, 0.08f); k.C(0.66f, 0.08f, 0.67f, 0.26f, 0.73f, 0.32f, 0.79f, 0.33f); k.C(0.92f, 0.08f, 0.91f, 0.26f, 0.85f, 0.32f, 0.79f, 0.33f);
+                    k.L(0.79f, 0.33f, 0.79f, 0.41f); k.L(0.71f, 0.42f, 0.87f, 0.42f); k.C(0.66f, 0.12f, 0.58f, 0.12f, 0.6f, 0.23f, 0.69f, 0.24f); k.C(0.92f, 0.12f, 1f, 0.12f, 0.98f, 0.23f, 0.89f, 0.24f);
+                    if (done) k.Fill(Palette.Hex("#f2c14e"), 60f, false, 0.67f, 0.09f, 0.91f, 0.09f, 0.89f, 0.24f, 0.79f, 0.32f, 0.69f, 0.24f);
+                    return true;
+                }
+                case "sled_flags":
+                    // two flags on striped sticks, the lines of a sled between them
+                    foreach (int s in new[] { -1, 1 })
+                    {
+                        float x = 0.5f + s * 0.2f;
+                        k.L(x, 0.08f, x, 0.8f); k.L(x + 0.02f, 0.1f, x + 0.02f, 0.8f);
+                        k.L(x, 0.1f, x + s * 0.27f, 0.2f, x, 0.32f);
+                        for (int i = 0; i < 4; i++) k.L(x, 0.4f + 0.1f * i, x + 0.02f, 0.43f + 0.1f * i);
+                        k.C(x - 0.09f, 0.82f, x - 0.03f, 0.77f, x + 0.05f, 0.77f, x + 0.11f, 0.82f);
+                        if (done) k.Fill(s < 0 ? Palette.Hex("#c8473a") : Palette.Hex("#2f7f8f"), 40f * s, false, x, 0.11f, x + s * 0.25f, 0.2f, x, 0.31f);
+                    }
+                    k.C(0.4f, 0.97f, 0.42f, 0.8f, 0.5f, 0.66f, 0.52f, 0.5f); k.C(0.52f, 0.97f, 0.53f, 0.82f, 0.58f, 0.66f, 0.57f, 0.5f);
+                    return true;
+                case "icicles":
+                    // a row of icicles under a ledge, a star on the longest
+                    k.C(0.04f, 0.2f, 0.26f, 0.12f, 0.66f, 0.1f, 0.96f, 0.19f); k.L(0.04f, 0.2f, 0.06f, 0.29f);
+                    float[] ix = { 0.06f, 0.2f, 0.33f, 0.52f, 0.66f, 0.8f, 0.94f }, il = { 0.5f, 0.38f, 0.94f, 0.55f, 0.72f, 0.42f };
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = ix[i], z = ix[i + 1], m = (a + z) * 0.5f;
+                        k.C(a, 0.29f, a + 0.03f, 0.3f, m - 0.02f, il[i] * 0.8f, m, il[i]); k.C(m, il[i], m + 0.02f, il[i] * 0.8f, z - 0.03f, 0.3f, z, 0.29f);
+                        if (done) k.Fill(Palette.Hex("#9cc6dd"), 80f, false, a + 0.02f, 0.29f, z - 0.02f, 0.29f, m, il[i] - 0.05f);
+                    }
+                    k.L(0.94f, 0.29f, 0.96f, 0.19f);
+                    return true;
                 case "longbow":
                     // a bow standing on its tip, its string, an arrow across
                     k.C(0.36f, 0.05f, 0.5f, 0.16f, 0.62f, 0.34f, 0.62f, 0.5f, 0.62f, 0.66f, 0.5f, 0.84f, 0.36f, 0.95f); k.C(0.36f, 0.05f, 0.54f, 0.2f, 0.66f, 0.36f, 0.66f, 0.5f, 0.66f, 0.64f, 0.54f, 0.8f, 0.36f, 0.95f);

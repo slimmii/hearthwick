@@ -666,6 +666,7 @@ namespace Hearthwick.World
             if (RiverDist(p, out var river, out _) < 25f) return river.Name;
             if (dc < 90f) return CoastName;
             if (Hold != null && (p - Hold.At).Length < 70f) return DwarfHold.Name;
+            if (Sledding.Model.SledRun.Blocks(p, 1f)) return Sledding.Model.SledRun.Name;
             if (Mountains(p.X, p.Z) > 0.5f)
             {
                 if (Soaring.Model.SoarSpot.Known is { } leap && leap.Near(p, 0.3f)) return Soaring.Model.SoarSpot.Name;

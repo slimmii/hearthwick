@@ -253,6 +253,9 @@ namespace Hearthwick.World
             // Falka's platform on the highest summit (Soaring/Model/SoarSpot.cs)
             if (Hearthwick.Soaring.Model.SoarSpot.Get(hf) is { } leap)
                 foreach (var (c, r) in leap.Footprints()) Reserve(c.X, c.Z, r);
+            // the sled run, its start and the place by its finish (Sledding/Model/SledRun.cs)
+            if (Hearthwick.Sledding.Model.SledRun.Current is { } slide)
+                foreach (var (c, r) in slide.Footprints()) Reserve(c.X, c.Z, r);
             // the archery range in the woods, its path and its signpost (Archery/Model/ArcherySpot.cs)
             if (Hearthwick.Archery.Model.ArcherySpot.Get(hf) is { } range)
                 foreach (var (c, r) in range.Footprints()) Reserve(c.X, c.Z, r);

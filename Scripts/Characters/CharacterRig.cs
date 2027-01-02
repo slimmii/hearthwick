@@ -16,7 +16,7 @@ using static Hearthwick.Characters.CharacterParts;
 
 namespace Hearthwick.Characters
 {
-    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch, Dance, Mine, Cook, Eat, Read, Work, Drink, Water, Reach, Bow, BowDraw }
+    public enum RigPose { Normal, Ride, Sit, Wave, Hammer, Cheer, Sleep, Ladder, Cliff, Guitar, Offer, Glide, Row, Trance, Touch, Dance, Mine, Cook, Eat, Read, Work, Drink, Water, Reach, Bow, BowDraw, Sled, SledFlat }
     /// <summary>What the hands hold: a rod out over the water, swung back to cast, hauled on; a catch held up to show; a
     /// snowball carried in both arms, or pushed along the ground in front (Snowmen/: its size in HoldSize); a pickaxe
     /// over the shoulder (Dwarves/MineFeature.cs).</summary>
@@ -47,6 +47,10 @@ namespace Hearthwick.Characters
         /// <summary>Flying the paraglider (RigPose.Glide): how far the pilot and the wing bank into a turn (radians, the
         /// roll; from how fast the facing turns and the airspeed in Speed, so a remote copy banks the same).</summary>
         public float GlideBank { get; private set; }
+        /// <summary>On a sled (RigPose.Sled, SledFlat; Sledding/): how steeply it goes up before them and to the right (radians), given anew every
+        /// frame by whoever draws the sled.</summary>
+        public Vector2 SledTilt;
+        float sledLean;
         /// <summary>Rowing (RigPose.Row): where the hands hold the oars, in the rig's own frame (unscaled; null: in the lap),
         /// and how far the body leans (radians, negative forward), both set by the boat (Boats/Boat.cs).</summary>
         public Vector3? RowGripL, RowGripR;
@@ -358,7 +362,7 @@ namespace Hearthwick.Characters
             if (swimW <= 0f) { SwimStyle = -1; SwimSurge = 1f; swimMove = 0f; }
 
             // ---- the gait: the feet's steps from the speed (Model/Stride.cs), the legs bent to reach them
-            bool canWalk = Grounded && !Mermaid && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && Pose != RigPose.Row && Pose != RigPose.Trance && Pose != RigPose.Dance && !Swimming && Climb <= 0f;
+            bool canWalk = Grounded && !Mermaid && Pose != RigPose.Ride && Pose != RigPose.Sit && Pose != RigPose.Guitar && Pose != RigPose.Sleep && Pose != RigPose.Ladder && Pose != RigPose.Cliff && Pose != RigPose.Glide && Pose != RigPose.Row && Pose != RigPose.Trance && Pose != RigPose.Dance && Pose != RigPose.Sled && Pose != RigPose.SledFlat && !Swimming && Climb <= 0f;
             // on rock, the way travelled turns the climb's cycle
             var here = GlobalPosition;
             float went = here.DistanceTo(cliffWas);
@@ -402,6 +406,9 @@ namespace Hearthwick.Characters
             turnLean = Mathf.Lerp(turnLean, Mathf.Clamp(turnRate * 0.035f * gait * Mathf.Clamp(Speed / 4f, 0f, 1.5f), -0.24f, 0.24f), 1f - Mathf.Exp(-dt * 8f));
             // (the wing banks into a turn, and back level after it: Paragliding/Model/Glider.cs)
             GlideBank = Mathf.Lerp(GlideBank, Pose == RigPose.Glide ? Hearthwick.Paragliding.Model.Glider.Bank(yawRate, Speed) : 0f, 1f - Mathf.Exp(-dt * 3f));
+
+            // (on a sled they lean into the bend)
+            sledLean = Mathf.Lerp(sledLean, Pose is RigPose.Sled or RigPose.SledFlat ? Mathf.Clamp(yawRate * 0.26f, -0.42f, 0.42f) : 0f, 1f - Mathf.Exp(-dt * 7f));
 
             // ---- how it stands, if anybody can see it (or its foot is about to leave a print)
             if (!Watched(here, size) && (heel == 0 || Stepped == null || Hearthwick.World.Sight.Blind)) { unposed = true; return; }
@@ -722,6 +729,29 @@ namespace Hearthwick.Characters
                     happy = true;
                     break;
                 }
+                case RigPose.Sled:
+                case RigPose.SledFlat:
+                {
+                    // on a sled (Sledding/SledMeshes.cs), which tips with the snow under it: sat up, the feet against the bar between its curled
+                    // runners and both hands at its rope, or lying back along it, the head up to see where it goes; leaning into every bend, the
+                    // inner heel out over the snow
+                    float flat = Pose == RigPose.SledFlat ? 1f : 0f, lean = sledLean, jolt = 0.012f * Mathf.Sin(time * 31f) * Mathf.Clamp(Speed / 18f, 0f, 1f);
+                    float inL = Mathf.Max(0f, lean - 0.1f), inR = Mathf.Max(0f, -lean - 0.1f);
+                    bodyPitch = SledTilt.X + Mathf.Lerp(0.16f, 1.02f, flat) + jolt; bodyRoll = SledTilt.Y + lean * (1f - 0.35f * flat); bodyYaw = lean * 0.25f;
+                    // (the legs hang on the body: turned forward again by what it lies back)
+                    lL = Mathf.Lerp(1.62f, 0.72f, flat) - 0.25f * inL; lR = Mathf.Lerp(1.62f, 0.72f, flat) - 0.25f * inR; lLz = -0.1f - 1.1f * inL; lRz = 0.1f + 1.1f * inR;
+                    kL = Mathf.Lerp(-0.72f, -0.34f, flat) + 0.9f * inL; kR = Mathf.Lerp(-0.72f, -0.34f, flat) + 0.9f * inR; kLz = 0f; kRz = 0f;
+                    fL = 0.5f; fR = 0.5f; fLz = 0f; fRz = 0f;
+                    aL = Mathf.Lerp(0.92f, 0.5f, flat); aR = aL; aLy = 0f; aRy = 0f; aLz = Mathf.Lerp(0.2f, -0.06f, flat); aRz = -aLz; eL = Mathf.Lerp(0.42f, 0.62f, flat); eR = eL; eLz = Mathf.Lerp(0.2f, 0.34f, flat); eRz = -eLz;
+                    headPitch = Mathf.Lerp(-0.12f, -0.72f, flat) - SledTilt.X * 0.5f; headYaw = lean * 0.6f;
+                    // the hips on the cushion, whichever way the sled is tipped
+                    float top = (Hearthwick.Sledding.SledMeshes.SeatTop) / Mathf.Max(Scale.Y, 0.01f) + sitR - 0.03f, back = Hearthwick.Sledding.SledMeshes.SeatAt / Mathf.Max(Scale.Y, 0.01f);
+                    bodyY = top * Mathf.Cos(SledTilt.X) - back * Mathf.Sin(SledTilt.X) + 0.5f * Mathf.Abs(jolt); bodyZ = back * Mathf.Cos(SledTilt.X) + top * Mathf.Sin(SledTilt.X);
+                    skSY = 0.6f; skSXZ = 1.2f; skSX = 1.2f; skX = 0.4f; skZ = 0f;
+                    capeX = -0.35f - 0.5f * Mathf.Clamp(Speed / 20f, 0f, 1f) * (1f - flat);
+                    happy = true;
+                    break;
+                }
                 case RigPose.Offer:
                     // crouched down to a dog, a treat held out low in the right hand (DogsFeature.Treats.cs, at
                     // HandPosition(1)), the left hand on the knee, looking at it; the soles stay on the ground (planted)
@@ -901,7 +931,7 @@ namespace Hearthwick.Characters
             if (drape != null)
             {
                 // (seated and riding it is lifted by its pivot, as those poses have it; swimming it floats)
-                float on = Pose is RigPose.Ride or RigPose.Sit or RigPose.Guitar or RigPose.Row || Swimming ? 0f : 1f - Smooth(swimW);
+                float on = Pose is RigPose.Ride or RigPose.Sit or RigPose.Guitar or RigPose.Row or RigPose.Sled or RigPose.SledFlat || Swimming ? 0f : 1f - Smooth(swimW);
                 if (on > 0f) { skX *= 1f - on; skSX = Mathf.Lerp(skSX, 1f + 0.32f * drape.Spread, on); skSXZ = Mathf.Lerp(skSXZ, 1f, on); skSY = Mathf.Lerp(skSY, 1f, on); }
                 float drop = !Grounded && Pose == RigPose.Normal ? Mathf.Clamp(-VerticalSpeed / 7f, -0.2f, 1f) : 0f;
                 static SkirtDrape.Leg Joints(Node3D l, Node3D n, Node3D f) => new(l.Rotation.X, n.Rotation.X, f.Rotation.X);

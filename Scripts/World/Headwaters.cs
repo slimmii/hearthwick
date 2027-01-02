@@ -33,6 +33,11 @@ namespace Hearthwick.World
         /// <summary>What laying them found (the tests print it).</summary>
         public static string Report = "";
 
+        /// <summary>The grid it looked round on, and what of it was kept off before there were brooks: the sled run, laid after them, goes by
+        /// the same (Sledding/Model/SledRun.cs, which lets go of both).</summary>
+        internal static Keeps Around;
+        internal static bool[] Free;
+
         /// <summary>A brook's levels and widths are given every metre along it.</summary>
         public const float Step = 1f;
         const float G = 4f;
@@ -71,6 +76,7 @@ namespace Hearthwick.World
             if (Plain || WorldLayout.StraightRim) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var keeps = new Keeps(hf);
+            Free = (bool[])keeps.No.Clone(); Around = keeps;
             long kept = sw.ElapsedMilliseconds;
             var said = new List<string>();
             // (the river with the longest way to the mountains first: it has the least choice)
@@ -94,7 +100,7 @@ namespace Hearthwick.World
         static readonly (int Seed, P2 At, float R)[] Settled = { (1207, new P2(-261.75f, -429.75f), 24f) };
 
         /// <summary>A grid over the mountains and the valley's north: which of it a brook may not go through.</summary>
-        sealed class Keeps
+        internal sealed class Keeps
         {
             public readonly int W, D;
             public readonly float X0, Z0;

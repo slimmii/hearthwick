@@ -316,6 +316,12 @@ namespace Hearthwick.Horses
             float wading = WaterHere(w);
             if (wading > 0.35f) want = Math.Sign(want) * Math.Min(Math.Abs(want), Mathf.Lerp(CanterSpeed, WalkSpeed, Mathf.Clamp((wading - 0.35f) / 0.8f, 0f, 1f)));
             wanted = want;
+            // (up the sled run no hoof holds: it gets nowhere there, and turns)
+            if (w != null && Sledding.Model.SledRun.Slips(GlobalPosition.X, GlobalPosition.Z))
+            {
+                float s = want >= 0f ? 1f : -1f, rise = w.HF.Height(GlobalPosition.X - Mathf.Sin(Yaw) * 2f * s, GlobalPosition.Z - Mathf.Cos(Yaw) * 2f * s) - w.HF.Height(GlobalPosition.X, GlobalPosition.Z);
+                if (rise > 0.06f) { want = 0f; speed = Mathf.MoveToward(speed, 0f, 20f * dt); }
+            }
             float accel = want > speed ? (State == HorseState.Ridden ? Steed ? 10f : 8f : 3f) : Held ? 13f : 8f;
             speed = Mathf.MoveToward(speed, want, accel * dt);
             Yaw += turn * dt;

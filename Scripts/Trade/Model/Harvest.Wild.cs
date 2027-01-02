@@ -170,7 +170,7 @@ namespace Hearthwick.Trade.Model
                 float a = (float)rnd.NextDouble() * MathF.Tau, r = near + (far - near) * (float)rnd.NextDouble(), yaw = (float)rnd.NextDouble() * MathF.Tau, s = 0.92f + 0.2f * (float)rnd.NextDouble();
                 var p = c + new P2(MathF.Cos(a), MathF.Sin(a)) * r;
                 // (the place itself is fine: if nothing round it is, they stand close)
-                if (tries >= 45) p = c + (p - c) * 0.35f;
+                if (tries >= 45) p = c + (p - c) * (tries < 57 ? 0.35f : 0.2f);
                 if (spots.Any(q => (q - p).Length < (tries < 45 ? 0.75f : 0.3f)) || tries < 57 && !fits(p)) continue;
                 spots.Add(p);
                 list.Add(new Find { Kind = kind, Item = item, Group = group, At = p, Yaw = yaw, Scale = s, Players = players });
@@ -217,7 +217,8 @@ namespace Hearthwick.Trade.Model
             var rnd = Dice(day, 17);
             // two summits first (one sees those from afar), then the ledges and the other summits
             var tops = Shuffled(Places(hf).Summits, rnd);
-            var all = tops.Take(2).Concat(Shuffled(Places(hf).Ledges.Concat(tops.Skip(2)), rnd)).ToList();
+            // (a ledge the sled run was dug through is none any more)
+            var all = tops.Take(2).Concat(Shuffled(Places(hf).Ledges.Concat(tops.Skip(2)), rnd)).Where(p => !Sledding.Model.SledRun.Blocks(p, 46f) || Slope(hf, p) < 24f).ToList();
             int most = Math.Min(For(Ledges, MaxPlayers), all.Count);
             for (int i = 0; i < most; i++)
                 Round(all[i], rnd, FindKind.Flower, BagItems.Edelweiss, "heights" + i, From(i, Ledges), PerLedge, 1.7f, 4f, p => Slope(hf, p) < 30f && !RuneStones.Blocks(hf, p, 0.8f), list);
@@ -271,6 +272,8 @@ namespace Hearthwick.Trade.Model
                 if (cable?.Blocks(p, 2f) == true) return false;
                 return traders.All(t => (t.At - p).Length > TraderSpot.Clear);
             }
+            // (asked last, so that what is off the run lies where it did in a world without one)
+            static bool Beside(P2 p) => !Sledding.Model.SledRun.Blocks(p, 2f);
             List<P2> Grid(P2 c, float reach, float cell, Func<P2, bool> fits)
             {
                 var o = new List<P2>();
@@ -290,13 +293,13 @@ namespace Hearthwick.Trade.Model
 
             // brambles: at the woods' edges, seen from a road
             Grow(BagItems.Blackberry, Spread(Grid(default, ByBramble, 7f, p =>
-                WorldLayout.RoadEdgeDist(p) < 26f && WorldLayout.Snow(p.X, p.Z) <= 0f && World.Woods.At(p.X, p.Z) is > 0.06f and < 0.75f && Open(p, 2.5f)), 9101, 26f).Take(60));
+                WorldLayout.RoadEdgeDist(p) < 26f && WorldLayout.Snow(p.X, p.Z) <= 0f && World.Woods.At(p.X, p.Z) is > 0.06f and < 0.75f && Open(p, 2.5f)), 9101, 26f).Where(Beside).Take(60));
             g.Woods = Spread(Grid(default, ByWood, 9f, p =>
-                WorldLayout.RoadEdgeDist(p) > 9f && WorldLayout.Snow(p.X, p.Z) <= 0f && World.Woods.At(p.X, p.Z) > 0.55f && Open(p, 4f)), 9102, 24f).Take(90).ToList();
+                WorldLayout.RoadEdgeDist(p) > 9f && WorldLayout.Snow(p.X, p.Z) <= 0f && World.Woods.At(p.X, p.Z) > 0.55f && Open(p, 4f)), 9102, 24f).Where(Beside).Take(90).ToList();
             var north = traders.FirstOrDefault(t => t.Trader.Id == Market.Grocer)?.At ?? new P2(0f, -800f);
             // (a grocer by the cable car has no roads round, nor much snow but on the way up)
             List<P2> Holly(float reach, float road, float snow) => Spread(Grid(north, reach, 9f, p =>
-                WorldLayout.Snow(p.X, p.Z) > snow && (p - north).Length > 45f && WorldLayout.RoadEdgeDist(p) < road && Open(p, 2.5f)), 9103, 26f);
+                WorldLayout.Snow(p.X, p.Z) > snow && (p - north).Length > 45f && WorldLayout.RoadEdgeDist(p) < road && Open(p, 2.5f)), 9103, 26f).Where(Beside).ToList();
             var holly = Holly(ByHolly, 44f, 0.8f);
             if (holly.Count < 20) holly = Holly(ByHolly, float.PositiveInfinity, 0.6f);
             if (holly.Count < 20) holly = Holly(ByHolly * 1.8f, float.PositiveInfinity, 0.4f);

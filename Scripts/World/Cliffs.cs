@@ -71,6 +71,15 @@ namespace Hearthwick.World
             return herdsCache;
         }
 
+        /// <summary>The ground was dug through after they were laid out (the sled run): herds whose ledge is gone live nowhere. How many that were.</summary>
+        public static int Dug(Heightfield hf, Func<P2, bool> near)
+        {
+            var left = Herds(hf).FindAll(h => !near(h.At) || Angle(hf, h.At.X, h.At.Z, 2f) <= 20f);
+            int gone = herdsCache.Count - left.Count;
+            if (gone > 0) herdsCache = left;
+            return gone;
+        }
+
         static List<Herd> herdsCache;
         static (int Seed, Heightfield Hf) herdsFor;
 
@@ -168,6 +177,10 @@ namespace Hearthwick.World
                 }
             });
             // and from there, cell to cell where both can be walked
+            // (on the sled run one slips: across it or down it, never up)
+            var slips = new bool[w * d];
+            if (Sledding.Model.SledRun.Current is { } sleds)
+                System.Threading.Tasks.Parallel.For(0, d, iz => { for (int ix = 0; ix < w; ix++) slips[iz * w + ix] = sleds.Slippery(new P2(-WorldLayout.HalfSize + (ix + 0.5f) * WorldLayout.Cell, WorldLayout.MinZ + (iz + 0.5f) * WorldLayout.Cell)); });
             var queue = new Queue<int>();
             for (int i = 0; i < w * d; i++) if (r.Walked[i]) queue.Enqueue(i);
             while (queue.Count > 0)
@@ -178,7 +191,7 @@ namespace Hearthwick.World
                     int jx = ix + (k == 0 ? 1 : k == 1 ? -1 : 0), jz = iz + (k == 2 ? 1 : k == 3 ? -1 : 0);
                     if (jx < 0 || jz < 0 || jx >= w || jz >= d) continue;
                     int j = jz * w + jx;
-                    if (r.Walked[j] || lost[j] || r.Steep[j] > WalkAngle) continue;
+                    if (r.Walked[j] || lost[j] || r.Steep[j] > WalkAngle || slips[j] && mid[j] > mid[i] + 0.02f) continue;
                     r.Walked[j] = true; queue.Enqueue(j);
                 }
             }

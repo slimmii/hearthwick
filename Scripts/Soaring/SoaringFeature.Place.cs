@@ -120,13 +120,13 @@ namespace Hearthwick.Soaring
             world.Interactables.Add(Falka);
         }
 
-        static Mesh Puff()
+        internal static Mesh Puff()
         {
             var m = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, VertexColorUseAsAlbedo = true, AlbedoColor = new Color(0.86f, 0.88f, 0.92f) };
             return new SphereMesh { Radius = 0.13f, Height = 0.26f, RadialSegments = 8, Rings = 4, Material = m };
         }
-        static Curve Grow() { var c = new Curve(); c.AddPoint(new Vector2(0f, 0.35f)); c.AddPoint(new Vector2(1f, 1f)); return c; }
-        static Gradient Fade() => new() { Offsets = new[] { 0f, 0.15f, 1f }, Colors = new[] { new Color(1, 1, 1, 0f), new Color(1, 1, 1, 0.4f), new Color(1, 1, 1, 0f) } };
+        internal static Curve Grow() { var c = new Curve(); c.AddPoint(new Vector2(0f, 0.35f)); c.AddPoint(new Vector2(1f, 1f)); return c; }
+        internal static Gradient Fade() => new() { Offsets = new[] { 0f, 0.15f, 1f }, Colors = new[] { new Color(1, 1, 1, 0f), new Color(1, 1, 1, 0.4f), new Color(1, 1, 1, 0f) } };
 
         static Label3D Text(Node3D on, Vector3 at, int px, Color c, HorizontalAlignment h, VerticalAlignment v)
         {

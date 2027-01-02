@@ -76,6 +76,8 @@ static class WorldMap
             var (x, y) = ToPx(pk.At);
             for (int d = -3; d <= 3; d++) { Put(x + d, y, (220, 40, 40)); Put(x, y + d, (220, 40, 40)); }
         }
+        if (Hearthwick.Sledding.Model.SledRun.Current is { } run)
+            for (float s = 0f; s < run.Length; s += 1f) { var (x, y) = ToPx(run.At(s)); Put(x, y, (230, 60, 160)); }
         WritePng(path, size, rows, px);
         Console.WriteLine($"map: {path}");
     }

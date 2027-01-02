@@ -233,6 +233,7 @@ static partial class Program
         if (args.Contains("--records")) return RecordPlaces(args, seed);
         if (args.Contains("--archery")) return ArcheryPlaces(args, seed);
         if (args.Contains("--soaring")) return SoaringPlaces(args, seed);
+        if (args.Contains("--sledding")) return SleddingPlaces(args, seed);
         if (args.Contains("--friends"))
         {
             // the town shops: one in every town, where, what they sell, and what is wrong with them
@@ -427,6 +428,7 @@ static partial class Program
         RecordChecks();
         ArcheryChecks();
         SoaringChecks();
+        SleddingChecks();
         MoonChecks();
         SwapChecks();
         NotebookChecks();
@@ -2654,7 +2656,8 @@ static partial class Program
                 }
                 if (f.Kind == FindKind.Oyster ? depth < 2.8f || depth > 10.5f : f.Kind == FindKind.Clam ? depth < 22f : depth > 0f) o.Add($"day {i + 1}: a {f.Item} {depth:0.0} m under water");
                 if (WorldLayout.Storm(f.At.X, f.At.Z) > 0f) o.Add($"day {i + 1}: a {f.Item} in the mist");
-                if (f.Kind is not (FindKind.Oyster or FindKind.Clam) && hf.Steepness(f.At.X, f.At.Z) > 32f) o.Add($"day {i + 1}: a {f.Item} on a slope");
+                if (Hearthwick.Sledding.Model.SledRun.Blocks(f.At, -1f)) o.Add($"day {i + 1}: a {f.Item} on the sled run");
+                if (f.Kind is not (FindKind.Oyster or FindKind.Clam) && hf.Steepness(f.At.X, f.At.Z) > 32f) o.Add($"day {i + 1}: a {f.Item} on a slope ({f.Group} at {f.At.X:0.0}, {f.At.Z:0.0}: {hf.Steepness(f.At.X, f.At.Z):0} degrees)");
             }
         }
         // (a swim out to every bed from some beach)

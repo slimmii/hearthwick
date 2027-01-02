@@ -57,6 +57,8 @@ namespace Hearthwick.Player
         /// <summary>Stood in something that carries them (the mine's lift, Dwarves/MineFeature.Lift.cs): puts where they would walk to
         /// where that is, on its floor and between its sides. Null: on their own feet.</summary>
         public Func<Vector3, Vector3> Carried;
+        /// <summary>How they look and go while carried, said after every step of it (a sled: Sledding/SledRace.cs).</summary>
+        public Action CarriedAs;
         /// <summary>Goes on by themselves without a key held (Player/AutoRunFeature.cs); null: there is no such feature.</summary>
         public AutoRunFeature Auto;
         public float SwimSpeed = 2.4f, SwimSprintSpeed = 3.8f, SwimSlowSpeed = 1.2f;
@@ -275,6 +277,7 @@ namespace Hearthwick.Player
             Rig.Rotation = new Vector3(0, Facing, 0);
             Rig.Position = Vector3.Zero; rigDrop = 0f;
             Rig.Speed = moveSpeed; Rig.Grounded = true; Rig.VerticalSpeed = 0f; Rig.Swimming = false; Rig.WaterLine = float.NaN;
+            CarriedAs?.Invoke();
         }
 
         /// <summary>On land (and wading): runs toward the stick, jumps; deeper water slows it down.</summary>
@@ -298,6 +301,7 @@ namespace Hearthwick.Player
             float accel = Footing ? 14f : 4f;
             var hv = new Vector3(v.X, 0, v.Z).Lerp(target, 1f - Mathf.Exp(-accel * dt));
             v.X = hv.X; v.Z = hv.Z;
+            Slip(ref v, dt);
             if (Footing)
             {
                 hopped = false; airJumped = false;
@@ -317,6 +321,24 @@ namespace Hearthwick.Player
             if (wish.LengthSquared() > 0.01f)
                 Facing = Mathf.LerpAngle(Facing, Mathf.Atan2(-wish.X, -wish.Z), 1f - Mathf.Exp(-dt * 14f));
         }
+
+        /// <summary>On the sled run (Sledding/): the snow is so smooth there that nobody gets up it, in jumps neither; they slide down it slowly.</summary>
+        bool Slip(ref Vector3 v, float dt)
+        {
+            var at = GlobalPosition;
+            if (!Sledding.Model.SledRun.Slips(at.X, at.Z) || GameWorld.Current is not { } w || at.Y > w.Terrain.HeightAt(at) + 3.5f) return false;
+            var hf = w.HF;
+            var up = new Vector3(hf.Height(at.X + 1.5f, at.Z) - hf.Height(at.X - 1.5f, at.Z), 0f, hf.Height(at.X, at.Z + 1.5f) - hf.Height(at.X, at.Z - 1.5f)) / 3f;
+            float steep = up.Length();
+            if (steep < 0.02f) return false;
+            up /= steep;
+            float by = v.Dot(up), least = -Mathf.Min(2.4f, steep * 9f);
+            if (by > least) v += up * (Mathf.MoveToward(by, least, 60f * dt) - by);
+            if (by > 1f && IsOnFloor()) Slipped = true;
+            return true;
+        }
+        /// <summary>They tried to get up the sled run on foot (whoever tells them why not takes it back).</summary>
+        public bool Slipped;
 
         /// <summary>Afloat: turns toward the stick and swims along its facing, the strokes' surge in the speed; Space climbs
         /// out onto a ledge or hops.</summary>

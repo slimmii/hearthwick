@@ -53,7 +53,10 @@ static partial class Program
         var herds = Cliffs.MakeHerds(plain);
         var valley = CableLine.Get(plain)?.Bottom;
         Headwaters.Plain = false;
+        // (the sled run, which is laid after the brooks, is Sledding.cs's)
+        Hearthwick.Sledding.Model.SledRun.Off = true;
         var hf = WorldGen.Generate();
+        Hearthwick.Sledding.Model.SledRun.Off = false;
         var brooks = WorldLayout.Rivers.Where(r => r.Brook).ToList();
         foreach (var r in WorldLayout.Rivers.Where(r => !r.Brook && !r.Flat))
             if (WorldLayout.Seed == WorldLayout.DefaultSeed && !brooks.Any(b => b.Feeds == r)) wrong.Add($"{r.Name} has no source in the mountains");

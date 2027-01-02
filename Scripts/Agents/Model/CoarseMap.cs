@@ -59,6 +59,8 @@ namespace Hearthwick.Agents.Model
             if (!WorldLayout.Inside(x, z, WorldLayout.EdgeMargin + 2f)) return -1f;
             if (WorldLayout.Storm(x, z) > 0.12f) return -1f;
             if (WorldLayout.Into(x, z) > -1f) return -1f;
+            // (nobody gets up the sled run on foot, and who steps on it slides)
+            if (Hearthwick.Sledding.Model.SledRun.Slips(x, z)) return -1f;
             float h = hf.Height(x, z);
             float steep = 0f;
             const float e = Cell * 0.5f;

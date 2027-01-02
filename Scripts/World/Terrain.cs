@@ -273,7 +273,7 @@ namespace Hearthwick.World
         // the snowy north (WorldLayout.Snow): white drifting to a bluer white, blue hollows, a greyer floor under the
         // trees, trodden slush on the roads, ice at the water's edge
         // (not painted pure white: the noon sun would burn it out, and the drifts would not show)
-        static readonly Color SnowA = C("#d9dbdc"), SnowB = C("#c9d2dc"), SnowHollow = C("#b3c3d6"), SnowWood = C("#b9c6d4");
+        static readonly Color SnowA = C("#d9dbdc"), SnowB = C("#c9d2dc"), SnowHollow = C("#b3c3d6"), SnowWood = C("#b9c6d4"), PackedSnow = C("#b4c5db");
         static readonly Color IsleSand = C("#ddd2b6"), IsleSandDark = C("#c9bc9a"), IsleShell = C("#ece3d0"), IsleSilt = C("#bdb89c");
         static readonly Color Slush = C("#aaa398"), Trampled = C("#c2c1bd"), Ice = C("#a9c8dc");
 
@@ -459,6 +459,12 @@ namespace Hearthwick.World
             // what is steep is rock)
             if (h > 48f) { float w = Noise.Smooth(48f, 62f, h + n2 * 6f) * (1f - MathF.Max(cover, WorldLayout.Mountains(x, z)) * (1f - rock)); c = c.Lerp(Rock.Lerp(RockDark, n1), w); b = b.Lerp(Rock.Lerp(RockDark, n1), w); grass *= 1f - w; gb *= 1f - w; }
             if (h > 72f) Lay(Snow, Noise.Smooth(72f, 80f, h + n1 * 8f) * (1f - rock * 0.6f), false);
+            // the sled run: snow packed hard by runners, bluer and smoother in its middle, white where it is thrown up along its edges
+            if (Hearthwick.Sledding.Model.SledRun.Current?.Packed(p) is { } packed && (packed.Middle > 0.01f || packed.Edge > 0.01f))
+            {
+                Lay(SnowA.Lerp(PackedSnow, 0.75f + 0.25f * n3), packed.Middle * 0.95f);
+                Lay(SnowA, packed.Edge * 0.8f);
+            }
             // the nereids' island: pale sand on whatever is level, a strand of white shell at the waterline, light silt under the water
             if (WorldLayout.Palace is NereidPalace palace && palace.Pale(x, z) is > 0f and float pale)
             {

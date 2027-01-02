@@ -177,8 +177,14 @@ namespace Hearthwick.Characters
                         ("cliff", "tunic", "short", "none", r => r.Pose = RigPose.Cliff), ("cliff dress", "dress", "long", "cape", r => r.Pose = RigPose.Cliff),
                         ("trance", "robe", "long", "cape", r => r.Pose = RigPose.Trance), ("trance tunic", "tunic", "bob", "none", r => r.Pose = RigPose.Trance),
                         ("touch", "tunic", "bob", "none", r => { r.Pose = RigPose.Touch; r.TouchAt = new Vector3(0.15f, 0.84f, -0.31f); r.TouchGlad = true; }),
+                        ("sled", "tunic", "ponytail", "none", r => Sit(r, RigPose.Sled, 0f)), ("sled_hill", "vest", "short", "cape", r => Sit(r, RigPose.Sled, -0.4f)), ("sled_flat", "tunic", "bob", "none", r => Sit(r, RigPose.SledFlat, -0.4f)), ("sled_dress", "dress", "long", "none", r => Sit(r, RigPose.Sled, 0f)),
                         ("bow", "tunic", "ponytail", "none", r => { r.Pose = RigPose.Bow; Hearthwick.Archery.ArcherGear.Show(r); }), ("bow_draw", "vest", "short", "none", r => { r.Pose = RigPose.BowDraw; Hearthwick.Archery.ArcherGear.Show(r); }), ("bow_dress", "dress", "long", "none", r => { r.Pose = RigPose.BowDraw; Hearthwick.Archery.ArcherGear.Show(r); }),
                     };
+                    static void Sit(CharacterRig r, RigPose pose, float tilt)
+                    {
+                        (r.Pose, r.SledTilt) = (pose, new Vector2(tilt, 0f));
+                        r.AddChild(new MeshInstance3D { Mesh = Hearthwick.Sledding.SledMeshes.Sled(0).ToMesh(), Rotation = new Vector3(tilt, 0f, 0f) });
+                    }
                     static void Swim(CharacterRig r, float speed) { r.Swimming = true; r.WaterLine = Player.PlayerCharacter.FloatDepth; r.Speed = speed; }
                     foreach (var p in poses)
                         if (Pick(p.name.Replace(' ', '_')))

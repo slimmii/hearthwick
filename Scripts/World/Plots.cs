@@ -180,6 +180,7 @@ namespace Hearthwick.World
                     if (yard?.Near(p, 6f) == true) return new Reason(Loc.N("Too close to the cartwright's yard"));
                     if (records?.Near(p, 6f) == true) return new Reason(Loc.N("Too close to the record keeper"));
                     if (leap?.Near(p, 9f) == true) return new Reason(Loc.N("Too close to Falka's platform"));
+                    if (Hearthwick.Sledding.Model.SledRun.Blocks(p, 8f)) return new Reason(Loc.N("Too close to the sled run"));
                     if (range?.Near(p, 6f) == true) return new Reason(Loc.N("Too close to the archery range"));
                     float h = hf.Height(p.X, p.Z);
                     lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); sum += h;

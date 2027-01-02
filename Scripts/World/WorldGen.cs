@@ -437,6 +437,7 @@ namespace Hearthwick.World
         {
             WorldLayout.Ensure();
             Headwaters.Clear();
+            Sledding.Model.SledRun.Clear();
             var hf = new Heightfield();
             int n = hf.NX, nz = hf.NZ;
             Parallel.For(0, nz, iz =>
@@ -607,6 +608,8 @@ namespace Hearthwick.World
             }
             // last of all, where the rivers come from: brooks out of the mountains
             Headwaters.Lay(hf);
+            // and the sled run down to the valley, round all of it
+            Sledding.Model.SledRun.Lay(hf);
             return hf;
         }
 
