@@ -103,12 +103,13 @@ namespace Hearthwick.Agents
                     return McpToolResult.Compact(new JsonObject { ["crossed_out"] = Lines(gone), ["notes"] = Notes.Notes.Count });
                 }, mutates: true);
 
-            r.AddSync("agent_wake", "A fresh conversation has this body now (the gateway says, at every join): the notebook's first page for it.", S.Object(), (c, a) =>
+            r.AddSync("agent_wake", "A fresh conversation has this body now (the gateway says, at every join): the notebook's first page for it, and what was said these last minutes.", S.Object(), (c, a) =>
             {
                 known.Clear();
                 var page = Notes.Page();
                 foreach (var n in page) known.Add(n.Id);
                 var o = new JsonObject { ["notes"] = Lines(page), ["today"] = $"day {World.Time.Day}, {World.Time.Clock}" };
+                if (Lately() is { Count: > 0 } said) o["said_lately"] = said;
                 if (Notes.Notes.Count > page.Count) o["more"] = $"{Notes.Notes.Count - page.Count} older notes: recall looks them up";
                 return McpToolResult.Compact(o);
             });

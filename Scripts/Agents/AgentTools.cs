@@ -428,8 +428,7 @@ namespace Hearthwick.Agents
                     double wait = a.Num("wait_s", 60);
                     ulong t0 = Godot.Time.GetTicksMsec();
                     var start = f.Me;
-                    long since = f.Seq;
-                    while (f.Nav.Busy && (Godot.Time.GetTicksMsec() - t0) / 1000.0 < wait && !f.SpokenTo(since)) await c.Frames(1);
+                    while (f.Nav.Busy && (Godot.Time.GetTicksMsec() - t0) / 1000.0 < wait && !f.Called) await c.Frames(1);
                     var me = f.Me;
                     var o = new JsonObject
                     {
@@ -443,7 +442,7 @@ namespace Hearthwick.Agents
                     if (f.Nav.Busy)
                     {
                         o["remaining_m"] = R(f.Nav.Remaining, 0);
-                        o["note"] = f.SpokenTo(since)
+                        o["note"] = f.Called
                             ? "someone spoke to you (see chat): still walking; say to answer, walk_to with no arguments waits again, stop stops"
                             : "still walking: walk_to with no arguments waits for it, stop stops";
                     }
@@ -751,7 +750,7 @@ namespace Hearthwick.Agents
                     var tt = f.FindNear(i => i.InteractPrompt.StartsWith("Wait for the train") && i.CanInteract(w.Player), pc, 40f);
                     if (tt != null) await f.Use(c, tt, "the timetable board");
                 }
-                await c.WaitUntil(there, 480, "the train to come in");
+                await f.WaitFor(c, there, 480, "the train to come in");
                 var board = f.FindNear(i => i.InteractPrompt.StartsWith("Board the train") && i.CanInteract(w.Player), f.Me, 60f)
                             ?? throw new McpToolException("the train is in, but no door is in reach");
                 await f.Use(c, board, "the train");
@@ -775,7 +774,7 @@ namespace Hearthwick.Agents
                 {
                     var bell = f.FindNear(i => i.InteractPrompt.StartsWith("Ring for the cable car") && i.CanInteract(w.Player), platform, 20f);
                     if (bell != null) await f.Use(c, bell, "the bell");
-                    await c.WaitUntil(() => Board() != null, 400, "a cabin");
+                    await f.WaitFor(c, () => Board() != null, 400, "a cabin");
                 }
                 await f.Use(c, Board(), "the cabin");
                 await c.WaitUntil(() => cc.Riding, 5, "getting in");
@@ -925,7 +924,7 @@ namespace Hearthwick.Agents
                     if (Flat(at - f.Me) > 9f)
                     {
                         f.Nav.Go(() => at, 6f, Pace.Run, "the water", stopAtWater: true);
-                        await c.WaitUntil(() => !f.Nav.Busy, 300, "walking to the water");
+                        await f.WaitFor(c, () => !f.Nav.Busy, 300, "the water (you are on your way there)");
                         if (f.Nav.State == NavState.Failed) throw new McpToolException("could not walk to the water: " + f.Nav.Why);
                     }
                     await f.FaceTowards(c, at);

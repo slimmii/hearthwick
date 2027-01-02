@@ -63,7 +63,7 @@ static class Program
         {
             var r = tool switch
             {
-                "agent_info" => McpToolResult.Json(new JsonObject { ["ready"] = true, ["online"] = name != null, ["name"] = name, ["chat_waiting"] = 0 }),
+                "agent_info" => McpToolResult.Json(new JsonObject { ["ready"] = true, ["online"] = name != null, ["name"] = name, ["chat_waiting"] = CrewTest.ChatWaits ? 1 : 0 }),
                 "agent_peers" => McpToolResult.Json(new JsonObject { ["peers"] = (peers = a["names"]?.DeepClone() ?? new JsonArray()).DeepClone() }),
                 "agent_join" when a["name"]?.GetValue<string>() == "Refused" => McpToolResult.Error("the server said no"),
                 "agent_join" => McpToolResult.Json(new JsonObject { ["joined"] = "Test", ["name"] = name = a["name"]?.GetValue<string>(), ["address"] = a["address"]?.DeepClone(), ["home"] = a["home"]?.DeepClone(), ["arrive"] = a["arrive"]?.DeepClone() }),

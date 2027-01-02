@@ -1,6 +1,6 @@
 // An AI agent's player (docs/agents.md): what it hears (the inbox: chat, the toasts, what villagers and residents say near
 // it; what players say in the chat also goes along with every tool's answer, Attach, and someone speaking to it ends a
-// wait, SpokenTo), how it walks (Navigator), what it writes down (AgentFeature.Notes.cs) and the agent's MCP tools (AgentTools.cs). In every game, so a tester can use look and
+// wait, Called: Model/Hearing.cs), how it walks (Navigator), what it writes down (AgentFeature.Notes.cs) and the agent's MCP tools (AgentTools.cs). In every game, so a tester can use look and
 // walk_to too; in agent mode (--agent) it also keeps the frame rate down and quits when the gateway that started it is gone.
 using System;
 using System.Collections.Generic;
@@ -21,7 +21,7 @@ namespace Hearthwick.Agents
         public static AgentFeature Instance { get; private set; }
 
         /// <summary>Something the agent heard or saw happen.</summary>
-        public sealed record Heard(long Seq, string Clock, string Kind, string From, string Text, bool Mine);
+        public sealed record Heard(long Seq, string Clock, string Kind, string From, string Text, bool Mine, double At);
 
         public Navigator Nav { get; private set; }
         /// <summary>What it does for a while by itself (gather, fish, mine, follow_player).</summary>
@@ -31,8 +31,9 @@ namespace Hearthwick.Agents
         public GameWorld World { get; private set; }
         readonly List<Heard> inbox = new();
         long seq, readUpTo;
-        long chatShown;    // the chat up to here went out with a tool's answer (or the inbox)
-        long spokenTo;     // the last line that was for this player
+        /// <summary>What was said to it, whether it can have read it, whether it has answered.</summary>
+        readonly Model.Hearing hearing = new();
+        static double Now => Godot.Time.GetTicksMsec() / 1000.0;
         /// <summary>The other agents playing through the same gateway (it says so, agent_peers): their chat ends a wait
         /// only when it names this player, so agents do not keep breaking off for each other.</summary>
         public readonly HashSet<string> Peers = new(StringComparer.OrdinalIgnoreCase);
@@ -102,11 +103,19 @@ namespace Hearthwick.Agents
 
         void Add(string kind, string from, string text, bool mine = false)
         {
-            var h = new Heard(++seq, World?.Time.Clock ?? "", kind, from, text, mine);
+            var h = new Heard(++seq, World?.Time.Clock ?? "", kind, from, text, mine, Now);
             inbox.Add(h);
             if (inbox.Count > InboxMax) inbox.RemoveRange(0, inbox.Count - InboxMax);
-            if (ForMe(h)) spokenTo = h.Seq;
+            if (mine) { hearing.Spoke(h.Seq); return; }
+            bool peer = Peers.Contains(from ?? "");
+            if (kind == "chat" && peer) hearing.OtherAnswered();
+            // (a person who names nobody, or this player, waits for an answer; two agents could go on answering each other for ever)
+            var to = kind == "chat" && !peer ? Model.Hearing.Whom(text, NetFeature.Instance?.MyName, OtherNames(from)) : Model.Hearing.To.SomebodyElse;
+            hearing.Heard(h.Seq, h.At, from, text, calls: ForMe(h), asks: to != Model.Hearing.To.SomebodyElse, mine: to == Model.Hearing.To.Me || Peers.Count == 0);
         }
+
+        IEnumerable<string> OtherNames(string but) =>
+            (NetFeature.Instance?.Others.Select(o => o.PlayerName) ?? Array.Empty<string>()).Concat(Peers).Where(n => n != null && !n.Equals(but, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Word of a trade with another player (PlayerTrade/): it reaches the agent as a line spoken to it does.</summary>
         public void HearTrade(string with, string text) => Add("trade", with, text);
@@ -115,13 +124,13 @@ namespace Hearthwick.Agents
         public List<Heard> Unread(bool mark)
         {
             var l = inbox.Where(h => h.Seq > readUpTo && !h.Mine).ToList();
-            if (mark) readUpTo = chatShown = seq;
+            if (mark) { readUpTo = seq; hearing.ShownAll(); }
             return l;
         }
 
         public long Seq => seq;
         /// <summary>Forgets what was heard (a new player: agent_join).</summary>
-        public void ClearInbox() { inbox.Clear(); readUpTo = chatShown = spokenTo = seq; }
+        public void ClearInbox() { inbox.Clear(); readUpTo = seq; hearing.Clear(seq); }
         public IEnumerable<Heard> Since(long s) => inbox.Where(h => h.Seq > s && !h.Mine);
 
         // ---- the chat
@@ -138,22 +147,42 @@ namespace Hearthwick.Agents
             return !string.IsNullOrEmpty(me) && Regex.IsMatch(h.Text ?? "", $@"\b{Regex.Escape(me)}\b", RegexOptions.IgnoreCase);
         }
 
-        /// <summary>Whether someone spoke to this player after the line `since` (Seq): a wait ends then.</summary>
-        public bool SpokenTo(long since) => spokenTo > since;
+        /// <summary>Somebody spoke to this player and it cannot have read that yet, or read it and did something else: what takes long
+        /// ends now (a wait, a walk, a job's), so that it can answer.</summary>
+        public bool Called => hearing.Called(Now);
+
+        /// <summary>A tool of the agent's begins (McpHost), asked for at this time (the engine's ticks, ms).</summary>
+        public void Begins(ulong asked) => hearing.Begins(asked / 1000.0);
 
         /// <summary>The player whose chat was last meant for this one (null: nobody yet).</summary>
         public string LastSpeaker => inbox.LastOrDefault(h => h.Kind == "chat" && ForMe(h))?.From;
 
         /// <summary>The chat lines for this player that it has not been shown yet (agent_info: the gateway asks between
-        /// turns).</summary>
-        public int ChatWaiting => inbox.Count(h => h.Seq > chatShown && ForMe(h));
+        /// turns), and those it was shown last and left without an answer.</summary>
+        public int ChatWaiting => inbox.Count(h => h.Seq > hearing.Shown && ForMe(h)) + hearing.LeftUnanswered(Now);
+
+        /// <summary>What was said these last minutes, for a fresh conversation that takes the body over and remembers none of it.</summary>
+        JsonArray Lately()
+        {
+            double now = Now;
+            var waiting = hearing.Owed(now).Select(l => l.Seq).ToHashSet();
+            return new(inbox.Where(h => h.Kind == "chat" && now - h.At < 360).TakeLast(12)
+                .Select(h => (JsonNode)$"{(h.Mine ? "you" : h.From + (Peers.Contains(h.From ?? "") ? " (lives here)" : ""))}, {now - h.At:0} seconds ago: {h.Text}{(waiting.Contains(h.Seq) ? " (not answered yet)" : "")}").ToArray());
+        }
 
         /// <summary>After every tool an agent calls (McpHost): the players' chat since the last answer goes along with this
         /// one, so the agent hears it without asking.</summary>
         public void Attach(McpToolResult r)
         {
-            var l = inbox.Where(h => h.Seq > chatShown && h.Kind is "chat" or "trade" && !h.Mine).ToList();
-            chatShown = seq;
+            long shown = hearing.Shown;
+            var l = inbox.Where(h => h.Seq > shown && h.Kind is "chat" or "trade" && !h.Mine).ToList();
+            var passed = hearing.Answers(Now);
+            if (passed.Count > 0)
+            {
+                string again = string.Join(" ", passed.Select(x => $"{x.From} said{(x.Mine ? " to you" : "")}: \"{x.Text}\"."))
+                    + " You have not answered yet: say something now, before anything else, and do what they ask. (Only if it was not meant for you, or needs no answer, go on.)";
+                r.AddNote("waiting_for_your_answer", again, again);
+            }
             if (l.Count == 0) return;
             var lines = l.Select(h => h.Kind == "trade" ? $"(trade) {h.Text}" : $"{h.From}{(Peers.Contains(h.From ?? "") ? " (lives here)" : "")}: {h.Text}").ToList();
             AttachNotes(r, l.Select(h => h.From));
@@ -210,9 +239,20 @@ namespace Hearthwick.Agents
             if (d <= within && Mathf.Abs(g.Y - Me.Y) < 2f) return;
             if (d > maxDist) throw new McpToolException($"{name} is {d:0} m away: walk_to it first (it keeps walking in the background), then try again");
             Nav.Go(goal, within, pace, name, stopAtWater);
-            try { await c.WaitUntil(() => !Nav.Busy, timeout, "walking to " + name); }
+            try { await c.WaitUntil(() => !Nav.Busy || Interrupts(c) && goal() is Vector3 to && Flat(to - Me) > 8f, timeout, "walking to " + name); }
             catch (Exception) { Nav.Stop("gave up"); throw; }
+            if (Nav.Busy) throw new McpToolException($"someone spoke to you (see chat): you are still on your way to {name}. say to answer, then do this again if you still want to (stop stops)");
             if (Nav.State == NavState.Failed) throw new McpToolException($"could not walk to {name}: {Nav.Why}");
+        }
+
+        /// <summary>Somebody speaks to the agent while this tool takes its time (a job has no answer to give: it goes on).</summary>
+        public bool Interrupts(McpCtx c) => c.Agents && Called;
+
+        /// <summary>Waits for something that can take long (a train), till somebody speaks to the agent.</summary>
+        public async Task WaitFor(McpCtx c, Func<bool> cond, double timeout, string what)
+        {
+            await c.WaitUntil(() => cond() || Interrupts(c), timeout, what);
+            if (!cond()) throw new McpToolException($"someone spoke to you (see chat): {what} is still to come. say to answer, then do this again if you still want to");
         }
 
         /// <summary>Walks up to a piece of furniture: to where one stands to use it, on its floor.</summary>

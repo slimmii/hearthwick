@@ -687,7 +687,7 @@ namespace Hearthwick.Agents.Crew
             {
                 if (Unheard().Count > 0) return "voice";
                 if (crew.ChatWaiting(Name) > 0) { Say($"someone is talking to {Name} (or trading): carrying on now"); return "chat"; }
-                Nap(Math.Min(3, (end - DateTime.UtcNow).TotalSeconds));
+                Nap(Math.Min(1, (end - DateTime.UtcNow).TotalSeconds));
             }
             return null;
         }

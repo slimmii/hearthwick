@@ -549,10 +549,9 @@ namespace Hearthwick.PlayerTrade
                 if (yes && AgreeProblem(out string thing) is string why) throw new McpToolException(string.Format(why, WithName, thing));
                 int trade = Trade;
                 var heard = AgentMode.Active ? AgentFeature.Instance : null;
-                long since = heard?.Seq ?? 0;
                 Agree(yes);
                 double wait = a.Num("wait", 0);
-                if (wait > 0) { try { await c.WaitUntil(() => Trade != trade || (yes && !WeAgree) || heard?.SpokenTo(since) == true, wait, "the other player"); } catch (McpToolException) { } }
+                if (wait > 0) { try { await c.WaitUntil(() => Trade != trade || (yes && !WeAgree) || heard?.Called == true, wait, "the other player"); } catch (McpToolException) { } }
                 else await c.Frames(3);
                 return McpToolResult.Json(McpState());
             }, mutates: true, timeout: 130);

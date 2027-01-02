@@ -430,6 +430,7 @@ static partial class Program
         MoonChecks();
         SwapChecks();
         NotebookChecks();
+        HearingChecks();
         CookingChecks();
         HouseholdChecks();
         ProjectChecks();

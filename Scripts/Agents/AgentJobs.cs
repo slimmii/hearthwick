@@ -179,10 +179,9 @@ namespace Hearthwick.Agents
             var j = job;
             double wait = Math.Min(a.Num("wait_s", WaitFor), WaitMost);
             ulong t0 = Godot.Time.GetTicksMsec();
-            long since = f.Seq;
-            while (j.Ended == null && (Godot.Time.GetTicksMsec() - t0) / 1000.0 < wait && !f.SpokenTo(since) && j.Call == null) await c.Frames(1);
+            while (j.Ended == null && (Godot.Time.GetTicksMsec() - t0) / 1000.0 < wait && !f.Called && j.Call == null) await c.Frames(1);
             if (j.Ended != null) j.Told = true;
-            var o = Answer(j, f.SpokenTo(since));
+            var o = Answer(j, f.Called);
             // (what came of the one it took the place of)
             if (before != null) o["before"] = Answer(before, false);
             return McpToolResult.Compact(o);

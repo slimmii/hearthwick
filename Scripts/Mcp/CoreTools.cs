@@ -312,12 +312,11 @@ namespace Hearthwick.Mcp
                 S.Object(("seconds", S.Num("Seconds.", 0, 120))), async (c, a) =>
             {
                 var heard = Agents.AgentMode.Active ? Agents.AgentFeature.Instance : null;
-                long since = heard?.Seq ?? 0;
                 // (the frames' own time, so it holds under time_scale and in a recording, --write-movie, too)
                 double left = a.Num("seconds", 1);
                 while (left > 0)
                 {
-                    if (heard?.SpokenTo(since) == true) return McpToolResult.Text("someone spoke to you: stopped waiting");
+                    if (heard?.Called == true) return McpToolResult.Text("someone spoke to you: stopped waiting");
                     ulong was = Godot.Time.GetTicksMsec();
                     await c.Frames(1);
                     double dt = c.W.GetProcessDeltaTime();

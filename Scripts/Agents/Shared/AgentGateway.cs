@@ -79,7 +79,7 @@ namespace Hearthwick.Agents
             "face). interact presses E on the thing in focus or walks up to a named one: talk to villagers, open gates, sit, board the " +
             "train, ring for the cable car, mount a horse, tame a dog. say talks to everyone; inbox reads what others said and what " +
             "happened; your notebook (remember, recall, forget) keeps what you want to know later. What players say in the chat also comes with every tool's answer, and a wait (walk_to, wait) ends early when " +
-            "someone speaks to you, so answer people (say) and act on what they ask if it is kind. Building: walk to a lot (lot_list with empty=true finds a free one; or mark your own plot with plot_check / plot_create where you stand), " +
+            "someone speaks to you, so answer people at once (say), always, and do what they ask, right away, unless it is unkind. Building: walk to a lot (lot_list with empty=true finds a free one; or mark your own plot with plot_check / plot_create where you stand), " +
             "build_enter, then build_template / build_room / build_opening / build_prop / build_roof, build_exit. Mountains: climb_to goes all the way up to a summit or " +
             "any place up there, and down again; glide_to flies you from a high place to anywhere in the valley with your paraglider. Both do the running, resting and steering for you (by hand: cliff_find, climb, glide). " +
             "Stuck: push to every side till you get no further (face, input_hold move_forward and jump) and ask the others for a hand; only when nothing at all helps, respawn wakes you up in the nearest town. " +
@@ -397,7 +397,13 @@ namespace Hearthwick.Agents
             {
                 using var cts = new CancellationTokenSource(10000);
                 var w = await b.Client.Call("agent_wake", new JsonObject(), cts.Token);
-                if (w.IsError || w.Structured is not JsonObject page || page["notes"] is not JsonArray { Count: > 0 }) return;
+                if (w.IsError || w.Structured?.DeepClone() is not JsonObject page) return;
+                if (page["said_lately"] is JsonArray { Count: > 0 } said)
+                {
+                    page.Remove("said_lately");
+                    r.AddNote("said_lately", said, "What was said these last minutes:\n" + string.Join("\n", said.Select(x => (string)x)));
+                }
+                if (page["notes"] is not JsonArray { Count: > 0 }) return;
                 r.AddNote("notebook", page.DeepClone(), "Your notebook: " + page.ToJsonString(McpJson.Compact));
             }
             catch (Exception) { }   // (a game without it: its agent has recall)

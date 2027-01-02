@@ -17,6 +17,9 @@ static class CrewTest
     static string Home => Environment.GetEnvironmentVariable("FAKE_CLAUDE_DIR");
     static string Acts => File.Exists(Path.Combine(Home, "acts")) ? File.ReadAllText(Path.Combine(Home, "acts")) : "";
 
+    /// <summary>Somebody speaks to them (the file chat is there), till they look.</summary>
+    public static bool ChatWaits => Home != null && File.Exists(Path.Combine(Home, "chat"));
+
     // ---------------------------------------------------------------- the fake
 
     public static bool IsClaude(string[] args) => args.Length > 0 && args[0] is "auth" or "-p";
@@ -58,6 +61,7 @@ static class CrewTest
             string text = (string)msg["content"];
             Out(new JsonObject { ["type"] = "system", ["subtype"] = "init", ["session_id"] = sid, ["model"] = Of("--model"), ["tools"] = new JsonArray(Enumerable.Range(0, tools).Select(i => (JsonNode)i).ToArray()) });
             Out(new JsonObject { ["type"] = "user", ["isReplay"] = true, ["message"] = msg.DeepClone() });
+            if (text.Contains("Someone is talking to you")) File.Delete(Path.Combine(Home, "chat"));
             File.AppendAllText(Path.Combine(Home, "heard"), $"{Environment.ProcessId} {text.Replace('\n', ' ')}\n");
             int ctx = Acts.Contains("act:long") && n > 0 ? 120000 : 50000;
             JsonObject Say(params JsonNode[] blocks) => new()
@@ -171,6 +175,20 @@ static class CrewTest
         crew.Whisper("Teasel", "Go and see the lake.");
         check(await Until(() => Lines("heard").Any(l => l.Contains("Go and see the lake."))) && await Until(() => File.ReadAllText(Path.Combine(dir, "Teasel.log")).Contains("✧ answers: To the voice")), "a whisper gets through, and is answered");
         check(await Until(() => Directory.GetFiles(Crew.VoiceBox(dir, "Teasel"), "*.txt").Length == 0), "and is heard once");
+
+        // somebody speaks to them between two turns: no waiting for the pause to be over
+        crew.Edit(b => b.Seat("Teasel").On = false);
+        await Until(() => Stand(crew, "Teasel").Mood == CrewMood.Home);
+        crew.Edit(b => { b.Pause = 60; b.Seat("Teasel").On = true; });
+        check(await Until(() => File.ReadAllText(Path.Combine(dir, "Teasel.json")).Contains("pausing between turns")), "a pause between turns");
+        File.WriteAllText(Path.Combine(home, "chat"), "");
+        check(await Until(() => Lines("heard").Any(l => l.Contains("Someone is talking to you")), 2.5), "ends at once when somebody speaks to them");
+        crew.Edit(b => { b.Pause = 0.3; b.Seat("Teasel").On = false; });
+        await Until(() => Stand(crew, "Teasel").Mood == CrewMood.Home);
+        File.Delete(Path.Combine(home, "heard"));
+        File.Delete(Path.Combine(home, "runs"));
+        crew.Edit(b => b.Seat("Teasel").On = true);
+        check(await Until(() => crew.Playing.Contains("Teasel")), "and they are back");
 
         // another language, between turns or in the middle of one
         check(!File.ReadAllText(Path.Combine(home, "system.txt")).Contains("people here speak"), "nobody chose a language: nothing is said of it");

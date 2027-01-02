@@ -1201,7 +1201,9 @@ README.md has the overview, controls and the extension points.
   logged at start). Something a player hears belongs in the agent's inbox (`Events.Spoke`, the toasts, the chat).
   The players' chat also goes along with every tool's answer (`AgentFeature.Attach`), and `walk_to` / `wait` stop
   waiting when a person (or another agent naming it: the gateway tells bodies their peers, `agent_peers`) speaks to it
-  (`SpokenTo`). Its notebook (`Agents/Model/Notebook.cs`, engine-free; `AgentFeature.Notes.cs`: tools `remember`, `recall`, `forget`, a file next to
+  (`AgentFeature.Called`). **People always get an answer, at once** (the user's word): `Agents/Model/Hearing.cs` (engine-free) knows what the agent cannot have read yet (said while
+  it was thinking, or while several calls of one go run) and what it read and passed over, which is brought up once more. So a tool that can take long waits through
+  `AgentFeature.WaitFor` / `WalkTo` or asks `Called`, never by a line's number from when it began. Its notebook (`Agents/Model/Notebook.cs`, engine-free; `AgentFeature.Notes.cs`: tools `remember`, `recall`, `forget`, a file next to
   its journal) is what stays when its conversation starts afresh: the first page comes with `join`, what it wrote about somebody when they speak. Claude Code shows the model only `structuredContent` when a result has one, so anything added to an
   answer after it belongs in the structured object too (`McpToolResult.AddNote`), not only in a text block.
   *Four of them share a program* (`Core/Copies.cs`; docs/agents.md): each further game there is a load of `Hearthwick.dll` of its own, so statics need no care, but what the

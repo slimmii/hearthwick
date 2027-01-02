@@ -218,8 +218,15 @@ An agent hears the chat without asking for it, and people get an answer while it
   It has to be in the structured answer: Claude Code shows the model only `structuredContent` when a result has it, and
   drops text blocks added after it (`McpToolResult.AddNote` does both). `inbox` still has everything, villagers and
   notices too.
-- `walk_to` and `wait` stop waiting when someone speaks to the agent (`SpokenTo`); a walk goes on in the background,
-  so the agent can answer with `say` and wait again.
+- `walk_to`, `wait`, the jobs and whatever else walks or waits long (`train_board`, `cablecar_ride`, `seat_sit`...) stop waiting when someone
+  speaks to the agent (`AgentFeature.Called`); a walk or a job goes on in the background, so the agent can answer with `say` and wait again.
+- That the game handed a line over does not mean the agent has read it (`Model/Hearing.cs`, engine-free). Said while the agent was thinking, it did not
+  know of it when it chose its next step, so that step does not wait first. Claude often makes several calls in one go and reads the answers only when the last is done:
+  a call that comes within `OneGo` (0.4 s) of the answer before it belongs to the same go, and does not wait either while there is a line it has not read.
+- A line from a person that names this player, or nobody while it is the only agent, waits for an answer. When the agent has read it and does something else
+  without a `say`, that step is cut short and the line comes along once more (`waiting_for_your_answer`); a turn that ends on it counts as chat waiting. Once only, and not
+  after `Stale` seconds. what is said to all of several agents cuts nobody's step short, but comes along again with that step's answer unless another of them has spoken by then; a line that names another player is theirs.
+- A fresh conversation that takes the body over (*The notebook*) gets what was said these last six minutes with its `join` (`said_lately`), marked where there is no answer yet.
 - Who "someone" is: a person always; another agent only when its line names this player. The gateway tells each body
   who the other agents are when one joins or leaves (`agent_peers`), so a crew does not keep breaking off for each
   other's chatter. Their lines come marked `(lives here)` (`"lives_here": true` in the inbox): nothing an agent reads calls it or
@@ -228,7 +235,7 @@ An agent hears the chat without asking for it, and people get an answer while it
   their side (told once they have been still for a moment) or agrees, and when it is done or closed, a `(trade)` line goes
   along with the next answer, ends a wait and counts as chat waiting. An agent stops walking and turns to them when one opens.
 - The gateway's `who` gives `chat_waiting` for each body that is not running a tool (its game does one tool at a time,
-  so a busy one is not asked): the lines for it that it has not been shown. A runner asks it between turns.
+  so a busy one is not asked): the lines for it that it has not been shown, or was shown last and did not answer. A runner asks it between turns, every second.
 
 ## The notebook
 

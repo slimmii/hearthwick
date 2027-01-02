@@ -76,6 +76,7 @@ namespace Hearthwick.Mcp
             public McpTool Tool;
             public TaskCompletionSource<McpToolResult> Done;
             public CancellationTokenSource Cancel;
+            public ulong Asked;
         }
 
         static readonly ConcurrentQueue<Work> queue = new(), aside = new();
@@ -149,7 +150,7 @@ namespace Hearthwick.Mcp
             {
                 Name = name, Args = args, Tool = tool,
                 Done = new TaskCompletionSource<McpToolResult>(TaskCreationOptions.RunContinuationsAsynchronously),
-                Cancel = new CancellationTokenSource(),
+                Cancel = new CancellationTokenSource(), Asked = Godot.Time.GetTicksMsec(),
             };
             double timeout = tool.TimeoutSec;
             if (args.TryGetPropertyValue("timeout_s", out var tn) && tn is JsonValue tv && tv.TryGetValue(out double ts) && ts > 0) timeout = Math.Min(ts, 3600);
@@ -188,7 +189,9 @@ namespace Hearthwick.Mcp
         {
             var sw = Stopwatch.StartNew();
             McpToolResult result;
-            var ctx = new McpCtx(work.Cancel.Token);
+            bool agents = Agents.AgentMode.Active && !work.Name.StartsWith("agent_");
+            var ctx = new McpCtx(work.Cancel.Token) { Agents = agents };
+            if (agents) Agents.AgentFeature.Instance?.Begins(work.Asked);
             try
             {
                 if (GameWorld.Current == null || !GameWorld.Current.Ready) await ctx.WaitUntil(() => GameWorld.Current?.Ready == true, 60, "the world");
@@ -208,7 +211,7 @@ namespace Hearthwick.Mcp
             finally { if (current == work) current = null; }
             if (!work.Name.StartsWith("agent_")) Agents.AgentFeature.Instance?.Jobs?.Attach(result);
             // an agent hears the chat with every answer (not with the gateway's own calls, agent_*)
-            if (Agents.AgentMode.Active && !work.Name.StartsWith("agent_")) Agents.AgentFeature.Instance?.Attach(result);
+            if (agents) Agents.AgentFeature.Instance?.Attach(result);
             string first = result.Content.Count > 0 && result.Content[0]["type"]?.GetValue<string>() == "text" ? result.Content[0]["text"]?.GetValue<string>() : "";
             if (first != null && first.Length > 160) first = first[..160] + "...";
             GD.Print($"[mcp] tool {work.Name} {McpJson.Short(work.Args)} -> {(result.IsError ? "error: " + first?.Replace('\n', ' ') : "ok")} ({sw.Elapsed.TotalMilliseconds:0} ms)");
@@ -232,6 +235,8 @@ namespace Hearthwick.Mcp
     public sealed class McpCtx
     {
         public readonly CancellationToken Cancel;
+        /// <summary>A tool an AI agent called, which hears somebody speak to it meanwhile (AgentFeature.Interrupts).</summary>
+        public bool Agents;
         public McpCtx(CancellationToken cancel) { Cancel = cancel; }
 
         public GameWorld W => GameWorld.Current ?? throw new McpToolException("the world is not ready");
