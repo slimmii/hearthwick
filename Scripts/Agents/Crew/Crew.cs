@@ -34,7 +34,7 @@ namespace Hearthwick.Agents.Crew
     /// <summary>How one of them stands, for the page and the tools.</summary>
     public sealed record CrewStand(CrewSeat Seat, CrewMood Mood, DateTime? Until, string Why, string Said, int Steps, double Cost, long Read, long Written);
 
-    public sealed class Crew
+    public sealed class Crew : ICrew
     {
         readonly CrewOptions o;
         readonly object gate = new();
@@ -58,6 +58,7 @@ namespace Hearthwick.Agents.Crew
         }
 
         public ClaudeCode Claude { get; }
+        ICrewClaude ICrew.Claude => Claude;
         public string Dir => o.Dir;
         internal string Work => o.Work;
         public string File => Path.Combine(o.Dir, "crew.json");

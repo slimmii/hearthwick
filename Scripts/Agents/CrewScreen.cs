@@ -129,7 +129,7 @@ namespace Hearthwick.Agents
             GetViewport().SetInputAsHandled();
         }
 
-        Crew.Crew Mine => NetFeature.Instance?.Role == NetRole.Guest ? null : Feature.Mine;
+        ICrew Mine => Feature.Mine;
         List<CrewStand> stands = new();
         CrewStand Current => stands.FirstOrDefault(s => s.Seat.Name == Selected);
 
@@ -191,7 +191,7 @@ namespace Hearthwick.Agents
 
         // ---------------------------------------------------------------- whose Claude
 
-        void BuildClaude(Crew.Crew crew)
+        void BuildClaude(ICrew crew)
         {
             Clear(claude);
             var cc = crew.Claude;
@@ -218,7 +218,7 @@ namespace Hearthwick.Agents
                     break;
                 case ClaudeState.Missing:
                     Strip("link", Loc.T("They think with Claude Code, a program by Anthropic that is not on this computer yet."), Loc.T("Install it, then come back here to sign in."),
-                        Button("globe", Loc.T("How to install it"), () => OS.ShellOpen(ClaudeCode.SetupPage), ButtonLook.Main, 16), Button("", Loc.T("Look again"), () => { _ = cc.Look(); }, ButtonLook.Plain, 16));
+                        Button("globe", Loc.T("How to install it"), CrewFeature.ShowSetupPage, ButtonLook.Main, 16), Button("", Loc.T("Look again"), () => { _ = cc.Look(); }, ButtonLook.Plain, 16));
                     break;
                 case ClaudeState.SignedOut:
                     Strip("lock", Loc.T("Sign in with your Claude account, and they can come."),
@@ -310,7 +310,7 @@ namespace Hearthwick.Agents
 
         // ---------------------------------------------------------------- the sheet on the right
 
-        void BuildSheet(Crew.Crew crew, bool same)
+        void BuildSheet(ICrew crew, bool same)
         {
             string typing = same && persona != null && IsInstanceValid(persona) ? persona.Text : null;
             Clear(sheet);
@@ -344,7 +344,7 @@ namespace Hearthwick.Agents
             return t;
         }
 
-        void BuildOne(Crew.Crew crew, CrewStand s, string typing)
+        void BuildOne(ICrew crew, CrewStand s, string typing)
         {
             string name = s.Seat.Name;
             var top = HBox(16);
@@ -470,9 +470,9 @@ namespace Hearthwick.Agents
         }
 
         /// <summary>A word of warning where the computer's memory will not do for one more, or null.</summary>
-        static string Tight(Crew.Crew crew)
+        static string Tight(ICrew crew)
         {
-            double free = FreeGb(), takes = crew.Book.Seats.Count(x => x.On) % new GatewayOptions().PerProgram == 0 ? CrewFeature.FirstGb : CrewFeature.NextGb;
+            double free = crew is FarCrew far ? far.FreeGb : FreeGb(), takes = crew.Book.Seats.Count(x => x.On) % new GatewayOptions().PerProgram == 0 ? CrewFeature.FirstGb : CrewFeature.NextGb;
             return free < 0 || free > takes + 1.5 ? null
                 : Loc.F("One more takes about {0} GB of memory, and this computer has {1} GB left: it may get slow.", Gb(takes), Gb(free));
         }
@@ -481,7 +481,7 @@ namespace Hearthwick.Agents
 
         /// <summary>The memory nobody uses, in GB, or -1 where that cannot be told (Godot's "available" leaves out what the system only keeps
         /// files in, on Linux and macOS nearly all there is).</summary>
-        static double FreeGb()
+        internal static double FreeGb()
         {
             try
             {
@@ -493,7 +493,7 @@ namespace Hearthwick.Agents
             return -1;
         }
 
-        void BuildNew(Crew.Crew crew)
+        void BuildNew(ICrew crew)
         {
             sheet.AddChild(Title(Loc.T("Who is to come and live in the valley?"), 20));
             sheet.AddChild(Wrapped(Loc.F("They walk about, build, fish, trade and talk in the chat like any player. For them the game runs once more, without a window: that takes about {0} GB of memory for the first of them, and {1} GB for each of the next three.", Gb(CrewFeature.FirstGb), Gb(CrewFeature.NextGb)), Right, 14));
@@ -559,7 +559,7 @@ namespace Hearthwick.Agents
             _ => "",
         };
 
-        void BuildAll(Crew.Crew crew)
+        void BuildAll(ICrew crew)
         {
             var b = crew.Book;
             sheet.AddChild(Title(Loc.T("For all of them"), 20));

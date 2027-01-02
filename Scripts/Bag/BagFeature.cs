@@ -27,7 +27,7 @@ namespace Hearthwick.Bags
         int writtenRev = -1;
         bool controlsWere = true, pointerWas;
 
-        static string FilePath => SaveSystem.InMemory ? null : System.IO.Path.ChangeExtension(SaveSystem.Path, ".bag.json");
+        static string FilePath => SaveSystem.NothingOwn ? null : System.IO.Path.ChangeExtension(SaveSystem.Path, ".bag.json");
 
         public void Init(GameWorld w)
         {

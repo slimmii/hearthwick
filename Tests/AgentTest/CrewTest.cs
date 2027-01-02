@@ -102,6 +102,59 @@ static class CrewTest
         return false;
     }
 
+    sealed class Desk : ICrew, ICrewClaude
+    {
+        public CrewBook Theirs = new();
+        public ClaudeState State { get; set; } = ClaudeState.SignedIn;
+        public string Plan => "Max";
+        public bool PayPerUse => false;
+        public string Trouble => null;
+        public Task Look() => Task.CompletedTask;
+        public void SignIn(bool console) { }
+        public void Cancel() { }
+        public ICrewClaude Claude => this;
+        public CrewBook Book => Theirs.Clone();
+        public int Revision { get; private set; }
+        public void Edit(Action<CrewBook> change) { change(Theirs); Revision++; }
+        public List<CrewStand> Stands() => Theirs.Seats.Select(s => new CrewStand(s, CrewMood.Home, new DateTime(2030, 1, 2, 3, 4, 5), "why", "said", 7, 0.25, 11, 12)).ToList();
+        public bool Elsewhere => false;
+        public string File => "/there/crew.json";
+        public string FileTrouble => null;
+        public double? Used => 0.5;
+        public double Spent => 1.5;
+        public void Whisper(string name, string words) { }
+    }
+
+    /// <summary>The page in a game that draws the player's own world: a copy of the crew there, which asks for what is done on it.</summary>
+    static void Far(Action<bool, string> check)
+    {
+        var there = new Desk();
+        there.Edit(b => b.Seats.Add(new CrewSeat { Name = "Teasel", Persona = "fond of fog", On = true }));
+        long taken = 0;
+        var asked = new List<JsonObject>();
+        var far = new FarCrew(o => asked.Add((JsonObject)JsonNode.Parse(o.ToJsonString())));
+        JsonObject Said() => (JsonObject)JsonNode.Parse(CrewDesk.Write(there, taken, new[] { "Teasel" }, 7.3).ToJsonString());
+        far.Edit(b => b.Seats.Clear());
+        check(asked.Count == 0 && far.Claude.State == ClaudeState.Looking, "far: nothing is changed before it is known who there is");
+        far.Hear(Said());
+        var s = far.Stands().Single();
+        check(far.Book.ToJson().ToJsonString() == there.Book.ToJson().ToJsonString() && s.Seat.Persona == "fond of fog" && s.Until == new DateTime(2030, 1, 2, 3, 4, 5) && (s.Why, s.Said, s.Steps, s.Cost, s.Read, s.Written) == ("why", "said", 7, 0.25, 11L, 12L)
+              && far.Claude.State == ClaudeState.SignedIn && far.Claude.Plan == "Max" && !far.Claude.PayPerUse && far.Used == 0.5 && far.Spent == 1.5 && far.FreeGb == 7.5 && far.Known("teasel") && !far.Known("Wren"), "far: the page shows what the world tells");
+        var before = Said();
+        far.Edit(b => b.Seats.Add(new CrewSeat { Name = "Wren" }));
+        far.Hear(before);
+        check(far.Book.Seats.Count == 2 && far.Stands().Count == 2 && (string)asked.Single()["do"] == "book", "far: a change shows at once, and what was told before it does not take it back");
+        there.Edit(b => b.Take(CrewBook.Read((JsonObject)asked[0]["book"])));
+        taken = (long)asked[0]["n"];
+        far.Hear(Said());
+        check(there.Theirs.Seats.Count == 2 && there.Theirs.Seats[1].Name == "Wren" && far.Book.ToJson().ToJsonString() == there.Book.ToJson().ToJsonString(), "far: the world takes the change, and both are the same");
+        there.Edit(b => b.Seats.RemoveAt(0));
+        far.Hear(Said());
+        check(far.Stands().Single().Seat.Name == "Wren", "far: what is changed there comes here");
+        far.Whisper("Wren", " "); far.Whisper("Wren", "psst"); far.Claude.SignIn(true);
+        check(asked.Count == 3 && (string)asked[1]["words"] == "psst" && (string)asked[2]["do"] == "sign_in" && (bool)asked[2]["console"], "far: whispering and signing in are asked of the world");
+    }
+
     public static async Task Run(Action<bool, string> check)
     {
         string root = Path.Combine(Path.GetTempPath(), "hw-crewtest-" + Environment.ProcessId), home = Path.Combine(root, "claude"), dir = Path.Combine(root, "crew");
@@ -120,6 +173,7 @@ static class CrewTest
         check(CrewBook.CleanSay(5) == CrewBook.LeastSay && CrewBook.CleanSay(-3) == 0 && CrewBook.CleanSay(9999) == 500 && CrewBook.Read(new CrewBook { SayMax = 90 }.ToJson()).SayMax == 90, "how long a line may be is kept within reason");
         check(b1.SpokenBy(b1.Seats[0], null) == "" && b1.SpokenBy(b1.Seats[0], "English") == "English" && b1.SpokenBy(b1.Seats[1], "English") == "French"
               && new CrewBook { Language = "Dutch" } is var d && d.SpokenBy(b1.Seats[0], "English") == "Dutch" && d.SpokenBy(b1.Seats[1], "English") == "French", "they speak their own language, else what they all do, else the game's");
+        Far(check);
         var knower = new CrewBook { Knows = { "Godric" }, Brief = "Meet {name} at dusk" };
         string sys = CrewText.SystemFor(new CrewSeat { Name = "Wren", Persona = "fond of {brief} and\nlists" }, knower, new CrewManner("Dutch", 80), "HOW {voice}");
         check(sys.Contains("Wren is fond of {brief} and lists") && sys.Contains("Meet {name} at dusk") && sys.EndsWith("HOW {voice}") && sys.Contains("Dutch") && sys.Contains("at most 80 characters") && sys.Contains("- Godric: with them you are Wren")

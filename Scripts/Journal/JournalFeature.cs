@@ -50,7 +50,7 @@ namespace Hearthwick.Journal
         int writtenRev = -1;
         bool controlsWere = true;
 
-        static string FilePath => SaveSystem.InMemory ? null : System.IO.Path.ChangeExtension(SaveSystem.Path, ".journal.json");
+        static string FilePath => SaveSystem.NothingOwn ? null : System.IO.Path.ChangeExtension(SaveSystem.Path, ".journal.json");
 
         public void Init(GameWorld w)
         {

@@ -715,11 +715,25 @@ static class Program
         }
         Check(LanDiscovery.IsQuery(System.Text.Encoding.ASCII.GetBytes("HEARTHWICK?1")) && !LanDiscovery.IsQuery(new byte[] { 1, 2, 3 }), "only the call is answered");
         // what a server that draws for others adds comes last: a game without it reads the rest, and such a game's answer is read as before
-        var draws = new LanGame("", 7777, "Draws", 2, 16, 5, 9, true, 7778, "Fern");
+        var draws = new LanGame("", 7777, "Draws", 2, 16, 5, 9, true, 7778, "Fern", 7779, 23);
         var whole = LanDiscovery.Answer(draws);
         Check(LanDiscovery.Read("10.0.0.2", new LiteNetLib.Utils.NetDataReader(whole)) == draws with { Address = "10.0.0.2" }, "a server says one can play streamed there, and who does");
-        int tail = 4 + 2 + "Fern".Length;
-        Check(LanDiscovery.Read("10.0.0.2", new LiteNetLib.Utils.NetDataReader(whole[..^tail])) == draws with { Address = "10.0.0.2", PlayPort = 0, Playing = "" }, "the answer of an older server is read as well");
+        int ofOwn = 4 + 4, tail = ofOwn + 4 + 2 + "Fern".Length;
+        Check(LanDiscovery.Read("10.0.0.2", new LiteNetLib.Utils.NetDataReader(whole[..^ofOwn])) == draws with { Address = "10.0.0.2", DrawPort = 0, DrawProtocol = 0 }, "the answer of a server that draws only its own world is read as well");
+        Check(LanDiscovery.Read("10.0.0.2", new LiteNetLib.Utils.NetDataReader(whole[..^tail])) == draws with { Address = "10.0.0.2", PlayPort = 0, Playing = "", DrawPort = 0, DrawProtocol = 0 }, "and that of an older server");
+        // a server without a world, that only draws those of others
+        int at = 0;
+        LanAnswer attic = null;
+        for (at = 17790; at < 17800; at++) try { attic = new LanAnswer(at, null, () => LanGame.Drawing("Attic", at, "Wren")); break; } catch (InvalidOperationException) { }
+        Check(attic != null, "a server that only draws answers on the network");
+        if (attic != null)
+            using (attic)
+            using (var look = new LanDiscovery(at))
+            {
+                LanGame a = null;
+                for (var t3 = Stopwatch.StartNew(); t3.ElapsedMilliseconds < 4000 && a == null; Thread.Sleep(10)) { attic.Poll(); look.Poll(0.01); a = look.Games.FirstOrDefault(x => x.Name == "Attic"); }
+                Check(a is { Draws: true, OnlyDraws: true, Streams: false, Compatible: false, Playing: "Wren" } && a.DrawPort == at, $"and is found as one with no world to join ({a})");
+            }
         server.Stop();
         Thread.Sleep(50);
         lan.Poll(LanDiscovery.Forget + 1);

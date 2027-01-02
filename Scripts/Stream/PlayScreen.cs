@@ -1,5 +1,6 @@
 // Play streamed, the screen of it (PlayStreamed.cs says when; the line to the server is Shared/PlayConnection.cs). It shows the pictures that come
-// and sends the keys and the mouse; there is no world behind it. What it does by itself, so that it answers at once:
+// and sends the keys and the mouse; there is no world behind it (or one's own, in a game without a window beside this one: OwnWorld.cs. It is started once
+// the server has room, and at the end it is waited for while it saves). What it does by itself, so that it answers at once:
 //   * the pointer: this computer's own, in the shape the game says; locked when the game looks about with the mouse;
 //   * typing: while a text field of the game has the keyboard a field of ours lies over it, and what is in it goes there whole;
 //   * its own menu (F10, or the tab at the top while the game's menu is open): how fine the picture is, how loud, how the connection does,
@@ -30,6 +31,10 @@ namespace Hearthwick.Stream
         readonly string address;
         PlayConnection line;
         OwnFiles own;
+        /// <summary>One's own world, when that is what one plays in; null: the server's.</summary>
+        OwnWorldProcess world;
+        /// <summary>Why there is nothing to play in any more: the world here could not begin, or ended.</summary>
+        string worldWhy;
         Picture shown;
         PlayState was = (PlayState)(-1);
 
@@ -108,6 +113,8 @@ namespace Hearthwick.Stream
         void Begin()
         {
             line?.Dispose();
+            world?.Dispose();
+            (world, worldWhy, ending) = (null, null, 0);
             shown = null; view.Visible = false; field.Visible = false; fieldId = 0; lockWanted = false; gameMenu = false; bye = null;
             was = (PlayState)(-1);
             ShowMenu(false);
@@ -118,17 +125,24 @@ namespace Hearthwick.Stream
             var (host, port) = Net.NetFeature.ParseAddress(address);
             // (asked for from another thread: what is the engine's is looked up here)
             string lang = Loc.Lang;
+            PlayWorld drawn = null;
+            if (PlayStreamed.Own)
+            {
+                world = new OwnWorldProcess();
+                drawn = new PlayWorld(OwnWorldProcess.Seed, world.Key, Net.NetInfo.ProtocolVersion);
+            }
+            var mine = world;
             line = new PlayConnection(host, port, own, () =>
             {
                 var (w, h) = wanted;
                 return new JsonObject { ["name"] = name, ["lang"] = lang, ["width"] = w, ["height"] = h, ["kbps"] = quality.Kbps, ["ui"] = (int)Math.Round(uiScale * 100) };
-            });
+            }, drawn, mine == null ? null : () => mine.Port);
             uiScale = UiScale.Chosen;
             quality = PlayQuality.Chosen;
             wanted = Wanted();
             pace = new PlayPace();
             (came, cameAt) = (0, Time.GetTicksMsec() / 1000.0);
-            GD.Print($"[play] playing streamed at {host}:{port} ({wanted.W} x {wanted.H}, {quality.Kbps} kbit/s)");
+            GD.Print($"[play] playing streamed at {host}:{port} ({wanted.W} x {wanted.H}, {quality.Kbps} kbit/s){(world == null ? "" : ", in one's own world")}");
             line.Start();
         }
 
@@ -177,6 +191,7 @@ namespace Hearthwick.Stream
             while (line.Words.TryDequeue(out var m)) Word(m);
             if (line.Newest(shown) is { } p) { shown = p; Show(p); }
             Hear();
+            if (world != null) World(delta);
             if (line.State != was) { was = line.State; Turned(); }
             if (cardNote != null && card.Visible && line.State is PlayState.Waiting) cardNote.Text = Loc.F("{0} s", (int)(waited += delta));
             if (line.State == PlayState.Playing && (paceIn -= delta) <= 0)
@@ -201,6 +216,35 @@ namespace Hearthwick.Stream
             Say("size", ("w", w.W), ("h", w.H));
         }
 
+        // ---- one's own world
+
+        double ending;
+
+        void World(double delta)
+        {
+            if (line.Seated && !world.Started && line.State != PlayState.Over)
+            {
+                try { world.Start(); }
+                catch (Exception e) { GD.PrintErr($"[play] one's own world does not start: {e.Message}"); worldWhy = e.Message; line.Leave(); return; }
+            }
+            if (world.Started && world.Ended && worldWhy == null && line.State != PlayState.Over)
+            {
+                // (it is gone: what the game there still has of ours comes home, and that is it)
+                worldWhy = world.Trouble is { } t ? Net.NetText.Shown(t) : Loc.T("It ended by itself.");
+                GD.PrintErr($"[play] one's own world is gone: {world.Trouble ?? "it ended by itself"}");
+                line.Leave();
+            }
+            if (ending <= 0) return;
+            if (!world.Ended && (ending -= delta) > 0) return;
+            ending = 0;
+            GD.Print(world.Ended ? "[play] one's own world is saved" : "[play] one's own world is still saving");
+            Ended();
+        }
+
+        /// <summary>What was played is on this computer again.</summary>
+        string Back() => world == null ? Loc.T("Your bag, your journal and your friends are back on this computer.") : Loc.T("Your world is saved on this computer, and your bag, your journal and your friends are back on it.");
+        string Coming() => world == null ? Loc.T("Your bag, your journal and your friends are coming back to this computer.") : Loc.T("Your world is being saved, and your bag, your journal and your friends are coming back to this computer.");
+
         double waited, statsIn;
 
         void Turned()
@@ -208,6 +252,7 @@ namespace Hearthwick.Stream
             switch (line.State)
             {
                 case PlayState.Connecting: waited = 0; Card("globe", Loc.F("Looking for {0}...", Server), null); break;
+                case PlayState.Waiting when world != null: Card("clock", Loc.T("Your world is waking up..."), Loc.F("It runs on this computer, and {0} draws it for you. That takes about half a minute.", Server), seconds: true); break;
                 case PlayState.Waiting: Card("clock", Loc.F("{0} is starting your game...", Server), Loc.T("That takes about half a minute."), seconds: true); break;
                 case PlayState.Playing: card.Visible = false; Introduce(); break;
                 case PlayState.Broken: LetGo(); Card("warning", Loc.T("The connection is gone. Trying again..."), Loc.T("Your game waits for a minute.")); break;
@@ -215,32 +260,43 @@ namespace Hearthwick.Stream
                     LetGo();
                     lockWanted = false;
                     GD.Print($"[play] over: {line.Why} (all of ours home: {line.Home})");
-                    if (closing) { GetTree().Quit(); return; }
-                    if (goingHome) { PlayStreamed.Home(GetTree()); return; }
-                    var (title, text) = line.Why == "left" && bye == null ? (Loc.T("See you soon!"), Loc.T("Your bag, your journal and your friends are back on this computer.")) : (Title(line.Why), bye ?? Why(line.Why));
-                    if (!line.Home) text = Loc.T("Some of what you did last waits at the server: it comes to this computer first thing the next time you play streamed there.");
-                    Card(line.Why == "left" ? "home" : "warning", title, text, over: true);
+                    if (world is { Ended: false }) { world.Stop(); ending = 40; Card("save", Loc.T("Saving your world..."), null); break; }
+                    Ended();
                     break;
             }
+        }
+
+        /// <summary>The line is over, and one's own world, if it was that, has stopped.</summary>
+        void Ended()
+        {
+            if (closing) { GetTree().Quit(); return; }
+            if (goingHome) { PlayStreamed.Home(GetTree()); return; }
+            var (title, text) = worldWhy != null ? (Loc.T("Your world has stopped"), worldWhy)
+                : line.Why == "left" && bye == null ? (Loc.T("See you soon!"), Back()) : (Title(line.Why), bye ?? Why(line.Why));
+            if (!line.Home) text = (worldWhy == null ? "" : worldWhy + "\n") + Loc.T("Some of what you did last waits at the server: it comes to this computer first thing the next time you play streamed there.");
+            Card(line.Why == "left" && worldWhy == null ? "home" : "warning", title, text, over: true);
         }
 
         static string Title(string why) => why switch
         {
             "taken" => Loc.T("There is no room just now"),
             "unreachable" => Loc.T("Nobody answers"),
-            "version" or "failed" or "files" or "video" => Loc.T("That does not work"),
+            "version" or "noworld" or "worldversion" or "failed" or "files" or "video" => Loc.T("That does not work"),
             _ => Loc.T("The game has stopped"),
         };
 
         string Why(string why) => why switch
         {
             "taken" => Loc.F("{0} plays streamed there now, and there is room for one at a time.", line?.By ?? "?"),
+            "version" when world != null => Loc.T("The server cannot draw your own world yet: the game there is too old."),
+            "noworld" => Loc.F("{0} has no world of its own: it only draws the worlds of others. Play in your own.", Server),
+            "worldversion" => Loc.T("The game here and the one at the server are not of the same version, so it cannot draw your world."),
             "version" => Loc.T("The server has another way of streaming: the game here or there is too old."),
             "unreachable" => Loc.F("Nobody answers at {0}.", address),
             "failed" => Loc.T("The server could not start a game for you."),
             "files" => Loc.T("Your bag, journal or friends on this computer cannot be read, so nothing was sent."),
             "video" => Loc.T("The video part of the game is missing or does not work here."),
-            "shut" => Loc.T("The server was closed. Your bag, your journal and your friends are back on this computer."),
+            "shut" => Loc.T("The server was closed.") + " " + Back(),
             "lost" => Loc.T("The connection did not come back."),
             _ => Loc.T("The game at the server ended by itself."),
         };
@@ -320,6 +376,8 @@ namespace Hearthwick.Stream
                 case "cursor": Input.SetDefaultCursorShape((Input.CursorShape)Math.Clamp((int?)m["shape"] ?? 0, 0, 16)); break;
                 case "menu": gameMenu = (bool?)m["open"] ?? false; break;
                 case "field": Field(m); break;
+                // (the game there cannot open a page here. It says that one is wanted, never which)
+                case "setup_page": OS.ShellOpen(Agents.Crew.ClaudeCode.SetupPage); break;
                 // (in English, as the game's own messages: said in this game's language where it knows them)
                 case "bye": bye = (string)m["why"] is { Length: > 0 } why ? Net.NetText.Shown(why) : null; Stopping(); break;
             }
@@ -471,7 +529,8 @@ namespace Hearthwick.Stream
             if (what == NotificationWMWindowFocusOut) LetGo();
             if (what != NotificationWMCloseRequest) return;
             // (the window is closed: first what is the player's own comes home, at a second click it is just closed)
-            if (closing || line == null || line.State is PlayState.Over or PlayState.Connecting) { line?.Dispose(); GetTree().Quit(); return; }
+            if (closing || line == null || (line.State is PlayState.Over && ending <= 0) || line.State is PlayState.Connecting) { line?.Dispose(); GetTree().Quit(); return; }
+            if (line.State is PlayState.Over) { closing = true; return; }   // (the world is saving: then it closes)
             Stop(close: true);
         }
 
@@ -486,7 +545,7 @@ namespace Hearthwick.Stream
         {
             ShowMenu(false);
             LetGo();
-            Card("save", Loc.T("Stopping..."), Loc.T("Your bag, your journal and your friends are coming back to this computer."));
+            Card("save", Loc.T("Stopping..."), Coming());
         }
 
         // ---- the card and the menu
@@ -506,7 +565,9 @@ namespace Hearthwick.Stream
             void Press(string ic, string t, Action a, UiTheme.ButtonLook look) => cardCol.AddChild(UiTheme.Button(ic, t, a, look, 18, new Vector2(480, 48)));
             if (over)
             {
-                Press("play", Loc.T("Play streamed again"), Begin, UiTheme.ButtonLook.Main);
+                // (a server without a world: one's own is what it can draw)
+                if (line?.Why == "noworld") Press("play", Loc.T("In my own world"), () => PlayStreamed.Go(GetTree(), address, Server, own: true), UiTheme.ButtonLook.Main);
+                else Press("play", Loc.T("Play streamed again"), Begin, UiTheme.ButtonLook.Main);
                 Press("home", Loc.T("Play on this computer"), () => PlayStreamed.Home(GetTree()), UiTheme.ButtonLook.Plain);
                 cardCol.AddChild(AlwaysRow());
                 Press("exit", Loc.T("Quit"), () => GetTree().Quit(), UiTheme.ButtonLook.Plain);
@@ -522,7 +583,7 @@ namespace Hearthwick.Stream
             if (line == null || line.State is PlayState.Connecting or PlayState.Over) { line?.Dispose(); PlayStreamed.Home(GetTree()); return; }
             goingHome = true;
             line.Leave();
-            Card("save", Loc.T("Stopping..."), Loc.T("Your bag, your journal and your friends are coming back to this computer."));
+            Card("save", Loc.T("Stopping..."), Coming());
         }
         bool goingHome;
 
@@ -574,6 +635,6 @@ namespace Hearthwick.Stream
             if (known && shown != null) stats.Text = Loc.F("{0} x {1}, {2} pictures a second, {3} Mbit/s, {4} ms behind", shown.Width, shown.Height, fps, mbit.ToString("0.0"), double.IsNaN(line.PictureAge) ? "?" : Math.Round(line.PictureAge).ToString());
         }
 
-        public override void _ExitTree() => line?.Dispose();
+        public override void _ExitTree() { line?.Dispose(); world?.Dispose(); }
     }
 }

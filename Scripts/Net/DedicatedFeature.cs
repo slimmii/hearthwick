@@ -126,7 +126,7 @@ namespace Hearthwick.Net
 
         /// <summary>The host's own player: frozen and hidden where nobody comes and the storm does not reach (up in the
         /// massif), on no collision layer, so nothing in the world meets it.</summary>
-        void Park()
+        internal void Park()
         {
             var pl = world.Player;
             float x = 0, z = -1300;

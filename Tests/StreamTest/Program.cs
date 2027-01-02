@@ -20,12 +20,12 @@ static class Program
 
     static void Check(bool ok, string what)
     {
-        if (ok) passed++;
-        else { failed++; Console.WriteLine("FAIL: " + what); }
+        // (the gateway's tests run beside each other)
+        lock (temp) { if (ok) passed++; else { failed++; Console.WriteLine("FAIL: " + what); } }
     }
 
     static string Root([System.Runtime.CompilerServices.CallerFilePath] string me = null) => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(me), "../.."));
-    static string temp;
+    static string temp = "";
 
     static int Main(string[] args)
     {
@@ -40,7 +40,7 @@ static class Program
             Video();
             Files();
             Pace();
-            Gateway().GetAwaiter().GetResult();
+            Task.WhenAll(Gateway(), OwnWorld(), Link()).GetAwaiter().GetResult();
         }
         catch (Exception e) { failed++; Console.WriteLine("FAIL: " + e); }
         finally { try { Directory.Delete(temp, true); } catch (Exception) { } }
@@ -386,6 +386,133 @@ static class Program
         c.Leave();
         for (int i = 0; i < 200 && c.State != PlayState.Over; i++) Thread.Sleep(50);
         Console.WriteLine($"over: {c.Why}, all home: {c.Home}");
+    }
+
+    // ---- one's own world: what the game there and the world here say to each other
+
+    static async Task OwnWorld()
+    {
+        FakeGame game = null;
+        using var gate = new PlayGateway(new PlayGatewayOptions
+        {
+            Port = 0, Bind = "127.0.0.1", Dir = Path.Combine(temp, "draws"), Keep = 2.5, QuitTime = 2, CloseTime = 4, StartTime = 4, Watch = 0.2,
+            HasWorld = false, WorldProtocol = 23, StartBody = s => game = new FakeGame(s),
+        });
+        Check(gate.Start() == null, "a gateway without a world listens");
+        var own = Player("owner", out string save);
+        File.WriteAllText(save, "{\"player\":{\"appearance\":{\"name\":\"Fern\"}}}");
+
+        // the world on the player's computer: it says everything back, with its own mark on it, once it is up
+        using var world = PlayTunnelTest.Socket();
+        int up = 0, heard = 0;
+        var from = new HashSet<string>();
+        _ = Task.Run(() =>
+        {
+            var b = new byte[65536];
+            while (true)
+                try
+                {
+                    EndPoint e = new IPEndPoint(IPAddress.Any, 0);
+                    int n = world.ReceiveFrom(b, ref e);
+                    Interlocked.Increment(ref heard);
+                    lock (from) from.Add(e.ToString());
+                    b[0]++;
+                    world.SendTo(b, n, System.Net.Sockets.SocketFlags.None, e);
+                }
+                catch (ObjectDisposedException) { return; }
+                catch (Exception) { if (!world.IsBound) return; }
+        });
+        PlayConnection Play(PlayWorld w) { var c = new PlayConnection("127.0.0.1", gate.Port, own, () => new JsonObject { ["name"] = "Fern" }, w, () => up) { Again = 6 }; c.Start(); return c; }
+
+        var a = Play(null);
+        Check(await Until(() => a.State == PlayState.Over) && a.Why == "noworld" && game == null, $"there is no world here to play in ({a.Why})");
+        a = Play(new PlayWorld(7, "k1", 22));
+        Check(await Until(() => a.State == PlayState.Over) && a.Why == "worldversion" && game == null, $"a world of another version is not drawn ({a.Why})");
+        a = Play(new PlayWorld(7, "k1", 23));
+        Check(await Until(() => a.State == PlayState.Playing && a.Seated) && game.Spec.World is { Seed: 7, Key: "k1", Port: > 0 }, $"their own world is drawn ({a.State} {a.Why})");
+
+        using var body = PlayTunnelTest.Socket();
+        body.ReceiveTimeout = 300;
+        var way = new IPEndPoint(IPAddress.Loopback, game.Spec.World.Port);
+        bool Echo(int size, byte mark)
+        {
+            var m = new byte[size];
+            new Random(size).NextBytes(m);
+            m[0] = mark;
+            var b = new byte[65536];
+            try { while (body.Available > 0) body.Receive(b); body.SendTo(m, way); int n = body.Receive(b); return n == size && b[0] == mark + 1 && b.AsSpan(1, n - 1).SequenceEqual(m.AsSpan(1)); }
+            catch (System.Net.Sockets.SocketException) { return false; }
+        }
+        Check(!Echo(20, 1), "nobody answers while the world is not up");
+        up = ((IPEndPoint)world.LocalEndPoint).Port;
+        Check(await Until(() => Echo(20, 1)), "then it does");
+        Check(Echo(1, 9) && Echo(1400, 5) && Echo(60000, 5), "packets of any size come over whole");
+        var w = Stopwatch.StartNew();
+        int ok = 0;
+        for (int i = 0; i < 500; i++) if (Echo(300, (byte)(i % 200))) ok++;
+        Check(ok == 500 && w.Elapsed.TotalMilliseconds / 500 < 5, $"quickly ({ok} of 500, {w.Elapsed.TotalMilliseconds / 500:0.00} ms there and back)");
+        // (a stranger on the network does not get into it)
+        using (var ws = new System.Net.WebSockets.ClientWebSocket())
+        {
+            await ws.ConnectAsync(new Uri($"ws://127.0.0.1:{gate.Port}/play"), default);
+            await ws.SendAsync(System.Text.Encoding.UTF8.GetBytes("{\"t\":\"tunnel\",\"token\":\"guess\"}"), System.Net.WebSockets.WebSocketMessageType.Text, true, default);
+            int had = heard;
+            try { await ws.SendAsync(new byte[] { 1, 2, 3 }, System.Net.WebSockets.WebSocketMessageType.Binary, true, default); } catch (Exception) { }
+            await Task.Delay(200);
+            Check(heard == had && Echo(50, 3), "a stranger does not get into the world, nor in the way");
+        }
+
+        // the line with the pictures breaks: the same game, the same way in, and the world has seen one guest all along
+        var was = game;
+        int seen = a.Pictures;
+        a.Break();
+        Check(await Until(() => a.State == PlayState.Playing && a.Pictures > seen + 3) && was == game && Echo(40, 7), "after a break it is the same game in the same world");
+        lock (from) Check(from.Count == 1, $"the world saw one guest all along ({from.Count})");
+
+        // the same player with a world started anew: the game that drew the old one is no use
+        a.Dispose();
+        a = Play(new PlayWorld(7, "k2", 23));
+        Check(await Until(() => a.State == PlayState.Playing) && game != was && was.Dead && game.Spec.World.Key == "k2", $"a world started anew gets a new game ({a.State} {a.Why})");
+        a.Leave();
+        Check(await Until(() => a.State == PlayState.Over) && a.Why == "left" && a.Home && await Until(() => gate.Playing == null), "and one stops as always");
+        world.Dispose();
+
+        // a server of before this: it refuses, and puts nobody into its own world. (It looks at the number alone.)
+        Check(PlayProtocol.OwnWorld != PlayProtocol.Version, "who wants their own world says so by the number");
+    }
+
+    /// <summary>The line between the screen and the world on one computer.</summary>
+    static async Task Link()
+    {
+        using var k = new WorldKeeper();
+        bool threw = false;
+        try { _ = new WorldLeash(null); } catch (InvalidDataException) { threw = true; }
+        Check(threw, "a world nobody started says so");
+        // (somebody else on the computer at the door)
+        using (var t = new System.Net.Sockets.TcpClient()) { t.Connect(IPAddress.Loopback, int.Parse(k.Env.Split(':')[0])); t.GetStream().Write("hello\n{\"port\":1}\n"u8); await Task.Delay(150); }
+        Check(k.GamePort == 0 && !k.Gone, "a stranger is not taken for the world");
+        var w = new WorldLeash(k.Env);
+        Check(w.Key == k.Key, "the world knows its key");
+        w.Ready(1234);
+        Check(await Until(() => k.GamePort == 1234) && !w.Over && !k.Gone, "the world is ready");
+        k.Quit();
+        Check(await Until(() => w.Over), "the world is told to stop");
+        var k2 = new WorldKeeper();
+        var w2 = new WorldLeash(k2.Env);
+        w2.Trouble("no room");
+        Check(await Until(() => k2.Trouble == "no room"), "what is wrong is heard");
+        k2.Dispose();
+        Check(await Until(() => w2.Over), "the screen is gone: the world stops");
+    }
+
+    static class PlayTunnelTest
+    {
+        public static System.Net.Sockets.Socket Socket()
+        {
+            var s = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
+            s.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            return s;
+        }
     }
 
     static async Task Gateway()

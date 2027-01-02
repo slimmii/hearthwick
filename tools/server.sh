@@ -11,6 +11,8 @@
 # two minutes and on stop. Guests need the UDP port open: sudo ufw allow from 192.168.128.0/23 to any port 7777 proto udp
 # --play-streamed lets one player at a time play in pictures this machine draws (docs/streaming.md): needs an NVIDIA card, tools/get_xvfb.sh once,
 # and the same port open for TCP: sudo ufw allow from 192.168.128.0/23 to any port 7777 proto tcp
+# --draw starts it without a world: it only draws the worlds of others, which run on their own computers (docs/streaming.md, One's own world). The same
+# card, Xvfb and TCP port as --play-streamed; takes --name, --bind, --port, --play-flags. (A server with --play-streamed draws those as well.)
 # It runs AI players of its own, who think with the Claude Code signed in on this machine and play while somebody is there: tools/agents.py
 # says who (nobody, till you do); --no-crew does without, --crew-dir=folder keeps them somewhere else than in dist/agents.
 # GODOT picks the game's binary (default godot-mono, on this project; an exported game works too: GODOT=./Hearthwick.x86_64).
@@ -25,9 +27,9 @@ case "${1:-start}" in
   start)
     running && { echo "already running (pid $(cat $PIDFILE))"; exit 0; }
     shift || true
-    CONSOLE=0; FLAGS=()
-    for a in "$@"; do [ "$a" = "--console" ] && CONSOLE=1 || FLAGS+=("$a"); done
-    printf '%s\n' "${FLAGS[@]}" | grep -q -- '--world=' || FLAGS+=(--world="$PWD/dist/server/world.json")
+    CONSOLE=0; HOW=--dedicated; FLAGS=()
+    for a in "$@"; do case "$a" in --console) CONSOLE=1 ;; --draw) HOW=--draw-server ;; *) FLAGS+=("$a") ;; esac; done
+    [ $HOW = --draw-server ] || printf '%s\n' "${FLAGS[@]}" | grep -q -- '--world=' || FLAGS+=(--world="$PWD/dist/server/world.json")
     if [ $CONSOLE = 1 ]; then
       dotnet build -nologo -c Release Server > dist/server-build.log 2>&1 || { tail -20 dist/server-build.log; exit 1; }
       setsid nohup dotnet Server/bin/Release/net8.0/hearthwick-server.dll "${FLAGS[@]}" > "$LOG" 2>&1 < /dev/null &
@@ -35,14 +37,14 @@ case "${1:-start}" in
     else
       GAME=${GODOT:-godot-mono}
       # (the server's own AI players: who they are is in dist/agents/crew.json, tools/agents.py)
-      printf '%s\n' "${FLAGS[@]}" | grep -q -e '--crew-dir=' -e '--no-crew' || FLAGS+=(--crew-dir="$PWD/dist/agents")
+      [ $HOW = --draw-server ] || printf '%s\n' "${FLAGS[@]}" | grep -q -e '--crew-dir=' -e '--no-crew' || FLAGS+=(--crew-dir="$PWD/dist/agents")
       if [ -z "${GODOT:-}" ]; then
         dotnet build -nologo Hearthwick.csproj > dist/server-build.log 2>&1 || { tail -20 dist/server-build.log; exit 1; }
-        setsid nohup "$GAME" --headless --path . -- --dedicated "${FLAGS[@]}" > "$LOG" 2>&1 < /dev/null &
+        setsid nohup "$GAME" --headless --path . -- $HOW "${FLAGS[@]}" > "$LOG" 2>&1 < /dev/null &
       else
-        setsid nohup "$GAME" --headless -- --dedicated "${FLAGS[@]}" > "$LOG" 2>&1 < /dev/null &
+        setsid nohup "$GAME" --headless -- $HOW "${FLAGS[@]}" > "$LOG" 2>&1 < /dev/null &
       fi
-      READY="is open: players join"
+      READY="is open: "
     fi
     echo $! > "$PIDFILE"
     for i in $(seq 1 240); do

@@ -2,7 +2,8 @@
 // Such a start builds no world at all: it opens PlayScreen, which shows the pictures a server draws and sends it the keys. Going from the
 // one to the other starts the game again (as World/Renderer.cs does), so nothing of the world stays in the memory.
 //   --streamed=<address[:port]>   play streamed at this server       --play-here   play on this computer, whatever was chosen
-// user://settings.cfg [streamed]: address, name (the server's), always (every start is streamed), quality, volume.
+//   --my-world   with it: in one's own world, which runs on this computer without a window while that server draws it (OwnWorld.cs)
+// user://settings.cfg [streamed]: address, name (the server's), own (one's own world), always (every start is streamed), quality, volume.
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -25,6 +26,9 @@ namespace Hearthwick.Stream
                 return Always && Get("address", "") is { Length: > 0 } kept ? kept : null;
             }
         }
+
+        /// <summary>It is one's own world that is played in, not the server's.</summary>
+        public static bool Own => Args.Has("my-world") || (!Args.Has("streamed") && Get("own", false));
 
         public static bool Always { get => Get("always", false); set => Set("always", value); }
         public static string ServerName { get => Get("name", ""); set => Set("name", value); }
@@ -54,25 +58,27 @@ namespace Hearthwick.Stream
             cfg.Save(File);
         }
 
-        /// <summary>Starts the game again as a screen for this server.</summary>
-        public static void Go(SceneTree tree, string address, string name)
+        /// <summary>Starts the game again as a screen for this server (own: for one's own world, drawn there).</summary>
+        public static void Go(SceneTree tree, string address, string name, bool own = false)
         {
             Set("address", address);
+            Set("own", own);
             ServerName = name ?? "";
-            Again(tree, "--streamed=" + address);
+            Again(tree, "--streamed=" + address, own ? "--my-world" : null);
         }
 
         /// <summary>Starts the game again as itself: the world on this computer.</summary>
         public static void Home(SceneTree tree) => Again(tree, "--play-here");
 
         // (what else it was started with stays, but for what says how it begins)
-        static void Again(SceneTree tree, string how)
+        static void Again(SceneTree tree, string how, string more = null)
         {
             var l = new List<string>();
             foreach (var a in World.Renderer.Arguments())
-                if (!new[] { "--streamed", "--play-here", "--new", "--continue", "--creator", "--join", "--host" }.Contains(a.Split('=')[0])) l.Add(a);
+                if (!new[] { "--streamed", "--my-world", "--play-here", "--new", "--continue", "--creator", "--join", "--host" }.Contains(a.Split('=')[0])) l.Add(a);
             if (!l.Contains("--")) l.Add("--");
             l.Add(how);
+            if (more != null) l.Add(more);
             GD.Print($"[play] starting again: {how}");
             OS.SetRestartOnExit(true, l.ToArray());
             tree.Quit();

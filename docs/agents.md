@@ -48,6 +48,9 @@ open. They stop with it, and rest while nobody plays, so they never use up a pla
   (`GatewayOptions.Arrive`, `PlayerCharacter.Company`: on the same floor with no wall between, by the track of a train, on the bank by a boat); at a server on the
   plaza, or where they left it. *For all of them*: whether they come by
   themselves the next time, what they speak, how long a line of theirs may be, how much of the plan they may use, whether they stay in their role when you ask, something they all know.
+- **In one's own world played streamed** (docs/streaming.md): as in one's own game, from F3 in the picture. They run on the player's computer, where the world is, with
+  the Claude Code signed in there; the page in the picture is a copy of theirs (`Crew/CrewDesk.cs`: `ICrew` is what a page needs, `Crew` the real one,
+  `FarCrew` the copy; `CrewFeature.Far.cs` carries it), and only the world's owner has it. Signing in opens the browser on the player's computer.
 - **On a dedicated server** (`tools/server.sh start`): the server runs them itself, on the Claude account signed in on that computer. Who decides
   is whoever has that computer, with `tools/agents.py`; in the game one only sees who is an AI player.
 

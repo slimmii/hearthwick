@@ -27,7 +27,7 @@ namespace Hearthwick.Agents.Crew
         SignedIn,
     }
 
-    public sealed class ClaudeCode
+    public sealed class ClaudeCode : ICrewClaude
     {
         /// <summary>Where one reads how to install it.</summary>
         public const string SetupPage = "https://code.claude.com/docs/en/setup";

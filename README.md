@@ -673,9 +673,14 @@ On a slow computer the server can draw the game for you: **Join a game**, then *
 offers it too). Your computer builds no world, it shows the pictures and sends your keys. Your bag, journal and friends go along and come home
 while you play. F10 has the picture, the sound and stopping; *Start this way: Always* skips the question at the next start.
 
+It can draw **your own world** too: *In my own world*, or **My world, streamed** on the title screen. Your valley then runs on your own computer, without a
+window (about 1 GB of memory, no graphics card needed), and only the drawing is done elsewhere. Saving, opening it to your friends (Esc) and your AI players (F3, with the
+Claude Code on your computer) all work from the picture, and the next time you can just play on without the server.
+
 On the server (Linux, with an NVIDIA card): `tools/get_xvfb.sh` once, then `tools/server.sh start --play-streamed`, and
 `sudo ufw allow from 192.168.128.0/23 to any port 7777 proto tcp`. One player at a time, on the network at home only: the line is not
-encrypted. It takes about 25 seconds before the first picture of the world. docs/streaming.md has the details.
+encrypted. It takes about 25 seconds before the first picture of the world, some 10 to 20 more for one of your own. `tools/server.sh start --draw` starts it without a
+world, only to draw those of others. docs/streaming.md has the details.
 
 ## Playing in a browser: local network and remote
 

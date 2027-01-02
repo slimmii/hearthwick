@@ -1187,13 +1187,17 @@ README.md has the overview, controls and the extension points.
   whose own player is hidden (`GameServer` `Player.Hidden`, `SharedWorld.LocalAbsent`): never let it show up to the
   others or count as a player. Servers answer games looking on the network (`Shared/LanDiscovery.cs`, the join panel).
 - **Play streamed** (`Scripts/Stream/Play*.cs`, docs/streaming.md): a dedicated host with `--play-streamed` draws the game for one player at a time;
-  the player's game shows pictures and sends keys (`PlayScreen`: no `GameWorld` there, so nothing it uses may need one). `Stream/Shared/` is
+  the player's game shows pictures and sends keys (`PlayScreen`: no `GameWorld` there, so nothing it uses may need one). A server started with `tools/server.sh start --draw` has no world and only draws (`DrawServer.cs`). `Stream/Shared/` is
   engine-free (`PlayGateway` the server's seat, `PlayConnection` the player's line, `PlayProfile` the files, `PlayPace`, `VideoLib`), tested by
   `Tests/StreamTest`: run it after touching any of it. The game that draws (`PlayBody.Active`) is an ordinary guest: a feature that keeps something of the
   player's own in a file beside the save adds it to `PlayFiles.Names` and `OwnFiles`, or it stays behind at the server. Anything that quits, saves or goes to the
   title asks `PlayBody.Active` (`PlayBody.Leave`). It never puts its picture on a screen (`Unseen`). A text field is typed in at the player's side: a
   `LineEdit` works by itself, any other kind of editor has to be taught to `PlayBody.TellField`. `Native/video` is the video library (LGPL: its README and
   source go along with a release); after changing `hwvideo.c` run `tools/build_video_lib.sh` for all four platforms.
+  *In one's own world* (`--my-world`; docs/streaming.md, One's own world): the world runs on the player's computer as a dedicated host of their save without a window (`OwnWorld.cs`,
+  `OwnWorldFeature.Hosting`), started and ended by the screen (`Shared/WorldLink.cs`); the game that draws is a guest there (`PlayBody.InOwnWorld`), through `Shared/PlayTunnel.cs`, and the *owner* once it has shown the
+  key (`OwnWorldFeature.Mine` in that game, `IsOwner(who)` in the world). So what belongs to whoever has the world (saving, opening it, the AI players) asks for the owner there, never for "this is the host", and whatever
+  needs something of the player's computer (a browser, a file, Claude Code) is done by the world or the screen, not by the game that draws.
 - **The chat** (`Net/ChatBox.cs`; Enter): the last lines fade on the world; open, it holds all said since joining and scrolls back
   (wheel, Page Up / Down, arrows; MCP `pointer` `wheel`), staying where one reads. Nothing said is cut: `Net/Shared/ChatText.cs`
   (engine-free) has the longest line (`Max`), a game sends more as several lines, the server ends what is still too long with "…".
@@ -1229,6 +1233,8 @@ README.md has the overview, controls and the extension points.
   - `Crew/` is engine-free: `CrewText.cs` (the roster and all they are told: the system prompt `Life`), `CrewBook.cs` (`crew.json`), `ClaudeCode.cs` (finding Claude Code,
     who is signed in), `CrewMember.cs` (one player: a `claude -p` and its turns, tokens, breaks), `Crew.cs` (all of them, their gateway, `Here`, `Stop`). `CrewFeature` says whether anybody is there
     (`AnybodyThere`: people who did something lately), has them come in beside the player in one's own game (`Arrive`; `Player/PlayerCharacter.Company.cs` finds the spot: MCP `crew_state` `arrival`), hosts the game for them alone (`NetFeature.Host(open: false)`), and tells every game who they are (event `crew`, `CrewFeature.IsAi`).
+  - The page knows them as an `ICrew` (`CrewDesk.cs`): `Crew` where they are run, `FarCrew` in a game that draws its player's own world, which is told how they stand and asks for what is
+    done (`CrewFeature.Far.cs`). Whatever the page is to show or do more goes into `ICrew`, `CrewDesk.Write` and `FarCrew.Hear` / `Do`, or it is missing when streamed.
   - **The game never sees anything of a Claude sign-in**: it starts the player's own, unmodified Claude Code (`claude auth login` in the browser). No field for a key, a code or
     a token, no reading of its output, no Claude or Anthropic in the feature's name: those are Anthropic's rules (`ClaudeCode.cs`'s head).
   - *What they speak*: a player's own language, else the crew's, else the game's (`CrewBook.SpokenBy`); how long a line they say may be is the crew's (`SayMax`; `AgentGateway.SayMax` refuses what is longer).

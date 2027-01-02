@@ -1,12 +1,11 @@
 // Play streamed, the player's side of the line (the screen is Stream/PlayScreen.cs): connects to a server's gateway (PlayGateway), sends along
 // who one is and one's own files, and takes in what comes: the pictures (decoded on a thread of their own: Newest is the last
 // one), the sound (Sound), the files that come home (written down by OwnFiles, and said so), and the words for the screen (Words).
+// Where one's own world is to be drawn (world), what the game there and the world here say to each other goes over a connection beside this one (PlayTunnel).
 // A connection that breaks is made again by itself, for as long as the server keeps the seat. Engine-free: Tests/StreamTest.
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Net.Http;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -26,13 +25,15 @@ namespace Hearthwick.Stream
         readonly int port;
         readonly OwnFiles own;
         readonly Func<JsonObject> wishes;
+        readonly PlayWorld world;
+        readonly Func<int> worldPort;
         readonly CancellationTokenSource stop = new();
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Channel<(string Text, bool Last)> toSend = new();
         volatile ClientWebSocket ws;
 
         public PlayState State { get; private set; } = PlayState.Connecting;
-        /// <summary>Why it is over: taken (By plays), version, failed, closing, unreachable, lost, files, video, left, ended.</summary>
+        /// <summary>Why it is over: taken (By plays), version, noworld, worldversion, failed, closing, unreachable, lost, files, video, left, ended.</summary>
         public string Why { get; private set; }
         public string By { get; private set; }
         /// <summary>At the end: all that is one's own is home. (False: some of it waits at the server, and comes home first thing next time.)</summary>
@@ -55,10 +56,15 @@ namespace Hearthwick.Stream
         long bytes;
         double clockOffset = double.NaN, bestTrip = double.MaxValue;
 
-        /// <summary>wishes: what goes into the first message besides (name, size, language...), asked for at every new connection.</summary>
-        public PlayConnection(string host, int port, OwnFiles own, Func<JsonObject> wishes)
+        /// <summary>The server has given us its seat (and starts a game).</summary>
+        public bool Seated => seated;
+        volatile bool seated;
+
+        /// <summary>wishes: what goes into the first message besides (name, size, language...), asked for at every new connection. world: one's own, to
+        /// be drawn in place of the server's, and where it is joined on this computer (0: not up yet).</summary>
+        public PlayConnection(string host, int port, OwnFiles own, Func<JsonObject> wishes, PlayWorld world = null, Func<int> worldPort = null)
         {
-            this.host = host; this.port = port; this.own = own; this.wishes = wishes;
+            this.host = host; this.port = port; this.own = own; this.wishes = wishes; this.world = world; this.worldPort = worldPort;
         }
 
         public void Start()
@@ -84,6 +90,7 @@ namespace Hearthwick.Stream
             _ = Task.Delay(22000, stop.Token).ContinueWith(t => { if (!t.IsCanceled) End("lost", home: false); }, TaskScheduler.Default);
         }
         volatile bool leaving, closing;
+        bool tunnelled;
 
         void End(string why, bool home = true)
         {
@@ -112,7 +119,8 @@ namespace Hearthwick.Stream
                 try
                 {
                     first = wishes();
-                    first["t"] = "play"; first["proto"] = PlayProtocol.Version; first["id"] = own.Id();
+                    first["t"] = "play"; first["proto"] = world == null ? PlayProtocol.Version : PlayProtocol.OwnWorld; first["id"] = own.Id();
+                    if (world != null) first["world"] = new JsonObject { ["seed"] = world.Seed, ["key"] = world.Key, ["protocol"] = world.Protocol };
                     var files = new JsonObject();
                     // (read anew each time: what came home since is part of it)
                     foreach (var (n, t) in own.All()) files[n] = t;
@@ -139,21 +147,7 @@ namespace Hearthwick.Stream
             using var over = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
             try
             {
-                using (var soon = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
-                {
-                    soon.CancelAfter(6000);
-                    var h = new SocketsHttpHandler
-                    {
-                        UseProxy = false,
-                        ConnectCallback = async (c, t) =>
-                        {
-                            var so = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                            try { await so.ConnectAsync(c.DnsEndPoint, t); return new NetworkStream(so, true); }
-                            catch { so.Dispose(); throw; }
-                        },
-                    };
-                    await w.ConnectAsync(new Uri($"ws://{host}:{port}{PlayProtocol.Path}"), new HttpMessageInvoker(h), soon.Token);
-                }
+                await PlayProtocol.Connect(w, host, port, stop.Token);
                 await w.SendAsync(Encoding.UTF8.GetBytes(first.ToJsonString()), WebSocketMessageType.Text, true, over.Token);
                 toSend.Clear();
                 ws = w;
@@ -203,7 +197,10 @@ namespace Hearthwick.Stream
                     if ((string)o["why"] == "closing") { closing = true; State = PlayState.Waiting; return true; }
                     End((string)o["why"] ?? "failed");
                     return false;
-                case "seat": closing = false; State = PlayState.Waiting; return true;
+                case "seat":
+                    closing = false; State = PlayState.Waiting; seated = true;
+                    if ((string)o["tunnel"] is { } way && worldPort != null && !tunnelled) { tunnelled = true; _ = Task.Run(() => PlayTunnel.PlayerEnd(host, port, way, worldPort, stop.Token)); }
+                    return true;
                 case "wait": return true;
                 case "pong":
                 {

@@ -143,8 +143,8 @@ namespace Hearthwick.Net
         /// <summary>Opens this game to the network: starts the server with this world and joins it. Null, or why not.
         /// name: what the network's games list shows; hidden: a dedicated host (no player of its own); guests: where the
         /// server remembers its guests. open: false hosts it for the AI players alone (Agents/CrewFeature.cs: their games are on
-        /// this computer, GameServer.LocalPort): nobody else can come in, till it is opened.</summary>
-        public string Host(int port = NetInfo.DefaultPort, string name = null, bool hidden = false, string guests = null, string bind = null, bool open = true)
+        /// this computer, GameServer.LocalPort): nobody else can come in, till it is opened. owner: whose world it is, where they come in as a guest.</summary>
+        public string Host(int port = NetInfo.DefaultPort, string name = null, bool hidden = false, string guests = null, string bind = null, bool open = true, (string, JsonObject)? owner = null)
         {
             if (Role == NetRole.Host && open && !OpenToOthers)
             {
@@ -162,7 +162,7 @@ namespace Hearthwick.Net
                 {
                     Port = port, Bind = bind, Listen = open,
                     Name = name ?? $"{world.Player.Appearance.Name}'s Hearthwick",
-                    Dedicated = hidden,
+                    Dedicated = hidden, Owner = owner,
                     GuestsPath = guests ?? ProjectSettings.GlobalizePath("user://net_guests.json"),
                     Log = s => GD.Print(s),
                 }, doc);

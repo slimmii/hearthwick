@@ -13,6 +13,9 @@ namespace Hearthwick.UI
         PanelContainer panel;
         HBoxContainer languages;
         Label sub;
+        /// <summary>A server on the network that would draw one's own world (Stream/OwnWorld.cs): looked for while the title is there.</summary>
+        Net.LanDiscovery lan;
+        Net.LanGame draws;
 
         public override void _Ready()
         {
@@ -66,6 +69,7 @@ namespace Hearthwick.UI
             bool saved = SaveSystem.Exists;
             if (saved) Add("play", Loc.T("Continue"), () => _ = Main.Instance.ContinueGame(), UiTheme.ButtonLook.Main);
             Add("sparkles", Loc.T("New Game"), () => Main.Instance.OpenCreator(editing: false), saved ? UiTheme.ButtonLook.Plain : UiTheme.ButtonLook.Main);
+            if (draws is { } at) Add("screen", Loc.T("My world, streamed"), () => Stream.PlayStreamed.Go(GetTree(), $"{at.Address}:{at.DrawPort}", at.Name, own: true));
             if (Net.NetFeature.Instance?.JoinScreen is { } join) Add("people", Loc.T("Join a game"), join.Open);
             Add("tools", Loc.T("Settings"), () => { panel.Visible = !panel.Visible; Open(); }, panel.Visible ? UiTheme.ButtonLook.On : UiTheme.ButtonLook.Plain);
             Add("exit", Loc.T("Quit"), () => GetTree().Quit());
@@ -83,6 +87,27 @@ namespace Hearthwick.UI
             Visible = true;
         }
 
-        public void Close() => Visible = false;
+        public void Close()
+        {
+            Visible = false;
+            lan?.Dispose(); lan = null;
+        }
+
+        public override void _ExitTree() { lan?.Dispose(); lan = null; }
+
+        public override void _Process(double delta)
+        {
+            if (!Visible || !Stream.PlayOffer.Wanted) return;
+            if (lan == null)
+            {
+                lan = new Net.LanDiscovery();
+                if (Net.JoinPanel.LastJoined is { Length: > 0 } last) { var (h, p) = Net.NetFeature.ParseAddress(last); lan.Also(h, p); }
+            }
+            lan.Poll(System.Math.Min(delta, 0.5));
+            var now = lan.Games.FirstOrDefault(g => g.Draws && Stream.PlayOffer.Free(g));
+            if (now?.Address == draws?.Address && now?.DrawPort == draws?.DrawPort) return;
+            draws = now;
+            Open();
+        }
     }
 }

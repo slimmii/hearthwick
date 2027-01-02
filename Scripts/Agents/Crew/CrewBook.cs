@@ -78,6 +78,13 @@ namespace Hearthwick.Agents.Crew
             return b;
         }
 
+        /// <summary>Becomes what another one is.</summary>
+        public void Take(CrewBook o)
+        {
+            o = o.Clone();
+            (Seats, Auto, Cap, Budget, Brief, Knows, Language, SayMax, Pause, Context) = (o.Seats, o.Auto, o.Cap, o.Budget, o.Brief, o.Knows, o.Language, o.SayMax, o.Pause, o.Context);
+        }
+
         public static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         public static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 

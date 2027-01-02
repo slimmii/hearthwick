@@ -94,7 +94,7 @@ namespace Hearthwick.Net
 
         public LiteNetClientLink(string host, int port)
         {
-            net = new NetManager(listener) { DisconnectTimeout = 8000, AutoRecycle = true, IPv6Enabled = false };
+            net = new NetManager(listener) { DisconnectTimeout = NetInfo.Patience, MaxConnectAttempts = NetInfo.Attempts, AutoRecycle = true, IPv6Enabled = false };
             listener.PeerConnectedEvent += p => { peer = p; State = LinkState.Connected; };
             listener.PeerDisconnectedEvent += (p, info) =>
             {
@@ -179,7 +179,7 @@ namespace Hearthwick.Net
         public LiteNetListener(GameServer server, int port, string bind)
         {
             // (it answers the games looking for games on the network: LanDiscovery)
-            net = new NetManager(listener) { DisconnectTimeout = 8000, AutoRecycle = true, IPv6Enabled = false, UnconnectedMessagesEnabled = true, BroadcastReceiveEnabled = true };
+            net = new NetManager(listener) { DisconnectTimeout = NetInfo.Patience, AutoRecycle = true, IPv6Enabled = false, UnconnectedMessagesEnabled = true, BroadcastReceiveEnabled = true };
             listener.NetworkReceiveUnconnectedEvent += (from, reader, type) =>
             {
                 if (!LanDiscovery.IsQuery(reader.GetRemainingBytes())) return;

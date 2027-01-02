@@ -20,6 +20,9 @@ namespace Hearthwick.Core
         /// <summary>Another save file from now on (an agent's game, once it knows who it plays: its own file and journal).</summary>
         public static string PathOverride;
         public static bool InMemory => PathOverride == null && Args.Get("save") == "memory";
+        /// <summary>This game has no player who owns anything (their bag, journal, friends): nothing of that is read or written beside the save. (One's own
+        /// world that runs for a game elsewhere keeps its owner's save: their files are looked after by Stream/PlayScreen.cs.)</summary>
+        public static bool NothingOwn => InMemory || Stream.OwnWorldFeature.Hosting;
         public static string Path => PathOverride ?? (Args.Get("save") is { Length: > 0 } p && p != "memory" ? p : ProjectSettings.GlobalizePath("user://save.json"));
 
         public static bool Exists => InMemory ? memory != null : System.IO.File.Exists(Path);

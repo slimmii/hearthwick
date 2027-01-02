@@ -150,7 +150,7 @@ namespace Hearthwick.Net
         void Refresh()
         {
             var games = lan?.Games ?? new System.Collections.Generic.List<LanGame>();
-            string key = string.Join("|", System.Linq.Enumerable.Select(games, g => $"{g.Join}/{g.Name}/{g.Players}/{g.Seed}/{g.Protocol}/{g.PlayPort}/{g.Playing}"));
+            string key = string.Join("|", System.Linq.Enumerable.Select(games, g => $"{g.Join}/{g.Name}/{g.Players}/{g.Seed}/{g.Protocol}/{g.PlayPort}/{g.Playing}/{g.DrawPort}/{g.Draws}"));
             if (key == shown) return;
             shown = key;
             foreach (var c in found.GetChildren()) c.QueueFree();
@@ -160,22 +160,29 @@ namespace Hearthwick.Net
                 var info = UiTheme.VBox(0);
                 info.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 info.AddChild(UiTheme.Label(g.Name, 20, UiTheme.Ink));
-                string what = (g.Dedicated ? Loc.F("{0} of {1} playing, server", g.Players, g.Max) : Loc.F("{0} of {1} playing", g.Players, g.Max)) + " · " + g.Join;
-                if (!g.Compatible) what += " · " + Loc.T("another version of Hearthwick");
-                else if (g.Seed != World.WorldLayout.Seed) what += " · " + Loc.F("world {0}", g.Seed);
-                info.AddChild(UiTheme.Label(what, 14, g.Compatible ? UiTheme.Brown : UiTheme.Accent));
+                string what = g.OnlyDraws ? Loc.T("A server that only draws: it has no world of its own") : (g.Dedicated ? Loc.F("{0} of {1} playing, server", g.Players, g.Max) : Loc.F("{0} of {1} playing", g.Players, g.Max)) + " · " + g.Join;
+                if (!(g.OnlyDraws ? g.Draws : g.Compatible)) what += " · " + Loc.T("another version of Hearthwick");
+                else if (!g.OnlyDraws && g.Seed != World.WorldLayout.Seed) what += " · " + Loc.F("world {0}", g.Seed);
+                info.AddChild(UiTheme.Label(what, 14, g.Compatible || g.Draws ? UiTheme.Brown : UiTheme.Accent));
                 bool streams = g.Streams && Stream.PlayStreamed.Possible;
-                if (streams) info.AddChild(UiTheme.Wrapped(g.Playing == "" ? Loc.T("Streamed: this server draws the game for you, your own computer has little to do.")
+                bool draws = g.Draws && Stream.PlayStreamed.Possible;
+                if (streams || draws) info.AddChild(UiTheme.Wrapped(g.Playing == "" ? Loc.T("Streamed: this server draws the game for you, your own computer has little to do.")
                     : Loc.F("{0} plays streamed here now; there is room for one.", g.Playing), 330, 13));
                 row.AddChild(info);
                 var b = UiTheme.Button("play", Loc.T("Join"), () => Go(g.Join), UiTheme.ButtonLook.Plain, 17, new Vector2(100, 40));
                 b.Disabled = !g.Compatible;
                 var both = UiTheme.VBox(5);
                 both.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-                both.AddChild(b);
+                if (g.OnlyDraws) b.QueueFree(); else both.AddChild(b);
                 if (streams)
                 {
                     var st = UiTheme.Button("screen", Loc.T("Play streamed"), () => Stream.PlayStreamed.Go(GetTree(), $"{g.Address}:{g.PlayPort}", g.Name), UiTheme.ButtonLook.Plain, 15, new Vector2(100, 38));
+                    st.Disabled = g.Playing != "";
+                    both.AddChild(st);
+                }
+                if (draws)
+                {
+                    var st = UiTheme.Button("home", Loc.T("My own world, streamed"), () => Stream.PlayStreamed.Go(GetTree(), $"{g.Address}:{g.DrawPort}", g.Name, own: true), UiTheme.ButtonLook.Plain, 15, new Vector2(100, 38));
                     st.Disabled = g.Playing != "";
                     both.AddChild(st);
                 }

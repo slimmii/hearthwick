@@ -89,6 +89,8 @@ namespace Hearthwick.UI
 
         static Net.NetFeature Net_ => Net.NetFeature.Instance;
         /// <summary>With others in the world (hosting counts at once, before the server has welcomed us).</summary>
+        /// <summary>This game draws the player's own world, which runs on their own computer (Stream/OwnWorld.cs); else null.</summary>
+        static Stream.OwnWorldFeature Own => Stream.OwnWorldFeature.Instance is { Mine: true } o ? o : null;
         static bool Online => Net_ is { Role: not Net.NetRole.None };
 
         public void Open() => Open(null);
@@ -121,7 +123,9 @@ namespace Hearthwick.UI
                 return b;
             }
             Side("play", Loc.T("Resume"), Close, UiTheme.ButtonLook.Main, 52);
-            if (Net_ is not { Role: Net.NetRole.Guest })
+            // (one's own world that runs on one's own computer, played streamed: it is saved there)
+            if (Own is { } mine) Side("save", Loc.T("Save game"), mine.AskSave);
+            else if (Net_ is not { Role: Net.NetRole.Guest })
                 Side("save", Loc.T("Save game"), () => { SaveSystem.Save(w); w.Toast(Loc.T("Game saved")); });
             Side("help", Loc.T("I am stuck"), Stuck);
             side.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
@@ -239,12 +243,14 @@ namespace Hearthwick.UI
                 Text(Loc.T("Let characters who think for themselves live in your valley. They stop when you close the game."));
                 Press("robot", Loc.T("Choose the AI players"), () => { Close(); crew.Toggle(true); });
             }
-            bool alone = net.Role != Net.NetRole.Guest && !net.OpenToOthers;
+            var own = Own;
+            bool alone = own != null ? !own.IsOpen : net.Role != Net.NetRole.Guest && !net.OpenToOthers;
             if (alone)
             {
                 Text(Loc.T("You play by yourself. Open your village and others on your network can walk in, build along and meet your neighbours; they find it under Join a game."));
                 Press("globe", Loc.T("Open to network"), () =>
                 {
+                    if (own != null) { own.AskOpen(true); return; }
                     var err = net.Host();
                     GameWorld.Current.Toast(err != null ? Net.NetText.Shown(err) : Loc.F("Others can join at {0}", net.JoinAddress));
                     Open();
@@ -262,10 +268,12 @@ namespace Hearthwick.UI
                 h.AddChild(UiTheme.Label(ai ? Loc.F("{0} (AI player)", o.PlayerName) : o.PlayerName, 17));
                 col.AddChild(h);
             }
-            if (net.Role != Net.NetRole.Host) return;
+            if (net.Role != Net.NetRole.Host && own == null) return;
             if (alone) { Crew(); return; }
             col.AddChild(UiTheme.Section(Loc.T("Your village is open")));
-            Address(col, Loc.F("Others join at {0}", net.JoinAddress), net.JoinAddress);
+            string at = own != null ? own.Address : net.JoinAddress;
+            Address(col, Loc.F("Others join at {0}", at), at);
+            if (own != null) { Press("close", Loc.T("Close to network"), () => own.AskOpen(false)); Crew(); return; }
             Press("close", Loc.T("Close to network"), () => { Agents.AgentGatewayFeature.Instance?.Close(); net.CloseToOthers(keep: Agents.CrewFeature.Instance?.Wanted == true); Open(); });
             Crew();
 

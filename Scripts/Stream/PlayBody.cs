@@ -23,6 +23,12 @@ namespace Hearthwick.Stream
         public static bool Active => Args.Has("play-body");
         public static PlayBody Instance { get; private set; }
 
+        /// <summary>In the environment: what proves to the player's own world that they are its owner (OwnWorld.cs). Key: the same, taken out of it.</summary>
+        public const string OwnerKey = "HW_OWNER_KEY";
+        public static string Key { get; private set; }
+        /// <summary>It is the player's own world this game draws, which runs on their computer.</summary>
+        public static bool InOwnWorld => Active && Args.Has("in-own-world");
+
         StreamHost host;
         int parent;
         double parentCheck, lookIn = 5;
@@ -34,6 +40,13 @@ namespace Hearthwick.Stream
         /// <summary>Before the world is built (Main).</summary>
         public static void Start(SceneTree tree)
         {
+            if (InOwnWorld)
+            {
+                Key = System.Environment.GetEnvironmentVariable(OwnerKey);
+                System.Environment.SetEnvironmentVariable(OwnerKey, null);
+                // (the line to it may break and be made again, and it may still be waking up when this game is ready)
+                (Net.NetInfo.Patience, Net.NetInfo.Attempts) = (75000, 1200);
+            }
             StreamHost.StartOnLaunch(tree, Args.All);
             var b = new PlayBody { Name = "PlayBody", ProcessMode = ProcessModeEnum.Always, parent = (int)Args.GetFloat("play-body", 0) };
             Instance = b;
@@ -83,6 +96,9 @@ namespace Hearthwick.Stream
             win.Size = new Vector2I(w, h);
             win.Position = Vector2I.Zero;
         }
+
+        /// <summary>The page that says how to install Claude Code is opened on the player's own computer, where it is to go (Agents/CrewScreen.cs).</summary>
+        public void ShowSetupPage() => host.Say(new JsonObject { ["type"] = "setup_page" });
 
         /// <summary>One stops playing: the game quits, and what is the player's own goes home.</summary>
         public void Leave(string why = null, bool tell = true)

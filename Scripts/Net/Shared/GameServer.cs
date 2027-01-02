@@ -33,6 +33,8 @@ namespace Hearthwick.Net
         /// <summary>Nobody hosts it as a player (the console server, a headless game with --dedicated): what the network's
         /// games list says (LanDiscovery).</summary>
         public bool Dedicated;
+        /// <summary>Whose world it is, where they come in as a guest (Stream/OwnWorld.cs): their name, and where they left it ({ position, facing }).</summary>
+        public (string Name, JsonObject Place)? Owner;
         public Action<string> Log = Console.WriteLine;
     }
 
@@ -109,6 +111,7 @@ namespace Hearthwick.Net
             opt = o;
             LoadWorld(worldDoc);
             LoadGuests();
+            if (opt.Owner is { Place: { } place } own) guests[own.Name] = (JsonObject)place.DeepClone();
         }
 
         void Log(string s) => opt.Log?.Invoke("[server] " + s);
@@ -267,7 +270,8 @@ namespace Hearthwick.Net
 
         /// <summary>What a game looking for games on the network is told (LanDiscovery; on the server's thread).</summary>
         internal LanGame Advert() => new(null, Port, opt.Name, players.Values.Count(p => p.Joined && !p.Hidden), NetInfo.MaxPlayers, Seed,
-            NetInfo.ProtocolVersion, opt.Dedicated || players.Values.Any(p => p.Hidden), PlayStreamed?.Invoke().Port ?? 0, PlayStreamed?.Invoke().Playing);
+            NetInfo.ProtocolVersion, opt.Dedicated || players.Values.Any(p => p.Hidden), PlayStreamed?.Invoke().Port ?? 0, PlayStreamed?.Invoke().Playing,
+            PlayStreamed?.Invoke().Port ?? 0, NetInfo.ProtocolVersion);
 
         /// <summary>Where one plays streamed on this server, and who does now (null: one cannot); asked on the server's thread.</summary>
         public Func<(int Port, string Playing)> PlayStreamed;

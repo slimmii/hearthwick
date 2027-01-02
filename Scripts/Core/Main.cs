@@ -25,6 +25,8 @@
 //   --stream[=port] [--stream-bind=addr] [--stream-token=t]  the browser stream (docs/streaming.md)
 //   --play-streamed[=port]   a dedicated host draws the game for who wants to play streamed (Stream/PlayStreamedFeature.cs)
 //   --streamed=address[:port]   play streamed at that server: no world is built here (Stream/PlayStreamed.cs, PlayScreen.cs)
+//   --streamed=... --my-world   play streamed in one's own world: it runs here without a window, that server draws it (Stream/OwnWorld.cs)
+//   --draw-server[=port]   a server without a world that only draws the worlds of others (run it with --headless; Stream/DrawServer.cs)
 //   --play-here          build the world here, also where every start was chosen to be streamed
 using System;
 using System.Collections.Generic;
@@ -56,6 +58,8 @@ namespace Hearthwick.Core
             UiScale.Init(Copies.Root(GetTree()));
             // (one plays on a server's pictures: no world here, only a screen)
             if (Stream.PlayStreamed.Address is { } server) { AddChild(new Stream.PlayScreen(server) { Name = "PlayScreen" }); return; }
+            // (or this is a server that only draws what others play)
+            if (Stream.DrawServer.Wanted) { AddChild(new Stream.DrawServer { Name = "DrawServer" }); return; }
             if (Stream.PlayBody.Active) Stream.PlayBody.Start(GetTree());
 
             // the world is built behind the loading screen, a step a frame (it takes many seconds): until it is Ready
@@ -105,6 +109,11 @@ namespace Hearthwick.Core
             if (Args.Has("hour")) World.Time.SetHour(Args.GetFloat("hour", 9));
             if (Args.Has("freeze-time")) World.Time.Frozen = true;
 
+            if (Stream.OwnWorldFeature.Hosting)
+            {
+                if (Stream.OwnWorldFeature.Instance?.Begin() is string why) { GD.PrintErr($"[main] the world could not open: {why}"); GetTree().Quit(1); }
+                return;
+            }
             if (Net.Dedicated.Active)
             {
                 if (Net.DedicatedFeature.Instance?.Begin() is string err) { GD.PrintErr($"[main] the dedicated host could not open: {err}"); GetTree().Quit(1); return; }

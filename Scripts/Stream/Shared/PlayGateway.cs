@@ -4,6 +4,8 @@
 // says to the other: pictures and sound to the player, keys to the game. docs/streaming.md has the messages.
 //   * One seat: the graphics card draws for one at a time. Who comes second hears who plays.
 //   * A player whose connection breaks has their seat kept for Keep seconds and comes back into the same game.
+//   * The world is this server's, or the player's own, which runs on their computer: then the game joins that, through the player's second
+//     connection (PlayTunnel.cs). A server without a world of its own (DrawServer.cs) only draws those.
 //   * Whatever the game writes of the player's own is sent home every other second, and once more when it has quit.
 // The game to start is given as a function (StartBody: PlayStreamedFeature starts a process, the tests a make-believe one). Engine-free.
 using System;
@@ -25,6 +27,8 @@ namespace Hearthwick.Stream
     {
         /// <summary>What is said between a player's game and the gateway: only this has to be the same on both sides, not the game's version.</summary>
         public const int Version = 1;
+        /// <summary>The same, of who wants a world of their own drawn: a server that does not know of that refuses it, and does not put them into its own.</summary>
+        public const int OwnWorld = 2;
         public const string Path = "/play";
         /// <summary>The largest picture a game draws for somebody.</summary>
         public const int MaxW = 2560, MaxH = 1440, MinW = 640, MinH = 360;
@@ -47,11 +51,29 @@ namespace Hearthwick.Stream
             }
         }
 
+        /// <summary>Connects to a gateway.</summary>
+        internal static async Task Connect(ClientWebSocket w, string host, int port, CancellationToken ct)
+        {
+            using var soon = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            soon.CancelAfter(6000);
+            var h = new SocketsHttpHandler
+            {
+                UseProxy = false,
+                ConnectCallback = async (c, t) =>
+                {
+                    var so = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                    try { await so.ConnectAsync(c.DnsEndPoint, t); return new NetworkStream(so, true); }
+                    catch { so.Dispose(); throw; }
+                },
+            };
+            await w.ConnectAsync(new Uri($"ws://{host}:{port}{Path}"), new HttpMessageInvoker(h), soon.Token);
+        }
+
         internal sealed class Buffer { public byte[] Data = new byte[64 * 1024]; public int Length; }
     }
 
-    /// <summary>What a body is started with.</summary>
-    public sealed record PlayBodySpec(int Port, string Token, string SavePath, string PlayerDir, string Lang, int Width, int Height, int Kbps, float UiScale);
+    /// <summary>What a body is started with. World: the player's own, which it joins (null: this server's).</summary>
+    public sealed record PlayBodySpec(int Port, string Token, string SavePath, string PlayerDir, string Lang, int Width, int Height, int Kbps, float UiScale, PlayWorld World = null);
 
     /// <summary>A game that draws for a player.</summary>
     public interface IPlayBody
@@ -75,6 +97,10 @@ namespace Hearthwick.Stream
         public double Keep = 60, StartTime = 60, QuitTime = 15;
         /// <summary>How long it may go on closing once all it had to write down is written (s).</summary>
         public double CloseTime = 6;
+        /// <summary>There is a world here to play in (else one brings one's own).</summary>
+        public bool HasWorld = true;
+        /// <summary>The worlds the games here can join (NetInfo.ProtocolVersion).</summary>
+        public int WorldProtocol;
         /// <summary>How often the player's files are looked at (s).</summary>
         public double Watch = 2;
     }
@@ -94,6 +120,9 @@ namespace Hearthwick.Stream
             public PlayProfile Profile;
             public PlayBodySpec Spec;
             public IPlayBody Body;
+            /// <summary>Their own world, and the way to it (null: they play in this server's).</summary>
+            public PlayWorld World;
+            public PlayTunnel.GatewayEnd Tunnel;
             /// <summary>The player's connection (null: it broke), and since when there is none.</summary>
             public Line Client;
             public DateTime Gone;
@@ -202,13 +231,23 @@ namespace Hearthwick.Stream
                 var line = new Line(await StreamServer.Upgrade(s, headers));
                 var buffer = new PlayProtocol.Buffer();
                 var first = await PlayProtocol.Receive(line.Ws, buffer, 4 * PlayFiles.Longest, early.Token);
-                if (first is not { Text: true } m || StreamServer.TryParse(Encoding.UTF8.GetString(m.Data, 0, m.Length)) is not JsonObject ask || (string)ask["t"] != "play") return;
+                if (first is not { Text: true } m || StreamServer.TryParse(Encoding.UTF8.GetString(m.Data, 0, m.Length)) is not JsonObject ask) return;
+                if ((string)ask["t"] == "tunnel")
+                {
+                    PlayTunnel.GatewayEnd way;
+                    lock (gate) way = seat?.Tunnel;
+                    if (way != null && Same(way.Token, Words(ask["token"], 64))) await way.Carry(line.Ws, ct);
+                    return;
+                }
+                if ((string)ask["t"] != "play") return;
                 await Welcome(line, ask, buffer, from, ct);
             }
             catch (Exception e) when (e is IOException or SocketException or WebSocketException or OperationCanceledException or InvalidDataException) { }
             catch (Exception e) { o.Log($"[play] {from}: {e.Message}"); }
             finally { try { tcp.Close(); } catch (Exception) { } }
         }
+
+        static bool Same(string a, string b) => System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
 
         static int Number(JsonNode n, int min, int max, int def)
         {
@@ -222,7 +261,12 @@ namespace Hearthwick.Stream
 
         async Task Welcome(Line line, JsonObject ask, PlayProtocol.Buffer buffer, string from, CancellationToken ct)
         {
-            if (Number(ask["proto"], 0, 1 << 20, 0) != PlayProtocol.Version) { await line.Say(new JsonObject { ["type"] = "no", ["why"] = "version" }, ct); return; }
+            int proto = Number(ask["proto"], 0, 1 << 20, 0);
+            PlayWorld world = null;
+            if (proto == PlayProtocol.OwnWorld && ask["world"] is JsonObject own)
+                world = new PlayWorld(Number(own["seed"], int.MinValue, int.MaxValue, 0), Words(own["key"], 64), Number(own["protocol"], 0, 1 << 20, 0));
+            string not = proto != PlayProtocol.Version && world == null ? "version" : world == null && !o.HasWorld ? "noworld" : world != null && world.Protocol != o.WorldProtocol ? "worldversion" : null;
+            if (not != null) { await line.Say(new JsonObject { ["type"] = "no", ["why"] = not }, ct); return; }
             string id = Words(ask["id"], 64), name = Words(ask["name"], 40);
             if (id.Length < 16) return;
             var files = new Dictionary<string, string>();
@@ -232,7 +276,9 @@ namespace Hearthwick.Stream
             lock (gate)
             {
                 s = seat;
-                if (s == null) seat = s = new Seat { Id = id, Name = name.Length > 0 ? name : "?", Client = line };
+                if (s == null) seat = s = new Seat { Id = id, Name = name.Length > 0 ? name : "?", Client = line, World = world };
+                // (back, but into another world, or their own started anew: that game is no use to them any more)
+                else if (s.Id == id && !s.Over && !s.Leaving && s.World?.Key != world?.Key) { s.Leaving = true; other = s; }
                 else if (s.Id == id && !s.Over && !s.Leaving)
                 {
                     again = true;
@@ -244,7 +290,7 @@ namespace Hearthwick.Stream
             if (other != null) { await line.Say(new JsonObject { ["type"] = "no", ["why"] = other.Id == id ? "closing" : "taken", ["by"] = other.Name }, ct); return; }
             if (!again)
             {
-                o.Log($"[play] {s.Name} plays streamed, from {from}");
+                o.Log($"[play] {s.Name} plays streamed{(world != null ? " in a world of their own" : "")}, from {from}");
                 try
                 {
                     s.Profile = new PlayProfile(Path.Combine(o.Dir, "players"), id);
@@ -254,10 +300,11 @@ namespace Hearthwick.Stream
                         foreach (var (n, t) in s.Profile.Pending()) await SendHome(s, line, n, t, ct);
                     }
                     s.Profile.WriteSave();
+                    if (world != null) { var way = new PlayTunnel.GatewayEnd(); lock (gate) s.Tunnel = way; s.World = world with { Port = way.Port }; }
                     s.Spec = new PlayBodySpec(FreePort(), Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)), s.Profile.SavePath, s.Profile.Dir,
                         Words(ask["lang"], 5) is { Length: > 0 } l && l.All(char.IsAsciiLetter) ? l.ToLowerInvariant() : "en",
                         Number(ask["width"], PlayProtocol.MinW, PlayProtocol.MaxW, 1600) & ~1, Number(ask["height"], PlayProtocol.MinH, PlayProtocol.MaxH, 900) & ~1,
-                        Number(ask["kbps"], 1000, 60000, 20000), Number(ask["ui"], 0, 300, 0) / 100f);
+                        Number(ask["kbps"], 1000, 60000, 20000), Number(ask["ui"], 0, 300, 0) / 100f, s.World);
                     s.Body = o.StartBody(s.Spec) ?? throw new InvalidOperationException("no game");
                 }
                 catch (Exception e)
@@ -265,6 +312,7 @@ namespace Hearthwick.Stream
                     o.Log($"[play] no game for {s.Name}: {e.Message}");
                     await line.Say(new JsonObject { ["type"] = "no", ["why"] = "failed" }, ct);
                     lock (gate) { s.Over = true; if (seat == s) seat = null; }
+                    s.Tunnel?.Dispose();
                     s.Done.TrySetResult();
                     return;
                 }
@@ -283,7 +331,7 @@ namespace Hearthwick.Stream
                     await g.Say(new JsonObject { ["t"] = "size", ["w"] = Number(ask["width"], PlayProtocol.MinW, PlayProtocol.MaxW, 1600) & ~1, ["h"] = Number(ask["height"], PlayProtocol.MinH, PlayProtocol.MaxH, 900) & ~1 }, ct);
                 }
             }
-            await line.Say(new JsonObject { ["type"] = "seat", ["again"] = again && s.Game != null }, ct);
+            await line.Say(new JsonObject { ["type"] = "seat", ["again"] = again && s.Game != null, ["tunnel"] = s.Tunnel?.Token }, ct);
             await FromPlayer(s, line, buffer, ct);
             lock (gate) if (s.Client == line) { s.Client = null; s.Gone = DateTime.UtcNow; }
         }
@@ -359,6 +407,7 @@ namespace Hearthwick.Stream
             try
             {
                 s.Game?.Cut();
+                s.Tunnel?.Dispose();
                 try { s.Body.Ended(); } catch (Exception e) { o.Log($"[play] {e.Message}"); }
                 if (!s.Told) await Farewell(s, Reason(s, why), ct);
             }

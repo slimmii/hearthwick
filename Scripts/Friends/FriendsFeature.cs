@@ -61,7 +61,7 @@ namespace Hearthwick.Friends
             public float T;
         }
 
-        static string FilePath => SaveSystem.InMemory ? null : System.IO.Path.ChangeExtension(SaveSystem.Path, ".friends.json");
+        static string FilePath => SaveSystem.NothingOwn ? null : System.IO.Path.ChangeExtension(SaveSystem.Path, ".friends.json");
         public int TradeDay => Market.Day(world.Time.Day, world.Time.Hour);
         public static string KeyOf(IBefriendable f) => f?.FriendId is string id ? Friendship.Key(WorldLayout.Seed, id) : null;
         public Friend Of(IBefriendable f) => Book.Get(KeyOf(f));

@@ -26,6 +26,10 @@ namespace Hearthwick.Net
         public const string ConnectKey = "hearthwick";
         public const int DefaultPort = 7777;
         public const int MaxPlayers = 16;
+        /// <summary>How long a game and its server wait for each other when the network falls silent (ms), and how often a game that joins knocks (twice a
+        /// second). Both are longer in one's own world that is drawn elsewhere (Stream/OwnWorld.cs): the line there may break and be made again, and
+        /// the world may still be waking up.</summary>
+        public static int Patience = 8000, Attempts = 10;
         /// <summary>How often players send their state and the server sends it on (per second).</summary>
         public const float StateRate = 20f;
         /// <summary>How often the game that simulates the shared world sends it, and the server passes it on (per second).</summary>

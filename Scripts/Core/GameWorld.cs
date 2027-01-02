@@ -371,7 +371,8 @@ namespace Hearthwick.Core
                 ["game"] = GameInfo.Title,
                 ["world_seed"] = WorldLayout.Seed,
                 ["saved_at"] = DateTime.Now.ToString("s"),
-                ["player"] = new JsonObject
+                // (one's own world, played in from elsewhere: its owner, not who stands in for them here)
+                ["player"] = Stream.OwnWorldFeature.OwnerNow() ?? new JsonObject
                 {
                     ["appearance"] = Player.Appearance.ToJson(),
                     ["position"] = new JsonArray(pp.X, pp.Y, pp.Z),

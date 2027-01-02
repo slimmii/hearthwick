@@ -6,6 +6,8 @@
 //    home and cost nothing;
 //  - it has the game hosted for them, which lets nobody else in (NetFeature.Host with open: false) till the player opens it;
 //  - it tells every game which of the players are AIs (event "crew"), so nobody has to guess.
+// In one's own world that is played streamed (Stream/OwnWorld.cs) they are run by that world's game, on the player's own computer, and the page is
+// in the game that draws it: CrewFeature.Far.cs is what goes between the two.
 // Flags: --crew-dir=folder (a dedicated server: where crew.json lies and the logs go; default <world>.crew when --crew is given),
 // --crew=Larkspur,Teasel:opus (who plays, put into its crew.json), --crew-away=minutes, --no-crew (none of this).
 using System;
@@ -56,6 +58,7 @@ namespace Hearthwick.Agents
             SharedWorld.OnEvent("crew", d => others = (JsonNode.Parse(d) as JsonArray ?? new()).Select(n => (string)n).ToHashSet(StringComparer.OrdinalIgnoreCase));
             // (who builds stands still for hours)
             Events.On(Events.LotChanged, o => { if (o is LotNode lot && NetFeature.Instance?.BuilderOf(lot.Site.Id) is int id && seen.TryGetValue(id, out var s)) seen[id] = s with { When = Clock }; });
+            InitFar();
             w.AfterStart(() => { if (NetFeature.Instance != null) NetFeature.Instance.ChatLine += Spoke; });
         }
 
@@ -66,8 +69,10 @@ namespace Hearthwick.Agents
             if (Instance == this) Instance = null;
         }
 
-        /// <summary>This game can have AI players of its own (not an agent's body, not one drawn for somebody elsewhere).</summary>
-        public bool There => !AgentMode.Active && !Stream.PlayBody.Active && !Args.Has("no-crew");
+        /// <summary>This game can have AI players of its own (not an agent's body, nor one drawn for somebody in a server's world).</summary>
+        public bool There => !AgentMode.Active && (!Stream.PlayBody.Active || Far) && !Args.Has("no-crew");
+        /// <summary>A server, whose crew is its own affair (not one's own world, which only runs as one does).</summary>
+        static bool Server => Net.Dedicated.Active && !Stream.OwnWorldFeature.Hosting;
         bool Guest => NetFeature.Instance?.Role == NetRole.Guest;
 
         /// <summary>A player of this name thinks with an AI, as far as the host's game said.</summary>
@@ -78,14 +83,9 @@ namespace Hearthwick.Agents
         static string Home => ProjectSettings.GlobalizePath("user://agents/crew");
 
         /// <summary>The crew of this game, made when it is first needed (a page to show, somebody to come), or null where there is none.</summary>
-        public Crew.Crew Mine
-        {
-            get
-            {
-                if (crew != null || !There || Guest || Net.Dedicated.Active) return crew;
-                return crew = Make(Home, server: false);
-            }
-        }
+        public ICrew Mine => Far ? far ??= new FarCrew(o => SharedWorld.Ask("crew_do", o.ToJsonString())) : Guest ? null : Own();
+
+        Crew.Crew Own() => crew != null || !There || Guest || Server ? crew : crew = Make(Home, server: false);
 
         Crew.Crew Make(string dir, bool server)
         {
@@ -158,16 +158,18 @@ namespace Hearthwick.Agents
             {
                 // (to the title, into another's game: theirs is over)
                 bodies = null;
-                if (crew != null && !Net.Dedicated.Active) { var c = crew; crew = null; wantedAt = -1; wanted = false; if (IsOpen) Toggle(false); _ = Task.Run(c.Stop); }
+                if (crew != null && !Server) { var c = crew; crew = null; wantedAt = -1; wanted = false; if (IsOpen) Toggle(false); _ = Task.Run(c.Stop); }
                 if (!Guest && others.Count > 0) others.Clear();
+                if (Far && Playing) StepFar();
                 return;
             }
             // (only a game that is kept calls them by itself: not a try-out)
-            if (crew == null && !Net.Dedicated.Active && world.Mode == GameMode.Play && !triedAuto)
+            if (crew == null && !Server && world.Mode == GameMode.Play && !triedAuto)
             {
                 triedAuto = true;
-                if (Args.Get("save") != "memory" && ComesByItself()) _ = Mine;
+                if (Args.Get("save") != "memory" && ComesByItself()) _ = Own();
             }
+            if (Stream.OwnWorldFeature.Hosting) TellOwner();
             if (crew == null) { Tell(net); return; }
             if (Wanted && crew.Claude.State == ClaudeState.SignedIn && !crew.Elsewhere)
             {
@@ -179,7 +181,7 @@ namespace Hearthwick.Agents
             {
                 // (the last of them is home and nobody else can come in: the game is the player's alone again)
                 emptyFor += dt;
-                if (emptyFor > 3 && net.Role == NetRole.Host && !net.OpenToOthers && AgentGatewayFeature.Instance?.Open != true) { net.Leave(); bodies = null; }
+                if (emptyFor > 3 && !Net.Dedicated.Active && net.Role == NetRole.Host && !net.OpenToOthers && AgentGatewayFeature.Instance?.Open != true) { net.Leave(); bodies = null; }
             }
             if (!Net.Dedicated.Active) world.Player.NoteStand();
             crew.Here(net.Online && bodies != null && AnybodyThere(net));
@@ -199,7 +201,7 @@ namespace Hearthwick.Agents
             var o = AgentGatewayFeature.ThisGame(net);
             (o.Port, o.MaxAgents, o.Spares) = (FreePort(), MaxPlaying, 0);
             // (who they are in one's own game is not who they are at a server on the same computer, whose valley may be another)
-            if (!Net.Dedicated.Active) (o.Dir, o.Arrive) = (Home, Arrive);
+            if (!Server) (o.Dir, o.Arrive) = (Home, Stream.OwnWorldFeature.Hosting ? ArriveFar : Arrive);
             return o;
         }
 
@@ -253,6 +255,9 @@ namespace Hearthwick.Agents
 
         public override void _Input(InputEvent e) => localAt = Clock;
 
+        /// <summary>The page that says how to install Claude Code, on the player's own computer.</summary>
+        public static void ShowSetupPage() { if (Stream.PlayBody.Instance is { } body) body.ShowSetupPage(); else OS.ShellOpen(ClaudeCode.SetupPage); }
+
         void Spoke(string name, string text)
         {
             if (name == null || NetFeature.Instance is not { } net) return;
@@ -283,18 +288,19 @@ namespace Hearthwick.Agents
 
         // ---------------------------------------------------------------- who they are
 
-        string PlayersDir => Path.Combine(Net.Dedicated.Active ? ProjectSettings.GlobalizePath("user://agents") : Home, "players");
+        string PlayersDir => Path.Combine(Server ? ProjectSettings.GlobalizePath("user://agents") : Home, "players");
 
-        public Appearance LookOf(string name) => AgentTools.LookOf(PlayersDir, name);
+        public Appearance LookOf(string name) => farLooks.TryGetValue(name, out var l) ? l.Clone() : AgentTools.LookOf(PlayersDir, name);
 
         /// <summary>They have been in the valley: there is a journal and a notebook of theirs, and their name is theirs for good.</summary>
-        public bool Known(string name) => crew != null && File.Exists(Path.Combine(crew.Dir, name + ".json"));
+        public bool Known(string name) => Far ? far?.Known(name) == true : crew != null && File.Exists(Path.Combine(crew.Dir, name + ".json"));
 
         /// <summary>Gives them this look: at once where they are in the game, else for when they come.</summary>
         public void SetLook(string name, Appearance look)
         {
             look = look.Clone();
             look.Name = name;
+            if (Far) { farLooks[name] = look; SharedWorld.Ask("crew_do", new JsonObject { ["do"] = "look", ["name"] = name, ["look"] = look.ToJson() }.ToJsonString()); return; }
             AgentFeature.SaveLook(AgentTools.IdentityFile(PlayersDir, name), look);
             _ = crew?.Dress(name, look.ToJson());
         }
@@ -313,12 +319,12 @@ namespace Hearthwick.Agents
         /// <summary>Another name, as long as they have never been in the valley. Null, or why not.</summary>
         public string Rename(string from, string to)
         {
-            if (crew == null || CrewBook.CleanName(to) is not { } n) return Loc.N("They need a name");
+            if (Mine is not { } c || CrewBook.CleanName(to) is not { } n) return Loc.N("They need a name");
             if (n == from) return null;
             if (Known(from)) return Loc.N("They have lived in the valley by that name");
-            if (crew.Book.Seat(n) is { } had && !had.Name.Equals(from, StringComparison.OrdinalIgnoreCase)) return Loc.N("There is somebody of that name already");
+            if (c.Book.Seat(n) is { } had && !had.Name.Equals(from, StringComparison.OrdinalIgnoreCase)) return Loc.N("There is somebody of that name already");
             var look = LookOf(from);
-            crew.Edit(b => { if (b.Seat(from) is { } s) s.Name = n; });
+            c.Edit(b => { if (b.Seat(from) is { } s) s.Name = n; });
             SetLook(n, look);
             return null;
         }
@@ -334,7 +340,7 @@ namespace Hearthwick.Agents
             if (l.Length > CrewBook.MaxLanguage) l = l[..CrewBook.MaxLanguage].Trim();
             // ("Nederlands", typed, is the one in the list)
             if (CrewText.Languages.FirstOrDefault(x => x.Name.Equals(l, StringComparison.OrdinalIgnoreCase) || x.Id.Equals(l, StringComparison.OrdinalIgnoreCase)).Id is { } id) l = id;
-            crew?.Edit(b => { if (name == null) b.Language = l; else if (b.Seat(name) is { } s) s.Language = l; });
+            Mine?.Edit(b => { if (name == null) b.Language = l; else if (b.Seat(name) is { } s) s.Language = l; });
         }
 
         /// <summary>Calls them into the game, or sends them home.</summary>
@@ -381,7 +387,7 @@ namespace Hearthwick.Agents
             if (open == IsOpen) { if (open && select != null) screen.Select(select); return; }
             if (open)
             {
-                if (!Guest) _ = Mine?.Claude.Look();
+                _ = Mine?.Claude.Look();
                 controlsWere = world.Player.ControlsEnabled;
                 world.Player.ControlsEnabled = false;
                 pointerWas = GameInput.WantsPointerLock;
@@ -428,6 +434,7 @@ namespace Hearthwick.Agents
 
         public JsonNode McpState()
         {
+            ICrew crew = Far ? far : this.crew;
             if (crew == null) return new JsonObject { ["page"] = IsOpen, ["ai_players"] = Names() };
             return new JsonObject
             {
@@ -464,7 +471,7 @@ namespace Hearthwick.Agents
                 ("remove", S.Bool("Takes them off the list.")), ("whisper", S.Str("Something only they hear.")), ("rename", S.Str("Another name (who has never played).")),
                 ("language", S.Str("What they speak with people, in English (Dutch, French...): with name this one (empty: as the others), without it all of them (empty: as the game).")), ("say_max", S.Int("All: the most characters they say in one line of the chat (20..500; 0: no limit).")), ("auto", S.Bool("All: they come by themselves.")), ("cap", S.Num("All: a break past this share of the plan, 0..1.")), ("budget", S.Num("All: a break past so many dollars."))), (c, a) =>
             {
-                var m = (Net.Dedicated.Active ? crew : Mine) ?? throw new McpToolException("this game has no AI players of its own");
+                var m = (Server ? crew : Mine) ?? throw new McpToolException("this game has no AI players of its own");
                 string err = null;
                 if (a.Str("name") is { Length: > 0 } name)
                 {
